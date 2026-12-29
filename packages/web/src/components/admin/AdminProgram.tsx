@@ -27,18 +27,17 @@ import { textLang } from "../../lib/text-lang";
 import { BroadcastComposer } from "../BroadcastComposer";
 import { JoinLink } from "../console/JoinLink";
 import { Door } from "../Door";
-import { SurfaceHeader } from "../SurfaceHeader";
+import { AdminShell } from "./AdminShell";
 
 export function AdminProgram({
   groupId,
   locale,
   draftScope = null,
-  onBack,
 }: {
   groupId: string;
   locale: SupportedLocale;
   draftScope?: ProfileStorageScope | null;
-  onBack: () => void;
+  onBack?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const navigate = useNavigate();
@@ -126,94 +125,115 @@ export function AdminProgram({
 
   if (phase === "off") {
     return (
-      <main className="waka-page waka-console" data-admin-hub data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture={`/admin/c/${groupId}`} />
-        <p className="waka-cohort-saver" data-programs-off>
-          {say("adminProgramsOff")}
-        </p>
-        <Link to="/admin" className="waka-bc-link-button">
-          {say("adminBackToAdmin")}
-        </Link>
-      </main>
+      <AdminShell locale={locale} activeNav="programs" cohortsOn={false} dataAttr={{ "data-admin-hub": true }}>
+        <div className="waka-adm-card">
+          <p className="waka-cohort-saver" data-programs-off>
+            {say("adminProgramsOff")}
+          </p>
+          <Link to="/admin" className="waka-adm-btn">
+            {say("adminBackToAdmin")}
+          </Link>
+        </div>
+      </AdminShell>
     );
   }
 
   if (phase === "unread") {
     return (
-      <main className="waka-page waka-console" data-admin-hub data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture={`/admin/c/${groupId}`} />
-        <p className="waka-cohort-saver" role="status">
-          {say("notReached")}
-        </p>
-        <button type="button" className="waka-console-button" onClick={() => setAttempt((n) => n + 1)}>
-          {say("worldRetry")}
-        </button>
-      </main>
+      <AdminShell locale={locale} activeNav="programs" dataAttr={{ "data-admin-hub": true }}>
+        <div className="waka-adm-card">
+          <p className="waka-cohort-saver" role="status">
+            {say("notReached")}
+          </p>
+          <button type="button" className="waka-adm-btn" onClick={() => setAttempt((n) => n + 1)}>
+            {say("worldRetry")}
+          </button>
+        </div>
+      </AdminShell>
     );
   }
 
   if (phase === "loading") {
-    return (
-      <main className="waka-page waka-console" data-admin-hub data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture={`/admin/c/${groupId}`} />
-      </main>
-    );
+    return <AdminShell locale={locale} activeNav="programs" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-hub": true }}><></></AdminShell>;
   }
 
   if (!activeCohort) {
     return (
-      <main className="waka-page waka-console" data-admin-hub data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture={`/admin/c/${groupId}`} />
-        <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
-      </main>
+      <AdminShell locale={locale} activeNav="programs" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-hub": true }}>
+        <div className="waka-adm-card">
+          <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+        </div>
+      </AdminShell>
     );
   }
 
   return (
-    <main className="waka-page waka-console" data-admin-hub data-admin-cohort={activeCohort.id} data-held-scroller>
-      <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture={`/admin/c/${activeCohort.id}`} />
-      <div className="waka-bc-head">
-        <h1 className="waka-console-title" lang={textLang(activeCohort.name)}>
-          {activeCohort.name}
-        </h1>
-        <div className="waka-bc-acts">
+    <AdminShell
+      locale={locale}
+      activeNav="programs"
+      cohortsOn
+      cohorts={cohorts}
+      activeCohortId={activeCohort.id}
+      dataAttr={{ "data-admin-hub": true, "data-admin-cohort": activeCohort.id }}
+    >
+      <div className="waka-adm-topbar">
+        <div>
+          <h1 className="waka-adm-title" lang={textLang(activeCohort.name)}>
+            {activeCohort.name}
+          </h1>
+          <p className="waka-adm-sub">
+            {activeCohort.people === 1
+              ? say("adminProgramOnePerson")
+              : formatMessage(locale, "adminProgramPeople", { count: activeCohort.people })}{" "}
+            · {activeCohort.timezone}
+          </p>
+        </div>
+        <div className="waka-adm-actions">
           {activeCohort.seated ? (
-            <Link to={`/admin/c/${activeCohort.id}/people`} className="waka-bc-link-button" data-act="open-people">
+            <Link to={`/admin/c/${activeCohort.id}/people`} className="waka-adm-btn waka-adm-btn--primary" data-act="open-people">
               {say("adminProgramPeopleDoor")}
             </Link>
           ) : null}
           {activeCohort.runs ? (
-            <Link to={`/cohort-console/c/${activeCohort.id}`} className="waka-bc-link-button" data-act="open-console">
+            <Link to={`/cohort-console/c/${activeCohort.id}`} className="waka-adm-btn" data-act="open-console">
               {say("adminOpenConsole")}
             </Link>
           ) : null}
         </div>
       </div>
+
       {!activeCohort.runs ? (
         <p className="waka-cohort-saver" data-owner-only-note>
           {say("adminProgramOwnerOnly")}
         </p>
       ) : null}
-      <JoinLink joinCode={activeCohort.joinCode} locale={locale} />
+
+      <div className="waka-adm-card">
+        <JoinLink joinCode={activeCohort.joinCode} locale={locale} />
+      </div>
+
       {copiedBanner ? (
         <p className="waka-bc-error" role="status" data-copied-to-program>
           {formatMessage(locale, "broadcastCopiedTo", { name: copiedBanner })}
         </p>
       ) : null}
-      <BroadcastComposer
-        key={activeCohort.id}
-        locale={locale}
-        api={api}
-        targetLabel={activeCohort.name}
-        peopleCount={activeCohort.people}
-        canOpen={activeCohort.seated}
-        storageId={`cohort:${activeCohort.id}`}
-        draftScope={draftScope}
-        moments={activeCohort.talks.map((talk) => ({ id: talk.id, title: talk.title }))}
-        copyTargets={otherCohorts}
-        onCopyToCohort={handleCopyToCohort}
-        onAuthError={handleAuthError}
-      />
-    </main>
+
+      <div className="waka-adm-card">
+        <BroadcastComposer
+          key={activeCohort.id}
+          locale={locale}
+          api={api}
+          targetLabel={activeCohort.name}
+          peopleCount={activeCohort.people}
+          canOpen={activeCohort.seated}
+          storageId={`cohort:${activeCohort.id}`}
+          draftScope={draftScope}
+          moments={activeCohort.talks.map((talk) => ({ id: talk.id, title: talk.title }))}
+          copyTargets={otherCohorts}
+          onCopyToCohort={handleCopyToCohort}
+          onAuthError={handleAuthError}
+        />
+      </div>
+    </AdminShell>
   );
 }

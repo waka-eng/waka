@@ -309,6 +309,11 @@ describe("nothing visible loses its press", () => {
                words again, `aria-hidden` and transparent, there to light the
                saved lines through the field that lies over it. */
             ".waka-moment-note-behind",
+            /* DESKTOP ADMIN DRAG FEEDBACK OVERLAYS (2026-12-29): the dashed
+               drop veil and floating drag pill hold status text only and must
+               let pointer drop events pass straight through to the drop zone. */
+            ".waka-adm-drop-veil",
+            ".waka-adm-drag-ghost",
           ].includes(selector),
       );
     expect(

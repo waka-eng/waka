@@ -1,11 +1,10 @@
 /**
- * `/admin/analytics` — Privacy-safe founder analytics (goal `admin-console`).
+ * `/admin` and `/admin/analytics` — Desktop-first visual privacy-safe founder
+ * dashboard (Recharts + Moonlight Bento layout).
  *
- * One calm column in contract order (Running, People, Memory, Shared lists,
- * Programs) with no charts, filters, or date pickers. Every suppressed count
- * (`null`) prints `"Held back"` / `"비공개"`, never `0`, with one quiet line
- * explaining the 5-person floor and complement rule. Each section fails
- * independently without blanking the rest of the page.
+ * Zero personal data, zero date pickers/filters, strict 5-person privacy floor
+ * with complement suppression (`null` renders hatched bars + `"Held back"` /
+ * `"비공개"`, never `0`), and independent per-section fault isolation.
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -14,6 +13,7 @@ import {
   fetchAdminAnalytics,
   type AnalyticsCount,
   type ApiAdminAnalytics,
+  type ApiAdminAnalyticsStatus,
   type FailedJobKind,
   type NeedsLookReason,
 } from "../../lib/api/admin-analytics";
@@ -21,28 +21,573 @@ import { ApiError } from "../../lib/api/http";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 import { Door } from "../Door";
-import { NumberGroup, type NumberGroupRow } from "../NumberGroup";
-import { SurfaceHeader } from "../SurfaceHeader";
-
-function formatDuration(ms: number, locale: SupportedLocale): string {
-  const sec = Math.max(0, Math.round(ms / 1000));
-  if (sec < 60) return locale === "ko-KR" ? `${sec}초` : `${sec} s`;
-  const min = Math.round(sec / 60);
-  if (min < 60) return locale === "ko-KR" ? `${min}분` : `${min} min`;
-  const hr = Math.round(min / 60);
-  return locale === "ko-KR" ? `${hr}시간` : `${hr} hr`;
-}
+import {
+  formatDuration,
+  HeldPill,
+  LatencyWhisker,
+  LineResonanceChart,
+  MeterBar,
+  pctOf,
+  SaveMixChart,
+  TruthfulnessBar,
+} from "./AdminCharts";
+import { AdminShell } from "./AdminShell";
 
 function formatUsd(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
+export function AdminAnalyticsBody({
+  data,
+  locale,
+}: {
+  data: ApiAdminAnalytics;
+  locale: SupportedLocale;
+}): JSX.Element {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+
+  const showCount = (value: AnalyticsCount): string =>
+    value === null ? say("broadcastHeldBack") : String(value);
+
+  const kindLabel = (kind: FailedJobKind): string => {
+    if (kind === "reading") return say("adminAnalyticsKindReading");
+    if (kind === "replies") return say("adminAnalyticsKindReplies");
+    if (kind === "lines") return say("adminAnalyticsKindLines");
+    if (kind === "pictures") return say("adminAnalyticsKindPictures");
+    return say("adminAnalyticsKindOther");
+  };
+
+  const needLabel = (reason: NeedsLookReason): string => {
+    if (reason === "waiting") return say("adminAnalyticsNeedWaiting");
+    if (reason === "failed") return say("adminAnalyticsNeedFailed");
+    if (reason === "signups") return say("adminAnalyticsNeedSignups");
+    return say("adminAnalyticsNeedSpend");
+  };
+
+  const running = data.running.state === "ok" ? data.running : null;
+  const people = data.people.state === "ok" ? data.people : null;
+  const memory = data.memory.state === "ok" ? data.memory : null;
+
+  const waitingParts: string[] = [];
+  if (running) {
+    if (running.waiting.overdue > 0) {
+      waitingParts.push(
+        formatMessage(locale, "adminAnalyticsWaitingCount", {
+          count: running.waiting.overdue,
+          age: formatDuration(running.waiting.oldestMs, locale),
+        }),
+      );
+    }
+    if (running.waiting.stuck > 0) {
+      waitingParts.push(formatMessage(locale, "adminAnalyticsStuckCount", { count: running.waiting.stuck }));
+    }
+  }
+  const waitingText = waitingParts.length > 0 ? waitingParts.join(" · ") : say("adminAnalyticsNoneLate");
+
+  const latencySummary = (pair: { medianMs: AnalyticsCount; p90Ms: AnalyticsCount }) =>
+    pair.medianMs === null || pair.p90Ms === null
+      ? say("broadcastHeldBack")
+      : formatMessage(locale, "adminAnalyticsLatency", {
+          median: formatDuration(pair.medianMs, locale),
+          p90: formatDuration(pair.p90Ms, locale),
+        });
+
+  const signupText =
+    !running
+      ? ""
+      : running.signups.mode === "closed"
+        ? say("adminAnalyticsSignupsClosed")
+        : running.signups.mode === "limited" && running.signups.limit !== null
+          ? formatMessage(locale, "adminAnalyticsSignupsOf", {
+              count: showCount(running.signups.busiestHour),
+              limit: running.signups.limit,
+            })
+          : showCount(running.signups.busiestHour);
+
+  const signupPct =
+    running && running.signups.mode === "limited" && running.signups.limit && running.signups.busiestHour !== null
+      ? Math.round((running.signups.busiestHour / running.signups.limit) * 100)
+      : null;
+
+  const needsLookCaption =
+    running && running.needsLook.length > 0
+      ? formatMessage(locale, "adminAnalyticsNeedsLookLine", {
+          reasons: running.needsLook.map(needLabel).join(" · "),
+        })
+      : null;
+
+  const progCell = (value: AnalyticsCount, total: AnalyticsCount) => {
+    if (value === null) return <HeldPill locale={locale} />;
+    const pct = pctOf(value, total);
+    return (
+      <div>
+        <strong>{value}</strong>
+        {pct !== null ? <span className="waka-adm-card-meta"> {pct}%</span> : null}
+        {pct !== null ? (
+          <div className="waka-adm-mini-bar" aria-hidden="true">
+            <div className="waka-adm-mini-fill" style={{ width: `${Math.min(100, pct)}%` }} />
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  return (
+    <div className="waka-adm-stack">
+      <p className="waka-adm-sub" data-analytics-held-note>
+        {say("adminAnalyticsHeldBackNote")} ·{" "}
+        {formatMessage(locale, "adminAnalyticsWindow", { from: data.days.from, to: data.days.to })}
+      </p>
+
+      {/* BAND 1: OPERATIONS STRIP */}
+      <section className="waka-adm-stack-sm" data-number-group="running">
+        {data.running.state === "failed" ? (
+          <div className="waka-adm-card">
+            <h2 className="waka-adm-card-title">{say("adminAnalyticsRunning")}</h2>
+            <p className="waka-cohort-saver" role="status" data-group-failed="running">
+              {say("consoleNumbersFailed")}
+            </p>
+          </div>
+        ) : running ? (
+          <>
+            {needsLookCaption ? (
+              <p className="waka-admin-status waka-admin-status--look">{needsLookCaption}</p>
+            ) : null}
+            <div className="waka-adm-grid-4">
+              <article className="waka-adm-card">
+                <div className="waka-adm-card-head">
+                  <h2 className="waka-adm-card-title">{say("adminAnalyticsRunning")}</h2>
+                  <span className={`waka-adm-pill${running.needsLook.length > 0 ? " waka-adm-pill--warm" : ""}`}>
+                    {running.needsLook.length > 0 ? say("adminNeedsLookShort") : say("adminHealthy")}
+                  </span>
+                </div>
+                <div className="waka-adm-stack-sm">
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminAnalyticsWaiting")}</span>
+                    <span className="waka-adm-kv-val">{waitingText}</span>
+                  </div>
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminAnalyticsFailed")}</span>
+                    <span className="waka-adm-kv-val">
+                      {running.failed.length === 0
+                        ? say("adminAnalyticsNone")
+                        : running.failed.map((item) => `${item.jobs} ${kindLabel(item.kind)}`).join(" · ")}
+                    </span>
+                  </div>
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminAnalyticsHourlyLimit")}</span>
+                    <span className="waka-adm-kv-val">
+                      {running.atHourlyLimit === null ? <HeldPill locale={locale} /> : running.atHourlyLimit}
+                    </span>
+                  </div>
+                </div>
+              </article>
+
+              <article className="waka-adm-card">
+                <div className="waka-adm-card-head">
+                  <h2 className="waka-adm-card-title">{say("adminAnalyticsLineTime")}</h2>
+                  <span className="waka-adm-card-meta">{say("adminChartMedianP90")}</span>
+                </div>
+                <div className="waka-adm-stack-sm">
+                  <LatencyWhisker
+                    label={say("adminAnalyticsLineTime")}
+                    medianMs={running.answerTime.line.medianMs}
+                    p90Ms={running.answerTime.line.p90Ms}
+                    summaryText={latencySummary(running.answerTime.line)}
+                    locale={locale}
+                  />
+                  <LatencyWhisker
+                    label={say("adminAnalyticsReplyTime")}
+                    medianMs={running.answerTime.reply.medianMs}
+                    p90Ms={running.answerTime.reply.p90Ms}
+                    summaryText={latencySummary(running.answerTime.reply)}
+                    locale={locale}
+                  />
+                </div>
+              </article>
+
+              <article className="waka-adm-card">
+                <div className="waka-adm-card-head">
+                  <h2 className="waka-adm-card-title">{say("adminAnalyticsSignups")}</h2>
+                  {running.signups.limit !== null ? (
+                    <span className="waka-adm-card-meta">
+                      {formatMessage(locale, "adminChartSignupCap", { limit: running.signups.limit })}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="waka-adm-kpi-num">{signupText}</div>
+                <MeterBar
+                  valuePct={signupPct}
+                  gatePct={running.signups.mode === "limited" ? 80 : undefined}
+                  suppressed={running.signups.busiestHour === null}
+                />
+              </article>
+
+              <article className="waka-adm-card">
+                <div className="waka-adm-card-head">
+                  <h2 className="waka-adm-card-title">{say("adminAnalyticsNeedSpend")}</h2>
+                  <span className="waka-adm-card-meta">{say("adminChartSpendPace")}</span>
+                </div>
+                {running.spend.length === 0 ? (
+                  <p className="waka-adm-card-meta">{say("adminProgramNone")}</p>
+                ) : (
+                  <div className="waka-adm-stack-sm">
+                    {running.spend.map((item) => {
+                      const suppressed = item.usd === null || item.paceUsd === null;
+                      const usdPct = suppressed ? null : Math.round((item.usd! / item.ceilingUsd) * 100);
+                      const pacePct = suppressed ? undefined : Math.round((item.paceUsd! / item.ceilingUsd) * 100);
+                      return (
+                        <div key={item.groupId} className="waka-adm-stack-sm">
+                          <div className="waka-adm-kv">
+                            <span className="waka-adm-kv-label" lang={textLang(item.name)}>
+                              {formatMessage(locale, "adminAnalyticsSpend", { name: item.name })}
+                            </span>
+                            <span className="waka-adm-kv-val">
+                              {suppressed ? (
+                                <HeldPill locale={locale} />
+                              ) : (
+                                formatMessage(locale, "adminAnalyticsSpendValue", {
+                                  usd: formatUsd(item.usd!),
+                                  ceiling: formatUsd(item.ceilingUsd),
+                                  pace: formatUsd(item.paceUsd!),
+                                })
+                              )}
+                            </span>
+                          </div>
+                          <MeterBar valuePct={usdPct} gatePct={pacePct} suppressed={suppressed} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </article>
+            </div>
+          </>
+        ) : null}
+      </section>
+
+      {/* BAND 2: PEOPLE & FIRST-DAY ACTIVATION */}
+      <section data-number-group="people">
+        {data.people.state === "failed" ? (
+          <div className="waka-adm-card">
+            <h2 className="waka-adm-card-title">{say("adminAnalyticsPeople")}</h2>
+            <p className="waka-cohort-saver" role="status" data-group-failed="people">
+              {say("consoleNumbersFailed")}
+            </p>
+          </div>
+        ) : people ? (
+          <div className="waka-adm-grid-2">
+            <article className="waka-adm-card">
+              <div className="waka-adm-card-head">
+                <h2 className="waka-adm-card-title">{say("adminAnalyticsPeople")}</h2>
+                <span className="waka-adm-card-meta">
+                  {formatMessage(locale, "adminAnalyticsWindow", { from: data.days.from, to: data.days.to })}
+                </span>
+              </div>
+              <div className="waka-adm-kpi-grid">
+                <div className="waka-adm-well">
+                  <div className="waka-adm-kpi-num">{showCount(people.active.week)}</div>
+                  <div className="waka-adm-kpi-label">{say("adminAnalyticsActiveWeek")}</div>
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminAnalyticsActiveYesterday")}</span>
+                    <span className="waka-adm-kv-val">{showCount(people.active.yesterday)}</span>
+                  </div>
+                  <MeterBar
+                    valuePct={pctOf(people.active.yesterday, people.active.week)}
+                    suppressed={people.active.yesterday === null || people.active.week === null}
+                  />
+                </div>
+                <div className="waka-adm-well">
+                  <div className="waka-adm-kpi-num">{showCount(people.newAccounts.week)}</div>
+                  <div className="waka-adm-kpi-label">{say("adminAnalyticsNewWeek")}</div>
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminAnalyticsNewYesterday")}</span>
+                    <span className="waka-adm-kv-val">{showCount(people.newAccounts.yesterday)}</span>
+                  </div>
+                  <MeterBar
+                    valuePct={pctOf(people.newAccounts.yesterday, people.newAccounts.week)}
+                    tone="silver"
+                    suppressed={people.newAccounts.yesterday === null || people.newAccounts.week === null}
+                  />
+                </div>
+              </div>
+            </article>
+
+            <article className="waka-adm-card">
+              <div className="waka-adm-card-head">
+                <h2 className="waka-adm-card-title">{say("adminChartFirstDayFunnel")}</h2>
+                <span className="waka-adm-card-meta">{say("adminAnalyticsNewEarlier")}</span>
+              </div>
+              <div className="waka-adm-stack-sm">
+                <div className="waka-adm-funnel-row">
+                  <span className="waka-adm-kv-label">{say("adminAnalyticsNewEarlier")}</span>
+                  <MeterBar
+                    valuePct={people.newAccounts.earlier === null ? null : people.newAccounts.earlier > 0 ? 100 : 0}
+                    suppressed={people.newAccounts.earlier === null}
+                    tone="silver"
+                    tall
+                  />
+                  <span className="waka-adm-funnel-val">{showCount(people.newAccounts.earlier)}</span>
+                </div>
+                <div className="waka-adm-funnel-row">
+                  <span className="waka-adm-kv-label">{say("adminAnalyticsFirstDaySaved")}</span>
+                  <MeterBar
+                    valuePct={pctOf(people.firstDay.saved, people.newAccounts.earlier)}
+                    suppressed={people.firstDay.saved === null}
+                    tall
+                  />
+                  <span className="waka-adm-funnel-val">{showCount(people.firstDay.saved)}</span>
+                </div>
+                <div className="waka-adm-funnel-row">
+                  <span className="waka-adm-kv-label">{say("adminAnalyticsFirstDayLine")}</span>
+                  <MeterBar
+                    valuePct={pctOf(people.firstDay.gotLine, people.newAccounts.earlier)}
+                    suppressed={people.firstDay.gotLine === null}
+                    tall
+                  />
+                  <span className="waka-adm-funnel-val">{showCount(people.firstDay.gotLine)}</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        ) : null}
+      </section>
+
+      {/* BAND 3: MEMORY HEALTH (RECHARTS + TRUTHFULNESS BAR) */}
+      <section data-number-group="memory">
+        {data.memory.state === "failed" ? (
+          <div className="waka-adm-card">
+            <h2 className="waka-adm-card-title">{say("adminAnalyticsMemory")}</h2>
+            <p className="waka-cohort-saver" role="status" data-group-failed="memory">
+              {say("consoleNumbersFailed")}
+            </p>
+          </div>
+        ) : memory ? (
+          <div className="waka-adm-grid-2">
+            <article className="waka-adm-card">
+              <div className="waka-adm-card-head">
+                <h2 className="waka-adm-card-title">{say("adminChartWaysToSave")}</h2>
+                <div className="waka-adm-actions">
+                  <span className="waka-adm-pill waka-adm-pill--warm">
+                    {say("adminAnalyticsOwnSavers")}: {showCount(memory.savers)}
+                  </span>
+                  <span className="waka-adm-pill">
+                    {say("adminAnalyticsMedianPerPerson")}: {showCount(memory.medianPerSaver)}
+                  </span>
+                </div>
+              </div>
+              <SaveMixChart
+                locale={locale}
+                items={[
+                  { key: "words", label: say("adminAnalyticsWayWords"), value: memory.waysToSave.words },
+                  { key: "photo", label: say("adminAnalyticsWayPhoto"), value: memory.waysToSave.photo },
+                  { key: "link", label: say("adminAnalyticsWayLink"), value: memory.waysToSave.link },
+                  { key: "voice", label: say("adminAnalyticsWayVoice"), value: memory.waysToSave.voice },
+                  { key: "chat", label: say("adminAnalyticsWayChat"), value: memory.waysToSave.chat },
+                  { key: "file", label: say("adminAnalyticsWayFile"), value: memory.waysToSave.file },
+                  { key: "lists", label: say("adminAnalyticsFromLists"), value: memory.fromSharedLists, fromList: true },
+                ]}
+              />
+            </article>
+
+            <article className="waka-adm-card">
+              <div className="waka-adm-card-head">
+                <h2 className="waka-adm-card-title">{say("adminChartTruthfulness")}</h2>
+                <span className="waka-adm-card-meta">{say("adminAnalyticsAnswersBar")}</span>
+              </div>
+              <TruthfulnessBar
+                trueCount={memory.answers.true}
+                partlyCount={memory.answers.partly}
+                notTrueCount={memory.answers.notTrue}
+                locale={locale}
+              />
+              <div className="waka-adm-well">
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">
+                    {say("adminAnalyticsWeekAnswered")} / {say("adminAnalyticsWeekGiven")}
+                  </span>
+                  <span className="waka-adm-kv-val">
+                    {showCount(memory.weekReadings.answered)} / {showCount(memory.weekReadings.given)}
+                  </span>
+                </div>
+                <MeterBar
+                  valuePct={pctOf(memory.weekReadings.answered, memory.weekReadings.given)}
+                  gatePct={60}
+                  gateLabel={say("adminChartGate60")}
+                  suppressed={memory.weekReadings.answered === null || memory.weekReadings.given === null}
+                />
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{say("adminAnalyticsPutRight")}</span>
+                  <span className="waka-adm-pill waka-adm-pill--warm">{showCount(memory.putRight)}</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        ) : null}
+      </section>
+
+      {/* BAND 4: SHARED LISTS (SPARK VS NOISE + RECHARTS PER-LINE RESONANCE) */}
+      {data.sharedLists.state !== "off" ? (
+        <section className="waka-adm-card" data-number-group="shared-lists">
+          <div className="waka-adm-card-head">
+            <div>
+              <h2 className="waka-adm-card-title">{say("adminAnalyticsSharedLists")}</h2>
+              <p className="waka-adm-sub">{say("adminChartSparkFlow")}</p>
+            </div>
+            {data.sharedLists.state === "ok" ? (
+              <div className="waka-adm-actions">
+                <span className="waka-adm-pill">
+                  {say("adminAnalyticsAfterSavers")}: {showCount(data.sharedLists.afterSaving.savers)}
+                </span>
+                <span className="waka-adm-pill">
+                  {say("adminAnalyticsAfterThought")}: {showCount(data.sharedLists.afterSaving.withThought)}
+                </span>
+                <span className="waka-adm-pill">
+                  {say("adminAnalyticsAfterSettled")}: {showCount(data.sharedLists.afterSaving.settled)}
+                </span>
+                <span className="waka-adm-pill waka-adm-pill--warm">
+                  {say("adminAnalyticsAfterOwn")}: {showCount(data.sharedLists.afterSaving.ownSaveWithin7Days)}
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          {data.sharedLists.state === "failed" ? (
+            <p className="waka-cohort-saver" role="status" data-group-failed="shared-lists">
+              {say("consoleNumbersFailed")}
+            </p>
+          ) : data.sharedLists.lists.length === 0 ? (
+            <p className="waka-adm-card-meta">{say("adminAnalyticsNoPublishedLists")}</p>
+          ) : (
+            <div className="waka-adm-grid-2" data-analytics-lists>
+              {data.sharedLists.lists.map((list) => (
+                <article key={list.id} className="waka-adm-well" data-analytics-list={list.id}>
+                  <div className="waka-adm-card-head">
+                    <strong className="waka-bc-card-title" lang={textLang(list.title)}>
+                      {list.title}
+                    </strong>
+                    <span className="waka-adm-card-meta" lang={textLang(list.programName)}>
+                      {list.programName}
+                    </span>
+                  </div>
+                  <p className="waka-adm-card-meta">
+                    {formatMessage(locale, "adminAnalyticsListReach", {
+                      could: showCount(list.couldOpen),
+                      opened: showCount(list.opened),
+                      saved: showCount(list.saved),
+                    })}
+                  </p>
+                  <div className="waka-adm-stack-sm">
+                    <div className="waka-adm-funnel-row">
+                      <span className="waka-adm-kv-label">{say("broadcastOpeners")}</span>
+                      <MeterBar valuePct={pctOf(list.opened, list.couldOpen)} suppressed={list.opened === null} tone="silver" />
+                      <span className="waka-adm-funnel-val">{showCount(list.opened)}</span>
+                    </div>
+                    <div className="waka-adm-funnel-row">
+                      <span className="waka-adm-kv-label">{say("broadcastSavers")}</span>
+                      <MeterBar valuePct={pctOf(list.saved, list.couldOpen)} suppressed={list.saved === null} />
+                      <span className="waka-adm-funnel-val">{showCount(list.saved)}</span>
+                    </div>
+                  </div>
+                  {list.lines.length > 0 ? (
+                    <div className="waka-adm-stack-sm">
+                      <span className="waka-adm-card-meta">
+                        {formatMessage(locale, "adminChartSaversPerLine", { count: list.lines.length })}
+                      </span>
+                      <LineResonanceChart lines={list.lines} locale={locale} />
+                    </div>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {/* BAND 5: PROGRAMS COMPARISON MATRIX */}
+      {data.programs.state !== "off" ? (
+        <section className="waka-adm-card" data-number-group="programs">
+          <div className="waka-adm-card-head">
+            <h2 className="waka-adm-card-title">{say("adminAnalyticsPrograms")}</h2>
+            <span className="waka-adm-card-meta">{say("adminAnalyticsProgramPodBar")}</span>
+          </div>
+          {data.programs.state === "failed" ? (
+            <p className="waka-cohort-saver" role="status" data-group-failed="programs">
+              {say("consoleNumbersFailed")}
+            </p>
+          ) : data.programs.rows.length === 0 ? (
+            <p className="waka-adm-card-meta">{say("adminProgramNone")}</p>
+          ) : (
+            <div className="waka-adm-table-wrap" data-analytics-programs>
+              <table className="waka-adm-table">
+                <thead>
+                  <tr>
+                    <th>{say("adminAnalyticsPrograms")}</th>
+                    <th>{say("adminAnalyticsProgramJoined")}</th>
+                    <th>{say("adminAnalyticsProgramSaved")}</th>
+                    <th>{say("adminAnalyticsProgramTrue")}</th>
+                    <th>{say("adminAnalyticsProgramMet")}</th>
+                    <th>{say("adminAnalyticsProgramKeepTalking")}</th>
+                    <th>{say("adminAnalyticsProgramInPod")}</th>
+                    <th>{say("adminAnalyticsProgramPodTwice")}</th>
+                    <th>{say("adminAnalyticsProgramPodMade")}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.programs.rows.map((program) => (
+                    <tr key={program.id} data-analytics-program={program.id}>
+                      <td>
+                        {program.runs ? (
+                          <Link
+                            to={`/cohort-console/c/${program.id}/numbers`}
+                            className="waka-analytics-program-link"
+                            data-program-numbers-link={program.id}
+                          >
+                            <strong lang={textLang(program.name)}>{program.name}</strong>
+                          </Link>
+                        ) : (
+                          <strong lang={textLang(program.name)}>{program.name}</strong>
+                        )}
+                      </td>
+                      <td>{program.students === null ? <HeldPill locale={locale} /> : program.students}</td>
+                      {program.belowFloor || !program.figures ? (
+                        <td colSpan={7}>
+                          <span className="waka-adm-held-pill">{say("adminAnalyticsBelowFloor")}</span>
+                        </td>
+                      ) : (
+                        <>
+                          <td>{progCell(program.figures.saved, program.students)}</td>
+                          <td>{progCell(program.figures.readingTrueOrPartly, program.students)}</td>
+                          <td>{progCell(program.figures.metSomeone, program.students)}</td>
+                          <td>{progCell(program.figures.bothKeepTalking, program.students)}</td>
+                          <td>{progCell(program.figures.inPod, program.students)}</td>
+                          <td>{progCell(program.figures.podMetTwice, program.students)}</td>
+                          <td>{progCell(program.figures.podMadeSomething, program.students)}</td>
+                        </>
+                      )}
+                      <td>
+                        <Link to={`/admin/c/${program.id}/people`} className="waka-adm-btn">
+                          {say("adminChartManagePeople")}
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 export function AdminAnalytics({
   locale,
-  onBack,
 }: {
   locale: SupportedLocale;
-  onBack: () => void;
+  onBack?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [phase, setPhase] = useState<"loading" | "ready" | "closed" | "unread">("loading");
@@ -69,24 +614,6 @@ export function AdminAnalytics({
     return () => controller.abort();
   }, [attempt]);
 
-  const showCount = (value: AnalyticsCount): string =>
-    value === null ? say("broadcastHeldBack") : String(value);
-
-  const kindLabel = (kind: FailedJobKind): string => {
-    if (kind === "reading") return say("adminAnalyticsKindReading");
-    if (kind === "replies") return say("adminAnalyticsKindReplies");
-    if (kind === "lines") return say("adminAnalyticsKindLines");
-    if (kind === "pictures") return say("adminAnalyticsKindPictures");
-    return say("adminAnalyticsKindOther");
-  };
-
-  const needLabel = (reason: NeedsLookReason): string => {
-    if (reason === "waiting") return say("adminAnalyticsNeedWaiting");
-    if (reason === "failed") return say("adminAnalyticsNeedFailed");
-    if (reason === "signups") return say("adminAnalyticsNeedSignups");
-    return say("adminAnalyticsNeedSpend");
-  };
-
   if (phase === "closed") {
     return (
       <Door
@@ -101,292 +628,47 @@ export function AdminAnalytics({
     );
   }
 
-  if (phase === "unread") {
-    return (
-      <main className="waka-page waka-console" data-admin-analytics data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/analytics" />
-        <h1 className="waka-console-title">{say("adminAnalyticsTitle")}</h1>
-        <p className="waka-cohort-saver" role="status">
-          {say("notReached")}
-        </p>
-        <button type="button" className="waka-console-button" onClick={() => setAttempt((n) => n + 1)}>
-          {say("worldRetry")}
-        </button>
-      </main>
-    );
-  }
-
-  const runningRows: NumberGroupRow[] =
-    data?.running.state === "ok"
-      ? (() => {
-          const r = data.running;
-          const waitingParts: string[] = [];
-          if (r.waiting.overdue > 0) {
-            waitingParts.push(
-              formatMessage(locale, "adminAnalyticsWaitingCount", {
-                count: r.waiting.overdue,
-                age: formatDuration(r.waiting.oldestMs, locale),
-              }),
-            );
-          }
-          if (r.waiting.stuck > 0) {
-            waitingParts.push(formatMessage(locale, "adminAnalyticsStuckCount", { count: r.waiting.stuck }));
-          }
-          const waitingText = waitingParts.length > 0 ? waitingParts.join(" · ") : say("adminAnalyticsNoneLate");
-
-          const failedText =
-            r.failed.length === 0
-              ? say("adminAnalyticsNone")
-              : r.failed.map((item) => `${item.jobs} ${kindLabel(item.kind)}`).join(" · ");
-
-          const latencyText = (pair: { medianMs: AnalyticsCount; p90Ms: AnalyticsCount }) =>
-            pair.medianMs === null || pair.p90Ms === null
-              ? say("broadcastHeldBack")
-              : formatMessage(locale, "adminAnalyticsLatency", {
-                  median: formatDuration(pair.medianMs, locale),
-                  p90: formatDuration(pair.p90Ms, locale),
-                });
-
-          const signupText =
-            r.signups.mode === "closed"
-              ? say("adminAnalyticsSignupsClosed")
-              : r.signups.mode === "limited" && r.signups.limit !== null
-                ? formatMessage(locale, "adminAnalyticsSignupsOf", {
-                    count: showCount(r.signups.busiestHour),
-                    limit: r.signups.limit,
-                  })
-                : showCount(r.signups.busiestHour);
-
-          return [
-            { label: say("adminAnalyticsWaiting"), value: waitingText },
-            { label: say("adminAnalyticsFailed"), value: failedText },
-            { label: say("adminAnalyticsLineTime"), value: latencyText(r.answerTime.line) },
-            { label: say("adminAnalyticsReplyTime"), value: latencyText(r.answerTime.reply) },
-            { label: say("adminAnalyticsHourlyLimit"), value: showCount(r.atHourlyLimit) },
-            { label: say("adminAnalyticsSignups"), value: signupText },
-            ...r.spend.map((item) => ({
-              key: `spend-${item.groupId}`,
-              label: formatMessage(locale, "adminAnalyticsSpend", { name: item.name }),
-              value:
-                item.usd === null || item.paceUsd === null
-                  ? say("broadcastHeldBack")
-                  : formatMessage(locale, "adminAnalyticsSpendValue", {
-                      usd: formatUsd(item.usd),
-                      ceiling: formatUsd(item.ceilingUsd),
-                      pace: formatUsd(item.paceUsd),
-                    }),
-            })),
-          ];
-        })()
-      : [];
-
-  const peopleRows: NumberGroupRow[] =
-    data?.people.state === "ok"
-      ? [
-          { label: say("adminAnalyticsNewYesterday"), value: showCount(data.people.newAccounts.yesterday) },
-          { label: say("adminAnalyticsNewEarlier"), value: showCount(data.people.newAccounts.earlier) },
-          { label: say("adminAnalyticsNewWeek"), value: showCount(data.people.newAccounts.week) },
-          { label: say("adminAnalyticsFirstDaySaved"), value: showCount(data.people.firstDay.saved) },
-          { label: say("adminAnalyticsFirstDayLine"), value: showCount(data.people.firstDay.gotLine) },
-          { label: say("adminAnalyticsActiveYesterday"), value: showCount(data.people.active.yesterday) },
-          { label: say("adminAnalyticsActiveWeek"), value: showCount(data.people.active.week) },
-        ]
-      : [];
-
-  const memoryRows: NumberGroupRow[] =
-    data?.memory.state === "ok"
-      ? [
-          { label: say("adminAnalyticsOwnSavers"), value: showCount(data.memory.savers) },
-          { label: say("adminAnalyticsMedianPerPerson"), value: showCount(data.memory.medianPerSaver) },
-          { label: say("adminAnalyticsWayWords"), value: showCount(data.memory.waysToSave.words) },
-          { label: say("adminAnalyticsWayLink"), value: showCount(data.memory.waysToSave.link) },
-          { label: say("adminAnalyticsWayPhoto"), value: showCount(data.memory.waysToSave.photo) },
-          { label: say("adminAnalyticsWayVoice"), value: showCount(data.memory.waysToSave.voice) },
-          { label: say("adminAnalyticsWayFile"), value: showCount(data.memory.waysToSave.file) },
-          { label: say("adminAnalyticsWayChat"), value: showCount(data.memory.waysToSave.chat) },
-          { label: say("adminAnalyticsFromLists"), value: showCount(data.memory.fromSharedLists) },
-          { label: say("adminAnalyticsTrue"), value: showCount(data.memory.answers.true) },
-          { label: say("adminAnalyticsPartly"), value: showCount(data.memory.answers.partly) },
-          { label: say("adminAnalyticsNotTrue"), value: showCount(data.memory.answers.notTrue) },
-          { label: say("adminAnalyticsWeekGiven"), value: showCount(data.memory.weekReadings.given) },
-          { label: say("adminAnalyticsWeekAnswered"), value: showCount(data.memory.weekReadings.answered) },
-          { label: say("adminAnalyticsPutRight"), value: showCount(data.memory.putRight) },
-        ]
-      : [];
-
-  const afterSavingRows: NumberGroupRow[] =
-    data?.sharedLists.state === "ok"
-      ? [
-          { label: say("adminAnalyticsAfterSavers"), value: showCount(data.sharedLists.afterSaving.savers) },
-          { label: say("adminAnalyticsAfterThought"), value: showCount(data.sharedLists.afterSaving.withThought) },
-          { label: say("adminAnalyticsAfterSettled"), value: showCount(data.sharedLists.afterSaving.settled) },
-          { label: say("adminAnalyticsAfterOwn"), value: showCount(data.sharedLists.afterSaving.ownSaveWithin7Days) },
-        ]
-      : [];
-
-  const needsLookCaption =
-    data?.running.state === "ok" && data.running.needsLook.length > 0
-      ? formatMessage(locale, "adminAnalyticsNeedsLookLine", {
-          reasons: data.running.needsLook.map(needLabel).join(" · "),
-        })
-      : undefined;
+  const cohortsOn = data ? data.programs.state !== "off" : undefined;
+  const derivedStatus: ApiAdminAnalyticsStatus | null = data
+    ? { asOf: data.asOf, cohorts: data.programs.state !== "off", running: data.running }
+    : null;
 
   return (
-    <main className="waka-page waka-console" data-admin-analytics data-held-scroller>
-      <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/analytics" />
-      <h1 className="waka-console-title">{say("adminAnalyticsTitle")}</h1>
-      {data ? (
-        <p className="waka-cohort-saver" data-analytics-held-note>
-          {say("adminAnalyticsHeldBackNote")}
-        </p>
+    <AdminShell
+      locale={locale}
+      activeNav="overview"
+      status={derivedStatus}
+      cohortsOn={cohortsOn}
+      dataAttr={{ "data-admin-analytics": true }}
+    >
+      <div className="waka-adm-topbar">
+        <div>
+          <h1 className="waka-adm-title">{say("adminAnalyticsTitle")}</h1>
+        </div>
+        {cohortsOn ? (
+          <div className="waka-adm-actions">
+            <Link to="/admin/people" className="waka-adm-btn waka-adm-btn--primary">
+              {say("adminNavPeople")}
+            </Link>
+            <Link to="/admin/send" className="waka-adm-btn">
+              {say("adminDoorSend")}
+            </Link>
+          </div>
+        ) : null}
+      </div>
+
+      {phase === "unread" ? (
+        <div className="waka-adm-card">
+          <p className="waka-cohort-saver" role="status">
+            {say("notReached")}
+          </p>
+          <button type="button" className="waka-adm-btn" onClick={() => setAttempt((n) => n + 1)}>
+            {say("worldRetry")}
+          </button>
+        </div>
+      ) : data ? (
+        <AdminAnalyticsBody data={data} locale={locale} />
       ) : null}
-
-      {data ? (
-        <>
-          <NumberGroup
-            title={say("adminAnalyticsRunning")}
-            mark="running"
-            rows={runningRows}
-            caption={needsLookCaption}
-            failed={data.running.state === "failed"}
-            locale={locale}
-          />
-
-          <NumberGroup
-            title={say("adminAnalyticsPeople")}
-            mark="people"
-            rows={peopleRows}
-            caption={formatMessage(locale, "adminAnalyticsWindow", { from: data.days.from, to: data.days.to })}
-            failed={data.people.state === "failed"}
-            locale={locale}
-          />
-
-          <NumberGroup
-            title={say("adminAnalyticsMemory")}
-            mark="memory"
-            rows={memoryRows}
-            caption={say("adminAnalyticsAnswersBar")}
-            failed={data.memory.state === "failed"}
-            locale={locale}
-          />
-
-          {data.sharedLists.state !== "off" ? (
-            <NumberGroup
-              title={say("adminAnalyticsSharedLists")}
-              mark="shared-lists"
-              rows={afterSavingRows}
-              failed={data.sharedLists.state === "failed"}
-              locale={locale}
-            >
-              {data.sharedLists.state === "ok" ? (
-                data.sharedLists.lists.length === 0 ? (
-                  <p className="waka-cohort-saver">{say("adminAnalyticsNoPublishedLists")}</p>
-                ) : (
-                  <ul className="waka-week-list" data-analytics-lists>
-                    {data.sharedLists.lists.map((list) => (
-                      <li key={list.id} className="waka-bc-card" data-analytics-list={list.id}>
-                        <strong className="waka-bc-card-title" lang={textLang(list.title)}>
-                          {list.title}
-                        </strong>
-                        <span className="waka-cohort-saver" lang={textLang(list.programName)}>
-                          {list.programName}
-                        </span>
-                        <p className="waka-bc-counts">
-                          {formatMessage(locale, "adminAnalyticsListReach", {
-                            could: showCount(list.couldOpen),
-                            opened: showCount(list.opened),
-                            saved: showCount(list.saved),
-                          })}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )
-              ) : null}
-            </NumberGroup>
-          ) : null}
-
-          {data.programs.state !== "off" ? (
-            <section className="waka-console-part" data-number-group="programs">
-              <h2 className="waka-became-what">{say("adminAnalyticsPrograms")}</h2>
-              {data.programs.state === "failed" ? (
-                <p className="waka-cohort-saver" role="status" data-group-failed="programs">
-                  {say("consoleNumbersFailed")}
-                </p>
-              ) : data.programs.rows.length === 0 ? (
-                <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
-              ) : (
-                <div className="waka-analytics-programs" data-analytics-programs>
-                  {data.programs.rows.map((program) => {
-                    const header = (
-                      <div className="waka-bc-head">
-                        <strong className="waka-bc-card-title" lang={textLang(program.name)}>
-                          {program.name}
-                        </strong>
-                        <span className="waka-cohort-saver">
-                          {say("adminAnalyticsProgramJoined")}: {showCount(program.students)}
-                        </span>
-                      </div>
-                    );
-                    return (
-                      <article key={program.id} className="waka-bc-card" data-analytics-program={program.id}>
-                        {program.runs ? (
-                          <Link
-                            to={`/cohort-console/c/${program.id}/numbers`}
-                            className="waka-analytics-program-link"
-                            data-program-numbers-link={program.id}
-                          >
-                            {header}
-                          </Link>
-                        ) : (
-                          header
-                        )}
-                        {program.belowFloor || !program.figures ? (
-                          <p className="waka-cohort-saver">{say("adminAnalyticsBelowFloor")}</p>
-                        ) : (
-                          <dl className="waka-console-counts">
-                            <div>
-                              <dt>{say("adminAnalyticsProgramSaved")}</dt>
-                              <dd>{showCount(program.figures.saved)}</dd>
-                            </div>
-                            <div>
-                              <dt>{say("adminAnalyticsProgramTrue")}</dt>
-                              <dd>{showCount(program.figures.readingTrueOrPartly)}</dd>
-                            </div>
-                            <div>
-                              <dt>{say("adminAnalyticsProgramMet")}</dt>
-                              <dd>{showCount(program.figures.metSomeone)}</dd>
-                            </div>
-                            <div>
-                              <dt>{say("adminAnalyticsProgramKeepTalking")}</dt>
-                              <dd>{showCount(program.figures.bothKeepTalking)}</dd>
-                            </div>
-                            <div>
-                              <dt>{say("adminAnalyticsProgramInPod")}</dt>
-                              <dd>{showCount(program.figures.inPod)}</dd>
-                            </div>
-                            <div>
-                              <dt>
-                                {say("adminAnalyticsProgramPodTwice")}
-                                <span className="waka-analytics-bar"> · {say("adminAnalyticsProgramPodBar")}</span>
-                              </dt>
-                              <dd>{showCount(program.figures.podMetTwice)}</dd>
-                            </div>
-                            <div>
-                              <dt>{say("adminAnalyticsProgramPodMade")}</dt>
-                              <dd>{showCount(program.figures.podMadeSomething)}</dd>
-                            </div>
-                          </dl>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          ) : null}
-        </>
-      ) : null}
-    </main>
+    </AdminShell>
   );
 }

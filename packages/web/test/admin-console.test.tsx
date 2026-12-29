@@ -36,7 +36,9 @@ const mocks = vi.hoisted(() => ({
   publishAdminCohortList: vi.fn(),
   archiveAdminCohortList: vi.fn(),
   fetchAdminCohortMembers: vi.fn(),
+  fetchAdminUsersDirectory: vi.fn(),
   addAdminCohortMembers: vi.fn(),
+  addAdminCohortMembersByProfileIds: vi.fn(),
   removeAdminCohortMember: vi.fn(),
 }));
 
@@ -72,7 +74,9 @@ vi.mock("../src/lib/api/admin-members", async () => {
   return {
     ...actual,
     fetchAdminCohortMembers: (...args: unknown[]) => mocks.fetchAdminCohortMembers(...args),
+    fetchAdminUsersDirectory: (...args: unknown[]) => mocks.fetchAdminUsersDirectory(...args),
     addAdminCohortMembers: (...args: unknown[]) => mocks.addAdminCohortMembers(...args),
+    addAdminCohortMembersByProfileIds: (...args: unknown[]) => mocks.addAdminCohortMembersByProfileIds(...args),
     removeAdminCohortMember: (...args: unknown[]) => mocks.removeAdminCohortMember(...args),
   };
 });
@@ -202,6 +206,7 @@ function renderAt(path: string) {
         <Routes>
           <Route path="/admin" element={<AdminHub view="home" />} />
           <Route path="/admin/analytics" element={<AdminHub view="analytics" />} />
+          <Route path="/admin/people" element={<AdminHub view="people" />} />
           <Route path="/admin/send" element={<AdminHub view="send" />} />
           <Route path="/admin/programs" element={<AdminHub view="programs" />} />
           <Route path="/admin/c/:groupId" element={<AdminHub view="program" />} />
@@ -229,6 +234,10 @@ function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  mocks.fetchAdminAnalyticsStatus.mockResolvedValue(SAMPLE_STATUS_ON);
+  mocks.fetchAdminAnalytics.mockResolvedValue(SAMPLE_ANALYTICS);
+  mocks.fetchAdminCohorts.mockResolvedValue(SAMPLE_COHORTS);
+  mocks.fetchAdminUsersDirectory.mockResolvedValue({ users: [], nextCursor: null, totalMatching: 0 });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -296,7 +305,7 @@ describe("unified Admin Console (/admin*)", () => {
     expect(peopleText).toContain("Finished days (Seoul): 2027-01-13 to 2027-01-19");
     expect(peopleText).toContain("New accounts yesterdayHeld back");
     expect(peopleText).toContain("Got a first line on day oneHeld back");
-    expect(peopleText).toContain("New accounts (this week)12");
+    expect(peopleText).toContain("12New accounts (this week)");
 
     // Program links ONLY appear for runs === true; below-floor card still explains Under 5
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[0]!.id}"]`)?.getAttribute("href")).toBe(
@@ -546,7 +555,10 @@ describe("unified Admin Console (/admin*)", () => {
     expect(aliceRow.textContent).toContain("Email not verified");
     expect(aliceRow.querySelector<HTMLButtonElement>('[data-act="remove-member"]')!.getAttribute("aria-label")).toBe("Remove Alice");
 
-    // Single email submits directly without bulk confirm
+    // Open collapsible paste-emails drawer: single email submits directly without bulk confirm
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-paste"]')!.click();
+    });
     const box = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Email addresses"]')!;
     await act(async () => { setInputValue(box, "solo@snu.ac.kr"); });
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="add-members"]')!.click(); });
@@ -627,5 +639,68 @@ describe("unified Admin Console (/admin*)", () => {
     await renderAt(`/admin/c/other-id/people`);
     await flush();
     expect(host.querySelector("[data-people-missing]")?.textContent).toContain("This program isn't available right now.");
+  });
+
+  it("on /admin/people: supports directory search/checkboxes/Shift+click batch placement by profileIds and Undo toast", async () => {
+    const cohort = SAMPLE_COHORTS[0]!;
+    mocks.fetchAdminCohortMembers.mockResolvedValue({
+      cohort,
+      members: [
+        { profileId: "admin-p", name: "Admin", email: "team@waka.im", role: "owner", joinedAt: "2027-01-01T00:00:00Z", consented: false, verified: true },
+      ],
+    });
+    mocks.fetchAdminUsersDirectory.mockResolvedValue({
+      users: [
+        { profileId: "u-1", name: "Jiyeon Kim", email: "jiyeon@snu.ac.kr", verified: true, createdAt: "2027-01-02T00:00:00Z", cohorts: [] },
+        { profileId: "u-2", name: "Minho Park", email: "minho@snu.ac.kr", verified: true, createdAt: "2027-01-02T00:00:00Z", cohorts: [] },
+        { profileId: "u-3", name: "Soyeon Lee", email: "soyeon@snu.ac.kr", verified: false, createdAt: "2027-01-02T00:00:00Z", cohorts: [] },
+      ],
+      nextCursor: null,
+      totalMatching: 3,
+    });
+    mocks.addAdminCohortMembersByProfileIds.mockResolvedValue({
+      added: [
+        { profileId: "u-1", name: "Jiyeon Kim", email: "jiyeon@snu.ac.kr", verified: true },
+        { profileId: "u-2", name: "Minho Park", email: "minho@snu.ac.kr", verified: true },
+        { profileId: "u-3", name: "Soyeon Lee", email: "soyeon@snu.ac.kr", verified: false },
+      ],
+      alreadyIn: [],
+      notFound: [],
+      invalid: [],
+      people: 3,
+    });
+    mocks.removeAdminCohortMember.mockResolvedValue(undefined);
+
+    await renderAt("/admin/people");
+    await flush();
+
+    // Auto-selects first seated cohort and renders directory users + drag handles
+    expect(host.querySelector('[data-cohort-bucket="' + cohort.id + '"]')).not.toBeNull();
+    expect(host.querySelector('[data-drag-handle="u-1"]')).not.toBeNull();
+
+    // Click row 1, then Shift+click row 3 -> selects all 3 users and reveals sticky batch bar
+    await act(async () => {
+      host.querySelector<HTMLDivElement>('[data-directory-user="u-1"]')!.click();
+    });
+    await act(async () => {
+      const row3 = host.querySelector<HTMLDivElement>('[data-directory-user="u-3"]')!;
+      row3.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    });
+    expect(host.querySelector("[data-selection-bar]")?.textContent).toContain("3 selected");
+
+    // Batch add uses profileIds directly (no bulk confirm for <=10) and offers Undo toast
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="add-selected-users"]')!.click();
+    });
+    await flush();
+    expect(mocks.addAdminCohortMembersByProfileIds).toHaveBeenCalledWith(cohort.id, ["u-1", "u-2", "u-3"]);
+    expect(host.querySelector("[data-admin-toast]")?.textContent).toContain("Added 3 to SNU January");
+
+    // Undo cleanly removes the 3 newly added seats
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="undo-placement"]')!.click();
+    });
+    await flush();
+    expect(mocks.removeAdminCohortMember).toHaveBeenCalledTimes(3);
   });
 });

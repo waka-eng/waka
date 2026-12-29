@@ -137,10 +137,11 @@ async function main() {
     }
     const betaStudent = await joinAs("Beta Student", p2.joinCode);
     const gammaStudent = await joinAs("Gamma Student", p3.joinCode);
-    // Two existing WAKA accounts NOT yet in any program, for manual/bulk placement
+    // Three existing WAKA accounts NOT yet in any program, for checkbox, drag-and-drop & bulk paste placement
     const manualOne = await signUp({ baseUrl, name: "Manual Student 1" });
     const manualTwo = await signUp({ baseUrl, name: "Manual Student 2" });
-    made.push(manualOne, manualTwo);
+    const manualThree = await signUp({ baseUrl, name: "Manual Drag Student" });
+    made.push(manualOne, manualTwo, manualThree);
 
     const origin = new URL(baseUrl);
     const cookieDomain = origin.hostname;
@@ -157,65 +158,59 @@ async function main() {
       return { ctx, page };
     };
 
-    step("1. Settings -> single Admin door -> /admin home fits 360x740 & no horizontal scroll (EN)");
+    step("1. Settings -> single Admin door -> Desktop visual /admin dashboard & navigation (1440x900 EN)");
     {
-      const { ctx, page } = await openContext(360, 740, "en-US");
+      const { ctx, page } = await openContext(1440, 900, "en-US");
       try {
         await page.goto(baseUrl, { waitUntil: "networkidle" });
         await page.locator('[data-settings-open], button[aria-label*="Settings"], button[aria-label*="설정"]').first().click();
         await page.locator("[data-settings-admin]").waitFor({ state: "visible", timeout: 8_000 });
         assert.equal(await page.locator("[data-settings-console]").count(), 0, "Settings must only have ONE admin door");
-        await snap(page, "01-settings-360-en");
+        await snap(page, "01-settings-1440-en");
 
         await page.locator("[data-settings-admin]").click();
         await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
-        assert.equal(new URL(page.url()).pathname, "/admin");
-        await assertNoHorizontalOverflow(page, "/admin 360 EN");
-        const fit = await page.evaluate(() => {
-          const main = document.querySelector<HTMLElement>("[data-admin-home]")!;
-          return { scrollH: main.scrollHeight, clientH: main.clientHeight };
-        });
-        assert.ok(fit.scrollH <= fit.clientH + 4, `/admin home did not fit 360x740: ${fit.scrollH} > ${fit.clientH}`);
-        await snap(page, "02-admin-home-360-en");
-
-        // Walk through Analytics and back
-        await page.locator('[data-door="analytics"]').click();
         await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/analytics 360 EN");
+        assert.equal(new URL(page.url()).pathname, "/admin");
+        await assertNoHorizontalOverflow(page, "/admin 1440 EN");
+        await snap(page, "02-admin-overview-1440-en");
+
+        // Walk through Analytics via left rail
+        await page.locator('[data-door="analytics"]').click();
+        await page.locator('[data-admin-analytics] [data-number-group="programs"]').waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/analytics 1440 EN");
         const analyticsText = await page.locator("[data-admin-analytics]").innerText();
         assert.ok(analyticsText.includes("E2E Alpha"), "Analytics should show E2E Alpha");
         assert.ok(analyticsText.includes("E2E Beta"), "Analytics should show E2E Beta");
         assert.ok(analyticsText.includes("Held back"), "Analytics should show Held back for suppressed cells");
         assert.ok(!analyticsText.includes("Alpha Student 1"), "Analytics must never leak student names");
-        await snap(page, "03-admin-analytics-360-en");
-        await page.locator("[data-back], .waka-surface-back").first().click();
-        await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
+        await snap(page, "03-admin-analytics-1440-en");
 
-        // Walk through Programs and back
+        // Walk through Programs via left rail
         await page.locator('[data-door="programs"]').click();
         await page.locator("[data-admin-program-list]").waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/programs 360 EN");
-        await snap(page, "04-admin-programs-360-en");
-        await page.locator("[data-back], .waka-surface-back").first().click();
-        await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/programs 1440 EN");
+        await snap(page, "04-admin-programs-1440-en");
 
-        // 2. Share one list with 2 of 3 programs (Alpha + Beta, NOT Gamma)
-        step("2. /admin/send shares one list with 2 of 3 programs; only those 2 students see it");
+        // 2. Share one list with 2 of 3 programs (Alpha + Beta, NOT Gamma) + live preview check
+        step("2. /admin/send live preview + shares one list with 2 of 3 programs; only those 2 students see it");
         await page.locator('[data-door="send"]').click();
         await page.locator("[data-send-program-list]").waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/send 360 EN");
+        await assertNoHorizontalOverflow(page, "/admin/send 1440 EN");
         await page.locator('input[aria-label="Title"]').fill("Opening Notes");
         await page.locator("[data-bulk-paste] textarea").fill("Keep small sharp tools.\n\nWrite down what stayed.");
+        const previewText = await page.locator("[data-send-live-preview]").innerText();
+        assert.ok(previewText.includes("Keep small sharp tools."), "Broadcast Studio live preview must show first item");
         await page.locator(`[data-send-program="${p1.id}"] input[type="checkbox"]`).check();
         await page.locator(`[data-send-program="${p2.id}"] input[type="checkbox"]`).check();
-        await snap(page, "05-admin-send-filled-360-en");
+        await snap(page, "05-admin-send-filled-1440-en");
         await page.locator('[data-act="send-publish"]').click();
         await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
         const confirmText = await page.locator("[data-send-confirm]").innerText();
         assert.ok(confirmText.includes("E2E Alpha") && confirmText.includes("E2E Beta"), "Confirm must name both programs");
         await page.locator('[data-act="confirm-send"]').click();
         await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
-        await snap(page, "06-admin-send-result-360-en");
+        await snap(page, "06-admin-send-result-1440-en");
 
         const alphaLists = await call<{ lists: Array<{ id: string; title: string }> }>(alphaStudents[0]!, "GET", "/api/lists");
         const betaLists = await call<{ lists: Array<{ id: string; title: string }> }>(betaStudent, "GET", "/api/lists");
@@ -231,42 +226,67 @@ async function main() {
         step("3. edit Alpha's copy and take Beta's down; verify total independence");
         await page.locator(`[data-send-result-row="${p1.id}"] a`).click();
         await page.locator(`[data-authored-list="${alphaListId}"]`).waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/c/:id 360 EN");
+        await assertNoHorizontalOverflow(page, "/admin/c/:id 1440 EN");
         await page.locator(`[data-authored-list="${alphaListId}"] [data-act="edit-list"]`).click();
         await page.locator('input[aria-label="Title"]').fill("Opening Notes Revised");
         await page.locator('[data-act="save-draft"]').click();
         await page.locator(`[data-authored-list="${alphaListId}"]`).filter({ hasText: "Opening Notes Revised" }).waitFor({ timeout: 8_000 });
 
-        // 3b. /admin/c/:groupId/people — manual & bulk add existing WAKA accounts + 2-tap remove
-        step("3b. /admin/c/:id/people bulk-adds existing accounts, reports unmatched, and removes with 2-tap confirm");
+        // 3b. /admin/c/:groupId/people — visual directory checkboxes + drag-and-drop + collapsible bulk paste + 2-tap remove
+        step("3b. /admin/c/:id/people: checkbox selection from existing users + drag-and-drop + bulk email paste + 2-tap remove");
         await page.locator('[data-act="open-people"]').click();
         await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 360 EN");
-        await snap(page, "06b-admin-people-360-en");
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 1440 EN");
 
+        // Directory shows existing WAKA user manualOne (not yet in Alpha) -> check & add via checkbox bar!
+        await page.locator(`[data-directory-user="${manualOne.profileId}"]`).waitFor({ state: "visible", timeout: 8_000 });
+        await snap(page, "06b-admin-people-studio-1440-en");
+        await page.locator(`[data-directory-user="${manualOne.profileId}"] input[type="checkbox"]`).click();
+        await page.locator("[data-selection-bar]").waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-act="add-selected-users"]').click();
+        await page.locator(`[data-member-row="${manualOne.profileId}"]`).waitFor({ state: "visible", timeout: 8_000 });
+
+        // Drag manualThree's drag handle onto E2E Beta's drop bucket card -> seats them in E2E Beta!
+        const grip = page.locator(`[data-drag-handle="${manualThree.profileId}"]`);
+        const betaBucket = page.locator(`[data-cohort-bucket="${p2.id}"]`);
+        await grip.waitFor({ state: "visible", timeout: 8_000 });
+        const gripBox = (await grip.boundingBox())!;
+        const betaBox = (await betaBucket.boundingBox())!;
+        await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(betaBox.x + betaBox.width / 2, betaBox.y + betaBox.height / 2, { steps: 12 });
+        await page.mouse.up();
+        await page.locator("[data-admin-toast]").filter({ hasText: "E2E Beta" }).waitFor({ state: "visible", timeout: 8_000 });
+        const dragCheck = await call<{ members: Array<{ profileId: string }> }>(admin, "GET", `/api/admin/cohorts/${p2.id}/members`);
+        assert.ok(
+          dragCheck.json.members.some((m) => m.profileId === manualThree.profileId),
+          "Dragging user onto E2E Beta bucket must place them into E2E Beta",
+        );
+
+        // Open collapsible Paste emails drawer to also verify bulk paste + alreadyIn + unmatched reporting
+        await page.locator('[data-act="toggle-paste"]').click();
         await page
           .locator('[data-add-people] textarea')
           .fill(
             [
-              `Manual Student 1\t${manualOne.email}`,
               `Manual Student 2 <${manualTwo.email.toUpperCase()}>`,
               alphaStudents[0]!.email,
               "nobody-yet@snu.ac.kr",
             ].join("\n"),
           );
-        await page.locator("[data-parsed-preview]").filter({ hasText: "4 emails ready" }).waitFor({ timeout: 5_000 });
+        await page.locator("[data-parsed-preview]").filter({ hasText: "3 emails ready" }).waitFor({ timeout: 5_000 });
         await page.locator('[data-act="add-members"]').click();
         await page.locator("[data-add-confirm]").waitFor({ state: "visible", timeout: 5_000 });
         await page.locator('[data-act="confirm-add-members"]').click();
         await page.locator("[data-add-result]").waitFor({ state: "visible", timeout: 8_000 });
 
         const addedText = await page.locator("[data-result-added]").innerText();
-        assert.ok(addedText.includes(manualOne.email) && addedText.includes(manualTwo.email), "Added group must list both new students");
+        assert.ok(addedText.includes(manualTwo.email), "Added group must list manualTwo");
         const alreadyText = await page.locator("[data-result-already]").innerText();
         assert.ok(alreadyText.includes(alphaStudents[0]!.email), "Already-in group must list existing student");
         const missingText = await page.locator("[data-result-not-found]").innerText();
         assert.ok(missingText.includes("nobody-yet@snu.ac.kr"), "Unmatched group must list missing email");
-        await snap(page, "06c-admin-people-result-360-en");
+        await snap(page, "06c-admin-people-result-1440-en");
 
         // Newly added accounts immediately see Alpha's broadcast feed
         const manualOneFeed = await call<{ shared: Array<{ groupId: string }> }>(manualOne, "GET", "/api/lists/items");
@@ -324,7 +344,7 @@ async function main() {
 
         await page.locator('[data-act="confirm-send"]').click();
         await page.locator("[data-send-unknown]").waitFor({ state: "visible", timeout: 8_000 });
-        await snap(page, "07-admin-send-unknown-360-en");
+        await snap(page, "07-admin-send-unknown-1440-en");
 
         await page.locator('[data-act="retry-send"]').click();
         await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
@@ -337,29 +357,30 @@ async function main() {
       }
     }
 
-    // 5. Korean 360px + Desktop 1280px + Cohorts-off check
-    step("5. Korean 360px, Desktop 1280px, and cohorts-off visual & layout checks");
+    // 5. Korean Desktop 1280px + Cohorts-off check
+    step("5. Korean Desktop 1280px + /admin/people + cohorts-off checks");
     {
-      const { ctx, page } = await openContext(360, 740, "ko-KR");
+      const { ctx, page } = await openContext(1280, 800, "ko-KR");
       try {
         await page.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
         await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin 360 KO");
-        await snap(page, "08-admin-home-360-ko");
+        await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin 1280 KO");
+        await snap(page, "08-admin-overview-1280-ko");
 
         await page.goto(`${baseUrl}/admin/analytics`, { waitUntil: "networkidle" });
         await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/analytics 360 KO");
+        await assertNoHorizontalOverflow(page, "/admin/analytics 1280 KO");
         const koAnalytics = await page.locator("[data-admin-analytics]").innerText();
         assert.ok(koAnalytics.includes("비공개"), "KO analytics should show 비공개 for held-back figures");
-        await snap(page, "09-admin-analytics-360-ko");
+        await snap(page, "09-admin-analytics-1280-ko");
 
-        await page.goto(`${baseUrl}/admin/c/${p1.id}/people`, { waitUntil: "networkidle" });
-        await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 360 KO");
-        await snap(page, "09b-admin-people-360-ko");
+        await page.goto(`${baseUrl}/admin/people`, { waitUntil: "networkidle" });
+        await page.locator("[data-users-directory]").waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/people 1280 KO");
+        await snap(page, "09b-admin-people-1280-ko");
 
-        // Simulate cohorts-off status on /admin -> stays open with Analytics only
+        // Simulate cohorts-off status on /admin -> stays open with Overview/Analytics only
         await page.route("**/api/admin/analytics/status", async (route) => {
           const real = await route.fetch();
           const json = (await real.json()) as Record<string, unknown>;
@@ -369,40 +390,14 @@ async function main() {
         await page.locator('[data-door="analytics"]').waitFor({ state: "visible", timeout: 8_000 });
         assert.equal(await page.locator('[data-door="send"]').count(), 0);
         assert.equal(await page.locator('[data-door="programs"]').count(), 0);
-        await snap(page, "10-admin-home-cohorts-off-360-ko");
+        assert.equal(await page.locator('[data-door="people"]').count(), 0);
+        await snap(page, "10-admin-cohorts-off-1280-ko");
       } finally {
         await ctx.close();
       }
     }
 
-    {
-      const { ctx, page } = await openContext(1280, 800, "en-US");
-      try {
-        await page.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
-        await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin 1280 EN");
-        await snap(page, "11-admin-home-1280-en");
-
-        await page.goto(`${baseUrl}/admin/analytics`, { waitUntil: "networkidle" });
-        await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/analytics 1280 EN");
-        await snap(page, "12-admin-analytics-1280-en");
-
-        await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
-        await page.locator("[data-send-program-list]").waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/send 1280 EN");
-        await snap(page, "13-admin-send-1280-en");
-
-        await page.goto(`${baseUrl}/admin/c/${p1.id}/people`, { waitUntil: "networkidle" });
-        await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 1280 EN");
-        await snap(page, "13b-admin-people-1280-en");
-      } finally {
-        await ctx.close();
-      }
-    }
-
-    console.log("  ✓ e2e:admin passed all 6 scenarios (360px + 1280px, EN + KO, cohorts on + off, bulk member placement)");
+    console.log("  ✓ e2e:admin passed all desktop visual dashboard & People Studio scenarios (1440px EN + 1280px KO)");
   } finally {
     await browser.close();
     for (const s of made.reverse()) {

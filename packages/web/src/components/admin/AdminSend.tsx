@@ -43,7 +43,7 @@ import {
   type BroadcastEditorState,
 } from "../BroadcastEditor";
 import { Door } from "../Door";
-import { SurfaceHeader } from "../SurfaceHeader";
+import { AdminShell } from "./AdminShell";
 
 const SEND_DRAFT_KEY = "send";
 const MAX_SEND_PROGRAMS = 20;
@@ -70,11 +70,10 @@ function makeRequestId(): string {
 export function AdminSend({
   locale,
   draftScope = null,
-  onBack,
 }: {
   locale: SupportedLocale;
   draftScope?: ProfileStorageScope | null;
-  onBack: () => void;
+  onBack?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const scopeKey = draftScope ? `${draftScope.accountId}:${draftScope.profileId}` : "";
@@ -379,31 +378,33 @@ export function AdminSend({
 
   if (phase === "off") {
     return (
-      <main className="waka-page waka-console" data-admin-send data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/send" />
-        <h1 className="waka-console-title">{say("adminSendTitle")}</h1>
-        <p className="waka-cohort-saver" data-programs-off>
-          {say("adminProgramsOff")}
-        </p>
-        <Link to="/admin" className="waka-bc-link-button">
-          {say("adminBackToAdmin")}
-        </Link>
-      </main>
+      <AdminShell locale={locale} activeNav="send" cohortsOn={false} dataAttr={{ "data-admin-send": true }}>
+        <div className="waka-adm-card">
+          <h1 className="waka-adm-title">{say("adminSendTitle")}</h1>
+          <p className="waka-cohort-saver" data-programs-off>
+            {say("adminProgramsOff")}
+          </p>
+          <Link to="/admin" className="waka-adm-btn">
+            {say("adminBackToAdmin")}
+          </Link>
+        </div>
+      </AdminShell>
     );
   }
 
   if (phase === "unread") {
     return (
-      <main className="waka-page waka-console" data-admin-send data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/send" />
-        <h1 className="waka-console-title">{say("adminSendTitle")}</h1>
-        <p className="waka-cohort-saver" role="status">
-          {say("notReached")}
-        </p>
-        <button type="button" className="waka-console-button" onClick={() => setAttempt((n) => n + 1)}>
-          {say("worldRetry")}
-        </button>
-      </main>
+      <AdminShell locale={locale} activeNav="send" dataAttr={{ "data-admin-send": true }}>
+        <div className="waka-adm-card">
+          <h1 className="waka-adm-title">{say("adminSendTitle")}</h1>
+          <p className="waka-cohort-saver" role="status">
+            {say("notReached")}
+          </p>
+          <button type="button" className="waka-adm-btn" onClick={() => setAttempt((n) => n + 1)}>
+            {say("worldRetry")}
+          </button>
+        </div>
+      </AdminShell>
     );
   }
 
@@ -420,13 +421,28 @@ export function AdminSend({
       ? say("adminSendDraftOne")
       : formatMessage(locale, "adminSendDraftMany", { count: selectedCohorts.length });
 
+  const previewTarget = selectedCohorts[0] ?? cohorts[0] ?? null;
+  const previewFirst = combinedPreview[0] ?? null;
+
   return (
-    <main className="waka-page waka-console" data-admin-send data-held-scroller>
-      <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/send" />
-      <h1 className="waka-console-title">{say("adminSendTitle")}</h1>
+    <AdminShell locale={locale} activeNav="send" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-send": true }}>
+      <div className="waka-adm-topbar">
+        <div>
+          <h1 className="waka-adm-title">{say("adminSendTitle")}</h1>
+          <p className="waka-adm-sub">{say("adminDoorSendHint")}</p>
+        </div>
+        {selectedCohorts.length > 0 ? (
+          <span className="waka-adm-pill waka-adm-pill--warm">
+            {formatMessage(locale, "adminSendSelectedReach", {
+              programs: selectedCohorts.length,
+              people: sumPeople,
+            })}
+          </span>
+        ) : null}
+      </div>
 
       {result ? (
-        <section className="waka-console-part" data-send-result>
+        <section className="waka-adm-card" data-send-result>
           <p className="waka-cohort-saver" role="status">
             {result.results.every((row) => row.status === "draft")
               ? formatMessage(locale, "adminSendDoneDraft", { programs: result.results.length })
@@ -457,14 +473,14 @@ export function AdminSend({
               </li>
             ))}
           </ul>
-          <div className="waka-bc-acts">
-            <button type="button" className="waka-console-button" data-act="send-another" onClick={startAnother}>
+          <div className="waka-adm-actions">
+            <button type="button" className="waka-adm-btn waka-adm-btn--primary" data-act="send-another" onClick={startAnother}>
               {say("adminSendAnother")}
             </button>
           </div>
         </section>
       ) : conflictGroups ? (
-        <section className="waka-console-part" role="alert" data-send-conflict>
+        <section className="waka-adm-card" role="alert" data-send-conflict>
           <p className="waka-bc-error">{say("adminSendConflict")}</p>
           <ul className="waka-week-list" data-send-conflict-list>
             {conflictGroups.map((group) => (
@@ -476,219 +492,254 @@ export function AdminSend({
               </li>
             ))}
           </ul>
-          <div className="waka-bc-acts">
-            <button type="button" className="waka-console-button" data-act="send-another" onClick={startAnother}>
+          <div className="waka-adm-actions">
+            <button type="button" className="waka-adm-btn" data-act="send-another" onClick={startAnother}>
               {say("adminSendAnother")}
             </button>
           </div>
         </section>
       ) : (
-        <>
-          <section className="waka-console-part" data-send-write>
-            <h2 className="waka-became-what">{say("adminSendStepWrite")}</h2>
-            <div className="waka-bc-editor">
-              <BroadcastEditor
-                locale={locale}
-                editor={editor}
-                bulkRaw={bulkRaw}
-                bulkOpen={bulkOpen}
-                detailsOpen={detailsOpen}
-                disabled={busy || locked}
-                moments={singleSelected ? singleSelected.talks.map((talk) => ({ id: talk.id, title: talk.title })) : undefined}
-                pasteFieldRef={pasteFieldRef}
-                onChangeEditor={(next) => {
-                  setConfirmMode(null);
-                  setEditor(next);
-                }}
-                onChangeBulkRaw={(next) => {
-                  setConfirmMode(null);
-                  setBulkRaw(next);
-                }}
-                onToggleBulk={() => setBulkOpen((v) => !v)}
-                onToggleDetails={toggleDetails}
-                onApplyBulk={applyBulk}
-              />
-            </div>
-          </section>
+        <div className="waka-adm-bc-split">
+          <div className="waka-adm-stack">
+            <section className="waka-adm-card" data-send-write>
+              <h2 className="waka-adm-card-title">{say("adminSendStepWrite")}</h2>
+              <div className="waka-bc-editor">
+                <BroadcastEditor
+                  locale={locale}
+                  editor={editor}
+                  bulkRaw={bulkRaw}
+                  bulkOpen={bulkOpen}
+                  detailsOpen={detailsOpen}
+                  disabled={busy || locked}
+                  moments={singleSelected ? singleSelected.talks.map((talk) => ({ id: talk.id, title: talk.title })) : undefined}
+                  pasteFieldRef={pasteFieldRef}
+                  onChangeEditor={(next) => {
+                    setConfirmMode(null);
+                    setEditor(next);
+                  }}
+                  onChangeBulkRaw={(next) => {
+                    setConfirmMode(null);
+                    setBulkRaw(next);
+                  }}
+                  onToggleBulk={() => setBulkOpen((v) => !v)}
+                  onToggleDetails={toggleDetails}
+                  onApplyBulk={applyBulk}
+                />
+              </div>
+            </section>
 
-          <section className="waka-console-part" data-send-choose>
-            <h2 className="waka-became-what">{say("adminSendStepChoose")}</h2>
-            {phase === "ready" && cohorts.length === 0 ? (
-              <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
-            ) : (
-              <ul className="waka-send-programs" data-send-program-list>
-                {cohorts.map((cohort) => {
-                  const checked = selectedIds.includes(cohort.id);
-                  return (
-                    <li key={cohort.id} data-send-program={cohort.id}>
-                      <label className="waka-send-check">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={busy || locked || (!checked && atProgramLimit)}
-                          onChange={() => toggleCohort(cohort.id)}
-                        />
-                        <span className="waka-send-check-name" lang={textLang(cohort.name)}>
-                          {cohort.name}
-                        </span>
-                        <span className="waka-cohort-when">{formatPeople(cohort.people)}</span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {atProgramLimit ? (
-              <p className="waka-cohort-saver" data-send-limit-note>
-                {say("adminSendLimitNote")}
-              </p>
-            ) : null}
-          </section>
-
-          {errorText ? (
-            <div className="waka-console-part" role="alert" data-send-error>
-              <p className="waka-bc-error">{errorText}</p>
-              {missingPrograms ? (
-                <div className="waka-bc-acts">
-                  <button
-                    type="button"
-                    className="waka-console-button"
-                    data-act="refresh-programs"
-                    onClick={refreshPrograms}
-                  >
-                    {say("adminSendRefreshPrograms")}
-                  </button>
-                </div>
+            <section className="waka-adm-card" data-send-choose>
+              <h2 className="waka-adm-card-title">{say("adminSendStepChoose")}</h2>
+              {phase === "ready" && cohorts.length === 0 ? (
+                <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+              ) : (
+                <ul className="waka-send-programs" data-send-program-list>
+                  {cohorts.map((cohort) => {
+                    const checked = selectedIds.includes(cohort.id);
+                    return (
+                      <li key={cohort.id} data-send-program={cohort.id}>
+                        <label className="waka-send-check">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={busy || locked || (!checked && atProgramLimit)}
+                            onChange={() => toggleCohort(cohort.id)}
+                          />
+                          <span className="waka-send-check-name" lang={textLang(cohort.name)}>
+                            {cohort.name}
+                          </span>
+                          <span className="waka-cohort-when">{formatPeople(cohort.people)}</span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {atProgramLimit ? (
+                <p className="waka-cohort-saver" data-send-limit-note>
+                  {say("adminSendLimitNote")}
+                </p>
               ) : null}
-            </div>
-          ) : null}
+            </section>
 
-          {pendingPayload && busy ? (
-            <p className="waka-cohort-saver" role="status" data-send-sending>
-              {say("worldChatSending")}
-            </p>
-          ) : pendingPayload ? (
-            <div className="waka-bc-confirm" role="alert" data-send-unknown>
-              <p className="waka-bc-error">{say("adminSendUnknown")}</p>
-              <div className="waka-bc-acts">
-                <button
-                  type="button"
-                  className="waka-console-button"
-                  data-act="retry-send"
-                  disabled={busy}
-                  onClick={() => void commitSend(pendingPayload)}
-                >
-                  {say("adminSendTryAgain")}
-                </button>
-                <Link to="/admin/programs" className="waka-bc-link-button" data-act="check-programs">
-                  {say("adminSendCheckPrograms")}
-                </Link>
-                {confirmDiscard ? (
-                  <>
+            {errorText ? (
+              <div className="waka-adm-card" role="alert" data-send-error>
+                <p className="waka-bc-error">{errorText}</p>
+                {missingPrograms ? (
+                  <div className="waka-adm-actions">
                     <button
                       type="button"
-                      className="waka-console-button"
-                      data-act="confirm-discard-pending"
+                      className="waka-adm-btn"
+                      data-act="refresh-programs"
+                      onClick={refreshPrograms}
+                    >
+                      {say("adminSendRefreshPrograms")}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {pendingPayload && busy ? (
+              <p className="waka-cohort-saver" role="status" data-send-sending>
+                {say("worldChatSending")}
+              </p>
+            ) : pendingPayload ? (
+              <div className="waka-bc-confirm" role="alert" data-send-unknown>
+                <p className="waka-bc-error">{say("adminSendUnknown")}</p>
+                <div className="waka-adm-actions">
+                  <button
+                    type="button"
+                    className="waka-adm-btn waka-adm-btn--primary"
+                    data-act="retry-send"
+                    disabled={busy}
+                    onClick={() => void commitSend(pendingPayload)}
+                  >
+                    {say("adminSendTryAgain")}
+                  </button>
+                  <Link to="/admin/programs" className="waka-adm-btn" data-act="check-programs">
+                    {say("adminSendCheckPrograms")}
+                  </Link>
+                  {confirmDiscard ? (
+                    <>
+                      <button
+                        type="button"
+                        className="waka-adm-btn waka-adm-btn--danger"
+                        data-act="confirm-discard-pending"
+                        disabled={busy}
+                        onClick={startAnother}
+                      >
+                        {say("adminSendDiscardPending")}
+                      </button>
+                      <button
+                        type="button"
+                        className="waka-adm-btn"
+                        data-act="cancel-discard-pending"
+                        disabled={busy}
+                        onClick={() => setConfirmDiscard(false)}
+                      >
+                        {say("broadcastCancelEdit")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="waka-adm-btn"
+                      data-act="discard-pending"
                       disabled={busy}
-                      onClick={startAnother}
+                      onClick={() => setConfirmDiscard(true)}
                     >
                       {say("adminSendDiscardPending")}
                     </button>
-                    <button
-                      type="button"
-                      className="waka-console-button"
-                      data-act="cancel-discard-pending"
-                      disabled={busy}
-                      onClick={() => setConfirmDiscard(false)}
-                    >
-                      {say("broadcastCancelEdit")}
-                    </button>
-                  </>
-                ) : (
+                  )}
+                </div>
+              </div>
+            ) : confirmMode ? (
+              <div ref={confirmRef} tabIndex={-1} className="waka-bc-confirm" role="status" data-send-confirm>
+                <p className="waka-bc-error">
+                  {confirmMode === "publish"
+                    ? formatMessage(locale, "adminSendConfirmPublish", {
+                        items: combinedPreview.length,
+                        programs: selectedCohorts.length,
+                        people: sumPeople,
+                      })
+                    : formatMessage(locale, "adminSendConfirmDraft", {
+                        items: combinedPreview.length,
+                        programs: selectedCohorts.length,
+                      })}
+                </p>
+                <ul className="waka-send-confirm-list">
+                  {selectedCohorts.map((cohort) => (
+                    <li key={cohort.id}>
+                      <span lang={textLang(cohort.name)}>{cohort.name}</span> · {formatPeople(cohort.people)}
+                    </li>
+                  ))}
+                </ul>
+                {selectedCohorts.length > 1 ? (
+                  <p className="waka-cohort-saver">{say("adminSendOverlapHint")}</p>
+                ) : null}
+                <div className="waka-adm-actions">
                   <button
                     type="button"
-                    className="waka-console-button"
-                    data-act="discard-pending"
+                    className="waka-adm-btn waka-adm-btn--primary"
+                    data-act="confirm-send"
                     disabled={busy}
-                    onClick={() => setConfirmDiscard(true)}
+                    onClick={() => {
+                      const payload = buildPayload(confirmMode === "publish");
+                      if (payload) void commitSend(payload);
+                    }}
                   >
-                    {say("adminSendDiscardPending")}
+                    {confirmMode === "publish" ? say("adminSendConfirmAction") : say("adminSendConfirmDraftAction")}
                   </button>
-                )}
+                  <button
+                    type="button"
+                    className="waka-adm-btn"
+                    data-act="cancel-send-confirm"
+                    disabled={busy}
+                    onClick={() => setConfirmMode(null)}
+                  >
+                    {say("broadcastCancelEdit")}
+                  </button>
+                </div>
               </div>
+            ) : (
+              <div className="waka-adm-actions">
+                <button
+                  type="button"
+                  className="waka-adm-btn waka-adm-btn--primary"
+                  data-act="send-publish"
+                  disabled={busy || !editor.title.trim() || selectedCohorts.length === 0}
+                  onClick={() => requestConfirm("publish")}
+                >
+                  {shareButtonLabel}
+                </button>
+                <button
+                  type="button"
+                  className="waka-adm-btn"
+                  data-act="send-draft"
+                  disabled={busy || !editor.title.trim() || selectedCohorts.length === 0}
+                  onClick={() => requestConfirm("draft")}
+                >
+                  {draftButtonLabel}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN: LIVE STUDENT PREVIEW */}
+          <aside className="waka-adm-phone" aria-label={say("adminSendPreviewLabel")} data-send-live-preview>
+            <div className="waka-adm-phone-kicker">
+              {previewTarget ? previewTarget.name : say("adminSendPreviewLabel")}
             </div>
-          ) : confirmMode ? (
-            <div ref={confirmRef} tabIndex={-1} className="waka-bc-confirm" role="status" data-send-confirm>
-              <p className="waka-bc-error">
-                {confirmMode === "publish"
-                  ? formatMessage(locale, "adminSendConfirmPublish", {
-                      items: combinedPreview.length,
-                      programs: selectedCohorts.length,
-                      people: sumPeople,
-                    })
-                  : formatMessage(locale, "adminSendConfirmDraft", {
-                      items: combinedPreview.length,
-                      programs: selectedCohorts.length,
-                    })}
-              </p>
-              <ul className="waka-send-confirm-list">
-                {selectedCohorts.map((cohort) => (
-                  <li key={cohort.id}>
-                    <span lang={textLang(cohort.name)}>{cohort.name}</span> · {formatPeople(cohort.people)}
-                  </li>
-                ))}
-              </ul>
-              {selectedCohorts.length > 1 ? (
-                <p className="waka-cohort-saver">{say("adminSendOverlapHint")}</p>
+            <div className="waka-adm-phone-bubble">
+              {editor.title.trim() ? (
+                <span className="waka-adm-phone-meta" lang={textLang(editor.title)}>
+                  {editor.title.trim()}
+                </span>
               ) : null}
-              <div className="waka-bc-acts">
-                <button
-                  type="button"
-                  className="waka-console-button"
-                  data-act="confirm-send"
-                  disabled={busy}
-                  onClick={() => {
-                    const payload = buildPayload(confirmMode === "publish");
-                    if (payload) void commitSend(payload);
-                  }}
-                >
-                  {confirmMode === "publish" ? say("adminSendConfirmAction") : say("adminSendConfirmDraftAction")}
-                </button>
-                <button
-                  type="button"
-                  className="waka-console-button"
-                  data-act="cancel-send-confirm"
-                  disabled={busy}
-                  onClick={() => setConfirmMode(null)}
-                >
-                  {say("broadcastCancelEdit")}
-                </button>
+              <strong lang={previewFirst?.body ? textLang(previewFirst.body) : undefined}>
+                {previewFirst?.body.trim() || say("adminSendPreviewEmpty")}
+              </strong>
+              {combinedPreview.length > 0 ? (
+                <span className="waka-adm-phone-meta">
+                  {formatMessage(locale, "adminSendPreviewStep", { count: combinedPreview.length })}
+                </span>
+              ) : null}
+            </div>
+            {combinedPreview.slice(1, 4).map((row, idx) => (
+              <div key={row.key} className="waka-adm-phone-card">
+                <span className="waka-adm-card-meta">#{idx + 2}</span>
+                <span lang={textLang(row.body)}>{row.body}</span>
               </div>
+            ))}
+            <div className="waka-adm-phone-foot">
+              <span className="waka-adm-pill waka-adm-pill--warm">{say("adminSendPreviewSave")}</span>
+              <span className="waka-adm-pill">{say("adminSendPreviewPass")}</span>
+              <span className="waka-adm-pill">{say("adminSendPreviewThought")}</span>
             </div>
-          ) : (
-            <div className="waka-bc-acts">
-              <button
-                type="button"
-                className="waka-console-button"
-                data-act="send-publish"
-                disabled={busy || !editor.title.trim() || selectedCohorts.length === 0}
-                onClick={() => requestConfirm("publish")}
-              >
-                {shareButtonLabel}
-              </button>
-              <button
-                type="button"
-                className="waka-console-button"
-                data-act="send-draft"
-                disabled={busy || !editor.title.trim() || selectedCohorts.length === 0}
-                onClick={() => requestConfirm("draft")}
-              >
-                {draftButtonLabel}
-              </button>
-            </div>
-          )}
-        </>
+          </aside>
+        </div>
       )}
-    </main>
+    </AdminShell>
   );
 }

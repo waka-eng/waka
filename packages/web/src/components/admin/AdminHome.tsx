@@ -1,29 +1,36 @@
 /**
- * `/admin` — Unified Admin Console home (goal `admin-console`).
+ * `/admin` — Desktop-first Visual Admin Dashboard home.
  *
- * Calls ONLY `GET /api/admin/analytics/status` (never a cohort route), so
- * turning `WAKA_COHORTS` off leaves `/admin` open with its status line and
- * `Analytics` door alone. Fits one phone screen and shows states, not numbers.
+ * Calls `GET /api/admin/analytics/status` first (never touches cohort routes
+ * when `WAKA_COHORTS` is off) and loads `GET /api/admin/analytics` directly
+ * into the live visual Bento workspace so the founder lands straight on charts,
+ * health meters, and left-rail workspace navigation.
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { fetchAdminAnalyticsStatus, type ApiAdminAnalyticsStatus } from "../../lib/api/admin-analytics";
+import {
+  fetchAdminAnalytics,
+  fetchAdminAnalyticsStatus,
+  type ApiAdminAnalytics,
+  type ApiAdminAnalyticsStatus,
+} from "../../lib/api/admin-analytics";
 import { ApiError } from "../../lib/api/http";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import { Door } from "../Door";
-import { SurfaceHeader } from "../SurfaceHeader";
+import { AdminAnalyticsBody } from "./AdminAnalytics";
+import { AdminShell } from "./AdminShell";
 
 export function AdminHome({
   locale,
-  onClose,
 }: {
   locale: SupportedLocale;
-  onClose: () => void;
+  onClose?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [phase, setPhase] = useState<"loading" | "ready" | "closed" | "unread">("loading");
   const [status, setStatus] = useState<ApiAdminAnalyticsStatus | null>(null);
+  const [analytics, setAnalytics] = useState<ApiAdminAnalytics | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -43,6 +50,15 @@ export function AdminHome({
           setPhase("unread");
         }
       });
+
+    void Promise.resolve(fetchAdminAnalytics(controller.signal))
+      .then((found) => {
+        if (found && !controller.signal.aborted) setAnalytics(found);
+      })
+      .catch(() => {
+        // Status query drives top-level closed/unread state; analytics loads progressively
+      });
+
     return () => controller.abort();
   }, [attempt]);
 
@@ -60,69 +76,45 @@ export function AdminHome({
     );
   }
 
-  if (phase === "unread") {
-    return (
-      <main className="waka-page waka-console" data-admin-home data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} gesture="/admin" />
-        <h1 className="waka-console-title">{say("adminHubTitle")}</h1>
-        <p className="waka-cohort-saver" role="status">
-          {say("notReached")}
-        </p>
-        <button type="button" className="waka-console-button" onClick={() => setAttempt((n) => n + 1)}>
-          {say("worldRetry")}
-        </button>
-      </main>
-    );
-  }
-
-  const runningState =
-    !status
-      ? "\u00a0"
-      : status.running.state === "failed"
-        ? say("adminStatusUnknown")
-        : status.running.needsLook.length > 0
-          ? say("adminStatusNeedsLook")
-          : say("adminStatusOk");
-  const needsLook = Boolean(status && status.running.state === "ok" && status.running.needsLook.length > 0);
   const cohortsOn = Boolean(status?.cohorts);
 
   return (
-    <main className="waka-page waka-console" data-admin-home data-held-scroller>
-      <SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} gesture="/admin" />
-      <h1 className="waka-console-title">{say("adminHubTitle")}</h1>
-      <p
-        className={`waka-admin-status${needsLook ? " waka-admin-status--look" : ""}`}
-        data-admin-status={needsLook ? "look" : status?.running.state === "failed" ? "failed" : "ok"}
-      >
-        {runningState}
-      </p>
-
-      {phase === "ready" ? (
-        <ul className="waka-week-list" data-admin-doors>
-          <li>
-            <Link to="/admin/analytics" className="waka-cohort-moment" data-door="analytics">
-              <span>{say("adminDoorAnalytics")}</span>
-              <span className="waka-cohort-when">{say("adminDoorAnalyticsHint")}</span>
+    <AdminShell
+      locale={locale}
+      activeNav="overview"
+      status={status}
+      cohortsOn={cohortsOn}
+      dataAttr={{ "data-admin-home": true }}
+    >
+      <div className="waka-adm-topbar">
+        <div>
+          <h1 className="waka-adm-title">{say("adminNavOverview")}</h1>
+          <p className="waka-adm-sub">{say("adminDoorAnalyticsHint")}</p>
+        </div>
+        {cohortsOn ? (
+          <div className="waka-adm-actions">
+            <Link to="/admin/people" className="waka-adm-btn waka-adm-btn--primary">
+              {say("adminNavPeople")}
             </Link>
-          </li>
-          {cohortsOn ? (
-            <>
-              <li>
-                <Link to="/admin/send" className="waka-cohort-moment" data-door="send">
-                  <span>{say("adminDoorSend")}</span>
-                  <span className="waka-cohort-when">{say("adminDoorSendHint")}</span>
-                </Link>
-              </li>
-              <li>
-                <Link to="/admin/programs" className="waka-cohort-moment" data-door="programs">
-                  <span>{say("adminDoorPrograms")}</span>
-                  <span className="waka-cohort-when">{say("adminDoorProgramsHint")}</span>
-                </Link>
-              </li>
-            </>
-          ) : null}
-        </ul>
+            <Link to="/admin/send" className="waka-adm-btn">
+              {say("adminDoorSend")}
+            </Link>
+          </div>
+        ) : null}
+      </div>
+
+      {phase === "unread" ? (
+        <div className="waka-adm-card">
+          <p className="waka-cohort-saver" role="status">
+            {say("notReached")}
+          </p>
+          <button type="button" className="waka-adm-btn" onClick={() => setAttempt((n) => n + 1)}>
+            {say("worldRetry")}
+          </button>
+        </div>
+      ) : analytics ? (
+        <AdminAnalyticsBody data={analytics} locale={locale} />
       ) : null}
-    </main>
+    </AdminShell>
   );
 }
