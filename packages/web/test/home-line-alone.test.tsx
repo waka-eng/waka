@@ -188,12 +188,13 @@ it('nowhere on home are save tiles drawn under a line', () => {
   expect(home, 'a tile class is drawn by home directly').not.toMatch(/className="[^"]*(waka-ground-save|waka-line-save|jar-char-bubble-close-to)/);
 });
 
-it('the page says once whose they are, with the mark the bar opens them with', async () => {
+/* REPLACES "with the mark the bar opens them with" (2026-12-28): over words that cannot be pressed it read as a menu (2026-12-29). */
+it('the page says once whose they are, in words', async () => {
   world = await mountWorld(FACTS); await settle();
   await press(sentence()); await settle(2);
   const title = page()!.querySelector<HTMLElement>('.waka-line-title')!;
   expect(title.textContent).toBe('Your inspirations');
-  expect(title.querySelector('[data-home-action-icon="saves"]')).not.toBeNull();
+  expect(title.querySelector('svg')).toBeNull();
   expect(page()!.textContent!.match(/Your inspirations/g), 'a label on each one').toHaveLength(1);
   expect(page()!.getAttribute('aria-label')).toBe('Your inspirations');
 });

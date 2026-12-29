@@ -4520,7 +4520,9 @@ One word, 뒤로, on every step. Held by `onboarding-first`.
 **Law 5, light over nothing.** An empty quote, and the "https://" a link starts with, lit Save and
 could be saved. Neither is text now. **Law 2:** Paste did nothing when the browser refused; it says so,
 with the way that works. A refused Link left an empty line; the address is begun, the caret after it. **Law 3:** the words over a line's inspirations wore a menu's mark
-and could not be pressed; the mark went. Held by `home-bar-opens-notepad`,
+and could not be pressed; the mark went, and the words that say whose they are stay (REPLACES the
+mark of 2026-12-28, drawn when nothing said they were inspirations). A yes or no to the first
+week's guess was followed by the next thing WAKA wanted; it is answered first (Law 10). Held by `day-one-import`, `home-bar-opens-notepad`,
 `inspiration-composer`, `compose-page`, `line-page`.
 
 **Law 12, a refrain.** "이런 건 처음이네요" was said of every save in a row. It is said once, and
