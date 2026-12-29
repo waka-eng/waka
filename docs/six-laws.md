@@ -5195,6 +5195,17 @@ somebody else to hurt themselves is held.
 Found by the lead, reading the proposal. Held by `people-held` (both files). **Look next** at every
 other place that refuses what somebody wrote: a line, a name, a save that is too long.
 
+### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
+
+The hello could be pressed in three seconds, and then a dim button stood for five more. Where the
+line failed it stood for good, or the same hello came back with nothing said. **The class: a press
+that has only a dimmed button to show for it.** What it opens now comes before everything else
+(the account page before the app's whole sheet, one language, then home). WAKA hops as it is
+pressed, and the lights stand where the press was. It ends in the page, in one reload that brings
+the press along, or in a sentence and Try again. **Held by** `first-hello`, `dress`,
+`one-language`, `pages-ahead`. **Look next** at every other button that only dims while something
+is fetched.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
