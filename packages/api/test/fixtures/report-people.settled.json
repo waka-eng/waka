@@ -16,13 +16,36 @@
       "종강 날 빈 강의실"
      ]
     },
+    "photo": "pool",
     "from": [
      "a3",
      "a2",
-     "a6",
      "a8"
     ],
-    "photo": "pool"
+    "lines": [
+     {
+      "slot": "title",
+      "words": "폐장 후",
+      "from": [
+       "a3",
+       "a2"
+      ]
+     },
+     {
+      "slot": "things0",
+      "words": "마감 십 분 전 수영장",
+      "from": [
+       "a2"
+      ]
+     },
+     {
+      "slot": "things1",
+      "words": "종강 날 빈 강의실",
+      "from": [
+       "a8"
+      ]
+     }
+    ]
    },
    {
     "page": {
@@ -30,10 +53,64 @@
      "name": "불 하나 켜 둔 빨래방",
      "line": "누가 온다는 거잖아. 그래서 들어감"
     },
+    "photo": "wash",
     "from": [
      "a4"
     ],
-    "photo": "wash"
+    "lines": [
+     {
+      "slot": "name",
+      "words": "불 하나 켜 둔 빨래방",
+      "from": [
+       "a4"
+      ]
+     },
+     {
+      "slot": "line",
+      "words": "누가 온다는 거잖아. 그래서 들어감",
+      "from": [
+       "a4"
+      ]
+     }
+    ]
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "눈 오는데 자판기만 켜져 있었다"
+    },
+    "photo": "vend",
+    "from": [
+     "a5"
+    ],
+    "lines": [
+     {
+      "slot": "name",
+      "words": "눈 오는데 자판기만 켜져 있었다",
+      "from": [
+       "a5"
+      ]
+     }
+    ]
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "물이 나만 기다린 것 같다"
+    },
+    "photo": null,
+    "from": [
+     "a2"
+    ],
+    "lines": [
+     {
+      "slot": "name",
+      "words": "물이 나만 기다린 것 같다",
+      "from": [
+       "a2"
+      ]
+     }
+    ]
    },
    {
     "page": {
@@ -41,6 +118,22 @@
      "then": "사람 많은 데는 좀 싫다",
      "now": "사람 막 나간 데가 좋다"
     },
+    "lines": [
+     {
+      "slot": "then",
+      "words": "사람 많은 데는 좀 싫다",
+      "from": [
+       "a1"
+      ]
+     },
+     {
+      "slot": "now",
+      "words": "사람 막 나간 데가 좋다",
+      "from": [
+       "a6"
+      ]
+     }
+    ],
     "from": [
      "a1",
      "a6"
@@ -52,6 +145,15 @@
      "kind": "want",
      "thing": "밤 열한 시에 여는 꽃집"
     },
+    "lines": [
+     {
+      "slot": "thing",
+      "words": "밤 열한 시에 여는 꽃집",
+      "from": [
+       "a7"
+      ]
+     }
+    ],
     "from": [
      "a7"
     ],
@@ -63,6 +165,22 @@
      "one": "혼자 있고 싶어서 나왔다",
      "other": "불 켜진 데가 있으면 꼭 들어가 본다"
     },
+    "lines": [
+     {
+      "slot": "one",
+      "words": "혼자 있고 싶어서 나왔다",
+      "from": [
+       "a10"
+      ]
+     },
+     {
+      "slot": "other",
+      "words": "불 켜진 데가 있으면 꼭 들어가 본다",
+      "from": [
+       "a11"
+      ]
+     }
+    ],
     "from": [
      "a10",
      "a11"
@@ -71,10 +189,13 @@
    }
   ],
   "spareTitles": [
-   "마감 손님",
-   "물이 나만 기다린 것 같다",
-   "누가 온다는 거잖아",
-   "혼자 있고 싶어서 나왔다"
+   {
+    "words": "마감 손님",
+    "from": [
+     "a2",
+     "a9"
+    ]
+   }
   ],
   "leftOut": [
    {
@@ -92,8 +213,7 @@
     "text": "새벽 자판기",
     "why": "not_theirs"
    }
-  ],
-  "state": "ready"
+  ]
  },
  {
   "key": "woojin",
@@ -113,14 +233,44 @@
       "전깃줄"
      ]
     },
+    "photo": "cook",
     "from": [
      "b5",
      "b4",
-     "b3",
      "b6",
      "b2"
     ],
-    "photo": "cook"
+    "lines": [
+     {
+      "slot": "title",
+      "words": "악기 없음",
+      "from": [
+       "b5",
+       "b4"
+      ]
+     },
+     {
+      "slot": "things0",
+      "words": "할머니 밥솥",
+      "from": [
+       "b4"
+      ]
+     },
+     {
+      "slot": "things1",
+      "words": "벨 눌렀는데 아무도 안 내린 버스",
+      "from": [
+       "b6"
+      ]
+     },
+     {
+      "slot": "things2",
+      "words": "전깃줄",
+      "from": [
+       "b2"
+      ]
+     }
+    ]
    },
    {
     "page": {
@@ -128,10 +278,26 @@
      "name": "공 하나 남은 체육관",
      "line": "하나만 남으면 제일 크게 울린다"
     },
+    "photo": "gym",
     "from": [
      "b3"
     ],
-    "photo": "gym"
+    "lines": [
+     {
+      "slot": "name",
+      "words": "공 하나 남은 체육관",
+      "from": [
+       "b3"
+      ]
+     },
+     {
+      "slot": "line",
+      "words": "하나만 남으면 제일 크게 울린다",
+      "from": [
+       "b3"
+      ]
+     }
+    ]
    },
    {
     "page": {
@@ -139,6 +305,22 @@
      "then": "기타 배워야지",
      "now": "할머니 밥솥이 드럼보다 낫다"
     },
+    "lines": [
+     {
+      "slot": "then",
+      "words": "기타 배워야지",
+      "from": [
+       "b1"
+      ]
+     },
+     {
+      "slot": "now",
+      "words": "할머니 밥솥이 드럼보다 낫다",
+      "from": [
+       "b4"
+      ]
+     }
+    ],
     "from": [
      "b1",
      "b4"
@@ -150,6 +332,15 @@
      "kind": "want",
      "thing": "악기 없는 곡"
     },
+    "lines": [
+     {
+      "slot": "thing",
+      "words": "악기 없는 곡",
+      "from": [
+       "b5"
+      ]
+     }
+    ],
     "from": [
      "b5"
     ],
@@ -161,6 +352,22 @@
      "one": "조용한 게 제일 좋다",
      "other": "조용하면 뭐라도 튼다"
     },
+    "lines": [
+     {
+      "slot": "one",
+      "words": "조용한 게 제일 좋다",
+      "from": [
+       "b7"
+      ]
+     },
+     {
+      "slot": "other",
+      "words": "조용하면 뭐라도 튼다",
+      "from": [
+       "b8"
+      ]
+     }
+    ],
     "from": [
      "b7",
      "b8"
@@ -168,20 +375,14 @@
     "photo": null
    }
   ],
-  "spareTitles": [
-   "바람 불면 전깃줄도 운다",
-   "악기 없는 곡 만들고 싶다",
-   "조용하면 뭐라도 튼다",
-   "조용한 게 제일 좋다"
-  ],
+  "spareTitles": [],
   "leftOut": [
    {
     "part": "titles",
     "text": "하차벨",
     "why": "not_theirs"
    }
-  ],
-  "state": "ready"
+  ]
  },
  {
   "key": "minjae",
@@ -197,27 +398,42 @@
      "season": "winter",
      "things": []
     },
+    "photo": null,
     "from": [
      "c3"
     ],
-    "photo": null
+    "lines": [
+     {
+      "slot": "title",
+      "words": "국밥은 혼자 먹어야됨",
+      "from": [
+       "c3"
+      ]
+     }
+    ]
    },
    {
     "page": {
      "kind": "work",
-     "name": "어제 산 장갑 한짝 또 일어버림"
+     "name": "버스 맨뒷자리가 젤 따뜻하다"
     },
+    "photo": null,
     "from": [
-     "c7"
+     "c5"
     ],
-    "photo": null
+    "lines": [
+     {
+      "slot": "name",
+      "words": "버스 맨뒷자리가 젤 따뜻하다",
+      "from": [
+       "c5"
+      ]
+     }
+    ]
    }
   ],
-  "spareTitles": [
-   "버스 맨뒷자리가 젤 따뜻하다"
-  ],
-  "leftOut": [],
-  "state": "few"
+  "spareTitles": [],
+  "leftOut": []
  },
  {
   "key": "harin",
@@ -235,22 +451,48 @@
       "연필 깎는 소리"
      ]
     },
+    "photo": null,
     "from": [
      "d4",
      "d3",
      "d5"
     ],
-    "photo": null
+    "lines": [
+     {
+      "slot": "title",
+      "words": "의자 두 개",
+      "from": [
+       "d4",
+       "d3"
+      ]
+     },
+     {
+      "slot": "things0",
+      "words": "연필 깎는 소리",
+      "from": [
+       "d5"
+      ]
+     }
+    ]
    },
    {
     "page": {
      "kind": "work",
      "name": "질문 하나"
     },
+    "photo": null,
     "from": [
      "d2"
     ],
-    "photo": null
+    "lines": [
+     {
+      "slot": "name",
+      "words": "질문 하나",
+      "from": [
+       "d2"
+      ]
+     }
+    ]
    },
    {
     "page": {
@@ -258,6 +500,22 @@
      "then": "회의 때 말 안 하는 게 편하다",
      "now": "질문 하나 하고 하루종일 기분 좋았음"
     },
+    "lines": [
+     {
+      "slot": "then",
+      "words": "회의 때 말 안 하는 게 편하다",
+      "from": [
+       "d1"
+      ]
+     },
+     {
+      "slot": "now",
+      "words": "질문 하나 하고 하루종일 기분 좋았음",
+      "from": [
+       "d2"
+      ]
+     }
+    ],
     "from": [
      "d1",
      "d2"
@@ -269,16 +527,22 @@
      "kind": "want",
      "thing": "동네 책방"
     },
+    "lines": [
+     {
+      "slot": "thing",
+      "words": "동네 책방",
+      "from": [
+       "d4"
+      ]
+     }
+    ],
     "from": [
      "d4"
     ],
     "photo": null
    }
   ],
-  "spareTitles": [
-   "동네 책방 열면 의자는 두 개만 둘래",
-   "연필 깎는 소리 좋아하는 사람 나 말고 또 있나"
-  ],
+  "spareTitles": [],
   "leftOut": [
    {
     "part": "titles",
@@ -305,8 +569,7 @@
     "text": "도서관 4층 창가 자리",
     "why": "numeral"
    }
-  ],
-  "state": "ready"
+  ]
  },
  {
   "key": "doyun",
@@ -322,15 +585,23 @@
      "season": "winter",
      "things": []
     },
+    "photo": "wires",
     "from": [
      "e1"
     ],
-    "photo": "wires"
+    "lines": [
+     {
+      "slot": "title",
+      "words": "학교 뒤 계단이 노을 제일 늦게 짐",
+      "from": [
+       "e1"
+      ]
+     }
+    ]
    }
   ],
   "spareTitles": [],
-  "leftOut": [],
-  "state": "few"
+  "leftOut": []
  },
  {
   "key": "jia",
@@ -345,8 +616,7 @@
     "text": "작은 부엌",
     "why": "rests"
    }
-  ],
-  "state": "none"
+  ]
  },
  {
   "key": "yuna",
@@ -364,36 +634,69 @@
       "실 고르는 데만 두 시간"
      ]
     },
+    "photo": "desk",
     "from": [
      "g4",
      "g5"
     ],
-    "photo": "desk"
+    "lines": [
+     {
+      "slot": "title",
+      "words": "다 풀어도 됨",
+      "from": [
+       "g4",
+       "g5"
+      ]
+     },
+     {
+      "slot": "things0",
+      "words": "실 고르는 데만 두 시간",
+      "from": [
+       "g5"
+      ]
+     }
+    ]
    },
    {
     "page": {
      "kind": "work",
      "name": "뜨개질은 틀리면 다 풀어도 되는 게 좋다"
     },
+    "photo": null,
     "from": [
      "g4"
     ],
-    "photo": null
+    "lines": [
+     {
+      "slot": "name",
+      "words": "뜨개질은 틀리면 다 풀어도 되는 게 좋다",
+      "from": [
+       "g4"
+      ]
+     }
+    ]
    },
    {
     "page": {
      "kind": "want",
      "thing": "내 이름표 달린 목도리"
     },
+    "lines": [
+     {
+      "slot": "thing",
+      "words": "내 이름표 달린 목도리",
+      "from": [
+       "g6"
+      ]
+     }
+    ],
     "from": [
      "g6"
     ],
     "photo": null
    }
   ],
-  "spareTitles": [
-   "언젠가 내 이름표 달린 목도리 팔고 싶다"
-  ],
+  "spareTitles": [],
   "leftOut": [
    {
     "part": "titles",
@@ -415,8 +718,7 @@
     "text": "빵집 차린 사람",
     "why": "not_theirs"
    }
-  ],
-  "state": "ready"
+  ]
  },
  {
   "key": "eunsu",
@@ -427,34 +729,37 @@
    {
     "page": {
      "kind": "poster",
-     "title": "첫 식빵",
+     "title": "반죽은 재촉하면 티가 난다",
      "name": "은수",
      "season": "winter",
      "things": [
       "옆집 문고리"
      ]
     },
+    "photo": null,
     "from": [
-     "h3",
+     "h5",
      "h4"
     ],
-    "photo": null
-   },
-   {
-    "page": {
-     "kind": "work",
-     "name": "반죽은 재촉하면 티가 난다"
-    },
-    "from": [
-     "h5"
-    ],
-    "photo": null
+    "lines": [
+     {
+      "slot": "title",
+      "words": "반죽은 재촉하면 티가 난다",
+      "from": [
+       "h5"
+      ]
+     },
+     {
+      "slot": "things0",
+      "words": "옆집 문고리",
+      "from": [
+       "h4"
+      ]
+     }
+    ]
    }
   ],
-  "spareTitles": [
-   "첫 식빵은 옆집 문고리에 걸어 둠",
-   "요즘 잠이 안 와서 새벽에 식빵 굽는다"
-  ],
+  "spareTitles": [],
   "leftOut": [
    {
     "part": "titles",
@@ -467,6 +772,16 @@
     "why": "tender"
    },
    {
+    "part": "titles",
+    "text": "첫 식빵",
+    "why": "tender"
+   },
+   {
+    "part": "work",
+    "text": "반죽은 재촉하면 티가 난다",
+    "why": "said_twice"
+   },
+   {
     "part": "things",
     "text": "병원 복도 의자",
     "why": "tender"
@@ -476,8 +791,7 @@
     "text": "장례식 끝나고 먹은 국수",
     "why": "tender"
    }
-  ],
-  "state": "few"
+  ]
  },
  {
   "key": "noa",
@@ -497,12 +811,43 @@
       "the door open"
      ]
     },
+    "photo": "vend",
     "from": [
      "i2",
      "i3",
      "i6"
     ],
-    "photo": "vend"
+    "lines": [
+     {
+      "slot": "title",
+      "words": "After closing",
+      "from": [
+       "i2",
+       "i3"
+      ]
+     },
+     {
+      "slot": "things0",
+      "words": "the florist",
+      "from": [
+       "i2"
+      ]
+     },
+     {
+      "slot": "things1",
+      "words": "chairs on tables",
+      "from": [
+       "i3"
+      ]
+     },
+     {
+      "slot": "things2",
+      "words": "the door open",
+      "from": [
+       "i6"
+      ]
+     }
+    ]
    },
    {
     "page": {
@@ -510,10 +855,26 @@
      "name": "Best conversations happen",
      "line": "while someone is putting chairs on tables"
     },
+    "photo": "gym",
     "from": [
      "i3"
     ],
-    "photo": "gym"
+    "lines": [
+     {
+      "slot": "name",
+      "words": "Best conversations happen",
+      "from": [
+       "i3"
+      ]
+     },
+     {
+      "slot": "line",
+      "words": "while someone is putting chairs on tables",
+      "from": [
+       "i3"
+      ]
+     }
+    ]
    },
    {
     "page": {
@@ -521,6 +882,22 @@
      "then": "I should learn to talk to people at parties",
      "now": "the florist let me stay after closing and sweep"
     },
+    "lines": [
+     {
+      "slot": "then",
+      "words": "I should learn to talk to people at parties",
+      "from": [
+       "i1"
+      ]
+     },
+     {
+      "slot": "now",
+      "words": "the florist let me stay after closing and sweep",
+      "from": [
+       "i2"
+      ]
+     }
+    ],
     "from": [
      "i1",
      "i2"
@@ -532,6 +909,15 @@
      "kind": "want",
      "thing": "a kitchen that opens when the others close"
     },
+    "lines": [
+     {
+      "slot": "thing",
+      "words": "a kitchen that opens when the others close",
+      "from": [
+       "i4"
+      ]
+     }
+    ],
     "from": [
      "i4"
     ],
@@ -543,6 +929,22 @@
      "one": "I came home early to be alone",
      "other": "left the door open in case anyone came by"
     },
+    "lines": [
+     {
+      "slot": "one",
+      "words": "I came home early to be alone",
+      "from": [
+       "i5"
+      ]
+     },
+     {
+      "slot": "other",
+      "words": "left the door open in case anyone came by",
+      "from": [
+       "i6"
+      ]
+     }
+    ],
     "from": [
      "i5",
      "i6"
@@ -551,8 +953,13 @@
    }
   ],
   "spareTitles": [
-   "I came home early to be alone",
-   "left the door open in case anyone came by"
+   {
+    "words": "Chairs on tables",
+    "from": [
+     "i3",
+     "i4"
+    ]
+   }
   ],
   "leftOut": [
    {
@@ -560,7 +967,6 @@
     "text": "Quiet nights",
     "why": "anybody"
    }
-  ],
-  "state": "ready"
+  ]
  }
 ]

@@ -115,9 +115,8 @@ describe('ordinary people', () => {
     const minjae = settled('minjae');
     expect(minjae.pages[0]!.page).toMatchObject({ kind: 'poster' });
     expect(REPORT_PEOPLE.find(one => one.key === 'minjae')!.saves.some(one => one.text.includes((minjae.pages[0]!.page as { title: string }).title))).toBe(true);
-    expect(minjae.state).toBe('few');
   });
-  it('who only saved links have nothing printed, and it says so', () => { expect(settled('jia')).toMatchObject({ pages: [], state: 'none' }); });
+  it('who only saved links have nothing printed, and it says so', () => { expect(settled('jia').pages).toEqual([]); });
   it('never meet a no again', () => {
     const one = REPORT_PEOPLE.find(person => person.key === 'seoi')!;
     const again = settleReport({ ...one, refused: ['폐장 후', '밤 열한 시에 여는 꽃집'] });

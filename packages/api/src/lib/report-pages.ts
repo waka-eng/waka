@@ -24,7 +24,7 @@
  * really disagree. A pass here means "not refused".
  */
 import { answerLineKey } from '../../../web/src/lib/same-thought.js';
-import type { ReportPage, ReportSeason } from '../../../web/src/lib/report-parts.js';
+import type { ReportAsk, ReportPage, ReportSeason, ReportSlot } from '../../../web/src/lib/report-parts.js';
 import { tooTender } from './asked-before-gates.js';
 import { besideAddress } from './quoted-save.js';
 import { splitImageReading } from './save-material.js';
@@ -78,14 +78,19 @@ export function ownPieces(save: ReportSave): string[] {
   return [...typed, ...(save.answers ?? [])].map(piece => piece.normalize('NFC').trim()).filter(piece => letters(piece) > 0);
 }
 
+/** What came in from another app: perhaps somebody else's words, so never used unasked. */
+export function sharedPieces(save: ReportSave): string[] {
+  return save.source === 'agent' || save.arrivedVia !== 'share' ? [] : [unquoted(besideAddress(save.text)).normalize('NFC').trim()].filter(piece => letters(piece) > 0);
+}
+
 /* What may be left hanging off the end of a cut: "수영장" out of "수영장은". */
 const TAIL = /^(?:은|는|이|가|을|를|에|의|로|으로|도|만|과|와|랑|이랑|나|이나|에서|까지|부터|처럼|보다|에게|한테|이라|라|라서|이라서|인데|인|이고|고)?(?=[\s.,!?…~)"'”’]|$)/u;
 /* ㅋㅋ and ㅠ after a word are not part of it. */
 const LETTER = /(?![ㄱ-ㅎㅏ-ㅣ])[\p{L}\p{N}]/u;
 /** Where in their words this line stands, whole words only and not inside quote marks. */
-function foundIn(line: string, save: ReportSave): boolean {
+function foundIn(line: string, save: ReportSave, shared = false): boolean {
   const text = line.normalize('NFC').trim();
-  return ownPieces(save).some(piece => {
+  return (shared ? sharedPieces(save) : ownPieces(save)).some(piece => {
     const at = quoteSpan(piece, text);
     if (!at) return false;
     if (at.start > 0 && LETTER.test(piece[at.start - 1]!) && LETTER.test(piece[at.start]!)) return false;
@@ -167,14 +172,19 @@ export function titleIssue(proposed: { title: string; restsOn: readonly string[]
 
 /* ═══ A LINE ════════════════════════════════════════════════════════════ */
 
+/* Not grief and not illness, and still nobody's poster unless they say so: a bad stretch of sleep, a break-up. */
+const NOT_TO_SHOW = /잠이? ?(?:안 ?[와오온]|못 ?[자잔])|못 ?잤|전 ?(?:남친|여친|남자친구|여자친구)|헤어[졌진지]|차였|\b(?:can(?:'|’)?t sleep|my ex|broke up|break-?up)\b/iu;
+
 /** An inspiration no line is cut from, whatever the line itself says: a page cut from a hard day is still about it. */
 export const untouchable = (save: ReportSave): boolean =>
-  [save.text, ...(save.answers ?? []), ...(save.photos ?? []).map(photo => photo.reading ?? '')].some(tooTender);
+  [save.text, ...(save.answers ?? []), ...(save.photos ?? []).map(photo => photo.reading ?? '')].some(said => tooTender(said) || NOT_TO_SHOW.test(said));
 
 const LINE_MAX = { thing: [16, 32], name: [22, 44], line: [48, 100], turn: [28, 60], want: [26, 52], pair: [36, 76] } as const;
 type LineRole = keyof typeof LINE_MAX;
 
-export function lineIssue(cut: Cut, role: LineRole, saves: ReadonlyMap<string, ReportSave>, held: { refused?: ReadonlySet<string>; aboutOthers?: ReadonlySet<string> } = {}): LineIssue | null {
+interface Held { refused?: ReadonlySet<string>; aboutOthers?: ReadonlySet<string> }
+/** `asking`: the person themselves is choosing it, so what may be about or from somebody else is allowed here and asked about (`askOf`). */
+export function lineIssue(cut: Cut, role: LineRole, saves: ReadonlyMap<string, ReportSave>, held: Held = {}, asking = false): LineIssue | null {
   const save = saves.get(cut.from), text = cut.text.normalize('NFC').trim();
   if (!save) return 'unknown_save';
   if (letters(text) < 2) return 'empty';
@@ -183,9 +193,14 @@ export function lineIssue(cut: Cut, role: LineRole, saves: ReadonlyMap<string, R
   if (NUMERAL.test(text)) return 'numeral';
   if (held.refused?.has(keyOf(text))) return 'refused';
   if (tooTender(text) || untouchable(save)) return 'tender';
-  if (held.aboutOthers?.has(save.id)) return 'about_others';
-  if (namesSomeone(text)) return 'names_someone';
-  return foundIn(text, save) ? null : 'not_theirs';
+  if (!asking && held.aboutOthers?.has(save.id)) return 'about_others';
+  if (!asking && namesSomeone(text)) return 'names_someone';
+  return foundIn(text, save) || (asking && foundIn(text, save, true)) ? null : 'not_theirs';
+}
+/** What to ask before this line is on anything somebody else sees. */
+export function askOf(cut: Cut, save: ReportSave, held: Held = {}): ReportAsk | null {
+  if (namesSomeone(cut.text) || held.aboutOthers?.has(save.id)) return 'someone';
+  return !foundIn(cut.text, save) && foundIn(cut.text, save, true) ? 'post' : null;
 }
 
 /* ═══ A PHOTO ═══════════════════════════════════════════════════════════ */
@@ -227,18 +242,26 @@ const photoOf = (save: ReportSave | undefined): string | null => save?.photos?.f
 /* Points at something the page will not show. */
 const POINTS = /^(?:이거|이건|이게|저거|저건|그거|그건|그게|그래서|그런데|근데|또|그리고|여기|거기|this|that|it|these|those|so|and|but|he|she|they)(?![가-힣A-Za-z])/iu;
 const DANGLES = /(?:은|는|을|를|의|에|와|과|랑|고|서|면|며|니까|지만|는데|은데|던|한|할|and|but|the|a|of|to|with|because|so|when|if)$/iu;
-/** Whole short things they said, the kind that can stand alone, newest first. */
-export function ownPhrases(saves: readonly ReportSave[], held: { refused?: ReadonlySet<string>; aboutOthers?: ReadonlySet<string> } = {}): Cut[] {
+/* SLIPS THAT ARE NEVER ANYTHING ELSE. A title is one line in letters the size
+   of a hand, so a line with one of these is not offered as one ("일어버림" was).
+   Only spellings that are wrong whatever is meant: a slip that is also a word
+   cannot be told apart cheaply, and the person can press any words on a page
+   and put them right. */
+const SLIP = /일어 ?버[리렸림]|됬|되요|되서|안되(?=[^가-힣]|$)|않되|않돼|않 ?했|않 ?하|안았(?:다|어|음)|몇일|왠만|왠지몰|웬지|금새|어의 ?없|설겆이|할께|갈께|줄께|볼께|올께|해야되|먹어야되|역활|희안|오랫만|챙피|찌게|육계장|떡볶기|떢볶이|김치찌게|구지 |궂이|일부로|어떻해|어떡게|문안하|들어나|바램이|뵈요|뵜|쫌|잇다|잇어|잇음|잇네|햇다|햇어|햇음|갓다|갓어|왓다|왓어|엇다|엇어|엇음|엿다|네요ㅛ|[가-힣][ㄱ-ㅎㅏ-ㅣ](?=[가-힣])|\b(?:teh|recieve|definately|seperate|tommorow|tomorow|untill|wich|becuase|alot|thier|freind|beleive|wierd|realy|goin|dont|cant|wont|didnt|isnt|im|ive)\b/iu;
+export const likelySlip = (text: string): boolean => SLIP.test(text);
+
+/** Whole short things they said, the kind that can stand alone, best first. `asking`: also what has to be asked about, for the person's own choosing. */
+export function ownPhrases(saves: readonly ReportSave[], held: Held = {}, asking = false): Cut[] {
   const byId = new Map(saves.map(save => [save.id, save])), said = new Set<string>(), out: Array<Cut & { rank: number; at: number }> = [];
-  for (const save of saves) for (const piece of ownPieces(save)) {
+  for (const save of saves) for (const piece of [...ownPieces(save), ...(asking ? sharedPieces(save) : [])]) {
     for (const part of piece.split(/[\n.!?。！？…]+|(?<=\S)[,;:]\s+|\s+[-–—]\s+/u)) {
       const text = part.replace(/^[\s"'“‘(]+|[\s"'”’)~ㅋㅎㅠㅜ^]+$/gu, '').replace(/\s+/gu, ' '), words = text.split(' '), key = keyOf(text);
       const size = hangulOf(text) ? letters(text) : letters(text) / 2;
       if (size < 4 || size > 18 || words.length < 2 || DANGLES.test(text) || POINTS.test(text) || said.has(key)) continue;
-      if (!readingWords(text).some(word => !anybodys(word)) || lineIssue({ text, from: save.id }, 'name', byId, held)) continue;
+      if (!readingWords(text).some(word => !anybodys(word)) || lineIssue({ text, from: save.id }, 'name', byId, held, asking)) continue;
       said.add(key);
       /* Near ten letters fills a page best; one with a photo of its own comes first among equals. */
-      out.push({ text, from: save.id, rank: Math.abs(size - 10) - (photoOf(save) ? 3 : 0), at: save.savedAt.getTime() });
+      out.push({ text, from: save.id, rank: Math.abs(size - 10) - (photoOf(save) ? 3 : 0) + (likelySlip(text) ? 20 : 0), at: save.savedAt.getTime() });
     }
   }
   return out.sort((a, b) => a.rank - b.rank || b.at - a.at).map(({ text, from }) => ({ text, from }));
@@ -246,17 +269,23 @@ export function ownPhrases(saves: readonly ReportSave[], held: { refused?: Reado
 
 /* ═══ THE REPORT ════════════════════════════════════════════════════════ */
 
-export interface SettledPage { page: ReportPage; /** The inspirations it opens. */ from: string[]; /** An attachment id, or null for paper alone. */ photo: string | null }
+/** Words in their place on a page, and the inspirations they rest on: one, or for a title of WAKA's two. */
+export interface SettledLine { slot: ReportSlot; words: string; from: string[] }
+export interface SettledPage { page: ReportPage; lines: SettledLine[]; /** The inspirations it opens. */ from: string[]; /** An attachment id, or null for paper alone. */ photo: string | null }
 export interface SettledReport {
   pages: SettledPage[];
-  /** Titles and phrases a "no" or "another title" can turn to, with no call. */
-  spareTitles: string[];
+  /** Titles the writer gave that stand and were not used. */
+  spareTitles: Array<{ words: string; from: string[] }>;
   leftOut: Array<{ part: keyof ReportDraft; text: string; why: TitleIssue | LineIssue }>;
-  /** `few`: say so plainly beside what there is. `none`: there is nothing of theirs to print yet. */
-  state: 'ready' | 'few' | 'none';
 }
 
 const TURN_APART_MS = 14 * 24 * 60 * 60 * 1000;
+/* A phrase of theirs that says by itself that it is not there yet, so it can stand under an empty frame with no writer. */
+const WISHED = /(?:싶다|싶음|싶어|싶네|좋겠다|좋겠음|좋겠어|좋을 ?텐데|[가-힣]*[할갈볼살열둘될칠쓸]래)$|^(?:i want|i wish|i(?:'|’)d love|someday|one day)\b/iu;
+/** Pages of their own phrases in one report. */
+const WORKS = 3;
+/** What has been on their mind LATELY is what a season is made of. */
+const LATELY_MS = 120 * 24 * 60 * 60 * 1000;
 const WISHES = /싶|좋겠|있으면|있었으면|할래|하고 말|만들|(?:할|볼|갈|살|둘|열|될|칠|쓸|만들)래|열 거|언젠가|해보|해 보|되고|바라|\b(?:want|wish|would|someday|one day|hope|going to|gonna|make|build|open|start|if only|there should)\b/iu;
 
 /** The pages, from what the call returned (or from nothing, when it never came) and what is stored. */
@@ -279,15 +308,22 @@ export function settleReport({ draft, saves, name, season, refused = [] }: {
     return null;
   };
 
-  const phrases = ownPhrases(saves, held);
+  /* A season is made of what they saved in it, or near it. With too little of that, of all they have. */
+  const newest = Math.max(0, ...saves.map(save => save.savedAt.getTime())), lately = saves.filter(save => newest - save.savedAt.getTime() < LATELY_MS);
+  const near = ownPhrases(lately, held), phrases = near.length >= 4 || lately.length === saves.length ? near : ownPhrases(saves, held);
   const titles = (draft?.titles ?? []).flatMap(one => {
     const why = titleIssue(one, byId, held);
     if (why) leftOut.push({ part: 'titles', text: one.title, why });
-    return why ? [] : [{ title: one.title.normalize('NFC').replace(/\s+/gu, ' ').trim(), from: [...new Set(one.restsOn)] }];
+    if (why) return [];
+    /* Two are kept: the one whose word it takes, and another. */
+    const said = tokens(one.title).filter(word => !anybodys(word)), takes = (id: string) => ownPieces(byId.get(id)!).some(piece => said.some(word => piece.toLowerCase().includes(word) || readingWords(piece).some(mine => sameStem(word, mine))));
+    const from = [...new Set(one.restsOn)];
+    return [{ title: one.title.normalize('NFC').replace(/\s+/gu, ' ').trim(), from: [...from.filter(takes), ...from.filter(id => !takes(id))].slice(0, 2) }];
   });
-  const chosen = titles[0] ?? (phrases[0] ? { title: phrases[0].text, from: [phrases[0].from] } : null);
+  const plain = phrases.find(one => !likelySlip(one.text)) ?? phrases[0];
+  const chosen = titles[0] ?? (plain ? { title: plain.text, from: [plain.from] } : null);
   const pages: SettledPage[] = [];
-  if (!chosen) return { pages, spareTitles: [], leftOut, state: 'none' };
+  if (!chosen) return { pages, spareTitles: [], leftOut };
   used.add(keyOf(chosen.title));
 
   const work = draft?.work, workName = work ? { text: work.name, from: work.from } : null;
@@ -299,29 +335,49 @@ export function settleReport({ draft, saves, name, season, refused = [] }: {
 
   const things: Cut[] = [];
   for (const one of draft?.things ?? []) if (things.length < 3 && take('things', one, 'thing')) { things.push(one); say(one); }
-  pages.push({ page: { kind: 'poster', title: chosen.title, name, season, things: things.map(one => one.text.trim()) }, from: [...new Set([...chosen.from, ...things.map(one => one.from)])], photo: posterPhoto });
+  pages.push({ page: { kind: 'poster', title: chosen.title, name, season, things: things.map(one => one.text.trim()) }, photo: posterPhoto, from: [...new Set([...chosen.from, ...things.map(one => one.from)])],
+    lines: [{ slot: 'title', words: chosen.title, from: chosen.from }, ...things.map((one, at) => ({ slot: `things${at}` as ReportSlot, words: one.text.trim(), from: [one.from] }))] });
+  const line = (slot: ReportSlot, cut: Cut): SettledLine => ({ slot, words: cut.text.trim(), from: [cut.from] });
+  const addWork = (name: Cut, under: Cut | null, photo: string | null) => pages.push({ page: { kind: 'work', name: name.text.trim(), ...(under ? { line: under.text.trim() } : {}) }, photo, from: [name.from], lines: [line('name', name), ...(under ? [line('line', under)] : [])] });
 
-  /* With no work from the call, a phrase whose inspiration has a photo is one, and failing that a phrase alone. Never one that says the poster, or a page still to come, again. */
-  const spoken = new Set([draft?.want?.from, draft?.turn?.then.from, draft?.turn?.now.from]), onPoster = [chosen.title, ...things.map(one => one.text)].map(keyOf);
+  if (workStands) { say(workStands, ...(workLine ? [workLine] : [])); addWork(workStands, workLine, workPhoto); }
+  /* What stands under the empty frame: the writer's, or a phrase of theirs that says so itself. */
+  const wish = draft?.want ?? phrases.find(one => WISHED.test(one.text) && !used.has(keyOf(one.text))) ?? null;
+  /* Phrases of theirs are works too, those with a photo of their own first. Never one that says the poster, or a page still to come, again, and never two from one inspiration. */
+  const spoken = new Set([wish?.from, draft?.turn?.then.from, draft?.turn?.now.from, ...(draft?.pair ? [draft.pair.one.from, draft.pair.other.from] : []), workStands?.from]);
+  const onPoster = [chosen.title, ...things.map(one => one.text)].map(keyOf);
+  if (chosen.from.length === 1) spoken.add(chosen.from[0]);
   const fresh = phrases.filter(one => !spoken.has(one.from) && !onPoster.some(said => keyOf(one.text).includes(said) || said.includes(keyOf(one.text))));
-  const spareWork = fresh.find(one => { const own = photoOf(byId.get(one.from)); return own && !hung.has(own); }) ?? fresh[0];
-  if (workStands) { say(workStands, ...(workLine ? [workLine] : [])); pages.push({ page: { kind: 'work', name: workStands.text.trim(), ...(workLine ? { line: workLine.text.trim() } : {}) }, from: [workStands.from], photo: workPhoto }); }
-  else if (spareWork) { say(spareWork); pages.push({ page: { kind: 'work', name: spareWork.text }, from: [spareWork.from], photo: hang([spareWork.from], false) }); }
+  const pictured = (one: Cut) => { const own = photoOf(byId.get(one.from)); return Boolean(own && !hung.has(own)); };
+  for (const one of [...fresh.filter(pictured), ...fresh.filter(each => !pictured(each))]) {
+    /* A slip in letters this size is only for somebody with nothing else. */
+    if (pages.length > WORKS || (pages.length > 1 && likelySlip(one.text))) continue;
+    if (spoken.has(one.from)) continue;
+    spoken.add(one.from); say(one); addWork(one, null, hang([one.from], false));
+  }
 
   const turn = draft?.turn;
   if (turn && take('turn', turn.then, 'turn') && take('turn', turn.now, 'turn')) {
     if (byId.get(turn.now.from)!.savedAt.getTime() - byId.get(turn.then.from)!.savedAt.getTime() < TURN_APART_MS) leftOut.push({ part: 'turn', text: turn.now.text, why: 'too_close' });
-    else { say(turn.then, turn.now); pages.push({ page: { kind: 'turn', then: turn.then.text.trim(), now: turn.now.text.trim() }, from: [turn.then.from, turn.now.from], photo: null }); }
+    else { say(turn.then, turn.now); pages.push({ page: { kind: 'turn', then: turn.then.text.trim(), now: turn.now.text.trim() }, lines: [line('then', turn.then), line('now', turn.now)], from: [turn.then.from, turn.now.from], photo: null }); }
   }
-  const want = draft?.want;
+  const want = wish;
   if (want && take('want', want, 'want')) {
     if (!ownPieces(byId.get(want.from)!).some(piece => WISHES.test(piece))) leftOut.push({ part: 'want', text: want.text, why: 'no_wish' });
-    else { say(want); pages.push({ page: { kind: 'want', thing: want.text.trim() }, from: [want.from], photo: null }); }
+    else { say(want); pages.push({ page: { kind: 'want', thing: want.text.trim() }, lines: [line('thing', want)], from: [want.from], photo: null }); }
   }
   const pair = draft?.pair;
   if (pair && pair.one.from !== pair.other.from && take('pair', pair.one, 'pair') && take('pair', pair.other, 'pair')) {
-    pages.push({ page: { kind: 'pair', one: pair.one.text.trim(), other: pair.other.text.trim() }, from: [pair.one.from, pair.other.from], photo: null });
+    pages.push({ page: { kind: 'pair', one: pair.one.text.trim(), other: pair.other.text.trim() }, lines: [line('one', pair.one), line('other', pair.other)], from: [pair.one.from, pair.other.from], photo: null });
   }
-  const spareTitles = [...titles.slice(1).map(one => one.title), ...phrases.map(one => one.text)].filter((text, at, all) => !used.has(keyOf(text)) && all.findIndex(other => keyOf(other) === keyOf(text)) === at).slice(0, 4);
-  return { pages, spareTitles, leftOut, state: pages.length < 3 ? 'few' : 'ready' };
+  return { pages, spareTitles: titles.slice(1, 4).map(one => ({ words: one.title, from: one.from })), leftOut };
+}
+
+/** What the title can be instead, theirs every one, best first: the writer's that were not used, then phrases. The person chooses, so one that names somebody is here, marked. */
+export function otherTitles(saves: readonly ReportSave[], now: string, spare: ReadonlyArray<{ words: string; from: string[] }>, refused: readonly string[] = []): Array<{ words: string; from: string[]; ask: ReportAsk | null }> {
+  const byId = new Map(saves.map(save => [save.id, save])), said = new Set([keyOf(now)]), held = { refused: new Set(refused.map(keyOf)) };
+  return [...spare.map(one => ({ ...one, ask: null })), ...ownPhrases(saves, held, true).map(cut => ({ words: cut.text, from: [cut.from], ask: askOf(cut, byId.get(cut.from)!) }))]
+    .filter(one => { const key = keyOf(one.words); if (said.has(key) || held.refused.has(key)) return false; said.add(key); return true; })
+    /* What needs asking comes after everything that does not. */
+    .sort((a, b) => Number(Boolean(a.ask)) - Number(Boolean(b.ask))).slice(0, 12);
 }
