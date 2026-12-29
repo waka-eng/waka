@@ -66,3 +66,10 @@ each is about, and no sentence rests on nothing.
 ## Log
 
 - 2026-12-29: written.
+- 2026-12-29, what looks good to people of twenty (search summaries and articles, not a
+  count of real stories): small plain type carefully placed over a film-like photo
+  (Bustle quoting Instagram; Oricon); hand feel and grain against AI gloss (Sandoll,
+  Creative Bloq); sentences worth copying out are something to be proud of (텍스트힙);
+  taste as identity is why Wrapped is shared, and the strange and specific is what was
+  missed when it went (Fortune, Fast Company); 추구미, who one is trying to become, is the
+  everyday word nearest to ambition (대학내일20대연구소). Read as direction, not proof.
