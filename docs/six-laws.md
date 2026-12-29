@@ -4290,6 +4290,22 @@ rest, what is painted on the full screen), `home-bakes`, `home-ahead`,
 **Look next** at anything drawn every frame, and at any read that starts only
 when another ends.
 
+### Law 12, again: the first line before everything behind it (2026-12-29)
+
+Found on the same slowed phone; no founder words. The class: what this person
+came for waiting behind what they may open later. Every page home can open
+travelled in home's one file, the typeface travelled before the words it is
+for, home baked all its light before it showed its line, and its reads left
+only when its code had come. Now each page is a file of its own, fetched
+quietly once home stands (`home-pieces`, `LatePiece`); the document asks home's
+first reads itself; the line stands first and the light follows. Splitting made
+one new way to be stuck, and it was real: Principles whose file never came held
+home for a walk nobody would draw. The waiting creature also went out and came
+back at each hand-over on the way in; it stays now. **Held by** counts and
+bytes, never a clock: `late-piece`, `asked-ahead`, `pages-ahead`,
+`words-before-light`, `waiting-stays`. **Look next** at both languages' words,
+which still travel together, and at any part home waits to hear back from.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

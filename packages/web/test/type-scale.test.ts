@@ -618,7 +618,7 @@ describe("one typeface", () => {
   it("no stylesheet spells a font stack outside the token definitions", () => {
     const literal: string[] = [];
     for (const file of sheets) {
-      if (file === "fonts.css") continue;
+      if (file === "fonts.css" || file === "font-files.css") continue;
       let css = read(file);
       if (DEFINES[file]) css = css.replace(DEFINES[file]!, "");
       /* every `font-family` is a token or `inherit` */
@@ -639,14 +639,22 @@ describe("one typeface", () => {
   });
 
   it("the set of font families the app loads is exactly one, from its own origin", () => {
-    const fonts = readFileSync(resolve(STYLES, "fonts.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ");
+    /* the device's face at once, the files after the page (`font-files.css`) */
+    const fonts = (readFileSync(resolve(STYLES, "fonts.css"), "utf8") + readFileSync(resolve(STYLES, "font-files.css"), "utf8")).replace(/\/\*[\s\S]*?\*\//g, " ");
     expect([...fonts.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map((m) => m[1])).toEqual(["pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"]);
-    /* the one face declared here names faces already on the device, and no file */
+    /* the two faces declared here name faces already on the device, and no file */
     const faces = [...fonts.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]!);
-    expect(faces).toHaveLength(1);
-    expect(faces[0]).not.toMatch(/url\(/);
+    expect(faces).toHaveLength(2);
+    for (const face of faces) { expect(face).not.toMatch(/url\(/); expect(face).toMatch(/src: local\(/); }
+    /* Android's face is set at Pretendard's own width (0.8643 of an em a syllable,
+       against 0.92), so a line does not break elsewhere when the files arrive; the
+       overrides are divided by it, so its baseline is the other face's. */
+    const adjust = Number(/size-adjust: ([\d.]+)%/.exec(faces[1]!)![1]) / 100;
+    expect(0.92 * adjust).toBeCloseTo(0.8643, 3);
+    const lines = (face: string) => ['ascent', 'descent'].map((edge) => Number(new RegExp(`${edge}-override: ([\\d.]+)%`).exec(face)![1]));
+    lines(faces[1]!).forEach((edge, at) => expect(edge * adjust).toBeCloseTo(lines(faces[0]!)[at]!, 1));
     /* no other stylesheet declares a face or imports one */
-    for (const file of sheets) if (file !== "fonts.css") expect(read(file), `${file} loads a font`).not.toMatch(/@font-face|@import[^;]*(?:font|pretendard)/i);
+    for (const file of sheets) if (!/^font(?:s|-files)\.css$/.test(file)) expect(read(file), `${file} loads a font`).not.toMatch(/@font-face|@import[^;]*(?:font|pretendard)/i);
     /* nothing is asked of another host, by the page or by a script */
     const html = readFileSync(resolve(HERE, "../index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, " ");
     expect(html).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net/);
@@ -657,7 +665,7 @@ describe("one typeface", () => {
       expect(link, "a font preload without crossorigin is fetched twice").toMatch(/\bcrossorigin\b/);
     }
     expect(Object.keys(JSON.parse(readFileSync(resolve(HERE, "../package.json"), "utf8")).dependencies).filter((name) => /font|pretendard/i.test(name))).toEqual(["pretendard"]);
-    expect(readFileSync(resolve(SRC, "main.tsx"), "utf8")).toMatch(/^import "\.\/styles\/fonts\.css";$/m);
+    expect(readFileSync(resolve(SRC, "main.tsx"), "utf8")).toMatch(/^import "\.\/styles\/fonts\.css";$\n^void import\("\.\/styles\/font-files\.css"\)/m);
   });
 
   it("no script names a face except the one file that holds it", () => {

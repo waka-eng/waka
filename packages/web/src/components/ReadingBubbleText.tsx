@@ -39,9 +39,11 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole }: {
     const node = words.current;
     if (!node) return;
     const check = () => setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 2);
-    check();
     node.addEventListener('scroll', check, { passive: true });
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    /* The observer says the first size itself, in this frame and before it is
+       painted; asking here too made a slow phone lay home out twice. */
+    if (!observer) check();
     observer?.observe(node);
     if (node.firstElementChild) observer?.observe(node.firstElementChild);
     return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };

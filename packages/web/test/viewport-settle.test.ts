@@ -146,10 +146,13 @@ it('notices a ratio that moved with no event at all, once, and not while hidden'
 
 it('lays the film again when the world re-bakes its palette at a new ratio', () => {
   const home = readFileSync(join('src', 'pages', 'Home.tsx'), 'utf8');
-  const effect = home.slice(home.indexOf('const pal = buildPalette(root, dpr, ctx2d);'));
+  const effect = home.slice(home.indexOf('const layFilm = (grainUrl: string | null) => {'));
   const body = effect.slice(0, effect.indexOf('}, []);'));
   expect(body, 'the film is laid once and never follows the palette').toMatch(/onViewportSettle\([\s\S]*layFilm\(paletteRef\.current/);
   expect(body, 'the settle listener is never removed').toMatch(/return \(\) => \{ off\(\);/);
+  /* The first film comes when the first bake does, after the words (2026-12-29). */
+  expect(home, 'the first bake lays no film').toMatch(/paletteRef\.current = step\.value;\s*filmRef\.current\(step\.value\.grainUrl\);/);
+  expect(body, 'the first bake has no film to lay').toContain('filmRef.current = layFilm;');
 });
 
 /* Same phone, same day: the creature sat behind the Save pill, placed for a

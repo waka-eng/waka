@@ -92,6 +92,12 @@ export interface SurfaceBoundaryProps {
   children: ReactNode;
   /** Names the screen in the console line, so a report says which one died. */
   surface: string;
+  /** The way back to what is still standing behind this (`LatePiece`). Without
+      it the way out is a clean home, asked of the server. */
+  onLeave?: () => void;
+  /** Asks for the file again, for a press of "Try again" with no network, where
+      a reload would leave the browser's own error page in place of WAKA. */
+  onAskAgain?: () => void;
 }
 
 interface SurfaceBoundaryState {
@@ -206,6 +212,7 @@ export class SurfaceBoundary extends Component<SurfaceBoundaryProps, SurfaceBoun
    * inputs.
    */
   private readonly retry = (): void => {
+    if (this.props.onAskAgain && navigator.onLine === false) { this.props.onAskAgain(); return; }
     window.location.reload();
   };
 
@@ -232,8 +239,8 @@ export class SurfaceBoundary extends Component<SurfaceBoundaryProps, SurfaceBoun
             the reload again under a second name. `/?open=…` or `/#…` is NOT
             home: the query may be what breaks the page, and a clean `/`
             drops it. */}
-        {window.location.pathname !== "/" || window.location.search !== "" || window.location.hash !== "" ? (
-          <SurfaceHeader locale={locale} className="login-head" back={{ kind: "close", onBack: this.goHome }} />
+        {this.props.onLeave || window.location.pathname !== "/" || window.location.search !== "" || window.location.hash !== "" ? (
+          <SurfaceHeader locale={locale} className="login-head" back={{ kind: "close", onBack: this.props.onLeave ?? this.goHome }} />
         ) : null}
         <section className="login-card" aria-labelledby="surface-error-title">
           <h1 id="surface-error-title" className="login-title">
