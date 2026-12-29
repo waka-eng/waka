@@ -211,15 +211,20 @@ interface MineHere { id: string; text: string; empty: string; quote?: string | n
 const MORE_AFTER = 3;
 /** The page holds its place this long for what stands higher up; a dead hall answers nothing. */
 const LAID_BY_MS = 2_000;
+/** A caret left in a note is not somebody writing: a phone put away in a talk
+    comes back with its caret where it was. This long after the last letter it is. */
+const WRITING_MS = 10 * 60_000;
 
-export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, timezone, locale, onLeft }: {
+export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, timezone, locale, onTurn, onLeft }: {
   /** Whose page: their notes stand inside their talks (2026-12-28), and what they press is kept under it. */
   scope: ProfileStorageScope;
   /** What WAKA says about the week (`WeekSaid`): after the talk on now and its note, else first. */
   said?: ReactNode;
   /** It is known what that is, so it will not grow any more. */
   saidKnown?: boolean;
-  cohortId: string; moments: ApiCohortMoment[]; timezone: string; locale: SupportedLocale; onLeft: () => void;
+  cohortId: string; moments: ApiCohortMoment[]; timezone: string; locale: SupportedLocale;
+  /** They are opening another talk: whatever waited for the page to move may be laid down now. */
+  onTurn?: () => void; onLeft: () => void;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [people, setPeople] = useState<ApiCohortPerson[]>([]);
@@ -262,7 +267,10 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
      the page is shown again; one that cannot be read changes nothing. */
   useEffect(() => {
     const again = () => {
-      const momentId = shown.current; if (document.hidden || !momentId) return;
+      if (document.hidden) return;
+      pressing.current = false;
+      if (standOnNow.current()) return;
+      const momentId = shown.current; if (!momentId) return;
       void look(momentId).then((seen) => { if (!seen.unread) setOpened((now) => (now?.momentId === momentId && !now.waiting ? seen : now)); });
     };
     document.addEventListener("visibilitychange", again);
@@ -298,8 +306,37 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
     return { momentId, saves, after: after?.ended ? after : null, ...(unread ? { unread } : {}) };
   };
   const pressed = useRef(false);
+  /** A talk they opened that was not the one on then: it stands until they open another. */
+  const chosen = useRef<string | null>(null);
+  const typedAt = useRef(0);
+  /** What is laid down by their own press does not turn the page away from what they pressed. */
+  const pressing = useRef(false);
   const top = useRef<HTMLElement>(null);
-  const open = async (momentId: string) => {
+  const open = (momentId: string) => {
+    chosen.current = momentId === momentAt(moments, Date.now())?.id ? null : momentId;
+    pressing.current = true; onTurn?.();
+    return turnTo(momentId);
+  };
+  /* THE PAGE STANDS ON THE TALK THAT IS ON (2026-12-29). Left open in one talk
+     and come back to in the next, it still stood on the first, and what was
+     typed went into that one's note. Come back to, it turns to the talk on
+     now, unless they are writing or opened another themselves. */
+  const standOnNow = useRef<() => boolean>(() => false);
+  standOnNow.current = () => {
+    const now = momentAt(moments, Date.now())?.id;
+    if (!now || now === shown.current || (chosen.current && chosen.current === shown.current)) return false;
+    if (Date.now() - typedAt.current < WRITING_MS && top.current?.contains(document.activeElement) && document.activeElement?.matches("textarea")) return false;
+    void turnTo(now);
+    return true;
+  };
+  const laidMoments = useRef(moments);
+  useEffect(() => {
+    if (laidMoments.current === moments) return;
+    laidMoments.current = moments;
+    if (!pressing.current) standOnNow.current();
+    pressing.current = false;
+  }, [moments]);
+  const turnTo = async (momentId: string) => {
     pressed.current = true; setLineInCohort(false); setAll(false); setLit([]); setOut([]); setInto([]);
     /* The press is answered at once: the talk and its note stand, and what
        was put in it follows. The page goes to its title, because it was the
@@ -426,7 +463,12 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
       </div>
     );
   };
-  const here = opened ? moments.find((moment) => moment.id === opened.momentId) ?? null : null;
+  /* The one they are on stands though it came off the schedule meanwhile: it is
+     not taken from under them, and it says so. */
+  const last = useRef<ApiCohortMoment | null>(null);
+  const found = opened ? moments.find((moment) => moment.id === opened.momentId) ?? null : null;
+  if (found) last.current = found;
+  const here = found ?? (opened && last.current?.id === opened.momentId ? { ...last.current, removed: true } : null);
   const rest = moments.filter((moment) => moment.id !== here?.id);
   const meet = laid && me && !me.organizer && meetings.length ? <MeetPart key={back} scope={scope} cohortId={cohortId} locale={locale} read={meetings} /> : null;
 
@@ -435,7 +477,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
       {onNow ? null : said}
       {onNow ? null : meet}
       {here && opened && (laid || onNow) ? (
-        <article ref={top} tabIndex={-1} className="waka-week-talk" data-moment={here.id} data-opened>
+        <article ref={top} tabIndex={-1} className="waka-week-talk" data-moment={here.id} data-opened onInput={() => { typedAt.current = Date.now(); }}>
           <p className="waka-cohort-when">{whenOf(here)}</p>
           <h2 className="waka-week-title" lang={textLang(here.title)}>{here.title}</h2>
           {inside(here, opened)}

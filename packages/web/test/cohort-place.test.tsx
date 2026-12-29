@@ -486,3 +486,38 @@ it('what somebody took back goes as the page is shown again; a read that fails t
     expect(host.querySelector('[data-talk-empty]')).not.toBeNull();
   } finally { net.gone = false; }
 });
+
+/* THE PAGE LEFT OPEN FROM ONE TALK INTO THE NEXT (2026-12-29). */
+const at = (time: string) => vi.mocked(Date.now).mockReturnValue(Date.parse(`2027-01-24T${time}:00+09:00`));
+const cameBack = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(); };
+const type = async (words: string) => {
+  const field = host.querySelector<HTMLTextAreaElement>('[data-opened] textarea')!;
+  await act(async () => { field.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); });
+};
+it('left open in the first talk and come back to in the second, it stands on the second', async () => {
+  at('10:30'); await open(); expect(opened()).toBe('m-1');
+  await type('typed in the first'); /* the caret stays where it was when a phone is put away */
+  at('13:10'); await cameBack();
+  expect(opened()).toBe('m-2');
+  expect(host.querySelector<HTMLTextAreaElement>('[data-opened] textarea')?.value).toBe('');
+  await click(row('m-1')); expect(host.querySelector<HTMLTextAreaElement>('[data-opened] textarea')?.value).toBe('typed in the first');
+});
+it('it stays for somebody who is writing, and turns once they have stopped', async () => {
+  at('12:55'); await open(); if (opened() !== 'm-1') await click(row('m-1')); at('10:50'); await cameBack();
+  at('12:58'); await type('마지막 문장, still writing');
+  at('13:01'); await cameBack(); expect(opened()).toBe('m-1');
+  at('13:20'); await cameBack(); expect(opened()).toBe('m-2');
+});
+it('it stays on a talk they opened themselves, and the talk on now is a row below', async () => {
+  at('13:05'); await open(); expect(opened()).toBe('m-2');
+  await click(row('m-1')); await cameBack();
+  expect(opened()).toBe('m-1'); expect(row('m-2')).not.toBeNull();
+  /* the one on now, opened again, is no choice of another: the next talk takes its place */
+  await click(row('m-2')); await cameBack(); expect(opened()).toBe('m-2');
+});
+it('between talks it stays where it is, and a talk come off the schedule is not taken from under them', async () => {
+  at('10:30'); await open(); at('12:45'); await cameBack(); expect(opened()).toBe('m-1');
+  await act(async () => root.render(<CohortPlace cohortId="c-1" moments={moments.slice(1)} timezone="Asia/Seoul" locale="ko-KR" scope={{ accountId: 'a-1', profileId: 'p-a' }} said={<p data-said />} onLeft={() => undefined} />)); await settle();
+  expect(opened()).toBe('m-1'); expect(texts('[data-off]')).toEqual(['일정에서 빠진 강연이에요.']);
+  at('13:10'); await cameBack(); expect(opened()).toBe('m-2'); expect(row('m-1')).toBeNull();
+});
