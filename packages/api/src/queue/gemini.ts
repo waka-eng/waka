@@ -2808,6 +2808,18 @@ const saveReactionResponseSchema: ResponseSchema = {
   },
 };
 
+/** What is added to the ask, and to the answer's shape, only when it is asked
+    to name the words (`line-words.ts`). Appended, so without it the request is
+    exactly the one above. */
+const LINE_WORDS_RULE = "For each draft that cites a save, and for each link, also return on: own, the one to five words of this save the line stands on, and other, those of the save it is about (the first in connectsTo, or to). Copy each exactly as it is written there, every letter. They are lit for the person inside their own text, so each must be the very place the line is about, such as 'after it ended' and 'not yet' under a line about after and before. Never the whole sentence, never only a small word like 'the'. When it cites no save, or either side has no such words, on is null.";
+const lineWordsShape: ResponseSchema = { type: "OBJECT", nullable: true, required: ["own", "other"], description: "The words the line stands on, copied exactly from each save, or null",
+  properties: { own: { type: "STRING", maxLength: 60 }, other: { type: "STRING", maxLength: 60 } } };
+const withOn = (of: ResponseSchema): ResponseSchema => ({ ...of, items: { ...of.items!, required: [...of.items!.required!, "on"], properties: { ...of.items!.properties, on: lineWordsShape } } });
+const saveReactionWithWordsSchema: ResponseSchema = { ...saveReactionResponseSchema, properties: { ...saveReactionResponseSchema.properties,
+  drafts: withOn(saveReactionResponseSchema.properties!.drafts!), links: withOn(saveReactionResponseSchema.properties!.links!) } };
+/** Five more pairs of a few words at the very most. */
+const LINE_WORDS_MORE_OUTPUT_TOKENS = 200;
+
 /** What the second ask is told, by the check the first line failed
     (`SaveReactionRefusal`). Instructions only: never the refused words. */
 const SAVE_REACTION_RETRY_NOTES: Record<string, string> = {
@@ -2853,7 +2865,7 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
   const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn}${row.ago ? `, ${row.ago.en} / ${row.ago.ko}` : ""}${row.season ? `; season: ${row.season.en} / ${row.season.ko}` : ""})`, row.excerpt.slice(0, 200))).join("\n");
   const echoes = (input.echoes ?? []).slice(0, 2).map(row => fence(`older save ${row.id} (saved ${row.ago.en} / ${row.ago.ko}${row.season ? `; season: ${row.season.en} / ${row.season.ko}` : ""}${row.cameBack ? "; nothing like it since, while they saved other things" : ""})`, row.excerpt.slice(0, 200))).join("\n");
   return {
-    systemInstruction: { parts: [{ text: aboutThePerson(SAVE_REACTION_SYSTEM_INSTRUCTION) }] },
+    systemInstruction: { parts: [{ text: aboutThePerson(input.namesWords ? `${SAVE_REACTION_SYSTEM_INSTRUCTION}\n${LINE_WORDS_RULE}` : SAVE_REACTION_SYSTEM_INSTRUCTION) }] },
     contents: [{ role: "user", parts: [{ text: [
       `Preferred language: ${input.preferredLocale === "ko-KR" ? "Korean (ko-KR)" : "English (en-US)"}`,
       `The save they just made (saved ${input.save.savedOn}):`,
@@ -2863,9 +2875,12 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
       ...(echoes ? ["Older saves close to this one in meaning, from longer ago:", echoes] : []),
       ...(input.refused ? [`A first line was not used: ${SAVE_REACTION_RETRY_NOTES[input.refused] ?? SAVE_REACTION_RETRY_NOTES.other}`] : []),
     ].join("\n\n") }] }],
-    generationConfig: { temperature: 0.5, maxOutputTokens: SAVE_REACTION_MAX_OUTPUT_TOKENS, responseMimeType: "application/json", responseSchema: saveReactionResponseSchema },
+    generationConfig: { temperature: 0.5, maxOutputTokens: SAVE_REACTION_MAX_OUTPUT_TOKENS + (input.namesWords ? LINE_WORDS_MORE_OUTPUT_TOKENS : 0), responseMimeType: "application/json", responseSchema: input.namesWords ? saveReactionWithWordsSchema : saveReactionResponseSchema },
   };
 }
+
+/** The named words on their own: malformed ones are dropped, never the line. */
+const namedWords = (row: unknown) => { const read = z.object({ on: z.object({ own: z.string().trim().min(1).max(60), other: z.string().trim().min(1).max(60) }) }).safeParse(row); return read.success ? { on: read.data.on } : {}; };
 
 /** Shape only. What the line may claim is `gateSaveReaction`'s to decide. */
 export function parseSaveReaction(payload: unknown): SaveReactionResult {
@@ -2875,7 +2890,7 @@ export function parseSaveReaction(payload: unknown): SaveReactionResult {
      single shape still reads. */
   const [parsed, ...rest] = (draftsOf(payload) ?? [{ draft: payload, held: true }]).flatMap(({ draft, held }) => {
     const read = thought.safeParse(draft), asks = z.object({ next: z.array(z.string().trim().min(4).max(120)).max(3) }).safeParse(draft);
-    return read.success ? [{ data: { ...read.data, ...(asks.success && asks.data.next.length ? { next: asks.data.next } : {}), ...(held ? {} : { belowBar: true }) } }] : [];
+    return read.success ? [{ data: { ...read.data, ...(asks.success && asks.data.next.length ? { next: asks.data.next } : {}), ...(held ? {} : { belowBar: true }), ...namedWords(draft) } }] : [];
   });
   if (!parsed) throw new ModelDidNotAnswerError("save reaction");
   const others = rest.map(row => row.data);
@@ -2898,7 +2913,7 @@ export function parseSaveReaction(payload: unknown): SaveReactionResult {
   const offered = (payload as { links?: unknown } | null)?.links;
   const links = (Array.isArray(offered) ? offered : []).flatMap(row => {
     const link = z.object({ to: z.string().trim().min(1).max(64), line: z.string().trim().min(4).max(160) }).safeParse(row);
-    return link.success ? [link.data] : [];
+    return link.success ? [{ ...link.data, ...namedWords(row) }] : [];
   }).slice(0, 2);
   return { ...parsed.data, readings, why, stance, ask, links, ...(others.length ? { others } : {}) };
 }

@@ -216,5 +216,8 @@ export function useViewNavigation(scope: string | null) {
     if (!traversing(current.location.key)) { own.current = null; traverse(-1); }
     return true;
   }, []);
-  return { view, href, key: location.key, query, write, closeComposer,closeShare,closeOpen,closeConversation,closePrinciple,closeNote,closeToHome,closeLineBack, own };
+  /** This page was opened from what was on their mind before (`?open=past`), and "<" goes back there. */
+  const origin = (location.state as { wakaView?: StoredView } | null)?.wakaView;
+  const overPast = origin?.scope === scope && Boolean(origin?.openFrom) && readViewLocation('/', origin!.openFrom!.slice(origin!.openFrom!.indexOf('?')))?.open === 'past';
+  return { view, href, overPast, key: location.key, query, write, closeComposer,closeShare,closeOpen,closeConversation,closePrinciple,closeNote,closeToHome,closeLineBack, own };
 }
