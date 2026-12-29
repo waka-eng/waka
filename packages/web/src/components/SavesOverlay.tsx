@@ -86,7 +86,7 @@ import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
 import { onlyLinks } from "../lib/inspiration-input";
 import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspiration-preview";
-import { readNoteEdit, writeNoteEdit, clearNoteEdit } from "../lib/note-edit-drafts";
+import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, sendNoteEditLater } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
 import { wordsCanStand } from "../lib/note-words";
@@ -398,6 +398,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   }, [editUnavailable]);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  /* It could not go and goes again by itself (`lib/note-edit-drafts`), here and after this page is left. */
+  const [saveWaits, setSaveWaits] = useState(false);
   const [open, setOpen] = useState<Inspiration | null>(null);
   const [cohortFailed, setCohortFailed] = useState<{ id: string; said: string } | null>(null);
   /* A sheet with no header still answers the system's back (Android's back,
@@ -423,7 +425,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /* ONE PATH FOR NEW WORDS ON AN OPEN NOTE, typed or spoken: the draft, the
      failure line cleared, and the device copy that survives a reload. */
   const editOpenNote = (text: string) => {
-    setDraft(text); setSaveFailed(false);
+    setDraft(text); setSaveFailed(false); setSaveWaits(false);
     if (!open) return;
     try {
       const saved = text.trim() === stored?.text?.trim()
@@ -660,10 +662,24 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      recorder itself either way. What the two DO share is the trimmed
      comparison, for the same reason: unchanged words close the note instead
      of writing it. */
+  /* TWO DEVICES (2026-12-29). Changed on another one since it was opened here:
+     nothing was written, so it is read again, and both versions stand in the
+     field. A save that could not go waits and is sent by itself. */
+  const readAgain = useRef<(id: string, mine: string) => void>(() => undefined);
+  const notSaved = useCallback((id: string, revision: string | null, error: unknown) => {
+    const waits = editMayStillGo(error) && sendNoteEditLater(scope, id, revision);
+    if (!mounted.current) return;
+    if (error instanceof ApiError && error.code === 'changed_elsewhere') { readAgain.current(id, draftNow.current); return; }
+    setSaveWaits(waits);
+    setSaveFailed(true);
+  }, [scope]);
   const leaveNote = useCallback(async () => {
     const note = open;
     const words = draft.trim();
-    if (!note || saving) return;
+    if (!note) return;
+    /* Pressed while it is still being sent: it is on its way, and if it does
+       not arrive it goes by itself. A dead network held the page for a minute. */
+    if (saving) { if (sendNoteEditLater(scope, note.id, editRevision.current)) setOpen(null); return; }
     if (editConflict) { setOpen(null); return; }
     /* Not read yet (or the read failed): nothing typed can have reached the
        draft, and the preview is not the note — so leaving writes nothing. */
@@ -675,10 +691,12 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
        the page said so while it was empty (`placeholder` below). */
     if (base === null || words === base.trim() || !wordsCanStand(words, note.attachments.length)) { setOpen(null); return; }
     const revision = editRevision.current;
+    /* It has been said that it goes by itself, so nobody is held on the page. */
+    if (saveWaits) { setOpen(null); return; }
     setSaving(true);
     setSaveFailed(false);
     try {
-      await updateInspiration(note.id, { text: words }, profileId ? { profile: profileId } : {});
+      await updateInspiration(note.id, { text: words, was: base.trim() }, profileId ? { profile: profileId } : {});
       onNoteEdited?.(note.id);
       clearEdit(note.id, revision);
       editRevision.current = null;
@@ -688,12 +706,12 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
       setRows((all) => all.map((row) => (row.id === note.id ? { ...row, preview: inspirationPreview(words, row.attachments) } : row)));
       refreshSearch();
       setOpen(null);
-    } catch {
-      if (mounted.current) setSaveFailed(true);
+    } catch (error) {
+      notSaved(note.id, revision, error);
     } finally {
       if (mounted.current) setSaving(false);
     }
-  }, [draft, open, saving, stored, profileId, editConflict, clearEdit, onNoteEdited]);
+  }, [draft, open, saving, stored, profileId, editConflict, saveWaits, scope, clearEdit, notSaved, onNoteEdited]);
 
   /**
    * ═══ AND NOW THERE IS A SAVE TO PRESS, WITH THE NET STILL UNDER IT ═════
@@ -755,7 +773,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
    * the button stays lit because there is still an unsaved change. Pressing
    * again retries, which is the whole recovery.
    */
-  const keepOpenNote = useCallback(async () => {
+  const keepOpenNote = useCallback(async (quiet = false) => {
     const note = open;
     const words = draft.trim();
     const state = keepReady.current;
@@ -766,9 +784,9 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     if (!stored || stored.id !== note.id || stored.text === null) return;
     const revision = editRevision.current;
     setSaving(true);
-    setSaveFailed(false);
+    if (!quiet) setSaveFailed(false);
     try {
-      await updateInspiration(note.id, { text: words }, profileId ? { profile: profileId } : {});
+      await updateInspiration(note.id, { text: words, was: stored.text.trim() }, profileId ? { profile: profileId } : {});
       onNoteEdited?.(note.id);
       clearEdit(note.id, revision);
       editRevision.current = null;
@@ -782,14 +800,15 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
       setOpen((card) => (card && card.id === note.id ? { ...card, preview: inspirationPreview(words, card.attachments) } : card));
       /* What is stored now, which is what dims the button again. */
       setStored((held) => (held && held.id === note.id ? { ...held, text: words } : held));
-      setEditConflict(false);
+      setEditConflict(false); setSaveWaits(false); setSaveFailed(false);
       setEditUnavailable(false);
-    } catch {
-      if (mounted.current) setSaveFailed(true);
+    } catch (error) {
+      notSaved(note.id, revision, error);
     } finally {
       if (mounted.current) setSaving(false);
     }
-  }, [draft, open, saving, stored, profileId, editConflict, clearEdit, onNoteEdited]);
+  }, [draft, open, saving, stored, profileId, editConflict, clearEdit, notSaved, onNoteEdited]);
+  useAgainByItself(saveWaits && Boolean(open), () => keepOpenNote(true));
 
   /* Whether the address has left the open note since it first named it
      (see "WHETHER THE ADDRESS HAS LEFT THE OPEN NOTE" below). */
@@ -797,7 +816,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /* READ ONE NOTE IN FULL. A newer read (another note, or Try again) aborts
      the older, and a reply for a note no longer open is dropped by id — so a
      slow answer can never seed the wrong page. */
-  const readNote = useCallback((id: string, held?: Inspiration & { text: string }) => {
+  const readNote = useCallback((id: string, held?: Inspiration & { text: string }, mine?: string) => {
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
@@ -817,8 +836,13 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
         setStored((held) => (held && held.id === id ? { id, text: detail.text, failed: false } : held));
         const recovered = readNoteEdit(scope, id);
         editRevision.current = recovered?.revision ?? null;
-        setDraft(recovered?.text ?? detail.text);
-        setEditConflict(Boolean(recovered && recovered.base !== detail.text && recovered.text !== detail.text));
+        const here = mine ?? recovered?.text;
+        const apart = here !== undefined && here.trim() !== detail.text.trim() && (mine !== undefined || recovered!.base.trim() !== detail.text.trim());
+        const words = here === undefined ? detail.text : apart ? bothEdits(here, detail.text) : here;
+        setDraft(words);
+        setEditConflict(apart);
+        /* What stands in the field is what the device keeps, over the words it was joined with. */
+        if (apart) try { editRevision.current = writeNoteEdit(scope, id, detail.text, words, editRevision.current)?.revision ?? null; } catch { /* the field still holds it */ }
         setEditUnavailable(false);
       })
       .catch(() => {
@@ -826,12 +850,13 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
         setStored((held) => (held && held.id === id ? { id, text: null, failed: true } : held));
       });
   }, [profileId, scope]);
+  readAgain.current = (id, mine) => readNote(id, undefined, mine);
   const openNote = useCallback((row: Inspiration, whole?: Inspiration & { text: string }) => {
     /* Opened fresh, by a press or by its address: no departure yet. */
     addressFor.current = { id: row.id, named: false, left: false };
     setOpen(row);
     setDraft(""); setWriting(null);
-    setSaveFailed(false);
+    setSaveFailed(false); setSaveWaits(false);
     readNote(row.id, whole);
   }, [readNote]);
   /* Closed, by any route: the read in flight has no page to land on. */
@@ -1685,7 +1710,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
             /* the notepad's recorder is running under this page: one
                microphone at a time */
             recordDisabled={recorder.blocked}
-            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
+            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say(saveWaits ? "worldSendsItself" : "worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
             /* STRIPPED: the idle "Saved" status. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience".
                AND "UNSAVED CHANGES" (2026-12-28): Save in full ink says it.
                It went from the notepad's bar for that on 2026-11-08 and was

@@ -123,9 +123,15 @@ export function registerEditingRoutes(
     // another profile matches nothing and comes back as absent, never as
     // forbidden, so this cannot be used to enumerate ids.
     const updated = await db.transaction(async (tx) => {
-      const [previous] = await tx.select({ visibility: inspirations.visibility }).from(inspirations)
+      const [previous] = await tx.select({ visibility: inspirations.visibility, text: inspirations.text }).from(inspirations)
         .where(and(eq(inspirations.id, idCheck.data), eq(inspirations.profileId, target.profileId))).for("update");
       if (!previous) return undefined;
+      /* ANOTHER DEVICE CHANGED THESE WORDS FIRST: neither version is lost. The
+         same edit sent twice (its answer was lost) is the edit, not a change. */
+      if (patch.text !== undefined && parsed.data.was !== undefined) {
+        const now = previous.text.trim();
+        if (now !== parsed.data.was && now !== patch.text) return "changed" as const;
+      }
       /* No words is a save only while something else is saved with it — the
          create rule (`text` defaults to "" beside attachments). Checked under
          the row lock this transaction already holds. */
@@ -151,6 +157,9 @@ export function registerEditingRoutes(
     });
 
     if (!updated) return c.json({ error: "Inspiration not found" }, 404);
+    if (updated === "changed") {
+      return c.json({ error: "This inspiration changed on another device. Nothing was written.", code: "changed_elsewhere" }, 409);
+    }
     if (updated === "empty") {
       return c.json({ error: "Invalid inspiration payload", details: { text: ["Inspiration text is required"] } }, 400);
     }

@@ -111,7 +111,7 @@ it('refreshes a search after an edit and keeps a deleted result out of it', asyn
   });
   vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [], total: 0 });
   await act(async () => closeNote?.()); await settle();
-  expect(updateInspiration).toHaveBeenCalledWith('older', { text: 'Changed words' }, { profile: 'noah' });
+  expect(updateInspiration).toHaveBeenCalledWith('older', { text: 'Changed words', was: expect.any(String) }, { profile: 'noah' });
   expect(leads()).toEqual([]);
   vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [summary('older')], total: 1 });
   await search('changed'); await click('Capture older'); await openNoteActions(); await click('Delete');

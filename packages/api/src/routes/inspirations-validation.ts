@@ -155,6 +155,10 @@ export const updateInspirationSchema = z
       .trim()
       .max(MAX_TEXT_CHARS, "Inspiration text is too long")
       .optional(),
+    /* THE WORDS THE EDIT BEGAN FROM (2026-12-29). With it, an edit made over
+       words another device has changed since is refused and writes nothing;
+       without it (an older app) the last write stands, as before. */
+    was: z.string().trim().max(MAX_TEXT_CHARS).optional(),
     // Nullable so a caller can clear a value it previously set; omitting the
     // key leaves it alone.
     kind: z

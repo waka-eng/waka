@@ -771,7 +771,7 @@
   "profileAccountConnectionsEmpty": "No other devices are signed in.",
   "worldSavingToProfile": "Saving to {name}",
   "worldNoteDraftUnavailable": "Draft recovery is unavailable. Save before closing this window.",
-  "worldNoteDraftConflict": "Recovered draft. This inspiration changed elsewhere; check your words before saving.",
+  "worldNoteDraftConflict": "This was changed on another device too. Both are here: look, then save.",
   "worldRecordingDraftUnavailable": "Couldn’t save this recording on this device. Keep this window open and try again.",
   "worldAgentNoMemories": "Nothing saved yet.",
   "worldAgentEmptyHelp": "Connect your agent.",

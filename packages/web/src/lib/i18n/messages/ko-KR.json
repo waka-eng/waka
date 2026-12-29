@@ -771,7 +771,7 @@
   "profileAccountConnectionsEmpty": "다른 기기에는 로그인되어 있지 않아요.",
   "worldSavingToProfile": "{name} 프로필에 저장",
   "worldNoteDraftUnavailable": "임시저장한 글을 불러올 수 없어요. 창을 닫기 전에 저장해 주세요.",
-  "worldNoteDraftConflict": "임시저장한 글을 불러왔어요. 다른 곳에서 글이 바뀌었으니 확인한 뒤 저장해 주세요.",
+  "worldNoteDraftConflict": "다른 기기에서도 고친 글이 있어요. 둘 다 여기 두었으니 보고 저장해 주세요.",
   "worldRecordingDraftUnavailable": "이 기기에 녹음을 저장하지 못했어요. 창을 열어 두고 다시 시도해 주세요.",
   "worldAgentNoMemories": "아직 저장한 게 없어요.",
   "worldAgentEmptyHelp": "에이전트를 연결해 주세요.",
