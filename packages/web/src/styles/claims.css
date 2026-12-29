@@ -6888,7 +6888,7 @@ button.waka-card-line { cursor: pointer; }
 .waka-card-ready { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; width: 100%; max-width: 460px; margin-inline: auto; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + var(--sp-32)) var(--sp-24) var(--sp-24); text-align: center; }
 .waka-card-ready > .waka-card-lines { margin-block: auto; }
 .waka-card-under { flex: none; padding: var(--sp-8) var(--sp-12) var(--bar-bottom); }
-/* MEASURED 2026-12-29 at 320x568: three lines of two rows, WAKA and the foot in one screen. */
+/* MEASURED 2026-12-29 at 320x568: three lines of three rows each, WAKA and the foot in one screen, nothing scrolled. */
 @media (max-height: 640px) { .waka-card { --card-waka: 96px; } .waka-card-side { padding-top: calc(env(safe-area-inset-top) + var(--sp-14)); padding-bottom: calc(env(safe-area-inset-top) + var(--sp-8)); padding-inline: var(--sp-16); } .waka-card-lines { margin-top: var(--sp-12); gap: 0; } .waka-card .waka-card-line { min-height: var(--sp-64); font-size: var(--t-lead); } .waka-card :is(.waka-card-words, .waka-card-ready) h1 { font-size: var(--t-lead); } .waka-card-mine { padding-bottom: calc(env(safe-area-inset-bottom) + var(--sp-8)); } }
 @media (prefers-reduced-motion: reduce) { .waka-card-waka[data-lit] { animation: none; } .waka-card .waka-card-line, .waka-card--mine .waka-phrase-line::before, .waka-card--mine .waka-phrase-line .waka-phrase-line-words { transition: none; } }
 /* ═══ THE FILM OF THEIR SEASON (`pages/SeasonFilm`) ═══

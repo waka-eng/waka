@@ -34,9 +34,9 @@ import { cardKeepsUpright, holdCard, keepCardUpright, readCard, WAKA_CARD_PATH }
 /** How long the pressed line stands lit before it turns round, and how long turning takes. */
 export const LIT_MS = 1300, TURN_MS = 950;
 const SETTLED_MS = 500, EDGE = 24;
-/** A thumb and no mouse: something that can lie on a table between two people. */
 /** As the sheet has it (`--card-waka`). */
 const SMALL = () => window.innerHeight <= 640;
+/** A thumb and no mouse: something that can lie on a table between two people. */
 const canLie = () => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 export default function HeldCard({ scope, locale }: { scope: ProfileStorageScope; locale: SupportedLocale }): JSX.Element {

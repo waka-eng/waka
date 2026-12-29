@@ -5169,6 +5169,19 @@ named only where both are already going to be, read against the schedule each ti
 it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
 `admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
 
+### The world never moves, again: a phone somebody else is holding (2026-12-29)
+
+The founder: "와카가 그 컨텍스트 전달 방식의 명함이 되면 좋을 듯". A phone lent for one page is still the
+whole of somebody's notes, one swipe away. **The class: a screen that is safe to look at, on a device that
+is not safe to hold.** Hiding the ways out is not enough: Back, a reload, a link and a notice each open an
+address of their own. So the card stands in front of every address, nothing of theirs is mounted behind
+it, and the way out is at the owner's end. **What it cannot do:** the phone's own way home, and what other
+apps show. Which way the words face is asked of the phone only where it answers without a question; one
+press on 똑바로 wins over it for good.
+
+Held by `waka-card`, `lies-flat`, `waka-card-absent`. **Look next** at anything else made to be looked at
+over somebody's shoulder: the decorated picture before Send, a film playing, a code to scan.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

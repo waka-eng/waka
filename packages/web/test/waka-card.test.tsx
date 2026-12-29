@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (who is here, and that they sign out).
- * `Companion` because this browser has no canvas. `fetch` is the server, and writes down
+ * `components/Companion` because this browser has no canvas. `fetch` is the server, and writes down
  * everything asked of it: what is held here is that nothing says which lines they put on their card
  * or which one the other person pressed, and that nothing but the card can be reached while that
  * person has the phone. `navigator.sendBeacon` and `XMLHttpRequest` are watched for the same reason;
  * `matchMedia` says it is a phone. `IS_REACT_ACT_ENVIRONMENT` is React's own switch for a test,
- * and the switch of the card is said at build. The person is invented.
+ * and `VITE_WAKA_CARD` is the card's switch, said at build. The person is invented.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
