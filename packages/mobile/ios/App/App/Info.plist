@@ -42,7 +42,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save a picture made in WAKA to your photos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Turn your speech into words in your notes and chats.</string>
+	<string>Turn what you say into words in your inspirations and chats.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -19,10 +19,13 @@ export function capacitorConfiguration(target) {
     // Bridge request/response logging can include future session/file values.
     // Inspectable dev WebViews are sufficient; do not persist bridge payloads.
     loggingBehavior: 'none',
+    // WAKA's own ground, under the page until it draws. The phone's own light
+    // or dark setting must not choose the clock's colour: the ground is always dark.
+    backgroundColor: '#06080dff',
     server: { hostname: 'localhost', androidScheme: target.fixturePlatform ? 'http' : 'https', iosScheme: 'capacitor' },
     android: { webContentsDebuggingEnabled: target.diagnostics, allowMixedContent: false },
     ios: { webContentsDebuggingEnabled: target.diagnostics },
-    plugins: { CapacitorHttp: { enabled: false }, CapacitorCookies: { enabled: false }, Keyboard: { resize: 'native', resizeOnFullScreen: true } },
+    plugins: { CapacitorHttp: { enabled: false }, CapacitorCookies: { enabled: false }, Keyboard: { resize: 'native', resizeOnFullScreen: true }, SystemBars: { style: 'DARK' } },
   };
 }
 

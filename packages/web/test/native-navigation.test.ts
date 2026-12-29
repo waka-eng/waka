@@ -20,10 +20,10 @@
 import { expect, it } from 'vitest';
 import { nativeLinkDestination } from '../src/lib/platform/navigation';
 const id = 'im.waka.app.dev', origin = 'https://dev.waka.im';
-it.each(['/', '/inspirations', '/principles', '/onboarding', '/login', '/@native_fixture', '/w/room1', '/inspirations/source-id', '/principles/principle-id/share', '/chat/new?principle=principle-id', '/?inspiration=source-id&reflection=open#detail', '/?open=reading', '/w/room1?open=&view=sky'])('preserves owned consumer destination %s', path => {
+it.each(['/', '/inspirations', '/principles', '/onboarding', '/login', '/@native_fixture', '/w/room1', '/inspirations/source-id', '/principles/principle-id/share', '/chat/new?principle=principle-id', '/?inspiration=source-id&reflection=open#detail', '/?open=reading', '/join/abc123', '/lists/list-id', '/together', '/together/c/g1', '/together/c/g1/t/m1', '/together/c/g1/people', '/week', '/days', '/w/room1?open=&view=sky'])('preserves owned consumer destination %s', path => {
   expect(nativeLinkDestination(origin + path, id, origin)).toBe(path);
   expect(nativeLinkDestination(`${id}://navigate${path}`, id, origin)).toBe(path);
 });
-it.each(['https://evil.test/', 'https://dev.waka.im.evil.test/', 'https://user@dev.waka.im/', 'https://dev.waka.im/api/auth/me', 'https://dev.waka.im/mobile-check', 'im.waka.app://navigate/profile', `${id}://navigate:443/profile`, `${id}://auth/callback?code=opaque`, `${id}://navigate/unknown/path`, origin + '/review/new', `${id}://navigate/review/new`, origin + '/profile'])('refuses foreign or nonconsumer link %s', raw => {
+it.each(['https://evil.test/', 'https://dev.waka.im.evil.test/', 'https://user@dev.waka.im/', 'https://dev.waka.im/api/auth/me', 'https://dev.waka.im/mobile-check', 'im.waka.app://navigate/profile', `${id}://navigate:443/profile`, `${id}://auth/callback?code=opaque`, `${id}://navigate/unknown/path`, origin + '/review/new', `${id}://navigate/review/new`, origin + '/profile', origin + '/join/', origin + '/cohort-console', origin + '/admin'])('refuses foreign or nonconsumer link %s', raw => {
   expect(nativeLinkDestination(raw, id, origin)).toBeNull();
 });

@@ -7,7 +7,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/platform` (the app's build, its phone
  * services recorded), `@capacitor/core`, `@capacitor/filesystem`, `@capacitor/share`,
  * `@capacitor/app`, `@capacitor/browser` and `@capacitor/keyboard` (the phone, which is not here), and
- * `lib/api` for `fetchAttachmentUrl` alone. `window.open` is watched: it may not be used.
+ * `lib/api` for `fetchAttachmentUrl` alone. `window.open` is watched: it may not be used. `navigator`'s `userAgent` names the phone.
  * The env `VITE_PUBLIC_WEB_URL`, `VITE_API_URL` name the site. The hook and components are real.
  */
 import { act, useEffect } from 'react';
@@ -86,4 +86,11 @@ it('on Android it stays until the next opening: the app it went to may still be 
   phone.write.mockResolvedValue({ uri: 'file:///cache/waka-handed/a.png' }); phone.share.mockResolvedValue({}); phone.clear.mockClear();
   await services.handFile(picture, 'a.png');
   expect(phone.clear).toHaveBeenCalledTimes(1);
+});
+it('Android is asked for a photo in the one word its web view opens the camera for', async () => {
+  const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15; Pixel 9; wv)');
+  vi.resetModules();
+  expect((await import('../src/lib/inspiration-photo')).CAMERA_ACCEPT).toBe('image/*');
+  agent.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)'); vi.resetModules();
+  expect((await import('../src/lib/inspiration-photo')).CAMERA_ACCEPT).toBe('image/jpeg,image/png,image/webp,image/gif,image/avif');
 });

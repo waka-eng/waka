@@ -24,7 +24,7 @@
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from 'react';
 
 import { FILE_ACCEPT } from '../lib/api/file-accept';
-import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
+import { CAMERA_ACCEPT, PHOTO_ACCEPT } from '../lib/inspiration-photo';
 import { HomeActionIcon } from './HomeActionIcon';
 
 export function NoteBar(props: {
@@ -100,7 +100,7 @@ export function NoteBarAttach(props: {
     {props.onFiles ? <button type="button" className={`waka-dock-tool${props.fileClassName ? ` ${props.fileClassName}` : ''}`} aria-label={props.fileLabel} title={props.title ?? props.fileLabel} disabled={props.disabled}
       onClick={() => files.current?.click()}><HomeActionIcon kind="file" /></button> : null}
     <input ref={photos} type="file" hidden multiple={props.multiple} accept={PHOTO_ACCEPT} onChange={take(props.onPhotos)} />
-    {props.cameraLabel ? <input ref={camera} type="file" hidden accept={PHOTO_ACCEPT} capture="environment" onChange={take(props.onPhotos)} /> : null}
+    {props.cameraLabel ? <input ref={camera} type="file" hidden accept={CAMERA_ACCEPT} capture="environment" onChange={take(props.onPhotos)} /> : null}
     {props.onFiles ? <input ref={files} type="file" hidden multiple={props.multiple} accept={FILE_ACCEPT} onChange={take(props.onFiles)} /> : null}
   </>;
 }
