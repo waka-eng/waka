@@ -36,6 +36,9 @@ export function standInFront(): HTMLElement {
   host.id = HELLO;
   root.before(host);
   root.dataset.behind = "";
+  /* Where motion is reduced everything has a transition a hundredth of a
+     millisecond long, and the app would be one empty frame late. */
+  root.style.setProperty("transition", "none", "important");
   root.inert = true;
   standing = true;
   return host;
@@ -60,7 +63,7 @@ export function letIn(): void {
   host?.remove();
   if (root) { delete root.dataset.behind; root.inert = false; }
   /* Not inside the app's own commit: this ends another tree. */
-  setTimeout(() => { gone(); say(); }, 0);
+  setTimeout(() => { root?.style.removeProperty("transition"); gone(); say(); }, 100);
 }
 
 /** The creature is mid-breath: the one that takes its place goes on from there. */
