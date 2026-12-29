@@ -5266,6 +5266,36 @@ person who reported them. **One rule, one place** (`people_apart` in the databas
 `people-apart.test` finds every place that puts one person before another and fails for one that
 does not ask. An organizer who tries to seat two such people reads the reason anybody would.
 
+### Law 1, again: what they pressed is what opens (2026-12-29)
+
+A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
+made, with the question in it; home, which writes down where it is a moment after a page settles, was one
+drawing behind and wrote the empty one back over it. **The class: what the app notices never writes over what
+a person just asked for.** Any press answered inside that moment could be undone so. Held by
+`chat-made-stays` and `note-address-history`.
+
+### Law 2, again: a talk goes on, and it ends (2026-12-29)
+
+Walked for five days, a talk with WAKA was pressed and not said, and the day after it nothing was there: the
+round Chat opened on WAKA and an empty field, as if they had never spoken.
+
+- **The next day.** With no thought of WAKA's still fresh, Chat asks "어제 하던 얘기, 이어서 할까요?" and nothing
+  that was in it is quoted: what it was about is theirs to open. 이어서 is that very chat at its end; 새 얘기 is
+  what today brings, and it is not asked again that visit. It comes before a principle, which comes every day.
+- **After a hard talk, nothing is asked**, and an older one is not brought instead (`last-talk.ts`). Hard is by their
+  words or by WAKA's own: it asked which it is, or gave a number to call. It is in
+  지난 대화, where it always was. The words are a second net: nothing is lifted even where they miss.
+- **Saves and no thought yet:** WAKA says that it has none, and hands it over.
+- **The end.** WAKA does not guess the sentence worth saving. "ㅇㅇ", "몰라" and "그냥 잘래" are passed over, so
+  저장 stays by the last thing they said that has something in it, and is still there after good night. One
+  저장 on leaving, then choosing the message, was drawn: two presses for one, and one more thing on every chat.
+- **The wait.** Three lights said a machine was working. WAKA comes over and leans in by what they just said,
+  and the one that stood by its line above is that one: never two.
+
+**The class: nothing of theirs is lifted out before they pressed it**, and a page they came back to knows that
+they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
+further back than the last: it can no longer be saved from the chat.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
