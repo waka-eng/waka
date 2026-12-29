@@ -4,11 +4,11 @@ import { HomeActionIcon } from './HomeActionIcon';
 import { textLang } from '../lib/text-lang';
 import { t, type SupportedLocale } from '../lib/locales';
 
-/** The one row at the bubble's foot. */
 /** At the row's end: home, as a picture (`HomePicture`). It is about the thought,
     so it stands with the thought, comes and goes with it, and leaves with the row
     when the picture is taken. */
 export interface ToPicture { label: string; run: () => void }
+/** The one row at the bubble's foot. */
 export interface BubbleRow { label: string; run: () => void; /** It opens a chat, not the line's page. */ chat?: boolean; disabled?: boolean }
 
 /**

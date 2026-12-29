@@ -2653,8 +2653,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      wait starts again instead (a finger neither points nor focuses, so on a
      phone an opened line used to shut itself while it was read). */
   useEffect(() => {
-    /* A pair to find is being remembered over, and a question thought about: both wait as long as they do. */
-    if (companionPrompt === 'reading' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'refused' || !atNowView || reviewing) return;
+    /* A pair to find is being remembered over, and a question thought about: both wait as long as they do.
+       So does a line being taken as a picture: it is what they are looking at. */
+    if (companionPrompt === 'reading' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'refused' || !atNowView || reviewing || picturing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -2668,7 +2669,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     };
     arm();
     return () => window.clearTimeout(timer);
-  }, [companionPrompt, promptChoice, atNowView, reviewing, promptScope, setCharSay]);
+  }, [companionPrompt, promptChoice, atNowView, reviewing, picturing, promptScope, setCharSay]);
 
   /** What is being made right now, if anything — the bar becomes that page's own (see the dock). */
   const making: 'inspiration' | 'talk' | null = viewNavigation.view?.compose ? 'inspiration'
