@@ -59,7 +59,11 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const passkeys = usePasskeysHere();
   /* inside another app Google refuses, so email is the way in (`OpenElsewhere`) */
   const inApp = insideAnApp() !== null;
-  const [open, setOpen] = useState(inApp);
+  /* Opened from inside another app by somebody who is signed in there (`pages/HomeScreen`):
+     email is how they signed up, and their address came with them where it could. */
+  const carried = (location.state as { email?: unknown } | null)?.email;
+  const byEmail = typeof carried === "string";
+  const [open, setOpen] = useState(inApp || byEmail);
   const returnTo = resolveRedirect(location);
   /* NOTHING IN THE CORNERS (founder, 2026-11-30): no back arrow. The way
      back to the first screen is "New here? Begin" in the foot, Escape, and
@@ -109,7 +113,7 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
           {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />}
           <Unfolding open={open}>
             <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
-            <LoginForm locale={locale} />
+            <LoginForm locale={locale} email={byEmail ? carried : ""} />
           </Unfolding>
           <QuietLine>
             {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>

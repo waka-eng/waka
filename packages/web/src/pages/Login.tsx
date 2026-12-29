@@ -187,6 +187,7 @@ function PasswordForm({
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [shown, setShown] = useState(false);
   const [admissionReady,setAdmissionReady]=useState(admissionOff);
   /* ═══ NO ANSWER IS NEVER THE END OF THE WAY IN (2026-12-28) ═══════════
      A dropped connection or a server error used to shut this form for good,
@@ -324,7 +325,7 @@ function PasswordForm({
           className="field-input"
           type="email"
           name="email"
-          autoComplete="email"
+          autoComplete="username"
           enterKeyHint="next"
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.form?.querySelector<HTMLInputElement>('input[name="password"]')?.focus(); } }}
           inputMode="email"
@@ -338,11 +339,15 @@ function PasswordForm({
       </label>
 
       <label className="field">
-        <span className="field-label">{t(locale, "loginPassword")}</span>
+        <span className="field-label" id="signup-password-label">{t(locale, "loginPassword")}</span>
         <input
           className="field-input"
-          type="password"
+          type={shown ? "text" : "password"}
           name="password"
+          aria-labelledby="signup-password-label"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           autoComplete="new-password"
           enterKeyHint="go"
           required
@@ -355,6 +360,7 @@ function PasswordForm({
             passwordError && !emailError ? "signup-password-error" : undefined
           }
         />
+        <ShowPassword locale={locale} shown={shown} onFlip={() => setShown(was => !was)} typed={values.password !== ""} />
       </label>
       <FieldTrouble form="signup" email={emailError} password={passwordError} said={formError} />
 
@@ -368,6 +374,16 @@ function PasswordForm({
       </button>
     </form>
   );
+}
+
+/** THE PASSWORD CAN BE READ BEFORE IT IS SENT (2026-12-29). It is typed once, on
+    a phone, by somebody in a hurry, and WAKA cannot reset one: a letter wrong
+    here was an account nobody could open the next day. The word comes with the
+    first letter; before it there is nothing to show. */
+function ShowPassword({ locale, shown, onFlip, typed }: { locale: SupportedLocale; shown: boolean; onFlip: () => void; typed: boolean }): JSX.Element | null {
+  if (!typed) return null;
+  /* the keyboard stays: the press takes no focus from the field */
+  return <button type="button" className="field-show" data-act="show-password" onPointerDown={event => event.preventDefault()} onClick={onFlip}>{t(locale, shown ? "passwordHide" : "passwordShow")}</button>;
 }
 
 /** ONE THING TO FIX AT A TIME, under the fields (founder, 2026-12-28, of a
@@ -413,6 +429,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
    */
   const [wrongCredentials, setWrongCredentials] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [shown, setShown] = useState(false);
   /* The fields were off while it asked, so focus fell to the page: at a desk
      the caret goes back to the password, the one to type again. */
   const again = useRef(false), form = useRef<HTMLFormElement>(null);
@@ -514,7 +531,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
           className="field-input"
           type="email"
           name="email"
-          autoComplete="email"
+          autoComplete="username"
           enterKeyHint="next"
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.form?.querySelector<HTMLInputElement>('input[name="password"]')?.focus(); } }}
           inputMode="email"
@@ -528,11 +545,15 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
       </label>
 
       <label className="field">
-        <span className="field-label">{t(locale, "loginPassword")}</span>
+        <span className="field-label" id="login-password-label">{t(locale, "loginPassword")}</span>
         <input
           className="field-input"
-          type="password"
+          type={shown ? "text" : "password"}
           name="password"
+          aria-labelledby="login-password-label"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           autoComplete="current-password"
           enterKeyHint="go"
           required
@@ -542,6 +563,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
           aria-invalid={passwordError ? true : undefined}
           aria-describedby={passwordError && !emailError ? "login-password-error" : undefined}
         />
+        <ShowPassword locale={locale} shown={shown} onFlip={() => setShown(was => !was)} typed={values.password !== ""} />
       </label>
       <FieldTrouble form="login" email={emailError} password={passwordError} said={formError} />
 
@@ -573,8 +595,10 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
 
           Only under the credentials failure. A network error or an
           unavailable endpoint is not a person who has forgotten
-          something, and offering them a way back in would be noise. */}
-      {wrongCredentials ? <p className="login-recover">{t(locale, "loginNoResetYet")}</p> : null}
+          something, and offering them a way back in would be noise.
+          Inside KakaoTalk or Instagram Google's button is not here to point
+          at (`OpenElsewhere`), so there it says to open a browser first. */}
+      {wrongCredentials ? <p className="login-recover">{t(locale, insideAnApp() ? "loginNoResetInApp" : "loginNoResetYet")}</p> : null}
     </form>
   );
 }

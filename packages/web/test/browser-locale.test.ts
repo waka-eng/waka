@@ -3,6 +3,7 @@
  * resolution and writes run unchanged. */
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
+import { readViewLocation } from '../src/lib/view-location';
 import { applyDocumentLocale, LOCALE_STORAGE_KEY, readStoredLocale, writeStoredLocale } from '../src/lib/locales';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -38,11 +39,15 @@ it('opens the matching install description while keeping the same app and share 
   vi.stubGlobal('document', { documentElement: { lang: 'en' }, head: { querySelector: () => manifestLink } });
   const readManifest = () => JSON.parse(readFileSync(new URL('../public' + href, import.meta.url), 'utf8'));
   applyDocumentLocale('ko-KR');
-  const { description: ko, lang: koLocale, ...koApp } = readManifest();
+  const { description: ko, lang: koLocale, shortcuts: [koPress], ...koApp } = readManifest();
   applyDocumentLocale('en-US');
-  const { description: en, lang: enLocale, ...enApp } = readManifest();
+  const { description: en, lang: enLocale, shortcuts: [enPress], ...enApp } = readManifest();
   expect([koLocale, enLocale]).toEqual(['ko-KR', 'en-US']);
   expect(ko).toContain('저장'); /* 2026-12-27, Korean voice audit: the act is 저장, as the English says Save */
   expect(en).toContain('Save');
   expect(koApp).toEqual(enApp);
+  /* A LONG PRESS ON THE ICON (2026-12-29): the note, open, in the words of the button that opens it. */
+  expect([koPress.name, enPress.name]).toEqual(['저장하기', 'Save an inspiration']);
+  expect(koPress.url).toBe(enPress.url);
+  expect(readViewLocation(...(koPress.url.split('?') as [string, string]))?.compose).toBe(true);
 });
