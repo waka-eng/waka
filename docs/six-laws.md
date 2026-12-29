@@ -4875,6 +4875,32 @@ will be, and nobody has been asked about that. And at a save made while two
 tours run at once: the clock alone still picks the talk (`save-talks`, the
 phone's own guess), and may now pick the wrong tour.
 
+### Law 2, again: the line went before it was enjoyed (2026-12-29)
+
+> *"i really liked these but they're gone already omg why switched so fast?"*
+
+**The world moved and they had not moved it.** The clock ran from when a line was WRITTEN, not from when it was
+met; any answer about anything asked for a new reading; and the turns that ended "the same sentence for a
+month" gave a line one day. **The class: a clock that counts from the machine's act and not from theirs.** The
+first line now stands three days of being opened, the newer one waits a dot behind, and a day begins at four
+in the morning. Held by `first-line-stands`, `held-lead`, `earlier-statement.db`.
+
+**Look next** at anything that ages from when it was made (the late thought about an inspiration, an old question).
+
+### Law 2, the other half: what goes must be somewhere (2026-12-29)
+
+> *"i also think its valuable to show uer how their top of mind evolved over time"*
+> *"since im sad to lsoe history like this too"*
+> *"seeing progress of it evolving via certain inspirations being saved"*
+
+**Fading never deletes, yet to them it had.** Every line was kept and none could be reached. **The class: kept
+where only the machine can see it.** What was on their mind before now has a page, one press from the line home
+says: a thought, what they saved after it, the thought it became. Only what is stored is said, so nothing stands
+between two thoughts when nothing was saved between them. Held by `past-thoughts.db`, `past-thoughts.test`.
+
+**Look next** at old wordings of a principle, and at questions that were answered.
+
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
