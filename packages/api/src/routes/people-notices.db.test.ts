@@ -83,6 +83,7 @@ describe("the outbox", () => {
 
   it("the day itself, that morning and not before", async () => {
     const c = await chatOfTwo(); await phone(c.ra); await quiet(); const day = (await today(12)).toISOString().slice(0, 10);
+    await t.sql`INSERT INTO people_asks(chat_id,kind,met_at,outcome) VALUES (${c.id},'times',now(),${JSON.stringify({ slot: "online", place: "online", day })}::text::jsonb)`;
     await t.sql`INSERT INTO people_tellings(profile_id,chat_id,lane,kind,day) VALUES (${c.a.profileId},${c.id},'day','today',${day})`;
     const noon = await today(12), before = new Date(noon.getTime() - 86_400_000);
     expect((await send(before)).out).toEqual([]); expect((await send(await today(8))).out).toEqual([]);
