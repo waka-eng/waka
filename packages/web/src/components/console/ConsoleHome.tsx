@@ -1,7 +1,7 @@
 /**
  * `/cohort-console/c/:groupId` — Program hub (one short phone screen).
  *
- * Shows the join link and six doors (Talks, Shared lists, Who joined, Meetings,
+ * Shows the join link and seven doors (Talks, Teams buses and tours, Shared lists, Who joined, Meetings,
  * Pods, Numbers), each with a calm one-line status rendered in place from the
  * start so nothing jumps as reads arrive.
  *
@@ -14,10 +14,12 @@ import { Link } from "react-router-dom";
 
 import {
   listCohortMoments,
+  readGroupingTotals,
   readCohortRoster,
   readMeetingTotals,
   type ApiCohortMoment,
   type ApiCohortRoster,
+  type ApiGroupingTotal,
   type ApiMeetingTotals,
 } from "../../lib/api/cohorts";
 import { fetchCohortLists, type ApiAuthoredBroadcastList } from "../../lib/api/lists";
@@ -45,6 +47,7 @@ export function ConsoleHome({
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
   const [talks, setTalks] = useState<ApiCohortMoment[] | null>(null);
+  const [groupings, setGroupings] = useState<ApiGroupingTotal[] | null>(null);
   const [lists, setLists] = useState<ApiAuthoredBroadcastList[] | null>(null);
   const [meetings, setMeetings] = useState<ApiMeetingTotals | null>(null);
 
@@ -52,6 +55,7 @@ export function ConsoleHome({
     const controller = new AbortController();
     setRoster(null);
     setTalks(null);
+    setGroupings(null);
     setLists(null);
     setMeetings(null);
 
@@ -60,6 +64,9 @@ export function ConsoleHome({
       .catch(() => undefined);
     void listCohortMoments(cohortId, controller.signal)
       .then((found) => { if (!controller.signal.aborted) setTalks(found.filter((moment) => !moment.removed)); })
+      .catch(() => undefined);
+    void readGroupingTotals(cohortId, controller.signal)
+      .then((found) => { if (!controller.signal.aborted) setGroupings(found); })
       .catch(() => undefined);
     void fetchCohortLists(cohortId, controller.signal)
       .then((found) => { if (!controller.signal.aborted) setLists(found); })
@@ -85,6 +92,13 @@ export function ConsoleHome({
     return live
       ? formatMessage(locale, "consoleHubTalksNow", { countLabel, title: live.title })
       : countLabel;
+  })();
+
+  const groupingsLine = (() => {
+    if (!groupings) return BLANK;
+    if (groupings.length === 0) return say("consoleGroupingsNone");
+    const many = (kind: ApiGroupingTotal["kind"]) => groupings.filter((one) => one.kind === kind).length;
+    return formatMessage(locale, "consoleGroupingsSummary", { team: many("team"), bus: many("bus"), tour: many("tour") });
   })();
 
   const listsLine = (() => {
@@ -143,6 +157,14 @@ export function ConsoleHome({
             <span>{say("consoleHubTalks")}</span>
             <span className="waka-cohort-when" data-hub-status="talks">
               {talksLine}
+            </span>
+          </Link>
+        </li>
+        <li>
+          <Link to={`${base}/groupings`} className="waka-cohort-moment" data-door="groupings">
+            <span>{say("consoleGroupings")}</span>
+            <span className="waka-cohort-when" data-hub-status="groupings">
+              {groupingsLine}
             </span>
           </Link>
         </li>

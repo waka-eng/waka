@@ -1714,3 +1714,10 @@ Five people on one bus have ten pairs and most share nothing rare, so the 95% is
 **A guide, not proof.** The students are dice and everybody in them has picked their team, bus and tours. What a pair does with a chance is not in it.
 
 **For the founder, before a round reads this with real students.** The notice (`cohort-notice.ts`, `2026-12-29-draft-3`) does not cover it. "What is kept" lists "what you save in WAKA during this program (words, links, screenshots, recordings), when you saved it, when you opened a shared list, and which lines you saved from it": no team, bus or tour, and nowhere that WAKA suggests who to meet. It also closes the list of what organizers see (the Korean ends in 만 봐요, only), and how many picked each team is not on that list: "totals for the whole program" is the nearest. Not changed here.
+
+### 2026-12-29: the two screens for teams, buses and tours
+
+- **Organizer** (`/cohort-console/c/:id/groupings`, a door beside the talks): a column of names pasted from a spreadsheet is the list in one press, a repeated name once. A block of several columns is refused, because the column beside is most often the students. A name opens to rename or remove; what on the schedule is in the way is named and opens. Whom a talk is for is chosen in the talk.
+- **Student**: asked after joining and on the program's page, one question at a time, one press each, only what the program has. "아직 몰라요" is remembered on the device and sent to nobody; another device asks once more. What it is for and who sees it stands with the first question. One row on the program's page says what they picked and changes it.
+- **Two tours at once**: a save is their own tour's, or nobody's. While one is on and they have said none, the program's page asks which.
+- **Needed before a real program is given a list**: the notice does not cover this yet (above). With no list, nothing is asked and nothing is stored.

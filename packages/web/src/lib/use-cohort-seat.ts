@@ -19,6 +19,8 @@ export function useCohortSeat(scope: ProfileStorageScope | null): {
   seats: CohortSeat[];
   asked: boolean;
   forget: (groupId?: string) => void;
+  /** Read the schedule again now: something they said changed whose each moment is. */
+  again: () => void;
 } {
   const accountId = scope?.accountId, profileId = scope?.profileId;
   const [state, setState] = useState<{ owner: string; seats: CohortSeat[]; asked: boolean }>({ owner: "", seats: [], asked: false });
@@ -50,7 +52,11 @@ export function useCohortSeat(scope: ProfileStorageScope | null): {
       setState({ owner, seats: [], asked: true });
     }
   }, [accountId, profileId, owner]);
+  const again = useCallback(() => {
+    if (!accountId || !profileId) return;
+    void cohortSeats({ accountId, profileId }).then((seats) => { if (!left.current) setState((was) => (was.owner === owner ? { owner, seats, asked: true } : was)); });
+  }, [accountId, profileId, owner]);
   const here = state.owner === owner && owner !== "";
   const seats = here ? state.seats : [];
-  return { seat: seats[0] ?? null, seats, asked: here && state.asked, forget };
+  return { seat: seats[0] ?? null, seats, asked: here && state.asked, forget, again };
 }

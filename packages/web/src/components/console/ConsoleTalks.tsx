@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useAgainByItself } from "../../lib/again-by-itself";
-import { listCohortMoments, type ApiCohortMoment } from "../../lib/api/cohorts";
+import { listCohortMoments, readGroupingTotals, type ApiCohortMoment } from "../../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 import { isOn } from "../../lib/week-moment";
@@ -30,6 +30,7 @@ export function ConsoleTalks({
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [talks, setTalks] = useState<ApiCohortMoment[] | null>(null);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [unread, setUnread] = useState(false);
 
   const load = useCallback(
@@ -39,6 +40,8 @@ export function ConsoleTalks({
         if (signal?.aborted) return;
         setTalks(rows);
         setUnread(false);
+        /* whose each is, when any is for one team, bus or tour; the schedule never waits for it */
+        if (rows.some((row) => row.groupingId)) void readGroupingTotals(cohortId, signal).then((found) => { if (!signal?.aborted) setNames(new Map(found.map((one) => [one.id, one.label]))); }, () => undefined);
       } catch {
         if (!signal?.aborted) setUnread(true);
       }
@@ -103,6 +106,7 @@ export function ConsoleTalks({
                   const end = timeIn(Date.parse(talk.endsAt), timezone, locale);
                   const meta = [
                     formatMessage(locale, "consoleTalkSpan", { start, end }),
+                    (talk.groupingId && names.get(talk.groupingId)) || null,
                     talk.speaker?.trim() || null,
                     talk.recording ? say("consoleTalkRecordingBadge") : null,
                   ]
