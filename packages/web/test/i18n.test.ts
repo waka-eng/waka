@@ -25,6 +25,8 @@
  * would pass on a catalog that had lost every line, because both sides would
  * be reading the same wrong row.
  */
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -140,6 +142,16 @@ describe("i18n catalog", () => {
       }
     }
     expect(offenders, offenders.join("\n")).toEqual([]);
+  });
+
+  /* A second line under a key that stands replaces the first with no word from
+     anybody: a photo's "Download original" became "Download" that way (2026-12-29). */
+  it("says each key once", () => {
+    for (const locale of supportedLocaleValues) {
+      const keys = [...readFileSync(new URL(`../src/lib/i18n/messages/${locale}.json`, import.meta.url), "utf8").matchAll(/^\s*"([^"]+)":/gm)].map((one) => one[1]!);
+      expect(keys.length).toBeGreaterThan(100);
+      expect(keys.filter((key, at) => keys.indexOf(key) !== at), locale).toEqual([]);
+    }
   });
 
   it("does not ship undefined or blank catalog values", () => {

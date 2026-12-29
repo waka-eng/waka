@@ -74,7 +74,7 @@ afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle() { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
 
 const cards = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-over--line .waka-line-from')];
-const acts = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].map(b => b.textContent);
+const acts = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].map(b => b.textContent || b.getAttribute('aria-label'));
 
 const press = async (node: Element) => act(async () => {
   node.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
@@ -88,7 +88,7 @@ it('keeps the three saves a reading rests on for its page, and a press on one op
   const sentence = world.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading')!;
   expect(sentence.textContent).toBe('You keep choosing places over plans.');
   expect(world.container.querySelector('.jar-char-bubble [data-ground-save]'), 'the saves were drawn under the sentence').toBeNull();
-  expect(acts()).toEqual(['See where this came from']);
+  expect(acts()).toEqual(['See where this came from', 'Share as a picture']);
   await press(sentence); await settle();
   const page = new URLSearchParams(location.search);
   expect([page.get('open'), page.get('line')]).toEqual(['line', 'entry']);
@@ -112,7 +112,7 @@ it('a reading with no saves under it still opens, to its question alone', async 
   GROUNDS.saves = [];
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe('You keep choosing places over plans.');
-  expect(acts()).toEqual(['Tell me more']);
+  expect(acts()).toEqual(['Tell me more', 'Share as a picture']);
   await press(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')!); await settle();
   const page = document.querySelector<HTMLElement>('.waka-over--line')!;
   expect(cards()).toEqual([]);
