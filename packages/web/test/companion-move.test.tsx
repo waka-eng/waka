@@ -8,7 +8,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): browser APIs only. `requestAnimationFrame`
  * and `cancelAnimationFrame` so frames run on a stated clock, `performance.now`
  * as that clock, `window.matchMedia` for reduced motion, and `Math.random` so
- * which move plays can be stated. Nothing of ours is replaced.
+ * which move plays can be stated. The last case also has `helpers/canvas-stub`
+ * answer for the canvas jsdom lacks. Nothing of ours is replaced.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -266,5 +267,33 @@ describe("Companion, tapped", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     tap(page);
     expect(done).toHaveBeenCalledTimes(1);
+  });
+});
+
+/* WHICH WAY IT FACES IS WHAT IT IS ATTENDING TO (2026-12-29). jsdom has no
+   canvas: `helpers/canvas-stub` answers for one, and the eyes are where the
+   body's ellipses were asked for. */
+describe("Companion, looking", () => {
+  it("turns its head to something over a few frames, back again, at once with less motion, and rests between", async () => {
+    const { installCanvasStub } = await import("./helpers/canvas-stub");
+    installCanvasStub();
+    const drawn: number[] = [], real = HTMLCanvasElement.prototype.getContext;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const pen = (real as (...a: unknown[]) => CanvasRenderingContext2D | null).apply(this, args);
+      if (pen) { const ellipse = pen.ellipse; pen.ellipse = (...at: Parameters<typeof ellipse>) => { drawn.push(at[0]); }; }
+      return pen;
+    } as never);
+    const page = mount(<Companion size={96} pressable={false} />);
+    const eyes = () => (drawn.at(-1)! + drawn.at(-2)!) / 2, front = eyes();
+    act(() => root!.render(<Companion size={96} pressable={false} look={{ x: 1, y: 0 }} />));
+    runTo(clock + 40); const part = eyes();
+    runTo(clock + 900); const full = eyes();
+    expect(part, "it jumps there").toBeLessThan(full); expect(full - front, "nobody could see it").toBeGreaterThan(5);
+    drawn.length = 0; runTo(clock + 500);
+    expect(drawn, "it draws while nothing moves").toEqual([]);
+    act(() => root!.render(<Companion size={96} pressable={false} look={null} />)); runTo(clock + 900);
+    expect(eyes()).toBeCloseTo(front, 1);
+    setReduce(true); act(() => root!.render(<Companion size={96} pressable={false} look={{ x: 1, y: 0 }} />)); runTo(clock + 20);
+    expect(eyes()).toBeCloseTo(full, 1); expect(page.querySelector("canvas")).not.toBeNull();
   });
 });
