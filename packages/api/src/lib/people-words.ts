@@ -23,8 +23,14 @@ export const PEOPLE_COLOURS: Readonly<Record<string, Said & { hue: number }>> = 
   night: { ko: "밤하늘빛", en: "Night", hue: 240 }, iris: { ko: "붓꽃빛", en: "Iris", hue: 255 }, lilac: { ko: "라일락빛", en: "Lilac", hue: 270 }, grape: { ko: "포도빛", en: "Grape", hue: 285 },
   orchid: { ko: "난초빛", en: "Orchid", hue: 300 }, rose: { ko: "장미빛", en: "Rose", hue: 315 }, peach: { ko: "복숭아빛", en: "Peach", hue: 330 }, berry: { ko: "산딸기빛", en: "Berry", hue: 345 },
 });
-export interface ColourView { key: string; name: string; hue: number }
-export const colourView = (key: string, locale: PeopleLocale): ColourView => ({ key, name: PEOPLE_COLOURS[key]?.[locale] ?? "", hue: PEOPLE_COLOURS[key]?.hue ?? 0 });
+/** The same colours again, when a group has given all of them. */
+export const PEOPLE_SHADES = ["", "-pale", "-deep"] as const;
+export interface ColourView { key: string; name: string; hue: number; shade: "pale" | "deep" | null }
+export function colourView(key: string, locale: PeopleLocale): ColourView {
+  const [base, shade] = key.split("-") as [string, "pale" | "deep" | undefined], colour = PEOPLE_COLOURS[base], name = colour?.[locale] ?? "";
+  const said = !shade ? name : locale === "ko" ? `${shade === "pale" ? "옅은" : "짙은"} ${name}` : `${shade === "pale" ? "Pale" : "Deep"} ${name.toLowerCase()}`;
+  return { key, name: said, hue: colour?.hue ?? 0, shade: shade ?? null };
+}
 
 /** The question a talk opens on: one line each can answer, about nobody in particular. */
 export const PEOPLE_QUESTIONS: Readonly<Record<string, Said>> = Object.freeze({
@@ -92,7 +98,7 @@ export const PEOPLE_GROUP_OPENED: Said = Object.freeze({ ko: "모였어요. 첫 
 
 /** Words from a person, as plain text: no control or direction characters, no blank runs, inside the length. Null: nothing left, or too long. */
 export function plainWords(raw: string, max: number, lines = false): string | null {
-  const text = raw.normalize("NFC").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, "")
+  const text = raw.replace(/\p{Cs}/gu, "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, "")
     .replace(/\n/g, lines ? "\n" : " ").replace(/\n{3,}/g, "\n\n").trim();
   return text && [...text].length <= max ? text : null;
 }

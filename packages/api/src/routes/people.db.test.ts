@@ -13,7 +13,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
 import { NOON, peopleOf, say, SEOUL } from "../../test/helpers/people.js";
 import { eraseAccount } from "../lib/account-erasure.js";
-import { WINDOW_DAYS } from "../lib/people-base.js";
+import { takeDueTurns } from "../lib/people-answers.js";
+import { drawColour, WINDOW_DAYS } from "../lib/people-base.js";
+import { sweepPeople } from "../lib/people-found.js";
+import { assembleProfileExport } from "../lib/profile-export.js";
 import { dropFallenLines } from "../lib/people-lines.js";
 import { dealWithReport } from "../lib/people-reports.js";
 
@@ -155,6 +158,19 @@ describe("being found", () => {
     expect((await f.ra.post(`/found/${f.fa}/answer`, { answer: "yes" })).json.found.state).toBe("waiting");
   });
 
+  it("in a program: erased and a line taken away are one page, and who left the program is not named", async () => {
+    const f = await foundTwo(undefined, { program: true, names: ["Haneul Seo", "Doyun Baek"] }), card = async () => (await f.rb.state()).found[0].person;
+    expect((await card()).name).toBe("Haneul Seo");
+    await t.sql`DELETE FROM group_members WHERE profile_id = ${f.a.profileId}`; expect(await card()).toMatchObject({ name: null, line: "a line of mine" });
+    await t.sql`INSERT INTO group_members(group_id,profile_id) VALUES (${f.program!},${f.a.profileId})`; expect((await card()).name).toBe("Haneul Seo");
+    await f.ra.on(null); const away = await f.rb.get("/"); await erase(f.a.profileId); expect((await f.rb.get("/")).text).toBe(away.text);
+  });
+  it("a yes each after one left the program opens a talk with no name in it", async () => {
+    const f = await foundTwo(undefined, { program: true }); await t.sql`DELETE FROM group_members WHERE profile_id = ${f.a.profileId}`;
+    await f.ra.post(`/found/${f.fa}/answer`, { answer: "yes" }); const chat = (await f.rb.post(`/found/${f.fb}/answer`, { answer: "yes" })).json.chat;
+    expect(chat.people[0].name).toBeNull(); expect(chat.asks.map((ask: any) => ask.kind)).toEqual(["first", "names"]);
+  });
+
   it("a yes taken back by turning off is not a yes when the other says it", async () => {
     const f = await foundTwo();
     await f.rb.post(`/found/${f.fb}/answer`, { answer: "yes" }); await f.rb.put("/finding", { on: false, revision: 1 });
@@ -282,7 +298,11 @@ describe("WAKA's turn", () => {
     const night = () => new Date("2027-03-03T14:00:00Z");
     await talk(c, as(c.a, { now: night }), as(c.b, { now: night }));
     expect((await c.ra.chat(c.id)).asks.map((ask: any) => ask.kind), "23:00 where they are").toEqual(["first"]);
-    await c.ra.post(`/chats/${c.id}/read`, {});
+    /* the morning after: opening it does nothing the other could see; the daily run asks */
+    const page = [(await c.rb.get("/")).text, (await c.rb.get(`/chats/${c.id}`)).text];
+    await c.ra.post(`/chats/${c.id}/read`, {}); await c.ra.chat(c.id);
+    expect([(await c.rb.get("/")).text, (await c.rb.get(`/chats/${c.id}`)).text], "that I looked").toEqual(page);
+    expect(await takeDueTurns(t.db as never, { now: night() })).toBe(0); expect(await takeDueTurns(t.db as never, { now: NOON })).toBe(1); expect(await takeDueTurns(t.db as never, { now: NOON })).toBe(0);
     const ask = (await c.ra.chat(c.id)).asks.at(-1);
     expect(ask).toMatchObject({ kind: "times", mine: null }); expect(ask.slots.map((slot: any) => slot.key)).toContain("saturday_day");
     await talk(c); expect((await c.ra.chat(c.id)).asks.filter((one: any) => one.kind === "times")).toHaveLength(1);
@@ -315,6 +335,15 @@ describe("WAKA's turn", () => {
     expect((await c.rb.get(`/chats/${c.id}`)).text).toBe(untouched);
     const both = (await c.rb.post(`/chats/${c.id}/answers`, { ask: again.id, value: { yes: true } })).json.chat;
     expect(both.asks.find((one: any) => one.kind === "again").both).toBe(true); expect(JSON.stringify(both)).not.toContain("bridge");
+    /* it is theirs: written again it is changed, the talk's end leaves it, and it goes when they say or with their account */
+    await c.ra.post(`/chats/${c.id}/answers`, { ask: after.id, value: { text: "she knew every bridge here" } });
+    expect((await c.ra.chat(c.id)).asks.find((one: any) => one.kind === "after").mine).toEqual({ text: "she knew every bridge here" });
+    await c.rb.post(`/chats/${c.id}/leave`); await pass(40); await sweep();
+    expect(await t.sql`SELECT 1 FROM people_chats`).toHaveLength(0);
+    const [line] = (await c.ra.state()).lines; expect(line).toEqual({ id: expect.any(String), text: "she knew every bridge here", at: expect.any(String) });
+    expect((await assembleProfileExport(t.db as never, c.a.profileId)).peopleOwnLines).toMatchObject([{ body: "she knew every bridge here" }]);
+    expect((await c.rb.get("/")).text).not.toContain("bridge"); expect((await c.rb.del(`/lines/${line.id}`)).status).toBe(404);
+    expect((await c.ra.del(`/lines/${line.id}`)).status).toBe(200); expect((await c.ra.state()).lines).toEqual([]);
   });
   it("a chance to be in one place is suggested once, and never says why these two", async () => {
     const c = await chatOfTwo({ program: true });
@@ -376,11 +405,14 @@ describe("talking", () => {
     expect(other).toEqual({ id: c.id, kind: "two", topic: null, me: expect.objectContaining({ me: true }), people: [{ id: c.id, me: false, colour, name: null, here: false }], unread: false, muted: false, over: true, mine: false, link: null, messages: [], older: false, asks: [], plan: null });
     expect((await c.ra.state()).chats).toHaveLength(1);
     expect((await c.rb.state()).chats ?? []).toEqual([]);
-    for (const table of ["people_messages", "people_answers", "people_asks"]) expect((await t.sql.unsafe(`SELECT 1 FROM ${table}`)).length, table).toBe(0);
+    for (const r of [c.ra, c.rb]) for (const path of ["/", `/chats/${c.id}`]) expect((await r.get(path)).text, "the words are on neither page").not.toContain("words that must go");
     expect((await c.ra.post(`/chats/${c.id}/messages`, say("anybody?"))).json.code).toBe("over");
+    /* held a week where only a report can copy them, then gone */
+    await sweep(); expect(await held()).toBe(1);
+    await pass(8); await sweep(); expect(await held()).toBe(0); expect((await c.ra.state()).chats).toHaveLength(1);
     await c.ra.post(`/chats/${c.id}/leave`);
     expect((await c.ra.state()).chats).toEqual([]);
-    expect(await t.sql`SELECT 1 FROM people_chats`, "nobody is left in it").toHaveLength(0);
+    await sweep(); expect(await t.sql`SELECT 1 FROM people_chats`, "nobody is left in it").toHaveLength(0);
   });
 
   it("a report keeps what the two said until it is dealt with, and the other never learns", async () => {
@@ -397,6 +429,67 @@ describe("talking", () => {
     expect(await look(c.a)).toBe("none");
   });
 });
+
+describe("nobody gets out of reach by leaving", () => {
+  const heldReports = () => t.sql`SELECT reporter_id, reported_id, copy FROM people_reports`;
+  it.each([["report"], ["block"]])("write abuse, leave: a %s still works on the talk that ended, by the id seen before or the one shown now", async (what) => {
+    for (const now of [false, true]) {
+      const c = await chatOfTwo(); await c.ra.post(`/chats/${c.id}/messages`, say("something bad"));
+      const before = (await c.rb.chat(c.id)).people[0].id; await c.ra.post(`/chats/${c.id}/leave`);
+      const person = now ? (await c.rb.chat(c.id)).people[0].id : before;
+      expect((await c.rb.post(`/chats/${c.id}/${what}`, { person, ...(what === "report" ? { reason: "unkind" } : {}) })).status).toBe(200);
+      expect(await t.sql`SELECT blocker_id, blocked_id FROM people_blocks`).toEqual([{ blocker_id: c.b.profileId, blocked_id: c.a.profileId }]);
+      if (what === "report") expect((await heldReports())[0]).toMatchObject({ reported_id: c.a.profileId, copy: { said: [{ by: "reported", body: "something bad" }] } });
+      await t.truncateAll();
+    }
+  });
+  it("a block first, or going first, and a report after it: the words are in it; after a week nothing is", async () => {
+    const c = await chatOfTwo(); await c.ra.post(`/chats/${c.id}/messages`, say("something bad"));
+    const person = (await c.rb.chat(c.id)).people[0].id; await c.rb.post(`/chats/${c.id}/block`, { person });
+    await c.ra.post(`/chats/${c.id}/leave`); await sweep();
+    expect((await c.rb.post(`/chats/${c.id}/report`, { person, reason: "unkind" })).status).toBe(200); expect((await heldReports())[0]!.copy.said).toHaveLength(1);
+    await pass(8); expect((await c.rb.post(`/chats/${c.id}/report`, { person, reason: "unkind" })).json.code).toBe("not_found");
+    await t.truncateAll();
+    const g = await group(), b = await person_("Loud One"), rb = as(b); await rb.post("/links/join", { token: g.token, as: "colour" }); await rb.post(`/chats/${g.id}/messages`, say("something bad"));
+    const them = (await g.r.chat(g.id)).people[0].id; await g.r.post(`/chats/${g.id}/block`, { person: them }); await rb.post(`/chats/${g.id}/messages`, say("and worse, after"));
+    expect((await g.r.post(`/chats/${g.id}/report`, { person: them, reason: "unkind" })).status).toBe(200);
+    expect((await heldReports())[0]!.copy.said.map((one: any) => one.body)).toEqual(["something bad", "and worse, after"]);
+    await g.r.post(`/chats/${g.id}/leave`); await rb.post(`/chats/${g.id}/messages`, say("said to nobody"));
+    await g.r.post(`/chats/${g.id}/report`, { person: them, reason: "unkind" });
+    expect((await t.sql`SELECT copy FROM people_reports ORDER BY created_at DESC LIMIT 1`)[0]!.copy.said, "nothing from after I went").toHaveLength(2);
+  });
+  it("the other of two erased their account: reporting answers as it does when they left", async () => {
+    const c = await chatOfTwo(), person = (await c.rb.chat(c.id)).people[0].id; await erase(c.a.profileId);
+    for (const id of [person, c.id]) expect((await c.rb.post(`/chats/${c.id}/report`, { person: id, reason: "unkind" })).json).toEqual({ ok: true });
+  });
+  it("a report too many is refused, and the block holds", async () => {
+    const c = await chatOfTwo(), f = await foundTwo(undefined, { names: ["Another One", "And Another"] });
+    await t.sql`INSERT INTO people_reports(reporter_id,reason) SELECT id, 'other' FROM (VALUES (${c.b.profileId}::uuid), (${f.a.profileId}::uuid)) who(id), generate_series(1, 20)`;
+    expect((await c.rb.post(`/chats/${c.id}/report`, { person: (await c.rb.chat(c.id)).people[0].id, reason: "scam" })).json.code).toBe("too_many_today");
+    expect((await f.ra.post(`/found/${f.fa}/report`, { reason: "scam" })).json.code).toBe("too_many_today");
+    expect(await t.sql`SELECT 1 FROM people_blocks`).toHaveLength(2); expect((await c.ra.chat(c.id)).over).toBe(true); expect((await f.ra.state()).found).toEqual([]);
+  });
+  it("a report goes after ninety days at the longest; until then it holds what somebody erased had said", async () => {
+    const c = await chatOfTwo(); await c.ra.post(`/chats/${c.id}/messages`, say("words of the erased"));
+    await c.rb.post(`/chats/${c.id}/report`, { person: (await c.rb.chat(c.id)).people[0].id, reason: "unkind" });
+    await erase(c.a.profileId); await erase(c.b.profileId); await sweep();
+    expect(await heldReports()).toMatchObject([{ reporter_id: null, reported_id: null, copy: { said: [{ body: "words of the erased" }] } }]);
+    await t.sql`UPDATE people_reports SET created_at = now() - interval '89 days'`; await sweep(); expect(await heldReports()).toHaveLength(1);
+    await t.sql`UPDATE people_reports SET created_at = now() - interval '91 days'`; await sweep(); expect(await heldReports()).toHaveLength(0);
+  });
+  it.each([["report", async (f: any) => f.ra.post(`/found/${f.fa}/report`, { reason: "scam" })], ["block in a group", async (f: any) => {
+    const made = (await f.ra.post("/chats", { topic: "a group", as: "name" })).json; await f.rb.post("/links/join", { token: made.link.token, as: "name" }); await f.ra.post(`/chats/${made.chat.id}/block`, { person: (await f.ra.chat(made.chat.id)).people[0].id }); }]] as const)("after a %s they read the line as it was, never a later one, and not one taken away", async (_what, act) => {
+    const f = await foundTwo(["as it was", "theirs"]), card = async () => (await f.rb.state()).found[0].person; const before = await card();
+    await act(f); expect(await card()).toEqual(before);
+    await f.ra.on("written after"); expect(await card()).toEqual({ ...before, line: null });
+    await f.ra.on("as it was"); expect((await card()).line).toBeNull();
+  });
+});
+const pass = async (days: number) => { await t.sql.unsafe(`UPDATE people_chats SET ended_at = ended_at - interval '${days} days'; UPDATE people_chat_members SET joined_at = joined_at - interval '${days} days'`); await t.sql.unsafe(`ALTER TABLE people_chat_members DISABLE TRIGGER USER; UPDATE people_chat_members SET left_at = left_at - interval '${days} days'; ALTER TABLE people_chat_members ENABLE TRIGGER USER`); };
+const sweep = () => sweepPeople(t.db as never, async () => {});
+const held = async () => (await t.sql`SELECT 1 FROM people_messages`).length;
+const person_ = person;
+const group = async (name = "The Maker") => { const m = await person(name), r = as(m), made = (await r.post("/chats", { topic: "Sunday drawing", as: "name" })).json; return { m, r, id: made.chat.id as string, token: made.link.token as string }; };
 
 describe("a group, and its link", () => {
   async function group(as_: "name" | "colour" = "colour", name = "Jiwon Han") {
@@ -431,6 +524,32 @@ describe("a group, and its link", () => {
     const mad = await group(); await t.sql`INSERT INTO people_blocks(blocker_id,blocked_id) VALUES (${mad.maker.profileId},${p.profileId})`; await closed(mad.token, "blocked");
     const full = await group(); for (let i = 0; i < 11; i += 1) expect((await as(await person()).post("/links/join", { token: full.token, as: "colour" })).status).toBe(200);
     await closed(full.token, "full"); expect((await full.rm.chat(full.id)).people).toHaveLength(11);
+  });
+
+  it("a block between a member and the maker: the link answers as if the maker had left, to the one inside too", async () => {
+    const said = [];
+    for (const how of ["block", "leave"]) {
+      const g = await group("name"), rb = as(await person()); await rb.post("/links/join", { token: g.token, as: "colour" });
+      if (how === "block") await g.rm.post(`/chats/${g.id}/block`, { person: (await g.rm.chat(g.id)).people[0].id }); else await g.rm.post(`/chats/${g.id}/leave`);
+      const opened = await rb.post("/links/open", { token: g.token }), joined = await rb.post("/links/join", { token: g.token, as: "colour" }); said.push([opened.status, opened.json, joined.status, joined.json, (await rb.chat(g.id)).people]);
+    }
+    expect(said[0]).toEqual(said[1]); expect(said[0]![0]).toBe(404);
+  });
+
+  it("a colour cannot be worked out from ids, and the page before joining still says the one it will be", async () => {
+    const g = await group(), p = await person(), r = as(p), seen = (await r.post("/links/open", { token: g.token })).json.link.as; expect((await r.post("/links/open", { token: g.token })).json.link.as).toEqual(seen);
+    const key = process.env.JWT_SECRET, of = { chatId: g.id, profileId: p.profileId }; let moved = 0;
+    try { for (let i = 0; i < 12; i += 1) { process.env.JWT_SECRET = `another-secret-${i}-0123456789abcdef`; if (drawColour(new Set(), of) !== seen.key) moved += 1; } } finally { process.env.JWT_SECRET = key; }
+    expect(moved, "the key decides it").toBeGreaterThan(6);
+    expect((await r.post("/links/join", { token: g.token, as: "colour" })).json.chat.me.colour).toEqual(seen);
+  });
+
+  it("all the colours were given and people left: somebody new still comes in, in a paler one, and nobody's is given twice", async () => {
+    const g = await group();
+    for (let i = 0; i < 25; i += 1) { const r = as(await person()); expect((await r.post("/links/join", { token: g.token, as: "colour" })).status, `${i}`).toBe(200); if (i < 24) await r.post(`/chats/${g.id}/leave`); }
+    const given = (await t.sql`SELECT colour FROM people_chat_members`).map((row) => row.colour as string);
+    expect(new Set(given).size).toBe(26); expect(given.filter((key) => key.endsWith("-pale"))).toHaveLength(2);
+    expect((await g.rm.chat(g.id)).people[0].colour).toMatchObject({ shade: "pale", name: expect.stringMatching(/^옅은 .+빛$/) });
   });
 
   it("tries are limited, right or wrong", async () => {
@@ -506,7 +625,7 @@ describe("a group, and its link", () => {
     const g = await group(), rb = as(await person()); await rb.post("/links/join", { token: g.token, as: "colour" });
     expect((await rb.chat(g.id)).link).toBeNull(); expect((await rb.post(`/chats/${g.id}/link`)).status).toBe(404); expect((await rb.del(`/chats/${g.id}/link`)).status).toBe(404);
     expect((await g.rm.chat(g.id)).link.until).toBe(new Date(NOON.getTime() + 7 * 86_400_000).toISOString());
-    for (const status of [201, 201, 429]) expect((await g.rm.post("/chats", { topic: "another", as: "colour" })).status).toBe(status);
+    for (const status of [201, 201, 429, 429]) { const made = await g.rm.post("/chats", { topic: "another", as: "colour" }); expect(made.status).toBe(status); if (status === 201) await g.rm.post(`/chats/${made.json.chat.id}/leave`); }
   });
 });
 
@@ -516,7 +635,7 @@ describe("who gets nothing", () => {
     const maker = as(await person()), made = (await maker.post("/chats", { topic: "a group", as: "colour" })).json, was = as(await person());
     await was.post("/links/join", { token: made.link.token, as: "colour" }); await was.post(`/chats/${made.chat.id}/leave`);
     for (const [who, r, id, them, ask] of [["stranger", stranger, c.id, chat.people[0].id, chat.asks[0].id], ["left", was, made.chat.id, made.chat.me.id, made.chat.asks[0].id], ["nowhere", c.ra, NOWHERE, NOWHERE, NOWHERE]] as const)
-      for (const [method, path, body] of onChat(id, them, ask)) { const said = await (r as any)[method](path, body); expect([said.status, said.json], `${who} ${method} ${path}`).toEqual([404, { error: "Not found", code: "not_found" }]); }
+      for (const [method, path, body] of onChat(id, them, ask).filter(([, path]) => who !== "left" || !/\/(block|report)$/.test(path))) { const said = await (r as any)[method](path, body); expect([said.status, said.json], `${who} ${method} ${path}`).toEqual([404, { error: "Not found", code: "not_found" }]); }
     for (const path of [`/found/${NOWHERE}/answer`, `/found/${c.fa}/answer`]) expect((await stranger.post(path, { answer: "yes" })).json.code).toBe("not_found");
     expect((await stranger.post(`/found/${c.fa}/report`, { reason: "other" })).json.code).toBe("not_found");
     expect((await stranger.state()).chats).toEqual([]);
@@ -545,11 +664,23 @@ describe("at the same moment", () => {
       const [sent, gone] = await Promise.all(round % 2 ? [a.post(`/chats/${c.id}/messages`, say("are you there")), b.post(`/chats/${c.id}/leave`)] : [a.post(`/chats/${c.id}/answers`, { ask: chat.asks[0].id, value: { text: "mine" } }), b.post(`/chats/${c.id}/block`, { person: chat.me.id })]);
       await pool.end();
       expect(gone!.status).toBe(200); expect([200, 201, 404, 409]).toContain(sent!.status);
-      expect(await t.sql`SELECT 1 FROM people_messages UNION ALL SELECT 1 FROM people_answers`).toHaveLength(0);
       expect((await c.ra.chat(c.id)).over).toBe(true);
       await t.truncateAll();
     }
-  });
+  }, 120_000);
+  it("erasing an account while the other writes and answers: each is done or not there, and nothing fails", async () => {
+    const pool = many(), bad: string[] = [];
+    try {
+      for (let round = 0; round < 12; round += 1) {
+        const c = await chatOfTwo(), a = as(c.a, { db: pool.db }), ask = (await c.ra.chat(c.id)).asks[0].id;
+        const said = await Promise.allSettled([eraseAccount(c.b.accountId, { db: pool.db as never, deleteAttachmentObjects: async () => {} }), ...[0, 1, 2].map(() => a.post(`/chats/${c.id}/messages`, say("hi"))), a.post(`/chats/${c.id}/answers`, { ask, value: { text: "mine" } })]);
+        for (const [at, one] of said.entries()) if (one.status === "rejected") bad.push(`${at}: ${one.reason}`); else if (at && (one.value as Awaited<ReturnType<typeof a.post>>).status >= 500) bad.push(`${at}: 500`);
+        expect((await c.ra.chat(c.id)).over).toBe(true); expect(await t.sql`SELECT 1 FROM profiles WHERE id = ${c.b.profileId}`).toHaveLength(0);
+        await t.truncateAll();
+      }
+    } finally { await pool.end(); }
+    expect(bad).toEqual([]);
+  }, 120_000);
   it("blocking while the last yes is given: no talk is left between them", async () => {
     for (let round = 0; round < 6; round += 1) {
       const f = await foundTwo(), pool = many(); await f.ra.post(`/found/${f.fa}/answer`, { answer: "yes" });
@@ -559,7 +690,14 @@ describe("at the same moment", () => {
       if (report!.status === 200) expect(await t.sql`SELECT 1 FROM people_chats WHERE ended_at IS NULL`).toHaveLength(0);
       await t.truncateAll();
     }
-  });
+  }, 120_000);
+});
+
+it("half a character is not kept, in a message or an answer", async () => {
+  const c = await chatOfTwo(), ask = (await c.ra.chat(c.id)).asks[0].id;
+  expect((await c.ra.post(`/chats/${c.id}/messages`, say("a\ud800b🌙"))).json.message.body).toBe("ab🌙");
+  expect((await c.ra.post(`/chats/${c.id}/answers`, { ask, value: { text: "a\udc00b" } })).json.chat.asks[0].mine).toEqual({ text: "ab" });
+  expect((await c.ra.post(`/chats/${c.id}/messages`, say("\ud83c"))).status).toBe(400);
 });
 
 it("the window is one length for everybody", async () => {

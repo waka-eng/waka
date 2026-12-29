@@ -101,7 +101,7 @@ async function runScheduledSweeps(now=new Date()){
     if(swept.failed)recordOperationalFault('maintenance');}
   catch(error){recordOperationalFault('maintenance');console.warn('[introductions-sweep] failed',safeErrorDiagnostic(error));}
   /* People who find each other (`WAKA_PEOPLE`; nothing runs while it is off). */
-  try{const swept=await sweepPeopleScheduled();if(swept&&(swept.queued||swept.gone||swept.fell))console.info('[people-sweep]',JSON.stringify(swept));}
+  try{const swept=await sweepPeopleScheduled();if(swept&&(swept.queued||swept.gone||swept.fell||swept.turns))console.info('[people-sweep]',JSON.stringify(swept));}
   catch(error){recordOperationalFault('maintenance');console.warn('[people-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepStaleStagedAttachments(getDb(),now,sweepAttachmentObjects);if(swept)console.info('[staged-attachment-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[staged-attachment-sweep] failed',safeErrorDiagnostic(error));}

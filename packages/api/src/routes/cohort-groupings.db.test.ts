@@ -15,8 +15,8 @@
  *     served to nobody. A one-sided yes, a not now and a private save change
  *     nothing about a round.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): the session, the flag and the organizer
- * list, injected as in `meetings.db.test.ts`: environment, not behaviour. The
+ * WHAT THIS MOCKS, AND WHY (gate G6): the session, the flag, the organizer list
+ * and that the notice names these (one test takes the real answer), injected as in `meetings.db.test.ts`: environment, not behaviour. The
  * database is real and wrapped only to record each statement. The clock of a
  * round is given to it. Every name and word is invented.
  */
@@ -30,14 +30,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { eraseAccount } from '../lib/account-erasure.js';
 import { readCohortAffinity } from '../lib/cohort-affinity.js';
-import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
+import { COHORT_NOTICE_COVERS_GROUPINGS, COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import { MEETING_MIN_PULL } from '../lib/meeting-round.js';
 import { readMeetingChances, suggestMeetings } from '../lib/meetings.js';
 import type { AuthEnv } from '../lib/middleware.js';
+import { saveTalks } from '../lib/save-talks.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createCohortRoutes } from './cohorts.js';
 
-let t: TestDatabase, seq = 0, flagOn = true, recording: unknown;
+let t: TestDatabase, seq = 0, flagOn = true, covered: (() => boolean) | undefined = () => true, recording: unknown;
 const statements: string[] = [];
 const ORGANIZER = 'organizer@example.test';
 interface Person { profileId: string; accountId: string; session: AuthenticatedSession }
@@ -53,7 +54,7 @@ async function person(name: string, email = `week-${seq += 1}@example.test`): Pr
 function appFor(who: Person) {
   const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', who.session); await next(); };
   const app = new Hono<AuthEnv>();
-  app.route('/g', createCohortRoutes({ getDatabase: () => recording as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email) => email === ORGANIZER }));
+  app.route('/g', createCohortRoutes({ getDatabase: () => recording as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email) => email === ORGANIZER, groupingsCovered: covered }));
   return app;
 }
 const send = (who: Person, method: string, path: string, body?: unknown) => appFor(who).request(`/g${path}`, { method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
@@ -98,6 +99,24 @@ afterAll(async () => { await t?.cleanup(); });
 beforeEach(async () => { await t.truncateAll(); flagOn = true; statements.length = 0; });
 
 describe('the database refuses what is not theirs', () => {
+  it('nothing is added until the notice in force names teams, buses and tours; what is there can still go', async () => {
+    const { organizer, id, of, groupings } = await withList(1), put = (list: unknown) => send(organizer, 'PUT', `/${id}/groupings`, { groupings: list });
+    const totals = () => said<{ open: boolean; groupings: Grouping[] }>(send(organizer, 'GET', `/${id}/grouping-totals`));
+    expect((await totals()).open).toBe(true);
+    covered = COHORT_NOTICE_COVERS_GROUPINGS === COHORT_NOTICE_VERSION ? () => false : undefined;
+    try {
+      const asRead = groupings.map(({ id: gid, kind, label }) => ({ id: gid, kind, label }));
+      for (const kind of ['team', 'bus', 'tour']) {
+        const refused = await put([...asRead, { kind, label: '새 이름' }]);
+        expect([refused.status, (await refused.json() as { code: string }).code]).toEqual([409, 'notice_does_not_cover']);
+      }
+      expect(await totals()).toMatchObject({ open: false, groupings: groupings.map(({ label }) => ({ label })) });
+      await said(put(asRead.filter((one) => one.id !== of('Kiln')).map((one) => one.id === of('2조') ? { ...one, label: '둘째 조' } : one)));
+      expect((await totals()).groupings.map((one) => one.label)).toEqual(expect.arrayContaining(['둘째 조']));
+      await said(put([])); expect((await put(LIST)).status).toBe(409);
+    } finally { covered = () => true; }
+  });
+
   it('another cohort\'s grouping, a kind it is not, two teams, two buses, and somebody who is not a member', async () => {
     const { id, people: [one], of } = await withList(1);
     const [other] = await t.sql`INSERT INTO groups (name, kind, join_code) VALUES ('Other', 'cohort', 'OTHER') RETURNING id`;
@@ -128,6 +147,22 @@ describe('the database refuses what is not theirs', () => {
 });
 
 describe('the list and one\'s own word', () => {
+  it('tours at the same time: what they saved is their own tour\'s, and nobody\'s before they said one', async () => {
+    const { organizer, id, people: [one, two], of } = await withList(2);
+    const at = (h: number) => new Date(Date.UTC(2027, 0, 20, h)).toISOString(), saved = [{ id: '11111111-1111-4111-8111-111111111111', createdAt: new Date(at(5)) }];
+    await said(send(organizer, 'PUT', `/${id}/moments`, { moments: [['빵 공장 투어', '빵 공장'], ['Kiln tour', 'Kiln']].map(([title, label]) => ({ title, startsAt: at(4), endsAt: at(6), groupingId: of(label!) })) }));
+    const day = async (who: Person) => (await said<{ moments: Array<{ title: string; mine?: boolean | null }> }>(send(who, 'GET', `/${id}/moments`))).moments;
+    const where = async (who: Person) => [...(await saveTalks(t.db as never, who.profileId, id, saved)).values()];
+    expect((await day(one!)).map((moment) => moment.mine)).toEqual([null, null]);
+    expect(await where(one!)).toEqual([]);
+    await said(pick(one!, id, [of('Kiln')]));
+    expect(await where(one!)).toEqual(['Kiln tour']);
+    expect((await day(one!)).map((moment) => [moment.title, moment.mine]).sort()).toEqual([['Kiln tour', true], ['빵 공장 투어', null]]);
+    /* told to nobody else, by the schedule or by where a save stands */
+    for (const who of [two!, organizer]) expect((await day(who)).map((moment) => moment.mine)).toEqual([null, null]);
+    expect(await where(two!)).toEqual([]);
+  });
+
   it('a student picks, reads it back and changes it; nobody else is told', async () => {
     const { organizer, id, people: [one, two], of } = await withList(2);
     const mine = async (who: Person) => (await said<{ groupings: Grouping[] }>(send(who, 'GET', `/${id}/groupings`))).groupings;
@@ -280,7 +315,7 @@ describe('a round', () => {
     /* what is served has not a word of it */
     const { meetings } = await said<{ meetings: object[] }>(send(a, 'GET', `/${id}/meetings`));
     for (const meeting of meetings) expect(Object.keys(meeting).sort()).toEqual(['both', 'id', 'mine', 'suggestedAt', 'with']);
-    for (const [who, path] of [[a, 'meetings'], [organizer, 'meeting-totals'], [organizer, 'roster'], [organizer, 'outcomes']] as const) expect(await (await send(who, 'GET', `/${id}/${path}`)).text()).not.toMatch(new RegExp(`chance|evening|grouping|${tour}`, 'i'));
+    for (const [who, path] of [[a, 'meetings'], [organizer, 'meeting-totals'], [organizer, 'roster'], [organizer, 'outcomes']] as const) expect(await (await send(who, 'GET', `/${id}/${path}`)).text()).not.toMatch(new RegExp(`chance|evening|grouping|Kiln|Bus|${tour}`, 'i'));
     const routes = join(import.meta.dirname, '.');
     for (const file of readdirSync(routes).filter((name) => name.endsWith('.ts') && !name.includes('.test.'))) expect(readFileSync(join(routes, file), 'utf8'), file).not.toContain('readMeetingChances');
   });

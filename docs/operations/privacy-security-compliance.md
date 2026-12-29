@@ -136,6 +136,9 @@ A second bucket, "Vault", is retired but still exists.
 | Cohort records: each put-in and take-out with time and reason; first showing of "who else"; nameless counts of declines and erasures | `group_placement_events`, `who_else_first_shown`, `group_tallies` | append-only |
 | **Read ledger**: whose data, who read, seat, door, day | `group_read_ledger` | ids and a time, never words |
 | Pods: opt-in, city (free text), proposals, steps, "we met" | `pod_*`, `meetings` | |
+| **Which team, bus and tours a student said are theirs** | `cohort_grouping_members` | their own word, changed or taken back whenever they like; served to nobody else: the organizer has how many picked each, and none while a number would point at 1 to 4 people; used to suggest who to meet and to know which tour a save was made on; in the export; deleted when they leave or are erased. The notice (`2026-12-29-draft-3`) does not say it yet |
+| The program's teams, buses and tours, and which moment of the schedule is for one | `cohort_groupings`, `group_moments.grouping_id` | the organizer's names for them; no student's name |
+| **Who WAKA suggested to whom**, each one's own answer, and the chance to meet the pair was chosen for: a moment on the schedule, or an evening | `cohort_meetings` | a pair is told to the two of them; an answer to its writer only, until both say yes; the chance is served to nobody |
 | Talk recordings and transcripts | `talk_recordings`, `talk_passages`, `talk_transcript_lines`, S3 | speakers' voices, or their words with times and no speaker labels (a student's question, or a name said aloud, can be among them). The sound and the whole transcript go after 7 days (the transcript by a daily sweep, so up to a day later); quotes on marks stay until taken down or the save is deleted |
 | Tool access records | `consultations`, `mcp_reads` | what a connected tool read |
 | Background jobs and model spend | `background_jobs`, `cohort_model_spend` | payloads hold ids |
@@ -572,6 +575,16 @@ whom to contact.
     what is the minimum internal management plan?
 14. Do the terms need Korean consumer-law changes (governing law, liability
     limits, the standard-terms act)?
+15. Talks between people (`WAKA_PEOPLE`, off today): when one leaves, blocks or
+    erases their account, the talk's words leave both screens at once and are held
+    7 days, readable by nobody, so that a report can still copy them. Is that
+    period sound, and what must people be told about it?
+16. A report copies what the two said for the two people who read reports. It
+    goes when dealt with and after 90 days at the longest. What an erased person
+    had said stays in an open report until then, without saying who it was. Does the
+    right to erasure allow that, and is 90 days defensible?
+17. What does the policy need to say about who reads reports, and about WAKA
+    itself reading a talk between people in order to help?
 
 ---
 

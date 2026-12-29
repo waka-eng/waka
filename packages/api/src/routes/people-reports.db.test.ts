@@ -95,7 +95,7 @@ describe("the three acts", () => {
     expect((await two.r.chat(g.id)).over).toBe(false);
     const id = (await reader.list()).reports[0].id; expect((await reader.deal(id, "ended")).status).toBe(200);
     for (const r of [g.rm, one.r, two.r]) { const chat = await r.chat(g.id); expect(chat).toMatchObject({ over: true, messages: [], people: [] }); expect((await r.post(`/chats/${g.id}/messages`, say("still?"))).json.code).toBe("over"); }
-    expect(await t.sql`SELECT 1 FROM people_messages`).toHaveLength(0); expect((await as(await person()).post("/links/join", { token: g.token, as: "colour" })).json.code).toBe("link_closed");
+    expect((await as(await person()).post("/links/join", { token: g.token, as: "colour" })).json.code).toBe("link_closed");
   });
   it("a talk of two ended when it was reported: that act is refused, and the report waits on", async () => {
     const c = await reported(), id = (await c.first.list()).reports[0].id;

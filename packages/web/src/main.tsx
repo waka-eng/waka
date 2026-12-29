@@ -121,6 +121,7 @@ const JoinCohort = lazy(() => import("./pages/JoinCohort"));
 const openTogether = () => import("./pages/Together");
 const Together = lazy(openTogether);
 const Week = lazy(() => import("./pages/Week"));
+const BroadcastSitting = lazy(() => import("./pages/BroadcastSitting"));
 const ListDetail = lazy(() => import("./pages/ListDetail"));
 const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const AdminHub = lazy(() => import("./pages/AdminHub"));
@@ -301,6 +302,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/cohort-console/c/:groupId/talks" element={<RequireAuth requireAdmin cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole view="talks" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/cohort-console/c/:groupId/talks/new" element={<RequireAuth requireAdmin cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole view="talk-new" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/cohort-console/c/:groupId/talks/:momentId" element={<RequireAuth requireAdmin cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole view="talk" /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/cohort-console/c/:groupId/groupings" element={<RequireAuth requireAdmin cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole view="groupings" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/cohort-console/c/:groupId/lists" element={<RequireAuth requireAdmin cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole view="lists" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/cohort-console/c/:groupId/people" element={<RequireAuth requireAdmin cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole view="people" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/cohort-console/c/:groupId/meetings" element={<RequireAuth requireAdmin cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole view="meetings" /></Suspense></SurfaceBoundary></RequireAuth>} />
@@ -312,6 +314,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/admin/send" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="send" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/programs" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="programs" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/c/:groupId" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program" /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/admin/c/:groupId/people" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program-people" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/share-setup" element={<RequireAuth cohortPlace><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
           <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
@@ -320,6 +323,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/together/c/:groupId/t/:momentId" element={<RequireAuth><SurfaceBoundary surface="talk"><Suspense fallback={<LoadingHome />}><Together view="talk" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together/c/:groupId/people" element={<RequireAuth><SurfaceBoundary surface="people"><Suspense fallback={<LoadingHome />}><Together view="people" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together/c/:groupId/week" element={<RequireAuth><SurfaceBoundary surface="your week"><Suspense fallback={<LoadingHome />}><Together view="week" /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/lists/waiting" element={<RequireAuth><SurfaceBoundary surface="shared inspirations"><Suspense fallback={<LoadingHome />}><BroadcastSitting /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/lists/:id" element={<RequireAuth><SurfaceBoundary surface="a shared list"><Suspense fallback={<LoadingHome />}><ListDetail /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/days" element={<RequireAuth><SurfaceBoundary surface="your days"><Suspense fallback={<LoadingHome />}><Days /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/:handle" element={<SurfaceBoundary surface="a public page"><Suspense fallback={<LoadingHome />}><PublicProfilePage /></Suspense></SurfaceBoundary>} />

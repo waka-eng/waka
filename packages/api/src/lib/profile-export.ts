@@ -220,6 +220,7 @@ const SECTIONS = {
   peopleAnswers: some(t.peopleAnswers, { fields: { chatId: t.peopleAnswers.chatId, value: t.peopleAnswers.value, answeredAt: t.peopleAnswers.answeredAt,
     asked: sql<string>`(SELECT a.kind FROM people_asks a WHERE a.id = ${t.peopleAnswers.askId})` },
     where: (id) => sql`EXISTS (SELECT 1 FROM people_chat_members m WHERE m.id = ${t.peopleAnswers.memberId} AND m.profile_id = ${id})`, by: [t.peopleAnswers.answeredAt, t.peopleAnswers.askId, t.peopleAnswers.memberId] }),
+  peopleOwnLines: some(t.peopleOwnLines, { fields: { body: t.peopleOwnLines.body, createdAt: t.peopleOwnLines.createdAt }, where: mine(t.peopleOwnLines.profileId), by: [t.peopleOwnLines.createdAt, t.peopleOwnLines.id] }),
   /* That they blocked somebody, and when. Not whom: they never had more than a colour. */
   peopleBlocks: some(t.peopleBlocks, { fields: { blockedAt: t.peopleBlocks.createdAt }, where: mine(t.peopleBlocks.blockerId), by: [t.peopleBlocks.createdAt, t.peopleBlocks.blockedId] }),
   /* What they reported, in their words. The copy holds the other's words, so it is not theirs to take. */

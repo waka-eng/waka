@@ -1,8 +1,10 @@
 import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
+import { Share } from '@capacitor/share';
+import { PushNotifications } from '@capacitor/push-notifications';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
-import type { PlatformServices } from './contracts';
+import type { NoticePermission, PhoneNotices, PlatformServices } from './contracts';
 import { checkedNativeApiOrigin } from './api-origin';
 import { Keyboard, KeyboardResize } from '@capacitor/keyboard';
 
@@ -15,12 +17,54 @@ function localPath(path: string) {
   if (!/^[A-Za-z0-9_./-]{1,240}$/.test(path) || path.startsWith('/') || path.split('/').some(part => !part || part === '..' || part === '.')) throw new Error('Invalid local file path.');
   return `waka/${path}`;
 }
+/* A file on its way out waits in the phone's cache, under this folder alone. */
+const HANDED = 'waka-handed';
+const forgetHanded = () => Filesystem.rmdir({ path: HANDED, directory: Directory.Cache, recursive: true }).catch(() => undefined);
+function base64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error('The file is unreadable.'));
+    reader.onload = () => resolve(String(reader.result).split(',', 2)[1] ?? '');
+    reader.readAsDataURL(blob);
+  });
+}
+const permission = ({ receive }: { receive: string }): NoticePermission => receive === 'granted' ? 'yes' : receive === 'denied' ? 'no' : 'ask';
+/** The channel every notice comes in on; the manifest names the same one. */
+const CHANNEL = 'people';
+function phoneNotices(platform: 'ios' | 'android'): PhoneNotices {
+  let hears: (token: string) => void = () => undefined;
+  let listening: Promise<unknown> | undefined;
+  return {
+    platform,
+    async permission() { return permission(await PushNotifications.checkPermissions()); },
+    async ask() { return permission(await PushNotifications.requestPermissions()); },
+    async register(name, onToken) {
+      hears = onToken;
+      await (listening ??= PushNotifications.addListener('registration', token => hears(token.value)));
+      /* Private: on a locked phone Android says that WAKA has something, not what. */
+      if (platform === 'android') await PushNotifications.createChannel({ id: CHANNEL, name, importance: 4, visibility: 0 });
+      await PushNotifications.register();
+    },
+    async unregister() { hears = () => undefined; await PushNotifications.unregister(); },
+    async onPress(listener) {
+      const handle = await PushNotifications.addListener('pushNotificationActionPerformed', press => { if (press.actionId === 'tap') listener(press.notification.data); });
+      return () => { void handle.remove(); };
+    },
+  };
+}
 export async function nativePlatform(): Promise<PlatformServices> {
   const platform = Capacitor.getPlatform();
   if (!Capacitor.isNativePlatform() || (platform !== 'ios' && platform !== 'android')) throw new Error('Native bridge is unavailable.');
   const origin = checkedNativeApiOrigin();
+  /* What an earlier opening handed over: on Android the app it went to may still
+     have been reading it when the sheet closed, so it is let go of here. */
+  void forgetHanded();
   if (platform === 'ios') await Keyboard.setResizeMode({ mode: KeyboardResize.Native });
+  /* On Android, registering with no Google project in the build closes the app,
+     so a build says for itself which phones it can reach. */
+  const told = String(import.meta.env.VITE_PUSH_PLATFORMS ?? '').split(',').includes(platform);
   return {
+    ...(told ? { notices: phoneNotices(platform) } : {}),
     async identity() {
       const info = await App.getInfo();
       if (info.id !== import.meta.env.VITE_APP_ID) throw new Error('The binary and bundled app identities differ.');
@@ -58,6 +102,18 @@ export async function nativePlatform(): Promise<PlatformServices> {
       const parsed = new URL(url);
       if (parsed.protocol !== 'https:' || parsed.username || parsed.password) throw new Error('Unexpected file address.');
       await Browser.open({ url });
+    },
+    async handFile(blob, name) {
+      if (!/^[A-Za-z0-9_-]{1,80}\.[a-z0-9]{2,5}$/.test(name)) throw new Error('Unexpected file name.');
+      await forgetHanded();
+      const { uri } = await Filesystem.writeFile({ path: `${HANDED}/${name}`, data: await base64(blob), directory: Directory.Cache, recursive: true });
+      try {
+        await Share.share({ files: [uri] });
+        return 'handed';
+      } catch (error) {
+        if (/cancell?ed/i.test(String((error as { message?: unknown } | null)?.message ?? ''))) return 'closed';
+        throw error;
+      } finally { if (platform === 'ios') await forgetHanded(); }
     },
     async listenForLinks(listener) {
       const emit = (url: string, source: string) => {

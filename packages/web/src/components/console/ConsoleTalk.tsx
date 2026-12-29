@@ -1,7 +1,8 @@
 /**
  * `/cohort-console/c/:groupId/talks/new` and `…/talks/:momentId` — Single talk editor.
  *
- * - Visible labels for Talk, Speaker, Starts, Ends.
+ * - Visible labels for Talk, Speaker, Starts, Ends, and whom it is for when
+ *   the program has teams, buses or tours.
  * - Moving Starts shifts Ends by the previous duration automatically.
  * - Unsaved typing is kept per talk on this device (`keepTyped` / `readTyped`).
  * - Save re-reads the schedule first so talks added on other devices survive.
@@ -10,7 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { mayGoYet, useAgainByItself } from "../../lib/again-by-itself";
-import { listCohortMoments, type ApiCohortMoment } from "../../lib/api/cohorts";
+import { listCohortMoments, readGroupingTotals, type ApiCohortMoment, type ApiGroupingTotal } from "../../lib/api/cohorts";
 import { removeOneTalk, saveOneTalk } from "../../lib/change-schedule";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import type { ProfileStorageScope } from "../../lib/profile-storage";
@@ -25,6 +26,8 @@ interface TalkFields {
   speaker: string;
   starts: string;
   ends: string;
+  /** the one team, bus or tour it is for; empty is everybody's */
+  forId: string;
 }
 
 function parseDraft(raw: string | undefined): TalkFields | null {
@@ -38,7 +41,7 @@ function parseDraft(raw: string | undefined): TalkFields | null {
       typeof parsed.starts === "string" &&
       typeof parsed.ends === "string"
     ) {
-      return parsed as TalkFields;
+      return { forId: "", ...parsed } as TalkFields;
     }
     return null;
   } catch {
@@ -78,13 +81,16 @@ export function ConsoleTalk({
     speaker: "",
     starts: "",
     ends: "",
+    forId: "",
   });
   const [fields, setFields] = useState<TalkFields>({
     title: "",
     speaker: "",
     starts: "",
     ends: "",
+    forId: "",
   });
+  const [groupings, setGroupings] = useState<ApiGroupingTotal[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<"" | "saved" | "not-saved" | "again" | "gone" | "held">("");
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -103,6 +109,7 @@ export function ConsoleTalk({
             speaker: "",
             starts: wallTimeIn(startMs, timezone),
             ends: wallTimeIn(startMs + 3_600_000, timezone),
+            forId: "",
           };
           setSavedSnapshot(base);
           setFields(draft ?? base);
@@ -121,6 +128,7 @@ export function ConsoleTalk({
             speaker: found.speaker ?? "",
             starts: wallTimeIn(Date.parse(found.startsAt), timezone),
             ends: wallTimeIn(Date.parse(found.endsAt), timezone),
+            forId: found.groupingId ?? "",
           };
           setSavedSnapshot(base);
           setFields(draft ?? base);
@@ -144,6 +152,7 @@ export function ConsoleTalk({
     setStatus("");
     setConfirmRemove(false);
     void load(controller.signal);
+    readGroupingTotals(cohortId, controller.signal).then((found) => { if (!controller.signal.aborted) setGroupings(found); }, () => undefined);
     return () => controller.abort();
   }, [load]);
 
@@ -153,7 +162,8 @@ export function ConsoleTalk({
     fields.title !== savedSnapshot.title ||
     fields.speaker !== savedSnapshot.speaker ||
     fields.starts !== savedSnapshot.starts ||
-    fields.ends !== savedSnapshot.ends;
+    fields.ends !== savedSnapshot.ends ||
+    fields.forId !== savedSnapshot.forId;
 
   const updateFields = (patch: Partial<TalkFields>) => {
     setFields((prev) => {
@@ -171,7 +181,8 @@ export function ConsoleTalk({
         next.title !== savedSnapshot.title ||
         next.speaker !== savedSnapshot.speaker ||
         next.starts !== savedSnapshot.starts ||
-        next.ends !== savedSnapshot.ends;
+        next.ends !== savedSnapshot.ends ||
+        next.forId !== savedSnapshot.forId;
       keepTyped(scope, draftKey, changed ? { text: JSON.stringify(next) } : null);
       return next;
     });
@@ -196,6 +207,8 @@ export function ConsoleTalk({
         speaker: fields.speaker.trim() || null,
         startsAt: new Date(startsMs).toISOString(),
         endsAt: new Date(endsMs).toISOString(),
+        /* said only when the list was read: a schedule is never made everybody's by a list that did not load */
+        ...(groupings ? { groupingId: groupings.some((one) => one.id === fields.forId) ? fields.forId : null } : {}),
       });
       if (!result.ok) {
         keepTyped(scope, draftKey, null);
@@ -212,6 +225,7 @@ export function ConsoleTalk({
         speaker: fields.speaker.trim(),
         starts: fields.starts,
         ends: fields.ends,
+        forId: fields.forId,
       };
       setSavedSnapshot(nextSnap);
       setFields(nextSnap);
@@ -306,6 +320,21 @@ export function ConsoleTalk({
                 onChange={(event) => updateFields({ ends: event.target.value })}
               />
             </label>
+            {groupings?.length ? (
+              <label className="waka-console-field">
+                <span>{say("consoleTalkFor")}</span>
+                <select className="field-input" data-talk-for value={fields.forId} onChange={(event) => updateFields({ forId: event.target.value })}>
+                  <option value="">{say("consoleTalkForEveryone")}</option>
+                  {([["team", "consoleTeams"], ["bus", "consoleBuses"], ["tour", "consoleTours"]] as const).map(([kind, title]) => (
+                    groupings.some((one) => one.kind === kind) ? (
+                      <optgroup key={kind} label={say(title)}>
+                        {groupings.filter((one) => one.kind === kind).map((one) => <option key={one.id} value={one.id}>{one.label}</option>)}
+                      </optgroup>
+                    ) : null
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <p className="waka-cohort-saver">{say("consoleTalkSaveHint")}</p>
             <div className="waka-console-row">
               <button

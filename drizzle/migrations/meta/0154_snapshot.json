@@ -1,6 +1,6 @@
 {
-  "id": "b0da89fe-4cbc-498d-865d-50aa533aef78",
-  "prevId": "a7c61420-8016-43f0-be02-22fc1d8cbbdf",
+  "id": "14cdf7c6-7445-4be2-b226-a6227dabd517",
+  "prevId": "49f8d637-7506-4a53-9183-3eea2bf4ea2b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12736,6 +12736,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "line_until": {
+          "name": "line_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -13045,6 +13051,79 @@
         "people_messages_body_check": {
           "name": "people_messages_body_check",
           "value": "char_length(\"people_messages\".\"body\") BETWEEN 1 AND 500"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.people_own_lines": {
+      "name": "people_own_lines",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ask_id": {
+          "name": "ask_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "people_own_lines_profile_id_profiles_id_fk": {
+          "name": "people_own_lines_profile_id_profiles_id_fk",
+          "tableFrom": "people_own_lines",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "people_own_lines_once": {
+          "name": "people_own_lines_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "profile_id",
+            "ask_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "people_own_lines_body_check": {
+          "name": "people_own_lines_body_check",
+          "value": "char_length(\"people_own_lines\".\"body\") BETWEEN 1 AND 200"
         }
       },
       "isRLSEnabled": false

@@ -22,7 +22,7 @@ const API_TARGET = process.env.VITE_API_URL ?? "http://localhost:3010";
 const mobile = process.env.WAKA_BUILD_TARGET === 'mobile';
 const mobileValues = mobile ? Object.fromEntries([
   'VITE_BUILD_TARGET', 'VITE_API_URL', 'VITE_PUBLIC_WEB_URL',
-  'VITE_APP_ENVIRONMENT', 'VITE_APP_ID', 'VITE_MOBILE_DIAGNOSTICS',
+  'VITE_APP_ENVIRONMENT', 'VITE_APP_ID', 'VITE_MOBILE_DIAGNOSTICS', 'VITE_PUSH_PLATFORMS',
 ].map(key => [`import.meta.env.${key}`, JSON.stringify(process.env[key] ?? '')])) : {};
 
 export default defineConfig({

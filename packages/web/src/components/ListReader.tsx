@@ -3,40 +3,96 @@
  *
  * Always opens straight in One-by-one mode with ONLY three controls per card:
  *   1. Save            — promotes the item into Saved inspirations and advances
- *   2. Add a note      — reveals an optional note input, saves both together, and advances
+ *   2. Add a thought   — reveals an optional note input, saves both together, and advances
  *   3. Pass            — moves the item into Archived (passed) and advances
  *
- * Cohort sharing (`Private/Public`) and list overview mode are deliberately
- * absent so the review feels calm, private, and single-purpose.
+ * Accepts a unified queue of cards from one or many broadcasts (`BroadcastSitting`
+ * or `ListDetail`). Deciding a card stays at the same slot and wraps to the first
+ * undecided card when past the end; dots cover the current broadcast only.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
-import { addInspirationReflection, createInspiration } from "../lib/api/inspirations";
+import { ApiError } from "../lib/api/http";
 import {
   dismissBroadcastItem,
-  type ApiReaderBroadcastItem,
+  type ApiBroadcastItemKind,
   type ApiReaderBroadcastListDetail,
 } from "../lib/api/lists";
-import {
-  buildListItemSavePayload,
-  LIST_REFLECTION_QUESTION,
-  listSaveRequestId,
-} from "../lib/broadcast-lists";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
+import { saveListItem } from "../lib/save-list-item";
 import { textLang } from "../lib/text-lang";
 import { useNetworkGone } from "../lib/use-network-gone";
 import { notifyBroadcastFeedChanged } from "../lib/use-together-door";
-import { enqueueWeekSaves, mayStillArrive, watchOutbox } from "../lib/week-outbox";
+import { listItemsWaiting, watchOutbox } from "../lib/week-outbox";
 
-const SAVE_HANDOVER_MS = 3_000;
-
-interface WaitingOfflineItem {
-  requestId: string;
-  text: string;
+export interface BroadcastReviewCard {
+  id: string;
+  listId: string;
+  groupName: string;
+  kind: ApiBroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
   revision: number;
-  times: number;
-  note?: string;
+  saveTimes: number;
+  dismissedAt: string | null;
+}
+
+interface QueueState {
+  cards: BroadcastReviewCard[];
+  index: number;
+  decidedIds: Set<string>;
+}
+
+type QueueAction =
+  | { type: "decide"; itemId: string }
+  | { type: "step"; delta: -1 | 1 }
+  | { type: "append"; cards: BroadcastReviewCard[] };
+
+function initQueue({
+  cards,
+  initialItemId,
+}: {
+  cards: readonly BroadcastReviewCard[];
+  initialItemId: string | null;
+}): QueueState {
+  const list = [...cards];
+  const start = initialItemId ? list.findIndex((card) => card.id === initialItemId) : 0;
+  return {
+    cards: list,
+    index: start >= 0 ? start : 0,
+    decidedIds: new Set<string>(),
+  };
+}
+
+function queueReducer(state: QueueState, action: QueueAction): QueueState {
+  if (action.type === "decide") {
+    const pos = state.cards.findIndex((card) => card.id === action.itemId);
+    const decidedIds = new Set(state.decidedIds);
+    decidedIds.add(action.itemId);
+    if (pos < 0) return { ...state, decidedIds };
+    const nextCards = [...state.cards.slice(0, pos), ...state.cards.slice(pos + 1)];
+    if (nextCards.length === 0) {
+      return { cards: [], index: 0, decidedIds };
+    }
+    /* Stay at the same slot; if that was the final card, wrap to the first undecided card. */
+    let nextIndex = state.index;
+    if (pos < state.index) nextIndex = state.index - 1;
+    if (nextIndex >= nextCards.length) nextIndex = 0;
+    return { cards: nextCards, index: nextIndex, decidedIds };
+  }
+  if (action.type === "step") {
+    if (state.cards.length <= 1) return state;
+    const nextIndex = Math.max(0, Math.min(state.cards.length - 1, state.index + action.delta));
+    return nextIndex === state.index ? state : { ...state, index: nextIndex };
+  }
+  const existingIds = new Set(state.cards.map((card) => card.id));
+  const fresh = action.cards.filter((card) => !existingIds.has(card.id) && !state.decidedIds.has(card.id));
+  if (!fresh.length) return state;
+  const nextIndex = state.cards.length === 0 ? 0 : state.index;
+  return { ...state, cards: [...state.cards, ...fresh], index: nextIndex };
 }
 
 function linkHost(url: string): string {
@@ -50,73 +106,91 @@ function linkHost(url: string): string {
 
 export function ListReader({
   scope,
-  list: initialList,
+  cards: initialCards,
   locale,
   initialItemId = null,
+  archivedOnly = false,
+  endTitle,
+  onReach,
+  onEmpty,
   onDone,
 }: {
   scope: ProfileStorageScope;
-  list: ApiReaderBroadcastListDetail;
+  cards: readonly BroadcastReviewCard[];
   locale: SupportedLocale;
   /** Optional item id to start on (e.g. from the center character or Shared/Archived tab). */
   initialItemId?: string | null;
+  /** True when reviewing already-passed Archived items (hides Pass). */
+  archivedOnly?: boolean;
+  /** Override ending copy when queue completes (`listOneEndTitle` by default). */
+  endTitle?: string;
+  /** Called once per `listId` the first time a card from that list is shown. */
+  onReach?: (listId: string) => void;
+  /** Called before showing the end screen to check once more for newly arrived cards. */
+  onEmpty?: () => Promise<BroadcastReviewCard[]>;
   /** Called when the user finishes the queue and taps Done. */
   onDone?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const networkGone = useNetworkGone();
-  const [list, setList] = useState<ApiReaderBroadcastListDetail>(initialList);
 
-  /* Build the review queue:
-     - If opened on a specific archived item, keep archived unsaved items so the
-       person can review/promote from Archived without re-seeing already-saved items.
-     - Otherwise show unconfirmed (neither saved nor passed) items in list order. */
-  const viewingArchived = useMemo(() => {
-    if (!initialItemId) return false;
-    const picked = initialList.items.find((item) => item.id === initialItemId);
-    return Boolean(picked && !picked.saved && picked.dismissedAt);
-  }, [initialItemId, initialList.items]);
-
-  const [queueIds, setQueueIds] = useState<string[]>(() => {
-    const eligible = initialList.items.filter((item) =>
-      viewingArchived ? !item.saved && Boolean(item.dismissedAt) : !item.saved && !item.dismissedAt,
-    );
-    return eligible.map((item) => item.id);
-  });
-
-  const [index, setIndex] = useState<number>(() => {
-    if (!initialItemId) return 0;
-    const eligible = initialList.items.filter((item) =>
-      viewingArchived ? !item.saved && Boolean(item.dismissedAt) : !item.saved && !item.dismissedAt,
-    );
-    const pos = eligible.findIndex((item) => item.id === initialItemId);
-    return pos >= 0 ? pos : 0;
-  });
-
+  const [queue, dispatch] = useReducer(queueReducer, { cards: initialCards, initialItemId }, initQueue);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorByItem, setErrorByItem] = useState<Record<string, string>>({});
-  const [waitingByItem, setWaitingByItem] = useState<Record<string, WaitingOfflineItem>>({});
+  const [waitingCount, setWaitingCount] = useState<number>(() => listItemsWaiting(scope).size);
+  const [emptyCheck, setEmptyCheck] = useState<"idle" | "checking" | "done" | "failed">("idle");
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState("");
+
   const noteFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const busyRef = useRef(busyId);
   busyRef.current = busyId;
-  const waitingRef = useRef(waitingByItem);
-  waitingRef.current = waitingByItem;
+  const reachedRef = useRef<Set<string>>(new Set());
+  const decidedRef = useRef(queue.decidedIds);
+  decidedRef.current = queue.decidedIds;
 
+  const currentItem = queue.cards.length > 0 ? queue.cards[Math.min(queue.index, queue.cards.length - 1)]! : null;
+
+  // Report each broadcast list the moment one of its cards is actually shown.
   useEffect(() => {
-    setList(initialList);
-  }, [initialList]);
+    if (!currentItem) return;
+    if (reachedRef.current.has(currentItem.listId)) return;
+    reachedRef.current.add(currentItem.listId);
+    onReach?.(currentItem.listId);
+  }, [currentItem?.listId, onReach]);
 
-  const queueItems = useMemo(() => {
-    const byId = new Map(list.items.map((item) => [item.id, item]));
-    return queueIds
-      .map((id) => byId.get(id))
-      .filter((item): item is ApiReaderBroadcastItem => Boolean(item && !item.saved));
-  }, [list.items, queueIds]);
-
-  const clampedIndex = Math.min(index, queueItems.length);
-  const currentItem = clampedIndex < queueItems.length ? queueItems[clampedIndex]! : null;
+  // Before showing the end screen, check once more for broadcasts that arrived mid-sitting.
+  useEffect(() => {
+    if (queue.cards.length > 0) {
+      setEmptyCheck("idle");
+      return;
+    }
+    if (!onEmpty) {
+      setEmptyCheck("done");
+      return;
+    }
+    let alive = true;
+    setEmptyCheck("checking");
+    void onEmpty()
+      .then((incoming) => {
+        if (!alive) return;
+        const fresh = incoming.filter((card) => !decidedRef.current.has(card.id));
+        if (fresh.length > 0) {
+          dispatch({ type: "append", cards: fresh });
+          setEmptyCheck("idle");
+        } else {
+          setEmptyCheck("done");
+        }
+      })
+      .catch(() => {
+        if (!alive) return;
+        setEmptyCheck("failed");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [queue.cards.length, onEmpty, checkAttempt]);
 
   // Reset inline note composer whenever the active card changes.
   useEffect(() => {
@@ -129,34 +203,12 @@ export function ListReader({
     if (noteOpen) noteFieldRef.current?.focus({ preventScroll: true });
   }, [noteOpen]);
 
-  // Upgrade any offline-queued item once flushed.
+  // Track queued offline saves so the quiet waiting line clears when they land.
   useEffect(() => {
+    setWaitingCount(listItemsWaiting(scope).size);
     return watchOutbox((news) => {
-      if (news.kind !== "landed") return;
       if (news.scope.accountId !== scope.accountId || news.scope.profileId !== scope.profileId) return;
-      const entries = Object.entries(waitingRef.current);
-      if (!entries.length) return;
-      const matched = entries.find(
-        ([, pending]) =>
-          (news.made.saveRequest?.requestId && news.made.saveRequest.requestId === pending.requestId) ||
-          news.made.text === pending.text,
-      );
-      if (!matched) return;
-      const [itemId, pending] = matched;
-      setWaitingByItem((prev) => {
-        const next = { ...prev };
-        delete next[itemId];
-        return next;
-      });
-      if (pending.note) {
-        void addInspirationReflection(
-          news.made.id,
-          { question: LIST_REFLECTION_QUESTION, answer: pending.note },
-          { requestId: crypto.randomUUID(), profile: scope.profileId },
-        ).catch(() => undefined);
-      }
-      setQueueIds((prev) => prev.filter((id) => id !== itemId));
-      notifyBroadcastFeedChanged(scope.profileId);
+      setWaitingCount(listItemsWaiting(scope).size);
     });
   }, [scope.accountId, scope.profileId]);
 
@@ -165,142 +217,72 @@ export function ListReader({
     const onKey = (event: KeyboardEvent) => {
       if ((event.target as HTMLElement | null)?.closest?.("textarea, input, select")) return;
       if (event.key === "ArrowRight") {
-        setIndex((i) => Math.min(Math.max(0, queueItems.length - 1), i + 1));
+        dispatch({ type: "step", delta: 1 });
       } else if (event.key === "ArrowLeft") {
-        setIndex((i) => Math.max(0, i - 1));
+        dispatch({ type: "step", delta: -1 });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [queueItems.length]);
-
-  const removeFromQueue = useCallback((itemId: string) => {
-    setQueueIds((prev) => {
-      const idx = prev.indexOf(itemId);
-      const next = prev.filter((id) => id !== itemId);
-      if (idx >= 0) {
-        setIndex((cur) => (cur >= next.length ? Math.max(0, next.length) : cur));
-      }
-      return next;
-    });
   }, []);
 
   const handleSave = useCallback(
-    async (item: ApiReaderBroadcastItem, optionalNote?: string) => {
-      if (busyRef.current || item.saved || waitingRef.current[item.id]) return;
-      const trimmedNote = optionalNote?.trim() ?? "";
+    async (item: BroadcastReviewCard, optionalNote?: string) => {
+      if (busyRef.current) return;
       setBusyId(item.id);
       setErrorByItem((prev) => ({ ...prev, [item.id]: "" }));
-      const times = item.saveTimes + 1;
-      const input = buildListItemSavePayload(item, times);
-      const requestId = await listSaveRequestId(item.id, item.revision, times);
-
-      const controller = new AbortController();
-      let handedOver = false;
-      const timer = window.setTimeout(() => {
-        handedOver = true;
-        controller.abort();
-      }, SAVE_HANDOVER_MS);
-
       try {
-        const made = await createInspiration(input, {
-          requestId,
-          profile: scope.profileId,
-          signal: controller.signal,
-        });
-        window.clearTimeout(timer);
-        if (trimmedNote) {
-          await addInspirationReflection(
-            made.id,
-            { question: LIST_REFLECTION_QUESTION, answer: trimmedNote },
-            { requestId: crypto.randomUUID(), profile: scope.profileId },
-          ).catch(() => undefined);
-        }
-        setList((prev) => ({
-          ...prev,
-          items: prev.items.map((row) =>
-            row.id === item.id
-              ? {
-                  ...row,
-                  saveTimes: times,
-                  dismissedAt: null,
-                  saved: {
-                    inspirationId: made.id,
-                    itemRevision: item.revision,
-                    times,
-                    savedAt: made.createdAt,
-                    inCohort: false,
-                    whoElse: [],
-                    reflection: trimmedNote || null,
-                  },
-                }
-              : row,
-          ),
-        }));
-        removeFromQueue(item.id);
+        await saveListItem({ scope, item, note: optionalNote });
+        setWaitingCount(listItemsWaiting(scope).size);
+        dispatch({ type: "decide", itemId: item.id });
         notifyBroadcastFeedChanged(scope.profileId);
-      } catch (error) {
-        window.clearTimeout(timer);
-        if (handedOver || mayStillArrive(error)) {
-          try {
-            await enqueueWeekSaves(
-              scope,
-              [{ text: input.text, media: [], arrivedVia: "list", sent: { requestId, input } }],
-              null,
-            );
-            setWaitingByItem((prev) => ({
-              ...prev,
-              [item.id]: {
-                requestId,
-                text: input.text,
-                revision: item.revision,
-                times,
-                ...(trimmedNote ? { note: trimmedNote } : {}),
-              },
-            }));
-          } catch {
-            setErrorByItem((prev) => ({ ...prev, [item.id]: say("listSaveError") }));
-          }
-        } else {
-          setErrorByItem((prev) => ({ ...prev, [item.id]: say("listSaveError") }));
-        }
+      } catch {
+        setErrorByItem((prev) => ({ ...prev, [item.id]: say("listSaveError") }));
       } finally {
         setBusyId(null);
       }
     },
-    [scope, removeFromQueue, say],
+    [scope, say],
   );
 
   const handlePass = useCallback(
-    async (item: ApiReaderBroadcastItem) => {
+    async (item: BroadcastReviewCard) => {
       if (busyRef.current) return;
       setBusyId(item.id);
       setErrorByItem((prev) => ({ ...prev, [item.id]: "" }));
       try {
         await dismissBroadcastItem(item.id);
-        const nowIso = new Date().toISOString();
-        setList((prev) => ({
-          ...prev,
-          items: prev.items.map((row) => (row.id === item.id ? { ...row, dismissedAt: nowIso } : row)),
-        }));
-        removeFromQueue(item.id);
+        dispatch({ type: "decide", itemId: item.id });
         notifyBroadcastFeedChanged(scope.profileId);
-      } catch {
-        setErrorByItem((prev) => ({ ...prev, [item.id]: say("listPassError") }));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          /* Broadcast was taken down or item removed mid-review: drop the card and advance. */
+          dispatch({ type: "decide", itemId: item.id });
+          notifyBroadcastFeedChanged(scope.profileId);
+        } else {
+          setErrorByItem((prev) => ({ ...prev, [item.id]: say("listPassError") }));
+        }
       } finally {
         setBusyId(null);
       }
     },
-    [removeFromQueue, scope.profileId, say],
+    [scope.profileId, say],
   );
 
-  const cohortLabel = list.groupName || "";
+  /* Dots represent only the current broadcast so a multi-broadcast week stays calm. */
+  const broadcastDots = useMemo(() => {
+    if (!currentItem) return { items: [] as BroadcastReviewCard[], currentIndex: -1 };
+    const items = queue.cards.filter((card) => card.listId === currentItem.listId);
+    const currentIndex = items.findIndex((card) => card.id === currentItem.id);
+    return { items, currentIndex };
+  }, [queue.cards, currentItem]);
+
+  const cohortLabel = currentItem?.groupName || "";
   const isBusy = Boolean(currentItem && busyId === currentItem.id);
-  const isWaiting = Boolean(currentItem && waitingByItem[currentItem.id]);
   const itemError = currentItem ? errorByItem[currentItem.id] : "";
 
   return (
-    <section className="waka-bl-reader" data-list-reader={list.id}>
+    <section className="waka-bl-reader" data-list-reader={currentItem?.listId ?? ""}>
       {currentItem ? (
         <div className="waka-bl-stage">
           <article className="waka-bl-card waka-bl-card--solo" data-list-item={currentItem.id}>
@@ -344,11 +326,7 @@ export function ListReader({
               </p>
             ) : null}
 
-            {isWaiting ? (
-              <p className="waka-bl-waiting" data-waiting="1" role="status">
-                {say(networkGone ? "worldSaveWaits" : "worldSendsItself")}
-              </p>
-            ) : noteOpen ? (
+            {noteOpen ? (
               <form
                 className="waka-bl-reflection-form"
                 onSubmit={(event) => {
@@ -408,7 +386,7 @@ export function ListReader({
                 >
                   {say("listAddNote")}
                 </button>
-                {!viewingArchived ? (
+                {!archivedOnly ? (
                   <button
                     type="button"
                     className="waka-bl-pass-btn"
@@ -423,9 +401,36 @@ export function ListReader({
             )}
           </article>
         </div>
+      ) : emptyCheck === "checking" || (emptyCheck === "idle" && Boolean(onEmpty)) ? (
+        <div className="waka-bl-end" role="status" aria-label={say("loading")} data-checking-more>
+          <span className="chat-thinking-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        </div>
+      ) : emptyCheck === "failed" ? (
+        <div className="waka-bl-end" role="status" data-check-failed>
+          <p className="waka-bl-end-title">{say("notReached")}</p>
+          <div className="waka-bl-solo-acts">
+            <button
+              type="button"
+              className="waka-bl-pager-btn"
+              data-act="retry-check"
+              onClick={() => setCheckAttempt((n) => n + 1)}
+            >
+              {say("worldRetry")}
+            </button>
+            {onDone ? (
+              <button type="button" className="waka-bl-pager-btn" data-act="done-review" onClick={onDone}>
+                {say("listOneEndDone")}
+              </button>
+            ) : null}
+          </div>
+        </div>
       ) : (
         <div className="waka-bl-end" data-one-end>
-          <p className="waka-bl-end-title">{say("listOneEndTitle")}</p>
+          <p className="waka-bl-end-title">{endTitle ?? say("listOneEndTitle")}</p>
           {onDone ? (
             <button type="button" className="waka-bl-pager-btn" data-act="done-review" onClick={onDone}>
               {say("listOneEndDone")}
@@ -434,28 +439,40 @@ export function ListReader({
         </div>
       )}
 
-      {currentItem && queueItems.length > 1 ? (
+      {waitingCount > 0 ? (
+        <p className="waka-bl-waiting" data-waiting="1" role="status">
+          {say(networkGone ? "worldSaveWaits" : "worldSendsItself")}
+        </p>
+      ) : null}
+
+      {currentItem && queue.cards.length > 1 ? (
         <nav className="waka-bl-pager" aria-label={say("listModeOneByOne")}>
           <button
             type="button"
             className="waka-bl-pager-btn"
             data-act="prev-item"
-            disabled={clampedIndex <= 0}
-            onClick={() => setIndex((i) => Math.max(0, i - 1))}
+            disabled={queue.index <= 0}
+            onClick={() => dispatch({ type: "step", delta: -1 })}
           >
             ← {say("listPrevItem")}
           </button>
-          <span className="waka-bl-dots" aria-hidden="true">
-            {queueItems.map((item, i) => (
-              <span key={item.id} className="waka-bl-dot" data-current={i === clampedIndex ? "1" : undefined} />
-            ))}
-          </span>
+          {broadcastDots.items.length > 1 ? (
+            <span className="waka-bl-dots" aria-hidden="true">
+              {broadcastDots.items.map((item, i) => (
+                <span
+                  key={item.id}
+                  className="waka-bl-dot"
+                  data-current={i === broadcastDots.currentIndex ? "1" : undefined}
+                />
+              ))}
+            </span>
+          ) : null}
           <button
             type="button"
             className="waka-bl-pager-btn"
             data-act="next-item"
-            disabled={clampedIndex >= queueItems.length - 1}
-            onClick={() => setIndex((i) => Math.min(queueItems.length - 1, i + 1))}
+            disabled={queue.index >= queue.cards.length - 1}
+            onClick={() => dispatch({ type: "step", delta: 1 })}
           >
             {say("listNextItem")} →
           </button>

@@ -24,6 +24,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 
 import { isMobileBuild } from '../lib/platform';
+import { escapeSheet, openSheet, surfaceHears } from '../lib/platform/android-back';
 import { type SupportedLocale } from '../lib/locales';
 import { BackChevron } from './BackChevron';
 import { useHeldGround } from './ArchiveDays';
@@ -39,14 +40,6 @@ export interface SurfaceBack {
 }
 
 /** The accessible name of the "<", decided by what it does and nothing else. */
-
-function openSheet(): HTMLElement | null {
-  /* `.waka-listening` IS A LAYER TOO (code review, 2026-11-09): the full-screen
-     listening view covers the page, so a native back is its Escape (Done),
-     never the page's "<" opening a question under it. */
-  return [...document.querySelectorAll<HTMLElement>('[aria-modal="true"], [role="menu"], .waka-account, .waka-listening')]
-    .filter(node => !node.closest('[hidden], [aria-hidden="true"], [inert]')).at(-1) ?? null;
-}
 
 /**
  * ANDROID'S BACK AND THE iOS LEFT-EDGE SWIPE, for a page. An open sheet over
@@ -65,16 +58,13 @@ export function useNativeBack(onBack: () => void | Promise<unknown>, navigationK
       if (Capacitor.getPlatform() === 'android') {
         const { App } = await import('@capacitor/app');
         if (disposed) return;
+        const quiet = surfaceHears();
         const listener = await App.addListener('backButton', () => {
           if (disposed) return;
-          const sheet = openSheet();
-          if (sheet) {
-            const target = sheet.contains(document.activeElement) ? document.activeElement! : sheet;
-            target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-          } else void action.current();
+          if (!escapeSheet()) void action.current();
         });
-        if (disposed) void listener.remove();
-        else remove = () => { void listener.remove(); };
+        const end = () => { quiet(); void listener.remove(); };
+        if (disposed) end(); else remove = end;
       } else if (Capacitor.getPlatform() === 'ios') {
         let start: { x: number; y: number } | null = null;
         const reset = () => { start = null; setDistance(0); };

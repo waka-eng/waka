@@ -13,6 +13,7 @@
  *   people_messages       what people said. WAKA never has a row here
  *   people_asks           everything WAKA says in a talk, each a thing to answer
  *   people_answers        what each gave; shown by one rule (`lib/people-answers.ts`)
+ *   people_own_lines      what a meeting left with somebody: theirs alone, for good
  *   people_links          a group's link, as a hash. A talk of two cannot have one
  *   people_link_tries     how often a source tried links, by the hour
  *   people_reports        what was reported, and a copy until it is dealt with
@@ -29,8 +30,9 @@
  *
  * THE DATABASE HOLDS (triggers at the end of the migration): two is two, a group
  * is at most twelve, only somebody who is in it now writes or answers, WAKA never
- * speaks twice in a row, a talk of two that ended has no words left, and erasing
- * an account ends its talks the way leaving does.
+ * speaks twice in a row, an ended talk takes no more words and never begins again,
+ * and erasing an account ends its talks the way leaving does. The words of a talk
+ * that ended are held a week (`HELD_DAYS`) for a report to copy, and shown to nobody.
  */
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
@@ -135,6 +137,8 @@ export const peopleFoundSides = pgTable("people_found_sides", {
   facing: text("facing"),
   answer: text("answer").$type<"yes" | "no">(),
   answeredAt: at("answered_at"),
+  /** They turned away from the other: which writing of their line the other may still see here. Any later one is not for them. */
+  lineUntil: integer("line_until"),
   createdAt: created(),
 }, (t) => ({
   once: unique("people_found_sides_once").on(t.foundId, t.profileId),
@@ -224,6 +228,18 @@ export const peopleAnswers = pgTable("people_answers", {
   ask: foreignKey({ name: "people_answers_ask_fk", columns: [t.chatId, t.askId], foreignColumns: [peopleAsks.chatId, peopleAsks.id] }).onDelete("cascade"),
   who: foreignKey({ name: "people_answers_who_fk", columns: [t.chatId, t.memberId], foreignColumns: [peopleChatMembers.chatId, peopleChatMembers.id] }).onDelete("cascade"),
   size: check("people_answers_size", sql`char_length(${t.value}::text) <= 1000`),
+}));
+
+export const peopleOwnLines = pgTable("people_own_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  profileId: uuid("profile_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  /** The ask it answered. No foreign key: the line outlives the talk. */
+  askId: uuid("ask_id").notNull(),
+  body: text("body").notNull(),
+  createdAt: created(),
+}, (t) => ({
+  once: unique("people_own_lines_once").on(t.profileId, t.askId),
+  body: check("people_own_lines_body_check", sql`char_length(${t.body}) BETWEEN 1 AND 200`),
 }));
 
 export const peopleLinks = pgTable("people_links", {

@@ -21,7 +21,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { peopleDevices, peopleReports, peopleStopped, type PeopleReportAct, type PeopleReportCopy, type PeopleReportReason } from "../db/index.js";
 import { getAdminEmailAllowlist, isAdminUser } from "./admin-auth.js";
 import { lockPeople } from "./introductions.js";
-import { all, GONE, iso, no, one, peopleWriteTo, reportReaders, type Db, type Reader, type Refusal } from "./people-base.js";
+import { all, GONE, inOne, iso, no, one, peopleWriteTo, reportReaders, type Db, type Reader, type Refusal } from "./people-base.js";
 import { endGroup, leaveEverything } from "./people-chats.js";
 import { PEOPLE_STOPPED, type PeopleLocale } from "./people-words.js";
 
@@ -67,7 +67,7 @@ export async function readReports(db: Reader, accountId: string): Promise<{ repo
 class DealtAlready extends Error {}
 /** One act, once. Two readers at the same moment: the second is told it was dealt with, and nothing of theirs is done. */
 export async function dealWithReport(db: Db, reader: { accountId: string; profileId: string }, id: string, act: PeopleReportAct): Promise<{ ok: true } | Refusal> {
-  return db.transaction(async (tx): Promise<{ ok: true } | Refusal> => {
+  return inOne(db, async (tx): Promise<{ ok: true } | Refusal> => {
     const report = one<{ reported: string | null; chat: string | null; dealt: boolean }>(await tx.execute(sql`SELECT r.reported_id AS reported, r.chat_id AS chat, r.dealt_at IS NOT NULL AS dealt FROM people_reports r WHERE r.id = ${id}::uuid AND ${NOT_MINE(reader.accountId)}`));
     if (!report) return GONE;
     if (report.dealt) return no(409, "dealt_already");
