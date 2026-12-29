@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { FIRST_KINDS, FIRST_WANTS, LAST_KINDS, LAST_WANTS, PEOPLE_KINDS, PEOPLE_WANTS, SECOND_KINDS, SECOND_WANTS, THIRD_WANTS } from '../../test/fixtures/report-phrases.labels.js';
-import { BLEAK, phraseKind, readsAsWant } from './report-phrases.js';
+import { phraseKind, readsAsWant } from './report-phrases.js';
 
 /** Wrong is a heading that is not so. Missed is no heading, which is allowed; the ceiling keeps it from becoming all of them. */
 describe('a place, or something said', () => {
@@ -28,4 +28,3 @@ describe('a want that has not happened', () => {
     for (const rest of ['근데 포기', '엄마가 그러래', '이미 늦었지만']) expect(readsAsWant('언젠가 책방 열고 싶다', rest), rest).toBe(false);
   });
 });
-it('dough is not low', () => { expect(BLEAK.test('반죽은 재촉하면 티가 난다')).toBe(false); expect(BLEAK.test('죽겠다 진짜')).toBe(true); });

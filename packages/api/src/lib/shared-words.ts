@@ -63,7 +63,7 @@ const HANGUL = /[가-힣]/u;
 const hangulCount = (value: string) => value.match(/[가-힣]/gu)?.length ?? 0;
 const latinCount = (value: string) => value.match(/[A-Za-zÀ-ɏ]/gu)?.length ?? 0;
 /** Long enough to be a word a person would recognise as the same. */
-export const longEnough = (value: string) => hangulCount(value) >= LIT_MIN_HANGUL || latinCount(value) >= LIT_MIN_LATIN;
+const longEnough = (value: string) => hangulCount(value) >= LIT_MIN_HANGUL || latinCount(value) >= LIT_MIN_LATIN;
 
 /* ═══ WHERE A SPAN MAY BEGIN AND END ════════════════════════════════════ */
 const isHigh = (code: number) => code >= 0xd800 && code <= 0xdbff;
@@ -72,7 +72,7 @@ const isLow = (code: number) => code >= 0xdc00 && code <= 0xdfff;
    the character before it. */
 const CONTINUES = /^(?:\p{M}|\u200d|[\ufe00-\ufe0f]|[\u{1F3FB}-\u{1F3FF}])/u;
 
-export function cleanEdges(displayed: string, start: number, end: number): boolean {
+function cleanEdges(displayed: string, start: number, end: number): boolean {
   if (start < 0 || end > displayed.length || start >= end) return false;
   if (start > 0 && isLow(displayed.charCodeAt(start)) && isHigh(displayed.charCodeAt(start - 1))) return false;
   if (end < displayed.length && isLow(displayed.charCodeAt(end)) && isHigh(displayed.charCodeAt(end - 1))) return false;

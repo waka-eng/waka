@@ -47,13 +47,11 @@ import * as talkRecordings from "./talk-recordings.js";
 import * as talkTranscript from "./talk-transcript.js";
 
 import * as savePair from "./save-pair.js";
+import * as reports from "./reports.js";
+import * as reportLines from "./report-lines.js";
 import * as askedBefore from "./asked-before.js";
 import * as askedBeforeGates from "./asked-before-gates.js";
 import { ASKED_ANSWER_MAX_OUTPUT_TOKENS } from "./asked-before-request.js";
-import * as reports from "./reports.js";
-import { FILM_CREDITS } from "./report-film.js";
-import { REPORT_LETTERS_IN_ALL, REPORT_LETTERS_READ } from "./report-pages.js";
-import { REPORT_WRITER_MAX_OUTPUT_TOKENS } from "./report-writer-request.js";
 import * as signalRoutes from '../routes/signals.js';
 import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
 
@@ -111,14 +109,11 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // Which of those links is asked back as a pair to find, and from how many.
   "save-pair.ts": savePair,
   // When a question of months ago may come back, and what that may cost and say.
+  "reports.ts": reports,
+  "report-lines.ts": reportLines,
   "asked-before.ts": askedBefore,
   "asked-before-gates.ts": askedBeforeGates,
   "asked-before-request.ts": { ASKED_ANSWER_MAX_OUTPUT_TOKENS },
-  // What a report reads, and what its one call may cost.
-  "reports.ts": reports,
-  "report-film.ts": { FILM_CREDITS },
-  "report-pages.ts": { REPORT_LETTERS_READ, REPORT_LETTERS_IN_ALL },
-  "report-writer-request.ts": { REPORT_WRITER_MAX_OUTPUT_TOKENS },
   // And a reply's picture.
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the

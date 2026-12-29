@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { REPORT_PEOPLE } from '../../test/fixtures/report-people.js';
-import { hardStretch, type ReportSave } from './report-pages.js';
+import { hardStretch, type ReportSave } from './report-lines.js';
 
 const now = new Date('2026-12-29T12:00:00Z');
 const save = (id: string, daysAgo: number, text: string): ReportSave => ({ id, savedAt: new Date(now.getTime() - daysAgo * 86_400_000), text });

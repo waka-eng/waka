@@ -124,12 +124,6 @@ const SECTIONS = {
   conversationDrawings: whole(t.conversationDrawings, { where: (id) => and(eq(t.conversationDrawings.profileId, id), eq(t.conversationDrawings.outcome, "drawn")), by: [t.conversationDrawings.createdAt, t.conversationDrawings.messageId] }),
   /* Which questions of WAKA's were on their screen, and what answered one later. */
   askedBefore: { ...whole(t.askedBefore, { where: mine(t.askedBefore.profileId), by: [t.askedBefore.shownAt, t.askedBefore.entryId] }), quietWhenEmpty: true as const },
-  /* The reports they asked for: each line, what they put in its place, its
-     photo, and what they took off. Nothing about them while there is none. */
-  reports: { ...whole(t.reports, { where: mine(t.reports.profileId), by: [t.reports.season], without: ["madeFrom"] }), quietWhenEmpty: true as const },
-  reportLines: { ...whole(t.reportLines, { where: mine(t.reportLines.profileId), by: [t.reportLines.season, t.reportLines.place, t.reportLines.slot] }), quietWhenEmpty: true as const },
-  reportPhotos: { ...whole(t.reportPhotos, { where: mine(t.reportPhotos.profileId), by: [t.reportPhotos.season, t.reportPhotos.place] }), quietWhenEmpty: true as const },
-  reportRefusals: { ...whole(t.reportRefusals, { where: mine(t.reportRefusals.profileId), by: [t.reportRefusals.refusedAt, t.reportRefusals.inspirationId, t.reportRefusals.words] }), quietWhenEmpty: true as const },
   reviewSessions: whole(t.reviewSessions, { where: mine(t.reviewSessions.profileId), by: [t.reviewSessions.createdAt, t.reviewSessions.id] }),
   reviewItems: whole(t.reviewItems, { where: mine(t.reviewItems.profileId), by: [t.reviewItems.sessionId, t.reviewItems.position] }),
   reviewAnswers: whole(t.reviewAnswers, { where: (id) => and(eq(t.reviewAnswers.profileId, id), isNull(t.reviewAnswers.deletedAt)), by: [t.reviewAnswers.createdAt, t.reviewAnswers.id] }),

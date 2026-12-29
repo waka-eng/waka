@@ -4,11 +4,11 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../index.js';
-import { reportAvailable } from '../lib/report-writer-request.js';
+import { reportAvailable } from '../lib/reports.js';
 import { createReportRoutes } from './reports.js';
 
 afterEach(() => vi.unstubAllEnvs());
-const ADDRESSES = [['GET', ''], ['POST', ''], ['GET', '/photos'], ['PATCH', '/pages/0'], ['GET', '/nothing']] as const;
+const ADDRESSES = [['GET', '/lines'], ['POST', '/lines'], ['GET', ''], ['POST', ''], ['PATCH', '/pages/0']] as const;
 const all = async (answer: Response) => ({ status: answer.status, body: await answer.text(), headers: [...answer.headers].filter(([name]) => !/id$|timing|time$/u.test(name)) });
 
 describe('reports, switched off', () => {
@@ -17,7 +17,7 @@ describe('reports, switched off', () => {
     expect(reportAvailable({ WAKA_REPORT: '1' })).toBe(true);
   });
   it.each([undefined, '', '0', 'true'])('every address answers as one that does not exist: %s', async value => {
-    vi.stubEnv('WAKA_REPORT', value); vi.stubEnv('WAKA_REPORT_WRITER', '1');
+    vi.stubEnv('WAKA_REPORT', value);
     for (const [method, path] of ADDRESSES) {
       const ask = (at: string) => app.request(`/api/${at}${path}`, { method, ...(method === 'GET' ? {} : { body: '{"out":true}', headers: { 'content-type': 'application/json' } }) });
       const closed = await all(await ask('report'));

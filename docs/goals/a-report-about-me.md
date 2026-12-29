@@ -1,8 +1,8 @@
 # A report about me
 
-Status: **In progress** (2026-12-29): the server is built (`/api/report`) and no screen asks
-for it yet. How a report looks, still or moving, is being explored; the coloured papers and
-the serif were refused by the founder and are gone.
+Status: **In progress** (2026-12-29): it is a film the person makes of their own lines. The
+server gives the lines to pick from (`GET /api/report/lines`, off unless `WAKA_REPORT=1`);
+the film is on its own branch. Nothing of it is kept on the server.
 
 The founder, 2026-12-29: "Help me brainstorm how to make this product genuinely fun,
 insightful to understanding themselves and their ambitions. ex) generate report about
@@ -44,80 +44,46 @@ themselves. So it shows THEIR photos, phrases and taste, and makes them look
 interesting, not WAKA clever. What exposes them (where they pull two ways, what they
 have not said) stays on the private side.
 
-## On demand
-
-- They press, it is written; no schedule, no reminder that one is due.
-- **Asked again with nothing new saved or answered, it shows the one that stands**,
-  at no cost, and says what would make a new one. Never a second version of the same
-  days: a report that changes each press is a slot machine, not a mirror.
-- With too few inspirations it says so plainly and gives what can already be said.
-- It is written on the queue inside the existing ceilings; leaving the page loses
-  nothing. If the ceiling is reached it says when, and keeps the ask.
-
-## What a page is
-
-Its look is open. What holds: WAKA's own look and feel (the founder, on seeing coloured
-papers and a serif: "아냐 그래도 내 와카 프로덕트 look and feel은 유지해야해", "이건 너무
-그냥 딴판임.."); no date, time or numeral on it; no 추구미 as a heading: "OO의 겨울"
-stands. The server serves words and photos and nothing about how they look:
-
-- `poster` a title, whose winter, up to three things of theirs, one photo.
-- `work` a line of theirs with its photo. With no photo their words are it.
-- `turn` an earlier line and a later one. `want` a thing that is not there yet.
-- `pair` two lines that disagree. Private: never offered for posting.
-
-Built: `web/src/lib/report-parts.ts` (the data, both sides), `api/src/lib/report-pages.ts`
-(what may stand), `reports.ts` (made, kept and changed), `report-writer-request.ts` (the
-one call, off). `docs/generation.md` has the numbers.
-
 ## The film
 
-Chosen 2026-12-30 (the founder's round on the look): under eight seconds, their lines going
+Chosen 2026-12-29 (the founder's round on the look): under eight seconds, their lines going
 by like the credits, then WAKA breathes on the glass and writes what has not happened yet.
-The server gives it as words, with no model (`film` in `/api/report`; `report-film.ts`,
-`report-phrases.ts`):
+WAKA's own look and feel, no date, time or numeral on it; "OO의 겨울" stands. They press, and
+nothing says one is due.
 
-- **Up to six lines**, those with no heading first, then places, then things said, each short
-  to long. A line is called a place or a saying only when it can hardly be anything else.
-- **The last scene** is one want of theirs, word for word: a verb that makes, learns or tries
-  something, beside a thing worth making or a word for some day; not a chore, not dark, not
-  about somebody, not since done. What they handed WAKA to hold will come first, once that is
-  here. With none it is null and the screen asks for one: nothing stands in for it.
-- **How often it is wrong**, on invented lines labelled by hand before the rules saw them.
-  Headings: 0 wrong of 81, then 1 of 75 (mended); about half of the lines that
-  should have one were left without. Wants: 12
-  wrong of 40 that were no such want, then 16 of 38 harder ones; mended both times; then 1 of
-  40, with 9 of 27 real ones missed. One person wrote the rules and the lines, so real ones
-  will do worse. A name with nothing after it ("민수가") is not seen as one: the person sees
-  every line before it is posted.
+**They pick every line before anything plays.** A film that chose for them was tried first and
+an independent review broke it: of 150 invented lines of pain or somebody's name, 131 went by,
+and so did a speaker's words, WAKA's own and a pasted chat. Rules cannot hold that, so the
+person does, and the rules only find what is worth picking.
 
-**What may stand.** Every line is cut word for word from what they typed or answered; only
-the title is WAKA's, and it rests on two inspirations and takes a word from one. When no
-title stands, a phrase of theirs is the title. A title is good when nobody else could
-have it: "폐장 후", "악기 없음", "의자 두 개", "After closing". It is refused when anybody
-could ("밤의 조각들"), when it is a kind of person ("고독한 산책자"), a picture they never
-drew ("버려진 유원지"), or advice. Ten of each, with why, are in `report-pages.test.ts`.
+**What they may pick** (`report-lines.ts`): short things they typed or answered, whole and word
+for word, what they want first.
+- Not read at all: what came in from another app, a list or an agent, and anything out of a
+  talk, where nobody can tell which words were heard and which were thought. A pasted chat, a
+  quoted line, and an answer WAKA worded and they only pressed give nothing.
+- An inspiration that speaks of pain anywhere gives nothing, nor its photo (`fit-to-show.ts`).
+- Somebody by name comes last and is marked, for the screen to ask about.
+- **What gets through, and only the person can see:** pain said in words nobody listed, a bare
+  name ("민수가"), a lyric typed with no sign of it.
 
-**Never on a page:** loss, health, what the law calls sensitive, or anything cut from an
-inspiration that speaks of them (`tooTender`); another person by name (code knows the
-common shapes, the writer marks the rest, the person reads it before posting).
-**A photo is offered** only when its stored description calls it a photograph, with
-nobody in it, few words, and it did not come in from another app. A screenshot or a
-post is theirs to choose and never chosen for them.
+A line is called a place or a saying only when it can hardly be anything else: on invented
+lines labelled before the rules saw them, 0 wrong of 81, then 1 of 75 (mended); about half of
+those that should have a heading have none. A want is a verb that makes, learns or tries
+something beside a thing worth making: 1 wrong of 40 at the last count, 9 of 27 real ones
+missed. One person wrote the rules and the lines, so real ones will do worse.
+
+**Kept nowhere.** The server stores no film, no line picked and no report, so there is nothing
+to export or erase, and what they did to it stays on their device. A report of pages (a title of
+WAKA's, one model call, four tables) was built and taken out the same day: it stored what
+nobody had picked, and no screen asked for it. Its last commit is 66e717f6.
 
 ## Order
 
-1. ~~The rules for what stands on it.~~ Done.
-2. ~~The server: one report kept per person and season, made of their own phrases at once;
-   all of it behind `WAKA_REPORT`, off, and the one call behind `WAKA_REPORT_WRITER` too.~~ Done.
-3. How it looks: explored widely, then chosen by the founder.
-4. The page in the app: ask, turn the title, choose the photo, put a word right, take a
-   page out, be asked about anybody else on it, save or share.
-5. A few real drafts read, only with the founder's budget, before the flag is on. The
-   privacy policy must first say WAKA keeps reports.
+1. ~~The lines to pick from.~~ Done, off.
+2. The film: pick, play, share.
+3. On for a few people, and their films looked at with them.
 
-**Gate:** of ten reports on invented people, nine readers of ten can tell which person
-each is about, and no sentence rests on nothing.
+**Gate:** of ten films of invented people, nine readers of ten can tell whose each is.
 
 ## Log
 
@@ -131,4 +97,4 @@ each is about, and no sentence rests on nothing.
   everyday word nearest to ambition (대학내일20대연구소). Read as direction, not proof.
 - 2026-12-29, a poster set in coloured papers with a serif title was drawn and refused by
   the founder: it was not WAKA. Taken out whole.
-- 2026-12-29, the server built, with no writer needed.
+- 2026-12-29, built with no model; then made theirs to pick, after the review above.

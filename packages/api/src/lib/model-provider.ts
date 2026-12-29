@@ -25,7 +25,6 @@
  * model.
  */
 
-import type { ReportDraft } from './report-pages.js';
 import type { ConversationPerspective, PrincipleType, TopOfMindEntryType } from "../db/index.js";
 import type { SupportedLocale } from "./locales.js";
 import {timeModelProvider} from './performance-stages.js';
@@ -847,9 +846,6 @@ export interface ConversationOpenerInput {
 export interface NextQuestionsResult {asks:string[];answers?:Array<{answer:string;citations:Array<{saveNumber:number;quote:string}>}>}
 export interface ConversationOpenerResult {question:string;details:Array<{saveNumber:number;detail:string}>}
 
-/** What the writer of a report is given (`report-writer-request.ts`): short pieces of what they saved, oldest first. */
-export interface ReportWriterInput { preferredLocale: 'en-US' | 'ko-KR'; saves: Array<{ id: string; words: string; weeksAgo: number; pictured: boolean }> }
-
 /** What the one check of an old question reads (`asked-before.ts`): the line as it was asked, and what they saved since. */
 export interface AskedAnswerInput { preferredLocale: 'en-US' | 'ko-KR'; question: string; saved: string }
 /** Null: it does not answer. */
@@ -877,8 +873,6 @@ export interface ModelProvider {
   reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
   /** Whether a new inspiration answers a question asked months ago, and the sentence that says so (2026-12-29). Optional: without it none is ever said. */
   answerAsked?(input: AskedAnswerInput): Promise<AskedAnswerResult>;
-  /** Titles for a report somebody asked for, and which lines of theirs go on it (`report-writer-request.ts`). */
-  writeReport?(input: ReportWriterInput): Promise<ReportDraft>;
   /** Optional so a provider without it leaves a twin unchecked (shadow only). */
   relateTwin?(input: TwinRelationInput): Promise<TwinRelationResult>;
   askReviewQuestion(input:ReviewQuestionInput):Promise<ReviewQuestionResult>;

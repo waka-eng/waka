@@ -4855,17 +4855,6 @@ consent summary on Who joined, and read-only grouped Numbers. `/admin` and
 draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
 `broadcast-lists`, and `week-page-calm`.
 
-### Law 12, again: a page about them is made of their words (2026-12-29)
-
-The founder: "무조건 인스타에 올리고 싶은 감성 만들어야해", "자랑 가능이 젤 중요한듯". The
-class is a page about somebody that could be about anybody. So every line on one is their
-own words, the title must take a word only they wrote, no numeral stands on it, and
-nothing about a hard day or another person is offered for posting unasked. Its first look,
-coloured papers and a serif, was refused: "아냐 그래도 내 와카 프로덕트 look and feel은
-유지해야해", "이건 너무 그냥 딴판임..". What they post is WAKA's own night too; both are
-taken out whole. Found on the way: a check for "dead" and "sleepless" also read dough and
-wind. Held by `report-pages`, `reports.db`.
-
 ### Law 2, again: what WAKA brings can be put away (2026-12-29)
 
 Founder, at a new chat with WAKA's line, "다른 생각" and three questions: "how to
@@ -5085,6 +5074,16 @@ left there is no button. The server reads all of the inspiration and says so whe
 words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
 line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
+
+### Law 12, again: what stands for them is picked by them (2026-12-29)
+
+The founder: "자랑 가능이 젤 중요한듯". The film of their season first chose its lines by rule,
+and a review put 150 lines of pain or somebody's name to it: 131 went by. A speaker's words, an
+answer WAKA had worded and half of a pasted chat went by as theirs. **The class: a rule standing
+in for the person where others will see it.** Now nothing is chosen: they are given their own
+lines to pick from, and anything that may be somebody else's is not among them. Its first look,
+coloured papers and a serif, was refused ("이건 너무 그냥 딴판임.."). **Held by** `report-lines`,
+`reports.db`, `fit-to-show`. **Look next** at anywhere WAKA picks words of theirs for a picture.
 
 ## How to use this
 

@@ -203,7 +203,6 @@ import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
-import { writeReport } from './reports.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { together } from './together.js';
@@ -429,7 +428,6 @@ async function enqueueKeyedJob(input: {
     | "react_to_save"
     | "draw_save"
     | "answer_asked"
-    | "write_report"
     | "write_week_reading"
     | "write_pod_steps"
     | "write_tonight_line"
@@ -453,7 +451,6 @@ async function enqueueKeyedJob(input: {
     | { groupId: string }
     | { groupId: string; evening: string; due: string }
     | { momentId: string }
-    | { madeFrom: string }
     | { reason: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
@@ -893,10 +890,6 @@ export async function enqueueSaveReaction(profileId: string, inspirationId: stri
     idempotencyKey: saveReactionJobKey(profileId, inspirationId), maxAttempts: 1,
     ...(options.waitingForRead ? { runAfter: new Date(Date.now() + SAVE_REACTION_READ_WAIT_MS) } : {}) }, transaction);
 }
-
-/** The words of a report somebody just asked for (`reports.ts`): one attempt, once for what it is made from. They are looking at it meanwhile. */
-export const enqueueReport = (profileId: string, madeFrom: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
-  enqueueKeyedJob({ profileId, type: "write_report", payload: { madeFrom }, idempotencyKey: `write_report:${profileId}:${madeFrom}`, maxAttempts: 1 }, transaction);
 
 /** Whether this inspiration answers that question of months ago (`asked-before.ts`): one job a pair, one attempt. Nobody waits for it. */
 export const enqueueAskedAnswer = (profileId: string, inspirationId: string, entryId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
@@ -1640,12 +1633,6 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
        here as done: no model is asked and nothing is written. The type stays: rows name it. */
     case "draw_save":
       return;
-    case "write_report": {
-      const madeFrom = readString(job.payload, "madeFrom");
-      if (!madeFrom) return dropPoisonPayload(job);
-      await writeReport(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, madeFrom, beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
-      return;
-    }
     case "answer_asked": {
       const inspirationId = readString(job.payload, "inspirationId"), entryId = readString(job.payload, "entryId");
       if (!inspirationId || !entryId) return dropPoisonPayload(job);
@@ -2177,12 +2164,12 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 4: a chat reply someone is waiting on; 3: a save's reaction someone is watching for;
-      -- 2: a report someone just asked for; 1: a new account's first read; 0: everything else.
-      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 4
-      WHEN candidate.type IN ('react_to_save'::background_job_type, 'write_report'::background_job_type)
+      -- 3: a chat reply someone is waiting on; 2: a save's reaction someone is watching for;
+      -- 1: a new account's first read; 0: everything else.
+      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
+      WHEN candidate.type = 'react_to_save'::background_job_type
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
-        THEN CASE WHEN candidate.type = 'react_to_save'::background_job_type THEN 3 ELSE 2 END
+        THEN 2
       WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
         AND EXISTS (

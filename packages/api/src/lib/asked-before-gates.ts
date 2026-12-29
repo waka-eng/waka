@@ -45,8 +45,8 @@ const SOUNDS_ALIKE = /(?:반죽|가죽)(?=은|이|을|에|과|도|만|으|의|�
 /** Grief, health, and everything the standing rules never let WAKA conclude. */
 const SENSITIVE = new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu');
 export const tooTender = (said: string): boolean => {
-  const text = said.replace(SOUNDS_ALIKE, '○');
-  return TENDER.test(text) || HARD_DAY.test(text) || saidHeavy([text]) || SENSITIVE.test(text);
+  const tender = (text: string) => TENDER.test(text) || HARD_DAY.test(text) || saidHeavy([text]) || SENSITIVE.test(text);
+  return tender(said) && tender(said.replace(SOUNDS_ALIKE, '○'));
 };
 
 /* "Shall we…", "how about…": an offer is taken up, never answered. */

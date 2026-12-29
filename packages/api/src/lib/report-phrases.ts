@@ -87,8 +87,6 @@ const NOT_EN = /\b(?:away|over|out|up|down|off|it|sure|money|essay|paper|report|
 const SOMEBODY_EN = /\b(?:him|her|he|she|them|they|you|your|us|mom|mum|dad|mother|father|parents|brother|sister|friends?|boyfriend|girlfriend|husband|wife|ex|boss|teacher|professor|roommate|kids?|baby)\b/iu;
 const TAKES_BACK = /\b(?:but|don't|didn't|not|never|can't|won't|used to|already|finally|too late)\b|근데|하지만|못 ?(?:할|하|가|함)|포기|이미|드디어|글렀|틀렸|무리|귀찮/iu;
 
-/** Somebody else is in it, or it is a chore: for a line nobody chose. */
-export const aboutSomebody = (text: string): boolean => (KOREAN.test(text) ? SOMEBODY_KO.test(plainLine(text).replace(OURS, '○')) : SOMEBODY_EN.test(plainLine(text)));
 export const isChore = (text: string): boolean => CHORE_KO.test(text) || /(?:하|사|가|오|보내|쓰|읽|만나|모으|찾|버리|부르)기$/u.test(text);
 
 /* How each of the Korean ones above ends. */
@@ -108,5 +106,3 @@ export function readsAsWant(text: string, rest = ''): boolean {
 
 /** Words that say something was done, for a want that has since come true. */
 export const SAYS_DONE = /(?:[았었했갔왔샀됐켰썼냈였]|다녀)(?:다|어|음|네|는데|고|지|습)|다녀[옴온와]|드디어|시작(?:함|했)|끝냄|완성|성공|[가-힣](?:함|옴|감|봄|삼|탐|뜸|엶|배움)$|\b(?:finally|did it|i did|went|bought|opened|made|built|started|learned|learnt|finished|baked|visited|walked|tried|grew|planted|first time)\b/iu;
-/** Low, sore at somebody, or sworn: theirs to say, and nothing WAKA puts in front of everybody by itself. */
-export const BLEAK = /살기 ?싫|다 ?싫|(?<![반가])죽|사라지|외롭|외로|쓸쓸|우울|눈물|울었|울고|울다|엉엉|지친|지쳤|지침|힘들|힘듦|괴롭|괴로|무서|불안|자괴|자퇴|퇴사|미워|밉|꺼져|짜증|빡|시발|씨발|ㅅㅂ|ㅂㅅ|병신|좆|존나|졸라|미친|새끼|걔|쟤|그 ?(?:애|놈|년)|남친|여친|짝사랑|썸|뒷담|부장|팀장|교수|\b(?:lonely|alone again|cr(?:y|ied|ying)|exhausted|worthless|give up|hate|sad|scared|afraid|awful|miserable|fuck\w*|shit\w*|bitch|my ex|boss|professor)\b/iu;

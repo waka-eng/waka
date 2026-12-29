@@ -27,6 +27,7 @@
  */
 
 import { createCohortPlacementRoutes, createCohortRoutes } from "./routes/cohorts.js";
+import { createReportRoutes } from './routes/reports.js';
 import { createNoteRoutes } from "./routes/notes.js";
 import { createRecallRoutes } from "./routes/recall.js";
 import { createSignalDuplicatesRoutes } from "./routes/signal-duplicates.js";
@@ -64,7 +65,6 @@ import { createWeatherMarkdownRoute, createWeatherRoute } from "./routes/weather
 import { sessionsRoutes } from "./routes/sessions.js";
 import { publicProfileRoutes } from "./routes/public-profiles.js";
 import { createShareDoorRoutes } from "./routes/share-door.js";
-import { createReportRoutes } from './routes/reports.js';
 import { signalsRoutes } from "./routes/signals.js";
 import { createClaimsRoutes } from "./routes/claims.js";
 import { createHarvestRoutes } from "./routes/harvest.js";
