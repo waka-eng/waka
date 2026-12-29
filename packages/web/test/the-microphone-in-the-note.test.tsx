@@ -136,6 +136,8 @@ const engine = () => FakeEngine.all[FakeEngine.all.length - 1]!;
 /** The listening view (founder, 2026-11-08): what stands while the microphone is open. */
 const listening = () => world.container.querySelector<HTMLElement>('.waka-listening');
 const done = () => world.container.querySelector<HTMLButtonElement>('.waka-listening-done')!;
+/** Escape ends the listening and saves nothing: the words stand in the note. */
+const backToNote = async () => { await act(async () => { listening()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }); await settle(); };
 /** Whether an authored save began: this tab writes down each save it starts,
     before any request. (It counted the question asked first, now asked while
     the words are being written, and then the words held on the device, which
@@ -173,7 +175,7 @@ const cmdEnter = async () => {
  * the fix: speak, press `Cmd+Enter`, and a save begins — the words the engine
  * has not yet marked final are simply not in it.
  */
-it('offers nothing to save mid-utterance: the bar gives way to the listening view until Done', async () => {
+it('offers nothing to save mid-utterance: the bar gives way to the listening view until it ends', async () => {
   await openNotepad('dusk on the hill');
   await pressMic();
   expect(engine().started, 'the microphone never opened').toBe(true);
@@ -184,9 +186,9 @@ it('offers nothing to save mid-utterance: the bar gives way to the listening vie
   expect(world.container.querySelector('.jar-inspiration-composer [data-note-bar="1"]'), 'the note bar stayed up while listening').toBeNull();
   expect(world.container.querySelector('.waka-dock-save'), 'Save is offered mid-utterance').toBeNull();
   expect(savesStarted()).toBe(0);
-  await act(async () => done().click()); await settle();
-  expect(engine().started).toBe(false);
-  expect(field().value, 'Done lost the words').toBe('dusk on the hill');
+  await backToNote();
+  expect(engine().started).toBe(false); expect(savesStarted()).toBe(0);
+  expect(field().value, 'ending it lost the words').toBe('dusk on the hill');
 });
 
 
@@ -286,7 +288,7 @@ it('opens the listening view with no line about where speech goes, even when the
    here is the cause: the row keeps the same controls in the same order and
    the live control is the microphone's own element. (Where the disclosure
    sits is a known issue: docs/known-issues.md.) */
-it('shows the words arriving softly while listening, and Done drops them into the note', async () => {
+it('shows the words arriving softly while listening, and Save saves them in that one press', async () => {
   await openNotepad();
   await pressMic();
   expect(world.container.querySelector('.waka-listening-label')?.textContent).toBe('Listening…');
@@ -294,28 +296,28 @@ it('shows the words arriving softly while listening, and Done drops them into th
   await settle();
   expect(world.container.querySelector('.waka-listening-words')?.textContent, 'the words are not shown as they arrive').toBe('the guy at the coffee shop');
   expect(world.container.querySelector('.waka-listening textarea'), 'the words are in a text box while listening').toBeNull();
-  expect(done().textContent).toBe('Done');
+  expect(done().textContent).toBe('Save');
   await act(async () => done().click()); await settle();
   expect(engine().started).toBe(false);
-  expect(listening(), 'the listening view outlived Done').toBeNull();
-  expect(field().value, 'the words did not drop into the note').toBe('the guy at the coffee shop');
+  expect(listening(), 'the listening view outlived Save').toBeNull();
+  expect(savesStarted(), 'the words were not saved by the press that ended the listening').toBe(1);
 });
 
 
 /* FOCUS FOLLOWS THE VIEW (review, 2026-11-09): pressing the mic unmounts
-   it, so focus fell to the page. It moves to Done, and back to the mic on
-   Done. The words are not a live region: an interim guess re-announced the
+   it, so focus fell to the page. It moves to the view, and to Save when
+   there is something to save, and back when it ends. The words are not a live region: an interim guess re-announced the
    whole note each time; "Listening…" is the one thing said. */
-it('moves focus to Done while listening and back to the bar after, and does not read the words aloud as they arrive', async () => {
+it('moves focus into the listening view and back to the bar after, and does not read the words aloud as they arrive', async () => {
   await openNotepad();
   await act(async () => mic().focus());
   await pressMic();
-  expect(document.activeElement, 'focus fell out of the listening view').toBe(done());
+  expect(document.activeElement, 'focus fell out of the listening view').toBe(listening());
   const words = world.container.querySelector('.waka-listening-words')!;
   expect(words.closest('[aria-live], [role="status"], [role="log"]'), 'the transcript is a live region').toBeNull();
   expect(world.container.querySelector('.waka-listening-label')?.getAttribute('role')).toBe('status');
   await act(async () => engine().say([{ text: 'a thought', final: true }]));
-  await act(async () => done().click()); await settle();
+  await backToNote();
   /* The notepad's field takes focus when it returns (it always has: a new
      note opens ready to type); the mic is where focus goes otherwise. */
   /* Any of the page's fields counts (2026-11-30): a page that has words
@@ -328,9 +330,7 @@ it('does not splice a finished session\'s last words into the next one', async (
   await pressMic();
   await act(async () => engine().say([{ text: 'first thought', final: true }]));
   await settle();
-  /* Done, which is the control the person presses. */
-  await act(async () => done().click());
-  await settle();
+  await backToNote();
   expect(field().value).toBe('first thought');
   const finished = engine();
 
@@ -410,6 +410,7 @@ it('starts Your voice from home on a blank page, not inside the kept draft', asy
   expect(world.container.querySelector('.jar-inspiration-composer'), 'Your voice did not open the notepad').toBeTruthy();
   expect(listening(), 'Your voice did not start listening').toBeTruthy();
   expect(listening()!.textContent, 'the old draft\'s words came into the fresh note').not.toContain('xdfsdf');
-  await act(async () => done().click()); await settle();
+  expect(done().disabled, 'an empty note can be saved').toBe(true);
+  await backToNote();
   expect(field().value, 'the old draft\'s words came into the fresh note').toBe('');
 });

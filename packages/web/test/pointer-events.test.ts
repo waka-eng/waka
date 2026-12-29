@@ -218,7 +218,7 @@ describe("nothing visible loses its press", () => {
 
     const unlisted = [...new Set([...deadGrounds("claims.css"), ...deadGrounds("home.css")])]
       /* Only a bare class is a container a control can live in; a `::before`
-         glow or an `[aria-hidden]` flourish has nothing inside it to press. */
+         glow or an `[aria-hidden]` ornament has nothing inside it to press. */
       .filter((selector) => /^\.[a-z][a-z0-9-]*$/.test(selector))
       .filter((selector) => !covered.has(selector))
       .filter((selector) => !revivesItsChildren(selector))
@@ -311,6 +311,9 @@ describe("nothing visible loses its press", () => {
                words again, `aria-hidden` and transparent, there to light the
                saved lines through the field that lies over it. */
             ".waka-moment-note-behind",
+            /* WAKA LISTENING (2026-12-30): `aria-hidden`, a canvas that leans in
+               over the words. The words scroll under it; the acts are its own row. */
+            ".waka-listening-being",
           ].includes(selector),
       );
     expect(

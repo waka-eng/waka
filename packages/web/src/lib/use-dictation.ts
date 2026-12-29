@@ -121,6 +121,9 @@ function engine(): RecognitionClass | null {
    dictation on in Settings and reloading brings it back. */
 let refused = false;
 
+/** How long a save waits for the last words of a listening that was ended. */
+const LAST_WORDS_MS = 1200;
+
 /** Whether this browser can turn speech into text at all. */
 export function dictationAvailable(): boolean {
   return !refused && typeof window !== "undefined" && engine() !== null;
@@ -135,6 +138,9 @@ export interface Dictation {
   error: string;
   start: () => void;
   stop: () => void;
+  /** Stops, and answers once the last words it was still working out are in the
+      note (or it has had `LAST_WORDS_MS`); nothing it sends after that counts. */
+  finish: () => Promise<void>;
   /** Ends the session and drops whatever it still sends (a note closing). */
   abort: () => void;
   /** Turns the microphone off and keeps the view, for `resume`. */
@@ -185,6 +191,19 @@ export function useDictation(
     setListening(false);
     heldRef.current = false; setHeld(false);
   }, []);
+
+  /* SAVED AS IT IS SAID (2026-12-30): the note is saved by the press that ends
+     the listening, so that press waits for the engine's last final. A paused
+     one has nothing more to come. */
+  const finish = useCallback(async () => {
+    const live = session.current;
+    if (live) {
+      const ended = new Promise<void>(done => { live.onend = () => done(); });
+      stop();
+      await Promise.race([ended, new Promise<void>(done => setTimeout(done, LAST_WORDS_MS))]);
+    } else stop();
+    run.current += 1;
+  }, [stop]);
 
   /* A NOTE THAT CLOSES ABORTS (review, 2026-11-09). `stop` asks for one
      more final, which would land in the next note opened. Bumping `run`
@@ -297,5 +316,5 @@ export function useDictation(
     write.current(was);
   }, [abort]);
 
-  return { listening, held, active: listening || held, error, start, stop, abort, pause, resume, discard };
+  return { listening, held, active: listening || held, error, start, stop, finish, abort, pause, resume, discard };
 }

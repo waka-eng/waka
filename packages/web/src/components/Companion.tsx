@@ -31,8 +31,8 @@
  * IT DOES NOT MOVE ON ITS OWN. There is no idle loop here and inventing one
  * would be motion nobody asked for. The founder's law stands: nothing moves
  * unless the user moved it. A press is the user moving it, so a press plays
- * one of the world's own moves (`character/flourish.ts`), never the one it
- * played last, and then it is still again. Founder, 2026-11-28: "when
+ * the world's own answer (`character/gesture.ts`): it gives way where it was
+ * pressed, rolls over at five quick ones, and then it is still again. Founder, 2026-11-28: "when
  * tapping on the character in principle, it should also like move and react
  * even if the speech bubble is same every time."
  */
@@ -44,13 +44,13 @@ import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../li
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
 import { onStillnessChange, prefersStillness } from "../lib/motion";
-import { FlourishPlayer, poseTransform } from "../character/flourish";
+import { BodyPlayer, poseTransform, redraws, type BodyPose } from "../character/gesture";
+import { onWakaFeels } from "../lib/waka-feels";
 
 /**
  * ═══ A PRESS ALSO MOVES IT, AS A TAP DOES AT HOME ═══════════════════════
  *
- * The pose is the world's (`flourishPose`, played through the same
- * `FlourishPlayer`), written by `poseTransform` on the element that holds
+ * The pose is the world's (played through the same `BodyPlayer`), written by `poseTransform` on the element that holds
  * the body AND its light (`.waka-companion`), because the world draws its
  * aura where the moved body is, and so the press target travels with the
  * body that is being pressed. A transform never moves layout. The pivot is
@@ -58,15 +58,15 @@ import { FlourishPlayer, poseTransform } from "../character/flourish";
  * its box), as the world translates to the body's centre, turns and scales
  * there.
  *
- * Presses chain: one mid-move layers the next over it (see the player), so
- * tapping fast never snaps the body back, and it ends exactly at rest.
+ * Presses chain: the next begins from wherever the body is (see the player),
+ * so tapping fast never snaps the body back, and it ends exactly at rest.
  */
 
 /**
  * WHAT A PAGE CAN ASK OF ITS CREATURE, through the `handle` it passes in:
  * where the body is drawn (`spot`, its centre in the viewport, a live move
  * included, and its size), and to bring it to rest before something reads
- * that (`settle`): eased over `FLOURISH_SETTLE_MS` when it is mid-move, at
+ * that (`settle`): eased over `GESTURE_EASE_MS` when it is mid-move, at
  * once (synchronously) when it is already still. `done` always runs, even
  * if the creature goes away first.
  */
@@ -144,7 +144,11 @@ function useEased(goal: boolean | number): number {
  * already a press target (a switcher row, a portrait in a list), so it never
  * steals the press the row is for.
  */
-export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, look, handle }: {
+export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, look, handle, feels = false, hearing }: {
+  /** This is the WAKA in front: it answers a yes, a no and a later (`lib/waka-feels`). */
+  feels?: boolean;
+  /** It leans in to listen, and dips at each change of this: the words so far. */
+  hearing?: string;
   /** Something it is attending to: which way to turn its head (`towards`). */
   look?: { x: number; y: number } | null;
   size?: number;
@@ -196,7 +200,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
   /* ONE FRAME LOOP FOR THE LIGHT AND THE MOVE, so a press schedules one frame
      a tick however many things it set going. */
   const timer = useRef<{ frame: number; hold: number }>({ frame: 0, hold: 0 });
-  const live = useLazyRef<{ flareAt: number | null; moves: FlourishPlayer; settled: Array<() => void> }>(() => ({ flareAt: null, moves: new FlourishPlayer(), settled: [] }));
+  const live = useLazyRef<{ flareAt: number | null; moves: BodyPlayer; settled: Array<() => void> }>(() => ({ flareAt: null, moves: new BodyPlayer(), settled: [] }));
   /** Whoever was waiting on a landing hears back: now, or (`later`) once
       the commit that is removing this creature has finished, so what they
       read next is the creature that replaced it, if one did. */
@@ -226,12 +230,14 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     }
     /* Reduced motion switched on mid-move eases the body to rest rather
        than finishing the move or dropping it. */
-    if (still.current) state.moves.settle(now, sized.current);
-    const pose = state.moves.pose(now, sized.current);
+    state.moves.hold(still.current, now);
+    const pose = state.moves.pose(now);
     const node = holder.current;
-    if (node) node.style.transform = pose ? poseTransform(pose) : "";
-    if (pose) going = true;
-    else tellLanded();
+    if (node) node.style.transform = pose ? poseTransform(pose, sized.current) : "";
+    /* the drawing itself only where the drawing changes; the rest is the compositor's */
+    if (redraws(pose) || bent.current) { bent.current = redraws(pose) ? pose : null; paint.current(); }
+    if (!pose) tellLanded();
+    else if (!state.moves.resting(now)) going = true;
     if (going) timer.current.frame = requestAnimationFrame(tick);
   }, []);
   const run = useCallback(() => {
@@ -249,7 +255,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
       done?.();
       return;
     }
-    state.moves.settle(now, sized.current);
+    state.moves.settle(now);
     if (done) state.settled.push(done);
     run();
   }, [run]);
@@ -288,21 +294,48 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
   }, [run, still]);
   /* A creature that stops taking presses eases out of any move a press began. */
   useEffect(() => { if (!pressable) settle(); }, [pressable, settle]);
-  /** A press: the light, and (motion allowed) a move other than the last. */
-  const press = useCallback(() => {
+  /** A press: the light, and the body gives way where it was pressed. */
+  const press = useCallback((event: { detail: number; clientX: number; clientY: number }) => {
     shine();
-    if (still.current || typeof requestAnimationFrame !== "function") return;
+    if (typeof requestAnimationFrame !== "function") return;
     /* Landing for someone (the walk home is waiting on it): a press only
        lights it, so the walk is never held up by a new move. */
     if (live.current.settled.length) return;
-    live.current.moves.play(performance.now());
+    live.current.moves.hold(still.current, performance.now());
+    const box = canvas.current?.getBoundingClientRect(), from = (at: number, middle: number) => Math.max(-0.5, Math.min(0.5, (at - middle) / sized.current));
+    /* from the keyboard: on the top of its head */
+    if (event.detail && box) live.current.moves.poke(performance.now(), from(event.clientX, box.left + box.width / 2), from(event.clientY, box.top + box.height / 2));
+    else live.current.moves.poke(performance.now(), 0, -0.3);
     run();
   }, [shine, run, still]);
   useEffect(() => { if (flareKey) shine(); }, [flareKey, shine]);
+  useEffect(() => {
+    if (!feels) return undefined;
+    const answers = onWakaFeels((feeling) => {
+      if (live.current.settled.length || typeof requestAnimationFrame !== "function") return;
+      live.current.moves.hold(still.current, performance.now());
+      live.current.moves.play(feeling === "yes" ? "shy" : feeling === "later" ? "nod" : "cower", performance.now());
+      if (feeling === "yes") shine(); else run();
+    });
+    /* the next press ends it, whatever it is */
+    const end = () => { const { moves } = live.current; if (moves.kind) { moves.settle(performance.now()); run(); } };
+    window.addEventListener("pointerdown", end, true); window.addEventListener("keydown", end, true);
+    return () => { answers(); window.removeEventListener("pointerdown", end, true); window.removeEventListener("keydown", end, true); };
+  }, [feels, live, run, shine]);
+  const listens = hearing !== undefined;
+  useEffect(() => {
+    if (!listens) return undefined;
+    const { moves } = live.current;
+    moves.hold(still.current, performance.now());
+    moves.play("lean", performance.now()); run();
+    return () => { moves.settle(performance.now()); run(); };
+  }, [listens, live, run]);
+  useEffect(() => { if (hearing) { live.current.moves.hear(performance.now()); run(); } }, [hearing, live, run]);
   const wear = useEased(glasses);
   const ponder = useEased(thinking);
   const lookX = useEased(look?.x ?? 0), lookY = useEased(look?.y ?? 0);
 
+  const bent = useRef<BodyPose | null>(null), paint = useRef(() => {});
   /* BEFORE ITS BOX IS PAINTED, never after: one waiting screen hands over to
      the next as home comes, and a creature drawn a moment late went out and
      came back at every hand-over on a slow phone (2026-12-29). */
@@ -326,9 +359,6 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     node.height = Math.ceil(box * dpr);
     const g = node.getContext("2d");
     if (!g) return;
-    g.clearRect(0, 0, node.width, node.height);
-    g.scale(dpr, dpr);
-    g.translate(pad, pad);
     /* FULLY LIT, ALWAYS. The world dims the creature to report how little is
        alive in your field — a reading of your material. A page is not a
        reading of anything, so a dim companion there would be saying
@@ -341,9 +371,18 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     const tile = rasterGrain(ramp.dorm);
     const grain = tile ? g.createPattern(tile, "repeat") : null;
     if (!pixel) {
-      restPose(g, size, ramp, being, 1, dpr, grain, eyes, wear, ponder, { x: lookX, y: lookY });
+      paint.current = () => {
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, node.width, node.height);
+        g.scale(dpr, dpr);
+        g.translate(pad, pad);
+        restPose(g, size, ramp, being, 1, dpr, grain, eyes, wear, ponder, { x: lookX, y: lookY }, bent.current);
+      };
+      paint.current();
       return;
     }
+    /* another agent's coarser body is moved, and not bent */
+    paint.current = () => {};
     /* Drawn whole, then stepped: the world quantises the BODY sprite, so the
        cells here are counted across the body, not across the padded box. */
     const sharp = document.createElement("canvas");

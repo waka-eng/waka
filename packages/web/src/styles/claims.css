@@ -5158,12 +5158,11 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 }
 /* THE WAIT AND WHAT ENDS IT ARE ONE BUBBLE (founder, 2026-12-28, of "Saved"
    over three lights and two grey cards: "이 디자인도 좀 조잡한 것 같고"). It says
-   that it is saved and what it is doing, at the one size; the lights take the
-   room the answer's row will, and both are the bubble's full measure, so the
+   that it is saved and what it is doing, at the one size; it keeps the
+   room the answer's row will need, and both are the bubble's full measure, so the
    answer comes up where the words stood and no edge of the bubble moves. */
-.waka-kept-doing { white-space: pre-line; }
+.waka-kept-doing { white-space: pre-line; padding-block: calc((var(--sp-4) + var(--bubble-act-h) - var(--bubble-pad-y)) / 2); }
 .jar-char-bubble-body:has(> .waka-kept-doing, .jar-char-bubble-reaction) { box-sizing: border-box; width: var(--bubble-max); }
-.jar-char-bubble-thinking.waka-kept-lights { align-items: center; min-height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
 .jar-char-bubble-of.waka-share-site {
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
   overflow-wrap: anywhere;
@@ -7270,13 +7269,13 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
    the whole screen (fixed over the page that opened it, on the world's own
    ground, which the notepad, a saved note and a chat all stand on): a small
    header with the creature, the page of words filling the rest and
-   scrolling, and Done at the bottom on the safe area. The light breathes
+   scrolling, and Done at the bottom on the safe area. WAKA leans in
    while the microphone is open (the one motion that says it is open); new
    words fade in as they arrive (the motion says they just arrived). Under
    reduced motion both hold still. Done is a word, never filled. */
 .waka-listening {
   position: fixed; inset: 0; z-index: 120;
-  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
   box-sizing: border-box; width: 100%; height: 100%; margin: 0;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   /* Opaque (audit, 2026-11-26): at 94% the notepad's X and title showed
@@ -7288,28 +7287,10 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   display: flex; align-items: center; justify-content: center; gap: var(--sp-4);
   padding: var(--sp-12) var(--sp-16) var(--sp-4);
 }
-/* A spacer as wide as the creature, so the label is centred on the page. */
-.waka-listening-head::after { content: ""; flex: none; width: 64px; }
-.waka-listening-being { position: relative; display: grid; place-items: center; flex: none; width: 64px; height: 64px; }
-.waka-listening-being > .waka-companion { position: relative; width: auto; height: auto; background: none; }
-.waka-listening-light {
-  position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--jar-live, var(--moon-warm)) 26%, transparent) 0%, transparent 68%);
-  animation: waka-listening-breathe 2.4s var(--ease-settle) infinite;
-}
-/* On the save page there is no creature: the light alone says the microphone
-   is open, small and bright beside its word. */
-.waka-listening-being[data-alone] { width: var(--sp-32); height: var(--sp-32); }
-.waka-listening-being[data-alone] > .waka-listening-light { background: radial-gradient(circle, var(--moon-warm) 0 14%, color-mix(in srgb, var(--moon-warm) 30%, transparent) 22%, transparent 68%); }
-.waka-listening-head:has([data-alone])::after { width: var(--sp-32); }
-.waka-listening-head:has([data-alone]) .waka-listening-label { color: var(--ink); font-size: var(--t-body); }
-@keyframes waka-listening-breathe {
-  0%, 100% { opacity: 0.55; transform: scale(0.92); }
-  50% { opacity: 1; transform: scale(1.06); }
-}
-/* Nothing said yet: the light is the page, in its middle, and steps up when words come. */
-.waka-listening[data-quiet] { grid-template-rows: minmax(0, 1fr) 0 auto; }
-.waka-listening[data-quiet] > .waka-listening-page { padding: 0; }
+/* WAKA under the words, leaning up to them: room for its hand and its lean,
+   and no more, because the words have the page. */
+.waka-listening-being { position: relative; z-index: -1; height: calc(var(--being) + var(--sp-24)); pointer-events: none; }
+.waka-listening-being > .waka-companion { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 .waka-listening-label { margin: 0; color: var(--muted); font-size: var(--t-ui); letter-spacing: 0.02em; }
 /* THE PAGE. The product's reading measure (640px) centred on a desktop, the
    16px gutter on a phone; 20px at 1.5 on a phone, a touch larger on a wide
@@ -7339,7 +7320,6 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 }
 @keyframes waka-listening-arrive { from { opacity: 0.35; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .waka-listening-light { animation: none; opacity: 0.8; }
   .waka-listening-arriving { animation: none; }
   .waka-listening-recent { transition: none; }
 }
@@ -7359,8 +7339,6 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-listening-foot--row { flex-direction: row; justify-content: center; gap: var(--sp-8); }
 .waka-listening-act, .jar-inspiration-composer .waka-listening-act, .chat-page .waka-listening-act { color: var(--muted); }
 .waka-listening-act:hover, .waka-listening-act:focus-visible { color: var(--ink); }
-/* Paused: the light under the creature rests. */
-.waka-listening--held .waka-listening-light { animation-play-state: paused; opacity: .35; }
 }
 
 @layer chrome {

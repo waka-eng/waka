@@ -5097,6 +5097,22 @@ words, so a pain said in others gets through, and so does a photo whose words ha
 line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
 
+### "정말 귀엽고 쓰기 재밌고 쉬운 프로덕트를 만들고 싶어" (2026-12-29) · laws 4 and 5
+
+**WAKA was absent exactly when they gave it something.** A save dissolved into the body, a yes got a glow,
+a no got nothing, and a press got one of seventeen tricks drawn by lot. **The class: an answer that would
+have been the same whatever they had done.** Now the body answers the thing itself.
+
+- **What they give, it takes.** WAKA catches the note or the picture and eats it, and only once the server has
+  it. What was not saved is held out to them. It chews exactly as long as the reading takes.
+- **One feeling, one answer** (`wakaFeels`): 맞아요, 💓, 😳 and 🔥 are the same yes; 아니에요 and 🙅 the same no.
+- **Where it is pressed is where it gives.** Five quick ones roll it over. The seventeen tricks, asked for on
+  2026-11-20 so that no two presses were alike, went: chance is not an answer.
+- Nothing waits for a move, the next press ends one, and reduced motion holds one still pose.
+
+Held by `gesture.test`, `give-to-waka.test`, `waka-attends`, `line-reactions.test`. **Look next** at a chat,
+where what they send still goes to nobody's hands.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
