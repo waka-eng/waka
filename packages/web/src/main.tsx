@@ -142,13 +142,13 @@ const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.me
 function ProtectedHome() {
   /* The boundary sits OUTSIDE the Suspense on purpose. `fallback` answers
      "not yet"; only a boundary answers "never", and until one existed a
-     rejected lazy import left `fallback={null}` on screen permanently — the
+     rejected lazy import left an empty fallback on screen permanently — the
      black rectangle of 2026-08-22. Loading forever and failing instantly
      rendered identically, and the product chose the silent one. */
   if (import.meta.env.DEV) {
     return (
       <SurfaceBoundary surface="the world">
-        <Suspense fallback={null}>
+        <Suspense fallback={<LoadingHome />}>
           <HomePage />
         </Suspense>
       </SurfaceBoundary>
@@ -156,12 +156,12 @@ function ProtectedHome() {
   }
   return (
     <RequireAuth>
-      {/* No spinner: the layout's own first frame IS its loading state, and a
-          flash of chrome before it would be the half-appearance the page
-          forbids everywhere inside itself. That stays true — it is the
-          *failure* case, not the loading case, that the boundary answers. */}
+      {/* THE SAME WAITING SCREEN ON BOTH SIDES OF THIS (2026-12-29). The guard
+          above draws it and home's own first frame draws it, with nothing
+          between them: on a slow phone the creature stood, went out for a
+          quarter of a second and came back. It stays now. */}
       <SurfaceBoundary surface="the world">
-        <Suspense fallback={null}>
+        <Suspense fallback={<LoadingHome />}>
           <HomePage />
         </Suspense>
       </SurfaceBoundary>
