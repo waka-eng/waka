@@ -4665,6 +4665,33 @@ they go on a new line after them. Held by `keyboard-in-the-press`, `home-capture
 **Look next** at a file picked while its page is being replaced (it lands on the newer page), and at
 any screen that waits for an answer and can be left before it comes.
 
+### Law 1, again: what the page says is over must be over (2026-12-29)
+
+A reviewer read the parts nobody had. Six places said a thing was done, or
+said nothing, while something else was true.
+
+- **A talk's note.** A line saved with no signal waited with its own copy of
+  the whole note, and went last, over the newest words. Now one text is kept
+  and only that is sent (`lib/talk-notes`); a line waits as its own words and
+  is found again where it stands. A late answer never wipes what was typed. It
+  goes from any page, so it says "It will send itself" again.
+- **The server keeps whatever text arrives last.** Another device's lines are
+  read first and put with these. Two devices sending within the same ten
+  seconds: the later one stands. Only the server can close that.
+- **Sign out with no network** cleared the page and left the session good. It
+  is owed now (`lib/sign-out-owed`): ended before anybody is asked for, and it
+  never ends a new session or holds the door shut.
+- **What stays on the device** is one list (`ON_THIS_DEVICE`). A kind of key
+  nobody has decided on fails `device-keys.test.ts`.
+- **"Make it private" still waiting at sign-out** is tried once more, then said
+  in one sentence, with stay or go on. Nothing else that waits stands in the way.
+- **"Only the organizer sees this"** was said of a dead network. Who somebody is
+  may be said only from the server's own answer.
+
+Where to look next: any `catch` that sets a state about the PERSON (not a
+member, not found, signed out) without reading what the failure was; and
+anything sent later that carries a copy of more than it is about.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

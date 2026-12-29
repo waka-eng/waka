@@ -257,7 +257,8 @@ describe("trouble (SET-02)", () => {
 describe("leaving (SET-07)", () => {
   it("Sign out goes to the sign-in door, and the session ends as home leaves the screen", () => {
     const home = read("pages/Home.tsx");
-    expect(home).toMatch(/onSignOut=\{auth \? \(\) => \{ signOutAsHomeLeaves\.current = true; navigate\("\/login", \{ replace: true \}\); \} : undefined\}/);
+    /* REPLACES the same line without `leaving.leave`: something taken back that others still see is said first (2026-12-29) */
+    expect(home).toMatch(/onSignOut=\{auth \? \(\) => leaving\.leave\(\(\) => \{ signOutAsHomeLeaves\.current = true; navigate\("\/login", \{ replace: true \}\); \}\) : undefined\}/);
     expect(home).toMatch(/useEffect\(\(\) => \(\) => \{ if \(signOutAsHomeLeaves\.current\) void authAtLeave\.current\?\.logout\(\); \}, \[\]\);/);
   });
 });

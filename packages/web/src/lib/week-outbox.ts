@@ -32,6 +32,7 @@
  */
 import { createInspiration, fetchInspiration, fetchInspirationSaveRequest, type ApiInspiration, type CreateInspirationRequest } from "./api";
 import { ApiError } from "./api/http";
+import { forgetTalks } from "./talk-notes";
 import { forgetCohortPlacements, placeSaveInCohort } from "./cohort-placement";
 import { DraftProblem } from "./draft-problem";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
@@ -39,7 +40,7 @@ import { clearInspirationDrafts, loadInspirationDraft, newInspirationDraft, sett
   type InspirationDraftMedia } from "./inspiration-draft-store";
 import { inspirationInputMedia } from "./inspiration-input";
 import { KEEP_FILE_LIMIT } from "./keep-ready";
-import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
+import { forgetDevice, profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
 export interface WeekPlacement { groupId: string; momentId: string | null }
 type Door = CreateInspirationRequest["arrivedVia"];
@@ -353,7 +354,9 @@ export async function reopenRefused(scope: ProfileStorageScope, requestId: strin
 /** The account is gone: so is everything of it that was waiting here. */
 export async function forgetWaitingSaves(scope: ProfileStorageScope): Promise<void> {
   forgetCohortPlacements(scope);
+  forgetTalks(scope);
   await change(scope, () => []);
+  forgetDevice(scope.accountId);
   await clearInspirationDrafts(scope, { waitingToo: true });
 }
 

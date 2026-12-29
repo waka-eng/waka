@@ -42,6 +42,7 @@ import {forgetChatSubjects} from './chat-subjects';
 import {chatStands, forgetChatStands, noteChatStands, onChatStands} from './chat-stands';
 import {clearUnsentDrafts} from './draft-eviction';
 import {setInspirationSnapshotOwner} from './inspiration-snapshots';
+import { endOwedSession, oweSignOut, signOutOwed, watchSignOut, whileSigningIn } from './sign-out-owed';
 import type { ReactNode } from "react";
 
 import {
@@ -86,7 +87,7 @@ const STORAGE_KEY = "waka.auth.viewer";
  * thrown — the worst case is one extra `/auth/me` round-trip on next load.
  */
 function readCachedViewer(): ApiViewer | null {
-  if (isMobileBuild) return null;
+  if (isMobileBuild || signOutOwed()) return null;
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -308,6 +309,13 @@ const ANSWER_WAIT_MS = 20_000;
 const couldNotAsk = (err: unknown): boolean =>
   err instanceof ApiError && (err.status === 0 || err.status === 408 || err.status === 429 || err.status >= 500);
 
+/** Who the server says this is. A session still owed its end is ended first; until
+    it has been, this is not known, and it is nobody's things that are shown. */
+async function whoIsHere(): Promise<ApiViewer | null> {
+  if (!isMobileBuild && !await endOwedSession()) throw new ApiError({ status: 0, code: 'sign_out_owed', message: 'Signed out here; the server has not heard yet', unsaid: true });
+  return fetchCurrentViewer();
+}
+
 export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   /* The cached viewer says whether a chat stood at the last visit, so home's
      round Chat is there at first paint and does not arrive a moment later. */
@@ -349,7 +357,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       if (options?.countAsAuthMutation !== false) {
         authMutationRef.current += 1;
       }
-      if (next) setUnanswered(false);
+      if (next) { setUnanswered(false); setOwed(false); }
       setViewer(next);
       viewerRef.current = next;
       setInspirationSnapshotOwner(next?{accountId:next.account.id,profileId:next.profile.id}:null);
@@ -371,6 +379,9 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   /* Read once, as the page opened: whether somebody was signed in here. */
   const [knownHere] = useState(() => viewer !== null);
   const [unanswered, setUnanswered] = useState(false);
+  /* Signed out with nobody to tell: told again by itself (`sign-out-owed`). */
+  const [owed, setOwed] = useState(signOutOwed);
+  useEffect(() => isMobileBuild ? undefined : watchSignOut(() => { if (viewerRef.current) applyViewer(null); }), [applyViewer]);
   useEffect(() => {
     if (!isMobileBuild) return;
     const expired = () => { applyViewer(null); setServerUnreachable(false); setIsLoading(false); };
@@ -393,7 +404,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       if (checkingRef.current || !viewerRef.current) return;
       checkingRef.current = true;
       const startedAt = authMutationRef.current;
-      void fetchCurrentViewer().then(fresh => {
+      void whoIsHere().then(fresh => {
         if (fresh || !aliveRef.current || startedAt !== authMutationRef.current || !viewerRef.current) return;
         applyViewer(null, { countAsAuthMutation: false });
       }).catch(() => undefined).finally(() => { checkingRef.current = false; });
@@ -417,11 +428,12 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     }, ANSWER_WAIT_MS);
     (async () => {
       try {
-        const fresh = await fetchCurrentViewer();
+        const fresh = await whoIsHere();
         if (cancelled || !aliveRef.current) return;
         window.clearTimeout(quiet);
         setServerUnreachable(false);
         setUnanswered(false);
+        setOwed(false);
         if (authMutationRef.current === initialAuthMutation) {
           applyViewer(fresh, { countAsAuthMutation: false });
         }
@@ -474,14 +486,15 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   const askAgain = useCallback(async (): Promise<void> => {
     const startedAt = authMutationRef.current;
     try {
-      const fresh = await fetchCurrentViewer();
+      const fresh = await whoIsHere();
       if (!aliveRef.current || startedAt !== authMutationRef.current) return;
       setServerUnreachable(false);
       setUnanswered(false);
+      setOwed(false);
       applyViewer(fresh, { countAsAuthMutation: false });
     } catch { /* still nobody to ask */ }
   }, [applyViewer]);
-  useAgainByItself(unanswered, askAgain);
+  useAgainByItself(unanswered || owed, askAgain);
 
   /* A CHAT BEGUN OR THE LAST ONE DELETED is kept for the next load too, so
      its first paint is right before the server has answered. */
@@ -493,7 +506,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   const login = useCallback(
     async (input: LoginRequest): Promise<ApiViewer> => {
       const startedAt = ++authMutationRef.current;
-      const { account, profile, hasChat } = await apiLogin(input);
+      const { account, profile, hasChat } = await whileSigningIn(() => apiLogin(input));
       if (!aliveRef.current || startedAt !== authMutationRef.current) throw new ApiError({ status: 409, message: 'Sign-in changed. Please try again.' });
       /* THE SERVER ANSWERED, so whatever the door was told earlier is stale.
          Without this the flag survived the whole page session: a person who
@@ -520,7 +533,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   const signup = useCallback(
     async (input: SignupRequest): Promise<ApiViewer> => {
       const startedAt = ++authMutationRef.current;
-      const { account, profile } = await apiSignup(input);
+      const { account, profile } = await whileSigningIn(() => apiSignup(input));
       if (!aliveRef.current || startedAt !== authMutationRef.current) throw new ApiError({ status: 409, message: 'Sign-in changed. Please try again.' });
       setServerUnreachable(false);
       const next: ApiViewer = { account, profile };
@@ -566,8 +579,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       ? { accountId: viewer.account.id, profileId: viewer.profile.id }
       : null;
     // Wipe local state FIRST so the UI updates immediately even if the
-    // network call hangs. The server-side cookie clear is a best-effort
-    // follow-up; `apiLogout()` swallows network errors by design.
+    // network call hangs. The server is told after; where it cannot be, that
+    // is owed, and the session is ended before anybody is asked for again.
     if (isMobileBuild) {
       // Native invalidation is emitted after durable retirement, before the
       // server round trip. A failed secure write must not claim successful logout.
@@ -575,18 +588,20 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       await clearUnsentDrafts(leaving);
       return;
     }
+    oweSignOut();
     applyViewer(null);
     /* Started before the server round trip and awaited after it, so the
        asynchronous half of the eviction overlaps the request instead of
        delaying the cookie clear behind it. */
     const evicted = clearUnsentDrafts(leaving);
-    await apiLogout();
+    const ended = await endOwedSession();
+    if (!ended && aliveRef.current) setOwed(signOutOwed());
     await evicted;
   }, [applyViewer, viewer]);
 
   const refresh = useCallback(async (): Promise<ApiViewer | null> => {
     const startedAt = authMutationRef.current;
-    const fresh = await fetchCurrentViewer();
+    const fresh = await whoIsHere();
     if (!aliveRef.current || startedAt !== authMutationRef.current) return fresh;
     setServerUnreachable(false);
     applyViewer(fresh);

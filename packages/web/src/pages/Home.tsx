@@ -295,6 +295,7 @@ import { ImportAsk, ImportPickers } from "../components/ImportAsk";
 import { FirstAsk } from "../components/FirstAsk";
 import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
+import { useLeaving } from "../components/StillPublic";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
 import {
@@ -2872,6 +2873,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      the frames before the address changed (the router's change is a
      transition; the session's end is not). */
   const signOutAsHomeLeaves = useRef(false);
+  /* and something taken back that others still see is said first */
+  const leaving = useLeaving(storageScope, locale);
   const authAtLeave = useRef(auth); authAtLeave.current = auth;
   useEffect(() => () => { if (signOutAsHomeLeaves.current) void authAtLeave.current?.logout(); }, []);
 
@@ -9689,12 +9692,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 retryReadingLoadRef.current();
               } },
               ...(auth?.isAuthenticated ? [{ label: say("signOut"), onClick: () => {
-                void auth.logout().then(() => navigate("/login", { replace: true })).catch(() => undefined);
+                leaving.leave(() => { void auth.logout().then(() => navigate("/login", { replace: true })).catch(() => undefined); });
               } }] : []),
             ],
           } : null} />
         </div>
       ) : null}
+      {leaving.asking}
       {navigationProblem ? <div className="jar-navigation-notice" role="alert" data-jar-chrome="1">
         {/* A NOTICE IN THE MIDDLE OF THE SCREEN HAS TWO WAYS OUT: Home in its
             own row under the message, and Escape (the listener below). The
@@ -9706,7 +9710,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         {navigationProblem === 'retryable' ? <button type="button" onClick={() => viewNavigation.write(viewNavigation.view ?? { ...EMPTY_VIEW }, { replace: true, query: viewNavigation.query })}>{say('worldRoomHistoryRetry')}</button> : auth?.isAuthenticated ?
           <button type="button" onClick={() => {
             const from = viewNavigation.href;
-            void auth.logout().then(() => navigate('/login', { replace: true, state: { from } })).catch(() => setCharSay(say('profileSignOutError')));
+            leaving.leave(() => { void auth.logout().then(() => navigate('/login', { replace: true, state: { from } })).catch(() => setCharSay(say('profileSignOutError'))); });
           }}>{say('worldSwitchAccount')}</button> : null}
         <button type="button" onClick={() => viewNavigation.write({ ...EMPTY_VIEW }, { replace: true })}>{say('worldBackHome')}</button>
         </div>
@@ -13512,7 +13516,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         account={auth?.account ? { name: auth.profile?.name, email: auth.account.email } : null}
         settings={settingsCard ? { ...settingsCard, ...settingsDoors } : null}
         /* To the sign-in door; the session ends as home leaves (`signOutAsHomeLeaves`). */
-        onSignOut={auth ? () => { signOutAsHomeLeaves.current = true; navigate("/login", { replace: true }); } : undefined}
+        onSignOut={auth ? () => leaving.leave(() => { signOutAsHomeLeaves.current = true; navigate("/login", { replace: true }); }) : undefined}
         /* AND HIDDEN WHILE A SAVED NOTE IS OPEN, which `mouthOpen` already
            does for a new one. Founder: "it should go to the same exact UI
            as when I'm creating a new inspiration." A note is a page you are
