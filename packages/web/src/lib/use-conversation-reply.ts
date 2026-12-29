@@ -32,7 +32,7 @@ const AGAIN_MS=4_000;
 /** Reads resume work; only an explicit stop mutates it, and a reply that ended
     with nothing written is asked for once more (`again`, 2026-12-29). */
 export function useConversationReply(profileId:string,id:string|null,enabled:boolean,revision:number,onConversation:(row:ApiConversation)=>void,messageWindowStart?:number){
-  const [stored,setStored]=useState<ConversationReplyState|null>(null),[serial,setSerial]=useState(0),[waiting,setWaiting]=useState(false),[error,setError]=useState(false),[busy,setBusy]=useState(false);
+  const [stored,setStored]=useState<ConversationReplyState|null>(null),[serial,setSerial]=useState(0),[waiting,setWaiting]=useState(false),[error,setError]=useState(false),[busy,setBusy]=useState(false),[byItself,setByItself]=useState(false);
   /* ONLY A 404 OR 410 ENDS THE WATCH ('gone': the conversation or its reply no
      longer exists), so the panel says so, offers a reload and frees Send. */
   const [terminal,setTerminal]=useState<'gone'|null>(null);
@@ -57,10 +57,14 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
      and nothing said, for good; a writer that did not answer said so at the
      first try. Once for each message, quietly, while the lights go on: the
      server still counts every try against the message and the hour. A full
-     hour (`retryAfter`) is looked at again when it has passed. */
+     hour (`retryAfter`) is looked at again when it has passed. ONCE FOR THE
+     MESSAGE, not once for each time the chat is opened: kept here alone, a
+     refused reply was asked for again at every opening and "WAKA is writing"
+     stood over a message that had already failed, so the server says how often
+     it was asked for (`tries`). */
   const triedAgain=useRef(new Set<string>());
   const ended=Boolean(enabled&&state?.messageId&&state.requestId&&(state.phase==='failed'||state.phase==='stale'));
-  const again=Boolean(ended&&state?.canRetry&&WRITTEN_AGAIN.includes(state.failureCode)&&!triedAgain.current.has(state.messageId!));
+  const again=Boolean(ended&&state?.canRetry&&(state.tries??0)<2&&WRITTEN_AGAIN.includes(state.failureCode)&&!triedAgain.current.has(state.messageId!));
   /* When answers began coming back older than the screen. Counted in TIME
      (about dev's one-minute window) and kept across focus/visibility
      re-reads, so returning to the tab cannot extend the wait for ever; only
@@ -189,11 +193,13 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
   };
   const act=useRef({retry,check});act.current={retry,check};
   const limitedUntil=ended?state?.retryAfter??null:null;
+  /* "Yours comes by itself" is said only of one that will be. */
+  const comes=Boolean(limitedUntil&&(state?.tries??0)<2&&WRITTEN_AGAIN.includes(state!.failureCode));
   useEffect(()=>{
     if(!again&&!limitedUntil)return;
     const messageId=state!.messageId!;
     /* The wait that ran out is not a try: what it was waiting for may go now. */
-    const run=again?()=>{triedAgain.current.add(messageId);void act.current.retry();}:()=>{triedAgain.current.delete(messageId);act.current.check();};
+    const run=again?()=>{triedAgain.current.add(messageId);setByItself(true);void act.current.retry().finally(()=>{if(alive.current)setByItself(false);});}:()=>{triedAgain.current.delete(messageId);act.current.check();};
     const timer=window.setTimeout(run,again?AGAIN_MS:Math.max(AGAIN_MS,Date.parse(limitedUntil!)-Date.now()+1000));
     return()=>window.clearTimeout(timer);
   },[again,limitedUntil,state?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -213,5 +219,6 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
     }catch{if(alive.current&&mutation.current===controller)setError(true);}
     finally{window.clearTimeout(deadline);if(alive.current&&mutation.current===controller){mutation.current=null;setBusy(false);check();}}
   };
-  return {state,waiting,error,terminal,behind,stopped,unheard,busy,again,glance,check,stop,retry};
+  /* ...and while it is being asked for: the failure flashed up for the length of that request. */
+  return {state,waiting,error,terminal,behind,stopped,unheard,busy,again:again||byItself,comes,glance,check,stop,retry};
 }

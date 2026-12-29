@@ -34,7 +34,7 @@ async function draw(locale: SupportedLocale, onOpen?: () => void): Promise<HTMLE
 it('stands Saves, the pill and Talk in that order, and says no numeral', async () => {
   const row = await draw('en-US', () => undefined);
   expect([...row.children].map(child => child.getAttribute('aria-label'))).toEqual(['Inspirations', 'Save', 'Chat']);
-  expect(host.querySelector('.waka-home-bar-pill .waka-home-bar-field')?.textContent?.trim()).toBe('Save');
+  expect(host.querySelector('.waka-home-bar-pill .waka-home-bar-field')?.textContent?.trim()).toBe('New');
   expect(host.textContent, 'a numeral reached the bar').not.toMatch(/\d/);
   expect(host.querySelector('.waka-home-bar-pull'), 'the old handle is still drawn').toBeNull();
 });

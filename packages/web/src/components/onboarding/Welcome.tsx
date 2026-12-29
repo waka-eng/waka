@@ -87,6 +87,6 @@ export function Welcome(): JSX.Element {
         welcome={{ onLocale: chooseLocale, onSignIn: signIn }} />;
     }
     return <RememberScreen locale={locale}
-      onNotNow={() => { setIntroKey((key) => key + 1); setPhase({ kind: "intro" }); }} />;
+      onBack={() => { setIntroKey((key) => key + 1); setPhase({ kind: "intro" }); }} />;
   }
 }

@@ -50,7 +50,7 @@ it('asks through the creature, glasses on only while it asks, even without signa
      "this glass mode is only when agent asks u if certain things are still
      true". */
   const think=vi.spyOn(sim(),'think');
-  await pressHomeBar(world.container,'Save an inspiration');await settle();
+  await pressHomeBar(world.container,'New inspiration');await settle();
   await closeOverlay(world.container);await settle();
   expect(think.mock.calls.some(([on])=>on),'the glasses went on at rest').toBe(false);
   /* The reading still comes first; a tap is the ask. */
@@ -92,7 +92,7 @@ it('returns to top of mind a few seconds after a tap changed the bubble, and nev
 it('shows nothing about review, and no glasses, when nothing waits',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([]);
   world=await mountWorld();
-  await pressHomeBar(world.container,'Save an inspiration');await settle();
+  await pressHomeBar(world.container,'New inspiration');await settle();
   await closeOverlay(world.container);await settle();
   /* THE GLASSES HERE ARE THE FIRST ASK'S, NOT REVIEW'S (2026-12-27). This
      world has nothing saved. Until today the bring-in ask stood in front of

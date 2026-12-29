@@ -122,7 +122,7 @@ describe("i18n catalog", () => {
        "내가 저장한 것": "그냥 내 영감 이렇게 하는 게 나을 것 같아": the name of all
        of them together, wherever it stands as a name. Nowhere else. */
     const FOUNDER_SAID: Record<string, string> = {
-      ...Object.fromEntries(["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder"].map((key) => [key, "영감 저장"])),
+      ...Object.fromEntries(["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder", "worldBarThoughtPrompt", "worldBarKeepThought"].map((key) => [key, "영감 저장"])),
       ...Object.fromEntries(["worldFromYourSaves", "worldMenuField", "worldBarSaves", "backWeekFrom"].map((key) => [key, "내 영감"])),
     };
     const offenders: string[] = [];
@@ -132,8 +132,10 @@ describe("i18n catalog", () => {
         /* And the label over the first bubble, in his words (2026-12-28):
            "first speech bubble should be labeled in smaller text as Top of Mind". */
         if (locale === "en-US" && key === "worldTopOfMind" && value === "Top of Mind") continue;
+        /* Another app's own name is not a word of ours. */
+        const said = typeof value === "string" ? value.replace("Apple Notes", "") : value;
         for (const word of RETIRED[locale]) {
-          if (typeof value === "string" && word.test(value)) offenders.push(`${locale} ${key}: "${value.slice(0, 60)}" (${word})`);
+          if (typeof said === "string" && word.test(said)) offenders.push(`${locale} ${key}: "${value.slice(0, 60)}" (${word})`);
         }
       }
     }

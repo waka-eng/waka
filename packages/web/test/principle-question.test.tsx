@@ -52,7 +52,7 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
     expect(host.textContent).toContain('Sentence a');
     expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Yes', 'Not quite', 'No']);
     await mount(variant, 'ko-KR');
-    expect(host.textContent).toContain('맞는 것 같아요?');
+    expect(host.textContent).toContain('내 얘기 같아요?');
     expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['맞아요', '조금 달라요', '아니에요']);
   });
 

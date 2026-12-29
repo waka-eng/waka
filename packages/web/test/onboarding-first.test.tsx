@@ -132,7 +132,7 @@ async function until(reached: () => boolean, ms = 4000): Promise<void> {
   const end = Date.now() + ms;
   while (!reached() && Date.now() < end) await settle(50);
 }
-const ACCOUNT_ASK = "First, make your WAKA.";
+const ACCOUNT_ASK = "First, make an account.";
 /* from the first screen through the intro to the account screen */
 async function toAccount(path = "/onboarding"): Promise<HTMLDivElement> {
   const page = await render(path);
@@ -232,7 +232,7 @@ describe("a signed-out visitor", () => {
     await press("Begin");
     const ways = page.querySelector(".onb-ways")!;
     expect([...ways.children].map((row) => row.className.split(" ")[0])).toEqual(["onb-peb", "onb-foot-line", "onb-fine"]);
-    expect([...ways.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Use email", "Not now"]);
+    expect([...ways.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Use email", "Back"]);
     expect(ways.querySelector(".onb-fine .waka-legal-links"), "the legal links left the account page").not.toBeNull();
   });
 
@@ -249,10 +249,16 @@ describe("a signed-out visitor", () => {
     expect(Object.entries(window.sessionStorage)).toEqual([["waka.onboarding.intro-before-account", "1"]]);
   });
 
-  it("Not now on the account screen returns to the first screen", async () => {
+  it("Back on the account screen returns to the first screen", async () => {
     const page = await toAccount();
-    expect(page.textContent).not.toContain("Nothing is kept until you make one."); /* Law 4: Not now explains nothing */
-    await press("Not now");
+    expect(page.textContent).not.toContain("Nothing is kept until you make one."); /* Law 4: the way back explains nothing */
+    /* ONE WAY BACK ON EACH STEP (2026-12-29): with email open there were two, "Back" and "Not now". */
+    const backs = () => [...page.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent);
+    await press("Use email");
+    expect(backs()).toEqual(["Back"]);
+    await press("Back");
+    expect(backs()).toEqual(["Use email", "Back"]);
+    await press("Back");
     await settle(300);
     expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
   });

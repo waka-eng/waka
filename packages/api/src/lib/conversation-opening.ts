@@ -3,7 +3,7 @@ import {and,asc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {z} from 'zod';
 import {attachments,hunches,inspirations,principles,principleSignals,saveDrawings,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
-import {conversationHash,currentConversationReferences,readConversationContext,type ConversationSource} from './conversation-context.js';
+import {conversationHash,currentConversationReferences,matchesReference,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
 import {together} from './together.js';
 import {readConversationReadings} from './conversation-readings.js';
@@ -39,7 +39,11 @@ export function openingIdentity(value:unknown):string{
   return conversationHash(row.kind==='source'?[1,row.locale,row.kind,row.hash,identity(row.source),row.why,row.supports.map(identity),row.question??null,row.imageId??null,...(row.reaction?[row.reaction]:[]),...(row.hunch?['hunch',row.hunch.id,row.hunch.hash]:[])]:row.kind==='prompt'?[1,row.locale,row.kind,row.hash,row.key]:[1,row.locale,row.kind,row.hash,row.asOf,row.day,row.backing]);
 }
 /* A chat stands on a principle's WORDS: put in another place in the list, or
-   resting on a save fewer, it is the same sentence and the chat still opens on it. */
+   resting on a save fewer, it is the same sentence and the chat still opens on it.
+   And on a save's own words: what was read in its picture or its link later, an
+   answer added under it or a photo put beside it is the same save, and its chat
+   said "That has changed or been deleted" over it (2026-12-29). What a reply
+   is written from is still held to all of it (`contextHash`). */
 const ref=(row:ConversationSource)=>({kind:row.kind,id:row.id,hash:row.wordsHash??row.hash});
 const same=(a:unknown,b:unknown)=>conversationHash(a)===conversationHash(b);
 /* The creature no longer says these (2026-12-28), but a chat already begun on it still opens on the words it was begun with. */
@@ -195,12 +199,14 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     if(why&&primary.kind!=='top_of_mind_entry'||(selection.source.question||selection.source.imageId)&&primary.kind!=='inspiration'||selection.source.supportIds&&!why)return null;
     const witnesses=why?await whyReferences(db,profileId,primary.id,selection.source.supportIds):[];if(!witnesses)return null;
     const supports=witnesses.map(ref);
+    /* Begun on what one of its pictures says, it stands on those words too. */
+    const stoodOn=selection.source.imageId?{kind:primary.kind,id:primary.id,hash:primary.hash}:ref(primary);
     const question=selection.source.question,imageId=selection.source.imageId,wantsDrawing=selection.source.drawing===true,wantsReaction=selection.source.reaction===true||wantsDrawing||selection.source.asked===true;
     if(wantsReaction&&(primary.kind!=='inspiration'||question||imageId))return null;
     /* A line gone since the bubble said it (its cited save deleted) opens
        the chat on the save alone, never a refusal (code review round 4). */
     const line=answered??(wantsReaction&&!selection.source.asked?await (wantsDrawing?storedDrawingLine:storedReaction)(db,profileId,primary.id):undefined);
-    return {version:1,locale:lang,kind:'source',source:ref(primary),why,supports,...(question?{question}:{}),...(imageId?{imageId}:{}),...(line?{reaction:reactionDigest(line)}:{}),hash:sourceHash(ref(primary),why,supports,question??null,imageId??null)};
+    return {version:1,locale:lang,kind:'source',source:stoodOn,why,supports,...(question?{question}:{}),...(imageId?{imageId}:{}),...(line?{reaction:reactionDigest(line)}:{}),hash:sourceHash(stoodOn,why,supports,question??null,imageId??null)};
   }
   const key=promptKeys.find(key=>catalogue(lang)[key]===selection.text);
   if(key)return {version:1,locale:lang,kind:'prompt',key,hash:conversationHash(selection.text)};
@@ -225,9 +231,10 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     const line=[reactionLine,drawingLine,...askedLines].find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
     if(binding.hunch&&(!guess||hunchDigest(guess.body)!==binding.hunch.hash||!same(guess.inspirationIds,[binding.source,...binding.supports].map(row=>row.id))))return missing;
     const ask=guess?.body??line??(binding.question?catalogue(binding.locale)[binding.question]:undefined);
-    const stands=(sources:Array<ConversationSource|null>,witnesses:ConversationSource[]|null)=>sources.every(Boolean)&&(!binding.why||witnesses!==null&&same(witnesses.map(ref),binding.supports));
+    const stands=(sources:Array<ConversationSource|null>,witnesses:ConversationSource[]|null)=>sources.every(Boolean)&&(!binding.why||witnesses!==null&&witnesses.length===binding.supports.length&&witnesses.every((row,at)=>matchesReference(row,binding.supports[at]!)));
     if(!stands(sources,witnesses))return missing;
-    if(!same([binding.source,binding.why,binding.supports],[ref(sources[0]!),binding.why,binding.supports])||binding.hash!==sourceHash(binding.source,binding.why,binding.supports,binding.question??null,binding.imageId??null))return missing;
+    /* Each source was matched to its reference above; one bound before a source had words of its own to be named by still stands. */
+    if(binding.hash!==sourceHash(binding.source,binding.why,binding.supports,binding.question??null,binding.imageId??null))return missing;
     if(options.display===false)return {binding,available:true as const,provenance:'application' as const,...(guess?{ask:guess.body}:binding.source.kind==='inspiration'?{quote:sources[0]!.text,...(ask!==undefined?{ask}:{})}:{ask:sources[0]!.text}),sources:[],context:sources as ConversationSource[]};
     /* Under a guess, every save it rests on stands as one of its saves. */
     const supportIds=[...(guess?[binding.source]:[]),...binding.supports].map(row=>row.id),aSave=binding.source.kind==='inspiration';

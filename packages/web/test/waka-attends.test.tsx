@@ -67,7 +67,7 @@ function looks() { const told: Array<{ x: number; y: number } | null> = [], real
 const eyes = () => { const pen = world!.container.querySelector<HTMLCanvasElement>('.jar-creature')!.getContext('2d')!; const drawn = vi.fn(pen.ellipse); pen.ellipse = drawn; return async () => {
   drawn.mockClear(); await world!.step(2); return drawn.mock.calls.reduce((sum, call) => sum + Number(call[0]), 0) / drawn.mock.calls.length; }; };
 async function save(words: string) {
-  await pressHomeBar(world!.container, 'Save an inspiration'); await settle();
+  await pressHomeBar(world!.container, 'New inspiration'); await settle();
   const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle();

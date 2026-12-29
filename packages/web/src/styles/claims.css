@@ -7319,7 +7319,8 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent); text-decoration: line-through;
 }
 /* The bar as the answer box: the pill's own ground, one field, one word. */
-.waka-home-bar-answer { flex: 1 1 auto; padding: 0 var(--sp-8) 0 0; gap: var(--sp-8); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent); }
+/* No gap: the presses either side have their own room, and at 320 it cut the question's last letter (2026-12-29). */
+.waka-home-bar-answer { flex: 1 1 auto; padding: 0 var(--sp-8) 0 0; gap: 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent); }
 /* THE WHOLE ROW WHILE IT ASKS (2026-12-28): the question is only in the field
    now, and between the two circles it was cut at its last word on a phone. */
 .waka-home-bar-row:has(> .waka-home-bar-answer) > .waka-home-bar-round { display: none; }
@@ -9385,8 +9386,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    title and the question, and nothing stands over it. */
 .waka-page.waka-page:has(> .waka-over--line) { padding: 0; }
 .waka-page > .waka-over.waka-over--line { width: min(calc(var(--bar-width) + 2 * var(--waka-column-pad)), 100%); max-width: none; height: 100%; max-height: none; margin: 0; padding: 0 var(--waka-column-pad); gap: 0; overflow: hidden; border: 0; background: none; box-shadow: none; }
-.waka-line-title { flex: none; display: flex; align-items: center; justify-content: center; gap: var(--sp-6); margin: 0; padding-top: calc(var(--page-top) + env(safe-area-inset-top)); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; }
-.waka-line-title > svg { width: var(--sp-14); height: var(--sp-14); }
+.waka-line-title { flex: none; text-align: center; margin: 0; padding-top: calc(var(--page-top) + env(safe-area-inset-top)); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; }
 .waka-line-body { flex: 1 1 auto; min-height: 0; display: flex; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-20), var(--ink) calc(100% - var(--sp-20)), transparent); }
 /* What it made of them has its own room under them: together they stand in the
    middle, and where there is more than fits, only what it came from scrolls. */

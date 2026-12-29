@@ -159,7 +159,7 @@ it('never asks right after a save: the question waits for the next time home is 
   world = await mountWorld(FACTS); await settle();
   expect(askedOnHome()).toEqual(['a']);
 
-  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  await pressHomeBar(world.container, 'New inspiration'); await settle();
   expect(askedOnHome(), 'the question stood over the person typing').toEqual([]);
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => {

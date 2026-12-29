@@ -952,6 +952,32 @@ it.each([['stale','memory_changed'],['failed','provider_failed']] as const)('a r
   expect([...host.querySelectorAll('button')].some(b=>b.textContent==='Try again')).toBe(true);
   expect(stored.messages.filter(message=>message.role==='user')).toHaveLength(1);
 });
+/* WAKA WAS "WRITING" OVER A REPLY THAT HAD FAILED FOR GOOD (2026-12-29): each
+   opening of the chat asked for it once more by itself, up to the hour's end. */
+it('a reply already asked for twice waits for a press when the chat is opened again, and nothing is promised',async()=>{
+  stored.generationEnabled=true; await mount();
+  await type('What is this for?'); await click('Send');
+  replyState={...replyState,phase:'failed',failureCode:'provider_failed',canRetry:true,tries:2};
+  await tick(1000); await tick(60_000);
+  expect(requestConversationReply,'asked for again with nobody pressing').not.toHaveBeenCalled();
+  expect(host.querySelector('.chat-waiting')).toBeNull();
+  expect(host.textContent).toContain('Couldn’t finish the reply');
+  expect([...host.querySelectorAll('button')].some(b=>b.textContent==='Try again')).toBe(true);
+  /* the hour's room is full: it says it failed, never that it comes by itself */
+  replyState={...replyState,canRetry:false,retryAfter:new Date(Date.now()+600_000).toISOString()};
+  await act(async()=>{window.dispatchEvent(new Event('focus'));}); await tick(1000);
+  expect(host.textContent).not.toContain('Yours comes by itself');
+  expect(host.textContent).toContain('Couldn’t finish the reply');
+});
+it('while it is asked for again by itself, the failure is not said',async()=>{
+  stored.generationEnabled=true; await mount();
+  await type('What is this for?'); await click('Send');
+  replyState={...replyState,phase:'failed',failureCode:'provider_failed',canRetry:true,tries:1};
+  let finish!:(value:unknown)=>void;vi.mocked(requestConversationReply).mockImplementation(()=>new Promise(resolve=>{finish=resolve as never;}));
+  await tick(1000); await tick(5000); expect(requestConversationReply).toHaveBeenCalledOnce();
+  expect(host.textContent).not.toContain('Couldn’t finish the reply');expect(host.querySelector('.chat-waiting')).not.toBeNull();
+  await act(async()=>finish(structuredClone({...replyState,phase:'pending',canRetry:false})));
+});
 it('a full hour is waited out, and the reply is asked for when there is room',async()=>{
   stored.generationEnabled=true; await mount();
   await type('One more thing'); await click('Send');

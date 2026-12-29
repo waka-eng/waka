@@ -298,7 +298,7 @@ it('offers places in the dock, and nothing that is already on the screen',async(
   /* Since 2026-11-08 (design E1) the bar is where you start: Write · Photo ·
      Say it, and Chat beside it. Nothing in it is a place, so nothing is lit. */
   const rows=homeBarShape(world.container);
-  expect(rows).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(rows).toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   expect(world.container.querySelector('[aria-current="page"]'),'on Now, the bar names nowhere you are standing').toBeNull();
   expect(world.container.querySelector('.jar-char-principles')).toBeNull();
   expect(rows,'a claim is answered on home; the dock must not offer a second way in').not.toContain('Claims');
@@ -716,7 +716,7 @@ it('starts a review beside the personal reading and restores home through Back',
      it now lives. */
   /* Since 2026-10-15 Now has no row, so at home nothing on the bar is lit —
      a lit row would claim you were on a new note or a chat. */
-  expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container)).toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   /* Review is not offered any more. It was an activity card beside the
      character, then a menu row, and it is now merged away: Claims is the one
      place that asks a person to rule on their own material, and two surfaces
@@ -1159,7 +1159,7 @@ it('leaves Principles by Escape, and by its labelled Back in one visible press',
   expect(back?.textContent, 'Principles has no visible way home').toBe('Home');
   await act(async () => back!.click()); await settle();
   expect(open(), 'Back on Principles left Principles in place').toBeNull();
-  expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container)).toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 });
 
 it('does not walk to Principles on → while a field has the key', async () => {
@@ -1235,7 +1235,7 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(close(), 'home still offers a Close').toBeNull();
   /* THE DRAFT WAITS IN THE NOTEPAD, NOT IN THE BAR (founder, 2026-12-27):
      home's bar is the bar it always is, with no field and no Save in it. */
-  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   expect(world.container.querySelector('.waka-home-bar textarea'), 'the bar became a field').toBeNull();
 
   await openWritingPage(world.container); await settle();
@@ -1277,7 +1277,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   /* ON NOW THE BAR IS THE TWO WORDS AND NOTHING ELSE — no list door, no
      Close, no rule. */
-  expect(homeBarShape(world.container), 'Now\'s bar is not the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(homeBarShape(world.container), 'Now\'s bar is not the home bar').toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 
   await openWritingPage(world.container); await settle();
   /* NOTHING IN THE CORNER (2026-10-15): the archive's door is the first
@@ -1334,7 +1334,7 @@ it('opens the archive from the handle with nothing lit, and leaves it by "Back"'
     expect(nameOf(returnRow())).toBe('Back');
     await act(async () => returnRow()!.click()); await settle();
     expect(open()).toBeNull();
-    expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+    expect(homeBarShape(world.container)).toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
   }
 });
 
@@ -1372,7 +1372,7 @@ it('steps back from a saved note open in the archive to the archive\'s list on �
   const back = world.container.querySelector<HTMLButtonElement>('.waka-note-row > .waka-compose-back');
   expect(back?.textContent, 'the saved note\'s bar has no Back').toBe('Back');
   expect(world.container.querySelector('.waka-over--note .waka-note-bar--saved'), 'the note\'s tools are not in its note bar').toBeTruthy();
-  expect(shape, 'Inspiration is in the bar on a saved note').not.toContain('Save an inspiration');
+  expect(shape, 'Inspiration is in the bar on a saved note').not.toContain('New inspiration');
   expect(shape, 'Chat is in the bar on a saved note').not.toContain('New chat');
 
   await act(async () => back!.click()); await settle();

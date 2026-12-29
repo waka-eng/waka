@@ -292,7 +292,7 @@ describe('the page, drawn', () => {
 
   /* Code review, 2026-11-30: Link rewrote the page from the text before
      the clipboard answered, dropping whatever was typed meanwhile. */
-  it('lands a link from the clipboard at the caret in the words as they are then, and adds nothing on refusal', async () => {
+  it('lands a link from the clipboard at the caret in the words as they are then, and begins one on refusal', async () => {
     let answer!: (value: string) => void, refuse!: () => void;
     vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>((resolve, reject) => { answer = resolve; refuse = () => reject(new Error('denied')); }) } });
     await show('A title\nfirst');
@@ -305,10 +305,20 @@ describe('the page, drawn', () => {
     const before = texts.length;
     await type(fields().at(-1)!, '/');
     await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
-    const cleared = texts.length;
+    const cleared = texts.at(-1)!;
     await act(async () => { refuse(); await Promise.resolve(); await Promise.resolve(); });
-    expect(texts.length, 'a refused clipboard wrote something').toBe(cleared);
-    expect(cleared).toBeGreaterThan(before);
+    /* It left an empty line and nothing to see (2026-12-29); an address pasted over what it begins with is whole. */
+    expect(texts.at(-1), 'a refused clipboard left nothing to go on').toBe(`${cleared}https://`);
+    expect((document.activeElement as HTMLTextAreaElement).selectionStart, 'the caret is not where the address goes').toBe((document.activeElement as HTMLTextAreaElement).value.length);
+    expect(texts.length).toBeGreaterThan(before);
+    /* Written on meanwhile: a refusal has nothing to add. */
+    await show('A title\nfirst');
+    await type(fields()[0]!, 'A title\nfirst\n/');
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
+    await type(fields()[0]!, 'A title\nfirst\nmy own');
+    const own = texts.length;
+    await act(async () => { refuse(); await Promise.resolve(); await Promise.resolve(); });
+    expect(texts.length).toBe(own);
   });
 
   /* Code review, 2026-11-30: the clipboard's answer is written into the

@@ -47,7 +47,7 @@ it('opens the matching install description while keeping the same app and share 
   expect(en).toContain('Save');
   expect(koApp).toEqual(enApp);
   /* A LONG PRESS ON THE ICON (2026-12-29): the note, open, in the words of the button that opens it. */
-  expect([koPress.name, enPress.name]).toEqual(['저장하기', 'Save an inspiration']);
+  expect([koPress.name, enPress.name]).toEqual(['영감 저장', 'New inspiration']);
   expect(koPress.url).toBe(enPress.url);
   expect(readViewLocation(...(koPress.url.split('?') as [string, string]))?.compose).toBe(true);
 });

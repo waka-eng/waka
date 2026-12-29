@@ -321,7 +321,7 @@ import "../styles/home.css";
    bring its sheet. */
 import "../styles/chat.css";
 import { PAGE_LEAVING_EVENT, veilElement, whenVeiled } from '../lib/veil';
-import { linkSite } from '../lib/compose-blocks';
+import { linkSite, writing } from '../lib/compose-blocks';
 import { pinDocumentScroll } from '../lib/pin-document';
 import { useFocusComesBack } from '../lib/desk-focus';
 import { useSpaceForWords } from '../lib/space-for-words';
@@ -1735,7 +1735,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       which also counted a pending link; a link typed into the words is
       already in `draft`, and `linkText` is only ever set while the restored
       link field is open. */
-  const composerHasWords = Boolean(draft.trim() || inputMedia.length || (composerDraft.draft.linkText ?? '').trim());
+  const composerHasWords = Boolean(writing(draft) || inputMedia.length || (composerDraft.draft.linkText ?? '').trim());
   /* Words are being written: what a save must know first is asked now, not at the press. */
   const prepareSave = inspirationSave.prepare;
   useEffect(() => { if (composerHasWords && phase === 'ready' && !offline) prepareSave(); }, [composerHasWords, phase, offline, prepareSave]);
@@ -1868,7 +1868,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      world: they lift and fade from wherever they are, then a blink). */
   const leaveReview = useCallback(() => { setReviewing(false); }, []);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
-     card's own goodbye (`worldSittingOver`), not on top of a "why not" the
+     card's own goodbye (`worldSittingYes`, `worldSittingNo`), not on top of a "why not" the
      person is still answering. */
   useEffect(() => { if (reviewing && toReview === 0 && !harvestWhy) setReviewing(false); }, [reviewing, toReview, harvestWhy]);
   /* ═══ /?open=claims IS REVIEW NOW ═══════════════════════════════════════
@@ -5572,8 +5572,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      Never while typing (`mouthOpen`), never on an agent's wall, never
      offline (the answer could not be saved). */
   const savedNow = charSay === say('worldBubbleKept') || companionPrompt.startsWith('kept:') && !keptStands.some(row => keptKey(row) === companionPrompt && (row.after || row.late));
-  /* "THAT'S ALL I WANTED TO ASK" IS TRUE: after it this visit asks nothing, and does not go on from a yes either. */
-  const sittingOver = charSay === say('worldSittingOver');
+  /* A SITTING'S GOODBYE IS ONE: after it this visit asks nothing, and does not go on from a yes either. */
+  const sittingOver = charSay === say('worldSittingYes') || charSay === say('worldSittingNo');
   useEffect(() => { if (savedNow || sittingOver) principleVisitDone(askingProfileId); }, [savedNow, sittingOver, askingProfileId]);
   const principleAsks = askedPrinciple !== null && notQuite === null && (hasLead ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen);
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
@@ -6449,7 +6449,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   }, [inspirationSave.pending, inspirationSave.phase, inspirationSave.busy]);
 
   const keepIt = useCallback(async () => {
-    let text = draftRef.current.trim();
+    let text = writing(draftRef.current);
     const initialMedia = composerDraft.current.current.media;
     const pendingLink=composerDraft.current.current.linkText??'';
     try{text=inspirationWithPendingLink(text,pendingLink);}catch{setMouthNote(say('worldComposerInvalidLink'));return;}
@@ -6493,6 +6493,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if(pendingLink.trim()){
       composerDraft.setText(text);composerDraft.setLinkText('');draftRef.current=text;setDraft(text);
     }
+    /* What was begun and left empty goes from the page too: a page that holds
+       other words than were saved is taken for the next one, and stays up. */
+    else if(text!==draftRef.current.trim()){composerDraft.setText(text);draftRef.current=text;setDraft(text);}
     if (offlineRef.current) {
       birthInspiration(`kept-${Date.now().toString(36)}`, text, Date.now());
       draftRef.current = ''; writeProfileText(memoryScope, 'draft', ''); setDraft(''); setMouthOpen(false); return;
@@ -9314,7 +9317,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const ok = sent ? await sent : false;
       /* The breath is for what comes NEXT, once the verdict is in and the
          next bubble mounts; a failure keeps the same bubble, still. */
-      if (ok) { breathe(); setClaimQueue(queue => queue.filter(row => row.id !== claim.id)); }
+      if (ok) {
+        breathe(); setClaimQueue(queue => queue.filter(row => row.id !== claim.id));
+        /* And it is answered as what it was, as the sitting's last card is (2026-12-29): the next thing WAKA wanted came up in its place. */
+        if (!claimQueueRef.current.some(row => row.id !== claim.id && row.status === 'emerging')) setCharSay(say(value === 'true' ? 'worldSittingYes' : 'worldSittingNo'));
+      }
       else setAnswerFailed(true);
     } catch { setAnswerFailed(true); }
     finally { setAnswering(false); }
@@ -11296,23 +11303,26 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    instead -> remove this flow." The answer is filed; the
                    next card comes up. */
               }}
-              onLeft={() => {
+              onLeft={(said) => {
                 /* ═══ THE SITTING ENDS ON SOMETHING ════════════════════
                    Every product that asks for a run of small judgements
                    terminates the run on a GIFT rather than a receipt:
                    Readwise's last card is a bonus highlight, Finch's pet
                    comes back with a story. WAKA's terminal beat is the
                    person's own top of mind coming back — the statement
-                   band un-yields when this queue empties — and the line ends it and thanks them, and promises
-                   nothing (2026-12-28; it said it would think again, and
-                   nothing they could see followed). */
+                   band un-yields when this queue empties — and the line
+                   before it answers what they said (2026-12-29; one thanks for
+                   a yes and a no alike read as if neither had been heard).
+                   Both are true of what is kept: a yes is stored and stands a
+                   season before it is asked again (`CLAIM_REASK_DAYS`), a no
+                   takes the sentence out of everything WAKA says (`signalRefused`). */
                 /* By id and functionally: a refetch during the card's trip
                    must not be overwritten by the queue as it was before. */
                 const answered = claimQueue[0]?.id;
                 setSittingReply(null);
                 setClaimQueue((queue) => queue.filter((claim) => claim.id !== answered));
                 /* Of those it asks: one that home is saying waits, and is not asked now. */
-                if (!claimQueueRef.current.some((claim) => claim.id !== answered)) setCharSay(say('worldSittingOver'));
+                if (!claimQueueRef.current.some((claim) => claim.id !== answered)) setCharSay(say(said === 'keep' ? 'worldSittingYes' : 'worldSittingNo'));
               }}
             >
               {/* ASKED AGAIN, AND SAYS SO. Founder, 2026-10-15: "is this
@@ -11650,7 +11660,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     in the lead's own shape. The one or two
                                     saves it rests on open on a press
                                     (2026-12-27), as the lead's do. */}
-                                <span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span>
+                                {/* Put right, it is their own words, and no guess. */}
+                                <span className="jar-char-bubble-of">{say(hunch.old ? 'worldTopOfMind' : 'worldHunchEarlyGuess')}</span>
                                 {/* ALONE AT REST, AS THE TOP OF MIND IS
                                     (founder, 2026-12-27: "now two things to
                                     read"); the ⋯ at the foot shows them
@@ -12071,6 +12082,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           /* A drop while a save is in flight is refused in words, on the
              note's own line, never taken and lost (founder, 2026-12-27). */
           onRefusedDrop={() => setMouthNote(say('worldDropWhileSaving'))}
+          onRefusedPaste={() => setMouthNote(say('worldComposePasteRefused'))}
           onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}

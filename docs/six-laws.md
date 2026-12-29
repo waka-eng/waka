@@ -4514,6 +4514,52 @@ photo with no words is called by its day.
 **Held by** `heard-and-large`, `desk-walk`, `kept-bubble`, `claim-card-one-surface`.
 **Look next** at the iPhone's own text size, which a web page does not hear.
 
+### 2026-12-29, a week read as three new people (found by using it as them)
+
+No founder words. Three made-up people met WAKA for the first time and used it for days.
+
+**Law 2 and Law 10, "WAKA is writing" over a reply that had failed.** A reply refused twice was
+asked for again each time its chat was opened, up to three times an hour, because only the page
+remembered it had tried; after the third, "Try again" was answered with nothing. The count on the
+server compared a message with a reply and was always none. **The class: how often something was
+tried is known where it is kept, never on the page alone.** Now one quiet retry, then it waits for
+a press, however often the chat is opened. Held by `conversation-replies.db`, `conversation-panel`.
+
+**Law 1, "That has changed or been deleted." over an inspiration nobody had touched.** A chat was
+bound to all that is read with an inspiration, so a description of its picture, an answer or a
+photo added later broke it; and so was every chat begun on a principle before 2026-12-28. **The class: what something
+stands on is what the person wrote, not what was found out about it since.** Edited words and a
+deleted one still say so. Held by `conversation-opening.db`.
+
+**Law 1, one word for two different things.** A yes and a no to "is this you?" got the same
+thanks; now each is answered as what it was. The person's own correction stood under "An early
+guess"; it is theirs, so it is Top of Mind. "저장하기" on home's button read as saving the
+sentence above it: 영감 저장, and "New" in English, the longest that is not cut at 320.
+"맞는 것 같아요?" asked if a sentence was correct: 내 얘기 같아요? "첫 짐작" sounded like a
+competition: 아직은 짐작. The first page's example said nothing of WAKA; the import page did not name
+Apple Notes or say that one paste is one memo. Held by `harvest-card`, `hunch-bubble`,
+`onboarding-first`.
+
+**Law 2, two ways to say no at sign-up, and a step with neither.** 나중에 did what 뒤로 does.
+One word, 뒤로, on every step. Held by `onboarding-first`.
+
+**Law 5, light over nothing.** An empty quote, and the "https://" a link starts with, lit Save and
+could be saved. Neither is text now. **Law 2:** Paste did nothing when the browser refused; it says so,
+with the way that works. A refused Link left an empty line; the address is begun, the caret after it. **Law 3:** the words over a line's inspirations wore a menu's mark
+and could not be pressed; the mark went, and the words that say whose they are stay (REPLACES the
+mark of 2026-12-28, drawn when nothing said they were inspirations). A yes or no to the first
+week's guess was followed by the next thing WAKA wanted; it is answered first (Law 10). Held by `day-one-import`, `home-bar-opens-notepad`,
+`inspiration-composer`, `compose-page`, `line-page`.
+
+**Law 12, a refrain.** "이런 건 처음이네요" was said of every save in a row. It is said once, and
+again only after something else was; the others are "저장했어요". Held by `kept-lines`.
+
+LEFT AS IT WAS, the next day with nothing new. What else is true of them already takes turns at
+the first line (above); in a first week there is one reading and nothing to take turns with. The
+one other thing held, a thought about another inspiration, may not open home: that is the exception
+the founder ended ("the first one should always say top of mind"), and it was said the day it was
+written. **Look next** at a person's third day, if a second reading were written sooner.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

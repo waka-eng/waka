@@ -213,7 +213,7 @@ try {
     page.on('pageerror', (error) => pageErrors.push(error.message));
     const openComposer = async () => {
       const textbox = page.getByRole('textbox', { name: 'Save an inspiration', exact: true });
-      if (!await textbox.isVisible()) await page.getByRole('button', { name: 'Save an inspiration', exact: true }).click();
+      if (!await textbox.isVisible()) await page.getByRole('button', { name: 'New inspiration', exact: true }).click();
       return textbox;
     };
     try {
@@ -221,7 +221,7 @@ try {
     const poster = page.locator('.jar-poster[data-jar-chrome="1"]');
     await poster.waitFor();
     assert.equal((await poster.textContent())?.trim(), before);
-    await page.getByRole('button', { name: 'Save an inspiration', exact: true }).click();
+    await page.getByRole('button', { name: 'New inspiration', exact: true }).click();
     await page.getByRole('textbox', { name: 'Save an inspiration', exact: true }).fill('An unfinished corner invites someone else to add something.');
     await page.getByRole('button', { name: 'Save and reflect on this inspiration', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'reflect on what you just kept', exact: true });
@@ -290,7 +290,7 @@ try {
 
     // A later failed pass recovers the same source, without repeating a save.
     await page.reload();
-    await page.getByRole('button', { name: 'Save an inspiration', exact: true }).click();
+    await page.getByRole('button', { name: 'New inspiration', exact: true }).click();
     await page.getByRole('textbox', { name: 'Save an inspiration', exact: true }).fill('Another thought about making room.');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByText('Kept. Waiting to be read.', { exact: true }).waitFor();
@@ -316,7 +316,7 @@ try {
     const keptText = 'A capture whose response never reached this browser.';
     const newerDraft = 'A newer unfinished thought must survive recovery.';
     loseCaptureResponse = true;
-    await page.getByRole('button', { name: 'Save an inspiration', exact: true }).click();
+    await page.getByRole('button', { name: 'New inspiration', exact: true }).click();
     await page.getByRole('textbox', { name: 'Save an inspiration', exact: true }).fill(keptText);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByText("Couldn’t confirm it was saved. Your words are still here.", { exact: true }).waitFor();
