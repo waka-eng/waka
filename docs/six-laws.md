@@ -4124,6 +4124,55 @@ in the afternoon, when an answer brought a new line. Held by `held-lead`, `just-
 `reading-details`, `principle-question-home`, `home-line-held`, `earlier-statement.db` and
 `person-answers.db`.
 
+**2026-12-28, "답변 속도도 너무너무너무 느리고", still.** The founder's words from before; found again by
+timing every way into a chat with each question to the database taking as long as it does where
+it is hosted. Of the wait for a first word, the model was the smaller part: the rest was ours.
+**Law 12. The class: a thing asked for later than it could have been, or asked twice.** What
+a line's question stands on is bound while the page of the line is read (`opening-ahead`), so the
+press sends at once; a first message no longer waits to hear from the list of chats whether
+replies are on, because the server decides and says so; the worker reads only the person's words
+before the search, which is all the search is asked with, and reads what the reply stands on
+once after it; the locks and what they guard travel in one journey, in that order; and the past
+chats come thirty at a time, the rest as the list is read (every one came at once, and home asked for
+them all to know if there was a second). NOTHING THAT KEEPS A FALSE LINE OFF THE SCREEN WAS TAKEN OUT:
+what a reply stands on is still held to the press before it is written and again before it is
+shown. REPLACES the check of everything before the search (2026-12-26). Held by
+`conversation-sooner.db`, `conversation-replies.db`, `chat-from-line` and `chat-list-pages`.
+
+**2026-12-28, a web address WAKA made up.** Found by asking what a reply could still carry that nobody
+gave it. **Law 12: the thought it brings is one it has.** **The class: anything a model can write that looks like
+a fact and is checked by no one.** An address that is not, whole, in what the person sent or saved is
+cut out with its sentence, at once and with no second wait; no question to press, opening question,
+line, thought about an inspiration or answer under it may carry one either. One they sent may be said
+again. And an address on the screen is words: nothing in a reply is ever a link. Held by
+`made-up-address` and `conversation-text`.
+
+**2026-12-28, a message left in a closed chat.** Found by writing on a train and closing the chat. **Law 7,
+a rule kept only where it was first pointed at:** an inspiration that could not leave went by itself
+from any page, and a message only while its own chat was on the screen; closed, it waited there and
+nothing said so. It goes from any page now, once, by the same clock (`chat-outbox`); words never sent
+are never sent for them. **And Law 1, one name for one thing:** one chat page said 내 영감 over the
+inspirations a reply used and 내 메모 over the one it began from. 내 영감 is the name of all of them
+together, and each one in a chat is 내 메모. Held by `chat-outbox` and `chat-thinking-with-saves`.
+
+**2026-12-28, a reply that waited for a press after the network came back.** Found by pulling the
+connection while WAKA was thinking. Two failed reads stopped the watch with "could not check", and the
+network returning changed nothing: the reply was written and stayed unseen until a press. **Law 12:**
+it asks again by itself. **And Law 1, where a picture stands for an inspiration:** the card under a
+reply still said 사진 for one that is only a photo; it is the photo, and the word is for a screen
+reader. Held by `use-conversation-reply`, `chat-thinking-with-saves` and
+`conversation-thinking-with-saves.db`.
+
+**2026-12-28, one lost network said twice, and a long paste cut and not said.** Found on a phone with its
+network pulled. **Law 4:** under one message stood "goes when connected", "could not check the reply" and
+two buttons; a message that waits to go says it alone. **Law 1:** a paste longer than a message holds
+lost its end without a word; the chat says where it stopped. Held by `chat-goes-again`.
+
+**2026-12-28, the chat button that opened a deleted chat for ever.** Found when a chat with a half-written
+line in it was deleted elsewhere: home goes back to words left unsent, the chat was gone, and every
+press of 대화 opened "couldn't open". **Law 2, and Law 7:** "a deleted chat takes its unsent words with
+it" held only where the deleting was done. It holds wherever the chat is found gone. Held by `chat-outbox`.
+
 **2026-12-29, a question WAKA asked was never heard of again (found by reading seven months of
 one person's lines; no founder words).** **Law 10, before the person: it asked, they answered
 months later without meaning to, and nothing noticed.** The class: a thing WAKA says and then

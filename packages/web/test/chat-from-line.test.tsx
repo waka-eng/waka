@@ -196,6 +196,23 @@ describe('the chat a line opens',()=>{
     expect([...host.querySelectorAll('.chat-message[data-role="assistant"]')].at(-1)?.textContent).toContain('Dana, tonight.');
     expect(chatOnSubject(scope.profileId,ENTRY)).toBe(stored.id);
   });
+  /* THE PRESS WAITS FOR NOTHING IT DID NOT NEED (2026-12-28, "답변 속도도 너무너무너무 느리고"). */
+  it('sends a pressed question while the list of chats is still being asked for, and lets the server say whether replies are on',async()=>{
+    vi.mocked(listConversations).mockImplementation(()=>new Promise(()=>undefined));
+    vi.mocked(prepareConversationOpening).mockResolvedValue(server(lineSelection) as never);
+    vi.mocked(createConversation).mockImplementation(async(_profile,id)=>{stored={...stored,id,revision:1};return structuredClone(stored);});
+    await open(lineSelection,{ask:LINE,asks:ASKS,say:ASKS[0]});await tick(0);
+    expect(createConversation).toHaveBeenCalledTimes(1);expect(vi.mocked(createConversation).mock.calls[0]![4]).toMatchObject({content:ASKS[0],requestReply:true});
+  });
+  it('binds a line once, while its page is read, and again when its words changed; more of it asks only for WAKA to go on',async()=>{
+    vi.mocked(prepareConversationOpening).mockResolvedValue(server(lineSelection) as never);
+    askAhead(scope.profileId,lineSelection);await tick(40_000);askAhead(scope.profileId,lineSelection);
+    expect(prepareConversationOpening).toHaveBeenCalledTimes(1);expect(openConversationWithQuestion).not.toHaveBeenCalled();
+    selectionOf.current=lineSelection;askAhead(scope.profileId,lineSelection,true);await tick(0);
+    expect(prepareConversationOpening,'bound twice').toHaveBeenCalledTimes(1);expect(openConversationWithQuestion,'WAKA did not go on').toHaveBeenCalledTimes(1);
+    askAhead(scope.profileId,{...lineSelection,text:'The line as it was put right.'});
+    expect(prepareConversationOpening,'the words it had before stood in').toHaveBeenCalledTimes(2);
+  });
   it('an answer that was ready comes back with the press and is on screen with nothing waited for',async()=>{
     vi.mocked(prepareConversationOpening).mockResolvedValue(server(lineSelection) as never);
     vi.mocked(createConversation).mockImplementation(async(_profile,id,_a,_b,first)=>{const said=first as {id:string;content:string};stored={...stored,id,revision:2,messages:[

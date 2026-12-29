@@ -3208,7 +3208,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   useEffect(() => {
     if (!chatOpenId || !chatProfileId) return;
     const abort = new AbortController();
-    listConversations(chatProfileId, abort.signal)
+    /* Two are enough to know there is one that is not this one. */
+    listConversations(chatProfileId, abort.signal, '', { limit: 2 })
       .then(body => setChatIds({ profile: chatProfileId, ids: body.conversations.map(row => row.id) }))
       .catch(() => { if (!abort.signal.aborted) setChatIds({ profile: chatProfileId, ids: 'failed' }); });
     return () => abort.abort();
@@ -8680,8 +8681,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       still has the question that tests any thought; a line that asks is answered instead. */
   const nextAsks = (entry: Entry): readonly string[] => entry.asks ?? [];
   /** A chat on one line of the reading: the line, its saves, and what the person might ask next. */
+  const aboutEntry = (entry: Entry): OpeningSelection => ({ locale, text: entry.body, source: { kind: 'top_of_mind_entry', id: entry.id, why: true } });
   const chatOnEntry = (entry: Entry, saying?: string | null, another = false) => chatOn({ ask: entry.body, turn: true, another,
-    selection: { locale, text: entry.body, source: { kind: 'top_of_mind_entry', id: entry.id, why: true } },
+    selection: aboutEntry(entry),
     /* The line's saves go with it, words and all, whether or not they are open here:
        home no longer draws them at rest, and the chat still stands on them (2026-12-27). */
     sources: groundCards(entry.groundSaves).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })),
@@ -8691,8 +8693,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (entry) { const chat = chatOnEntryNow(entry); if (chat) openTalk(chat); else chatOnEntry(entry); }
     else if (from.kind === 'principle') viewNavigation.write({ ...EMPTY_VIEW, principleId: from.id }); };
   /** A chat on a principle they hold: its sentence, and what they might ask next. */
+  const aboutPrinciple = (pr: ApiPrinciple): OpeningSelection => ({ locale, text: pr.statement, source: { kind: 'principle', id: pr.id } });
   const chatOnPrinciple = (pr: ApiPrinciple, saying?: string | null) => chatOn({ ask: pr.statement, turn: true,
-    selection: { locale, text: pr.statement, source: { kind: 'principle', id: pr.id } }, asks: pr.asks, say: saying });
+    selection: aboutPrinciple(pr), asks: pr.asks, say: saying });
   /* ═══ A NEW CHAT OPENS ON SOMETHING WAKA BRINGS (founder, 2026-12-28: "우리
      측에서 먼저 야 이런 생각은 안 해봤지 … 정말 적극적으로 다가와야 돼") ═══ The first
      line of the reading that has its next questions and no chat yet, in
@@ -8754,8 +8757,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THE EARLY GUESS LEADS ON AS A LINE OF THE READING DOES (2026-12-28): it had
      asked for a "Yes" and gave nothing back. */
   const hunchChat = hunch ? chatOnSubject(storageScope?.profileId, hunch.body, hunch.chatId) : null;
+  const aboutHunch = (guess: ApiHunch): OpeningSelection | undefined => guess.inspirationIds[0] ? { locale, text: guess.body, source: { kind: 'inspiration', id: guess.inspirationIds[0], hunch: guess.id } } : undefined;
   const chatOnHunch = (guess: ApiHunch, saying?: string | null, another = false) => chatOn({ ask: guess.body, turn: true, another,
-    ...(guess.inspirationIds[0] ? { selection: { locale, text: guess.body, source: { kind: 'inspiration' as const, id: guess.inspirationIds[0], hunch: guess.id } } } : {}),
+    selection: aboutHunch(guess),
     sources: hunchGrounds.map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })), asks: guess.asks, say: saying });
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
      picture, or what a link calls itself, from the saves already on this
@@ -8918,8 +8922,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const principleAsk = (pr: ApiPrinciple): LineContent["ask"] => {
     const chat = chatOnSubject(storageScope?.profileId, pr.id, pr.chatId), said = askBeyond(pr.statement, pr.asks);
     if (chat) return goOn(chat);
-    if (said) return { said, label: say("worldAskHear"), run: () => chatOnPrinciple(pr, said) };
-    return askUnder(pr.statement, pr.asks, next => chatOnPrinciple(pr, next)) ?? { label: say("worldPrincipleTalk"), run: () => chatOn({}, pr.id) };
+    if (said) return { said, label: say("worldAskHear"), run: () => chatOnPrinciple(pr, said), about: aboutPrinciple(pr) };
+    return askUnder(pr.statement, pr.asks, next => chatOnPrinciple(pr, next), aboutPrinciple(pr)) ?? { label: say("worldPrincipleTalk"), run: () => chatOn({}, pr.id) };
   };
   /** Where a yes leads: the day of theirs that went another way, else the principle's one way on. */
   const afterYes = (asked: ApiPrinciple): PrincipleOnward | null => {
@@ -8985,9 +8989,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       again (`askBeyond`), else the plain offer, which says nothing for them: they
       never saw a question, so WAKA goes on from its line (2026-12-28; it had
       sent the hidden one as theirs). Either way it opens the chat. */
-  const askUnder = (line: string, asks: readonly string[] | null | undefined, run: (say: string | null) => void) => {
+  const askUnder = (line: string, asks: readonly string[] | null | undefined, run: (say: string | null) => void, about?: OpeningSelection) => {
     const beyond = askBeyond(line, asks);
-    return asks?.length ? { label: beyond ?? say('worldLineMore'), run: () => run(beyond) } : undefined;
+    return asks?.length ? { label: beyond ?? say('worldLineMore'), run: () => run(beyond), about } : undefined;
   };
   /** "Not quite" about what WAKA said of an inspiration: asked on home, as it is for a line. */
   const notQuiteOf = (of: 'save' | 'drawn' | 'pair', save: string, line: string) => backHomeTo(() => { const about = `${of}:${save}`; setCharSay(''); setNotQuite({ entryId: save, save, about, old: line, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); });
@@ -9010,7 +9014,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        offered, and their own words are changed by Edit, not by Not quite. */
     return { id: entry.id, line: entry.body, old: entry.old, saves: inOrder(entry.from === 'signal' && !entry.groundSaves ? signalSaves(entry.id) : pageSaves(entry.groundSaves)),
       /* A chat stands on a line of this reading, a save or a principle, never on a pattern or an earlier line. */
-      ask: offline || entry.from ? undefined : chat ? goOn(chat) : entry.old ? undefined : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry) } : askUnder(entry.body, nextAsks(entry), next => chatOnEntry(entry, next)),
+      ask: offline || entry.from ? undefined : chat ? goOn(chat) : entry.old ? undefined : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry), about: aboutEntry(entry) } : askUnder(entry.body, nextAsks(entry), next => chatOnEntry(entry, next), aboutEntry(entry)),
       ...(storageScope && !offline ? {
         /* Neither a pattern nor a line of an earlier reading has wording in this one to rewrite. "Not quite" corrects
            the pattern itself, or that line where it stands, and a new reading is asked for. */
@@ -9039,7 +9043,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   const leadPage = leadLine();
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
-    ask: offline || guess.old ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next)),
+    ask: offline || guess.old ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnHunch(guess), about: aboutHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next), aboutHunch(guess)),
     acts: offline || guess.old ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
   /* ═══ A SENTENCE STILL ASKED, AND WHAT IT CAME FROM (founder, 2026-12-28) ═══
      "Is this you?" and a reading in a sitting: the bubble asks and is answered,
@@ -9058,17 +9062,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? inspirationPreview(own, visibleInspiration.attachments),
       /* The earlier save stands on this page itself, so its words are not said over it again. */
       said = keptLink.why || keptLink.again ? keptReaction : say(keptLink.kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind');
+    const about: OpeningSelection = { locale, text: own, source: { kind: 'inspiration', id, reaction: true } };
     return { id, line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [{ id, words, photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() }] : [])]),
       saidOf: keptLink.why,
-      ask: askUnder(said, keptAsks, next => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next,
-        selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } })) };
+      ask: askUnder(said, keptAsks, next => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next, selection: about }), about) };
   };
   const pairLine = (): LineContent | null => {
     if (!pairGame?.picked) return null;
     const { own, pair, asks } = pairGame.pair;
+    const about: OpeningSelection = { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } };
     return { id: own.id, line: pair.why, saves: inOrder([{ ...own, lit: pair.save.ownLit }, pair.save]), saidOf: pair.why,
-      ask: askUnder(pair.why, asks, next => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next,
-        selection: { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } } })),
+      ask: askUnder(pair.why, asks, next => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next, selection: about }), about),
       aside: { label: say('pairAskFriend'), run: () => setThingShare({ kind: 'pair', saves: [own, pair.save] }) } };
   };
   /* WHAT WAS OPENED STAYS WHAT WAS OPENED (review, 2026-12-28): a reading
@@ -9127,6 +9131,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const order = principles.filter(row => row.id !== asked?.id).sort((a, b) => a.rank - b.rank), at = order.findIndex(row => row.id === pick);
     return at < 0 ? null : principleLine(order[at]!, { above: order[at - 1]?.id, below: at < 2 ? order[at + 1]?.id : undefined });
   })();
+  /* WHAT ITS QUESTION STANDS ON IS BOUND WHILE THE PAGE IS READ (2026-12-28), so
+     a press on it sends at once. A read of what is already theirs, once a page. */
+  const askAbout = (openPrinciple ?? linePage)?.ask?.about, askAboutKey = askAbout ? JSON.stringify(askAbout) : '';
+  useEffect(() => { if (askAboutKey && storageScope && !offline) askAhead(storageScope.profileId, JSON.parse(askAboutKey) as OpeningSelection); }, [askAboutKey, storageScope?.profileId, offline]);
   const leavePrinciple = () => {
     if (pDraft) { leavePDraft(); return; }
     if (!viewNavigation.closePrinciple()) closePage();

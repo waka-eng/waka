@@ -13,6 +13,7 @@
  * no model. It cannot tell a good question from a dull one: a pass here means
  * "not refused".
  */
+import { madeUpAddress } from './made-up-address.js';
 import { FORMAL_KO, GENERIC_ASK, lineIsKorean } from './save-reaction-gates.js';
 import { replyLength, replySentences, tidyReplyText } from './conversation-reply-gates.js';
 
@@ -35,7 +36,7 @@ function usableAsk(value: string, line: string, asks: readonly string[]): string
     const korean = lineIsKorean(line), ask = tidyReplyText(value ?? '').replace(/^["“](.*)["”]$/u, '$1').trim();
     if (!ask || !/[?？]$/u.test(ask) || questions(ask) !== 1 || replySentences(ask).length !== 1) return null;
     if (korean ? ask.length > ASK_LIMITS.korean : replyLength(ask).words > ASK_LIMITS.words) return null;
-    if (lineIsKorean(ask) !== korean || FORMAL_KO.test(ask) || ABOUT_THE_APP.test(ask) || UUID.test(ask) || /\p{Nd}/u.test(ask)) return null;
+    if (lineIsKorean(ask) !== korean || FORMAL_KO.test(ask) || ABOUT_THE_APP.test(ask) || UUID.test(ask) || /\p{Nd}/u.test(ask) || madeUpAddress(ask, [line])) return null;
     if (PUT_TO_THEM.test(ask) || GENERIC_ASK.test(ask) || /\btell me more\b|^(?:why|what|how)\?$|^(?:왜|뭐|어떻게)(?:요)?\?$/iu.test(ask)) return null;
     /* Not one already there, and not the line's own question again. */
     const mine = contentWords(ask), same = (other: string) => { const theirs = new Set(contentWords(other)); return mine.length > 0 && mine.filter(word => theirs.has(word)).length / mine.length >= 0.8; };

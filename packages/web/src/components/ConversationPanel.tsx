@@ -103,7 +103,8 @@ import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
-import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,dropConversationDrafts,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {holdChat} from '../lib/chat-outbox';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
 import {ChatBar} from './ChatBar';
@@ -490,7 +491,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
    * that works clears the sentence saying it did not.
    */
   const mine=(owner:AbortController)=>!owner.signal.aborted;
-  const refreshList=async(owner=lifecycle.current)=>{const next=await run(signal=>listConversations(scope.profileId,signal));if(mine(owner)&&!id)setGenerationEnabled(next.generationEnabled);};
+  /* Only whether replies are on is wanted of it, so one row is asked for (2026-12-28). */
+  const refreshList=async(owner=lifecycle.current)=>{const next=await run(signal=>listConversations(scope.profileId,signal,'',{limit:1}));if(mine(owner)&&!id)setGenerationEnabled(next.generationEnabled);};
   /* A FAILED LIST READ IS SAID WHEN NOTHING ELSE CAN SAY WHETHER REPLIES ARE
      ON (review): left silent, `generationEnabled` stayed null and Send stayed
      "loading" with no way on. A conversation read that lands sets it and
@@ -503,7 +505,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     const owner=lifecycle.current;
     setLoading(true);setError(null);setUnsent(false);
     try{
-      if(id)loadHistory(owner);else await refreshList(owner);if(!mine(owner))return;
+      /* A NEW CHAT DOES NOT WAIT TO HEAR WHETHER REPLIES ARE ON (2026-12-28):
+         its first message asks for one and the server, which decides, says so
+         in its answer. */
+      loadHistory(owner);
       const target=id??(draftRef.current?.pending?draftRef.current.conversationId:null);
       if(target){const committed=bootstrap.current;bootstrap.current=null;
         const pending=draftRef.current,from=conversationRef.current?.messageWindowStart??restoredScroll.current?.messageWindowStart;
@@ -515,6 +520,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         if(mine(owner)){observe(next);setError(null);}}
       if(!id&&initialPrincipleId){const available=await run(signal=>fetchPrinciples({profile:scope.profileId},signal));if(mine(owner)){const focus=available.find(row=>row.id===initialPrincipleId)??null;setFocusPrinciple(focus);setFocusFailed(!focus);}}
     }catch(reason){
+      /* Deleted somewhere else, it takes its unsent words with it, as it does here: left behind, they
+         made the chat button open this chat that is gone, every time (2026-12-28). */
+      if(id&&mine(owner)&&reason instanceof ApiError&&reason.status===404)dropConversationDrafts(scope,id);
       if(mine(owner)&&draftRef.current?.pending&&mayStillGo(reason))setWaits(offlineNow()?'network':'server');
       /* SAY WHICH THING COULD NOT BE REACHED (audit f2afcbe2, desk/93). A
          new chat has nothing to open, so "This conversation couldn't be
@@ -565,6 +573,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     try{const saved=JSON.parse(sessionStorage.getItem(scrollKey)??'null');if(saved&&Number.isFinite(saved.top)&&saved.top>=0&&typeof saved.nearBottom==='boolean'&&(saved.messageWindowStart===undefined||Number.isSafeInteger(saved.messageWindowStart)&&saved.messageWindowStart>=1&&saved.messageWindowStart<=200))restoredScroll.current={...saved,messageWindowStart:saved.messageWindowStart??1};}catch{/* Scrolling is recoverable without a stored position. */}
     void refresh();return()=>lifecycle.current.abort();
   },[scope.accountId,scope.profileId,id,initialPrincipleId,journal]);
+  /* This page sends its own; closed, what it could not send goes from any page. */
+  useEffect(()=>holdChat(scope,journal),[scope.accountId,scope.profileId,journal]);
   useEffect(()=>{
     if(id){setOpeningBusy(false);return;}
     const controller=new AbortController(),held=draftRef.current;
@@ -587,7 +597,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     return()=>controller.abort();
   },[scope.accountId,scope.profileId,id,journal,openingAttempt]);
   const save=async(byItself=false)=>{
-    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||storageFailed||focusFailed||id&&!conversation)return;
+    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(Boolean(id)&&generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||storageFailed||focusFailed||id&&!conversation)return;
 
     /* REPLIES UNKNOWN BECAUSE THE SERVER WAS UNREACHABLE: ask again first.
        Send used to be dead here — disabled as "loading" forever after a
@@ -602,10 +612,11 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
        principle itself (review: without it, Send would open the chat with
        no principle under it). */
     const needFocus=!id&&Boolean(initialPrincipleId)&&!guards.current.focusPrinciple;
-    if(replies===null||needFocus){
+    const unknown=replies===null&&Boolean(id||error);
+    if(unknown||needFocus){
       const owner=lifecycle.current;working.current=true;setBusy(true);
       try{
-        if(replies===null){const listed=await run(signal=>listConversations(scope.profileId,signal));if(!mine(owner))return;replies=listed.generationEnabled;setGenerationEnabled(replies);}
+        if(unknown){const listed=await run(signal=>listConversations(scope.profileId,signal,'',{limit:1}));if(!mine(owner))return;replies=listed.generationEnabled;setGenerationEnabled(replies);}
         if(needFocus){
           const available=await run(signal=>fetchPrinciples({profile:scope.profileId},signal));if(!mine(owner))return;
           const focus=available.find(row=>row.id===initialPrincipleId)??null;
@@ -646,7 +657,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
 
     if(!keep(intent))return;const owner=lifecycle.current;working.current=true;setBusy(true);
     const acknowledge = startJourney('chat_acknowledged');
-    if (replies === true) startReplyTiming(scope.profileId, id ?? intent.conversationId!, intent.revision + 1);
+    if (replies !== false) startReplyTiming(scope.profileId, id ?? intent.conversationId!, intent.revision + 1);
     // The notice clears only now, with the send actually begun (review): a pre-flight that bails keeps it, and its Retry.
     setError(null);setUnsent(false);if(!byItself)nearBottom.current=true;
     try{
@@ -675,7 +686,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       const attachmentIds=intent.attachments?.length?{attachmentIds:intent.attachments.map(item=>item.id)}:{};
       const next=id?await run(signal=>{const input={id:intent.id,content:intent.content,revision:intent.revision,...(replies?{requestReply:true}:{}),...attachmentIds},from=conversationRef.current?.messageWindowStart;
         return from!==undefined?saveConversationMessage(scope.profileId,id,input,signal,from):saveConversationMessage(scope.profileId,id,input,signal);})
-        :await run(signal=>createConversation(scope.profileId,intent.conversationId!,signal,initialPrincipleId,{id:intent.id,content:intent.content,requestReply:replies===true,...attachmentIds},legacyPerspective&&talkAgent?{perspective:legacyPerspective,agentId:talkAgent}:undefined,intent.opening===null?undefined:intent.opening?.kind==='source'&&intent.opening.source.kind==='inspiration'&&!intent.opening.hunch?intent.opening.source.id:requestedOpener?.inspirationId,intent.opening??undefined));
+        :await run(signal=>createConversation(scope.profileId,intent.conversationId!,signal,initialPrincipleId,{id:intent.id,content:intent.content,requestReply:replies!==false,...attachmentIds},legacyPerspective&&talkAgent?{perspective:legacyPerspective,agentId:talkAgent}:undefined,intent.opening===null?undefined:intent.opening?.kind==='source'&&intent.opening.source.kind==='inspiration'&&!intent.opening.hunch?intent.opening.source.id:requestedOpener?.inspirationId,intent.opening??undefined));
       acknowledge();
       if(mine(owner)){observe(next);setError(null);setUnsent(false);setAttachNote(null);if(id)reply.check();}
     }catch(reason){
@@ -844,6 +855,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const dictation=useDictation(()=>draftRef.current?.content??'',(text)=>edit(text),locale);
   const first=conversation?.initialPrinciple??focusPrinciple,canCompose=!id||Boolean(conversation);
   const lineSaysIt=Boolean(sending&&canCompose&&!limitReached&&reply.terminal!=='gone');
+  const unsentWaits=Boolean(draft?.pending&&!busy);
   const full=(conversation?.revision??0)>=(generationEnabled?199:200);
   /**
    * WHY SEND CANNOT BE PRESSED, in the order a person would meet the
@@ -865,7 +877,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     : focusFailed ? 'worldPrincipleUnavailable' as const
     : full ? 'worldConversationFull' as const
     : openingFailed&&!draft?.pending ? 'worldConversationOpeningUnavailable' as const
-    : loading||openingBusy||generationEnabled===null&&!error ? 'worldChatLoading' as const
+    : loading||openingBusy||id&&generationEnabled===null&&!error ? 'worldChatLoading' as const
     : awaitingReply ? 'worldConversationThinking' as const
     : busy ? 'worldChatSending' as const
     : uploads.some(row=>!row.failed) ? 'worldComposerUploading' as const
@@ -1278,8 +1290,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
                   onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
                 {/* AND THEY SAY WHOSE THEY ARE (founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고"): home's words and mark for the same thing. */}
-                {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldFromYourSaves')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
-                  <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}
+                {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldInspirationReviewOriginal')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
+                  <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}>{row.photoId?<SavedPhoto id={row.photoId} small/>:null}<span className={row.photoId?'sr-only':undefined}>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}
                 {message.role==='assistant'&&(message.picture||newestSeen.current.has(message.id))?<ReplyPicture key={message.id} message={message} locale={locale} standing={message===newest&&!sending&&!saying} live={arrivedLive(message.id)}
                   onOpen={onOpenSave?from=>from.kind==='inspiration'?onOpenSave(from.id):onOpenDrawn?.(from):undefined} onStands={pictureStands}/>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}
@@ -1390,7 +1402,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             see). "Still waiting for the reply…" under three waiting lights
             said it twice, so those two lines are for screen readers only;
             a notice that something FAILED keeps its words and its way on. */}
-        {generationEnabled&&replyNotice?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
+        {/* ONE THING IS WRONG, SAID ONCE: with no network a message that waits to go already says so. */}
+        {generationEnabled&&replyNotice&&!(unsentWaits&&reply.error)?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
           {reply.state?.phase==='failed' && reply.state.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
         </p>:null}
         {/* THE WAY PAST "COULDN'T CHECK", and past the bounded wait running
@@ -1398,7 +1411,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             This reads the reply's progress again — it does not ask for a new
             reply, so it is not one of the regeneration buttons that went. */}
         {generationEnabled&&reply.terminal?<button type="button" className="chat-recheck" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>
-          :generationEnabled&&(reply.error||reply.waiting||reply.behind)?<button type="button" className="chat-recheck" onClick={()=>reply.check()}>{say('worldReadingCheckAgain')}</button>:null}
+          :generationEnabled&&!unsentWaits&&(reply.error||reply.waiting||reply.behind)?<button type="button" className="chat-recheck" onClick={()=>reply.check()}>{say('worldReadingCheckAgain')}</button>:null}
         {/* AND WHEN REPLIES ARE NOT CONNECTED AT ALL, THE SURFACE SAYS SO.
             Every notice above is gated behind `generationEnabled`, correctly
             — but that left the one case where nothing will ever come back as
@@ -1423,6 +1436,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {generationEnabled===false&&(conversation?.messages.length||sending)?<p className="chat-reply-status" role="status">{say('worldConversationRepliesUnavailable')}</p>:null}
         {storageFailed?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
         {full?<p className="chat-reply-status">{say('worldConversationFull')}</p>:null}
+        {/* A long paste is cut where the field ends; it used to be cut and not said. */}
+        {!draft?.pending&&(draft?.content.length??0)>=4000?<p className="chat-reply-status" role="status">{say('worldConversationFits')}</p>:null}
         {/* WHY A PICK WAS NOT ADDED, in the line the box already speaks in —
             a photo that is not one, a file over the cap or off the list, a
             seventh. Cleared by the next pick. */}
