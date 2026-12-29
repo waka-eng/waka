@@ -52,10 +52,6 @@ import * as askedBeforeGates from "./asked-before-gates.js";
 import { ASKED_ANSWER_MAX_OUTPUT_TOKENS } from "./asked-before-request.js";
 import * as reports from "./reports.js";
 import { REPORT_WRITER_MAX_OUTPUT_TOKENS } from "./report-writer-request.js";
-import * as saveDrawingGates from "./save-drawing-gates.js";
-import * as saveDrawingRequest from "./save-drawing-request.js";
-import * as saveDrawings from "./save-drawings.js";
-import * as conversationDrawings from "./conversation-drawings.js";
 import * as signalRoutes from '../routes/signals.js';
 import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
 
@@ -112,8 +108,6 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "brought-together.ts": broughtTogether,
   // Which of those links is asked back as a pair to find, and from how many.
   "save-pair.ts": savePair,
-  // What an opened inspiration's drawing may read, spend and say.
-  "save-drawing-gates.ts": saveDrawingGates,
   // When a question of months ago may come back, and what that may cost and say.
   "asked-before.ts": askedBefore,
   "asked-before-gates.ts": askedBeforeGates,
@@ -121,10 +115,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // What a report reads, and what its one call may cost.
   "reports.ts": reports,
   "report-writer-request.ts": { REPORT_WRITER_MAX_OUTPUT_TOKENS },
-  "save-drawings.ts": saveDrawings,
   // And a reply's picture.
-  "conversation-drawings.ts": conversationDrawings,
-  "save-drawing-request.ts": { SAVE_DRAWING_MAX_OUTPUT_TOKENS: saveDrawingRequest.SAVE_DRAWING_MAX_OUTPUT_TOKENS },
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
   // budget decides whether an account's derivation runs now or in an hour,

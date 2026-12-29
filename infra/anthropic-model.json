@@ -13,7 +13,6 @@
     "WAKA_MODEL_PRINCIPLES": "claude-sonnet-5-6",
     "WAKA_MODEL_PRINCIPLE_JUDGE": "claude-haiku-5-5",
     "WAKA_MODEL_ROUTE": "claude-haiku-5-5",
-    "WAKA_MODEL_IMAGE": "claude-haiku-5-5",
-    "WAKA_MODEL_PICTURE": "claude-haiku-5-5"
+    "WAKA_MODEL_IMAGE": "claude-haiku-5-5"
   }
 }

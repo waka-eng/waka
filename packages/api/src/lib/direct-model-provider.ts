@@ -13,7 +13,6 @@ import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type
 import type {GenerationTask} from './model-routing.js';
 import {buildAskedAnswerRequest,parseAskedAnswer} from './asked-before-request.js';
 import { buildReportWriterRequest, parseReportDraft } from './report-writer-request.js';
-import {buildSaveDrawingRequest,parseSaveDrawing} from './save-drawing-request.js';
 import type {GeminiShapedRequest} from './generation-schema.js';
 import {emitOperationalMetric} from './operational-metrics.js';
 import {recordOperationalFault} from './operational-fault.js';
@@ -63,8 +62,6 @@ export function createDirectModelProvider(
     writeWeekReading:input=>ask('synthesize','week reading','hunch',buildWeekReadingRequest(input),value=>parseWeekReading(value,input)),
     // The pod's step: the same route and cost line as a hunch.
     writePodStep:input=>ask('synthesize','pod step','hunch',buildPodStepRequest(input),value=>parsePodStep(value,input)),
-    // One opened save as a small spec, or none: the reaction's tier, set on its own (`WAKA_MODEL_PICTURE`).
-    drawSave:input=>ask('picture','save drawing','save_drawing',buildSaveDrawingRequest(input),parseSaveDrawing),
     // Tonight's line: the creature's line after a save, over a day; same route.
     writeTonightLine:input=>ask('reflect','tonight line','tonight_line',buildTonightLineRequest(input),parseTonightLine),
     reactToSave:input=>ask('reflect','save reaction','save_reaction',buildSaveReactionRequest(input),parseSaveReaction),

@@ -16,6 +16,7 @@ import {
   writeBroadcastEditorDraft,
 } from "../lib/broadcast-lists";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
+import { publicWebOrigin } from "../lib/public-origins";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 import {
@@ -378,7 +379,7 @@ export function BroadcastComposer({
   };
 
   const handleCopy = async (list: ApiAuthoredBroadcastList) => {
-    const shareUrl = `${window.location.origin}/lists/${list.id}`;
+    const shareUrl = `${publicWebOrigin()}/lists/${list.id}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       const note = listCopiedMessage(

@@ -267,7 +267,7 @@ export function ShareSheet({ target, locale, onClose }: {
      desktop browser has none, so there sharing means the image on the
      clipboard, ready to paste into whatever you post with — and failing
      that, the saved file (`fallback: "copy"` in useShareImage). */
-  const { busy, notice, setNotice, download, share } = useShareImage(ready ? preview?.blob ?? null : null, filenames, { fallback: "copy" });
+  const { busy, notice, setNotice, canDownload, download, share } = useShareImage(ready ? preview?.blob ?? null : null, filenames, { fallback: "copy" });
 
   const title = say("worldShareInspirationSheet");
   const alt = [target.proof, words].filter(Boolean).join("\n");
@@ -378,7 +378,7 @@ export function ShareSheet({ target, locale, onClose }: {
         <footer>
           <span className="jar-share-actions">
             <button type="button" className="jar-share-word" aria-label={say("worldShareSheet")} disabled={!ready || busy} onClick={() => void share()}>{say("worldShare")}</button>
-            <button type="button" className="jar-share-word jar-share-word--quiet" disabled={!ready || busy} onClick={download}>{say("worldShareDownload")}</button>
+            {canDownload ? <button type="button" className="jar-share-word jar-share-word--quiet" disabled={!ready || busy} onClick={download}>{say("worldShareDownload")}</button> : null}
           </span>
           {notice ? (
             <p role="status" className="jar-share-quiet">

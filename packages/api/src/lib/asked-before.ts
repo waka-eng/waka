@@ -27,7 +27,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { answerLineKey, loadPersonAnswers, paraphrasesRefusedLine } from './person-answers.js';
 import { askedBeforeAvailable } from './asked-before-flag.js';
 import { answeringText, judgeAskedAnswer, reallyAsks, saysEnough, tooTender } from './asked-before-gates.js';
-import { askedBefore, attachments, conversations, inspirations, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { askedBefore, attachments, conversations, inspirations, profiles, reflections, topOfMindEntries, topOfMinds } from '../db/index.js';
 import { openingSubjectHash } from './chat-openings.js';
 import type { getDb } from './db.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
@@ -41,7 +41,6 @@ import { personalEntrySupportCurrent } from './personal-output.js';
 import { besideAddress } from './quoted-save.js';
 import { lineIsKorean } from './save-reaction-gates.js';
 import { firstPhotos } from './save-close.js';
-import { holdStill } from './save-drawings.js';
 import { loadSaveMaterials } from './save-material.js';
 import { RELATED_INSPIRATION_MIN_COSINE } from './signal-derivation-thresholds.js';
 import { isRefused, saidNo, saysItAgain } from './said-no.js';
@@ -199,6 +198,17 @@ export async function lookForAskedAnswer(db: Db, profileId: string, inspirationI
 }
 
 export type AskedOutcome = 'answered' | 'no' | 'refused' | 'skipped' | 'failed';
+
+/** Locks these inspirations, and what is read off them, until the answer is stored. False: one is gone or left memory. */
+async function holdStill(tx: Tx, profileId: string, ids: readonly string[]): Promise<boolean> {
+  if (!ids.length) return true;
+  const held = await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...ids]), isNull(inspirations.memoryExcludedAt))).for('share');
+  if (held.length !== ids.length) return false;
+  await tx.select({ id: attachments.id }).from(attachments).where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, [...ids]))).for('share');
+  await tx.select({ id: reflections.id }).from(reflections).where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, [...ids]))).for('share');
+  return true;
+}
+
 /** The one call, and what code makes of it. Asked once: a refusal, a fault or a no is the end of this pair. */
 export async function writeAskedAnswer(db: Db, provider: Pick<ModelProvider, 'answerAsked'>, input: { profileId: string; inspirationId: string; entryId: string; beforeCommit?: (tx: Tx) => Promise<void> }): Promise<AskedOutcome> {
   const { profileId, inspirationId, entryId } = input;
