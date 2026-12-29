@@ -29,6 +29,8 @@ let root: Root;
 let touch: boolean;
 let hasPassword: boolean;
 let deleted: unknown[];
+/** Trash by page, by the place it is asked from. */
+let later: Record<string, unknown>;
 let calls: Array<{ path: string; method: string }>;
 const SAVE = { id: "gone", text: "A line let go of", kind: "note", hadPhoto: false, attachmentCount: 0, keptAt: "2026-12-01T00:00:00Z", deletedAt: "2026-12-20T00:00:00Z", goneAt: "2027-01-19T00:00:00Z" };
 const closed = vi.fn(), saveOne = vi.fn(), changed = vi.fn();
@@ -40,7 +42,7 @@ const base: SettingsPanelProps = {
 };
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  touch = true; hasPassword = true; deleted = [SAVE]; calls = [];
+  touch = true; hasPassword = true; deleted = [SAVE]; later = {}; calls = [];
   closed.mockClear(); saveOne.mockClear(); changed.mockClear();
   localStorage.setItem("waka.ui.locale", "ko-KR");
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -51,7 +53,11 @@ beforeEach(() => {
     if (path.endsWith("/auth/me")) return Response.json({ account: { id: "a", email: "someone@example.test", isAdmin: false, hasPassword }, profile: { id: "p", accountId: "a", type: "human", name: "Someone" } });
     if (path.endsWith("/auth/passkeys")) return Response.json({ passkeys: [{ id: "k1", synced: true, createdAt: "2026-12-01T00:00:00Z" }] });
     if (path.includes("/introductions")) return Response.json({ available: true, consent: { enabled: false, answered: true }, offerConsent: false, introduction: null });
-    if (path.includes("/inspirations/deleted") && method === "GET") return Response.json({ deleted });
+    if (path.includes("/inspirations/deleted") && method === "GET") {
+      const page = later[new URL(path, "https://x.test").searchParams.get("cursor") ?? ""];
+      if (page === "down") return Response.json({ error: "down" }, { status: 503 });
+      return Response.json(page ?? { deleted });
+    }
     if (path.endsWith("/sessions")) return Response.json({ sessions: [["here", true], ["other", false]].map(([id, current]) => ({ id, deviceLabel: id, current, profile: { id: "p", name: "n", type: "human" }, createdAt: "2026-12-01T00:00:00Z", lastSeenAt: "2026-12-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z" })) });
     if (path.endsWith("/profiles")) return Response.json({ profiles: [{ id: "p", accountId: "a", type: "human", name: "Someone" }] });
     if (path.endsWith("/keeper-keys")) return Response.json({ keys: [] });
@@ -188,4 +194,26 @@ it("How WAKA works ends in doing it", async () => {
   await press("[data-settings-commit]");
   expect(closed).toHaveBeenCalledOnce();
   expect(saveOne).toHaveBeenCalledOnce();
+});
+
+/* Trash showed two hundred and said nothing of the rest (review, 2026-12-29). */
+it("Trash goes on: the row at its end brings the next page, says when it could not, and is gone at the end", async () => {
+  const one = (id: string) => ({ ...SAVE, id, text: `line ${id}` });
+  later = { "": { deleted: [one("1"), one("2")], nextCursor: "p2" }, p2: "down" };
+  await start(); await press('button[data-settings-target="trash"]');
+  const rows = () => [...host.querySelectorAll<HTMLElement>("[data-trash-row]")].map((node) => node.dataset.trashRow);
+  const more = () => host.querySelector("[data-trash-more]")?.textContent;
+  expect([rows(), more()]).toEqual([["1", "2"], "더 보기"]);
+  await press("[data-trash-more]");
+  expect([rows(), host.querySelector("[role=alert]")?.textContent]).toEqual([["1", "2"], "삭제한 메모를 불러오지 못했어요."]);
+  later.p2 = { deleted: [one("2"), one("3")] };
+  await press("[data-trash-more]");
+  expect([rows(), more(), host.querySelector("[role=alert]")]).toEqual([["1", "2", "3"], undefined, null]);
+});
+it("emptied down to nothing while there is more behind it, Trash is not called empty: the rest comes", async () => {
+  later = { "": { deleted: [SAVE], nextCursor: "p2" }, p2: { deleted: [{ ...SAVE, id: "older", text: "an older line" }] } };
+  await start(); await press('button[data-settings-target="trash"]');
+  await press('[data-trash-row="gone"]'); await press("[data-trash-restore]");
+  expect(host.querySelector('[data-trash-row="older"]')).not.toBeNull();
+  expect(host.textContent).not.toContain("비어 있어요");
 });

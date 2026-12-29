@@ -5,8 +5,9 @@
  * navigation system): one line asking for what is already saved elsewhere, and
  * the bubble's usual foot row with three acts. Photos opens the picker the
  * bar's photo button opens, many at once (on the iOS build the web view hands
- * the same input to the system's photo picker); Files opens the file chooser
- * on the kinds a save already takes. Not now is remembered by the caller.
+ * the same input to the system's photo picker); Words opens the page where they
+ * are pasted or a file of them is chosen (2026-12-29: it was Files, and the
+ * chat with oneself most people keep is not a thing they call a file). Not now is remembered by the caller.
  *
  * THE PICKER OPENS INSIDE THE PRESS, as on the bar: a file input may only be
  * clicked from a person's own gesture.
@@ -21,8 +22,10 @@ import { BreathWords } from './BreathWords';
 
 export function ImportAsk(props: {
   locale: SupportedLocale;
-  /** Clicks one of `ImportPickers`' inputs, inside this press. */
-  onOpen: (door: ImportDoor) => void;
+  /** Clicks the photos input, inside this press. */
+  onPhotos: () => void;
+  /** Where words are pasted or a file of them is chosen: the page in Settings. */
+  onWords: () => void;
   onNotNow: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
@@ -30,8 +33,8 @@ export function ImportAsk(props: {
     <>
       <span className="jar-char-bubble-reading"><BreathWords text={say('worldImportAsk')} /></span>
       <span className="jar-char-bubble-acts">
-        <button type="button" className="jar-char-bubble-act" onClick={() => props.onOpen('photos')}>{say('worldImportPhotos')}</button>
-        <button type="button" className="jar-char-bubble-act" onClick={() => props.onOpen('files')}>{say('worldImportFiles')}</button>
+        <button type="button" className="jar-char-bubble-act" onClick={props.onPhotos}>{say('worldImportPhotos')}</button>
+        <button type="button" className="jar-char-bubble-act" onClick={props.onWords}>{say('worldImportWords')}</button>
         <button type="button" className="jar-char-bubble-act" onClick={props.onNotNow}>{say('worldNotNow')}</button>
       </span>
     </>

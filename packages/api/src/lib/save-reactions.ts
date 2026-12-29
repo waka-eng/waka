@@ -179,10 +179,10 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
   const closeIds = new Set([...found.near, ...found.older].map(row => row.id));
   const candidates: SaveLinkCandidate[] = offered.map(id => {
     const earlier = materials.get(id)!;
-    return { id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: closeIds.has(id),
+    return { id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: closeIds.has(id), ...(earlier.broughtIn ? { broughtIn: true } : {}),
       sharesSignal: mine.size ? evidence.some(row => row.inspirationId === id && mine.has(row.signalId)) : null };
   });
-  return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt, candidates };
+  return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt, candidates, broughtIn: Boolean(save.broughtIn) };
 }
 
 /** A dropped connection (Node's fetch reports it as a TypeError, usually
@@ -253,7 +253,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   /* THE LINK IS CHOSEN IN CODE (`save-link.ts`): every one offered is held
      to both saves' own words, and the best placed that stands is the one. */
   const choose = (answer: typeof result) => chooseSaveLink(answer.links?.filter(row => !saysItAgain(row.line, no)), { ground: loaded.ground, voice: loaded.voice,
-    preferredLocale: loaded.input.preferredLocale, savedAt: loaded.savedAt, amongFirst, candidates: loaded.candidates });
+    preferredLocale: loaded.input.preferredLocale, savedAt: loaded.savedAt, amongFirst, broughtIn: loaded.broughtIn, candidates: loaded.candidates });
   /* THE BEST OF THREE THOUGHTS (2026-12-28): one call writes them, reads each
      back and marks it, and they arrive best first (`parseSaveReaction`). The
      first that passes the checks here, was not marked under the bar, and will

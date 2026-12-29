@@ -32,6 +32,7 @@ import { getDb } from "../lib/db.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
+import { readInItsTurn } from "../lib/brought-together.js";
 import { recordOperationalFault } from "../lib/operational-fault.js";
 import type { AuthenticatedSession } from "../lib/session.js";
 import { standingKey } from "../lib/mcp-reads.js";
@@ -177,6 +178,7 @@ export function registerCaptureRoutes(
           ...(parsed.data.attachments ? { attachments: parsed.data.attachments } : {}),
           experience: parsed.data.experience ?? null, citedPrincipleIds,
           ...(parsed.data.arrivedVia ? { arrivedVia: parsed.data.arrivedVia } : {}),
+          ...(parsed.data.oneOfMany ? { oneOfMany: true } : {}),
           reflections: reflectionInputs.map((reflection) => ({ question: reflection.question, answer: reflection.answer ?? null, skipped: reflection.skipped ?? false })) },
       }, async (tx) => {
       /* A FIRST VISIT SAVES A FEW THINGS, and hears back about fewer
@@ -280,7 +282,8 @@ export function registerCaptureRoutes(
         const derive = () => requestSignalDerivation({ profileId: target.profileId, inspirationId: inserted.id, reason: "created" }, tx);
         /* Before any reading exists, a save with words asks for a hunch
            (insight goal, phase 3); an agent's own observation does not. */
-        const hunch = async () => { if (parsed.data.text && source === "app" && !session.guest) await enqueueHunchAfterSave(target.profileId, tx); };
+        /* One of many brought in asks for neither: the last of them does (`brought-together.ts`). */
+        const hunch = async () => { if (!parsed.data.oneOfMany && parsed.data.text && source === "app" && !session.guest) await enqueueHunchAfterSave(target.profileId, tx); };
         /* And the creature says one line back about it (founder,
            2026-11-28), in the same commit so the worker can start at once.
            A save with something still to be read (a picture, a link, a
@@ -293,13 +296,14 @@ export function registerCaptureRoutes(
            did not decide on. */
         const personAtApp = !session.keyScoped && session.profile.type === "human";
         const react = async () => {
-          if (!personAtApp || source !== "app" || target.profileId !== session.profile.id || !(allowance?.reaction ?? true)) return;
+          if (parsed.data.oneOfMany || !personAtApp || source !== "app" || target.profileId !== session.profile.id || !(allowance?.reaction ?? true)) return;
           const reading = insertedAttachments.some((row) => row.enrichmentStatus === "pending");
           if (reading) await enqueueSaveReaction(target.profileId, inserted.id, tx, { waitingForRead: true });
           else if (parsed.data.text.trim()) await enqueueSaveReaction(target.profileId, inserted.id, tx);
         };
         /* Three asks of the queue about the one save, none needing another. */
         const [processing] = await together(derive, hunch, react);
+        if (parsed.data.oneOfMany) await readInItsTurn(tx, target.profileId, inserted.id);
         const saved={inspirationId:inserted.id,reflectionId:null,processing:processing.receipt};
         return {...saved,response:origin?await readSavedInspiration(tx,target.profileId,saved):{inspiration:{...serializeInspirationDetail(inserted,{attachments:insertedAttachments.map(serializeAttachment),reflections:insertedReflections}),conversationOrigin:null},processing:processing.receipt}};
       }, (tx, saved) => readSavedInspiration(tx, target.profileId, saved));

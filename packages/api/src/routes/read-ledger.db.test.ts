@@ -179,7 +179,7 @@ beforeEach(async () => { await t.truncateAll(); flagOn = true; });
 it('EVERY READ IS WRITTEN AT THE DOOR: each person in an answer, other than the asker, has a line for that door before the answer is served', async () => {
   const w = await week();
   const everyone = [w.organizer, ...w.students];
-  await t.sql`INSERT INTO pod_steps (pod_group_id, body, inspiration_ids) SELECT g.id, '같이 해볼 것 one thing', ARRAY[]::uuid[] FROM groups g WHERE g.kind = 'pod'`;
+  await t.sql`INSERT INTO pod_steps (pod_group_id, body, inspiration_ids, from_shown) SELECT g.id, '같이 해볼 것 one thing', ARRAY[]::uuid[], true FROM groups g WHERE g.kind = 'pod'`;
   const driven = new Set<string>();
   let named = 0;
   for (const door of doors(w)) {

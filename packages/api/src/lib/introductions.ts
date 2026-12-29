@@ -869,8 +869,8 @@ export async function readRawMaterial(db: Pick<Db, "execute">, profileId: string
       SELECT concat_ws(' ', i.text, i.prompt, i.category) AS t, false AS s FROM inspirations i WHERE i.profile_id = ${id}
       UNION ALL SELECT concat_ws(' ', a.name, a.enrichment_text, a.transcript_correction), false FROM attachments a WHERE a.profile_id = ${id}
       UNION ALL SELECT concat_ws(' ', a.title, a.description, a.site_name, a.url, a.final_url, a.hostname), true FROM attachments a WHERE a.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', d.text, d.category), false FROM deleted_inspirations d WHERE d.profile_id = ${id}
-      UNION ALL SELECT concat_ws(' ', d.reflections::text, d.attachments::text), true FROM deleted_inspirations d WHERE d.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', d.text, d.prompt, d.category), false FROM deleted_inspirations d WHERE d.profile_id = ${id}
+      UNION ALL SELECT concat_ws(' ', d.reflections::text, d.attachments::text, d.carried::text), true FROM deleted_inspirations d WHERE d.profile_id = ${id}
       UNION ALL SELECT concat_ws(' ', r.question, r.answer), false FROM reflections r WHERE r.profile_id = ${id}
       UNION ALL SELECT concat_ws(' ', ra.question, ra.connection, ra.answer), false FROM review_answers ra WHERE ra.profile_id = ${id}
       UNION ALL SELECT s.statement, false FROM signals s WHERE s.profile_id = ${id}

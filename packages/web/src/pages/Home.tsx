@@ -10,7 +10,7 @@ import { usePrincipleCohort } from '../lib/use-principle-cohort';
 import { pastedFiles } from '../lib/pasted';
 import { takeHandedToHome } from '../lib/bar-handoff';
 import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/cohort-placement';
-import { enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
+import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
 import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
 import { momentAt } from '../lib/week-moment';
@@ -176,7 +176,7 @@ import { bakePalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import type { DrawnFrom } from '../components/ThoughtDrawing';
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
-import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
+import { canKeep, KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
@@ -288,7 +288,9 @@ import {
   ApiError,
   type ApiInspiration,
 } from "../lib/api";
-import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
+import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, siftNotes, type ImportDoor } from "../lib/day-one-import";
+import { pairLast, readBrought } from "../lib/many-notes";
+import { BringNotes, type NotesToBring } from "../components/BringNotes";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
 import { FirstAsk } from "../components/FirstAsk";
 import { useFirstReadRunning } from "../lib/first-read";
@@ -6147,19 +6149,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
      fine. Both lines stay true to what happens: it goes by itself either way
      (`WeekOutboxFlush`), and the words follow the network while they stand. */
   const networkGone = useNetworkGone();
-  const waitLine = say(networkGone ? 'weekWaiting' : 'worldSendsItself');
-  const saysWaiting = charSay !== '' && [say('weekWaiting'), say('worldSendsItself')].includes(charSay);
+  const waitLine = say(networkGone ? 'weekWaiting' : outbox.bringing || (!outbox.waiting && charSay === say('worldImportBringing')) ? 'worldImportBringing' : 'worldSendsItself');
+  const saysWaiting = charSay !== '' && [say('weekWaiting'), say('worldSendsItself'), say('worldImportBringing')].includes(charSay);
   useEffect(() => { if (saysWaiting) setCharSayNow(waitLine); }, [saysWaiting, waitLine]);
   const arrived = useRef<(news: OutboxNews) => void>(() => {});
   arrived.current = news => {
     if (news.scope.accountId !== storageScope?.accountId || news.scope.profileId !== storageScope.profileId) return;
     const quiet = !mouthOpen && !reviewing && (!charSay || saysWaiting || [say('worldBubbleKept'), say('worldSavedAfterWait')].includes(charSay));
+    /* MANY BROUGHT IN ARE ONE ACT (2026-12-29): the rest are there without a
+       light or a word each, and the last rises and is spoken of for all. */
+    if (news.kind === 'landed' && news.among) { if (news.among === 'behind') landImported(news.made); else void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     if (news.kind === 'landed') { if (quiet && !kept.holds()) setCharSay(say('worldSavedAfterWait')); void riseAndLand(news.made, () => !readingMountedRef.current); return; }
-    if (news.kind === 'added') { if (quiet) setCharSay(waitLine); return; }
-    if (news.kind !== 'rested' || mouthOpen || reviewing) return;
+    if (news.kind === 'added') { if (quiet) setCharSay(storageScope && !networkGone && !weekOutboxWaiting(storageScope, true) ? say('worldImportBringing') : waitLine); return; }
+    if (news.kind !== 'rested' || news.among === 'behind' || mouthOpen || reviewing) return;
     const made = news.newest, detail = toInspirationDetail(made);
     importTimers.current.push(window.setTimeout(() => {
-      const line = { owner: `${news.scope.accountId}:${news.scope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments, came: true as const };
+      const line = { owner: `${news.scope.accountId}:${news.scope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments, ...(news.among ? {} : { came: true as const }) };
       /* Nobody pressed the line that stands away: this one is a dot behind it. */
       if (kept.holds() || !quiet) { kept.join(line); return; }
       kept.put(line); setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
@@ -6241,14 +6246,46 @@ const RETRY_READ_LIMIT_MS = 20_000;
      request id per text, so Save pressed again after a lost answer is the
      same save. */
   const pastedSave = useRef<{ words: string; id: string } | null>(null);
+  /* ═══ MANY NOTES AT ONCE (2026-12-29, `BringNotes`) ═══ Three doors, one
+     page: a paste in Settings, a file, and a paste in the ordinary note. What
+     is chosen joins the line on this device in one write and home says the
+     rest, so Settings, or the note, is left as it goes. */
+  const [toBring, setToBring] = useState<(NotesToBring & { note?: { id: string; revision: number; text: string } }) | null>(null);
+  /* Settings opened on its bring page, or put away: the menu is begun again. */
+  const [menuRound, setMenuRound] = useState<{ n: number; startsAt?: 'bring' }>({ n: 0 });
+  const myName = auth?.profile?.name;
+  const bringNotes = async (texts: string[]) => {
+    if (!storageScope || !toBring) return;
+    await enqueueBrought(storageScope, pairLast(texts));
+    const note = toBring.note;
+    setToBring(null); answerImport('files');
+    if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
+    else setMenuRound(was => ({ n: was.n + 1 }));
+  };
+  const pickImports = (files: File[], door: ImportDoor) => {
+    if (door === 'photos') { startImport(files, door); return; }
+    void siftNotes(files, myName).then(({ rest, notes, others, nothing, ...how }) => {
+      if (!readingMountedRef.current) return;
+      if (rest.length) startImport(rest, door);
+      if (notes.length) setToBring({ notes, ...how });
+      if (others || nothing) {
+        /* each file is told for itself: an earlier one's end does not end this */
+        const said: MessageKey[] = [others ? 'bringOthers' : 'bringNothing'];
+        setImportNotice(said);
+        importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_NOTICE_MS));
+      }
+    });
+  };
+  /* The bar's photo button is not on the bring page; its two doors are. */
+  const importTrouble = useMemo(() => (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'), [importNotice]);
   const settingsDoors = {
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
     ...(screenWay ? { onHomeScreen: () => navigate('/home-screen') } : {}),
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
-      /* The bar's photo button is not on that page; its two doors are. */
-      trouble: (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'),
+      trouble: importTrouble,
+      myName, onSeveral: setToBring,
       onPhotos: () => importPhotosRef.current?.click(),
       onFiles: () => importFilesRef.current?.click(),
       onWords: async (words: string) => {
@@ -6362,6 +6399,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     files: inputMedia.length,
     letters: draft.trim().length,
   };
+  const [pastedBig, setPastedBig] = useState(false);
+  const pastedNotes = useMemo(() => {
+    if (!mouthOpen || !(pastedBig || draft.length > KEEP_WORDS_LIMIT)) return null;
+    const found = readBrought(draft, auth?.profile?.name);
+    return found.kind === 'many' ? found : null;
+  }, [mouthOpen, pastedBig, draft, auth?.profile?.name]);
+  useEffect(() => { if (!draft) setPastedBig(false); }, [draft]);
   const keepReadinessRef = useRef(keepReadiness); keepReadinessRef.current = keepReadiness;
   const whyNotKeeping = whyNotKept(keepReadiness);
   /* THE BAR'S OWN PREDICATE, FROM THE FILE THAT OWNS THE RULE. This was
@@ -6551,7 +6595,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (composerEpoch.current !== epoch) return;
         await leaveForTheLine(submittedReference, text, files.flatMap(item => item.uploaded ? [item.uploaded.key] : []));
       };
-      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope)))) {
+      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope, true)))) {
         try { await wait(); return; }
         catch (reason) { if (late) throw reason; /* this phone cannot hold the line: it is sent, and sent again, from this page */ }
       }
@@ -7188,7 +7232,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const saying = `${charSay}#${keptSaves}#${replyBeat}`;
     if (lineSince.current.said !== saying) lineSince.current = { said: saying, at: Date.now() };
     const saved = charSay === say('worldBubbleKept');
-    const stay = bubbleStayMs({ kept: saved, looking: saved && awaited, elapsedMs: Date.now() - lineSince.current.at });
+    /* Many brought in take longer than a line stands: it stays until they are in (and then goes, `saysWaiting`), or is the bar's to say. */
+    const stay = charSay === say('worldImportBringing') ? 30_000 : bubbleStayMs({ kept: saved, looking: saved && awaited, elapsedMs: Date.now() - lineSince.current.at });
     const id = window.setTimeout(() => { lineSince.current = { said: '', at: 0 }; replyLineRef.current = ''; setCharSay(""); }, stay);
     return () => window.clearTimeout(id);
   }, [charSay, awaited, keptSaves, replyBeat]);
@@ -9463,7 +9508,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
         void inspirationSave.retry();
       }}>{say(noteBarSaveLabel)}</button>
   );
-  const noteBarState = (<>
+  /* ═══ SEVERAL NOTES PASTED INTO ONE (2026-12-29) ═══ A quiet way beside
+     Save, and only after a paste: never while somebody is writing a list. It is
+     also the way on for a paste longer than one inspiration holds. */
+  const apart = !noteBarSave || inputMedia.length || recording.phase !== 'idle' || atWall.kind !== 'self' || (whyNotKeeping && whyNotKeeping !== 'worldComposerTooLong') || !(pastedBig || whyNotKeeping) || !(pastedNotes?.notes.length) ? null
+    : <span className="waka-dock-state" data-said=""><button type="button" data-note-apart onClick={() => { void keepDraft(); const now = composerDraft.current.current; setToBring({ ...pastedNotes, note: { id: now.id, revision: now.revision, text: draftRef.current } }); }}>{say('bringApart')}</button></span>;
+  const noteBarState = apart && (!composerState || whyNotKeeping === 'worldComposerTooLong') ? apart : (<>
                 {/* (Dictation has no line here: while it listens the bar is
                     `ListeningView`, which says where the audio goes.) */}
                 {recording.phase !== 'idle' ? (
@@ -11728,7 +11778,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                              the hunch and the forming pattern, which it never
                              stands in front of (`askToImport`); asked once,
                              and any answer gives the bubble back. */
-                          <ImportAsk locale={locale} onOpen={door => (door === 'photos' ? importPhotosRef : importFilesRef).current?.click()}
+                          <ImportAsk locale={locale} onPhotos={() => importPhotosRef.current?.click()} onWords={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'bring' }))}
                             onNotNow={() => answerImport('not_now')} />
                         ) : asksForFirst && !offline && storageScope ? (
                           <FirstAsk locale={locale} photos={importPhotosRef} onWrite={startNewInspiration} />
@@ -12109,7 +12159,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             mouthCaretRef.current = next.caret; draftRef.current = next.text; setDraft(next.text); setMouthNote('');
           }}
           save={inspirationSave} recording={recording} inputRef={mouthFieldRef}
-          onText={(text, caret) => { mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
+          onText={(text, caret) => { if (text.length - draftRef.current.length > 60) setPastedBig(true); mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
           onFiles={files => { void addInspirationFiles(files); }}
           /* A drop while a save is in flight is refused in words, on the
              note's own line, never taken and lost (founder, 2026-12-27). */
@@ -13415,7 +13465,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) }
             : standingAsAgent ? undefined
-            : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
+            : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : outbox.bringing ? 'worldImportBringing' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
              archive's, which leads with the same search. With the Actions
@@ -13430,10 +13480,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
           the bubble (see `importPhotosRef`). */}
-      {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={startImport} /> : null}
+      {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={pickImports} /> : null}
+      {toBring ? <BringNotes found={toBring} locale={locale} onSave={bringNotes} onBack={() => setToBring(null)} /> : null}
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
       <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp} />
-      {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
+      {phase==='ready'?<Menu key={menuRound.n} startsAt={menuRound.startsAt} locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
         /* THE DOOR TO THE COHORT'S WEEK (2026-12-28): one word in the corner
            home keeps empty, across from the cog, and only for a member. A
            word and never a count; for anyone else the corner stays empty. */

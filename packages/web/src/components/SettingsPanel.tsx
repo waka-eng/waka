@@ -3,7 +3,7 @@ import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
-import { apiPath, ApiError, getJson } from "../lib/api/http";
+import { ApiError } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { checkedNativeApiOrigin } from "../lib/platform/api-origin";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
@@ -17,6 +17,7 @@ import { publicWebOrigin } from "../lib/public-origins";
 import { BringInGroups, BringInLine, useBringIn, type BringIn } from "./SettingsBringIn";
 import { RowState, SettingsAsk, SettingsFrame, SettingsGroup, SettingsWait } from "./SettingsFrame";
 import { TrashGroups, useTrash } from "./SettingsTrash";
+import { readWholeExport } from "../lib/whole-export";
 const LegalArticle = lazy(() => import("../pages/LegalDocument").then(module => ({ default: module.LegalArticle })));
 import { HowItWorksBody } from "./HowItWorksPanel";
 import { ConnectTools } from "./ConnectTools";
@@ -51,6 +52,8 @@ export interface SettingsPanelProps {
   onArchiveChanged?: () => void;
   /** The doors saves from other apps come in by (`SettingsBringIn`). */
   bringIn?: BringIn;
+  /** The page it opens on, when it was not opened by its own cog. */
+  startsAt?: "bring";
   /** How to keep WAKA on this phone's home screen; absent where it is there already, or cannot be. */
   onHomeScreen?: () => void;
   /** Opens the notepad, from the end of How WAKA works. */
@@ -101,7 +104,7 @@ const TITLE: Record<Page, MessageKey> = {
 export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const { locale } = props;
   const say = useCallback((key: MessageKey) => t(locale, key), [locale]);
-  const [open, setOpen] = useState<Page | null>(null);
+  const [open, setOpen] = useState<Page | null>(props.startsAt ?? null);
   /* The English text a Korean reader asked for, read in the same page. */
   const [original, setOriginal] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -273,7 +276,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           </button>
         </SettingsGroup>)
         : open === "bring" ? page(props.bringIn ? <BringInGroups locale={locale} bringIn={props.bringIn} here={here} /> : null,
-          props.bringIn ? <BringInLine locale={locale} bringIn={props.bringIn} here={here} onSee={() => { props.onClose(); props.bringIn?.onSaves(); }} /> : null)
+          props.bringIn ? <BringInLine locale={locale} here={here} onSee={() => { props.onClose(); props.bringIn?.onSaves(); }} /> : null)
         : open === "trash" ? page(props.activeProfileId ? <TrashGroups locale={locale} profileId={props.activeProfileId} trash={trash} onRestored={props.onArchiveChanged} /> : null, say("worldDeletedKeptFor"))
         : open === "data" ? page(<DataGroup locale={locale} />)
         : open === "info" ? page(<SettingsGroup label={say("worldHowItWorksTitle")}>
@@ -399,7 +402,7 @@ function DataGroup({ locale }: { locale: SupportedLocale }) {
   const objectUrl = useRef<string | null>(null);
   const file = useRef<File | null>(null);
   const [phase, setPhase] = useState<"idle" | "busy" | "ready" | "done">("idle");
-  const [error, setError] = useState<"profileExportTooLarge" | "profileExportFailed">();
+  const [failed, setFailed] = useState(false);
   useEffect(() => () => {
     pending.current?.abort();
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
@@ -425,30 +428,28 @@ function DataGroup({ locale }: { locale: SupportedLocale }) {
     if (file.current) return deliver();
     const request = new AbortController();
     pending.current = request;
-    setError(undefined);
+    setFailed(false);
     setPhase("busy");
     /* NEVER STUCK (founder, 2026-11-27: "it's just like stuck here"): a read
-       that has not answered in a minute is called failed, with its retry. */
+       that has not answered in a minute is called failed, with its retry. A
+       long archive comes in parts, and each part that arrives starts the minute
+       again: slow is not stuck. */
     let timedOut = false;
-    const deadline = window.setTimeout(() => { timedOut = true; request.abort(); }, EXPORT_DEADLINE_MS);
+    const stop = () => { timedOut = true; request.abort(); };
+    let deadline = window.setTimeout(stop, EXPORT_DEADLINE_MS);
     try {
       if (isMobileBuild) {
         await (await platformServices()).openBrowser(checkedNativeApiOrigin());
         setPhase("idle");
       } else {
-        const bundle = await getJson<{ export: unknown }>(apiPath("/export"), "Could not prepare export", request.signal);
+        const whole = await readWholeExport(request.signal, () => { window.clearTimeout(deadline); deadline = window.setTimeout(stop, EXPORT_DEADLINE_MS); });
         if (request.signal.aborted) return;
-        if (!bundle?.export || typeof bundle.export !== "object") throw new Error("Invalid profile export");
-        file.current = new File([JSON.stringify(bundle)], EXPORT_NAME, { type: "application/json" });
+        file.current = new File([JSON.stringify({ export: whole })], EXPORT_NAME, { type: "application/json" });
         /* ONE PRESS: the file is handed over as soon as it is made. */
         await deliver();
       }
-    } catch (failure) {
-      if (timedOut) setError("profileExportFailed");
-      else if (!request.signal.aborted) {
-        setError(failure instanceof ApiError && failure.code === "export_too_large"
-          ? "profileExportTooLarge" : "profileExportFailed");
-      }
+    } catch {
+      if (timedOut || !request.signal.aborted) setFailed(true);
       if (!request.signal.aborted || timedOut) setPhase("idle");
     } finally {
       window.clearTimeout(deadline);
@@ -458,7 +459,7 @@ function DataGroup({ locale }: { locale: SupportedLocale }) {
 
   return (
     <SettingsGroup label={t(locale, "profileExportPrepare")}
-      after={error ? <p className="waka-account-failed" role="alert">{t(locale, error)}</p> : null}>
+      after={failed ? <p className="waka-account-failed" role="alert">{t(locale, "profileExportFailed")}</p> : null}>
       <p className="waka-settings-note">{t(locale, isMobileBuild ? "profileExportBrowserHint" : "settingsExportWhat")}</p>
       <button type="button" className="waka-settings-row" data-settings-commit data-export={phase} disabled={phase === "busy"} onClick={() => void prepare()}>
         <span>{t(locale, isMobileBuild ? "profileExportInBrowser" : "profileExportDownload")}</span>

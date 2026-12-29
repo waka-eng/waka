@@ -282,3 +282,27 @@ it('an upload the bucket no longer has goes up again from the bytes on the devic
   expect(net.bodies.at(-1)!.attachments).toMatchObject([{ type: 'image', key: 'object-2' }]);
   expect(news.filter((kind) => kind === 'landed' || kind === 'rested')).toEqual(['landed', 'rested']);
 });
+
+/* ═══ MANY BROUGHT IN AT ONCE (2026-12-29) ═══ */
+it('many brought in: the network goes half way, each arrives once and in order, and only the last speaks', async () => {
+  const { enqueueBrought, flushWeekOutbox, watchOutbox, weekOutboxWaiting } = await import('../src/lib/week-outbox');
+  const news: string[] = [];
+  const stop = watchOutbox((now) => { if (now.kind === 'landed' || now.kind === 'rested') news.push(`${now.kind} ${now.among}`); if (now.kind === 'landed' && net.created.length === 2) net.up = false; });
+  net.up = true;
+  await enqueueBrought(scope, ['하나', '둘', '셋', '넷']);
+  expect(weekOutboxWaiting(scope)).toBe(4); expect(weekOutboxWaiting(scope, true), 'they stand in nobody’s way').toBe(0);
+  await expect(flushWeekOutbox(scope)).rejects.toThrow();
+  expect(news).toEqual(['landed behind', 'landed behind', 'rested behind']);
+  net.up = true; await flushWeekOutbox(scope); stop();
+  expect(net.created.map((row) => row.text)).toEqual(['하나', '둘', '셋', '넷']);
+  expect(net.bodies.map((body) => (body as { oneOfMany?: true }).oneOfMany ?? false)).toEqual([true, true, true, false]);
+  expect(news.slice(3)).toEqual(['landed behind', 'landed last', 'rested last']);
+  expect(net.placed).toEqual([]);
+});
+it('what they write meanwhile goes before the old notes', async () => {
+  const { enqueueBrought, enqueueWeekSaves, flushWeekOutbox } = await import('../src/lib/week-outbox');
+  await enqueueBrought(scope, ['옛 메모', '더 옛 메모']);
+  await enqueueWeekSaves(scope, [{ text: '방금 쓴 것', media: [] }], null);
+  net.up = true; await flushWeekOutbox(scope);
+  expect(net.created.map((row) => row.text)).toEqual(['방금 쓴 것', '옛 메모', '더 옛 메모']);
+});

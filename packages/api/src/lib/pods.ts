@@ -28,7 +28,7 @@ import { formPods, podAffinity, POD_RULE_VERSION, type PodCandidate } from './po
 import { readCohortAffinity } from './cohort-affinity.js';
 import { readMutualPairs } from './meetings.js';
 import { citiesOf, originOf, recordPodFormed } from './pod-lasting.js';
-import { wordsIn } from './placed-words.js';
+import { noAnswerUnder, wordsIn } from './placed-words.js';
 import { hueOf, rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -166,7 +166,7 @@ export async function proposePods(db: Db, groupId: string): Promise<{ proposals:
       SELECT DISTINCT ON (gi.inspiration_id, e.model) e.profile_id, e.model, e.embedding
       FROM group_inspirations gi
       JOIN inspiration_embeddings e ON e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal'
-      WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+      WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}) AND ${noAnswerUnder('gi')}
       ORDER BY gi.inspiration_id, e.model, e.created_at DESC`) as unknown as Array<{ profile_id: string; model: string; embedding: number[] }> : [];
     /* One model's vectors are comparable; the most common one is used. */
     const models = new Map<string, number>();

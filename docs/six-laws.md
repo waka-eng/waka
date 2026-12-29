@@ -4609,6 +4609,27 @@ Tried and dropped: two lights inside WAKA (read as a mouth), the page opening by
 moves), their words in the row (a saved card in the bubble). Held by `save-link`, `first-day`,
 `kept-bubble`, `onboarding-intro-skip`.
 
+### Law 12, again: years of notes, brought in with one press (2026-12-29)
+
+A new person's two saves rarely relate, and their years of notes to themselves sit in KakaoTalk and
+Apple Notes. One paste was one save, a whole chat export came in as one block with its dates and
+names, and **a chat with somebody else came in with everything they had said**.
+- **What is plainly several is shown as several** (`many-notes.ts`, rules in code, on the device). In
+  doubt it is one: a poem, a lyric, a letter, an essay and a recipe have blank lines too.
+- **Other people's words stay out.** Two names in a chat: nothing is offered and it says why. No
+  "which one are you?": the same page would then hold the other's half. One name that is not theirs is
+  asked about first, because a mother nobody answered is one name too.
+- **A light beside it says it comes in** (`BringNotes`). Six drawn at 390 and 1000: filled cards (a
+  card is a saved thing), hairlines with faded words (did not say they could be pressed), one at a
+  time (a press for every note), by month (most sources give no date), two columns (no order to read
+  in), and the light, kept. Passwords and numbers begin unlit. Never how many.
+- **Thirty in is one act**: one line while they come, one light, one thought. The two likeliest to
+  meet are sent last, so that thought is about a pair of their own.
+- Two brought in may meet although they came in one minute: they were not written in one sitting. One
+  brought in and one written here in the same half hour still may not.
+Held by `many-notes`, `day-one-import`, `day-one-import-queue`, `week-outbox`, `brought-together.db`,
+`save-link`. **Still open:** a day over each note is not kept as its date (`data-model.md`).
+
 ## No word lost (2026-12-29)
 
 No founder words. An independent review read the day's releases for ways a person's words could go.
@@ -4670,6 +4691,35 @@ said nothing, while something else was true.
 Where to look next: any `catch` that sets a state about the PERSON (not a
 member, not found, signed out) without reading what the failure was; and
 anything sent later that carries a copy of more than it is about.
+
+## What is theirs (2026-12-29)
+
+No founder words. An independent review read the cohort evening, Trash and the export.
+
+**The boundary: "Nothing about a person reaches another person unless they chose to share that exact
+thing."** A pod's step is read by every podmate, and its writer was given the private answer under each
+inspiration, the words read in its picture, its transcript and its page. **The class: a sentence others
+read may be made only from what others are shown.** One function says what a cohort shows
+(`lib/cohort-shown`), the page and the writer both read it, and a word hidden in every private column is
+looked for in every answer. A private answer had also moved whose name was offered. Steps stored
+before are served to nobody. Held by `cohort-shown`, `cohort-shown-scope`.
+
+**Law 2, a choice forgotten.** Left out of memory, deleted and brought back, it was in memory again and
+read again. What comes back comes back as it was; only its place in a cohort is theirs to choose
+again. And a yes both had said, taken back, told the other: once both said it, it stands. Held by
+`inspirations-deleted`, `meetings`, `cohort-place`.
+
+**Law 2, "everything" that was not.** The export refused anyone past about 700, and left out what WAKA
+said and what they answered. It comes in parts now, and every table is in it or named with why not.
+Trash stopped at two hundred and did not say so: it goes on. Held by `export`, `profile-export`,
+`whole-export`, `settings-one-frame`.
+
+**Names or hues, never a count, for whoever organizes too.** "2 suggested, 1 answered" beside six names is
+about somebody. No figure about fewer than five, and figures that add up are shown together or not at
+all. Held by `organizer-totals`.
+
+**Look next** at any new table, model call or total: each now fails a test until somebody says whose it is
+and who reads it. And at `cohort-shown`'s list when an inspiration gets a new column.
 
 ## How to use this
 
