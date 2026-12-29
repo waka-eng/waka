@@ -7,6 +7,7 @@
 import { useState } from "react";
 
 import { t, type SupportedLocale } from "../../lib/i18n";
+import { publicWebOrigin } from "../../lib/public-origins";
 
 export function JoinLink({
   joinCode,
@@ -19,7 +20,7 @@ export function JoinLink({
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
 
   if (!joinCode) return null;
-  const link = `${window.location.origin}/join/${joinCode}`;
+  const link = `${publicWebOrigin()}/join/${joinCode}`;
 
   const copy = async () => {
     try {

@@ -5,7 +5,6 @@ import { bookmarkletHref } from "../lib/bookmarklet";
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
 import { ApiError } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
-import { checkedNativeApiOrigin } from "../lib/platform/api-origin";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
 import { fetchSessions, revokeSession, type ApiSession } from "../lib/api/sessions";
 import { fetchIntroductions, setIntroductionConsent } from "../lib/api/introductions";
@@ -21,6 +20,7 @@ import { readWholeExport } from "../lib/whole-export";
 const LegalArticle = lazy(() => import("../pages/LegalDocument").then(module => ({ default: module.LegalArticle })));
 import { HowItWorksBody } from "./HowItWorksPanel";
 import { ConnectTools } from "./ConnectTools";
+import { NoticesRow } from "./NoticesOffer";
 
 export interface SettingsPanelProps {
   locale: SupportedLocale;
@@ -210,6 +210,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         <SettingsGroup label={say("settingsThings")}>
           {props.bringIn ? row("bring", say("settingsBringIn")) : null}
           {props.onHomeScreen ? <button type="button" className="waka-settings-row" data-settings-home-screen onClick={props.onHomeScreen}><span>{say("homeScreenPut")}</span></button> : null}
+          {isMobileBuild ? <NoticesRow locale={locale} /> : null}
           {/* EMPTY IS SAID ON THE ROW, and then there is nowhere to go. */}
           {!props.activeProfileId ? null : trash.items?.length === 0
             ? <div className="waka-settings-row waka-settings-still" data-settings-empty="trash"><span>{say("worldDeletedShelf")}</span><RowState>{say("settingsTrashEmpty")}</RowState></div>
@@ -420,6 +421,11 @@ function DataGroup({ locale }: { locale: SupportedLocale }) {
   async function deliver() {
     const made = file.current;
     if (!made) return;
+    if (isMobileBuild) {
+      /* The phone's own sheet, which a web view cannot open for a file it made. */
+      try { setPhase(await (await platformServices()).handFile(made, EXPORT_NAME) === "handed" ? "done" : "ready"); } catch { setPhase("ready"); setFailed(true); }
+      return;
+    }
     if (matches("(pointer: coarse)") && typeof navigator.canShare === "function" && navigator.canShare({ files: [made] })) {
       /* Closed without choosing, or refused for want of a fresh press: the file is still here to save. */
       try { await navigator.share({ files: [made] }); setPhase("done"); } catch { setPhase("ready"); }
@@ -447,16 +453,11 @@ function DataGroup({ locale }: { locale: SupportedLocale }) {
     const stop = () => { timedOut = true; request.abort(); };
     let deadline = window.setTimeout(stop, EXPORT_DEADLINE_MS);
     try {
-      if (isMobileBuild) {
-        await (await platformServices()).openBrowser(checkedNativeApiOrigin());
-        setPhase("idle");
-      } else {
-        const whole = await readWholeExport(request.signal, () => { window.clearTimeout(deadline); deadline = window.setTimeout(stop, EXPORT_DEADLINE_MS); });
-        if (request.signal.aborted) return;
-        file.current = new File([JSON.stringify({ export: whole })], EXPORT_NAME, { type: "application/json" });
-        /* ONE PRESS: the file is handed over as soon as it is made. */
-        await deliver();
-      }
+      const whole = await readWholeExport(request.signal, () => { window.clearTimeout(deadline); deadline = window.setTimeout(stop, EXPORT_DEADLINE_MS); });
+      if (request.signal.aborted) return;
+      file.current = new File([JSON.stringify({ export: whole })], EXPORT_NAME, { type: "application/json" });
+      /* ONE PRESS: the file is handed over as soon as it is made. */
+      await deliver();
     } catch {
       if (timedOut || !request.signal.aborted) setFailed(true);
       if (!request.signal.aborted || timedOut) setPhase("idle");
@@ -469,9 +470,9 @@ function DataGroup({ locale }: { locale: SupportedLocale }) {
   return (
     <SettingsGroup label={t(locale, "profileExportPrepare")}
       after={failed ? <p className="waka-account-failed" role="alert">{t(locale, "profileExportFailed")}</p> : null}>
-      <p className="waka-settings-note">{t(locale, isMobileBuild ? "profileExportBrowserHint" : "settingsExportWhat")}</p>
+      <p className="waka-settings-note">{t(locale, "settingsExportWhat")}</p>
       <button type="button" className="waka-settings-row" data-settings-commit data-export={phase} disabled={phase === "busy"} onClick={() => void prepare()}>
-        <span>{t(locale, isMobileBuild ? "profileExportInBrowser" : "profileExportDownload")}</span>
+        <span>{t(locale, "profileExportDownload")}</span>
         {phase === "idle" ? null : <RowState live>{t(locale, phase === "busy" ? "settingsExportPreparing" : phase === "ready" ? "settingsExportReady" : "settingsExportDone")}</RowState>}
       </button>
     </SettingsGroup>
