@@ -202,6 +202,25 @@ const SECTIONS = {
   introductionMessages: some(t.introductionMessages, { fields: { body: t.introductionMessages.body, createdAt: t.introductionMessages.createdAt },
     where: (id) => sql`EXISTS (SELECT 1 FROM introductions i WHERE i.id = ${t.introductionMessages.introductionId} AND ((i.profile_a_id = ${id} AND ${t.introductionMessages.side} = 'a') OR (i.profile_b_id = ${id} AND ${t.introductionMessages.side} = 'b')))`,
     by: [t.introductionMessages.createdAt, t.introductionMessages.id] }),
+  /* People who find each other (goal `people-you-share-it-with`): their own side of it,
+     their own words. Never the other's words, id, colour, answer, or when they gave it. */
+  peopleFinding: whole(t.peopleFinding, { where: mine(t.peopleFinding.profileId), by: [t.peopleFinding.createdAt, t.peopleFinding.profileId], without: ["lastPassAt", "nightFrom", "lineFell"] }),
+  peopleFound: some(t.peopleFoundSides, { fields: { answer: t.peopleFoundSides.answer, answeredAt: t.peopleFoundSides.answeredAt, foundAt: t.peopleFoundSides.createdAt },
+    where: mine(t.peopleFoundSides.profileId), by: [t.peopleFoundSides.createdAt, t.peopleFoundSides.id] }),
+  peopleChats: some(t.peopleChatMembers, { fields: { chatId: t.peopleChatMembers.chatId, colour: t.peopleChatMembers.colour, showsName: t.peopleChatMembers.showsName, muted: t.peopleChatMembers.muted, joinedAt: t.peopleChatMembers.joinedAt, readAt: t.peopleChatMembers.readAt, leftAt: t.peopleChatMembers.leftAt,
+    topicIWrote: sql<string | null>`(SELECT c.topic FROM people_chats c WHERE c.id = ${t.peopleChatMembers.chatId} AND c.maker_id = ${t.peopleChatMembers.profileId})` },
+    where: mine(t.peopleChatMembers.profileId), by: [t.peopleChatMembers.joinedAt, t.peopleChatMembers.id] }),
+  peopleMessages: some(t.peopleMessages, { fields: { chatId: t.peopleMessages.chatId, body: t.peopleMessages.body, createdAt: t.peopleMessages.createdAt },
+    where: (id) => sql`EXISTS (SELECT 1 FROM people_chat_members m WHERE m.id = ${t.peopleMessages.memberId} AND m.profile_id = ${id})`, by: [t.peopleMessages.createdAt, t.peopleMessages.id] }),
+  peopleAnswers: some(t.peopleAnswers, { fields: { chatId: t.peopleAnswers.chatId, value: t.peopleAnswers.value, answeredAt: t.peopleAnswers.answeredAt,
+    asked: sql<string>`(SELECT a.kind FROM people_asks a WHERE a.id = ${t.peopleAnswers.askId})` },
+    where: (id) => sql`EXISTS (SELECT 1 FROM people_chat_members m WHERE m.id = ${t.peopleAnswers.memberId} AND m.profile_id = ${id})`, by: [t.peopleAnswers.answeredAt, t.peopleAnswers.askId, t.peopleAnswers.memberId] }),
+  /* That they blocked somebody, and when. Not whom: they never had more than a colour. */
+  peopleBlocks: some(t.peopleBlocks, { fields: { blockedAt: t.peopleBlocks.createdAt }, where: mine(t.peopleBlocks.blockerId), by: [t.peopleBlocks.createdAt, t.peopleBlocks.blockedId] }),
+  /* What they reported, in their words. The copy holds the other's words, so it is not theirs to take. */
+  peopleReports: some(t.peopleReports, { fields: { reason: t.peopleReports.reason, words: t.peopleReports.words, reportedAt: t.peopleReports.createdAt, dealtAt: t.peopleReports.dealtAt },
+    where: mine(t.peopleReports.reporterId), by: [t.peopleReports.createdAt, t.peopleReports.id] }),
+  peopleDevices: some(t.peopleDevices, { fields: { platform: t.peopleDevices.platform, lastSeenAt: t.peopleDevices.lastSeenAt }, where: mine(t.peopleDevices.profileId), by: [t.peopleDevices.lastSeenAt, t.peopleDevices.installationId] }),
   /* The ledger of reads by someone else ("what has to be true", 4): every day a
      cohort door answered other people with this one in the answer: the cohort,
      the door, the day, the seat of whoever read (the organizer or a member) and
@@ -245,6 +264,8 @@ export const LEFT_OUT: Record<string, string> = {
   /* work in progress */
   backgroundJobs: "work waiting to be done", backgroundJobRuns: "work that was done", inspirationProcessing: "how far the reading of an inspiration got", inspirationRevisions: "how many times it changed, a number", generationRevisions: "how many times it changed, a number",
   profilePrincipleHistory: "a count of principles made", inspirationSaveRequests: "so one press is not saved twice: ids and hashes", attachmentObjects: "where files lie in storage",
+  /* people who find each other: what stands between them, and what waits */
+  peopleFound: "how many were asked and until when: their own side of it is in peopleFound", peopleChats: "the talk itself, no words but the topic, which is in peopleChats for whoever wrote it", peoplePairs: "that WAKA once brought two people up: about both, told to neither", peopleAsks: "WAKA's own questions, with no person in them", peopleLinks: "a hash of a key", peopleLinkTries: "a counter against misuse, by a hash", peopleTellings: "a notice waiting to be sent, no words",
   /* other people's, or everybody's */
   groupMoments: "the program's own schedule", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",
