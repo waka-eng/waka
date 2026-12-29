@@ -40,6 +40,7 @@ import { clearInspirationDrafts, loadInspirationDraft, newInspirationDraft, sett
   type InspirationDraftMedia } from "./inspiration-draft-store";
 import { inspirationInputMedia } from "./inspiration-input";
 import { KEEP_FILE_LIMIT } from "./keep-ready";
+import { anotherAccountHere } from "./whose-session";
 import { forgetDevice, profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
 export interface WeekPlacement { groupId: string; momentId: string | null }
@@ -293,7 +294,7 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
     catch (error) { if (!(error instanceof ApiError && error.status === 404 && error.code === "save_not_found")) throw error; }
     if (id) {
       try { made = await within(signal, (own) => fetchInspiration(id!, owner, own)); }
-      catch (error) { throw error instanceof ApiError && error.status === 404 ? new ApiError({ status: 410, code: "saved_item_removed", message: "That saved item was removed.", unsaid: true }) : error; }
+      catch (error) { throw error instanceof ApiError && error.status === 404 && !(await anotherAccountHere(scope.accountId)) ? new ApiError({ status: 410, code: "saved_item_removed", message: "That saved item was removed.", unsaid: true }) : error; }
     }
   }
   if (!id) {

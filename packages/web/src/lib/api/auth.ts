@@ -18,8 +18,7 @@ import {
   patchJson,
   postJson,
   type ApiFieldErrors,
-  type ApiProfileType,
-} from "./http";
+  type ApiProfileType, pressedAs } from "./http";
 import { apiFetch, nativeSession, revokeRetiredNativeSessions } from './transport';
 import { isMobileBuild, platformServices } from '../platform';
 
@@ -269,9 +268,10 @@ export interface UpdateAuthPreferencesRequest {
  */
 export async function updateAuthPreferences(
   input: UpdateAuthPreferencesRequest,
+  /** Whose it is: it may be sent again later. */ as?: string,
 ): Promise<ApiViewer> {
   return patchJson<ApiViewer>(
-    apiPath("/auth/me/preferences"),
+    apiPath(`/auth/me/preferences${pressedAs(as)}`),
     input,
     "Failed to update preferences",
   );
@@ -295,9 +295,10 @@ export interface UpdateAuthProfileRequest {
  */
 export async function updateAuthProfile(
   input: UpdateAuthProfileRequest,
+  /** Whose it is: it may be sent again later. */ as?: string,
 ): Promise<ApiViewer> {
   return patchJson<ApiViewer>(
-    apiPath("/auth/me/profile"),
+    apiPath(`/auth/me/profile${pressedAs(as)}`),
     input,
     "Failed to update profile",
   );
