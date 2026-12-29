@@ -124,6 +124,8 @@ export interface CreateInspirationRequest {
   source?: ApiInspirationSource;
   /** The door it came through, when not typed in WAKA: counted weekly, never shown. */
   arrivedVia?: 'share' | 'import' | 'chat';
+  /** Brought in with more behind it: the last of them asks for the one thought (`brought-together.ts` on the server). */
+  oneOfMany?: true;
   /**
    * Omitted means private. The server's column default decides what unset
    * means, so this stays optional rather than defaulting on the client —

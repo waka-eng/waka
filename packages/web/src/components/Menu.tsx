@@ -133,6 +133,8 @@ export interface MenuProps {
    * fields is worse than a card with none. The name and address still show
    * in that case, because a check is the other thing this corner is for.
    */
+  /** It is mounted with Settings open on this page (home's ask to bring things in). */
+  startsAt?: SettingsPanelProps["startsAt"];
   settings?: Omit<SettingsPanelProps, "locale" | "email" | "onSignOut" | "onClose"> | null;
   /** Leaving. Absent on a surface that cannot sign out. */
   onSignOut?: () => void;
@@ -158,7 +160,7 @@ export interface MenuProps {
   hidden?: boolean;
 }
 
-export function Menu({ locale, items, current, left, actions, account, settings, onSignOut, onSettings, hidden }: MenuProps): JSX.Element | null {
+export function Menu({ locale, items, current, left, actions, account, settings, startsAt, onSignOut, onSettings, hidden }: MenuProps): JSX.Element | null {
   /* THE SWITCHER'S OWN OPEN STATE IS GONE WITH THE SHEET IT OPENED. The
      three rungs are laid out rather than listed (see `.waka-rungs`), so there
      is nothing to expand, nothing to focus into, nothing to close on Escape
@@ -180,7 +182,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
    * card away, which is also what a person expects from two buttons 44px
    * apart.
    */
-  const [corner, setCorner] = useState<null | "settings">(null);
+  const [corner, setCorner] = useState<null | "settings">(startsAt ? "settings" : null);
   useEffect(() => { onSettings?.(corner === "settings"); }, [corner, onSettings]);
   const account_open = corner === "settings";
   useEffect(() => {
@@ -457,7 +459,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
               onClose={() => { if (settingsBack.current) settingsBack.current(); else close(); }}>
               {/* THE PANEL OWNS ITS ONE HEADER: Close at its root, Back on a
                   sub-page (one level up). Escape calls the same handler. */}
-              <SettingsPanel {...settings} locale={locale}
+              <SettingsPanel {...settings} startsAt={startsAt} locale={locale}
                 onBeforeLeave={guard => { settingsLeave.current = guard; }}
                 onBackHandler={handler => { settingsBack.current = handler; }}
                 email={account?.email ?? null}

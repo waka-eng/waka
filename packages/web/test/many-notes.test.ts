@@ -29,7 +29,7 @@ const PHONE_KO = `나와의 채팅 님과 카카오톡 대화
 
 describe('a chat with oneself', () => {
   it('from a phone, in Korean: each message, over as many lines as it had, and nothing the app wrote', () => {
-    expect(readBrought(PHONE_KO)).toEqual({ kind: 'many', sure: true, notes: [
+    expect(readBrought(PHONE_KO)).toEqual({ kind: 'many', chat: true, sure: true, notes: [
       { text: '국은 눈을 감고 간을 봐야 맛을 안다' },
       { text: '버스에서 들은 말\n"거의 다 왔다는 말이 제일 멀다"\n\n두 번 곱씹음' },
       { text: 'https://example.com/film\n뺀 장면 얘기가 좋았다' },
@@ -150,5 +150,12 @@ describe('which of them goes last', () => {
     expect(pairLast(['기타는 불을 끄고 조율하면 더 잘 들린다', '새로 산 양말', '국은 눈을 감고 간을 본다', '불을 끄면 할머니 국 냄새가 난다', '버스 창가 자리'])).toHaveLength(5);
     expect(pairLast(['조율이 끝난 기타를 오래 안고 있었다', '새로 산 양말', '버스 창가 자리', '기타를 배우면 손끝이 단단해진다', '벚나무'])).toEqual(['새로 산 양말', '버스 창가 자리', '벚나무', '조율이 끝난 기타를 오래 안고 있었다', '기타를 배우면 손끝이 단단해진다']);
   });
+  it('one note kept twice is not two that meet', () => {
+    expect(pairLast(['할머니 국은 눈을 감고 간을 본다', '할머니 국은 눈을 감고 간을 본다 정말', '기타를 배우면 손끝이 단단해진다', '조율이 끝난 기타를 오래 안고 있었다']).slice(-2)).toEqual(['기타를 배우면 손끝이 단단해진다', '조율이 끝난 기타를 오래 안고 있었다']);
+  });
+  it('the same word with another ending is the same word', () => {
+    expect(pairLast(['기타는 불을 끄면 더 잘 들린다. 눈이 쉬어서 그런가 보다', '새로 산 양말', '국은 눈을 감고 간을 본다', '버스 창가 자리']).slice(-2)).toEqual(['기타는 불을 끄면 더 잘 들린다. 눈이 쉬어서 그런가 보다', '국은 눈을 감고 간을 본다']);
+  });
+  it('nothing is shared: a list or a link does not speak for the rest', () => { expect(pairLast(['새로 산 양말이 따뜻하다', 'https://example.com/film', '읽을 것\n- 등대지기의 겨울']).at(-1)).toBe('새로 산 양말이 따뜻하다'); });
   it('and nothing moves when nothing is shared', () => { expect(pairLast(['새로 산 양말', '버스 창가 자리'])).toEqual(['새로 산 양말', '버스 창가 자리']); });
 });

@@ -51,6 +51,8 @@ export interface SettingsPanelProps {
   onArchiveChanged?: () => void;
   /** The doors saves from other apps come in by (`SettingsBringIn`). */
   bringIn?: BringIn;
+  /** The page it opens on, when it was not opened by its own cog. */
+  startsAt?: "bring";
   /** How to keep WAKA on this phone's home screen; absent where it is there already, or cannot be. */
   onHomeScreen?: () => void;
   /** Opens the notepad, from the end of How WAKA works. */
@@ -101,7 +103,7 @@ const TITLE: Record<Page, MessageKey> = {
 export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const { locale } = props;
   const say = useCallback((key: MessageKey) => t(locale, key), [locale]);
-  const [open, setOpen] = useState<Page | null>(null);
+  const [open, setOpen] = useState<Page | null>(props.startsAt ?? null);
   /* The English text a Korean reader asked for, read in the same page. */
   const [original, setOriginal] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -273,7 +275,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           </button>
         </SettingsGroup>)
         : open === "bring" ? page(props.bringIn ? <BringInGroups locale={locale} bringIn={props.bringIn} here={here} /> : null,
-          props.bringIn ? <BringInLine locale={locale} bringIn={props.bringIn} here={here} onSee={() => { props.onClose(); props.bringIn?.onSaves(); }} /> : null)
+          props.bringIn ? <BringInLine locale={locale} here={here} onSee={() => { props.onClose(); props.bringIn?.onSaves(); }} /> : null)
         : open === "trash" ? page(props.activeProfileId ? <TrashGroups locale={locale} profileId={props.activeProfileId} trash={trash} onRestored={props.onArchiveChanged} /> : null, say("worldDeletedKeptFor"))
         : open === "data" ? page(<DataGroup locale={locale} />)
         : open === "info" ? page(<SettingsGroup label={say("worldHowItWorksTitle")}>

@@ -30,7 +30,7 @@ export interface BroughtNote {
 export type Brought =
   | { kind: 'one' }
   | { kind: 'others' }
-  | { kind: 'many'; notes: BroughtNote[]; sure: boolean; /** Only the newest are here; older ones, or one longer than an inspiration holds, are not. */ notAll?: true };
+  | { kind: 'many'; notes: BroughtNote[]; sure: boolean; /** It was a chat, not a run of notes. */ chat?: true; /** Only the newest are here; older ones, or one longer than an inspiration holds, are not. */ notAll?: true };
 
 /** As many as one import has ever brought in (`IMPORT_MAX_NOTES`). */
 export const MANY_NOTES_LIMIT = 100;
@@ -154,7 +154,7 @@ function fromChat(chat: NonNullable<ReturnType<typeof readChat>>, myName?: strin
   const who = names[0]!.toLowerCase(), mine = myName?.trim().toLowerCase();
   const result = offered(notes, !chat.company && (WITH_ONESELF.test(chat.head) || ME.has(who) || Boolean(mine) && who === mine));
   /* A chat that holds nothing of theirs to bring is not a note either. */
-  return result.kind === 'one' ? { kind: 'many', notes: [], sure: true } : result;
+  return result.kind === 'many' ? { ...result, chat: true } : { kind: 'many', notes: [], sure: true, chat: true };
 }
 
 /* ═══ NOTES ONE AFTER ANOTHER ═══ */
@@ -260,20 +260,25 @@ export function readBrought(input: string, myName?: string | null): Brought {
 
 /* ═══ WHICH OF THEM SPEAKS FOR THE REST ═════════════════════════════════════
    WAKA thinks out loud about the last one saved, beside the few before it. So
-   the two most likely to meet go last: the pair that shares the rarest words.
+   the two most likely to meet go last: the pair that shares the rarest words,
+   passing over one note kept twice, which says the same and joins nothing.
    The rest keep their order, oldest first. Nothing is claimed by this; whether
    the two really meet is decided where it always is. */
-const COMMON = new Set(['오늘', '내일', '어제', '그냥', '진짜', '정말', '너무', '나는', '내가', '우리', '하는', '있는', '없는', '같은', '그런', '이런', '하고', '해서', '했다', '있다', '없다', '싶다', '같다', '이거', '그거', '사람', '생각',
+const COMMON = new Set(['나', '내', '너', '네', '그', '이', '저', '거', '것', '게', '더', '안', '못', '때', '수', '한', '다', '또', '왜', '뭐', '오늘', '내일', '어제', '그냥', '진짜', '정말', '너무', '나는', '내가', '우리', '하는', '있는', '없는', '같은', '그런', '이런', '하고', '해서', '했다', '있다', '없다', '싶다', '같다', '이거', '그거', '사람', '생각',
   'this', 'that', 'with', 'have', 'from', 'what', 'when', 'just', 'like', 'they', 'them', 'your', 'about', 'there', 'would', 'been', 'were', 'will', 'more', 'some', 'then', 'than', 'really', 'today', 'think', 'people']);
-const wordsOf = (text: string) => new Set((text.replace(ADDRESS, ' ').toLowerCase().match(/[가-힣]{2,}|\p{Script=Latin}{4,}/gu) ?? []).filter(word => !COMMON.has(word)).map(word => /[가-힣]/u.test(word) ? word.slice(0, 2) : word.slice(0, 6)).filter(word => !COMMON.has(word)));
+const wordsOf = (text: string) => new Set((text.replace(ADDRESS, ' ').toLowerCase().match(/[가-힣]{2,}|\p{Script=Latin}{4,}/gu) ?? []).filter(word => !COMMON.has(word)).map(word => /[가-힣]/u.test(word) ? word.replace(/(?<=.)(?:에서|에게|으로|까지|부터|처럼|[은는이가을를에의도로와과만])$/u, '').slice(0, 2) : word.slice(0, 6)).filter(word => !COMMON.has(word)));
 export function pairLast(notes: string[]): string[] {
   const words = notes.map(wordsOf), count = new Map<string, number>();
   for (const set of words) for (const word of set) count.set(word, (count.get(word) ?? 0) + 1);
   let best = 0, pair: [number, number] | null = null;
   for (let later = notes.length - 1; later > 0; later -= 1) for (let earlier = later - 1; earlier >= 0; earlier -= 1) {
-    let shared = 0;
-    for (const word of words[later]!) if (words[earlier]!.has(word)) shared += 1 / count.get(word)!;
+    let shared = 0, same = 0;
+    for (const word of words[later]!) if (words[earlier]!.has(word)) { shared += 1 / count.get(word)!; same += 1; }
+    if (same > 2 && same > 0.6 * Math.min(words[later]!.size, words[earlier]!.size)) continue;
     if (shared > best) { best = shared; pair = [earlier, later]; }
   }
+  /* None meet: the newest that says something, not a link or a list, is the one to speak of. */
+  const said = [...notes].reverse().find(note => !/^https?:|^\s*[-*•·☐☑]/mu.test(note) && letters(note) > 7);
+  if (!pair && said) return [...notes.filter(note => note !== said), said];
   return pair ? [...notes.filter((_, at) => !pair!.includes(at)), notes[pair[0]]!, notes[pair[1]]!] : notes;
 }

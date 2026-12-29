@@ -69,7 +69,7 @@ async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { awai
    and the bar's lit photo button is this ask's Photos door
    (`empty-home-asks.test.tsx`). The bring-in ask is the same ask, once, from
    the first save on; so the tests of the ask itself start with one save. */
-const ASK = 'Screenshots sitting in your camera roll?';
+const ASK = 'Got screenshots, or things you wrote in other apps?';
 const ONE = { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 };
 const notice = () => world!.container.querySelector('.waka-home-bar-notice')?.textContent ?? '';
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
@@ -88,9 +88,9 @@ it('asks a new person once, and Not now is remembered for this profile', async (
   FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).toContain(ASK);
-  expect(act_('Photos') && act_('Files') && act_('Not now'), 'the ask has no Photos, Files and Not now').toBeTruthy();
+  expect(act_('Photos') && act_('Words') && act_('Not now'), 'the ask has no Photos, Words and Not now').toBeTruthy();
   expect(world.container.querySelector('.jar-char-bubble')?.getAttribute('data-invites'), 'a tap on the creature would light the notepad').toBeNull();
-  /* One line only (founder: strip descriptive text; Photos and Files already say what comes in). */
+  /* One line only (founder: strip descriptive text; Photos and Words already say what comes in). */
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of'), 'a second line came back under the ask').toBeNull();
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the bar\'s photo door is not lit beside the ask').not.toBeNull();
   await act(async () => act_('Not now')!.click()); await settle();
@@ -352,4 +352,73 @@ it('brings ten screenshots from the bar in as ten saves, never as one note that 
   expect(vi.mocked(createInspiration).mock.calls.filter(([made]) => made.attachments?.length === 1)).toHaveLength(10);
   expect(world.container.querySelector('.waka-compose-save'), 'a note opened over the ten').toBeNull();
   expect(notice()).toBe('');
+});
+
+/* ═══ MANY NOTES AT ONCE (2026-12-29) ═══ What leaves the phone is the app
+   shell's (`WeekOutboxFlush`), so here what is chosen is read off the line. */
+const waiting = () => JSON.parse(Object.entries(localStorage).find(([key]) => key.endsWith(':weekOutbox'))?.[1] ?? '[]') as Array<{ input: { text: string; oneOfMany?: true }; placement: unknown }>;
+const typeInto = async (field: HTMLTextAreaElement, words: string) => { await act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); }); };
+const NOTES = 'Interview\nThey listen to the end when I speak slowly, even with a shaking voice\n\nSoup\nMy grandmother closes her eyes to taste it, and now I do the same\n\nTo read\n- The keeper of the lighthouse\n- Old kitchens';
+const onTop = <T extends Element>(what: string) => document.querySelector<T>(`.waka-bring ${what}`);
+const press = async (button: HTMLElement | null) => { await act(async () => button!.click()); await settle(); };
+
+it('shows a paste that is plainly several before any of it goes, and sends only what is lit, once', async () => {
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle(); await openBringIn();
+  await typeInto(inSettings<HTMLTextAreaElement>('textarea')!, NOTES);
+  const save = inSettings<HTMLButtonElement>('[data-settings-commit]')!;
+  expect(save.textContent).toBe('Save separately');
+  await press(save);
+  const lit = [...document.querySelectorAll<HTMLButtonElement>('.waka-bring-note')];
+  expect(lit.map(one => [one.textContent!.split('\n')[0], one.getAttribute('aria-pressed')])).toEqual([['To read', 'true'], ['Soup', 'true'], ['Interview', 'true']]);
+  expect(document.querySelector('.waka-bring')!.textContent, 'says how many').not.toMatch(/\d/u);
+  expect([createInspiration, presignAttachment].some(call => vi.mocked(call).mock.calls.length), 'something left before Save').toBe(false);
+  await press(lit[0]!);
+  /* Pressed twice before the page can go. */
+  await act(async () => { const go = onTop<HTMLButtonElement>('[data-bring-save]')!; go.click(); go.click(); }); await settle();
+  expect(waiting().map(row => [row.input.text.split('\n')[0], row.input.oneOfMany ?? false, row.placement])).toEqual([['Interview', true, null], ['Soup', false, null]]);
+  expect(document.querySelector('.waka-bring')).toBeNull();
+  expect(inSettings('*'), 'home is where the rest is said').toBeNull();
+  expect(bubble()).toContain('Bringing them in');
+});
+
+it('saves the same paste as one when that is what they press, as it was', async () => {
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle(); await openBringIn();
+  await typeInto(inSettings<HTMLTextAreaElement>('textarea')!, NOTES);
+  await press(inSettings<HTMLButtonElement>('[data-settings-commit]'));
+  await press(onTop<HTMLButtonElement>('.waka-line-aside'));
+  expect(waiting().map(row => [row.input.text, row.input.oneOfMany ?? false])).toEqual([[NOTES, false]]);
+});
+
+it('takes nothing from a chat with somebody else, pasted or as a file, and says why', async () => {
+  FACTS.inspirations = [ONE];
+  const chat = 'KakaoTalk Chats with Robin\nDate Saved : Dec 20, 2026 2:11 PM\n\nMarch 1, 2026, 3:05 PM, You : the soup was so clear today\nMarch 1, 2026, 3:06 PM, Robin : I cannot sleep lately';
+  world = await mountWorld(FACTS); await settle(); await openBringIn();
+  await pick('files', [new File([chat], 'KakaoTalk_Chats.txt', { type: 'text/plain' })]); await settle();
+  expect(inSettings('.waka-settings-line [role="alert"]')?.textContent).toContain('someone else’s words');
+  await typeInto(inSettings<HTMLTextAreaElement>('textarea')!, chat);
+  expect(inSettings('.waka-settings-line [role="alert"]')?.textContent).toContain('someone else’s words');
+  expect(inSettings<HTMLButtonElement>('[data-settings-commit]')!.disabled).toBe(true);
+  expect(document.querySelector('.waka-bring')).toBeNull();
+  expect(vi.mocked(createInspiration)).not.toHaveBeenCalled(); expect(vi.mocked(presignAttachment)).not.toHaveBeenCalled();
+  expect(waiting()).toEqual([]);
+});
+
+it('asks whose words they are when only one other name wrote, and offers no Save until it is said', async () => {
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle(); await openBringIn();
+  await pick('files', [new File(['KakaoTalk Chats with Mum\n\nMarch 1, 2026, 3:05 PM, Mum : have you eaten yet\nMarch 2, 2026, 3:05 PM, Mum : take an umbrella'], 'chat.txt', { type: 'text/plain' })]); await settle();
+  expect(onTop('h2')!.textContent).toBe('Did you write all of these?');
+  expect(onTop('[data-bring-save]')).toBeNull();
+  await press(onTop<HTMLButtonElement>('.chat-back-now'));
+  expect(document.querySelector('.waka-bring')).toBeNull(); expect(waiting()).toEqual([]);
+});
+
+it('Words on home opens the page they are brought in on', async () => {
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle();
+  await act(async () => act_('Words')!.click()); await settle();
+  expect(inSettings('textarea')).not.toBeNull();
 });
