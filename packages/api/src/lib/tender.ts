@@ -1,0 +1,90 @@
+/**
+ * ═══ WHETHER A SAVE SPEAKS OF SOMETHING WAKA LEAVES ALONE (2026-12-29) ═══
+ *
+ * ONE JUDGEMENT, IN CALLS ALREADY MADE. The call that writes the line after a
+ * save (`save-reactions.ts`) and the one that reads it for patterns
+ * (`signal-derivation.ts`) each answer one more field. Both, because the first
+ * is not made for an import, an edit, a late picture or a failed job, and the
+ * second is; the first, because only it can keep its own line back in time.
+ * EITHER SAYS YES, IT IS YES, and so does the list (`saysTender`).
+ *
+ * KEPT WITH THE SAVE, three columns: the answer (null: not judged), which
+ * state of its material was read, and which words. An edit is judged again: a
+ * "no" stops counting at once (`clearOfTender`), a "yes" stands until the new
+ * words are read, and among the same words a yes is never taken back.
+ * Never shown to anybody, the person included: no serializer names it.
+ *
+ * WHAT IT DECIDES. A save judged yes is never brought up by WAKA of its own
+ * accord. One not judged is, by the writers, who carry `TENDER_RULE`; never in
+ * a game (`clearOfTender`). Where the person goes by choice, nothing changes.
+ */
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+
+import { inspirations } from '../db/index.js';
+import { answeringText } from './asked-before-gates.js';
+import type { getDb } from './db.js';
+import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
+import { saysTender } from './tender-words.js';
+
+type Db = ReturnType<typeof getDb>;
+type Reader = Pick<Db, 'select'>;
+type Writer = Pick<Db, 'execute'>;
+
+/** Not judged yes, for a read of `inspirations` by any name it goes by there. */
+export const notTender = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${sql.identifier(as)}.tender IS NOT TRUE)`;
+/** Judged no, of the material as it is now. What a game or anything playful asks. */
+export const clearOfTender = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${sql.identifier(as)}.tender IS FALSE AND ${sql.identifier(as)}.tender_revision = (
+  SELECT read_as.personal_revision FROM inspiration_revisions AS read_as WHERE read_as.inspiration_id = ${sql.identifier(as)}.id))`;
+/** No save of these ids (a uuid array, or anything `= ANY` takes) is judged yes. */
+export const noneTender = (profileId: string, ids: SQL): SQL<boolean> => sql<boolean>`NOT EXISTS (SELECT 1 FROM inspirations AS left_alone
+  WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE AND left_alone.id = ANY(${ids}))`;
+
+/** What the lists read: only what a person sees of it, never a page's body or a machine's description of a picture. */
+export const listsSayTender = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => saysTender(answeringText(save));
+/** Judged yes, or not judged and our own lists say so. */
+export const isTender = (save: SaveMaterial): boolean => save.tender ?? listsSayTender(save);
+
+/** The saves of these WAKA may bring up by itself, in the shape every writer reads. */
+export async function loadLiftable(db: Reader, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
+  const materials = await loadSaveMaterials(db, profileId, ids);
+  for (const [id, save] of materials) if (isTender(save)) materials.delete(id);
+  return materials;
+}
+
+/** Of these saves, the ones judged yes: the check every line's sources pass before it is stored or said. */
+export async function tenderAmong(db: Reader, profileId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  if (!ids.length) return new Set();
+  return new Set((await db.select({ id: inspirations.id }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...new Set(ids)]), sql`${inspirations.tender} IS TRUE`))).map(row => row.id));
+}
+
+export interface TenderJudgement {
+  profileId: string;
+  inspirationId: string;
+  /** What the reader answered; null when it did not. */
+  read: boolean | null;
+  /** What our own lists say of the same material. */
+  listed: boolean;
+  /** The state of the material that was read. Another one now, and nothing is kept. */
+  revision: string;
+  /** Everything of it had been read: a picture still on its way can only make a no a yes. */
+  whole: boolean;
+}
+
+/** Keeps it. Returns whether the save is judged yes now, which an earlier yes for the same words decides too. */
+export async function keepTender(db: Writer, input: TenderJudgement): Promise<{ yes: boolean; turned: boolean }> {
+  const yes = input.read === true || input.listed;
+  const [row] = await db.execute<{ yes: boolean; turned: boolean }>(sql`WITH before AS (
+      SELECT i.id, i.tender, i.evidence_text_hash AS words, (i.tender IS TRUE AND (i.tender_revision = r.personal_revision
+        OR (i.tender_text_hash = i.evidence_text_hash AND btrim(i.text) <> ''))) AS stands
+      FROM inspirations i JOIN inspiration_revisions r ON r.inspiration_id = i.id AND r.profile_id = i.profile_id
+      WHERE i.profile_id = ${input.profileId}::uuid AND i.id = ${input.inspirationId}::uuid AND r.personal_revision = ${input.revision}::bigint
+    ), said AS (
+      SELECT id, tender, words, CASE WHEN ${yes} OR stands THEN true WHEN ${input.read === false && input.whole} THEN false END AS now FROM before
+    ), kept AS (
+      UPDATE inspirations i SET tender = said.now, tender_revision = CASE WHEN said.now IS NULL THEN NULL ELSE ${input.revision}::bigint END,
+          tender_text_hash = CASE WHEN said.now IS NULL THEN NULL ELSE said.words END
+        FROM said WHERE i.id = said.id AND ROW(i.tender, i.tender_revision) IS DISTINCT FROM ROW(said.now, CASE WHEN said.now IS NULL THEN NULL ELSE ${input.revision}::bigint END)
+    ) SELECT said.now IS TRUE AS yes, (said.now IS TRUE AND said.tender IS NOT TRUE) AS turned FROM said`);
+  return row ?? { yes, turned: false };
+}

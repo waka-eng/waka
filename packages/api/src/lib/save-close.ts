@@ -18,6 +18,7 @@ import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import type { LineWords } from './line-words.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
+import { isTender, loadLiftable } from './tender.js';
 import { onlyLinkTitle, saveExcerptSource, saysNothing, shownExcerpt, SHOWN_SAVE_CHARS } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { isRefused, saidNo, type SaidNo } from './said-no.js';
@@ -135,7 +136,7 @@ export async function standingThought(db: Db, profileId: string, inspirationId: 
   const [row] = await db.select({ cited: saveReactions.connectsTo }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
   if (!row) return null;
-  const materials = await loadSaveMaterials(db, profileId, [inspirationId, ...row.cited]);
+  const materials = await loadLiftable(db, profileId, [inspirationId, ...row.cited]);
   const rests = [inspirationId, ...row.cited].map(id => materials.get(id));
   return rests.every(save => save !== undefined) ? thoughtHolds(rests as SaveMaterial[], reaction.line) : null;
 }
@@ -167,7 +168,7 @@ export interface ShownSaveLink { save: CloseSave; why: string; own: OwnShown }
 export async function readSaveLink(db: Db, profileId: string, inspirationId: string, reaction: StoredLine & { connectsTo: readonly string[] } | null): Promise<ShownSaveLink | null> {
   const to = reaction?.connectsTo[0];
   if (!reaction || !to) return null;
-  const [materials, photos, early, no] = await together(() => loadSaveMaterials(db, profileId, [inspirationId, to]), () => firstPhotos(db, profileId, [to]), () => amongFirst(db, profileId, inspirationId),
+  const [materials, photos, early, no] = await together(() => loadLiftable(db, profileId, [inspirationId, to]), () => firstPhotos(db, profileId, [to]), () => amongFirst(db, profileId, inspirationId),
     () => refusedElsewhere(db, profileId, reaction));
   const own = materials.get(inspirationId), earlier = materials.get(to);
   if (!own || !earlier || isRefused(reaction.line, no)) return null;
@@ -231,7 +232,7 @@ export interface Looking { candidates: CloseSave[] | null; /** One of their firs
 export async function readLooking(db: Db, profileId: string, inspirationId: string): Promise<Looking> {
   const [[own], ground, mine, earlier] = await together(() => inMemory(db, profileId, inspirationId), () => placeByMeaning(db, profileId, inspirationId),
     () => loadSaveMaterials(db, profileId, [inspirationId]), () => earlierSaves(db, profileId, inspirationId));
-  const made = mine.get(inspirationId), readable = Boolean(own && made && !saysNothing(made)), comparing = readable && comparesNow(earlier, made?.broughtIn);
+  const made = mine.get(inspirationId), readable = Boolean(own && made && !saysNothing(made) && !isTender(made)), comparing = readable && comparesNow(earlier, made?.broughtIn);
   const nothing = (candidates: CloseSave[] | null, near = false): Looking => ({ candidates, comparing, own: null, link: null, near });
   if (!own || !made || !readable) return nothing(null);
   const { policy, vector } = ground;
@@ -241,7 +242,8 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
   const { before, since } = await findRelatedEachSide(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy }, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1));
   const ids = before.map((row) => row.id), near = before.length + since.length > 0;
   if (!ids.length) return nothing([], near);
-  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, ids), firstPhotos(db, profileId, ids)]);
+  /* WAKA lifts these by itself: never one of what it leaves alone (`tender.ts`). */
+  const [materials, photos] = await Promise.all([loadLiftable(db, profileId, ids), firstPhotos(db, profileId, ids)]);
   const candidates = eachOnce(ids.flatMap((id, at) => {
     const save = materials.get(id), tier = save ? linkTier({ savedAt: save.createdAt, sharesSignal: null }, own.createdAt) : null;
     const shown = save && tier !== null ? asShown(save, photos.get(id) ?? null) : null;

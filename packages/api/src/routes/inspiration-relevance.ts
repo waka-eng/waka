@@ -2,13 +2,13 @@
 import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { attachments, inspirations, inspirationRevisions, signalEvidence, signalReviewEvidence, signals } from '../db/index.js';
+import { attachments, inspirations, inspirationRevisions } from '../db/index.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
-import { acquireSignalDerivationLock, reconcileSignalsAfterEvidenceLoss } from '../lib/signal-derivation.js';
-import { reconcilePrinciplesAfterSignalLoss } from '../lib/principle-generation.js';
-import { liveLeadStandsOn } from '../lib/live-lead.js';
-import { enqueueEnrichAttachment, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from '../lib/queue.js';
+import { acquireSignalDerivationLock } from '../lib/signal-derivation.js';
+import { loadLiftable, notTender } from '../lib/tender.js';
+import { withdrawFromSignals } from '../lib/withdraw-from-signals.js';
+import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { requestSignalDerivation } from '../lib/inspiration-derivation-requests.js';
 
 /**
@@ -82,13 +82,14 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
     if(!today.success)return c.json({error:'Invalid day'},400);
     const at=now(),start=today.data ? new Date(today.data) : new Date(Math.floor(at.getTime()/DAY)*DAY),profileId=c.get('session').profile.id;
     const turns=await database().execute<{id:string}>(sql`SELECT turn.id FROM (
-        SELECT ${inspirations.id} AS id, ${inspirations.memoryExcludedAt} IS NULL AND NOT coalesce(${answeredAt} >= ${start.toISOString()}::timestamptz,false) AS open,
+        SELECT ${inspirations.id} AS id, ${inspirations.memoryExcludedAt} IS NULL AND ${notTender()} AND NOT coalesce(${answeredAt} >= ${start.toISOString()}::timestamptz,false) AS open,
           row_number() OVER (ORDER BY ${inspirations.createdAt},${inspirations.id})-1 AS place, count(*) OVER () AS many
         FROM ${inspirations} WHERE ${inspirations.profileId}=${profileId}::uuid AND (
           ${inspirations.memoryExcludedAt} IS NULL AND ${due} < ${new Date(start.getTime()+DAY).toISOString()}::timestamptz
           OR ${answeredAt} >= ${start.toISOString()}::timestamptz AND ${inspirations.createdAt} + ${days(INSPIRATION_REVIEW_DAYS)} < ${new Date(start.getTime()+DAY).toISOString()}::timestamptz)
-      ) turn WHERE turn.open ORDER BY mod(turn.place-mod(${Math.round(start.getTime()/DAY)}::bigint,turn.many)+turn.many,turn.many) LIMIT ${limit.data}`);
-    const order=turns.map(row=>row.id);
+      ) turn WHERE turn.open ORDER BY mod(turn.place-mod(${Math.round(start.getTime()/DAY)}::bigint,turn.many)+turn.many,turn.many) LIMIT ${limit.data*3}`);
+    /* One nobody has judged yet is held to our own lists. */
+    const lifted=await loadLiftable(database(),profileId,turns.map(row=>row.id)),order=turns.map(row=>row.id).filter(id=>lifted.has(id)).slice(0,limit.data);
     const items=order.length ? (await database().select(selection).from(inspirations).innerJoin(inspirationRevisions,revisionJoin)
       .where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,order)))).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id)) : [];
     return c.json({items});
@@ -117,18 +118,7 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
         reviewVersion:source.reviewVersion+1,reviewRequestId:input.requestId,reviewChoice:input.choice})
         .where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,id.data)));
       if(changed && excluded){
-        const direct=await tx.delete(signalEvidence).where(and(eq(signalEvidence.ownerProfileId,profileId),eq(signalEvidence.inspirationId,id.data))).returning({id:signalEvidence.signalId});
-        // A review witness that used this source cannot silently keep using it.
-        const reviewed=await tx.delete(signalReviewEvidence).where(and(eq(signalReviewEvidence.profileId,profileId),sql`EXISTS (SELECT 1 FROM signal_review_evidence_sources rs
-          WHERE rs.profile_id=${signalReviewEvidence.profileId} AND rs.signal_id=${signalReviewEvidence.signalId}
-            AND rs.answer_id=${signalReviewEvidence.answerId} AND rs.inspiration_id=${id.data}::uuid)`)).returning({id:signalReviewEvidence.signalId});
-        const ids=[...new Set([...direct,...reviewed].map(row=>row.id))];
-        if(ids.length)await tx.select({id:signals.id}).from(signals).where(and(eq(signals.profileId,profileId),inArray(signals.id,ids))).orderBy(signals.id).for('no key update');
-        await reconcileSignalsAfterEvidenceLoss(tx,{profileId,signalIds:ids});
-        await reconcilePrinciplesAfterSignalLoss(tx,{profileId,signalIds:ids});
-        /* A save the line on the home screen was written from: the person moved
-           it, so the line is rewritten now, not at the day's refresh (live-lead.ts). */
-        await enqueueTopOfMindRefresh(profileId,await liveLeadStandsOn(tx,profileId,id.data)?'manual':'signals_changed',tx);
+        await withdrawFromSignals(tx,profileId,id.data,'always');
       }else if(changed){
         await requestSignalDerivation({profileId,inspirationId:id.data,reason:'edited'},tx);
         /* One restored from Trash while it was left out had nothing of it read: what still waits is read now. */

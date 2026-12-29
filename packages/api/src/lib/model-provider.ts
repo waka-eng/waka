@@ -109,6 +109,8 @@ export interface SignalCandidate {
 
 export interface SignalCandidateExtractionResult {
   statements: SignalCandidate[];
+  /** It speaks of something WAKA leaves alone (`tender.ts`). Null or absent: it did not answer. */
+  tender?: boolean | null;
   /**
    * WHAT THIS CAPTURE IS ABOUT, in a word or two — or null when nothing fits.
    *
@@ -743,6 +745,8 @@ export interface SaveReactionInput {
   namesWords?: true;
 }
 export interface SaveReactionResult {
+  /** It speaks of something WAKA leaves alone (`tender.ts`): `line` is empty then, and nothing is said. Null: it did not answer. */
+  tender?: boolean | null;
   line: string;
   /** The words of this save, and of the first it cites, the line stands on. Only when asked for. */
   on?: { own: string; other: string };

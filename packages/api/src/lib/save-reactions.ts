@@ -54,6 +54,10 @@ import { saveExcerpt, saveGround, saveVoice, saysNothing, shownExcerpt, SHOWN_SA
 import { saidNo, saysItAgain } from './said-no.js';
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
+import { readInspirationRevision } from './inspiration-processing.js';
+import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
+import { isTender, keepTender, listsSayTender, notTender } from './tender.js';
+import { withdrawFromSignals } from './withdraw-from-signals.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { lineBarIssue } from './line-bar.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
@@ -102,15 +106,16 @@ const madeBefore = (db: Reader, profileId: string, inspirationId: string) => sql
 export async function loadSaveReactionInput(db: Reader, profileId: string, inspirationId: string, findEchoes?: FindEchoes) {
   /* "One of their first saves" is decided from every earlier save, read or
      not, never from the excerpts that happened to be offered. */
-  const [[profile], [own], earlierCount, newest] = await together(
+  const [revision, [profile], [own], earlierCount, newest] = await together(
+    () => readInspirationRevision(db, profileId, inspirationId, 'personal'),
     () => db.select({ preferredLocale: profiles.preferredLocale, seasonZone: profiles.seasonZone }).from(profiles).where(eq(profiles.id, profileId)).limit(1),
     () => db.select({ id: inspirations.id, createdAt: inspirations.createdAt }).from(inspirations)
       .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
     () => countEarlierSaves(db, profileId, inspirationId),
     () => db.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt), madeBefore(db, profileId, inspirationId)))
+      .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt), notTender(), madeBefore(db, profileId, inspirationId)))
       .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT));
-  if (!profile || !own) return null;
+  if (!profile || !own || revision === null) return null;
   /* Older saves nearest this one by meaning, from across the whole history
      (`save-echoes.ts`); never one already among the recent ones. */
   const found = findEchoes ? await findEchoes({ profileId, inspirationId, savedBefore: echoCutoff(own.createdAt) }) : { older: [], near: [] };
@@ -144,6 +149,8 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       .where(and(eq(signalEvidence.ownerProfileId, profileId), inArray(signalEvidence.inspirationId, wanted))));
   const save = materials.get(own.id);
   if (!save) return null;
+  /* An earlier one of those is not lifted back beside this one. */
+  for (const [id, earlier] of materials) if (id !== own.id && isTender(earlier)) materials.delete(id);
   /* A screenshot or a link with nothing read off it yet has nothing to
      react to; its line is asked for again once the read lands. An emoji or
      a lone letter never will have. */
@@ -184,7 +191,9 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
     return { id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: closeIds.has(id), ...(earlier.broughtIn ? { broughtIn: true } : {}),
       sharesSignal: mine.size ? evidence.some(row => row.inspirationId === id && mine.has(row.signalId)) : null };
   });
-  return { input, ground, voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt, candidates, broughtIn: Boolean(save.broughtIn) };
+  return { input, ground, tender: save.tender === true, listed: listsSayTender(save), revision: revision.toString(),
+    whole: save.attachments.every(row => row.type === 'file' || row.text !== null),
+    voice: saveVoice(save), text: save.text, materials, savedAt: save.createdAt, candidates, broughtIn: Boolean(save.broughtIn) };
 }
 
 /** A dropped connection (Node's fetch reports it as a TypeError, usually
@@ -208,7 +217,8 @@ function fingerprint(materials: Map<string, SaveMaterial>, inspirationId: string
     cited.map(id => [saveExcerpt(materials.get(id)!), saveGround(materials.get(id)!)])]);
 }
 
-export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed';
+/** `left_alone`: it speaks of something WAKA leaves alone (`tender.ts`). The bubble says "Saved" and is quiet. */
+export type SaveReactionOutcome = 'written' | 'skipped' | 'refused' | 'failed' | 'left_alone';
 
 /**
  * Writes one reaction for a save, or nothing. Never throws for the model:
@@ -223,6 +233,28 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   if (await readSaveReaction(db, input.profileId, input.inspirationId)) return 'skipped';
   const [loaded, no] = await together(() => loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes), () => saidNo(db, input.profileId));
   if (!loaded) return 'skipped';
+  /* SOMETHING WAKA LEAVES ALONE (2026-12-29, `tender.ts`): the call says so in
+     the answer that would have carried the line, and then there is no line and
+     no question. Our own lists stand in front, and a yes there costs no call.
+     Kept at once, on its own, so a line refused later does not lose it. */
+  const keep = async (read: boolean | null) => {
+    if (read === null && !loaded.listed) return false;
+    const yes = read === true || loaded.listed;
+    try {
+      return await whenFree(() => db.transaction(async (tx) => {
+        await input.beforeCommit?.(tx);
+        if (yes) await acquireSignalDerivationLock(tx, input.profileId);
+        const kept = await keepTender(tx, { profileId: input.profileId, inspirationId: input.inspirationId, read, listed: loaded.listed, revision: loaded.revision, whole: loaded.whole });
+        if (kept.turned) await withdrawFromSignals(tx, input.profileId, input.inspirationId, 'if_it_stood');
+        return kept.yes;
+      }));
+    } catch (error) {
+      /* Reading it for patterns judges it again. A yes is still quiet now. */
+      console.warn('[save-reaction] the judgement was not kept', { reason: error instanceof Error ? error.name : 'unknown' });
+      return yes;
+    }
+  };
+  if (loaded.tender || loaded.listed && await keep(null)) return 'left_alone';
   let result: SaveReactionResult;
   const asked = lineWordsAvailable() ? { ...loaded.input, namesWords: true as const } : loaded.input;
   /* A dropped connection or a provider's 429/5xx is asked once more, at
@@ -237,6 +269,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       return 'failed';
     }
   }
+  if (await keep(result.tender ?? null)) return 'left_alone';
   const amongFirst = loaded.input.earlierCount < FIRST_SAVES_TOGETHER;
   type Thought = Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo'>;
   const judge = (answer: Thought): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' | 'below_bar' | 'not_shown' | 'said_no' } => {
@@ -294,6 +327,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     console.warn('[save-reaction] refused; asking once more', { reason: gated.refused });
     try {
       const second = await provider.reactToSave({ ...asked, refused: gated.refused });
+      if (second.tender && await keep(true)) return 'left_alone';
       const settled = settle(second);
       if (!('refused' in settled.gated) || settled.link) result = second;
       ({ link, gated, anchor, asks, on } = settled);
@@ -348,7 +382,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     /* One trip: every lock is written before the read it is held for. */
     const [held, , , material] = await together(
       () => tx.select({ id: inspirations.id }).from(inspirations)
-        .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt))).for('share'),
+        .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender())).for('share'),
       () => tx.select({ id: attachments.id }).from(attachments)
         .where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, ids))).for('share'),
       () => tx.select({ id: reflections.id }).from(reflections)
@@ -424,7 +458,7 @@ export async function readSaveReaction(db: Reader, profileId: string, inspiratio
  * Read in the order the line cited them.
  */
 const heldOf = (profileId: string) => sql<string[]>`coalesce((SELECT jsonb_agg(kept.id) FROM ${inspirations} AS kept
-  WHERE kept.profile_id = ${profileId}::uuid AND kept.id = ANY(${sql`${sql.identifier('save_reactions')}.${sql.identifier('connects_to')}`}) AND kept.memory_excluded_at IS NULL), '[]'::jsonb)`;
+  WHERE kept.profile_id = ${profileId}::uuid AND kept.id = ANY(${sql`${sql.identifier('save_reactions')}.${sql.identifier('connects_to')}`}) AND kept.memory_excluded_at IS NULL AND ${notTender('kept')}), '[]'::jsonb)`;
 
 /**
  * ═══ A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28) ═══════
@@ -459,7 +493,7 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
     question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt),
+    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), notTender(),
       gt(inspirations.createdAt, new Date(now.getTime() - (later ? EARLIER_LINE_WINDOW_MS : LATE_LINE_WINDOW_MS))),
       /* What was passed over for a newer line stays passed over for the day. */
       later || !said?.newest ? undefined : sql`${saveReactions.createdAt} > ${said.newest}::timestamptz`))
