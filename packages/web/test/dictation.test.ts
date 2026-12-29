@@ -202,6 +202,38 @@ describe("speaking into a note", () => {
     expect(d.read(), "a late result wrote after abort").toBe("kept words");
   });
 
+  /* 2026-12-30: a word is put right the moment the listening ends, and the
+     engine's last final comes after it. */
+  it("never writes over words put right after it ended, and still brings what was said last", () => {
+    const d = dictate("before."), said = (text: string, final: boolean) => act(() => FakeEngine.live!.say([{ text, final }]));
+    act(() => d.now.start()); said("the bacon said nobody", false);
+    act(() => d.now.stop());
+    act(() => d.onText("before. the baker said nobody"));
+    said("the bacon said nobody rushes", true);
+    expect(d.read()).toBe("before. the baker said nobody rushes");
+    const e = dictate();
+    act(() => e.now.start()); said("a bacon", false); act(() => e.now.stop());
+    act(() => e.onText("a baker")); said("a bacon", true);
+    expect(e.read(), "the last final put the misheard word back").toBe("a baker");
+    /* the final is often the sentence heard again: a capital, a full stop, a word joined */
+    for (const [heard, fixed, last, kept] of [
+      ["the bacon said", "the baker said", "The bacon said nobody rushes.", "the baker said nobody rushes."],
+      ["a bacon", "a baker", "a bacon rises", "a baker rises"],
+      ["반주는 재촉", "반죽은 재촉", "반주는 재촉할 수 없다", "반죽은 재촉할 수 없다"],
+      ["a lot of bacon there", "a lot of bread there", "Alot of bacon there today", "a lot of bread there today"],
+      ["the bacon said", "the baker said", "The bacon said.", "the baker said"],
+      ["the bacon said", "", "the bacon said nobody", ""],
+    ] as const) {
+      const g = dictate();
+      act(() => g.now.start()); said(heard, false); act(() => g.now.stop());
+      act(() => g.onText(fixed)); said(last, true);
+      expect(g.read(), `${heard} / ${last}`).toBe(kept);
+    }
+    const f = dictate();
+    act(() => f.now.start()); said("one more", false); act(() => f.now.stop()); said("one more thing", true);
+    expect(f.read(), "untouched words lost their end").toBe("one more thing");
+  });
+
   /* THE ENGINE ENDS ON ITS OWN after a long silence, even in continuous
      mode. The words stay; the button goes back to offering. Restarting
      automatically would be a microphone that will not switch off. */

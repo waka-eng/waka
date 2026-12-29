@@ -31,10 +31,10 @@ export const weekChance: ChanceFor = async (db, { programId, first, second, now 
       AND ${BOTH_AT(uuids([first, second]))} ORDER BY gm.grouping_id IS NULL, gm.starts_at, gm.id LIMIT 1`));
   return row ? { kind: row.kind, momentId: row.id, at: new Date(row.at), label: row.label } : null;
 };
-/** When that moment is now, or null when these two will not both be at it. */
-export async function whenTogether(db: Reader, momentId: string, people: readonly string[]): Promise<string | null> {
-  const row = people.length === 2 ? one<{ at: string | Date }>(await db.execute(sql`SELECT gm.starts_at AS at FROM group_moments gm WHERE gm.id = ${momentId}::uuid AND ${BOTH_AT(uuids(people))}`)) : undefined;
-  return row ? iso(row.at) : null;
+/** When that moment is now and what the program calls it now, or null when these two will not both be at it. */
+export async function whenTogether(db: Reader, momentId: string, people: readonly string[]): Promise<{ at: string; label: string } | null> {
+  const row = people.length === 2 ? one<{ at: string | Date; label: string }>(await db.execute(sql`SELECT gm.starts_at AS at, coalesce(cg.label, gm.title) AS label FROM group_moments gm LEFT JOIN cohort_groupings cg ON cg.id = gm.grouping_id WHERE gm.id = ${momentId}::uuid AND ${BOTH_AT(uuids(people))}`)) : undefined;
+  return row ? { at: iso(row.at), label: row.label } : null;
 }
 /** The day of `w` (a waiting "today") is still the day of what they agreed on. */
 export const DAY_STANDS = sql`EXISTS (SELECT 1 FROM people_asks ask WHERE ask.chat_id = w.chat_id AND ask.met_at IS NOT NULL AND ask.done IS NULL AND ask.outcome ->> 'day' = w.day::text

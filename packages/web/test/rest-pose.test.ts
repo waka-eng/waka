@@ -92,7 +92,7 @@ describe("the creature is drawn from one anatomy", () => {
     /* `blinkNow` is the blink held off while the world takes the creature
        back from the walk home (`settleIn`), the same floor either way. */
     expect(loop, "the loop's blink must stop at EYE_SHUT, not a literal").toMatch(/Math\.max\(EYE_SHUT, 1 - blinkNow\)/);
-    expect(loop).toMatch(/const blinkNow = companion\.blink \* settle/);
+    expect(loop).toMatch(/const blinkNow = Math\.max\(companion\.blink \* settle/);
     expect(loop).not.toMatch(/Math\.max\(0\.12, 1 - companion\.blink\)/);
   });
 
@@ -180,7 +180,7 @@ describe("the creature is drawn from one anatomy", () => {
     expect(pose).toMatch(/glassLenses\(/);
     expect(pose).toMatch(/drawGlasses\(g, lenses, restY, size, "tint"\)/);
     expect(pose).toMatch(/drawGlasses\(g, lenses, restY, size, "rims"\)/);
-    expect(pose, "the rest pose must pass its glasses through").toMatch(/turnedPose\([^)]*glasses, thinking\)/);
+    expect(pose, "the rest pose must pass its glasses through").toMatch(/turnedPose\([^;]*glasses, thinking, move\);/);
     /* nobody else may draw a lens of their own */
     const named = GLASSES.filter((name) => new RegExp(`\\b${name}\\b`).test(loop) || new RegExp(`\\b${name}\\b`).test(home) || new RegExp(`\\b${name}\\b`).test(pose));
     expect(named, "only `drawGlasses` / `glassLenses` may read the glasses' numbers").toEqual([]);
