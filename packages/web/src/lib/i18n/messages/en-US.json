@@ -323,7 +323,7 @@
   "worldConversationReplyGone": "This reply can’t be found anymore.",
   "worldConversationReplyBehind": "Thinking…",
   "worldConversationReplyFailed": "Couldn’t finish the reply. Your message is still here.",
-  "worldConversationReplyLimit": "Replies are busy right now. Try again in a few minutes.",
+  "worldConversationReplyLimit": "Replies are backed up right now. Yours comes by itself when there is room.",
   "worldConversationReplyStopped": "Stopped. Your message is still here.",
   "worldConversationReplyWaiting": "Your message is saved. Check for the reply when you’re ready.",
   "worldConversationRetry": "Send again",

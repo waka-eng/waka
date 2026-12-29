@@ -669,16 +669,20 @@ it('treats the first reply-read failure as transient rather than flashing an err
   stored.generationEnabled=true;vi.mocked(fetchConversationReply).mockRejectedValueOnce(new Error('Transient'));await mount();
   expect(host.textContent).not.toContain('Couldn’t check for a reply');await tick(1000);expect(host.textContent).not.toContain('Couldn’t check for a reply');
 });
+/* REPLACES "stops … until Check again" (2026-12-29, walking with the network
+   gone): two failed reads still end the fast watch, and it is looked at now and
+   then after that, so a chat left open is answered when the server is back. */
 /* A CHECK THAT FAILED IS NOT AN ANSWER. The reply under your own last message
    may still be running, so Send stays off while progress cannot be read — but
    the watch never stops: it says it is retrying, keeps asking on its own, and
    lets Send go the moment the server answers. "Check again" asks at once. */
-it('stops after two failed progress reads, as dev, keeping the reply in flight until Check again gets an answer',async()=>{
+it('slows after two failed progress reads, keeping the reply in flight, and Try again asks at once',async()=>{
   stored={...stored,generationEnabled:true,revision:1,messages:[{id:crypto.randomUUID(),profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'Hello?',createdAt:'2026-10-03T01:00:00Z'}]};
   vi.mocked(fetchConversationReply).mockRejectedValue(new Error('Down'));await mount();await tick(1000);
   expect(vi.mocked(fetchConversationReply).mock.calls.length,'the first failure was not retried once').toBe(2);
   await tick(15000);await tick(15000);
-  expect(vi.mocked(fetchConversationReply).mock.calls.length,'failed reads were polled past two').toBe(2);
+  const looks=vi.mocked(fetchConversationReply).mock.calls.length;
+  expect(looks,'nobody looked again').toBeGreaterThan(2);expect(looks,'failed reads were polled').toBeLessThanOrEqual(5);
   expect(host.textContent).toContain('Couldn’t check for a reply');
   expect(host.textContent,'it claims to retry after stopping').not.toContain('Trying again');
   await type('Still there?');
@@ -919,7 +923,12 @@ it('retries a failed reply against the saved message without sending another use
   stored.generationEnabled=true; await mount();
   await type('A question worth retrying'); await click('Send');
   replyState={...replyState,phase:'failed',canRetry:true};
+  /* Once more by itself first, with nothing said (2026-12-29); only then is it told. */
+  vi.mocked(requestConversationReply).mockImplementation(async()=>structuredClone({...replyState}));
   await tick(1000);
+  expect([...host.querySelectorAll('button')].some(b=>b.textContent==='Try again'),'told before it was tried again').toBe(false);
+  await tick(5000);
+  expect(requestConversationReply).toHaveBeenCalledTimes(1);vi.mocked(requestConversationReply).mockClear();
   const sent=vi.mocked(saveConversationMessage).mock.calls.length;
   const messageId=stored.messages[0]!.id;
   let finish!:(state:ConversationReplyState)=>void;
@@ -933,6 +942,30 @@ it('retries a failed reply against the saved message without sending another use
   await act(async()=>finish(structuredClone(replyState)));
   expect(saveConversationMessage).toHaveBeenCalledTimes(sent);
   expect(stored.messages.filter(message=>message.role==='user')).toHaveLength(1);
+});
+/* A SAVE LANDED WHILE WAKA WROTE (2026-12-29): the reply ended 'stale', with
+   nothing under the message and nothing said, and never came. */
+it.each([['stale','memory_changed'],['failed','provider_failed']] as const)('a reply that ended %s with nothing written is asked for again by itself, and if it ends so again there is a way on',async(phase,failureCode)=>{
+  stored.generationEnabled=true; await mount();
+  await type('Why do I keep the blank ones?'); await click('Send');
+  replyState={...replyState,phase,failureCode,canRetry:true};
+  vi.mocked(requestConversationReply).mockImplementation(async()=>structuredClone({...replyState}));
+  await tick(1000); expect(requestConversationReply).not.toHaveBeenCalled();
+  await tick(5000); expect(requestConversationReply).toHaveBeenCalledOnce();
+  await tick(20000); expect(requestConversationReply,'asked for without end').toHaveBeenCalledOnce();
+  expect([...host.querySelectorAll('button')].some(b=>b.textContent==='Try again')).toBe(true);
+  expect(stored.messages.filter(message=>message.role==='user')).toHaveLength(1);
+});
+it('a full hour is waited out, and the reply is asked for when there is room',async()=>{
+  stored.generationEnabled=true; await mount();
+  await type('One more thing'); await click('Send');
+  replyState={...replyState,phase:'failed',failureCode:'budget',canRetry:false,retryAfter:new Date(Date.now()+600_000).toISOString()};
+  vi.mocked(requestConversationReply).mockImplementation(async()=>structuredClone({...replyState}));
+  await tick(1000); expect(host.textContent).toContain('Yours comes by itself');
+  await tick(300_000); expect(requestConversationReply).not.toHaveBeenCalled();
+  replyState={...replyState,canRetry:true,retryAfter:null};
+  await tick(320_000); await tick(5000);
+  expect(requestConversationReply).toHaveBeenCalledOnce();
 });
 /* DESIGN E5: A CHAT STARTS FROM THE SAVE. "Talk about it" pins the save as
    `initialInspiration`; it stands on top, and the opening turn that only

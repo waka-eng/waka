@@ -1,4 +1,5 @@
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
+import { useAgainByItself } from "../lib/again-by-itself";
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
 import {noteChatOn} from '../lib/chat-subjects';
 import {textLang} from '../lib/text-lang';
@@ -366,6 +367,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   useEffect(() => {
     if (id && (reply.terminal || reply.state?.phase === 'failed' || reply.state?.phase === 'stopped')) cancelReplyTiming(scope.profileId, id);
   }, [id, scope.profileId, reply.terminal, reply.state?.phase]);
+  /* Its watch is over (a minute, or two reads that failed) and they may still be here: looked at now and then. */
+  useAgainByItself(reply.unheard,reply.glance);
   const replyPending=reply.state?.phase==='pending'||reply.state?.phase==='running';
   const latestMessage=conversation?.messages.at(-1);
   /* ═══ THE MESSAGE STILL IN FLIGHT IS PART OF THE TRANSCRIPT ══════════
@@ -402,7 +405,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      show while it comes, and it never holds the person's own words back:
      they may send first, and the question is then simply not asked. */
   const openerPending=replyPending&&reply.state?.messageId===null&&!conversation?.messages.some(message=>message.role==='user');
-  const awaitingReply=!reply.terminal&&(reply.busy||replyPending&&!openerPending||replyUnconfirmed);
+  const awaitingReply=!reply.terminal&&(reply.busy||reply.again||replyPending&&!openerPending||replyUnconfirmed);
   const [openerAsking,setOpenerAsking]=useState(false);
   /* ═══ ONE WAIT, IN ONE PLACE, FROM THE PRESS TO THE QUESTION (founder,
      2026-12-27: "이 내용으로 대화하기 눌렀을때 이건 좀 이상한데?") ═══
@@ -896,7 +899,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     :reply.stopped?'worldConversationReplyCheckStopped' as const
     :reply.error?'worldConversationReplyCheckFailed' as const
     :reply.state?.retryAfter&&reply.state.phase!=='ready'?'worldConversationReplyLimit' as const
-    :reply.state?.phase==='failed'?(openerFailed?null:'worldConversationReplyFailed' as const)
+    :reply.again?null
+    :reply.state?.phase==='failed'||reply.state?.phase==='stale'&&reply.state.messageId&&latestMessage?.role==='user'?(openerFailed?null:'worldConversationReplyFailed' as const)
     :reply.state?.phase==='stopped'?'worldConversationReplyStopped' as const:null;
   /* THE MIC AND THE ＋, rendered once and placed by whoever has room for
      them: the bar's lent group when there is one, this footer when not. */
@@ -1418,7 +1422,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             a notice that something FAILED keeps its words and its way on. */}
         {/* ONE THING IS WRONG, SAID ONCE: with no network a message that waits to go already says so. */}
         {generationEnabled&&replyNotice&&!(unsentWaits&&reply.error)?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
-          {reply.state?.phase==='failed' && reply.state.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
+          {replyNotice==='worldConversationReplyFailed' && reply.state?.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
         </p>:null}
         {/* THE WAY PAST "COULDN'T CHECK", and past the bounded wait running
             out. Both stop polling on purpose; neither may stop the person.
