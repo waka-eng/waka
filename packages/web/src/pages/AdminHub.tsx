@@ -40,7 +40,7 @@ export default function AdminHub({ view }: { view?: AdminView } = {}): JSX.Eleme
     return <AdminPrograms locale={locale} onBack={() => navigate("/admin")} />;
   }
   if (resolvedView === "program-people" && groupId) {
-    return <AdminProgramPeople groupId={groupId} locale={locale} onBack={() => navigate(`/admin/c/${groupId}`)} />;
+    return <AdminProgramPeople key={groupId} groupId={groupId} locale={locale} onBack={() => navigate(`/admin/c/${groupId}`)} />;
   }
   if (resolvedView === "program" && groupId) {
     return <AdminProgram groupId={groupId} locale={locale} draftScope={draftScope} onBack={() => navigate("/admin/programs")} />;

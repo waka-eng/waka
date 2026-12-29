@@ -177,9 +177,11 @@ export function AdminProgram({
           {activeCohort.name}
         </h1>
         <div className="waka-bc-acts">
-          <Link to={`/admin/c/${activeCohort.id}/people`} className="waka-bc-link-button" data-act="open-people">
-            {say("adminProgramPeopleDoor")}
-          </Link>
+          {activeCohort.seated ? (
+            <Link to={`/admin/c/${activeCohort.id}/people`} className="waka-bc-link-button" data-act="open-people">
+              {say("adminProgramPeopleDoor")}
+            </Link>
+          ) : null}
           {activeCohort.runs ? (
             <Link to={`/cohort-console/c/${activeCohort.id}`} className="waka-bc-link-button" data-act="open-console">
               {say("adminOpenConsole")}

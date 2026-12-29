@@ -10,6 +10,10 @@ import type { ApiAdminCohort } from "./lists";
 
 export const ADMIN_BULK_ADD_MAX_EMAILS = 200;
 
+/** Matches Zod v4's built-in email rule and the API's `ADMIN_MEMBER_EMAIL_RE` exactly. */
+const ADMIN_MEMBER_EMAIL_RE =
+  /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
+
 export interface ApiAdminCohortMember {
   profileId: string;
   name: string;
@@ -17,6 +21,7 @@ export interface ApiAdminCohortMember {
   role: "owner" | "member";
   joinedAt: string;
   consented: boolean;
+  verified: boolean;
 }
 
 export interface ApiAdminCohortMembersResponse {
@@ -28,12 +33,14 @@ export interface ApiAdminMemberMatch {
   profileId: string;
   email: string;
   name: string;
+  verified: boolean;
 }
 
 export interface ApiAdminAddMembersResult {
   added: ApiAdminMemberMatch[];
   alreadyIn: ApiAdminMemberMatch[];
   notFound: string[];
+  invalid?: string[];
   people: number;
 }
 
@@ -43,13 +50,44 @@ export interface ParsedBulkEmails {
   duplicatesRemoved: number;
 }
 
-const SIMPLE_EMAIL_RE = /^[^\s@<>,"'()]+@[^\s@<>,"'()]+\.[^\s@<>,"'()]{2,}$/;
 const ANGLE_CONTENT_RE = /<([^<>]+)>/g;
+const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF\u2060]/g;
+/** Single domain-like token without `@` (e.g. `bobsnu.ac.kr`), distinct from titles like `Dr. Kim`. */
+const DOMAIN_TYPO_RE = /^[^\s@.]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}$/;
+
+function isValidEmail(candidate: string): boolean {
+  return candidate.length <= 320 && ADMIN_MEMBER_EMAIL_RE.test(candidate);
+}
+
+function cleanEmailCandidate(raw: string): string {
+  let s = raw.replace(ZERO_WIDTH_RE, "").replace(/\u00A0/g, " ").trim();
+  // Strip outer quotes, brackets, and angle wrappers repeatedly (e.g. `"[alice@snu.ac.kr]"`)
+  for (let i = 0; i < 3; i += 1) {
+    const next = s.replace(/^["'`<>[\]()]+|["'`<>[\]()]+$/g, "").trim();
+    if (next === s) break;
+    s = next;
+  }
+  // Strip common pasted prefixes like `mailto:` or `Email:`
+  s = s.replace(/^(?:mailto|e-?mail)\s*:\s*/i, "").trim();
+  // Strip trailing punctuation like a sentence period or stray colon (`alice@snu.ac.kr.`)
+  s = s.replace(/[.,:;!?]+$/g, "").trim();
+  // Re-strip inner brackets if prefix wrapped brackets (`mailto:[alice@snu.ac.kr]`)
+  s = s.replace(/^["'`<>[\]()]+|["'`<>[\]()]+$/g, "").trim();
+  return s;
+}
+
+function looksLikeBrokenEmail(token: string): boolean {
+  const cleaned = cleanEmailCandidate(token);
+  if (!cleaned) return false;
+  return cleaned.includes("@") || DOMAIN_TYPO_RE.test(cleaned);
+}
 
 /**
- * Parses single or bulk-pasted emails (newlines, commas, semicolons, tabs,
- * `"Name <email>"`, `"Name, email"`, or 2-column `"Name\temail"` spreadsheet rows).
- * Lowercases and deduplicates valid addresses while surfacing typos in `invalid`.
+ * Parses single or bulk-pasted emails (newlines, commas, semicolons, full-width
+ * punctuation `，；、`, tabs, `"Name <email>"`, `"Name, email"`, or spreadsheet rows).
+ * Cleans zero-width characters, `mailto:`/`Email:` prefixes, brackets, and trailing
+ * punctuation, lowercases and deduplicates valid addresses matching the server's
+ * exact rule, and surfaces typos in `invalid`.
  */
 export function parseBulkEmails(raw: string): ParsedBulkEmails {
   const valid: string[] = [];
@@ -70,7 +108,7 @@ export function parseBulkEmails(raw: string): ParsedBulkEmails {
   };
 
   const pushInvalid = (candidate: string) => {
-    const clean = candidate.trim();
+    const clean = candidate.replace(ZERO_WIDTH_RE, "").trim();
     if (!clean) return;
     const key = clean.toLowerCase();
     if (seenInvalid.has(key)) return;
@@ -79,44 +117,50 @@ export function parseBulkEmails(raw: string): ParsedBulkEmails {
   };
 
   const parseSegment = (rawSeg: string) => {
-    const seg = rawSeg.trim();
+    const seg = rawSeg.replace(ZERO_WIDTH_RE, "").replace(/\u00A0/g, " ").trim();
     if (!seg) return;
 
+    let remainder = seg;
     const angleMatches = [...seg.matchAll(ANGLE_CONTENT_RE)];
     if (angleMatches.length > 0) {
       for (const m of angleMatches) {
-        const inner = m[1]!.trim();
-        if (SIMPLE_EMAIL_RE.test(inner)) pushValid(inner);
-        else pushInvalid(inner);
+        const inner = cleanEmailCandidate(m[1]!);
+        if (isValidEmail(inner)) pushValid(inner);
+        else if (inner) pushInvalid(inner);
+      }
+      remainder = seg.replace(ANGLE_CONTENT_RE, " ").trim();
+      if (!remainder) return;
+    }
+
+    const tokens = remainder.split(/\s+/).filter(Boolean);
+    const hasEmailLike = tokens.some((tok) => looksLikeBrokenEmail(tok));
+    if (!hasEmailLike) {
+      // Only flag plain text when it was NOT the display name beside an angle-bracketed email
+      if (angleMatches.length === 0) {
+        const stripped = remainder.replace(/^["']+|["']+$/g, "").trim();
+        if (stripped) pushInvalid(stripped);
       }
       return;
     }
 
-    const tokens = seg
-      .split(/\s+/)
-      .map((tok) => tok.replace(/^["'<>()]+|["'<>()]+$/g, "").trim())
-      .filter(Boolean);
-    const segHasAt = tokens.some((tok) => tok.includes("@"));
-    if (!segHasAt) {
-      pushInvalid(seg.replace(/^["']+|["']+$/g, "").trim());
-      return;
-    }
     for (const token of tokens) {
-      if (SIMPLE_EMAIL_RE.test(token)) {
-        pushValid(token);
-      } else if (token.includes("@")) {
-        pushInvalid(token);
+      const cleaned = cleanEmailCandidate(token);
+      if (!cleaned) continue;
+      if (isValidEmail(cleaned)) {
+        pushValid(cleaned);
+      } else if (looksLikeBrokenEmail(token)) {
+        pushInvalid(cleaned);
       }
     }
   };
 
-  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
-  for (const rawLine of lines) {
+  const normalizedRaw = raw.replace(ZERO_WIDTH_RE, "").replace(/\u00A0/g, " ").replace(/\r\n?/g, "\n");
+  for (const rawLine of normalizedRaw.split("\n")) {
     const line = rawLine.trim();
     if (!line) continue;
 
-    // Semicolons always separate distinct entries (never Name;email CSV columns)
-    for (const rawSemi of line.split(";")) {
+    // Semicolons and full-width semicolons/ideographic commas separate distinct entries
+    for (const rawSemi of line.split(/[;；、]/)) {
       const semi = rawSemi.trim();
       if (!semi) continue;
 
@@ -125,19 +169,24 @@ export function parseBulkEmails(raw: string): ParsedBulkEmails {
         const cols = semi.split(/\t+/).map((col) => col.trim()).filter(Boolean);
         if (cols.length > 1 && cols.some((col) => col.includes("@"))) {
           for (const col of cols) {
-            if (col.includes("@")) parseSegment(col);
+            if (col.includes("@") || DOMAIN_TYPO_RE.test(cleanEmailCandidate(col))) {
+              parseSegment(col);
+            }
           }
           continue;
         }
       }
 
-      // Comma-separated entries: distinguish 1-person CSV row ("Name, email")
-      // from a comma-separated email list ("a@x.com, b@x.com, typo")
-      const commaParts = semi.split(",").map((part) => part.trim()).filter(Boolean);
+      // Comma-separated entries (ASCII `,` or full-width `，`):
+      // distinguish 1-person CSV row ("Alice Kim, alice@snu.ac.kr") from an email list
+      // ("alice@snu.ac.kr, bobsnu.ac.kr") by checking whether other cells look like typos.
+      const commaParts = semi.split(/[,，]/).map((part) => part.trim()).filter(Boolean);
       const atCount = commaParts.filter((part) => part.includes("@")).length;
       if (commaParts.length > 1 && atCount === 1) {
         for (const part of commaParts) {
-          if (part.includes("@")) parseSegment(part);
+          if (part.includes("@") || DOMAIN_TYPO_RE.test(cleanEmailCandidate(part))) {
+            parseSegment(part);
+          }
         }
         continue;
       }

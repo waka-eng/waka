@@ -45,6 +45,7 @@ import {
 } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { ADMIN_READ_DOORS, readLedger } from '../lib/read-ledger.js';
 
 const uuid = z.string().uuid();
 const isTimezone = (zone: string) => {
@@ -62,7 +63,7 @@ const createAdminCohortSchema = z.object({
 
 const addMembersSchema = z.object({
   emails: z
-    .array(z.string().trim().email().max(320))
+    .array(z.string().trim().min(1).max(320))
     .min(1)
     .max(ADMIN_BULK_ADD_MAX_EMAILS),
 }).strict();
@@ -103,6 +104,14 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     await next();
   });
   routes.use('*', adminAuthorization);
+  routes.use(
+    '*',
+    readLedger({
+      getDatabase,
+      readerOf: (c) => c.get('session').profile.id,
+      doors: ADMIN_READ_DOORS,
+    }),
+  );
 
   const requireCohort = async (c: Context<AuthEnv>) => {
     const parsed = uuid.safeParse(c.req.param('groupId'));
@@ -162,10 +171,15 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     return c.json(result.data, result.data.replayed ? 200 : 201);
   });
 
-  /* Temporary SNU one-time manual & bulk member placement (existing accounts only). */
+  /* Temporary SNU one-time manual & bulk member placement (existing accounts only).
+     Requires the calling admin to hold a seat in the cohort so every read of named
+     people is recorded in the read ledger before the response leaves. */
   routes.get('/:groupId/members', async (c) => {
     const cohort = await requireCohort(c);
     if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    if (!cohort.seated) {
+      return c.json({ error: 'Join this program first so member reads are recorded', code: 'seat_required' }, 403);
+    }
     const members = await listCohortMembersForAdmin(getDatabase(), cohort.id);
     return c.json({ cohort, members });
   });
@@ -173,6 +187,9 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
   routes.post('/:groupId/members', async (c) => {
     const cohort = await requireCohort(c);
     if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    if (!cohort.seated) {
+      return c.json({ error: 'Join this program first so member reads are recorded', code: 'seat_required' }, 403);
+    }
     const body = await readBody(c, addMembersSchema);
     if (!body) return c.json({ error: 'Invalid email list', code: 'invalid' }, 400);
     const result = await addCohortMembersByEmail(getDatabase(), {
@@ -180,6 +197,9 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       emails: body.emails,
     });
     if (!result) return c.json({ error: 'Cohort not found' }, 404);
+    if (result.added.length === 0 && result.alreadyIn.length === 0 && result.notFound.length === 0) {
+      return c.json({ error: 'No valid email addresses', code: 'invalid', invalid: result.invalid }, 400);
+    }
     return c.json(result);
   });
 
@@ -187,6 +207,9 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     const cohort = await requireCohort(c);
     const profileId = uuid.safeParse(c.req.param('profileId'));
     if (!cohort || !profileId.success) return c.json({ error: 'Member not found' }, 404);
+    if (!cohort.seated) {
+      return c.json({ error: 'Join this program first so member reads are recorded', code: 'seat_required' }, 403);
+    }
     const removed = await removeCohortMemberForAdmin(getDatabase(), {
       groupId: cohort.id,
       profileId: profileId.data,

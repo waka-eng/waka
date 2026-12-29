@@ -1,9 +1,11 @@
 /**
  * `/admin/c/:groupId/people` — Temporary SNU manual & bulk cohort placement.
  *
- * Strictly separate from `/admin/analytics`: lets a verified admin add one or
- * many existing WAKA accounts into a program by email without user confirmation,
- * review unmatched emails, and remove non-owner seats with a distinct 2-tap confirm.
+ * Strictly separate from `/admin/analytics`: lets a verified, seated admin add
+ * one or many existing WAKA accounts into a program by email without user
+ * confirmation, review unmatched/unverified/nameless accounts, and remove
+ * non-owner seats with a distinct 2-tap confirm. Every read of named members
+ * writes a line to the read ledger on the server.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -37,20 +39,33 @@ export function AdminProgramPeople({
 
   const [cohort, setCohort] = useState<ApiAdminCohort | null>(null);
   const [members, setMembers] = useState<ApiAdminCohortMember[]>([]);
-  const [phase, setPhase] = useState<"loading" | "ready" | "missing" | "closed" | "unread">("loading");
+  const [phase, setPhase] = useState<"loading" | "ready" | "missing" | "seat_required" | "closed" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
 
   const [rawEmails, setRawEmails] = useState("");
   const [confirmBulk, setConfirmBulk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
+  const [refreshError, setRefreshError] = useState(false);
   const [result, setResult] = useState<ApiAdminAddMembersResult | null>(null);
   const [copiedUnmatched, setCopiedUnmatched] = useState(false);
 
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState("");
+
   const confirmRef = useRef<HTMLDivElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmRemoveBtnRef = useRef<HTMLButtonElement>(null);
+  const removeBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const copiedTimerRef = useRef<number | null>(null);
+
+  const classifyAccessError = (error: unknown): "seat_required" | "closed" | "missing" | null => {
+    if (!(error instanceof ApiError)) return null;
+    if (error.status === 403) return error.code === "seat_required" ? "seat_required" : "closed";
+    if (error.status === 404) return "missing";
+    return null;
+  };
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -59,16 +74,29 @@ export function AdminProgramPeople({
         if (signal?.aborted) return;
         setCohort(data.cohort);
         setMembers(data.members);
+        setRefreshError(false);
         setPhase("ready");
       } catch (error) {
         if (signal?.aborted) return;
-        if (error instanceof ApiError && error.status === 403) setPhase("closed");
-        else if (error instanceof ApiError && error.status === 404) setPhase("missing");
-        else setPhase("unread");
+        const access = classifyAccessError(error);
+        setPhase(access ?? "unread");
       }
     },
     [groupId],
   );
+
+  const refreshMembers = useCallback(async () => {
+    try {
+      const data = await fetchAdminCohortMembers(groupId);
+      setCohort(data.cohort);
+      setMembers(data.members);
+      setRefreshError(false);
+    } catch (error) {
+      const access = classifyAccessError(error);
+      if (access) setPhase(access);
+      else setRefreshError(true);
+    }
+  }, [groupId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -81,11 +109,29 @@ export function AdminProgramPeople({
     if (confirmBulk) confirmRef.current?.focus();
   }, [confirmBulk]);
 
+  useEffect(() => {
+    if (confirmRemoveId) confirmRemoveBtnRef.current?.focus();
+  }, [confirmRemoveId]);
+
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
+
   const parsed = useMemo(() => parseBulkEmails(rawEmails), [rawEmails]);
   const overLimit = parsed.valid.length > ADMIN_BULK_ADD_MAX_EMAILS;
 
   const formatPeople = (count: number) =>
     count === 1 ? say("adminProgramOnePerson") : formatMessage(locale, "adminProgramPeople", { count });
+
+  const personBadges = (opts: { name: string; verified: boolean }) => {
+    const tags: string[] = [];
+    if (!opts.verified) tags.push(say("adminMembersUnverified"));
+    if (!opts.name.trim()) tags.push(say("adminMembersNoName"));
+    return tags;
+  };
 
   const commitAdd = async () => {
     if (busy || parsed.valid.length === 0 || overLimit) return;
@@ -97,10 +143,11 @@ export function AdminProgramPeople({
       const response = await addAdminCohortMembers(groupId, parsed.valid);
       setResult(response);
       setRawEmails("");
-      await load();
+      setCohort((current) => (current ? { ...current, people: response.people } : current));
+      await refreshMembers();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 403) setPhase("closed");
-      else if (error instanceof ApiError && error.status === 404) setPhase("missing");
+      const access = classifyAccessError(error);
+      if (access) setPhase(access);
       else setErrorText(say("adminMembersAddFailed"));
     } finally {
       setBusy(false);
@@ -117,6 +164,11 @@ export function AdminProgramPeople({
     }
   };
 
+  const handleCancelBulkConfirm = () => {
+    setConfirmBulk(false);
+    window.requestAnimationFrame(() => addButtonRef.current?.focus());
+  };
+
   const handleRemove = async (profileId: string) => {
     if (removingId) return;
     setRemovingId(profileId);
@@ -124,20 +176,36 @@ export function AdminProgramPeople({
     try {
       await removeAdminCohortMember(groupId, profileId);
       setConfirmRemoveId(null);
-      await load();
+      await refreshMembers();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 403) setPhase("closed");
-      else setRemoveError(say("adminMembersRemoveFailed"));
+      if (error instanceof ApiError && error.status === 404) {
+        // Already removed elsewhere — treat as removed and refresh the roster
+        setConfirmRemoveId(null);
+        await refreshMembers();
+      } else if (error instanceof ApiError && error.status === 409) {
+        setConfirmRemoveId(null);
+        setRemoveError(say("adminMembersOwnerProtected"));
+      } else {
+        const access = classifyAccessError(error);
+        if (access) setPhase(access);
+        else setRemoveError(say("adminMembersRemoveFailed"));
+      }
     } finally {
       setRemovingId(null);
     }
+  };
+
+  const handleCancelRemove = (profileId: string) => {
+    setConfirmRemoveId(null);
+    window.requestAnimationFrame(() => removeBtnRefs.current.get(profileId)?.focus());
   };
 
   const copyNotFound = async (emails: readonly string[]) => {
     try {
       await navigator.clipboard.writeText(emails.join("\n"));
       setCopiedUnmatched(true);
-      window.setTimeout(() => setCopiedUnmatched(false), 3000);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopiedUnmatched(false), 3000);
     } catch {
       setCopiedUnmatched(false);
     }
@@ -157,12 +225,27 @@ export function AdminProgramPeople({
     );
   }
 
-  if (phase === "missing") {
+  if (phase === "seat_required") {
     return (
-      <main className="waka-page waka-console" data-admin-people data-held-scroller>
+      <main className="waka-page waka-console" data-admin-people data-seat-required data-held-scroller>
         <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture={`/admin/c/${groupId}/people`} />
         <h1 className="waka-console-title">{say("adminMembersTitle")}</h1>
-        <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+        <p className="waka-cohort-saver" role="status">
+          {say("adminMembersSeatRequired")}
+        </p>
+        <Link to={`/admin/c/${groupId}`} className="waka-bc-link-button" data-act="open-program">
+          {say("adminMembersBackToProgram")}
+        </Link>
+      </main>
+    );
+  }
+
+  if (phase === "missing") {
+    return (
+      <main className="waka-page waka-console" data-admin-people data-people-missing data-held-scroller>
+        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture={`/admin/c/${groupId}/people`} />
+        <h1 className="waka-console-title">{say("adminMembersTitle")}</h1>
+        <p className="waka-cohort-saver">{say("adminMembersMissing")}</p>
         <Link to="/admin/programs" className="waka-bc-link-button">
           {say("adminDoorPrograms")}
         </Link>
@@ -225,12 +308,16 @@ export function AdminProgramPeople({
               <div className="waka-add-group" data-result-added>
                 <p className="waka-cohort-saver">{say("adminMembersResultAdded")}</p>
                 <ul className="waka-send-confirm-list">
-                  {result.added.map((person) => (
-                    <li key={person.profileId}>
-                      {person.name ? <span lang={textLang(person.name)}>{person.name} · </span> : null}
-                      <span>{person.email}</span>
-                    </li>
-                  ))}
+                  {result.added.map((person) => {
+                    const tags = personBadges(person);
+                    return (
+                      <li key={person.profileId}>
+                        {person.name ? <span lang={textLang(person.name)}>{person.name} · </span> : null}
+                        <span>{person.email}</span>
+                        {tags.length > 0 ? ` · ${tags.join(" · ")}` : ""}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : null}
@@ -239,12 +326,16 @@ export function AdminProgramPeople({
               <div className="waka-add-group" data-result-already>
                 <p className="waka-cohort-saver">{say("adminMembersResultAlready")}</p>
                 <ul className="waka-send-confirm-list">
-                  {result.alreadyIn.map((person) => (
-                    <li key={person.profileId}>
-                      {person.name ? <span lang={textLang(person.name)}>{person.name} · </span> : null}
-                      <span>{person.email}</span>
-                    </li>
-                  ))}
+                  {result.alreadyIn.map((person) => {
+                    const tags = personBadges(person);
+                    return (
+                      <li key={person.profileId}>
+                        {person.name ? <span lang={textLang(person.name)}>{person.name} · </span> : null}
+                        <span>{person.email}</span>
+                        {tags.length > 0 ? ` · ${tags.join(" · ")}` : ""}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : null}
@@ -267,6 +358,17 @@ export function AdminProgramPeople({
                     {copiedUnmatched ? say("adminMembersCopiedMissing") : say("adminMembersCopyMissing")}
                   </button>
                 </div>
+              </div>
+            ) : null}
+
+            {result.invalid && result.invalid.length > 0 ? (
+              <div className="waka-add-group" data-result-invalid>
+                <p className="waka-bc-error">{say("adminMembersResultInvalid")}</p>
+                <ul className="waka-send-confirm-list">
+                  {result.invalid.map((entry) => (
+                    <li key={entry}>{entry}</li>
+                  ))}
+                </ul>
               </div>
             ) : null}
           </div>
@@ -321,8 +423,15 @@ export function AdminProgramPeople({
           ) : null}
 
           {confirmBulk ? (
-            <div ref={confirmRef} tabIndex={-1} className="waka-bc-confirm" role="status" data-add-confirm>
-              <p className="waka-bc-error">
+            <div
+              ref={confirmRef}
+              tabIndex={-1}
+              className="waka-bc-confirm"
+              role="group"
+              aria-labelledby="add-members-confirm-msg"
+              data-add-confirm
+            >
+              <p id="add-members-confirm-msg" className="waka-bc-error">
                 {formatMessage(locale, "adminMembersConfirmBulk", {
                   count: parsed.valid.length,
                   program: cohort.name,
@@ -336,14 +445,14 @@ export function AdminProgramPeople({
                   disabled={busy}
                   onClick={() => void commitAdd()}
                 >
-                  {busy ? say("worldChatSending") : say("adminMembersConfirmAction")}
+                  {busy ? say("adminMembersAdding") : say("adminMembersConfirmAction")}
                 </button>
                 <button
                   type="button"
                   className="waka-console-button"
                   data-act="cancel-add-members"
                   disabled={busy}
-                  onClick={() => setConfirmBulk(false)}
+                  onClick={handleCancelBulkConfirm}
                 >
                   {say("broadcastCancelEdit")}
                 </button>
@@ -352,6 +461,7 @@ export function AdminProgramPeople({
           ) : (
             <div className="waka-bc-acts">
               <button
+                ref={addButtonRef}
                 type="button"
                 className="waka-console-button"
                 data-act="add-members"
@@ -359,7 +469,7 @@ export function AdminProgramPeople({
                 onClick={handleAddClick}
               >
                 {busy
-                  ? say("worldChatSending")
+                  ? say("adminMembersAdding")
                   : parsed.valid.length > 0
                     ? formatMessage(locale, "adminMembersAddButtonCount", { count: parsed.valid.length })
                     : say("adminMembersAddButton")}
@@ -371,6 +481,16 @@ export function AdminProgramPeople({
 
       <section className="waka-console-part" data-program-members>
         <h2 className="waka-became-what">{say("adminMembersCurrentHeading")}</h2>
+        {refreshError ? (
+          <div className="waka-bc-confirm" role="alert" data-refresh-error>
+            <p className="waka-bc-error">{say("adminMembersRefreshFailed")}</p>
+            <div className="waka-bc-acts">
+              <button type="button" className="waka-console-button" data-act="retry-refresh" onClick={() => void refreshMembers()}>
+                {say("worldRetry")}
+              </button>
+            </div>
+          </div>
+        ) : null}
         {removeError ? (
           <p className="waka-bc-error" role="alert" data-remove-error>
             {removeError}
@@ -383,26 +503,30 @@ export function AdminProgramPeople({
             {members.map((member) => {
               const confirming = confirmRemoveId === member.profileId;
               const removing = removingId === member.profileId;
+              const displayName = member.name.trim() || member.email;
+              const metaParts = [member.email];
+              if (member.role === "owner") metaParts.push(say("adminMembersOwnerBadge"));
+              else if (!member.consented) metaParts.push(say("adminMembersAddedDirect"));
+              if (!member.verified) metaParts.push(say("adminMembersUnverified"));
+              if (!member.name.trim()) metaParts.push(say("adminMembersNoName"));
               return (
                 <li key={member.profileId} className="waka-member-row" data-member-row={member.profileId}>
                   <div className="waka-member-meta">
-                    <span className="waka-member-name" lang={textLang(member.name || member.email)}>
-                      {member.name || member.email}
+                    <span className="waka-member-name" lang={textLang(displayName)}>
+                      {displayName}
                     </span>
-                    <span className="waka-member-email">
-                      {member.email}
-                      {member.role === "owner" ? ` · ${say("adminMembersOwnerBadge")}` : ""}
-                      {member.role !== "owner" && !member.consented ? ` · ${say("adminMembersAddedDirect")}` : ""}
-                    </span>
+                    <span className="waka-member-email">{metaParts.join(" · ")}</span>
                   </div>
                   {member.role !== "owner" ? (
                     <div className="waka-bc-acts">
                       {confirming ? (
                         <>
                           <button
+                            ref={confirmRemoveBtnRef}
                             type="button"
                             className="waka-console-button"
                             data-act="confirm-remove-member"
+                            aria-label={formatMessage(locale, "adminMembersConfirmRemovePersonLabel", { person: displayName })}
                             disabled={removing}
                             onClick={() => void handleRemove(member.profileId)}
                           >
@@ -413,16 +537,21 @@ export function AdminProgramPeople({
                             className="waka-console-button"
                             data-act="cancel-remove-member"
                             disabled={removing}
-                            onClick={() => setConfirmRemoveId(null)}
+                            onClick={() => handleCancelRemove(member.profileId)}
                           >
                             {say("broadcastCancelEdit")}
                           </button>
                         </>
                       ) : (
                         <button
+                          ref={(node) => {
+                            if (node) removeBtnRefs.current.set(member.profileId, node);
+                            else removeBtnRefs.current.delete(member.profileId);
+                          }}
                           type="button"
                           className="waka-console-button"
                           data-act="remove-member"
+                          aria-label={formatMessage(locale, "adminMembersRemovePersonLabel", { person: displayName })}
                           disabled={Boolean(removingId)}
                           onClick={() => {
                             setRemoveError("");
