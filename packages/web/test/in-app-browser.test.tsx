@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * WHAT THIS MOCKS, AND WHY (gate G6)
- * The api's `fetchCurrentViewer` and `fetchAppleWays`, so the door stands
+ * `lib/api`'s `fetchCurrentViewer` and `fetchAppleWays`, so the door stands
  * signed out with no server; `navigator.userAgent`, `navigator.standalone` and
  * `navigator.clipboard`, because which app a page stands in is read from the
  * first two and an address is copied through the third.
