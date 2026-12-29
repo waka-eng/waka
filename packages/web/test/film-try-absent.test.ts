@@ -1,7 +1,7 @@
 /**
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The app is built three times, as a
- * deploy builds it, into memory; `vi.stubEnv` says what each build is told. No
- * page runs here: the question is what is in the files.
+ * deploy builds it, into memory: `NODE_ENV` is set as there, and the two switches
+ * (`VITE_SEASON_FILM`, `VITE_FILM_TRY`) say what each build is told. No page runs here: the question is what is in the files.
  */
 import { resolve } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";

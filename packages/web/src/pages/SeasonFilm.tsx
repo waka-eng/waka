@@ -17,7 +17,7 @@
  * lines under it. For a screen reader the film is its words, in the same order.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 
 import { screenRatio } from "../canvas/scale";
 import { BackChevron } from "../components/BackChevron";
@@ -54,18 +54,20 @@ export default function SeasonFilm(): JSX.Element {
   const { account, profile, isLoading } = useAuth(), navigate = useNavigate();
   const locale = profile?.preferredLocale ?? readStoredLocale(), lang = locale === "ko-KR" ? "ko" : "en", say = (key: MessageKey) => t(locale, key);
   const scope = useMemo(() => account && profile ? { accountId: account.id, profileId: profile.id } : null, [account?.id, profile?.id]);
-  const [found, setFound] = useState<{ report: ReportShown; photos: FilmPhotos } | null>(null), [failed, setFailed] = useState(false), [asked, setAsked] = useState(0);
+  const [found, setFound] = useState<{ report: ReportShown; photos: FilmPhotos } | null>(null), [failed, setFailed] = useState<"no answer" | "not here" | null>(null), [asked, setAsked] = useState(0);
   const leave = useCallback(() => { if (window.history.state?.idx > 0) navigate(-1); else navigate("/", { replace: true }); }, [navigate]);
   useEffect(() => {
     if (!scope) return undefined;
     let here = true;
-    setFailed(false);
+    setFailed(null);
     void askForReport().then(async report => {
       const photos = await filmPhotosOf(filmPhotos(report, { lines: {}, scene: null }));
       if (here) setFound({ report, photos });
-    }).catch(() => { if (here) setFailed(true); });
+    }).catch((error: { status?: number }) => { if (here) setFailed(error?.status === 404 ? "not here" : "no answer"); });
     return () => { here = false; };
   }, [scope, asked]);
+  /* An old tab or a kept address, where the server has no reports: home, and nothing said. */
+  if (failed === "not here") return <Navigate to="/" replace />;
   if (failed) return <Door lang={lang} say={{ key: "failed", line: say("filmFailed") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setAsked(n => n + 1)}>{say("worldRetry")}</button>}
     quiet={<button type="button" className="onb-quiet" onClick={leave}>{say("worldGoBack")}</button>} />;
   if (isLoading || !found) return <LoadingHome />;

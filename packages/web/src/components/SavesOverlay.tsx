@@ -96,6 +96,7 @@ import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationD
 import { textLang } from "../lib/text-lang";
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
+import { useFilmIsThere } from '../lib/season-film';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { SaveBecame } from "./SaveBecame";
 
@@ -226,6 +227,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   gesture?: string | null;
 }): JSX.Element {
   const say = useCallback((key: Parameters<typeof t>[1]) => t(locale, key), [locale]);
+  const filmThere = useFilmIsThere(Boolean(onFilm), profileId ?? undefined);
   /* THE CLOSE CALLS THE `onBack` OF THE MOMENT IT LANDS, never one captured
      before (code review, 2026-11-12: a press on the bar under a leaving
      sheet). */
@@ -1942,7 +1944,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                       2026-12-27): months of saves had to be scrolled past, and
                       read on, before it was there. A word, not a can: beside a
                       search glyph a bare can says "delete". Nothing in Trash, no word. */}
-                  {onFilm ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
+                  {filmThere ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
                   {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
                   <button type="button" ref={(node) => { if (node && leftFind.current) { leftFind.current = false; node.focus({ preventScroll: true }); } }} className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} title={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>

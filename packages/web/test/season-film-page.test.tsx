@@ -9,17 +9,18 @@
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useFilmIsThere } from "../src/lib/season-film";
 import type { ReportShown } from "../src/lib/report-parts";
 
-const served = vi.hoisted(() => ({ report: null as unknown, calls: 0 }));
+const served = vi.hoisted(() => ({ report: null as unknown, calls: 0, reads: 0, refuses: null as { status?: number } | null }));
 vi.mock("../src/lib/auth-context", () => {
   const who = { isLoading: false, account: { id: "account-a" }, profile: { id: "profile-a", name: "서이", preferredLocale: "ko-KR" } };
   return { useAuth: () => who };
 });
-vi.mock("../src/lib/api/report", () => ({ askForReport: async () => { served.calls += 1; return served.report; }, readReport: async () => served.report }));
+vi.mock("../src/lib/api/report", () => ({ askForReport: async () => { served.calls += 1; if (served.refuses) throw served.refuses; return served.report; }, readReport: async () => { served.reads += 1; if (served.refuses) throw served.refuses; return served.report; } }));
 vi.mock("../src/film/photos", () => ({ filmPhotosOf: async () => new Map() }));
 vi.mock("../src/film/draw", async original => ({ ...await original<object>(), filmFace: async () => undefined, filmOn: () => ({ lastsMs: 0, draw: () => undefined }) }));
 vi.mock("../src/film/make-film", () => ({ FILM: { width: 1080, height: 1920, fps: 30 }, makeFilm: async () => new Blob(["film"], { type: "video/mp4" }) }));
@@ -45,7 +46,7 @@ const share = vi.fn(async (_: ShareData) => undefined), fetched = vi.fn();
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  localStorage.clear(); served.calls = 0; share.mockClear(); fetched.mockClear();
+  localStorage.clear(); served.calls = served.reads = 0; served.refuses = null; share.mockClear(); fetched.mockClear();
   vi.stubGlobal("fetch", fetched);
   Object.assign(navigator, { share, canShare: () => true });
 });
@@ -109,6 +110,33 @@ describe("the film of their season", () => {
     expect(document.body.textContent).not.toContain("지우가 준 귤");
     await press("보기");
     expect(words()).toEqual(["밤 열한 시에 여는 꽃집"]);
+  });
+});
+
+describe("where the server has no reports", () => {
+  const Way = ({ who, asks = true }: { who: string; asks?: boolean }) => <p>{useFilmIsThere(asks, who) ? "a way in" : "nothing"}</p>;
+  const shows = async (what: JSX.Element) => { await close(); host = document.body.appendChild(document.createElement("div")); root = createRoot(host); await act(async () => root!.render(what)); await rest(); return document.body.textContent; };
+  it("the page is home, with nothing said", async () => {
+    served.refuses = { status: 404 };
+    expect(await shows(<MemoryRouter initialEntries={["/season-film"]}><Routes><Route path="/season-film" element={<SeasonFilm />} /><Route path="/" element={<p>home</p>} /></Routes></MemoryRouter>)).toBe("home");
+  });
+  it("another failure still says so, and can be tried again", async () => {
+    served.refuses = { status: 500 };
+    await open(report());
+    expect(document.body.textContent).toContain("지금은 못 불러왔어요.");
+    served.refuses = null; await press("다시 시도");
+    expect(document.querySelector("h1")!.textContent).toBe("서이의 겨울");
+  });
+  it("shows no way in, and asks once; after no answer at all it asks again", async () => {
+    served.refuses = { status: 404 };
+    expect(await shows(<Way who="a" />)).toBe("nothing"); expect(await shows(<Way who="a" />)).toBe("nothing");
+    expect(served.reads).toBe(1);
+    served.refuses = {};
+    expect(await shows(<Way who="b" />)).toBe("nothing");
+    served.refuses = null; served.report = report();
+    expect(await shows(<Way who="b" />)).toBe("a way in");
+    served.reads = 0;
+    expect(await shows(<Way who="c" asks={false} />)).toBe("nothing"); expect(served.reads).toBe(0);
   });
 });
 

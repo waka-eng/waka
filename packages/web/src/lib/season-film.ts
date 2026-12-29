@@ -29,6 +29,23 @@ export function justEnded(seats: readonly CohortSeat[], now: number): string | n
   return null;
 }
 
+/** Who was already answered, so the list asks once a visit. */
+const there = new Map<string, Promise<boolean>>();
+/** Whether the server has reports at all. Where it has none its address is not there, and then neither is a way to it. Not known yet, or no answer: not shown. */
+export function useFilmIsThere(asks: boolean, profileId: string | undefined): boolean {
+  const [known, setKnown] = useState(false);
+  useEffect(() => {
+    setKnown(false);
+    if (!asks || !profileId) return undefined;
+    let here = true;
+    const answer = there.get(profileId) ?? import("./api/report").then(({ readReport }) => readReport()).then(() => true, (error: { status?: number }) => { if (error?.status !== 404) there.delete(profileId); return false; });
+    there.set(profileId, answer);
+    void answer.then(yes => { if (here) setKnown(yes); });
+    return () => { here = false; };
+  }, [asks, profileId]);
+  return known;
+}
+
 /** The offer on home. `programId` names what was answered, so the next program may ask again. */
 export function useSeasonFilmOffer(scope: ProfileStorageScope | null, seats: readonly CohortSeat[]): { offered: boolean; answered: () => void } {
   const [ready, setReady] = useState<string | null>(null), ended = SEASON_FILM_OPEN && scope ? justEnded(seats, Date.now()) : null;
