@@ -5131,6 +5131,18 @@ are asked as before. One left out earlier still has its way back on its own page
 on the question still opens. **Held by** `home-asks-of-no-old-one`, `inspiration-relevance.db`,
 `conversation-opening`. **Look next** at everything else home brings up from the past by itself.
 
+### 2026-12-29, a chat shared from another app was offered with "그냥 저장" (found by a walk)
+
+**Law 6, nothing of somebody else's is taken either.** The import has never taken a chat with another
+person's words in it. Shared to WAKA, the same chat stood in the bubble with "그냥 저장" under it, and
+through the iPhone's share button it would have been saved unseen. **The class: one rule about whose words
+these are, kept at one door of several.** Both doors ask the import's own reader now (`readBrought`), with
+no second rule. The bubble says why, in the import's words, and leads to what may come in; the phone says it
+in one sentence. Nothing of the chat is written on the device or sent back. A chat only one person wrote in
+is asked about first, as the import asks. **What it cannot do:** a picture of a chat is not known for one.
+**Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
+at what an AI tool sends in: neither asks.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

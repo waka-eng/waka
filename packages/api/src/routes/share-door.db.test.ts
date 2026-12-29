@@ -158,6 +158,29 @@ it('words longer than one save are said to be too long, in both languages, and n
   expect((await share(kim.key, ` ${'가'.repeat(SHARED_WORDS_MAX)}\n`)).status).toBe(201);
 });
 
+it('a chat with somebody else\'s words is refused in both languages, at any length, and nothing of it is saved (2026-12-29)', async () => {
+  const [kim, sam] = [await student(), await student('share', 'en-US')];
+  const two = '하린 님과 카카오톡 대화\n\n2026년 3월 1일 오후 3:05, 지원 : 국이 맑더라\n2026년 3월 1일 오후 3:06, 하린 : 잠이 안 와';
+  const answer = await share(kim.key, two), text = await answer.text();
+  expect([answer.status, text]).toEqual([422, '다른 사람 말이 섞인 대화는 저장하지 않아요. ‘나와의 채팅’은 괜찮아요.']);
+  expect(text).not.toContain('하린');
+  expect(await (await share(sam.key, two)).text()).toBe('A chat with someone else’s words in it stays out, so this was not saved. Your chat with yourself is fine.');
+  /* Too long for one save as well: it is not told to come in two parts. */
+  expect((await share(kim.key, two + '\n2026년 3월 1일 오후 3:07, 하린 : 비가 온다'.repeat(400))).status).toBe(422);
+  expect(await saves()).toHaveLength(0);
+});
+
+it('a chat only one person wrote in is asked about in WAKA, unless it is plainly their own (2026-12-29)', async () => {
+  const kim = await student();
+  const one = (head: string, who: string) => `${head} 님과 카카오톡 대화\n\n2026년 3월 1일 오후 3:05, ${who} : 국이 맑더라\n2026년 3월 2일 오후 3:06, ${who} : 우산을 두고 왔다`;
+  const unsure = await share(kim.key, one('하린', '하린'));
+  expect(unsure.status).toBe(422); expect(await unsure.text()).toContain('‘다른 앱에서 가져오기’');
+  expect(await saves()).toHaveLength(0);
+  expect((await share(kim.key, one('나와의 채팅', '지원'))).status).toBe(201);
+  /* A note that quotes a line of a chat is a note. */
+  expect((await share(kim.key, '엄마가 보낸 말이 계속 생각난다.\n[엄마] [오후 3:05] 밥은 먹었니\n이런 말이 제일 어렵다.')).status).toBe(201);
+});
+
 it('the share key opens nothing else', async () => {
   const kim = await student(); const { groupId } = await cohort(kim);
   await share(kim.key, '하나');

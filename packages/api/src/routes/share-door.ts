@@ -22,6 +22,7 @@ import { requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { momentAt } from '../lib/moment-clock.js';
 import { pictureWithoutMetadata } from '../lib/picture-metadata.js';
+import { readBrought } from '../../../web/src/lib/many-notes.js';
 import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, type PutPicture } from '../lib/share-door.js';
 import { createInspirationsRoutes } from './inspirations.js';
 
@@ -31,6 +32,8 @@ const SAID = {
   tooBig: { en: 'That is too big to send. Make it smaller and share it again.', ko: '너무 커서 보내지 못했어요. 크기를 줄여서 다시 공유해 주세요.' },
   tooLong: { en: 'Those words are too long to save at once. Share them in two parts.', ko: '한 번에 저장하기엔 글이 길어요. 둘로 나눠서 공유해 주세요.' },
   unreadable: { en: 'Only a picture, a link or words can be sent from here.', ko: '여기서는 사진, 링크, 글만 보낼 수 있어요.' },
+  others: { en: 'A chat with someone else’s words in it stays out, so this was not saved. Your chat with yourself is fine.', ko: '다른 사람 말이 섞인 대화는 저장하지 않아요. ‘나와의 채팅’은 괜찮아요.' },
+  unsure: { en: 'I can’t tell if you wrote all of this chat, so it was not saved. Open WAKA and paste it under Settings, Bring in from other apps.', ko: '이 대화를 모두 직접 썼는지 알 수 없어서 저장하지 않았어요. WAKA 설정의 ‘다른 앱에서 가져오기’에 붙여 넣어 주세요.' },
   busy: { en: 'Too many pictures this hour. Try again later.', ko: '한 시간에 보낼 수 있는 사진을 다 보냈어요. 나중에 다시 해 주세요.' },
   notSaved: { en: 'That was not saved. Share it again.', ko: '저장하지 못했어요. 다시 공유해 주세요.' },
   closed: { en: 'This is not open right now.', ko: '지금은 열려 있지 않아요.' },
@@ -49,7 +52,7 @@ export interface ShareDoorDependencies {
 export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
-  const say = (c: Context<AuthEnv>, what: keyof typeof SAID, status: 200 | 201 | 403 | 404 | 413 | 415 | 429 | 502) =>
+  const say = (c: Context<AuthEnv>, what: keyof typeof SAID, status: 200 | 201 | 403 | 404 | 413 | 415 | 422 | 429 | 502) =>
     c.text(SAID[what][c.get('session').profile.preferredLocale === 'ko-KR' ? 'ko' : 'en'], status);
 
   routes.use('*', deps.authMiddleware ?? requireAuth);
@@ -81,6 +84,13 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
     const picture = readPictureKind(bytes);
     const words = picture ? null : readSharedWords(bytes);
     if (!picture && !words) return say(c, 'unreadable', 415);
+    /* A CHAT WITH SOMEBODY ELSE'S WORDS IS NOT TAKEN (2026-12-29), by the import's
+       own reader and no second rule. One only one person wrote in may be theirs
+       or somebody they never answered: the import asks, and nothing here can. */
+    const chat = words ? readBrought(words.slice(0, SHARED_WORDS_MAX * 2), session.profile.name) : null;
+    if (chat?.kind === 'others') return say(c, 'others', 422);
+    if (chat?.kind === 'many' && chat.chat && !chat.notes.length) return say(c, 'unreadable', 415);
+    if (chat?.kind === 'many' && chat.chat && !chat.sure) return say(c, 'unsure', 422);
     /* They were words, and it said only words can be sent (2026-12-29). */
     if (words && words.length > SHARED_WORDS_MAX) return say(c, 'tooLong', 413);
 
