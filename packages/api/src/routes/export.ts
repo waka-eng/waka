@@ -27,7 +27,7 @@ import { Hono, type MiddlewareHandler } from "hono";
 
 import { consultations } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
+import { humanSessionsOnly, onlyWhoPressed, requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { ProfileExportError, readExportPart } from "../lib/profile-export.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { resolveTargetProfile } from './inspirations-tenancy.js';
@@ -57,11 +57,13 @@ export function createExportRoute(deps: ExportRouteDependencies = {}): Hono<Auth
    * on the route itself there is no test anywhere that can state the rule.
    */
   routes.use("*", humanSessionsOnly);
+  /* Every part of one file is one person's (`lib/whole-export` in web). */
+  routes.use("*", onlyWhoPressed);
 
   routes.get("/", async (c) => {
     const session = c.get("session");
     const db = getDatabase();
-    const { after, ...asked } = c.req.query();
+    const { after, as: _whose, ...asked } = c.req.query();
     const query = profileQuerySchema.safeParse(asked);
     if (!query.success) return c.json({ error: 'Invalid profile' }, 400);
     const target = await resolveTargetProfile(db, session, query.data.profile, 'read');

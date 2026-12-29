@@ -23,7 +23,7 @@ it("puts the parts together in their order, a list going on where the last part 
   serve({ body: { export: { profile: { id: "p" }, inspirations: [1, 2] }, next: "a" } }, { body: { export: { inspirations: [3] }, next: "b" } }, { body: { export: { inspirations: [], notes: [4] }, next: null } });
   let parts = 0;
   expect(await readWholeExport(never, () => { parts += 1; })).toEqual({ profile: { id: "p" }, inspirations: [1, 2, 3], notes: [4] });
-  expect([asked, parts]).toEqual([["/api/export?after=", "/api/export?after=a", "/api/export?after=b"], 3]);
+  expect([asked, parts]).toEqual([["/api/export?after=", "/api/export?after=a&as=p", "/api/export?after=b&as=p"], 3]);
 });
 
 it("half of it is never handed over as the whole", async () => {
@@ -34,6 +34,12 @@ it("half of it is never handed over as the whole", async () => {
   await expect(readWholeExport(never)).rejects.toThrow("Invalid profile export");
   serve({ body: { export: {}, next: "a" } }, { body: { export: {}, next: "a" } });
   await expect(readWholeExport(never)).rejects.toThrow("Invalid profile export");
+});
+
+it("somebody else signing in between two parts ends it: never two people in one file", async () => {
+  serve({ body: { export: { profile: { id: "p" }, inspirations: [1] }, next: "a" } }, { status: 409, body: { error: "Sent by somebody else", code: "another_account" } });
+  await expect(readWholeExport(never)).rejects.toThrow();
+  expect(asked).toHaveLength(2);
 });
 
 it("while another page is reading a part it waits its turn, and then goes on", async () => {
