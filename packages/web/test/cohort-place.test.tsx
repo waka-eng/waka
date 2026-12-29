@@ -434,3 +434,14 @@ it('a talk that could not be read is not called one nobody put anything in', asy
     expect(host.querySelector('[data-talk-empty]')?.textContent).toBe('아직 불러오지 못했어요. 알아서 다시 볼게요.');
   } finally { net.gone = false; }
 });
+it('what somebody took back goes as the page is shown again; a read that fails takes nothing away', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T20:05:00+09:00'));
+  const shownAgain = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(); };
+  try {
+    await open(); if (opened() !== 'm-2') await click(row('m-2'));
+    const words = host.querySelector('[data-opened]')!.textContent; expect(host.querySelector('[data-talk-empty]')).toBeNull();
+    net.gone = true; await shownAgain(); expect(host.querySelector('[data-opened]')!.textContent).toBe(words);
+    net.gone = false; net.empty = ['m-2']; await shownAgain();
+    expect(host.querySelector('[data-talk-empty]')).not.toBeNull();
+  } finally { net.gone = false; }
+});

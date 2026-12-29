@@ -235,6 +235,18 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
       const momentId = shown.current; if (momentId) void look(momentId).then((seen) => setOpened((now) => (now?.momentId === momentId ? seen : now)));
   });
   const shown = useRef<string | null>(null); shown.current = opened?.momentId ?? null;
+  /* WHAT SOMEBODY TOOK BACK IS NOT LEFT ON ANOTHER PERSON'S PHONE (2026-12-29).
+     The page stays open through a talk, and it was read once: coming back to
+     it, what they made private, or left with, was still there. Read again as
+     the page is shown again; one that cannot be read changes nothing. */
+  useEffect(() => {
+    const again = () => {
+      const momentId = shown.current; if (document.hidden || !momentId) return;
+      void look(momentId).then((seen) => { if (!seen.unread) setOpened((now) => (now?.momentId === momentId && !now.waiting ? seen : now)); });
+    };
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, [cohortId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const controller = new AbortController();
