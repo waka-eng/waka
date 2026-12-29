@@ -1674,13 +1674,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                      ... we should just show loading"). A failed read still
                      falls back to the preview below. */
                   : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
-<<<<<<< HEAD
-                  : <textarea
-                  className="jar-panel-text waka-note-page" dir="auto"
-=======
                   : <textarea ref={page}
-                  className="jar-panel-text waka-note-page"
->>>>>>> origin/dev
+                  className="jar-panel-text waka-note-page" dir="auto"
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
