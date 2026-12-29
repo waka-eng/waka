@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (who is here),
- * `lib/api/report` (what the server would send) and `lib/season-film` (only its
- * flag, closed until the privacy policy says so). `film/make-film`, `film/draw`
+ * `lib/api/report` (what the server would send). `film/make-film`, `film/draw`
  * and `film/photos` because this browser has no encoder and no canvas: what is
  * held here is when the page asks, and what it sends. `fetch` is replaced to see
  * that nothing calls it, and `IS_REACT_ACT_ENVIRONMENT` is React's own switch
@@ -21,11 +20,11 @@ vi.mock("../src/lib/auth-context", () => {
   return { useAuth: () => who };
 });
 vi.mock("../src/lib/api/report", () => ({ askForReport: async () => { served.calls += 1; return served.report; }, readReport: async () => served.report }));
-vi.mock("../src/lib/season-film", async original => ({ ...await original<object>(), SEASON_FILM_OPEN: true }));
 vi.mock("../src/film/photos", () => ({ filmPhotosOf: async () => new Map() }));
 vi.mock("../src/film/draw", async original => ({ ...await original<object>(), filmFace: async () => undefined, filmOn: () => ({ lastsMs: 0, draw: () => undefined }) }));
 vi.mock("../src/film/make-film", () => ({ FILM: { width: 1080, height: 1920, fps: 30 }, makeFilm: async () => new Blob(["film"], { type: "video/mp4" }) }));
 
+import FilmTry from "../src/pages/FilmTry";
 import SeasonFilm from "../src/pages/SeasonFilm";
 
 const report = (more: Partial<ReportShown> = {}): ReportShown => ({ state: "ready", pages: [], missing: null, more: false, quiet: false, titles: [{ words: "지우가 준 귤", ask: "someone" }],
@@ -46,7 +45,7 @@ const share = vi.fn(async (_: ShareData) => undefined), fetched = vi.fn();
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  localStorage.clear(); share.mockClear(); fetched.mockClear();
+  localStorage.clear(); served.calls = 0; share.mockClear(); fetched.mockClear();
   vi.stubGlobal("fetch", fetched);
   Object.assign(navigator, { share, canShare: () => true });
 });
@@ -97,21 +96,43 @@ describe("the film of their season", () => {
 
   it("gives them the last line to put in fewer words", async () => {
     await open(report());
-    await press("줄 고르기"); await press("고쳐 적기");
+    await press("줄 고르기"); await press("밤 열한 시에 여는 꽃집");
     expect(document.querySelector("input")!.value).toBe("밤 열한 시에 여는 꽃집");
     await writeLine("늦게 여는 꽃집");
     expect(words().at(-1)).toBe("늦게 여는 꽃집");
   });
 
-  it("leaves a line out at a press, and asks before somebody else is sent", async () => {
+  it("leaves a line out at a press, and offers nothing the server kept out", async () => {
     await open(report());
     await press("줄 고르기"); await press("빈 강의실");
     expect(button("빈 강의실").getAttribute("aria-pressed")).toBe("false");
-    await press("지우가 준 귤"); await press("보기"); await made();
-    expect(words()).toEqual(["지우가 준 귤"]);
+    expect(document.body.textContent).not.toContain("지우가 준 귤");
+    await press("보기");
+    expect(words()).toEqual(["밤 열한 시에 여는 꽃집"]);
+  });
+});
+
+describe("the page that tries it on a phone", () => {
+  const told = () => [...document.querySelectorAll(".waka-film-tried > span")].map(one => one.textContent!);
+  const tries = async () => {
+    Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: async () => undefined });
+    host = document.body.appendChild(document.createElement("div")); root = createRoot(host);
+    await act(async () => root!.render(<MemoryRouter><FilmTry /></MemoryRouter>));
+    await made();
+  };
+  it("asks no server, sends nothing, and says what the phone did when they press", async () => {
+    await tries();
+    expect(words().at(-1)).toBe("밤 열한 시에 여는 꽃집");
     await press("올리기");
-    expect(share).not.toHaveBeenCalled();
-    await press("그대로 올리기");
-    expect(share).toHaveBeenCalledTimes(1);
+    expect(told()[0]).toBe("결과: 영상이 만들어졌어요");
+    expect(told()).toContain("올리기: 공유 창이 열렸고 앱으로 보냈어요");
+    expect([fetched.mock.calls.length, served.calls]).toEqual([0, 0]);
+  });
+  it("says it when the sheet was closed, and what the phone said when it never opened", async () => {
+    share.mockRejectedValueOnce(new DOMException("no", "AbortError")); await tries(); await press("올리기");
+    expect(told()).toContain("올리기: 공유 창이 열렸고 그냥 닫았어요");
+    await close();
+    share.mockRejectedValueOnce(new DOMException("press first", "NotAllowedError")); await tries(); await press("올리기");
+    expect(told().find(line => line.startsWith("올리기"))).toMatch(/안 열렸어요 .*press first/u);
   });
 });

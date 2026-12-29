@@ -47,6 +47,11 @@ export function useSeasonFilmOffer(scope: ProfileStorageScope | null, seats: rea
   return { offered: ready !== null && ready === ended, answered };
 }
 
+/* ON THIS DEVICE AND NOT WITH THE REPORT. Every line in the report's tables rests on
+   an inspiration and goes with it, by the database's own hand (0158); a line they
+   typed rests on none, and what they left out would be a second copy of words that
+   must go when the inspiration does. What is lost with the device is one short line,
+   asked for again, so the page says nothing of it. */
 export function readFilmChoices(scope: ProfileStorageScope | null): FilmChoices {
   try {
     const kept = JSON.parse(readProfileText(scope, "filmChoices")) as Partial<FilmChoices> | null;

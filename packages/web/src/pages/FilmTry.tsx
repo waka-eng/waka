@@ -76,7 +76,7 @@ export default function FilmTry(): JSX.Element {
     {open ? <main className="waka-film waka-film--lines" lang="ko">
       <div className="waka-film-column">
         <h1>이 폰에서 해 본 결과</h1>
-        <p>복사해서 보내 주세요. 저절로 보내지는 건 없어요.</p>
+        <p>복사해서 보내 주세요. 저절로 보내지는 건 없어요. 인스타그램에 올려 봤다면 잘 나왔는지도 같이 적어 주세요.</p>
         <p className="waka-film-tried" ref={words}>{lines.map(line => <span key={line}>{line}</span>)}</p>
         <p role="status">{copied === null ? null : copied ? "복사했어요." : "복사가 안 됐어요. 위 글을 길게 눌러 복사해 주세요."}</p>
       </div>

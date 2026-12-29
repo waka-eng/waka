@@ -1,8 +1,8 @@
 # A report about me
 
 Status: **In progress** (2026-12-29): the server (`/api/report`) and its film are
-built. The film is closed until `VITE_SEASON_FILM=1`, because the privacy policy must first
-say WAKA keeps reports, and no real phone has made one yet.
+built. Neither is in production: the privacy policy must first say WAKA keeps reports, and no
+real phone has made a film yet.
 
 The founder, 2026-12-29: "Help me brainstorm how to make this product genuinely fun,
 insightful to understanding themselves and their ambitions. ex) generate report about
@@ -122,11 +122,19 @@ drawing (`web/src/film/draw.ts`), made from a clock.
   last talk ended, and not after a hard month: then the page says "옆에 있을게요. 보고 싶을
   때 봐요." and plays only at a press.
 - "쿠키 영상" was left out: not everybody of forty-five knows it. It says "끝나고 나오는 장면".
+- Nobody else is in it: the last scene is changed by writing it, never picked from the lines
+  the server kept out. A bare first name is not seen by the rules; they can read every line.
 - With less motion asked for, the last picture stands with its lines under it. A screen
   reader has the words in order.
 
-**Before it opens:** one film made and posted to Instagram from a real iPhone and a real
-Android phone (time, heat, the share sheet), and the privacy policy.
+**Try it on a phone:** `/season-film/try`, on dev only. An invented person's film, no sign-in
+and no server; it makes the file and says how long it took, how large it is and whether the
+share sheet opened, to be copied and sent by hand.
+
+**What keeps it out of production.** The two pages are left out of a build that does not say
+`VITE_SEASON_FILM=1` and `VITE_FILM_TRY=1` (`film-try-absent.test` builds it and looks). The
+report's addresses answer 404 on any stage but dev (`api/src/lib/reports-open.ts`); no variable
+opens them, only a change to that file, made together with the policy.
 
 ## Order
 

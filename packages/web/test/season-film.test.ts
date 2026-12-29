@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { broken } from "../src/film/draw";
 import { writeMp4 } from "../src/film/mp4";
-import { filmInWords, filmPhotos, filmScript, NO_CHOICES, sceneChoices, toAskAbout } from "../src/film/script";
+import { filmInWords, filmPhotos, filmScript, NO_CHOICES } from "../src/film/script";
 import { justEnded } from "../src/lib/season-film";
 import type { FilmCredit, ReportShown } from "../src/lib/report-parts";
 
@@ -41,11 +41,6 @@ describe("what is in the film", () => {
   });
   it("does not let the last scene go by first", () => {
     expect(scriptOf(seoi(), { lines: {}, scene: "사람 막 나간 데가 좋다" })!.rows.map(row => row.words)).not.toContain("사람 막 나간 데가 좋다");
-    expect(sceneChoices(seoi(), NO_CHOICES)[0]).toBe("밤 열한 시에 여는 꽃집");
-  });
-  it("asks about somebody else only when they are on the last scene", () => {
-    expect(toAskAbout(seoi(), NO_CHOICES)).toBeNull();
-    expect(toAskAbout(seoi(), { lines: {}, scene: "지우가 준 귤" })).toEqual({ words: "지우가 준 귤", ask: "someone" });
   });
   it("breaks lines between words, evenly, and never past the edge", () => {
     expect(broken("밤 열한 시에 여는 꽃집", text => text.length * 10, 90)).toEqual(["밤 열한 시에", "여는 꽃집"]);
