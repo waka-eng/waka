@@ -932,6 +932,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [pPutting, setPPutting] = useState<string | null>(null);
   const openLineId = viewNavigation.view?.open === 'line' ? viewNavigation.view.line : null;
   useEffect(() => { setPDraft(null); setPGoing(null); setPPutting(null); setPLeaving(false); }, [memoryProfileId, pick, openLineId]);
+  /* WORDS LEFT UNSAVED IN ONE ARE IN ITS FIELD WHEN IT OPENS (2026-12-29).
+     Signed out while writing, "what you were writing is still here" led back
+     to the old sentence, with the words behind the page's menu. */
+  const pickRow = pick ? principleRows.find((row) => row.id === pick) : undefined, pickRead = Boolean(pickRow);
+  useEffect(() => {
+    const left = pickRow && !standingAsAgent ? readTyped(storageScope, `principle:${pickRow.id}`) : null;
+    if (pickRow && left?.text.trim() && left.text.trim() !== pickRow.statement) setPDraft({ id: pickRow.id, text: left.text, over: left.over ?? "" });
+  }, [memoryProfileId, pick, pickRead]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * WHAT A PRINCIPLE GREW FROM — the one edge the world could not draw.
    *

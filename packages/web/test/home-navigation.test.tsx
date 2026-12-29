@@ -435,6 +435,16 @@ it('words written for a principle go by themselves when the network ate the pres
   expect(updatePrinciple).toHaveBeenCalledTimes(2);expect(editor()).toBeNull();
   expect(statementSaid()).toBe('Leave unhurried time.');expect(document.body.textContent).not.toContain('Not sent yet.');
 });
+it('words left unsaved in a principle are in its field when its page opens again',async()=>{
+  principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  const editor=()=>world!.container.querySelector<HTMLTextAreaElement>('[aria-label="This principle in your own words"]');
+  expect(editor()).toBeNull();await choose('Edit');
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(editor()!,'Half a sentence');editor()!.dispatchEvent(new Event('input',{bubbles:true}));});
+  await navigate(-1);expect(editor()).toBeNull();
+  await navigate('/principles/principle-one');expect(editor()?.value).toBe('Half a sentence');
+  await act(async()=>inPage('Cancel')!.click());await navigate(-1);await navigate('/principles/principle-one');expect(editor()).toBeNull();
+});
 it('a removal the network ate says so where it was pressed, and Cancel drops it for good',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
   const gone=vi.fn().mockRejectedValue(new ApiError({status:0,message:'none'}));vi.mocked(deletePrinciple).mockImplementation(gone);
