@@ -207,7 +207,7 @@ export function readMeetingTotals(groupId: string, signal?: AbortSignal): Promis
 }
 
 /** The organizer asks for one round of suggestions. */
-export function suggestMeetings(groupId: string): Promise<{ /** Null: some, for too few people to say how many. */ suggested: number | null; totals: ApiMeetingTotals }> {
+export function suggestMeetings(groupId: string): Promise<{ /** Null: some, and too few people in it or left out of it to say how many. */ suggested: number | null; totals: ApiMeetingTotals }> {
   return postJson<{ suggested: number | null; totals: Record<keyof ApiMeetingTotals, number | null> }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), {}, "Could not suggest")
     .then((round) => ({ ...round, totals: toldOnly(round.totals) }));
 }

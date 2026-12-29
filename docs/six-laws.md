@@ -4940,13 +4940,13 @@ says of itself. **Held by** `zip-words`.
 **Look next** at what each other row in Settings names, and whether that is what the
 other app gives.
 
-### Law 1, again: a round that paired only a few says so (2026-12-29)
+### Law 1, again: a round says why somebody may be left out (2026-12-29)
 
 Found on the console: when one or two pairs came out of a round, it said "New pairs
 suggested", as if the class had been matched, and the organizer could not know why
-most were not. It now says a few were paired and the reason: among those not paired
-before, few have made something public that they share. No number, because the server
-gives none under five people. **The class: a result told without its size or its
+most were not. It now says that some may be left out and the reason: only people who
+share something public and were not paired before are paired. No number, because the
+server gives none when fewer than five people are in the round or left out of it. **The class: a result told without its size or its
 cause.** **Held by** `cohort-console`.
 
 ### Law 5, inside the installed app (2026-12-29)

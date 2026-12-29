@@ -377,15 +377,18 @@ it('Who joined shows single consent summary, flags older notice versions, and sh
 });
 
 /* With one or two pairs the console said only that there were new ones, as if
-   the class had been matched. The line says it was few, and why. */
-it('says when only a few were paired, and why, with no number', async () => {
+   the class had been matched. The line says that some may be left out, and why.
+   REPLACES "몇 명만" of the same day: the server now holds the number back too
+   when only a few are left OUT, and the line has to be true of both. */
+it('says why somebody may be left out when it is given no number', async () => {
   net.few = true;
   await open('/cohort-console/c/c-1/meetings');
   await press('[data-act="suggest-meetings"]');
   await press('[data-act="confirm-suggest-meetings"]');
   const said = $('[data-meet-said]')?.textContent ?? '';
-  expect(said).toContain('몇 명만 새로 이어 줬어요.');
-  expect(said).toContain('공개한 메모가 통하는 사람이 아직 적어요.');
+  expect(said).toContain('새로 이어 줬어요.');
+  expect(said).toContain('빠진 사람이 있을 수 있어요.');
+  expect(said).not.toContain('몇 명');
   expect(said).not.toMatch(/\d/);
 });
 
