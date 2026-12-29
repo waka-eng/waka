@@ -69,12 +69,6 @@ export interface ReportDraft {
 export type TitleIssue = 'empty' | 'long' | 'mark' | 'numeral' | 'rests' | 'not_theirs' | 'anybody' | 'kind_of_person' | 'instruction' | 'copy' | 'tender' | 'names_someone' | 'refused';
 export type LineIssue = 'unknown_save' | 'not_theirs' | 'empty' | 'long' | 'numeral' | 'tender' | 'names_someone' | 'about_others' | 'refused' | 'too_close' | 'no_wish' | 'said_twice';
 
-/* Dough and leather hold the letters for "dead", and wind that blows holds the
-   ones for sleeplessness. Taken out before `tooTender` reads the line; the
-   check itself is not loosened. */
-const SOUNDS_ALIKE = /반죽|가죽|(?:바람|입김|피리|풍선)(?:이|을|도|만)? ?불면(?!증)/gu;
-const tender = (text: string): boolean => tooTender(text.replace(SOUNDS_ALIKE, '○'));
-
 /* ═══ WHOSE WORDS ═══════════════════════════════════════════════════════ */
 
 /** What they typed or answered themselves, each piece apart, so no line runs from one into the next. */
@@ -158,7 +152,7 @@ export function titleIssue(proposed: { title: string; restsOn: readonly string[]
   if (KIND_OF_PERSON.test(title)) return 'kind_of_person';
   if (INSTRUCTION.test(title)) return 'instruction';
   if (new RegExp(BANNED_WORDS.source, 'iu').test(title) || breaksKoreanStyle(title) || usesDash(title)) return 'copy';
-  if (tender(title)) return 'tender';
+  if (tooTender(title)) return 'tender';
   if (namesSomeone(title)) return 'names_someone';
   if (said.every(anybodys)) return 'anybody';
   const rests = [...new Set(proposed.restsOn)].map(id => saves.get(id));
@@ -175,7 +169,7 @@ export function titleIssue(proposed: { title: string; restsOn: readonly string[]
 
 /** An inspiration no line is cut from, whatever the line itself says: a page cut from a hard day is still about it. */
 export const untouchable = (save: ReportSave): boolean =>
-  [save.text, ...(save.answers ?? []), ...(save.photos ?? []).map(photo => photo.reading ?? '')].some(tender);
+  [save.text, ...(save.answers ?? []), ...(save.photos ?? []).map(photo => photo.reading ?? '')].some(tooTender);
 
 const LINE_MAX = { thing: [16, 32], name: [22, 44], line: [48, 100], turn: [28, 60], want: [26, 52], pair: [36, 76] } as const;
 type LineRole = keyof typeof LINE_MAX;
@@ -188,7 +182,7 @@ export function lineIssue(cut: Cut, role: LineRole, saves: ReadonlyMap<string, R
   if (hangulOf(text) ? letters(text) > hangul : letters(text) > latin) return 'long';
   if (NUMERAL.test(text)) return 'numeral';
   if (held.refused?.has(keyOf(text))) return 'refused';
-  if (tender(text) || untouchable(save)) return 'tender';
+  if (tooTender(text) || untouchable(save)) return 'tender';
   if (held.aboutOthers?.has(save.id)) return 'about_others';
   if (namesSomeone(text)) return 'names_someone';
   return foundIn(text, save) ? null : 'not_theirs';

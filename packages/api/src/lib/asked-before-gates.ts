@@ -31,9 +31,16 @@ export const ASKED_SENTENCE_MAX_KO = 64;
 /* Loss, illness and care, wider than the words above: a question about one of
    these is never brought back, and none of these is ever read as an answer. */
 const TENDER = /\b(?:death|dead|die|dies|dying|died|mourn\w*|bereave\w*|grief|griev\w*|funeral|widow\w*|cancer|tumou?r|chemo\w*|diagnos\w*|disease|illness|sick(?:ness)?|surgery|hospital|hospice|clinic|doctor|therap\w*|medicat\w*|medicine|pills?|symptoms?|pain|ill|dementia|suicid\w*|self[- ]harm|abus\w*|assault\w*|divorc\w*|miscarr\w*|pregnan\w*|weight|diet|calories|panic|anxi\w*|insomnia|burn(?:ed|t)? ?out)\b|죽음|죽은|죽었|죽고|돌아가신|돌아가셨|장례|제사|사별|유품|유언|추모|애도|상실|떠나보내|떠나 보내|암(?:이|을|에|은|으로)? ?(?:진단|수술|투병|병동)|투병|항암|진단|질병|질환|병원|병실|수술|입원|퇴원|치료|상담사|의사 선생|처방|증상|통증|아픈|아프|아팠|치매|자살|자해|학대|폭행|이혼|유산했|임신|몸무게|체중|다이어트|칼로리|공황|불면|번아웃|우울/iu;
+/* Dough and leather are spelled with "dead" inside them, and wind that blows with
+   "sleepless" (2026-12-29: someone's bread and somebody's power lines were
+   left out as grief and illness). Taken out whole, so what stands beside them
+   is still read. Sleep itself is never written with these before it. */
+const SOUNDS_ALIKE = /(?:반죽|가죽)(?=은|이|을|에|과|도|만|으|의|인|\s|$)|(?<![가-힣])(?:바람|입김|피리|풍선|휘파람|나팔)(?:이|을|도|만)? ?불면(?!증)/gu;
 /** Grief, health, and everything the standing rules never let WAKA conclude. */
-export const tooTender = (text: string): boolean =>
-  TENDER.test(text) || HARD_DAY.test(text) || saidHeavy([text]) || new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu').test(text);
+export const tooTender = (said: string): boolean => {
+  const text = said.replace(SOUNDS_ALIKE, '○');
+  return TENDER.test(text) || HARD_DAY.test(text) || saidHeavy([text]) || new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu').test(text);
+};
 
 /* "Shall we…", "how about…": an offer is taken up, never answered. */
 const OFFERS = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?[?？]["”’'」』)]*$|\b(?:what if|how about|why not|want to|shall we)\b/iu;
