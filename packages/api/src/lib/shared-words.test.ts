@@ -9,7 +9,7 @@
  * as a person and a stored line might read. No model wrote any of them. */
 import { describe, expect, it } from 'vitest';
 
-import { ENGLISH_PAIRS, KOREAN_PAIRS } from './shared-words-pairs.fixture.js';
+import { ENGLISH_PAIRS, KOREAN_PAIRS } from '../../test/fixtures/shared-words-pairs.js';
 import { LIT_MAX_SPANS, LIT_SCAN_CHARS, litGroup, litPair, namedSpans, overlapSpans, quoteSpan, type LitSpan } from './shared-words.js';
 
 /** Every span is exactly the slice it names, by JS string index. */

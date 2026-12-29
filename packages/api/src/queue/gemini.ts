@@ -2811,14 +2811,14 @@ const saveReactionResponseSchema: ResponseSchema = {
 /** What is added to the ask, and to the answer's shape, only when it is asked
     to name the words (`line-words.ts`). Appended, so without it the request is
     exactly the one above. */
-export const LINE_WORDS_RULE = "For each draft that cites a save, and for each link, also return on: own, the one to five words of this save the line stands on, and other, those of the save it is about (the first in connectsTo, or to). Copy each exactly as it is written there, every letter. They are lit for the person inside their own text, so each must be the very place the line is about, such as 'after it ended' and 'not yet' under a line about after and before. Never the whole sentence, never only a small word like 'the'. When it cites no save, or either side has no such words, on is null.";
+const LINE_WORDS_RULE = "For each draft that cites a save, and for each link, also return on: own, the one to five words of this save the line stands on, and other, those of the save it is about (the first in connectsTo, or to). Copy each exactly as it is written there, every letter. They are lit for the person inside their own text, so each must be the very place the line is about, such as 'after it ended' and 'not yet' under a line about after and before. Never the whole sentence, never only a small word like 'the'. When it cites no save, or either side has no such words, on is null.";
 const lineWordsShape: ResponseSchema = { type: "OBJECT", nullable: true, required: ["own", "other"], description: "The words the line stands on, copied exactly from each save, or null",
   properties: { own: { type: "STRING", maxLength: 60 }, other: { type: "STRING", maxLength: 60 } } };
 const withOn = (of: ResponseSchema): ResponseSchema => ({ ...of, items: { ...of.items!, required: [...of.items!.required!, "on"], properties: { ...of.items!.properties, on: lineWordsShape } } });
 const saveReactionWithWordsSchema: ResponseSchema = { ...saveReactionResponseSchema, properties: { ...saveReactionResponseSchema.properties,
   drafts: withOn(saveReactionResponseSchema.properties!.drafts!), links: withOn(saveReactionResponseSchema.properties!.links!) } };
 /** Five more pairs of a few words at the very most. */
-export const LINE_WORDS_MORE_OUTPUT_TOKENS = 200;
+const LINE_WORDS_MORE_OUTPUT_TOKENS = 200;
 
 /** What the second ask is told, by the check the first line failed
     (`SaveReactionRefusal`). Instructions only: never the refused words. */

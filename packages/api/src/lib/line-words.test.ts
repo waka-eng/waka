@@ -6,7 +6,7 @@
  * no model is called. Every word is invented. */
 import { describe, expect, it } from 'vitest';
 
-import { buildSaveReactionRequest, LINE_WORDS_RULE, parseSaveReaction } from '../queue/gemini.js';
+import { buildSaveReactionRequest, parseSaveReaction } from '../queue/gemini.js';
 import { keptLineWords, readLineWords, storeLineWords } from './line-words.js';
 import { lineWordsAvailable } from './line-words-flag.js';
 import type { SaveReactionInput } from './model-provider.js';
@@ -23,8 +23,8 @@ it('is off unless it is turned on', () => {
 describe('in the same call', () => {
   it('off, nothing about it is in the request; on, one rule and one field more, for the drafts and the links', () => {
     const off = asText(buildSaveReactionRequest(input)), on = asText(buildSaveReactionRequest({ ...input, namesWords: true }));
-    expect(off).not.toContain('"on":'); expect(off).not.toContain(LINE_WORDS_RULE.slice(0, 40));
-    expect(on).toContain(LINE_WORDS_RULE.slice(0, 40)); expect(on.match(/"on":\{/g)).toHaveLength(2);
+    expect(off).not.toContain('"on":'); expect(off).not.toContain('For each draft that cites a save, and fo');
+    expect(on).toContain('For each draft that cites a save, and fo'); expect(on.match(/"on":\{/g)).toHaveLength(2);
     /* What it adds to be read, in characters: said in the report as tokens. */
     expect(on.length - off.length).toBeLessThan(1_500);
   });

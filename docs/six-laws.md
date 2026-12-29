@@ -4881,7 +4881,7 @@ The class: what is lit says "this is where they meet". Held by: a small word is
 lit only when the line is about it (quoted, or standing alone in it); a verb is
 one word under its endings (`shared-verbs.ts`); one spelling that is two words, a
 word of any day and a particle never are. Thirty pairs, none lit falsely
-(`shared-words-pairs.fixture.ts`): a new false light is added there first.
+(`test/fixtures/shared-words-pairs.ts`): a new false light is added there first.
 
 And "다른 메모 옆에 놓기" (the founder): one stays, another they are already
 written about with comes beside it. WHICH LEADS: this one, and the next question
