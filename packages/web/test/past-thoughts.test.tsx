@@ -147,6 +147,7 @@ it('opens a thought on the page every line has, talks about it, and comes back t
   await click(thoughts()[1]);
   await click([...document.querySelectorAll('.waka-line-asks button')].find(node => node.textContent === en.worldLineMore));
   expect(JSON.stringify(STATE.opener)).toContain(THEN.text);
+  expect(JSON.stringify(STATE.opener), 'the chat stands on nothing it came from').toContain('Something unrelated.');
 });
 
 it('begins no chat from a line they put into their own words', async () => {
