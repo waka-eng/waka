@@ -8,7 +8,7 @@
  * This only brings the answer. When a page draws the schedule, it is the page
  * that decides whether it may change what is under a finger (`pages/Week`).
  */
-import { cohortSeat, type CohortSeat } from "./cohort-membership";
+import { cohortSeat, forgetCohortMembership, type CohortSeat } from "./cohort-membership";
 import type { ProfileStorageScope } from "./profile-storage";
 
 /** A schedule read this long ago is read again while the page is looked at. */
@@ -19,19 +19,21 @@ const UNANSWERED_MS = 8_000;
 
 export function readSeatAgain(scope: ProfileStorageScope, answered: (seat: CohortSeat | null) => void): () => void {
   let last = Date.now(), turn = 0, waiting = false;
-  const ask = () => {
+  const ask = (refreshMembership: boolean) => {
     if (document.visibilityState === "hidden" || (waiting && Date.now() - last < UNANSWERED_MS)) return;
     const mine = turn += 1;
     last = Date.now(); waiting = true;
+    if (refreshMembership) forgetCohortMembership(scope.profileId);
     void cohortSeat(scope).then((seat) => { if (mine === turn) { waiting = false; answered(seat); } });
   };
-  const restored = (event: PageTransitionEvent) => { if (event.persisted) ask(); };
-  document.addEventListener("visibilitychange", ask);
-  window.addEventListener("online", ask); window.addEventListener("pageshow", restored);
-  const clock = window.setInterval(() => { if (Date.now() - last >= SEAT_OLD_MS) ask(); }, LOOK_MS);
+  const onReturn = () => ask(true);
+  const restored = (event: PageTransitionEvent) => { if (event.persisted) ask(true); };
+  document.addEventListener("visibilitychange", onReturn);
+  window.addEventListener("online", onReturn); window.addEventListener("pageshow", restored);
+  const clock = window.setInterval(() => { if (Date.now() - last >= SEAT_OLD_MS) ask(false); }, LOOK_MS);
   return () => {
-    turn = -1; window.clearInterval(clock); document.removeEventListener("visibilitychange", ask);
-    window.removeEventListener("online", ask); window.removeEventListener("pageshow", restored);
+    turn = -1; window.clearInterval(clock); document.removeEventListener("visibilitychange", onReturn);
+    window.removeEventListener("online", onReturn); window.removeEventListener("pageshow", restored);
   };
 }
 
