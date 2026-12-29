@@ -100,7 +100,6 @@ export const READING_COPY_MIN_OWN_CHARS = 12;
 
 const QUOTED_SPAN = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|「([^」]+)」|『([^』]+)』/gu;
 const CLOSES: Record<string, string> = { '"': '"', '“': '”', '‘': '’', '「': '」', '『': '』' };
-const inner = (match: RegExpMatchArray | string[]) => (match.slice(1).find(Boolean) ?? '').trim();
 /** The quoted spans in an entry, as the person's words it claims to carry. */
 export function quotedSpans(text: string): string[] {
   /* What `QUOTED_SPAN` finds, by hand: over text full of marks nobody closed, the expression looks to the end from every one of them. */

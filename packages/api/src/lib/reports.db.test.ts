@@ -59,6 +59,20 @@ const first = (report: ReportShown) => report.pages[0]!.page as { title: string 
 const rows = async (profileId: string) => (await t.sql`SELECT place, slot, words, shown, inspiration_id, also_id FROM report_lines WHERE profile_id=${profileId} ORDER BY place, slot`) as unknown as Array<{ place: number; slot: string; words: string; shown: string | null; inspiration_id: string; also_id: string | null }>;
 const jobs = () => t.sql`SELECT id FROM background_jobs WHERE type='write_report'`;
 
+it('is nowhere in the file of somebody who has none, on or off', async () => {
+  const seoi = await person('seoi');
+  for (const value of [undefined, '0', '1']) {
+    vi.stubEnv('WAKA_REPORT', value);
+    expect(Object.keys(await assembleProfileExport(t.db as never, seoi.profileId)).filter(name => name.startsWith('report'))).toEqual([]);
+  }
+});
+it('switched off, a call already waiting is not made', async () => {
+  vi.stubEnv('WAKA_REPORT_WRITER', '1');
+  const seoi = await person('seoi'); await seoi.make(); expect(await jobs()).toHaveLength(1);
+  vi.stubEnv('WAKA_REPORT', '0'); await drainBackgroundJobs({ profileId: seoi.profileId } as never);
+  expect(write).not.toHaveBeenCalled();
+});
+
 describe('made of their own words, with no model', () => {
   it('is there at once, each line from an inspiration of theirs, and asks nobody', async () => {
     const seoi = await person('seoi'), other = await person('woojin');
