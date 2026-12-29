@@ -1567,7 +1567,7 @@
   "consoleGroupMonth": "What stayed from the week",
   "consoleGroupMonthEarly": "Counted once, about two months after the program ends.",
   "consoleGroupMonthFew": "Too few students to count.",
-  "consoleGroupMonthCaption": "These are students. Counted once and never again. Nobody can see who chose what.",
+  "consoleGroupMonthCaption": "These are students. Counted once and never again. Who chose what can’t be seen here either.",
   "consoleCountNeverOpened": "Never opened WAKA in that time",
   "consoleCountMonthAsked": "Saw the question",
   "consoleCountMonthAnswered": "Answered at least one",
