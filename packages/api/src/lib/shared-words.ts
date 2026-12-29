@@ -405,7 +405,15 @@ export function litGroup(saves: ReadonlyArray<LitSide & { quote?: string | null 
 }
 
 /** How many letters say something: not an address, not "ㅋㅋㅋ". */
-export const letters = (words: string) => words.replace(/https?:\/\/\S+/giu, ' ').match(/[\p{L}\p{N}]/gu)?.filter(one => !/[ㄱ-ㆎ]/u.test(one)).length ?? 0;
+export function letters(words: string): number {
+  let count = 0;
+  for (const one of words.replace(/https?:\/\/\S+/giu, ' ')) {
+    const code = one.codePointAt(0)!;
+    /* The two that nearly every letter is, seen without asking an expression. */
+    if ((code >= 0xac00 && code <= 0xd7a3) || (code >= 97 && code <= 122) || (code > 32 && /(?![ㄱ-ㆎ])[\p{L}\p{N}]/u.test(one))) count += 1;
+  }
+  return count;
+}
 
 /** One bare word, whatever stands round it. In a script people also write
     without spaces, only a short run is a word: a longer one is a sentence. */

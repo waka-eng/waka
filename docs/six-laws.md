@@ -5093,6 +5093,24 @@ answered with a receipt.**
 Held by `own-words.test`, `last-words-home`, `in-app-browser`. **Look next** at a photo and a recording, which
 still get a line about themselves and nothing of what is in them, and at other comments that say "or it is lost".
 
+### Law 12, again: nothing of theirs is lit for them (2026-12-29)
+
+The film of a season chose six of their lines by rules and played them. Of 150 invented lines that hurt or
+name a friend, 131 got through, most in words no list will ever hold. The class: **a rule deciding what of
+somebody's is fit to be seen.** Rules may leave out what is plainly dark; the person lights the rest, one
+press each, and nothing is lit when they come. Held by `season-film` and `season-film-page`. **Look next**
+at anything of theirs that is shown large, or offered for sending, before they touched it.
+
+### The world never moves, again: the film's own page (2026-12-29)
+
+Found by looking at two pictures of one page, playing and over: when the film ended, the words under it
+came in and the picture shrank to make way. The class: **a thing that arrives and takes its place from
+what was already being looked at.** Its place is kept from the start now, empty. On a phone on its side
+the words stand beside the film.
+
+Held by `season-film` and `season-film-page` for the words; the places by looking. **Look next** at any
+row that appears when something finishes: a saved line, an answer, a loaded photo.
+
 ### Law 3, at its gravest: it argued with "다 끝내고 싶어" (2026-12-30)
 
 **The class: a clever reply where only listening was wanted.** Words that may mean the exam and may mean
@@ -5143,6 +5161,16 @@ left there is no button. The server reads all of the inspiration and says so whe
 words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
 rows are pressed by them, and the line stands whole and large before Send, for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
+
+### Law 12, again: what stands for them is picked by them (2026-12-29)
+
+The founder: "자랑 가능이 젤 중요한듯". The film of their season first chose its lines by rule,
+and a review put 150 lines of pain or somebody's name to it: 131 went by. A speaker's words, an
+answer WAKA had worded and half of a pasted chat went by as theirs. **The class: a rule standing
+in for the person where others will see it.** Now nothing is chosen: they are given their own
+lines to pick from, and anything that may be somebody else's is not among them. Its first look,
+coloured papers and a serif, was refused ("이건 너무 그냥 딴판임.."). **Held by** `report-lines`,
+`reports.db`, `fit-to-show`. **Look next** at anywhere WAKA picks words of theirs for a picture.
 
 ### 2026-12-29, "이 메모, 지금도 중요해요?" asked it of a death too (found by a reviewer)
 
