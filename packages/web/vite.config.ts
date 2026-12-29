@@ -12,6 +12,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+import { hoverForAPointer } from "./hover-for-a-pointer";
 import { pagesAhead } from "./pages-ahead";
 
 // In `sst dev` the Hono Function is exposed via a Function URL whose value
@@ -36,6 +37,7 @@ export default defineConfig({
         .replace('content="width=device-width,initial-scale=1"', 'content="width=device-width,initial-scale=1,viewport-fit=cover"');
     },
   }] : [])],
+  css: { postcss: { plugins: [hoverForAPointer() as never] } },
   // Mobile builds expose only the explicit public configuration passed by
   // their build script; workstation .env files must not enter an app binary.
   ...(mobile ? { envDir: false as const, envPrefix: [], define: mobileValues } : {}),

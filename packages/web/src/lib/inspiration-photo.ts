@@ -1,3 +1,4 @@
+import { picturesForThisPhone } from './picture-ask';
 import type { MessageKey } from "./i18n";
 /** Inspect a small header, not the filename or the browser's MIME guess.
  * The bytes are not re-encoded here or anywhere; the place and device a photo
@@ -64,8 +65,8 @@ export class PhotoRefused extends Error {
  * versions of Safari and Windows, and a picker filtering on MIME alone then
  * hides the one format this product was most often handed.
  */
-export const PHOTO_ACCEPT =
-  "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif";
+export const PHOTO_ACCEPT = picturesForThisPhone(
+  "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif");
 export async function inspectInspirationPhoto(file: File): Promise<File> {
   if (!file.size) throw new PhotoRefused("worldPhotoEmpty");
   if (file.size > MAX_PHOTO_BYTES) throw new PhotoRefused("worldPhotoTooLarge");

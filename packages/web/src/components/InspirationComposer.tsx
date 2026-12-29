@@ -31,6 +31,7 @@
  * still renders for a draft that was restored carrying one, so nothing a
  * person already typed is stranded by a button going away.
  */
+import { readClipboard } from '../lib/read-clipboard';
 import { useMediaQuery } from '../lib/use-media-query';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
@@ -486,14 +487,8 @@ export function InspirationComposer(props: {
       else if (target) field.setSelectionRange(field.value.length, field.value.length);
     }
     try {
-      const items = await navigator.clipboard.read();
-      const files: File[] = [];
-      for (const item of items) for (const type of item.types) if (type.startsWith('image/')) {
-        const blob = await item.getType(type);
-        files.push(new File([blob], '', { type }));
-      }
-      if (files.length) { props.onFiles(files); return; }
-      const words = (await navigator.clipboard.readText()).trim();
+      const { pictures, words } = await readClipboard();
+      if (pictures.length) { props.onFiles(pictures); return; }
       if (words && field) {
         field.focus();
         const at = field.selectionStart, end = field.selectionEnd;

@@ -17,6 +17,30 @@ export function caretAtADesk(within: ParentNode | null | undefined, field = 'inp
   if (atADesk()) within?.querySelector<HTMLElement>(field)?.focus({ preventScroll: true });
 }
 
+/**
+ * AN IPHONE RAISES ITS KEYBOARD ONLY FOR A FIELD THAT TAKES THE CARET INSIDE
+ * THE TAP, and keeps it up when the caret then moves to another field
+ * (2026-12-29). So a press whose field is on a page still to come puts the
+ * caret in a field nobody sees, until that one takes it. Gives back what was
+ * typed meanwhile, and lets go soon after it was asked for. Only under a finger.
+ */
+export function holdTheKeyboard(): () => string {
+  if (typeof window.matchMedia !== 'function' || !window.matchMedia('(pointer: coarse)').matches) return () => '';
+  const field = document.createElement('input');
+  field.type = 'text'; field.tabIndex = -1; field.setAttribute('aria-hidden', 'true'); field.autocomplete = 'off';
+  /* 16px, or the page is zoomed to it */
+  field.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;pointer-events:none';
+  document.body.append(field);
+  field.focus({ preventScroll: true });
+  let late = 0;
+  const gone = () => { window.clearTimeout(late); field.remove(); };
+  const letGo = (ms: number) => { window.clearTimeout(late); late = window.setTimeout(gone, ms); };
+  const typed = () => { letGo(1_500); return field.value; };
+  letGo(15_000);
+  field.addEventListener('blur', gone, { once: true });
+  return typed;
+}
+
 const TRIES = 24, BETWEEN_MS = 60;
 const nameOf = (node: HTMLElement) => node.getAttribute('aria-label') ?? node.textContent ?? '';
 

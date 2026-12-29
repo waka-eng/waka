@@ -14,6 +14,8 @@
  * copy (no sentence is thrown from here — see `PhotoRefused` for why).
  */
 
+import { picturesForThisPhone } from '../picture-ask';
+
 /* NOT EXPORTED, EITHER OF THESE TWO (2026-10-16). Nothing outside this file
    needs the cap or the list as values — every caller asks
    `inspectAttachmentFile` or reads `FILE_ACCEPT` — and an export only its
@@ -68,7 +70,7 @@ const BY_EXTENSION: Record<string, FileAttachmentContentType> = {
 };
 
 /** For `<input type="file" accept={FILE_ACCEPT}>`: every type, then every extension. */
-export const FILE_ACCEPT = [...FILE_ATTACHMENT_CONTENT_TYPES, ...Object.keys(BY_EXTENSION).map((ext) => `.${ext}`)].join(",");
+export const FILE_ACCEPT = picturesForThisPhone([...FILE_ATTACHMENT_CONTENT_TYPES, ...Object.keys(BY_EXTENSION).map((ext) => `.${ext}`)].join(","));
 
 const allowed = new Set<string>(FILE_ATTACHMENT_CONTENT_TYPES);
 

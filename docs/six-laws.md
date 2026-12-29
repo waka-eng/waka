@@ -4333,6 +4333,26 @@ is told when somebody else will answer.
 any new "I'm doing X" line: if X has a place on the screen, WAKA faces it; if it
 has none, leave it facing them.
 
+### Law 9, again: checked in a browser nobody here holds (2026-12-29)
+
+Found by walking the whole app in a real WebKit, the engine of every browser on
+an iPhone; no founder words. The class: a press that works in Chromium and ends
+in nothing on the phone in their hand. A photo or a recording could not be
+saved in a private tab. A link opened inside KakaoTalk, Instagram or Threads
+led to a lit Google button that Google refuses there. The pencil opened the
+note with no keyboard. Paste pasted nothing. An iPhone was asked for HEIC and
+gave it, which no laptop's Chrome draws. A chat box stayed one line before iOS
+26.2. What was tapped last stayed lit, from 104 rules that said `:hover` bare.
+
+Each is fixed where its class lives, not where it was seen: one field-grower,
+one place that knows an app's browser, one list of picture kinds, one step in
+the build for every hover there is or will be. **Held by** `in-app-browser`,
+`keyboard-in-the-press`, `read-clipboard`, `picture-ask`, `field-grows`,
+`hover-for-a-pointer`, `inspiration-draft-store`, `note-bar-trouble-line`.
+**Look next** at any field opened through state or an effect that sets state
+(the caret must arrive inside the tap), and at any second ask of the clipboard,
+the share sheet or the microphone in one press.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

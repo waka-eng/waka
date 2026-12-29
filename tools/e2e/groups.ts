@@ -97,7 +97,7 @@ async function main() {
     const page = await context.newPage();
     await page.goto(`${baseUrl}/join/${joinCode}`);
     await page.getByRole("heading", { name: "창업 캠프 Winter e2e" }).waitFor();
-    assert.ok(await page.locator("[data-kakao-hint]").isVisible(), "inside KakaoTalk the page says how to reach a real browser");
+    assert.ok(await page.locator("[data-in-app]").isVisible(), "inside KakaoTalk the page says how to reach a real browser");
     await page.locator('[data-act="sign-up"]').click();
     await page.waitForURL(/\/login\?signup=1/);
     await page.locator('input[type="email"]').fill(emailA);
