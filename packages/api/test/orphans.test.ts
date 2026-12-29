@@ -96,6 +96,12 @@ const PARKED = new Map<string, string>([
       "that rejected doing the same thing in a prompt. Delete it when P6 " +
       "lands without it, not before.",
   ],
+  [
+    "lib/report-pages.ts",
+    "docs/goals/a-report-about-me.md — Order, step 2: the rules for what " +
+      "may stand on a page came before the server that writes one. The " +
+      "job that settles a report imports it, and this line goes then.",
+  ],
 ]);
 
 /**
