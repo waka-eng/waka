@@ -1,6 +1,7 @@
 # A report about me
 
-Status: **In progress** (2026-12-29): the shape is written; nothing is built.
+Status: **In progress** (2026-12-29): the drawing and the rules are built and joined to
+nothing; no page opens one yet. Next is the server (see Order).
 
 The founder, 2026-12-29: "Help me brainstorm how to make this product genuinely fun,
 insightful to understanding themselves and their ambitions. ex) generate report about
@@ -52,12 +53,41 @@ have not said) stays on the private side.
 - It is written on the queue inside the existing ceilings; leaving the page loses
   nothing. If the ceiling is reached it says when, and keeps the ask.
 
+## What a page is
+
+Chosen for the founder, who may overrule it: the poster set. Each page is a 1080x1920
+picture in one paper colour taken from the photo, with their words very large. The
+posted pages leave the dark; the app around them keeps it. No date, time or numeral. No
+추구미 as a heading: "OO의 겨울" stands.
+
+- `poster` a title, whose winter, up to three things of theirs, one photo.
+- `work` their photo as a work on a wall, with its name. With no photo their words are it.
+- `turn` an earlier line and a later one. `want` an empty frame for what is not there yet.
+- `pair` two lines that disagree. Private: never offered for posting.
+
+Built: `web/src/lib/report-paper.ts` (the colour), `report-page.ts` (the drawing),
+`report-parts.ts` (the data, both sides), `api/src/lib/report-pages.ts` (what may stand on
+one). Seen on `packages/web/test/report-pages/` with ordinary invented people.
+
+**What may stand.** Every line is cut word for word from what they typed or answered; only
+the title is WAKA's, and it rests on two inspirations and takes a word from one. When no
+title stands, a phrase of theirs is the title. A title is good when nobody else could
+have it: "폐장 후", "악기 없음", "의자 두 개", "After closing". It is refused when anybody
+could ("밤의 조각들"), when it is a kind of person ("고독한 산책자"), a picture they never
+drew ("버려진 유원지"), or advice. Ten of each, with why, are in `report-pages.test.ts`.
+
+**Never on a page:** loss, health, what the law calls sensitive, or anything cut from an
+inspiration that speaks of them (`tooTender`); another person by name (code knows the
+common shapes, the writer marks the rest, the person reads it before posting).
+**A photo is offered** only when its stored description calls it a photograph, with
+nobody in it, few words, and it did not come in from another app. A screenshot or a
+post is theirs to choose and never chosen for them.
+
 ## Order
 
-1. What can already be said with no new model call, from what is stored (thoughts over
-   time, pairs, answers, principles). Read it on invented people of 10, 60 and 400 saves.
-2. The page, drawn several ways; the founder looks.
-3. The writer, its gates and its fixtures on the stand-in model.
+1. ~~The page drawn, and the rules for what stands on it.~~ Done, joined to nothing.
+2. The server: one report kept per person and season, one call, the "아니에요" kept for good.
+3. The page in the app: write it, turn the title, choose the photo, save the picture.
 4. A few real ones, only with the founder's budget.
 
 **Gate:** of ten reports on invented people, nine readers of ten can tell which person
@@ -73,3 +103,6 @@ each is about, and no sentence rests on nothing.
   taste as identity is why Wrapped is shared, and the strange and specific is what was
   missed when it went (Fortune, Fast Company); 추구미, who one is trying to become, is the
   everyday word nearest to ambition (대학내일20대연구소). Read as direction, not proof.
+- 2026-12-29, the poster set and its rules built. 600 made pictures, ugly on purpose, each
+  gave a paper with ink at 4.5 to 1 or more. The title's face adds 2.7 MB to what is
+  shipped and is fetched only when a page is drawn: 60 to 200 KB for a whole report.
