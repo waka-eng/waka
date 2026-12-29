@@ -7,10 +7,11 @@ import { startJourney } from '../lib/journey-performance';
 import { AskWords, ReadingBubbleText, BubbleFoot, type BubbleRow } from '../components/ReadingBubbleText';
 import { PrincipleQuestion, type PrincipleOnward } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
+import { pastedFiles } from '../lib/pasted';
 import { takeHandedToHome } from '../lib/bar-handoff';
 import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/cohort-placement';
 import { enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
-import { useSaveOutbox } from '../lib/use-save-outbox';
+import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
 import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
@@ -1940,7 +1941,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      has nothing beside it and no dot, and stands until it is opened; whatever
      answers a save just made is said first. */
   const outbox = useSaveOutbox(storageScope);
-  const refused = atWall.kind === 'self' ? outbox.refused : null;
+  const refusedSave = atWall.kind === 'self' ? outbox.refused : null;
+  /* SO IS AN EDIT THAT WILL NOT GO BY ITSELF (2026-12-29): changed on another
+     device too, or refused. It was dropped from what waits with no word, and
+     signing out deleted it. It is opened where it is, with both versions in it. */
+  const editToSee = useEditToLookAt(storageScope?.accountId);
+  const refused = refusedSave ?? (atWall.kind === 'self' && editToSee ? `edit:${editToSee.id}` : null);
   const correcting = notQuite !== null || hunchStep !== null;
   /* ═══ WHAT WAKA SAID OF THE NEWEST SAVE IS A LINE OF ITS OWN (founder law:
      the world never moves unless the person moved it; found by walking a first
@@ -6175,6 +6181,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
       startNewInspiration();
     } catch { setMouthNote(say('worldDraftKeepFailed')); }
   };
+  const openStuck = () => {
+    if (refusedSave) { void openRefused(refusedSave); return; }
+    if (!editToSee) return;
+    const { id, profileId } = editToSee, nav = viewNavigationRef.current;
+    nav.write({ ...EMPTY_VIEW, wallId: profileId === storageScope?.profileId ? null : profileId, open: 'saves', note: id });
+  };
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
   const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
@@ -6289,7 +6301,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!press) return;
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
-    else handedRef.current.startNewInspiration(press.words);
+    else {
+      /* TYPED WHILE HOME WAS COMING, OVER WORDS ALREADY THERE (2026-12-29):
+         they go on the line after them. They were thrown away. */
+      const typed = press.words?.trim(), before = draftRef.current.trimEnd();
+      if (typed && before.trim()) { draftRef.current = `${before}\n${typed}`; setDraft(draftRef.current); }
+      handedRef.current.startNewInspiration(typed);
+    }
   }, [phase, composerDraft.ready]);
 
   /* ═══ THE SAVE RULE, SAID ONCE, AND NOW ACTUALLY ONCE ═════════════════
@@ -9552,7 +9570,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     };
     const pasted = (event: ClipboardEvent) => {
       if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
-      const files = [...(event.clipboardData?.files ?? [])];
+      const files = pastedFiles(event.clipboardData);
       const words = files.length ? '' : plainListText(event.clipboardData?.getData('text/plain') ?? '').trim();
       if (!files.length && !(words && arrivals.current.takesWords)) return;
       event.preventDefault();
@@ -10857,11 +10875,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   void addInspirationFiles([...event.dataTransfer.files]);
                 }}
                 onPaste={event => {
-                  if (!event.clipboardData.files.length) return;
+                  const files = pastedFiles(event.clipboardData);
+                  if (!files.length) return;
                   event.preventDefault();
                   setCharSay('');
                   setDrawerOpen(true);
-                  void addInspirationFiles([...event.clipboardData.files]);
+                  void addInspirationFiles(files);
                 }}
               />
 
@@ -11730,7 +11749,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading"><BreathWords text={say('worldSaveRefused')} /></span>
                 <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => void openRefused(refused)}>{say('worldSaveRefusedOpen')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={openStuck}>{say('worldSaveRefusedOpen')}</button>
                 </span>
               </span>
             </div>

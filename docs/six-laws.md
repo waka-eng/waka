@@ -4560,6 +4560,41 @@ one other thing held, a thought about another inspiration, may not open home: th
 the founder ended ("the first one should always say top of mind"), and it was said the day it was
 written. **Look next** at a person's third day, if a second reading were written sooner.
 
+## No word lost (2026-12-29)
+
+No founder words. An independent review read the day's releases for ways a person's words could go.
+
+**Law 1 and Law 2, a late answer acted on whatever was open.** A note can be left while its save is
+going, and the answer then closed the next note, stopped its letters being held on the device, or
+put its words in the first note's draft. **The class: what comes back after a wait belongs to what
+was sent. It may touch the page only if the page is still the one that sent it.** Every wait in
+`SavesOverlay` asks that now; whoever is open, an edit that was not saved is marked, and found.
+Held by `late-answers`.
+
+**Law 2, "saved" with nobody told it was not.** An edit saved with no network, then changed on
+another device, stopped waiting, said nothing, and went at sign-out. It is held as one that needs a
+look, sign-out leaves it, and home says so in the bubble that already spoke for a save that did not
+go; the press opens that note with both versions. REPLACES the silent end of `send`. An edit that
+becomes a new inspiration in a companion's own place is sent too: the outbox went out for the
+signed-in profile alone. Held by `note-recovery`, `home-capture-recovery`.
+
+**Law 1, "Your words are in a new one" with no words, and a photo gone.** A photo waiting in a chat
+deleted elsewhere goes to the new chat if this page still holds it; if not, the chat says it could
+not come. Opening such a chat says where the words went. In the pictures "New chat" also lay under
+"Past chats" once that line took two rows, and could not be pressed: the line stands under it.
+Held by `chat-composer-attachments`, `chat-outbox`; the two rows by the pictures only.
+
+**Law 2, words thrown away for a picture of them.** Word, Excel and PowerPoint copy both. Real words
+go in as words; a picture copied from a page, with its address or its name beside it, is still a
+picture. One rule for every field (`lib/pasted`). Held by `pasted`, `read-clipboard`, `compose-page`,
+`home-drop`.
+
+**Law 2, letters typed while home loads.** With unfinished words already there they were dropped;
+they go on a new line after them. Held by `keyboard-in-the-press`, `home-capture-recovery`.
+
+**Look next** at a file picked while its page is being replaced (it lands on the newer page), and at
+any screen that waits for an answer and can be left before it comes.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

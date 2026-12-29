@@ -24,5 +24,6 @@ export function takeHandedToHome(): BarPress | null {
   waiting = null;
   const typed = held?.typed?.();
   if (held?.press.kind === "write" && typed) held.press.words = typed;
-  return held && Date.now() - held.at < (held.press.kind === "photos" ? PICTURES_FRESH_MS : FRESH_MS) ? held.press : null;
+  /* and so do words: nothing typed is dropped for a slow home */
+  return held && Date.now() - held.at < (held.press.kind === "photos" || typed ? PICTURES_FRESH_MS : FRESH_MS) ? held.press : null;
 }
