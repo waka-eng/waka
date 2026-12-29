@@ -398,6 +398,8 @@
   "bringApart": "나눠서 저장",
   "bringOthers": "다른 사람 말이 섞인 대화는 가져오지 않아요. ‘나와의 채팅’은 괜찮아요.",
   "bringNothing": "가져올 글이 없어요.",
+  "bringWordsOnly": "사진이나 다른 파일은 빼고 글만 가져와요.",
+  "bringZipUnread": "압축 파일에서 글을 가져오지 못했어요. 압축을 풀고 글 파일만 골라 보세요.",
   "settingsBringSaved": "저장했어요.",
   "settingsBringFailed": "저장하지 못했어요. 붙여 넣은 건 그대로 있어요.",
   "settingsBringSee": "메모 보기",

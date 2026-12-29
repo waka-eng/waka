@@ -4882,6 +4882,23 @@ Held by `became-beside-words`, `saved-moment-payoff`, `drawings-gone.db` and
 **Look next** at anything else that stands in place of a sentence, or that a page waits
 for before it says what it already knows.
 
+### Law 1, again: the file a phone really hands over (2026-12-29)
+
+Found by reading what KakaoTalk exports: a chat that holds photos comes out as a
+.zip, and "파일 고르기" said "나와의 채팅" and would not take it. A file of a kind
+nothing takes ended the press in silence too.
+
+**The class: a door that names a thing and refuses the shape it comes in.** The words
+in a zip are now taken out on the device and shown before Save, as a plain file's are.
+Photos in it stay out and the page says so. A chat with somebody else in it stays out,
+also when it is split so that each part holds one of them alone. A zip that is locked,
+holds a zip, has a name that climbs out of its folder, or unpacks past what one file
+may be is turned away in one sentence, by what comes out of it and never by what it
+says of itself. **Held by** `zip-words`.
+
+**Look next** at what each other row in Settings names, and whether that is what the
+other app gives.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

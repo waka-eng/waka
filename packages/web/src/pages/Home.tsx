@@ -6305,13 +6305,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   const pickImports = (files: File[], door: ImportDoor) => {
     if (door === 'photos') { startImport(files, door); return; }
-    void siftNotes(files, myName).then(({ rest, notes, others, nothing, ...how }) => {
+    setImportNotice(null); // what the last file could not do is not said over this one
+    void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, ...how }) => {
       if (!readingMountedRef.current) return;
       if (rest.length) startImport(rest, door);
       if (notes.length) setToBring({ notes, ...how });
-      if (others || nothing) {
+      if (others || nothing || unread) {
         /* each file is told for itself: an earlier one's end does not end this */
-        const said: MessageKey[] = [others ? 'bringOthers' : 'bringNothing'];
+        const said: MessageKey[] = [others ? 'bringOthers' : unread ? 'bringZipUnread' : 'bringNothing'];
         setImportNotice(said);
         importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_NOTICE_MS));
       }

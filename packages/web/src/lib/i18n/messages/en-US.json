@@ -398,6 +398,8 @@
   "bringApart": "Save separately",
   "bringOthers": "A chat with someone else’s words in it stays out. Your chat with yourself is fine.",
   "bringNothing": "There are no words in it to bring in.",
+  "bringWordsOnly": "Only the words come in, not photos or other files.",
+  "bringZipUnread": "The words in that zip couldn’t be read. Unpack it and choose the text file.",
   "settingsBringSaved": "Saved.",
   "settingsBringFailed": "Couldn’t save that. What you pasted is still here.",
   "settingsBringSee": "See it",
