@@ -96,7 +96,7 @@ import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
 import { FLOURISH_SETTLE_MS, FlourishPlayer } from "../character/flourish";
 import { SETTLE_IN_MS, glowAt, glowRamp, type GlowRamp } from "../character/walk";
-import { BODY_FLOOR, BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses } from "../character/raster";
+import { BODY_FLOOR, BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, LOOK_DOWN, LOOK_YAW, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses, towards } from "../character/raster";
 import { agentBeing, OWNER_BEING, unit, type Being } from "../character/body";
 import { hasDial, hasSky, spaceKey, type Space } from "../space-kinds";
 import {
@@ -496,6 +496,8 @@ const THINK_BLINK = 1.6;
 const THINK_EASE = 0.004;
 /** After the glasses lift off, the blink that brings the eyes back to you. */
 const THINK_OFF_BLINK_MS = 420;
+/** A head turning to look (`look`): most of the way in 0.2s, no overshoot. */
+const LOOK_EASE = 1e-5;
 /** Where the creature's middle stands while a review sits under it: room for
     a one or two line bubble above it and the top corners, and no more. */
 const REVIEW_CREATURE_Y = 196;
@@ -755,6 +757,12 @@ export interface SimApi {
    */
   think: (on: boolean) => void;
   /**
+   * TURN ITS HEAD to a point on the screen, and hold it there until told
+   * otherwise (null: back to you). Unlike the pointer's two pixels of drift
+   * this is meant to be read: which way WAKA faces is what it is attending to.
+   */
+  look: (at: { x: number; y: number } | null) => void;
+  /**
    * A REVIEW SITTING IS ON OR OFF: the creature rises to just under the top
    * so the save it asks about can stand beneath it (`liftForReview`). Apart
    * from `think` since 2026-12-26: the glasses also go on to ask for a first
@@ -848,7 +856,8 @@ export interface SimApi {
    * teacher, and a world that jumped to show you the result would be teaching
    * something else.
    */
-  born: (seed: BornSeed) => void;
+  /** `greeted`: whoever added it answers it, when it has reached WAKA. */
+  born: (seed: BornSeed, greeted?: boolean) => void;
   /** The keep landed: the memory now has a reading to open. */
   identify: (id: string, sigId: string) => void;
   /** The keep did not land: the newborn fades out in place and leaves. */
@@ -1946,6 +1955,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          them back — otherwise the smallest mouse drift would yank the gaze
          home and the look would read as a twitch rather than as noticing
          something. */
+      /* where its head is turned (see `look`), -1..1 each way, and how far it has got */
+      lookX: 0, lookY: 0, lookNowX: 0, lookNowY: 0,
       attendUntil: 0,
       attendLean: 0,
       attendHold: 0,
@@ -4480,7 +4491,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            while its cos is positive (the hemisphere facing you), and it
            foreshortens as it approaches the edge. The aura stayed outside
            this frame: emitted light is not part of the form. */
-        const cosY = Math.cos(companion.yaw);
+        const yaw = companion.yaw + companion.lookNowX * LOOK_YAW * settle;
+        const cosY = Math.cos(yaw);
         pen.save();
         pen.translate(charSX, cyC);
         /* leading, it leans a couple of degrees into the direction — the
@@ -4544,7 +4556,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         /* the far side of a form is darker than the near side */
         const nubBack = rgbCss(mix(nubRgb, [0, 0, 0], 0.15), 1);
         const drawNub = (lon: number, behind: boolean) => {
-          const a = companion.yaw + lon;
+          const a = yaw + lon;
           if (Math.cos(a) < 0 !== behind) return;
           const s = Math.sin(a);
           /* pointing at or away from you, a nub reads smaller */
@@ -4672,7 +4684,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         /* Handed back, the eyes come home with the walk and drift again with
            the rest of the idle; a blink waits for the same settle. */
         const gazeX = companion.eyeX * settle;
-        const gazeY = companion.eyeY * settle;
+        const gazeY = companion.eyeY * settle + companion.lookNowY * companion.size * LOOK_DOWN * settle;
         const blinkNow = companion.blink * settle;
         const lat = clamp((-companion.pitch * PITCH_LOOK + companion.eyeY * GAZE_LAT) * settle, -0.9, 0.9);
         const cosLat = Math.cos(lat);
@@ -4686,12 +4698,12 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            is `character/raster.ts`'s — the one a page's creature wears. */
         const think = companion.thinkNow;
         const lensY = -bh * 0.06 + Math.sin(lat) * bh * FACE_R - (1 - landing(think)) * bh * GLASS_DROP;
-        const lenses = think > 0.01 ? glassLenses(companion.size, bw, companion.yaw, cosLat, clamp01(think * 1.6)) : [];
+        const lenses = think > 0.01 ? glassLenses(companion.size, bw, yaw, cosLat, clamp01(think * 1.6)) : [];
         const glassCells = formMachine ? { x: bw / MACHINE_CELLS, y: bh / MACHINE_CELLS } : null;
         /* the tint first, so the eyes are read THROUGH the lens */
         drawGlasses(pen, lenses, lensY, companion.size, "tint", glassCells);
         for (const lon of [-EYE_LON, EYE_LON]) {
-          const a = companion.yaw + lon;
+          const a = yaw + lon;
           const ca = Math.cos(a);
           if (ca <= 0) continue;
           /* at the edge a blink is a flicker, so it is suppressed there */
@@ -5065,6 +5077,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            awake for as long as the sitting lasts — or it would freeze the head
            mid-tilt the moment nothing else moved. */
         if (companion.thinking && !view.reduced) easing = true;
+      }
+      if (companion.lookNowX !== companion.lookX || companion.lookNowY !== companion.lookY) {
+        for (const [now, want] of [["lookNowX", "lookX"], ["lookNowY", "lookY"]] as const)
+          companion[now] = view.reduced || Math.abs(companion[want] - companion[now]) < 0.004 ? companion[want] : lerp(companion[now], companion[want], kd(LOOK_EASE, dt));
+        easing = true;
       }
       /* THE GATHER, AND THE RELEASE AT THE END OF IT. The compression eases IN
          (u·u) so the body sinks rather than snapping down, and the flare it is
@@ -6196,6 +6213,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();
       },
+      look: (at) => {
+        const box = at ? canvas.getBoundingClientRect() : null;
+        const turned = at && box?.width ? towards(
+          at.x - (box.left + view.w / 2 + companion.beside),
+          at.y - (box.top + companion.y + companion.asideNow - cam.y)) : { x: 0, y: 0 };
+        companion.lookX = turned.x; companion.lookY = turned.y;
+        wake();
+      },
       think: (on: boolean) => {
         if (companion.thinking === on) return;
         companion.thinking = on;
@@ -6521,12 +6546,12 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        * Still no camera move. The world does not jump to show you the result;
        * the ground is where the ground is.
        */
-      born: (seed: BornSeed) => {
+      born: (seed: BornSeed, greeted = false) => {
         if (byId.has(seed.id)) return;
         /* a memory now exists that did not a moment ago — the loudest thing
            that happens in this layout, and the creature looks down at it.
            After the duplicate guard, so a re-render never re-celebrates. */
-        simApiRef.current?.acknowledge("kept");
+        if (!greeted) simApiRef.current?.acknowledge("kept");
         // The spark belongs to the capture now; its field orb waits for the
         // complete initial geometry rather than being resized/repositioned.
         if(fieldLoadingRef.current)return;

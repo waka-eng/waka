@@ -138,6 +138,7 @@ import { dropSharedPictures } from '../lib/shared-pictures';
 import { inspirationShareTarget, type ShareTarget } from '../lib/share-target';
 import { type CreatureSpot } from '../components/CrossingCompanion';
 import { carryFromSave, carryToSave, raiseSheet } from '../lib/carry';
+import { giveToWaka } from '../lib/give-to-waka';
 import { DUR, prefersStillness } from '../lib/motion';
 import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
@@ -1215,6 +1216,23 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   // The glow settles after a tap; the chosen invitation stays until the
   // next tap or navigation. Agent profiles never offer to save on their behalf.
   const [lit, setLit] = useState(false);
+  /* ═══ WAKA FACES WHAT IT IS ATTENDING TO (2026-12-29) ═════════════════
+     One look, for every reason there is one: what is being given to it, a
+     picture held over home, the rest of their inspirations while it goes
+     through them, the star a yes went to. Else it faces you, so a head that
+     turns back is WAKA having something to say. Never at words still being
+     written: those it does not have. */
+  const attention = useRef<{ taking: { x: number; y: number } | null; held: { x: number; y: number } | null; to: 'inspirations' | 'star' | null }>({ taking: null, held: null, to: null });
+  const attend = useCallback(() => {
+    const sim = simApiRef.current, { taking, held, to } = attention.current;
+    if (!sim) return;
+    const place = (what: string) => { const box = document.querySelector(what)?.getBoundingClientRect(); return box?.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null; };
+    sim.look(taking ?? held ?? (to === 'star' ? place('.waka-principles-spark') : to === 'inspirations' ? place('.waka-home-bar-round') : null));
+  }, []);
+  /** A yes to "Is this you?" went to the star: it lights, and WAKA turns to it. */
+  const [yesAt, setYesAt] = useState(0);
+  const heardYes = useCallback(() => { const at = Date.now(); setYesAt(at); setBeckonLit(b => ({ n: b.n + 1, at, to: 'star' })); }, []);
+  useEffect(() => { if (!yesAt) return undefined; const over = window.setTimeout(() => setYesAt(0), 900); return () => window.clearTimeout(over); }, [yesAt]);
   /* A tap on the creature asks the bar to answer (`barBeckon` counts the
      taps); the bar lights only when what the creature then says is asking
      for a save, and only right then (`beckonLit`, when it was decided). */
@@ -5700,11 +5718,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     retryFieldRef.current?.('refresh');
   }, []);
   const attachmentRequestsRef = useRef(new Set<string>());
-  const birthInspiration = (id: string, text: string, atMs: number, serverId?: string) => {
+  const birthInspiration = (id: string, text: string, atMs: number, serverId?: string, greeted = false) => {
     const seed: BornSeed = { id, ...(serverId ? { sigId: serverId } : {}), capturedMs: atMs, updatedMs: atMs,
       textPreview: text, kind: "note", quote: null, reflectionCount: 0,
       cited: false, roots: 0, promotion: 0, onPoster: false, underPrinciple: false, terms: [] };
-    bornRef.current = [...bornRef.current, seed]; simApiRef.current?.born(seed);
+    bornRef.current = [...bornRef.current, seed]; simApiRef.current?.born(seed, greeted);
     if (serverId) bornIdsRef.current.add(serverId);
     setClockMs(atMs);
   };
@@ -5736,7 +5754,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         const known = inspirationsRef.current?.some((item) => item.id === made.id) || bornIdsRef.current.has(made.id);
         const revision = ++sourceListMutationRef.current;
         detailsRef.current.set(made.id, detail);
-        if (!known && !result.recovered) birthInspiration(made.id, displayText, Date.parse(made.createdAt), made.id);
+        if (!known && !result.recovered) birthInspiration(made.id, displayText, Date.parse(made.createdAt), made.id, initiated && !remaining && !preserveNewer);
         setInspirations((previous) => {
           if (previous?.some((item) => item.id === made.id)) return previous.map((item) => item.id === made.id ? detail : item);
           return !result.recovered ? [...(previous ?? []), detail] : previous;
@@ -5771,7 +5789,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
          than because of it; see the tombstone on the sheet itself. */
       return () => { if (!remaining && !preserveNewer && !composerDraft.current.current.media.length) {
         setMouthOpen(false);
-        if (initiated) simApiRef.current?.acknowledge('kept');
+        if (initiated) {
+          const sim = simApiRef.current;
+          attention.current.taking = giveToWaka(document.querySelector('.jar-inspiration-composer'), () => sim?.creatureAt({ resting: true }) ?? null, document.querySelector<HTMLElement>('.jar'),
+            () => { attention.current.taking = null; attend(); sim?.acknowledge('kept'); });
+          attend();
+        }
         /* "I'M INSPIRED!", SAID BY THE ONE WHO JUST JUMPED. Founder,
            2026-10-16: "saved and lets chat about it should come from the
            agent's speech bubble. as soon as user saves inspiration, i love
@@ -9372,7 +9395,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* said by the creature, so where the creature is */
     refuse: () => { if (atTheList) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
-  useEffect(() => { if (!takesDrop) setDropOver(false); }, [takesDrop]);
+  useEffect(() => { if (!takesDrop) { attention.current.held = null; setDropOver(false); } }, [takesDrop]);
+  /* Going through the rest of theirs, while the server says it is. (Eyes down
+     for "I'll read it first" was tried: 3px, and nobody would see it.) */
+  const seeking = keptMoment?.kind === 'looking' && keptMoment.at === 'comparing';
+  attention.current.to = !homeChromeShown ? null : yesAt ? 'star' : seeking ? 'inspirations' : null;
+  useEffect(attend, [homeChromeShown, yesAt, seeking, holdsPrinciples]);
   useEffect(() => {
     let own = false;
     const carries = (event: DragEvent) => {
@@ -9392,13 +9420,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (own || event.defaultPrevented || !carries(event) || intoField(event)) return;
       if (!arrivals.current.takes) { refuse(event); return; }
       event.preventDefault();
-      setDropOver(true);
+      setDropOver(true); attention.current.held = { x: event.clientX, y: event.clientY }; attend();
     };
     /* Out of the window: no element is entered next. Crossing between
        elements inside it is not leaving. */
-    const left = (event: DragEvent) => { if (!event.relatedTarget) setDropOver(false); };
+    const left = (event: DragEvent) => { if (!event.relatedTarget) { attention.current.held = null; setDropOver(false); attend(); } };
     const dropped = (event: DragEvent) => {
-      setDropOver(false);
+      attention.current.held = null; setDropOver(false); attend();
       if (own || event.defaultPrevented || !carries(event) || intoField(event)) return;
       if (!arrivals.current.takes) { refuse(event); return; }
       event.preventDefault();
@@ -11023,7 +11051,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             /* "IS THIS YOU?", in the reading's place (see `principleAsks`). */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <PrincipleQuestion key={askedPrinciple.id} row={askedPrinciple} locale={locale} profileId={askingProfileId} variant="bubble" onAnswered={reloadPrinciples} onFrom={pageFrom(askedLine(askedPrinciple))} onward={afterYes(askedPrinciple)} />
+                <PrincipleQuestion key={askedPrinciple.id} row={askedPrinciple} locale={locale} profileId={askingProfileId} variant="bubble" onAnswered={reloadPrinciples} onYes={heardYes} onFrom={pageFrom(askedLine(askedPrinciple))} onward={afterYes(askedPrinciple)} />
               </span>
             </div>
           ) : null}
