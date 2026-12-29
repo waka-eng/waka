@@ -323,7 +323,7 @@ it('typed in another tab, it stands here, and this tab does not send its older w
   await open(); await type('탭 하나');
   const key = 'waka.profile:account-a:profile-a:weekNote:m-1';
   localStorage.setItem(key, JSON.stringify({ text: '탭 하나\nfrom the other tab', unsent: true }));
-  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key })); });
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) })); }); /* a browser says what was written, always */
   expect(field().value).toBe('탭 하나\nfrom the other tab');
   await press('mark');
   expect(server.sent).toEqual(['탭 하나\nfrom the other tab']);
@@ -333,13 +333,22 @@ it('typed in another tab while a syllable is being composed here: both stand, th
   await act(async () => { field().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
   const key = 'waka.profile:account-a:profile-a:weekNote:m-1';
   localStorage.setItem(key, JSON.stringify({ text: '탭 하나\nfrom the other tab', unsent: true }));
-  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key })); });
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) })); }); /* a browser says what was written, always */
   await type('탭 하나 빨'); await type('탭 하나 빨리');
   expect(field().value).toBe('탭 하나 빨리');
   await act(async () => { field().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); }); await settle();
   expect(field().value).toBe('탭 하나 빨리\nfrom the other tab');
   await press('mark');
   expect(server.text).toBe('탭 하나 빨리\nfrom the other tab');
+});
+it('typed in both tabs at the same instant: what the other tab wrote over is put back, and what it deleted is not', async () => {
+  await open(); await type('함께'); await type('함께\nmine 내 줄');
+  const key = 'waka.profile:account-a:profile-a:weekNote:m-1';
+  const from = async (before: string, now: string) => { const row = JSON.stringify({ text: now, unsent: true, over: before }); localStorage.setItem(key, row); await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: row })); }); };
+  await from('함께', '함께\ntheirs 저 줄'); /* it had not seen mine */
+  expect(field().value).toBe('함께\ntheirs 저 줄\nmine 내 줄'); expect(stored('weekNote').text).toBe(field().value);
+  await from('함께\ntheirs 저 줄\nmine 내 줄', '함께\ntheirs 저 줄'); /* it had, and took it out */
+  expect(field().value).toBe('함께\ntheirs 저 줄');
 });
 it('another device sends while this page is open and typing: its lines come in under these', async () => {
   await open(); await type('처음 first'); await press('mark');

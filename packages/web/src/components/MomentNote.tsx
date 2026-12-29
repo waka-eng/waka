@@ -30,7 +30,7 @@ import { noteExportPath, type ApiMomentNote } from "../lib/api/notes";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linesAt, litLines } from "../lib/note-lines";
 import { profileStorageKey, type ProfileStorageScope } from "../lib/profile-storage";
-import { keepTalkMark, keepTalkText, NOTE_MAX_CHARS, openTalk, sendTalk, talkMarks, talkText, talkUnkept, watchTalkNotes } from "../lib/talk-notes";
+import { heardFromTab, keepTalkMark, keepTalkText, NOTE_MAX_CHARS, openTalk, sendTalk, talkMarks, talkText, talkUnkept, watchTalkNotes } from "../lib/talk-notes";
 import { textLang } from "../lib/text-lang";
 
 export const NOTE_SEND_PAUSE_MS = 800;
@@ -65,8 +65,14 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
     if (area && document.activeElement === area) caret.current = [area.selectionStart + moved, area.selectionEnd + moved];
     latest.current = value; setText(value);
   };
+  /** The words the field itself holds. What came from elsewhere is drawn a
+      moment after it is known, and a letter typed in that moment is typed on these. */
+  const drawn = useRef("");
+  useLayoutEffect(() => { drawn.current = text; }, [text]);
   useLayoutEffect(() => { if (caret.current) { field.current?.setSelectionRange(...caret.current); caret.current = null; } }, [text]);
   const send = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = null; return sendTalk(scope, momentId).catch(() => undefined); };
+
+  const sendSoon = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void send(), NOTE_SEND_PAUSE_MS); };
 
   useEffect(() => {
     let alive = true;
@@ -114,8 +120,10 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
     };
     /* The same talk in another tab: one note, so what was typed there stands here. */
     const other = (event: StorageEvent) => {
-      const row = event.key === profileStorageKey(scope, `weekNote:${momentId}`) ? talkText(scope, momentId) : null;
-      if (row && !composing.current && row.text !== latest.current) show(row.text);
+      if (event.key !== profileStorageKey(scope, `weekNote:${momentId}`) || composing.current) return;
+      const now = heardFromTab(scope, momentId, latest.current, event.newValue);
+      if (now && now.text !== latest.current) show(now.text);
+      if (now?.back) sendSoon();
     };
     /* When the network returns, when the page is shown again, and on a clock:
        a server in trouble never says it is better (2026-12-28). With nothing
@@ -131,13 +139,12 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   }, [momentId, scope.accountId, scope.profileId]);
 
   const change = (value: string) => {
-    const put = joined.current, had = put.before + latest.current + put.after;
-    latest.current = value; setText(value); setKept(false); setNotKept(false);
+    const put = joined.current, had = put.before + drawn.current + put.after;
+    latest.current = value; drawn.current = value; setText(value); setKept(false); setNotKept(false);
     const more = keepTalkText(scope, momentId, put.before + value + put.after, had);
     if (more && composing.current) joined.current = { ...put, after: `${put.after}\n${more}` };
     else if (more) show(`${value}\n${more}`);
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void send(), NOTE_SEND_PAUSE_MS);
+    sendSoon();
   };
   const composed = (value: string) => {
     composing.current = false;

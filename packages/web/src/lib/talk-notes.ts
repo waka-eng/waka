@@ -28,6 +28,8 @@ export interface TalkText {
   text: string; unsent: boolean;
   /** What the server held when these words were begun; unknown when they were typed before it could be read. */ base?: string;
   /** Last sent, answered or not: if the server holds this, it holds ours. */ sent?: string;
+  /** What the page that wrote this had before it: another tab whose words are
+      not in it knows they were not seen, rather than taken out. */ over?: string;
   /** It could not go yet. */ tried?: true;
   /** It never will as it is: too long, or the talk is not theirs any more. */ refused?: true;
 }
@@ -83,6 +85,19 @@ export function forgetTalks(scope: ProfileStorageScope): void {
   }
 }
 
+/** Another tab wrote this note down (`wrote`, its row). Where it had not seen
+    the last words here, they are written back under its own; what it had and
+    left out was taken out there. */
+export function heardFromTab(scope: ProfileStorageScope, momentId: string, here: string, wrote: string | null): { text: string; back: boolean } | null {
+  let row: TalkText | null = null;
+  try { row = JSON.parse(wrote ?? "null") as TalkText | null; } catch { /* nothing readable was written */ }
+  if (typeof row?.text !== "string") return null;
+  const over = row.text === here ? "" : elsewhere(here, { text: row.text, base: row.over });
+  if (!over) return { text: row.text, back: false };
+  const text = `${row.text}\n${over}`;
+  keepTalkText(scope, momentId, text, row.text);
+  return { text, back: true };
+}
 /** Every letter: on the device before anything is sent. `from`: what this page
     had on it until now. Where the device holds more than that (another tab
     typed, or the server was read, while a syllable was being composed here),
@@ -92,7 +107,7 @@ export function keepTalkText(scope: ProfileStorageScope, momentId: string, typed
   const text = more ? `${typed}\n${more}` : typed;
   /* Begun from what the server is known to hold; typed before it was read, from nothing known. */
   const base = was?.unsent ? was.base : was?.text;
-  writeRow(scope, NOTE + momentId, { text, unsent: true, ...(base !== undefined ? { base } : {}), ...(was?.sent !== undefined ? { sent: was.sent } : {}), ...(was?.tried ? { tried: true } : {}) } satisfies TalkText);
+  writeRow(scope, NOTE + momentId, { text, unsent: true, ...(from !== undefined ? { over: from } : {}), ...(base !== undefined ? { base } : {}), ...(was?.sent !== undefined ? { sent: was.sent } : {}), ...(was?.tried ? { tried: true } : {}) } satisfies TalkText);
   return more;
 }
 export function keepTalkMark(scope: ProfileStorageScope, momentId: string, mark: TalkMark): void {
