@@ -159,7 +159,7 @@ const passAt = (profileId: string | null, key: string, at?: Date): FollowUp[] =>
    seed). Several are taken in the order of the key itself. No trigger takes
    one: only the acts, the consent switch and the matcher's insert here. */
 const LOCK_SEED = 1463897921; /* "WAKA" */
-const lockPeople = async (tx: Pick<Db, "execute">, ...ids: Array<string | null>) => {
+export const lockPeople = async (tx: Pick<Db, "execute">, ...ids: Array<string | null>) => {
   const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))];
   if (!wanted.length) return;
   const keys = (await tx.execute(sql`SELECT DISTINCT hashtextextended(x, ${LOCK_SEED}) AS k
@@ -619,6 +619,13 @@ export async function sweepIntroductionPasses(db: Db, enqueue: (followUp: Follow
 // The matcher (the `match_introductions` job)
 // ---------------------------------------------------------------------------
 
+/** Which of these WAKA has ever introduced to this person by the older door: they are not brought up again by the newer one. */
+export async function everIntroduced(db: Pick<Db, "execute">, profileId: string): Promise<Set<string>> {
+  const rows = (await db.execute(sql`SELECT CASE WHEN profile_a_id = ${profileId}::uuid THEN profile_b_id ELSE profile_a_id END AS other
+    FROM introductions WHERE profile_a_id = ${profileId}::uuid OR profile_b_id = ${profileId}::uuid`)) as unknown as Array<{ other: string | null }>;
+  return new Set(rows.flatMap((row) => (row.other ? [row.other] : [])));
+}
+
 /** How many consenting, enrolled people one pass reads, most recently active first. */
 export const POOL_LIMIT = 1000;
 /** How many signal vectors are read per person (the most recent). */
@@ -804,7 +811,7 @@ const themeHash = (input: string) => createHash("sha256").update(input, "utf8").
  * model are unchanged. One theme failing to embed skips that theme; it never
  * fails the pass.
  */
-async function readThemeVectors(db: Db, embedder: ThemeEmbedder | null,
+export async function readThemeVectors(db: Db, embedder: ThemeEmbedder | null,
   log: (entry: Record<string, string | number | boolean | null>) => void): Promise<Map<string, Vector>> {
   const stored = (await db.execute(sql`SELECT theme_key AS key, model, input_hash AS hash, embedding FROM introduction_theme_vectors
     WHERE space = ${SPACE}`)) as unknown as Array<{ key: string; model: string; hash: string; embedding: unknown }>;
@@ -903,7 +910,7 @@ export async function readRawMaterial(db: Pick<Db, "execute">, profileId: string
 }
 
 /** Each person's names, in one query: profile name, public handle, and the email's local part. */
-async function readNames(db: Pick<Db, "execute">, profileIds: readonly string[]): Promise<Map<string, string[]>> {
+export async function readNames(db: Pick<Db, "execute">, profileIds: readonly string[]): Promise<Map<string, string[]>> {
   const ids = sql.join(profileIds.map((id) => sql`${id}::uuid`), sql`, `);
   const rows = (await db.execute(sql`
     SELECT p.id, unnest(ARRAY[p.name, p.public_handle, split_part(a.email, '@', 1)]) AS n
@@ -913,7 +920,7 @@ async function readNames(db: Pick<Db, "execute">, profileIds: readonly string[])
   return out;
 }
 
-async function readMaterialIndex(db: Pick<Db, "execute">, profileId: string, names: readonly string[]): Promise<MaterialIndex | null> {
+export async function readMaterialIndex(db: Pick<Db, "execute">, profileId: string, names: readonly string[]): Promise<MaterialIndex | null> {
   const material = await readRawMaterial(db, profileId, names);
   return material ? indexMaterial(material) : null;
 }
@@ -932,6 +939,7 @@ async function insertPair(db: Db, profileId: string, otherId: string, themeKey: 
        WHERE (SELECT count(*) FROM introduction_consents c WHERE c.enabled AND c.profile_id IN (${a}::uuid, ${b}::uuid)) = 2
          AND ${ENROLLED(sql`${a}::uuid`)} AND ${ENROLLED(sql`${b}::uuid`)}
          AND NOT ${OPEN_FOR(sql`${a}::uuid`)} AND NOT ${OPEN_FOR(sql`${b}::uuid`)}
+         AND NOT people_apart(${a}::uuid, ${b}::uuid)
          AND ${OFFERED_THIS_WEEK(sql`${a}::uuid`)} < ${perWeek} AND ${OFFERED_THIS_WEEK(sql`${b}::uuid`)} < ${perWeek}
       ON CONFLICT DO NOTHING
       RETURNING id, created_at AS "createdAt"`)) as unknown as Array<{ id: string; createdAt: Date | string }>;

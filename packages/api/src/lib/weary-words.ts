@@ -19,8 +19,9 @@
  * (`save-material.ts`). Each keeps only what is its own: loss and illness are
  * `asked-before-gates.ts`'s.
  *
- * STILL WITH LISTS OF THEIR OWN, on branches not here yet. Whoever lands takes
- * the shared words from here:
+ * STILL WITH LISTS OF THEIR OWN. `fit-to-show.ts` is here and reads this one too,
+ * through `tooTender`; the other two are on branches, and whoever lands takes the
+ * shared words from here:
  *   `and-then.ts`          WORN: all but breath, tears and "burnt out" is here.
  *   `fit-to-show.ts`       WANTS_OUT, and ONLY_SAID, which is `ONLY_SAID` below.
  *   `people-held-words.ts` NEEDS_HELP: its lines about dying are here; being
