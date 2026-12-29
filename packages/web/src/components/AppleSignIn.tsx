@@ -28,6 +28,7 @@ import { useAuth } from '../lib/auth-context';
 import { readStoredLocale, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { isMobileBuild } from '../lib/platform';
 import { DEFAULT_REDIRECT } from '../lib/sign-in-destination';
+import { setOffToSignIn, signOutOwed } from '../lib/sign-out-owed';
 
 export function appleLoginUrl(returnTo: string, locale: SupportedLocale = readStoredLocale(), keep = false): string {
   const params = new URLSearchParams({ returnTo, preferredLocale: locale });
@@ -111,7 +112,13 @@ export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFA
   const press = () => {
     if (disabled || busy) return;
     if (onPress) { onPress(); return; }
-    if (!isMobileBuild) { window.location.assign(appleLoginUrl(returnTo, locale)); return; }
+    if (!isMobileBuild) {
+      const go = () => window.location.assign(appleLoginUrl(returnTo, locale));
+      if (!signOutOwed()) { go(); return; }
+      setBusy(true); setError(null);
+      void setOffToSignIn().then((may) => { if (may) go(); else setError('loginNetworkError'); }).finally(() => setBusy(false));
+      return;
+    }
     setBusy(true); setError(null);
     void import('../lib/platform/apple-sign-in').then(async (native) => {
       try {

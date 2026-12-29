@@ -22,6 +22,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { setOffToSignIn, signOutOwed } from "../../lib/sign-out-owed";
 import { AppleSignInButton, appleErrorMessageKey, appleLoginUrl, appleNeedsVerification } from "../AppleSignIn";
 import { DoorWaysBack, usePasskeysHere } from "../DoorWaysBack";
 import { GoogleSignInButton, googleLoginUrl, oauthErrorMessageKey } from "../GoogleSignIn";
@@ -192,7 +193,13 @@ export function RememberScreen({ locale, onBack }: {
 
   /* Google or Apple on the web: a popup, opened on the press itself. */
   const viaPopup = (url: (returnTo: string) => string) => () => {
-    freshAttempt();
+    freshAttempt(); setSignInError(null);
+    /* A sign-out this device still owes ends first: the account made in the
+       popup would otherwise be the one it ended (`sign-out-owed`). */
+    if (signOutOwed()) { void setOffToSignIn().then((may) => { if (may) inPopup(url); else setSignInError("loginNetworkError"); }); return; }
+    inPopup(url);
+  };
+  const inPopup = (url: (returnTo: string) => string) => {
     const attempt = crypto.randomUUID();
     const popup = openAuthPopup(url(authDoneDestination(attempt)), attempt);
     if (!popup) { setPopupCode(CLOSED); return; }
