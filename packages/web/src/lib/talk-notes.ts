@@ -10,11 +10,10 @@
  * (`week-outbox`), under the same id.
  *
  * ONE SENDER FOR EACH TALK, tabs too, each request answered before the next.
- * THE SERVER KEEPS WHATEVER ARRIVES LAST, from any device. So what it holds
- * is read first, after anything that did not go through and whenever some
- * seconds have passed: lines another device wrote are put with these, and
- * nothing is written over. (Two devices sending within the same seconds: the
- * later one stands.)
+ * EVERY TEXT GOES WITH THE ONE IT WAS BEGUN FROM. Where the server holds
+ * another, from any device, it writes nothing and answers with what it holds:
+ * lines another device wrote are put with these, and it goes again. Nothing is
+ * written over, however close together two devices send.
  */
 import { ApiError } from "./api/http";
 import { markNoteLines, readMomentNote, writeMomentNote, type ApiMomentNote } from "./api/notes";
@@ -29,6 +28,8 @@ export interface TalkText {
   text: string; unsent: boolean;
   /** What the server held when these words were begun; unknown when they were typed before it could be read. */ base?: string;
   /** Last sent, answered or not: if the server holds this, it holds ours. */ sent?: string;
+  /** What the page that wrote this had before it: another tab whose words are
+      not in it knows they were not seen, rather than taken out. */ over?: string;
   /** It could not go yet. */ tried?: true;
   /** It never will as it is: too long, or the talk is not theirs any more. */ refused?: true;
 }
@@ -84,12 +85,30 @@ export function forgetTalks(scope: ProfileStorageScope): void {
   }
 }
 
-/** Every letter: on the device before anything is sent. */
-export function keepTalkText(scope: ProfileStorageScope, momentId: string, text: string): void {
-  const was = talkText(scope, momentId);
+/** Another tab wrote this note down (`wrote`, its row). Where it had not seen
+    the last words here, they are written back under its own; what it had and
+    left out was taken out there. */
+export function heardFromTab(scope: ProfileStorageScope, momentId: string, here: string, wrote: string | null): { text: string; back: boolean } | null {
+  let row: TalkText | null = null;
+  try { row = JSON.parse(wrote ?? "null") as TalkText | null; } catch { /* nothing readable was written */ }
+  if (typeof row?.text !== "string") return null;
+  const over = row.text === here ? "" : elsewhere(here, { text: row.text, base: row.over });
+  if (!over) return { text: row.text, back: false };
+  const text = `${row.text}\n${over}`;
+  keepTalkText(scope, momentId, text, row.text);
+  return { text, back: true };
+}
+/** Every letter: on the device before anything is sent. `from`: what this page
+    had on it until now. Where the device holds more than that (another tab
+    typed, or the server was read, while a syllable was being composed here),
+    those lines are kept too, and returned for the page to show. */
+export function keepTalkText(scope: ProfileStorageScope, momentId: string, typed: string, from?: string): string {
+  const was = talkText(scope, momentId), more = was && from !== undefined && was.text !== from ? elsewhere(was.text, { text: typed, base: from }) : "";
+  const text = more ? `${typed}\n${more}` : typed;
   /* Begun from what the server is known to hold; typed before it was read, from nothing known. */
   const base = was?.unsent ? was.base : was?.text;
-  writeRow(scope, NOTE + momentId, { text, unsent: true, ...(base !== undefined ? { base } : {}), ...(was?.sent !== undefined ? { sent: was.sent } : {}), ...(was?.tried ? { tried: true } : {}) } satisfies TalkText);
+  writeRow(scope, NOTE + momentId, { text, unsent: true, ...(from !== undefined ? { over: from } : {}), ...(base !== undefined ? { base } : {}), ...(was?.sent !== undefined ? { sent: was.sent } : {}), ...(was?.tried ? { tried: true } : {}) } satisfies TalkText);
+  return more;
 }
 export function keepTalkMark(scope: ProfileStorageScope, momentId: string, mark: TalkMark): void {
   if (!talkText(scope, momentId)) keepTalkText(scope, momentId, "");
@@ -147,7 +166,7 @@ export function openTalk(scope: ProfileStorageScope, momentId: string): Promise<
   return inTurn(scope, momentId, async (key) => {
     const stopped = talkText(scope, momentId);
     if (stopped?.refused) { const { refused: _, ...again } = stopped; writeRow(scope, NOTE + momentId, again); }
-    const note = await readMomentNote(momentId).catch((error: unknown) => {
+    const note = await readMomentNote(momentId, scope.profileId).catch((error: unknown) => {
       const row = talkText(scope, momentId);
       if (row && waits(scope, momentId)) writeRow(scope, NOTE + momentId, { ...row, tried: true });
       throw error;
@@ -171,13 +190,36 @@ function someoneElse(scope: ProfileStorageScope): boolean {
   } catch { return false; }
 }
 
-const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
-
-/** Lines there that are neither here nor in what these words were begun from. */
-function elsewhere(server: string, row: TalkText): string {
-  const ours = new Set([...row.text.split("\n"), ...(row.base ?? "").split("\n")]);
-  return server.split("\n").filter((line) => line.trim() && !ours.has(line)).join("\n");
+/* Another person's session is not a refusal, nor is another device that is quicker: it waits. */
+const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)
+  && error.code !== "another_account" && error.code !== "changed_elsewhere";
+/** What the server holds instead, when it did not take a text begun from another. */
+function heldInstead(error: unknown): ApiMomentNote | null {
+  const note = error instanceof ApiError && error.code === "changed_elsewhere" ? error.heldNote as ApiMomentNote | undefined : undefined;
+  return typeof note?.text === "string" ? note : null;
 }
+
+const tally = (text: string) => { const lines = new Map<string, number>(); for (const line of text.split("\n")) lines.set(line, (lines.get(line) ?? 0) + 1); return lines; };
+/** Lines there that are neither here nor in what these words were begun from; one written twice there is there twice. */
+function elsewhere(there: string, row: Pick<TalkText, "text" | "base">): string {
+  const here = tally(row.text), begun = tally(row.base ?? ""), met = new Map<string, number>();
+  return there.split("\n").filter((line) => {
+    const nth = (met.get(line) ?? 0) + 1; met.set(line, nth);
+    return line.trim() && nth > Math.max(here.get(line) ?? 0, begun.get(line) ?? 0);
+  }).join("\n");
+}
+/** What the server holds, put with what is here; these words are begun from it now. */
+function join(scope: ProfileStorageScope, momentId: string, there: ApiMomentNote): void {
+  const row = talkText(scope, momentId);
+  if (!row?.unsent) return;
+  if ([row.text, row.base, row.sent].includes(there.text)) { writeRow(scope, NOTE + momentId, { ...row, base: there.text }); return; }
+  const more = elsewhere(there.text, row), blind = row.base === undefined && row.sent === undefined;
+  const before = more && blind ? `${more}\n` : "", after = more && !blind ? `\n${more}` : "";
+  writeRow(scope, NOTE + momentId, { ...row, text: before + row.text + after, base: there.text });
+  if (more) tell({ scope, momentId, kind: "joined", before, after });
+}
+/** How often in one go, while another device keeps being quicker. */
+const JOINS = 6;
 /** Where a saved line's words stand now: where they were, else the nearest place that has them. */
 export function linesOf(text: string, mark: Pick<TalkMark, "lineStart" | "lineEnd" | "expected">): { lineStart: number; lineEnd: number } | null {
   const lines = text.split("\n"), words = mark.expected.split("\n"), long = mark.lineEnd - mark.lineStart;
@@ -198,22 +240,26 @@ async function sendOne(scope: ProfileStorageScope, momentId: string, key: string
     const before = talkText(scope, momentId), known = held.get(key);
     let there = known && Date.now() - known.at < KNOWN_MS && known.note.text === (before?.unsent ? before.base : before?.text) ? known.note : null;
     if (!there) {
-      there = read !== undefined ? read : await readMomentNote(momentId);
-      const row = talkText(scope, momentId), ours = row && [row.text, row.base, row.sent].includes(there?.text);
-      if (there && row?.unsent && ours) writeRow(scope, NOTE + momentId, { ...row, base: there.text });
-      else if (there && row?.unsent) {
-        const more = elsewhere(there.text, row), blind = row.base === undefined && row.sent === undefined;
-        const before = more && blind ? `${more}\n` : "", after = more && !blind ? `\n${more}` : "";
-        writeRow(scope, NOTE + momentId, { ...row, text: before + row.text + after, base: there.text });
-        if (more) tell({ scope, momentId, kind: "joined", before, after });
-      }
+      there = read !== undefined ? read : await readMomentNote(momentId, scope.profileId);
+      if (there) join(scope, momentId, there);
     }
-    const row = talkText(scope, momentId), text = row?.text ?? there?.text ?? "";
-    if (text.length > NOTE_MAX_CHARS) { never(); return; }
-    if (!there || (row?.unsent && there.text !== text)) {
+    let text = "";
+    for (let joins = 0; ; joins += 1) {
+      const row = talkText(scope, momentId);
+      text = row?.text ?? there?.text ?? "";
+      if (text.length > NOTE_MAX_CHARS) { never(); return; }
+      if (there && !(row?.unsent && there.text !== text)) break;
       if (row) writeRow(scope, NOTE + momentId, { ...row, sent: text });
-      there = await writeMomentNote(momentId, text);
-      tell({ scope, momentId, kind: "note", note: there });
+      try {
+        there = await writeMomentNote(momentId, { text, was: there?.text ?? "" }, scope.profileId);
+        tell({ scope, momentId, kind: "note", note: there });
+        break;
+      } catch (error) {
+        const instead = heldInstead(error);
+        if (!instead || joins >= JOINS) throw error;
+        there = instead;
+        join(scope, momentId, instead);
+      }
     }
     holds(key, there);
     /* What was typed meanwhile was begun from this. */
@@ -227,7 +273,7 @@ async function sendOne(scope: ProfileStorageScope, momentId: string, key: string
       let saved: { inspirationId: string } | null = null;
       try {
         /* Asked even when its words are not there any more: it may have arrived before, and the server knows it by its id. */
-        saved = await markNoteLines(there.id, { ...lines, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId, ...(mark.at ? { markedAt: mark.at } : {}) });
+        saved = await markNoteLines(there.id, { ...lines, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId, ...(mark.at ? { markedAt: mark.at } : {}) }, scope.profileId);
       } catch (error) {
         if (!refused(error)) throw error;
         const changed = (error as ApiError).status === 409 && mark.expected !== "";

@@ -3,7 +3,7 @@
  * (goal `the-week-comes-home`). Everything behind it answers "not available"
  * while `WAKA_COHORTS` is unset on the server.
  */
-import { ApiError, apiPath, getJson, postJson, putJson, requestVoid } from "./http";
+import { ApiError, apiPath, getJson, postJson, putJson, requestVoid, pressedAs } from "./http";
 import type { SupportedLocale } from "../locales";
 
 export interface ApiCohortJoinPreview {
@@ -62,9 +62,6 @@ export interface ApiCohortMoment { id: string; title: string; speaker: string | 
 export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {
   return (await getJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), "Could not read the schedule", signal)).moments;
 }
-
-/** Whose press it is. One sent long after it was pressed must never land on whoever is signed in by then: the server refuses it (`another_account`). */
-const pressedAs = (profileId?: string) => (profileId ? `?as=${encodeURIComponent(profileId)}` : "");
 
 /** Put one of my saves in the cohort, under a moment or none. Repeating it is harmless. */
 export function placeInCohort(inspirationId: string, groupId: string, momentId: string | null, signal?: AbortSignal, as?: string): Promise<void> {
@@ -144,13 +141,13 @@ export interface ApiPodStanding {
 }
 
 /** We met today: the pod's, by any member; false takes it back. */
-export function setPodMet(groupId: string, met: boolean, how?: "in_person" | "online"): Promise<ApiPodStanding> {
-  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-met`), { met, ...(how ? { how } : {}) }, "Could not keep that you met");
+export function setPodMet(groupId: string, met: boolean, how: "in_person" | "online" | undefined, as: string): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-met${pressedAs(as)}`), { met, ...(how ? { how } : {}) }, "Could not keep that you met");
 }
 
 /** The pod's Done / Not for me, pressed by any member; pressing the other one changes it. */
-export function answerPodStep(groupId: string, answer: "done" | "not_for_me"): Promise<ApiPodStanding> {
-  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-step/answer`), { answer }, "Could not answer");
+export function answerPodStep(groupId: string, answer: "done" | "not_for_me", as: string): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-step/answer${pressedAs(as)}`), { answer }, "Could not answer");
 }
 
 /** The organizer's: a step for every approved pod that has none. */
@@ -294,8 +291,8 @@ export function askWeekReading(groupId: string): Promise<{ outcome: ApiWeekOutco
 }
 
 /** One answer per reading, kept on the server; pressing again replaces it. */
-export function answerWeekReading(groupId: string, readingId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null): Promise<ApiWeekReading | null> {
-  return putJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/${encodeURIComponent(readingId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.reading);
+export function answerWeekReading(groupId: string, readingId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null, as: string): Promise<ApiWeekReading | null> {
+  return putJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/${encodeURIComponent(readingId)}/answer${pressedAs(as)}`), { verdict, novelty }, "Could not answer").then((r) => r.reading);
 }
 
 /* ── tonight's line (plan F1): mine only, written in the evening ─────── */
@@ -310,8 +307,8 @@ export function readTonightLine(groupId: string, signal?: AbortSignal): Promise<
 }
 
 /** One answer per line, kept on the server; pressing again replaces it. */
-export function answerTonightLine(groupId: string, lineId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null): Promise<ApiTonightLine | null> {
-  return putJson<{ line: ApiTonightLine | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/tonight/${encodeURIComponent(lineId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.line);
+export function answerTonightLine(groupId: string, lineId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null, as: string): Promise<ApiTonightLine | null> {
+  return putJson<{ line: ApiTonightLine | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/tonight/${encodeURIComponent(lineId)}/answer${pressedAs(as)}`), { verdict, novelty }, "Could not answer").then((r) => r.line);
 }
 
 export interface ApiReadingTotals { eveningsRead: number; eveningsSaid: number; eveningsTrue: number; eveningsPartly: number; eveningsNotTrue: number; minSaves: number; students: number; saves: number; readSaves: number; days: number; keepers: number; read: number; answered: number; true: number; partly: number; notTrue: number; knew: number; new: number }

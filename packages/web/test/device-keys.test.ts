@@ -5,8 +5,11 @@
  * signing out does with it, so it stayed. This reads the source for every key
  * made under a profile and fails for one that `ON_THIS_DEVICE` does not name.
  *
+ * The same for every database the app opens in the browser (`DEVICE_STORES`),
+ * and an account that is deleted leaves nothing in any of them.
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. Storage is jsdom's own and the
- * drafts' database is `fake-indexeddb`, a real engine.
+ * databases are `fake-indexeddb`, a real engine.
  */
 import 'fake-indexeddb/auto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -15,6 +18,9 @@ import ts from 'typescript';
 import { beforeEach, expect, it } from 'vitest';
 import { clearUnsentDrafts, ON_THIS_DEVICE } from '../src/lib/draft-eviction';
 import { profileStorageKey } from '../src/lib/profile-storage';
+import { loadArchiveClips, putArchiveClip } from '../src/lib/archive-clip-store';
+import { DEVICE_STORES } from '../src/lib/device-stores';
+import { loadInspirationDraft, newInspirationDraft, writeInspirationDraft } from '../src/lib/inspiration-draft-store';
 import { forgetWaitingSaves } from '../src/lib/week-outbox';
 
 const SRC = join(__dirname, '../src');
@@ -93,6 +99,55 @@ it('a chat message pressed and not gone waits; one still being typed goes', asyn
 it('with the account gone, nothing under it stays, waiting or not', async () => {
   for (const name of Object.keys(ON_THIS_DEVICE)) for (const store of [localStorage, sessionStorage]) put(store, name.endsWith(':') ? `${name}x` : name, [{ text: 'words' }]);
   localStorage.setItem('waka.profile:b:q:draft', 'another person');
+  for (const mark of ['waka:put-off:p', 'waka:line-met:seen:p', 'waka.standing:a']) localStorage.setItem(mark, 'theirs');
   await forgetWaitingSaves(scope);
   expect([...Object.keys(localStorage), ...Object.keys(sessionStorage)]).toEqual(['waka.profile:b:q:draft']);
+});
+
+/** What a database is opened or deleted by, wherever its name is written down; null where it cannot be read. */
+const databases = (file: ts.SourceFile): Array<string | null> => {
+  const all: ts.Node[] = []; const walk = (node: ts.Node) => { all.push(node); ts.forEachChild(node, walk); }; walk(file);
+  return all.flatMap((node) => {
+    if (!ts.isPropertyAccessExpression(node) && !ts.isElementAccessExpression(node)) return [];
+    const base = node.expression.getText();
+    if (!/(^|\.)indexedDB$/.test(base)) return [];
+    const call = node.parent, name = ts.isCallExpression(call) && call.expression === node ? call.arguments[0] : undefined;
+    if (name && ts.isStringLiteralLike(name)) return [name.text];
+    const made = name && ts.isIdentifier(name) ? all.find((one): one is ts.VariableDeclaration => ts.isVariableDeclaration(one) && one.name.getText() === name.text)?.initializer : undefined;
+    return [made && ts.isStringLiteralLike(made) ? made.text : null];
+  });
+};
+it('names every database the source opens, the share worker\'s too', () => {
+  const PUBLIC = join(__dirname, '../public'), met = new Set<string>(), undecided: string[] = [];
+  const every = [...files.map((name) => join(SRC, name)), ...(readdirSync(PUBLIC, { recursive: true }) as string[]).filter((name) => name.endsWith('.js')).map((name) => join(PUBLIC, name))];
+  for (const name of every) {
+    const source = readFileSync(name, 'utf8');
+    if (!source.includes('indexedDB')) continue;
+    for (const made of databases(ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true))) if (made && made in DEVICE_STORES) met.add(made); else undecided.push(`${name}: ${made ?? 'a database this cannot read'}`);
+  }
+  expect(undecided, 'say in DEVICE_STORES what signing out and deleting the account do with it').toEqual([]);
+  expect([...met].sort()).toEqual(Object.keys(DEVICE_STORES).sort());
+});
+
+const agent = { accountId: 'a', profileId: 'the-agent' }, another = { accountId: 'ab', profileId: 'q' };
+const clip = () => ({ id: crypto.randomUUID(), target: { noteId: 'n', profileId: null } as never, file: new File(['소리'], 'talk.webm', { type: 'audio/webm' }) });
+const shared = <T,>(work: (store: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((done, no) => {
+  const opening = indexedDB.open('waka-shared-pictures', 1);
+  opening.onupgradeneeded = () => { opening.result.createObjectStore('waiting', { keyPath: 'id' }); };
+  opening.onsuccess = () => { const db = opening.result, ask = work(db.transaction('waiting', 'readwrite').objectStore('waiting')); ask.onsuccess = () => { db.close(); done(ask.result); }; ask.onerror = () => no(ask.error); };
+});
+const fill = async (whose: typeof scope) => { await putArchiveClip(whose, clip()); await writeInspirationDraft(whose, { ...newInspirationDraft('쓰던 글 words'), revision: 1 }, 0); };
+const left = async (whose: typeof scope) => [(await loadArchiveClips(whose)).length, await loadInspirationDraft(whose) ? 1 : 0];
+it('with the account gone, no database keeps anything of it, its agents\' either; another person\'s stays', async () => {
+  for (const whose of [scope, agent, another]) await fill(whose);
+  await shared((store) => store.put({ id: 's', at: Date.now(), pictures: [] }));
+  expect([await left(scope), await left(agent), await left(another)]).toEqual([[1, 1], [1, 1], [1, 1]]);
+  await forgetWaitingSaves(scope);
+  expect([await left(scope), await left(agent), await left(another)]).toEqual([[0, 0], [0, 0], [1, 1]]);
+  expect(await shared((store) => store.count())).toBe(0);
+});
+it('signing out keeps a recording that waits for its writer', async () => {
+  const leaving = { accountId: 'c', profileId: 'r' };
+  await fill(leaving); await clearUnsentDrafts(leaving);
+  expect(await left(leaving)).toEqual([1, 0]);
 });

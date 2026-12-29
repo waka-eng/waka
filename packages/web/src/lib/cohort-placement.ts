@@ -107,8 +107,19 @@ export const pressKept = (scope: ProfileStorageScope, key: string): Readonly<Kep
 
 export interface PressNews { scope: ProfileStorageScope; press: KeptPress; now: "kept" | "waits" | "landed" | "refused"; result?: unknown }
 const listeners = new Set<(news: PressNews) => void>();
-const tell = (news: PressNews) => { for (const heard of [...listeners]) heard(news); };
-export function watchPresses(heard: (news: PressNews) => void): () => void { listeners.add(heard); return () => { listeners.delete(heard); }; }
+const hear = (news: PressNews) => { for (const heard of [...listeners]) heard(news); };
+/* THE OTHER TABS ARE TOLD TOO (2026-12-29): made private in one, another went
+   on saying public. One sends it; every page that shows it says what is so. */
+let tabs: BroadcastChannel | null | undefined;
+function otherTabs(): BroadcastChannel | null {
+  if (tabs === undefined) try {
+    tabs = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("waka-presses");
+    if (tabs) tabs.onmessage = (event: MessageEvent<PressNews>) => { if (event.data?.press && event.data.scope) hear(event.data); };
+  } catch { tabs = null; }
+  return tabs ?? null;
+}
+const tell = (news: PressNews) => { hear(news); try { otherTabs()?.postMessage(news); } catch { /* they read it again when they are shown */ } };
+export function watchPresses(heard: (news: PressNews) => void): () => void { otherTabs(); listeners.add(heard); return () => { listeners.delete(heard); }; }
 
 /* A session that ran out (401) is not the cohort's refusal: it waits for the
    sign-in. Nor is another person's session: it waits for theirs. */

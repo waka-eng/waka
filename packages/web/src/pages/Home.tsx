@@ -3094,10 +3094,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      sends the language wanted at the moment of sending, so a name write
      queued behind a language change cannot put the old language back. */
   const settingsWrites = useSettingsWrites({
+    owner: auth?.profile?.id ?? '',
     accountName,
     locale,
-    updateName: (name, preferredLocale) => auth ? auth.updateProfile({ name, preferredLocale }).then(viewer => viewer.profile?.name) : Promise.resolve(undefined),
-    updateLocale: next => auth ? auth.updatePreferredLocale(next) : Promise.resolve(),
+    updateName: (name, preferredLocale, as) => auth ? auth.updateProfile({ name, preferredLocale }, as).then(viewer => viewer.profile?.name) : Promise.resolve(undefined),
+    updateLocale: (next, as) => auth ? auth.updatePreferredLocale(next, as) : Promise.resolve(),
     settleMs: NAME_SETTLE_MS,
   });
   /* TRASH AND BRINGING IN ARE PAGES OF SETTINGS (founder, 2026-12-28: "Some

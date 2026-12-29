@@ -56,6 +56,9 @@ export class ApiError extends Error {
   /** A chat send refused as `attachment_not_ready` names the attachment ids
       the server no longer has staged, so the composer can drop just those. */
   readonly missingAttachmentIds?: string[];
+  /** A talk's note refused as `changed_elsewhere` comes with the note the
+      server holds (`/notes/moment/:id`), so the two can be put together. */
+  readonly heldNote?: unknown;
   /** True when `message` is this client's own description of the request
       ("Failed to load … (HTTP 404)") because the server gave no reason. It
       is for the console. `whyOf` never prints it: the founder met "Failed
@@ -68,6 +71,7 @@ export class ApiError extends Error {
     fieldErrors?: ApiFieldErrors;
     code?: string;
     missingAttachmentIds?: string[];
+    heldNote?: unknown;
     unsaid?: boolean;
   }) {
     super(input.message);
@@ -77,6 +81,7 @@ export class ApiError extends Error {
     this.code = input.code;
     this.unsaid = input.unsaid === true;
     if (input.missingAttachmentIds) this.missingAttachmentIds = input.missingAttachmentIds;
+    if (input.heldNote) this.heldNote = input.heldNote;
   }
 }
 
@@ -99,6 +104,11 @@ export function apiPath(path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   return `${apiBaseUrl()}${API_ROUTE_PREFIX}${normalizedPath}`;
 }
+
+/** WHOSE THIS IS, for what the app may send later by itself: another person can
+    be signed in by then, and a session that is not theirs is answered 409
+    `another_account` (`middleware.ts`). Their own profile's id. */
+export const pressedAs = (profileId?: string): string => (profileId ? `?as=${encodeURIComponent(profileId)}` : "");
 
 // ---------------------------------------------------------------------------
 // Wire vocabulary no single resource owns
@@ -293,6 +303,7 @@ export async function writeJson<T>(
       details?: ApiFieldErrors;
       code?: string;
       missingAttachmentIds?: unknown;
+      note?: unknown;
     };
     const missingAttachmentIds = idList(errorBody.missingAttachmentIds);
     throw new ApiError({
@@ -304,6 +315,7 @@ export async function writeJson<T>(
       fieldErrors: errorBody.details,
       code: typeof errorBody.code === 'string' ? errorBody.code : undefined,
       ...(missingAttachmentIds ? { missingAttachmentIds } : {}),
+      ...(errorBody.note ? { heldNote: errorBody.note } : {}),
     });
   }
 

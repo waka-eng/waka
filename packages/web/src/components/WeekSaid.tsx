@@ -155,9 +155,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
   /* An answer that did not get through is said and goes by itself (2026-12-29). */
   const answered = usePressesGo();
   const answerWeek = (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => reading
-    ? answered.go("week", async () => { const next = await answerWeekReading(cohortId, reading.id, verdict, novelty); if (live.current) setReading(next); }) : undefined;
+    ? answered.go("week", async () => { const next = await answerWeekReading(cohortId, reading.id, verdict, novelty, profileId); if (live.current) setReading(next); }) : undefined;
   const answerTonight = (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => tonight
-    ? answered.go("tonight", async () => { const next = await answerTonightLine(cohortId, tonight.id, verdict, novelty); if (live.current) setTonight(next); }) : undefined;
+    ? answered.go("tonight", async () => { const next = await answerTonightLine(cohortId, tonight.id, verdict, novelty, profileId); if (live.current) setTonight(next); }) : undefined;
 
   /* What there is to say, in the order it is said: this evening's line, the
      week's reading, and the press that asks for a reading (none yet, or

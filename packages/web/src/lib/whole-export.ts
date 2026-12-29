@@ -6,6 +6,10 @@
  * from. This puts them together: a list goes on where the last part left it.
  * One part at a time, so a slow phone and the server are asked the same little
  * each time. While another page of theirs is reading a part, it waits its turn.
+ *
+ * ONE PERSON'S, ALL OF IT. The cookie is the whole browser's, and another person
+ * can sign in between two parts: the first says whose it is, and each after it is
+ * asked for as that person (`?as=`, refused to anybody else).
  */
 import { ApiError, apiPath, getJson } from "./api/http";
 
@@ -22,11 +26,11 @@ const later = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =
 
 export async function readWholeExport(signal: AbortSignal, onPart: () => void = () => {}): Promise<Record<string, unknown>> {
   const whole: Record<string, unknown> = {};
-  let next: string | null = "";
+  let next: string | null = "", whose = "";
   for (let waited = 0; next !== null;) {
     let part: Part;
     try {
-      part = await getJson<Part>(apiPath(`/export?after=${encodeURIComponent(next)}`), "Could not prepare export", signal);
+      part = await getJson<Part>(apiPath(`/export?after=${encodeURIComponent(next)}${whose}`), "Could not prepare export", signal);
     } catch (failure) {
       if (!(failure instanceof ApiError) || failure.code !== "export_busy" || signal.aborted || (waited += 1) > TURNS) throw failure;
       await later(TURN_MS, signal);
@@ -39,6 +43,8 @@ export async function readWholeExport(signal: AbortSignal, onPart: () => void = 
       if (Array.isArray(had) && Array.isArray(rows)) for (const row of rows) had.push(row);
       else whole[name] = rows;
     }
+    const owner = (whole.profile as { id?: unknown } | null | undefined)?.id;
+    if (typeof owner === "string") whose = `&as=${encodeURIComponent(owner)}`;
     next = part.next; waited = 0;
     onPart();
   }

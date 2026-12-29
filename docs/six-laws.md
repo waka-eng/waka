@@ -4676,8 +4676,8 @@ said nothing, while something else was true.
   is found again where it stands. A late answer never wipes what was typed. It
   goes from any page, so it says "It will send itself" again.
 - **The server keeps whatever text arrives last.** Another device's lines are
-  read first and put with these. Two devices sending within the same ten
-  seconds: the later one stands. Only the server can close that.
+  read first and put with these. (Two devices within the same ten seconds:
+  closed by the next entry.)
 - **Sign out with no network** cleared the page and left the session good. It
   is owed now (`lib/sign-out-owed`): ended before anybody is asked for, and it
   never ends a new session or holds the door shut.
@@ -4720,6 +4720,34 @@ all. Held by `organizer-totals`.
 
 **Look next** at any new table, model call or total: each now fails a test until somebody says whose it is
 and who reads it. And at `cohort-shown`'s list when an inspiration gets a new column.
+
+### Law 1, again: whose it is, and what it was begun from (2026-12-29)
+
+Everything the app sends later by itself is sent into a place that may have
+changed: another device wrote there, or another person signed in.
+
+- **A text says what it was begun from.** `PUT /notes/moment/:id` takes `was`.
+  Where the server holds another text it writes nothing and answers with what
+  it holds; the phone puts the two together and sends again. Two tabs the same:
+  a tab whose words were written over puts them back.
+- **What is sent says whose it is.** `?as=<profile id>` is one check in
+  `middleware.ts`, asked on every signed-in route. Another person's session
+  answers `another_account`, and what waited goes on waiting for its writer.
+- **"There is no such thing" is not "it was deleted".** To another person's
+  session everything of the first is 404. An edit became a new inspiration and
+  a message moved to a new chat on that word alone. The server is asked who is
+  here before anything is taken for deleted (`lib/whose-session`).
+- **A deleted account** left waiting recordings in the browser's database, and
+  its agents' drafts. Every database is in one list (`DEVICE_STORES`), read
+  against the source by `device-keys.test.ts`.
+- **Made private in one tab**, the other went on saying public. Every tab is
+  told what became of a press.
+- **Law 4:** the door said it could not connect, and the way in that was
+  pressed said it again under itself. One place says it.
+
+Where to look next: any write with no `was` where two devices can hold the same
+thing open (a principle's words has its revision; a name has nothing); and any
+404 that is read as "deleted".
 
 ## How to use this
 
