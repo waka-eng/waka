@@ -28,7 +28,7 @@ const NAMED = new RegExp(`\\b(?:${mine.flatMap(([name, table]) => [name, getTabl
 const PEOPLE = ["lib/people-answers.ts", "lib/people-base.ts", "lib/people-chats.ts", "lib/people-found.ts", "lib/people-lines.ts", "lib/people-reports.ts", "lib/people-tellings.ts", "lib/people-week.ts"];
 
 it("only the people modules and a person's own export name the tables", () => {
-  expect(mine).toHaveLength(17);
+  expect(mine).toHaveLength(18);
   const naming = walk(SRC).filter((path) => NAMED.test(readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""))).map((path) => relative(SRC, path)).sort();
   expect(naming).toEqual(["db/schema-people.ts", "lib/profile-export.ts", ...PEOPLE].sort());
 });
@@ -44,7 +44,7 @@ it("they write to no other table, and ask no model", () => {
 });
 
 it("no row of theirs points at an inspiration, a signal, a top of mind, a principle or a talk with WAKA", () => {
-  const dir = resolve(SRC, "../../../drizzle/migrations"), files = readdirSync(dir).filter((name) => /_(people_and_chats|reports_are_read)\.sql$/.test(name)); expect(files).toHaveLength(2);
+  const dir = resolve(SRC, "../../../drizzle/migrations"), files = readdirSync(dir).filter((name) => /_(people_and_chats|reports_are_read|apart_and_read)\.sql$/.test(name)); expect(files).toHaveLength(3);
   const sql = files.map((name) => readFileSync(join(dir, name), "utf8")).join("\n");
   const to = [...sql.matchAll(/REFERENCES "public"\."([a-z_]+)"/g)].map((m) => m[1]!);
   expect([...new Set(to)].filter((name) => !name.startsWith("people_")).sort()).toEqual(["groups", "profiles", "sessions"]);

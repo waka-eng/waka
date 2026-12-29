@@ -34,7 +34,7 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   createInspiration: vi.fn(), fetchSaveReaction: vi.fn(), createFeedback: vi.fn(async () => ({ id: 'verdict' })),
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
-  fetchPrinciples: vi.fn(async () => server.rows), listInspirationReviews: vi.fn(async () => []), fetchCloseSaves: vi.fn(async () => []),
+  fetchPrinciples: vi.fn(async () => server.rows), fetchCloseSaves: vi.fn(async () => []),
   fetchUnsaidReaction: vi.fn(async () => null), markReactionSaid: vi.fn(async () => {}), markLinkOpened: vi.fn(async () => {}),
   listClaims: vi.fn(async () => ({ claims: [], more: false })), fetchHunch: vi.fn(async () => null) }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
