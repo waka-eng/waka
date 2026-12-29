@@ -44,7 +44,9 @@ import { answerSaveReaction, ApiError, deleteInspiration, fetchCloseSaves, fetch
 import { listConversations, prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
-const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
+/* Somebody who has saved before: on a person's first three their own words are said
+   back while WAKA thinks, which `last-words-home.test.tsx` holds. */
+const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }, ...[2, 3, 4].map(daysAgo => ({ id: `before-${daysAgo}`, text: `One from before, ${daysAgo}`, daysAgo }))] }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
@@ -112,7 +114,8 @@ beforeEach(() => {
   vi.mocked(fetchCloseSaves).mockClear(); vi.mocked(deleteInspiration).mockClear();
   vi.mocked(fetchSaveReaction).mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue(linked());
 });
-beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+/* They have been back before: the first later day is `last-words-home.test.tsx`'s. */
+beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); localStorage.setItem('waka.profile:kept-owner:profile-viewer:line:said', '1'); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => [...world!.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-reading')].map(n => n.textContent?.trim()).join(' | ');
@@ -183,7 +186,7 @@ describe('what follows "Saved"', () => {
     expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null }, thought: 'A thought.', ask })).toEqual({ kind: 'thought', line: 'A thought.' });
     expect(savedMoment({ phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why: REACTION }, thought: 'A thought.' })?.kind).toBe('link');
     expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, thought: 'A thought.' })?.kind).toBe('link');
-    expect(savedMoment({ phase: 'none', outcome: 'first_of_kind', link: null })).toEqual({ kind: 'first' });
+    expect(savedMoment({ phase: 'none', outcome: 'first_of_kind', link: null }), 'nothing found was said').toBeNull();
     expect(savedMoment({ phase: 'none' })).toBeNull();
     expect(momentSettled({ phase: 'pending', candidates: [] })).toBe(false);
     expect(momentSettled({ phase: 'pending', candidates: [EARLIER] })).toBe(false);
@@ -290,7 +293,7 @@ it.each(['new-save', 'kept'])('goes with a save it is about: %s deleted from its
   for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }
   expect(new URLSearchParams(address).get('open')).toBeNull();
   expect(bubble()).toBeTruthy(); expect(bubble()).not.toBe(REACTION);
-  FACTS.inspirations.splice(1);
+  FACTS.inspirations.splice(4);
 });
 
 it('comes back from the chat it opened', async () => {
@@ -411,21 +414,27 @@ it('says it is thinking while a thought is still being written, for a minute at 
   expect(bubble()).not.toContain('Saved');
 });
 
-/* NOTHING LIKE IT YET (founder, 2026-12-26: "if it found nothing, make clear
-   what happened"): the check found no earlier save and no thought came, so
-   one plain line, as a beginning. Nothing more is asked. */
-it('says plainly that nothing is like this yet, once nothing is still being written', async () => {
+/* REPLACES "says plainly that nothing is like this yet" (2026-12-29): that line fits anything, and so was said of
+   the worst thing somebody ever wrote. Nothing found is "Saved", whatever was written, and nothing more is asked. */
+it.each(['Glued the chair myself.', 'I do not see the point of any of it'])('says only "Saved" when nothing was found, of "%s"', async words => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
   world = await mountWorld(FACTS); await settle();
-  await saveWords('Glued the chair myself.');
+  await saveWords(words);
   await settle(50, 6);
-  expect(bubble()).toBe("Nothing like this yet. I’ll tell you when something connects.");
+  expect(said()).toBe('Saved');
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'the lights were shown though the check found nothing').toBeNull();
-  bare();
-  expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toBe('');
+  bare(); expect(acts()).toEqual([]);
   await settle(500, 8);
-  expect(vi.mocked(fetchSaveReaction), 'it kept looking after saying there is nothing').toHaveBeenCalledTimes(1);
-  expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'the outcome was not counted').toEqual(['new-save']);
+  expect(vi.mocked(fetchSaveReaction), 'it kept looking').toHaveBeenCalledTimes(1);
+});
+it('closes from its lights to "Saved", once, when it looked and nothing came', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', comparing: true }).mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.'); await settle(50, 6);
+  expect(world.container.querySelector('.jar-char-bubble-thinking')).not.toBeNull();
+  await settle(400, 6);
+  expect(said()).toBe('Saved'); expect(world.container.querySelector('.waka-said-room')?.getAttribute('data-over')).toBe('row');
+  expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
 });
 
 /* WAKA'S THOUGHT IS HEARD (2026-12-28). The check comes back in two seconds
@@ -442,25 +451,6 @@ it('keeps asking while the thought is written, says that it is thinking meanwhil
   bare();
   await settle(400, 6);
   expect(bubble()).toBe('Maybe the glue taught you more than the chair.');
-});
-
-/* THE VERY FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고 좋게 만들 수
-   있으면 고쳐봐"; "post saving experiences are wow-inducing"). "Nothing like
-   this yet" is true of a first save and says nothing: there is nothing for it
-   to be unlike, and that it is the first they know already. What is true
-   and new to them is what a second one makes possible. Said only when it is
-   the person's one save. */
-it('says of the very first save what another one would do', async () => {
-  const had = FACTS.inspirations;
-  FACTS.inspirations = [];
-  try {
-    vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
-    world = await mountWorld(FACTS); await settle();
-    await saveWords('Glued the chair myself.');
-    await settle(50, 6);
-    expect(bubble()).toBe('Save one more and I’ll see if they connect.');
-    expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
-  } finally { FACTS.inspirations = had; }
 });
 
 /* THE PROMISE KEPT (founder, 2026-12-26: "i dont want to kill those
@@ -998,7 +988,7 @@ it('a line that lands after the chosen one is gone does not come up without a pr
     await act(async () => answer({ ...LATE, inspirationId: 'new-save' })); await settle();
     expect(bubble(), 'it came up with no press').toBe(before);
     expect(dots()).toHaveLength(2);
-  } finally { FACTS.inspirations.splice(1); }
+  } finally { FACTS.inspirations.splice(4); }
 });
 
 it('a look that fails once or twice goes on, and a report says which words were on the screen', async () => {
