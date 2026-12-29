@@ -1,7 +1,8 @@
 import { SavedPhoto } from './SavedPhoto';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { dateWords } from '../lib/words';
-import { litParts, type LitSpan } from '../lib/lit-words';
+import type { LitSpan } from '../lib/lit-words';
+import { SaveWords } from './SaveWords';
 import { textLang } from '../lib/text-lang';
 
 /** One of the person's own saves a line rests on, as its page shows it. */
@@ -48,13 +49,4 @@ export function LineSave({ save, locale, onOpen, className = '' }: { save: Groun
     {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-save-photo" instead={save.words || t(locale, 'worldSavePreviewPhoto')} /> : null}
     {save.words && !save.photoId ? <SaveWords text={save.words} /> : <span className="sr-only" lang={textLang(save.words)}>{save.words || photoSpoken(locale, save.savedAt)}</span>}
   </button>;
-}
-
-/** A save's own words, what it shares lit (`lib/lit-words`). */
-export function SaveWords({ text, lit }: { text: string; lit?: readonly LitSpan[] }) {
-  const parts = litParts(text, lit);
-  const some = parts.some(part => part.lit);
-  return <span className="jar-char-bubble-close-to-words" lang={textLang(text)} data-lit={some ? '' : undefined}>
-    {some ? parts.map((part, at) => part.lit ? <mark key={at} className="waka-lit">{part.text}</mark> : part.text) : text}
-  </span>;
 }

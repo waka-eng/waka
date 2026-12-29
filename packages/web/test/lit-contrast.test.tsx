@@ -14,7 +14,7 @@ import type { ReactNode } from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SaveWords } from '../src/components/GroundSaves';
+import { SaveWords } from '../src/components/SaveWords';
 import { LinePage } from '../src/components/LinePage';
 import { LinkedSave } from '../src/components/LinkedSave';
 import { OnboardingIntro } from '../src/components/onboarding/OnboardingIntro';
@@ -100,7 +100,7 @@ describe('a lit word is read on every ground it stands on', () => {
   });
   it('knows every place that draws one, and no width gives it another ink', () => {
     const files = (at: string): string[] => readdirSync(resolve(__dirname, '../src', at), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(`${at}/${entry.name}`) : entry.name.endsWith('.tsx') ? [`${at}/${entry.name}`] : []);
-    expect(files('.').filter(file => src(file).includes('waka-lit')).sort(), 'a new home for a lit word: measure it above').toEqual(['./components/GroundSaves.tsx', './components/LinkedSave.tsx']);
+    expect(files('.').filter(file => src(file).includes('waka-lit')).sort(), 'a new home for a lit word: measure it above').toEqual(['./components/LinkedSave.tsx', './components/SaveWords.tsx']);
     expect(files('.').filter(file => /<SaveWords [^>]*(?:lit=|\{\.\.\.one\})/.test(src(file))).sort()).toEqual(['./components/LinePage.tsx', './components/onboarding/OnboardingIntro.tsx']);
     for (const sheet of sheets) for (const [, body] of sheet.matchAll(/^@media(?! \(forced-colors)[^{]*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/gm)) for (const [, set] of body!.matchAll(/\.waka-lit[^{]*\{([^}]*)\}/g)) expect(set).not.toMatch(/(?:^|;|\s)color:/);
   });
