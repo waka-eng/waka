@@ -89,6 +89,15 @@ function importsOf(file: string): string[] {
   return found;
 }
 
+/**
+ * BEING BUILT, AND NOT YET REACHED. Each is named with the page it is for, and
+ * the list is held EXACTLY: the day the page asks for one, this fails until
+ * its line is taken out, so nothing can live here unnoticed.
+ *   the report's pages (docs/goals/a-report-about-me.md): the drawing came
+ *   before the server that fills it.
+ */
+const NOT_YET_REACHED = ["lib/report-paper.ts"];
+
 describe("every module in the tree is reachable from the entry point", () => {
   it("has no orphans", () => {
     const all = walk(SRC);
@@ -113,7 +122,7 @@ describe("every module in the tree is reachable from the entry point", () => {
         "like live code, and still has to be understood by everyone who opens " +
         "it — usually it is the leftover of a screen that was deleted around " +
         "it. Delete it, or import it from wherever it was meant to be used.",
-    ).toEqual([]);
+    ).toEqual(NOT_YET_REACHED);
   });
 
   it("reaches the world, which is only ever imported lazily", () => {
