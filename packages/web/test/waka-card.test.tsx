@@ -22,7 +22,7 @@ import { LIT_MS } from "../src/components/HeldCard";
 import WakaCard, { stillStands } from "../src/pages/WakaCard";
 import { clearUnsentDrafts } from "../src/lib/draft-eviction";
 import { invalidateInspirationSnapshots } from "../src/lib/inspiration-snapshots";
-import { cardIsHeld, forgetCardLine, forgetGoneCardLines, holdCard, keepCard, readCard } from "../src/lib/waka-card";
+import { cardHands, forgetCardLine, forgetGoneCardLines, keepCard, readCard, setCardHands } from "../src/lib/waka-card";
 
 const HERE = { isLoading: false, unanswered: false, account: { id: "account-a" }, profile: { id: "profile-a", type: "human", name: "서이", preferredLocale: "ko-KR" } };
 const NOBODY = { isLoading: false, unanswered: false, account: null, profile: null };
@@ -65,6 +65,7 @@ const press = async (...names: string[]) => { for (const name of names) { const 
 const lit = () => [...host.querySelectorAll('[aria-pressed="true"]')].map(one => one.textContent);
 const status = () => host.querySelector("[role=status]")?.textContent ?? "";
 const handed = async (...lines: string[]) => { await open(); await press(...lines, "건네기"); await rest(80); };
+const foot = () => [...host.querySelectorAll(".waka-card-mine button")].map(one => one.textContent);
 const faces = () => host.querySelector<HTMLElement>(".waka-card-side")?.dataset.faces;
 
 describe("what goes on it", () => {
@@ -72,7 +73,7 @@ describe("what goes on it", () => {
     await open();
     expect([lit(), [...host.querySelectorAll("li")].map(one => one.textContent)]).toEqual([[], LINES]);
     await press("건네기");
-    expect([status(), cardIsHeld(SCOPE)]).toEqual(["한 줄만 있어도 돼요. 하나 눌러 주세요.", false]);
+    expect([status(), cardHands(SCOPE)]).toEqual(["한 줄만 있어도 돼요. 하나 눌러 주세요.", null]);
   });
   it("is three at most, and says how to change one", async () => {
     await open(); await press(...LINES);
@@ -113,9 +114,9 @@ describe("where it is kept", () => {
     expect(stillStands(card, [], true)).toEqual(card); expect(stillStands(card, [], false)).toEqual([card[1]]);
   });
   it("goes at sign-out, and so does the mark that somebody else has the phone", async () => {
-    keepCard(SCOPE, [{ from: null, words: "내가 쓴 줄" }]); holdCard(SCOPE, true);
+    keepCard(SCOPE, [{ from: null, words: "내가 쓴 줄" }]); setCardHands(SCOPE, "theirs");
     await clearUnsentDrafts(SCOPE);
-    expect([readCard(SCOPE), cardIsHeld(SCOPE)]).toEqual([[], false]);
+    expect([readCard(SCOPE), cardHands(SCOPE)]).toEqual([[], null]);
   });
 });
 
@@ -134,10 +135,30 @@ describe("while somebody else has the phone", () => {
     await handed(LINES[0]!); await press(LINES[0]!); await rest(LIT_MS);
     expect([...host.querySelectorAll("button")].map(one => one.textContent)).toEqual(["끝"]);
   });
-  it("stays upright for good after one press, until the other word is pressed", async () => {
-    await handed(LINES[0]!); await press("똑바로"); expect(faces()).toBe("me");
-    await press("끝", "건네기"); await rest(80); expect(faces()).toBe("me");
-    await press("마주 보기"); expect(faces()).toBe("them");
+  it("shows no word that ends it while it faces them, with one line or three", async () => {
+    for (const lines of [[LINES[0]!], LINES.slice(0, 3)]) {
+      await handed(...lines); expect(foot()).toEqual(["똑바로"]);
+      await press(lines[0]!); expect(foot()).toEqual(["똑바로"]);
+      await rest(LIT_MS); expect(foot()).toEqual(["끝"]);
+      sessionStorage.clear(); localStorage.clear();
+    }
+  });
+  it("stays upright for good once a line was pressed that way, until the other word is pressed", async () => {
+    await handed(LINES[0]!); await press("똑바로"); expect([faces(), foot()]).toEqual(["me", ["마주 보기", "끝"]]);
+    await press(LINES[0]!); await rest(LIT_MS); await press("끝", "건네기"); await rest(80); expect(faces()).toBe("me");
+    await press("마주 보기"); expect([faces(), foot()]).toEqual(["them", ["똑바로"]]);
+  });
+  it("does not take 똑바로 for a wish when it was only the way to 끝", async () => {
+    await handed(LINES[0]!); await press("똑바로", "끝", "건네기"); await rest(80); expect(faces()).toBe("them");
+  });
+  it("goes from 끝 to the card's own page, and from there home only by the button they see", async () => {
+    await handed(LINES[0]!, LINES[1]!); await press("똑바로", "끝"); await rest(80);
+    const own = () => [host.querySelector("h1")?.textContent, location.pathname, host.textContent!.includes("내 영감 전부")];
+    for (let i = 0; i < 3; i += 1) { await act(async () => window.history.back()); await rest(60); expect(own()).toEqual(["내 카드", "/card", false]); }
+    await press("바꾸기"); await act(async () => window.history.back()); await rest(60); expect(own()).toEqual(["내 카드", "/card", false]);
+    await close(); window.history.replaceState(null, "", "/?open=saves"); await open("/?open=saves"); expect(own()).toEqual(["내 카드", "/card", false]);
+    await act(async () => host.querySelector<HTMLElement>(".waka-back")!.click()); await rest(60);
+    expect([location.pathname, host.textContent, cardHands(SCOPE)]).toEqual(["/", "내 영감 전부", null]);
   });
   it("is all there is: Back, another address, Escape and a reload end at the card", async () => {
     await handed(LINES[0]!, LINES[1]!);
@@ -147,14 +168,14 @@ describe("while somebody else has the phone", () => {
     await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))); expect(faces()).toBe("them");
     await close(); window.history.replaceState(null, "", "/?open=saves"); await open("/?open=saves");
     expect([faces(), host.textContent!.includes("내 영감 전부")]).toEqual(["them", false]);
-    await press("끝"); await rest(60);
-    expect([cardIsHeld(SCOPE), host.querySelector("h1")!.textContent, host.textContent!.includes(LINES[2]!)]).toEqual([false, "내 카드", false]);
+    await press("똑바로", "끝"); await rest(60);
+    expect([cardHands(SCOPE), host.querySelector("h1")!.textContent, host.textContent!.includes(LINES[2]!)]).toEqual(["back", "내 카드", false]);
   });
   it("begins nothing from the phone's edge", async () => {
     await handed(LINES[0]!);
     const drag = (x: number) => { const event = Object.assign(new Event("touchstart", { bubbles: true, cancelable: true }), { touches: [{ clientX: x }] }); document.body.dispatchEvent(event); return event.defaultPrevented; };
     expect([drag(4), drag(window.innerWidth - 4), drag(200)]).toEqual([true, true, false]);
-    await press("끝"); await rest(60); expect(drag(4)).toBe(false);
+    await press("똑바로", "끝"); await rest(60); expect(drag(4)).toBe(false);
   });
   it("is over when nobody is signed in, and waits with nothing said while that is not known", async () => {
     await handed(LINES[0]!); auth.who = { ...NOBODY, isLoading: true }; await open("/");

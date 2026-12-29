@@ -43,24 +43,28 @@ export async function forgetGoneCardLines(scope: ProfileStorageScope, everything
 export const cardKeepsUpright = (scope: ProfileStorageScope): boolean => readProfileText(scope, "cardUpright") === "1";
 export const keepCardUpright = (scope: ProfileStorageScope, upright: boolean): void => writeProfileText(scope, "cardUpright", upright ? "1" : "");
 
-/* ═══ SOMEBODY ELSE HOLDS THIS PHONE ═══
-   Of this tab, so a reload comes back to the card and no other tab is shut. Where the
-   browser keeps nothing it is held in memory, and lasts as long as the page. */
-const listeners = new Set<() => void>(), inMemory = new Set<string>();
+/* ═══ WHOSE HANDS IT IS IN ═══
+   "theirs" while somebody else holds the phone. "back" from 끝 until its owner presses the "<" of the card's
+   own page: they may still be standing there. Of this tab, so a reload comes back to the card and
+   no other tab is shut. Where the browser keeps nothing it is held in memory, and lasts as long as the page. */
+export type CardHands = "theirs" | "back";
+const listeners = new Set<() => void>(), inMemory = new Map<string, CardHands>();
 const subscribe = (one: () => void) => { listeners.add(one); return () => { listeners.delete(one); }; };
 const heldKey = (scope: ProfileStorageScope | null) => profileStorageKey(scope, "cardHeld");
-export function cardIsHeld(scope: ProfileStorageScope | null): boolean {
+export function cardHands(scope: ProfileStorageScope | null): CardHands | null {
   const key = heldKey(scope);
-  if (!WAKA_CARD_OPEN || !key) return false;
-  try { return inMemory.has(key) || sessionStorage.getItem(key) === "1"; } catch { return inMemory.has(key); }
+  if (!WAKA_CARD_OPEN || !key) return null;
+  let kept: string | null = null;
+  try { kept = sessionStorage.getItem(key); } catch { /* held in memory */ }
+  return inMemory.get(key) ?? (kept === "theirs" || kept === "back" ? kept : null);
 }
-export function holdCard(scope: ProfileStorageScope, held: boolean): void {
+export function setCardHands(scope: ProfileStorageScope, hands: CardHands | null): void {
   const key = heldKey(scope)!;
   inMemory.delete(key);
-  try { if (held) sessionStorage.setItem(key, "1"); else sessionStorage.removeItem(key); } catch { if (held) inMemory.add(key); }
+  try { if (hands) sessionStorage.setItem(key, hands); else sessionStorage.removeItem(key); } catch { if (hands) inMemory.set(key, hands); }
   for (const one of listeners) one();
 }
-export const useCardHeld = (scope: ProfileStorageScope | null): boolean => useSyncExternalStore(subscribe, () => cardIsHeld(scope));
+export const useCardHands = (scope: ProfileStorageScope | null): CardHands | null => useSyncExternalStore(subscribe, () => cardHands(scope));
 /** Before it is known who is here: somebody's card is out in this tab. */
 export function anyCardHeld(): boolean {
   try { return WAKA_CARD_OPEN && Object.keys(sessionStorage).some(key => key.startsWith("waka.profile:") && key.endsWith(":cardHeld")); } catch { return false; }

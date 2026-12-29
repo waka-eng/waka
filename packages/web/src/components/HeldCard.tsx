@@ -10,7 +10,8 @@
  * to lie flat, and one press on 똑바로 keeps it upright for good. That press wins over
  * the sensor too. On a computer nothing lies between anybody, and it is upright.
  *
- * MY END IS THE PHONE'S OWN FOOT and never turns: 똑바로 and 끝 are there, under my thumb.
+ * MY END IS THE PHONE'S OWN FOOT and never turns. While the words face them only 똑바로 stands there, so no
+ * one press of theirs leaves the card; 끝 comes once it faces me, and leads to the card's own page.
  *
  * NOTHING ELSE OF MINE. `CardGate` shows only this whatever the address, so Back, a reload and
  * a link end here. Going back is answered by the card again, a drag from the phone's edge
@@ -20,7 +21,6 @@
  * WHAT THEY PRESSED IS TOLD TO NOBODY: it is not sent, not kept, and gone when this closes.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
 
 import { Companion } from "./Companion";
 import { CreatureStage } from "./onboarding/CreatureStage";
@@ -28,8 +28,9 @@ import { watchFlat } from "../lib/lies-flat";
 import { t, type MessageKey, type SupportedLocale } from "../lib/locales";
 import { prefersStillness, scriptEasing } from "../lib/motion";
 import type { ProfileStorageScope } from "../lib/profile-storage";
+import { useStaysOnCard } from "../lib/stays-on-card";
 import { textLang } from "../lib/text-lang";
-import { cardKeepsUpright, holdCard, keepCardUpright, readCard, WAKA_CARD_PATH } from "../lib/waka-card";
+import { cardKeepsUpright, keepCardUpright, readCard, setCardHands } from "../lib/waka-card";
 
 /** How long the pressed line stands lit before it turns round, and how long turning takes. */
 export const LIT_MS = 1300, TURN_MS = 950;
@@ -41,18 +42,16 @@ const canLie = () => typeof window.matchMedia === "function" && window.matchMedi
 
 export default function HeldCard({ scope, locale }: { scope: ProfileStorageScope; locale: SupportedLocale }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key), lang = locale === "ko-KR" ? "ko" : "en";
-  const navigate = useNavigate(), location = useLocation();
   const [lines] = useState(() => readCard(scope)), [lies] = useState(canLie);
   const [upright, setUpright] = useState(() => cardKeepsUpright(scope)), [flat, setFlat] = useState(true);
   const [pressed, setPressed] = useState<number | null>(null), [mine, setMine] = useState(false);
   const facesThem = lies && !upright && flat && !mine;
 
   /* ── it stays the card, however they try to leave it ── */
-  const out = useRef(false), stands = location.pathname === WAKA_CARD_PATH && (location.state as { held?: boolean } | null)?.held === true;
-  useEffect(() => {
-    if (!stands && !out.current) navigate(WAKA_CARD_PATH, { state: { held: true }, replace: location.pathname !== WAKA_CARD_PATH });
-  }, [stands, location.key, location.pathname, navigate]);
-  const leave = () => { out.current = true; holdCard(scope, false); if (stands && window.history.state?.idx > 0) navigate(-1); else navigate(WAKA_CARD_PATH, { replace: true }); };
+  useStaysOnCard(true);
+  /* 똑바로 is also the way to 끝. Pressed for that alone, with nothing pressed after it, it does not say how they like it. */
+  const forTheWayOut = useRef(false);
+  const leave = () => { if (forTheWayOut.current) keepCardUpright(scope, false); setCardHands(scope, "back"); };
   useEffect(() => { if (!lines.length) leave(); }, []);
   useEffect(() => {
     const begins = (event: TouchEvent) => { const at = event.touches[0]?.clientX ?? EDGE; if (event.cancelable && (at < EDGE || at > window.innerWidth - EDGE)) event.preventDefault(); };
@@ -95,14 +94,14 @@ export default function HeldCard({ scope, locale }: { scope: ProfileStorageScope
       </div> : <div key="theirs" className="waka-card-words">
         <h1 ref={head} tabIndex={-1} id="card-asks">{say(one ? "handCardPress" : "handCardWhich")}{one ? null : <span className="waka-card-how">{say("handCardWhichHow")}</span>}</h1>
         <ul className="waka-card-lines" aria-labelledby="card-asks" data-pressed={pressed !== null || undefined}>{lines.map(({ words }, at) => <li key={at}>
-          <button type="button" className="waka-card-line" lang={textLang(words)} aria-pressed={pressed === at} aria-disabled={pressed !== null && pressed !== at || undefined} onClick={() => { if (pressed === null) setPressed(at); }}>{words}</button>
+          <button type="button" className="waka-card-line" lang={textLang(words)} aria-pressed={pressed === at} aria-disabled={pressed !== null && pressed !== at || undefined} onClick={() => { if (pressed === null) { forTheWayOut.current = false; setPressed(at); } }}>{words}</button>
         </li>)}</ul>
       </div>}
       {waka}
     </div>
     <footer className="waka-card-mine">
-      {lies && !mine ? <button type="button" onClick={() => { keepCardUpright(scope, !upright); setUpright(!upright); }}>{say(upright ? "handCardFace" : "handCardUpright")}</button> : null}
-      <button type="button" onClick={leave}>{say("handCardDone")}</button>
+      {lies && !mine ? <button type="button" onClick={() => { forTheWayOut.current = !upright; keepCardUpright(scope, !upright); setUpright(!upright); }}>{say(upright ? "handCardFace" : "handCardUpright")}</button> : null}
+      {facesThem ? null : <button type="button" onClick={leave}>{say("handCardDone")}</button>}
     </footer>
   </main></CreatureStage>;
 }

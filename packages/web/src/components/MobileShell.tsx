@@ -4,7 +4,7 @@ import { isMobileBuild, mobileDiagnosticsEnabled, platformServices } from '../li
 import { readStoredLocale, t } from '../lib/locales';
 import { parseAppLink } from '../lib/platform/links';
 import { useAuth } from '../lib/auth-context';
-import { useCardHeld } from '../lib/waka-card';
+import { useCardHands } from '../lib/waka-card';
 import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
 import { listenForNotices, noticesFor } from '../lib/notices';
@@ -25,7 +25,7 @@ export function MobileShell() {
   const navigate = useNavigate();
   const navigation = useRef(navigate); navigation.current = navigate;
   const { refresh, unanswered, account, profile } = useAuth();
-  const cardHeld = useCardHeld(account && profile ? { accountId: account.id, profileId: profile.id } : null);
+  const cardHeld = useCardHands(account && profile ? { accountId: account.id, profileId: profile.id } : null) !== null;
   const person = profile?.type === 'human' ? profile.id : null;
   const refreshAuth = useRef(refresh); refreshAuth.current = refresh;
   const diagnosticFailure = useRef(false);

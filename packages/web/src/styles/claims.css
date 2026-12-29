@@ -6880,6 +6880,9 @@ button.waka-card-line { cursor: pointer; }
 .waka-card--mine .waka-phrase-line .waka-phrase-line-words { color: var(--ink-soft); transition: color var(--dur-slow) var(--ease-settle), text-shadow var(--dur-slow) var(--ease-settle); }
 .waka-card--mine .waka-phrase-line::before { content: ""; flex: none; box-sizing: border-box; width: var(--sp-20); height: var(--sp-20); border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--mat-warm) 40%, transparent); transition: background-color var(--dur-slow) var(--ease-settle), box-shadow var(--dur-slow) var(--ease-settle); }
 .waka-card--mine .waka-phrase-line[aria-pressed="true"]::before { background: var(--mat-warm); box-shadow: var(--glow-lit); }
+/* No ground of its own, so none is drawn under a finger either: a light in the row's box was cut flat. Its words and its mark take it. */
+.waka-card--mine .waka-list-row.waka-thread-row.waka-phrase-line { background: none; }
+.waka-card--mine .waka-phrase-line:is(:hover, [data-pressed]) .waka-phrase-line-words { color: var(--ink); }
 .waka-card--mine .waka-phrase-line[aria-pressed="true"] .waka-phrase-line-words { color: var(--ink); text-shadow: var(--glow-lit); }
 .waka-card .waka-card-write { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-56); padding: var(--sp-12) var(--sp-16); border-radius: var(--save-card-r); box-shadow: var(--ask-ring); color: var(--muted); font-size: var(--t-input); line-height: 1.5; cursor: pointer; }
 .waka-card input.waka-card-write { cursor: text; color: var(--ink-soft); -webkit-user-select: text; user-select: text; }

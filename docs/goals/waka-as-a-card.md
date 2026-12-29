@@ -20,8 +20,9 @@ under them: "뭐가 궁금해요?". The other presses one. It lights, turns roun
   choices ask the server the same. The lines stay on this device until they change them, sign out, or
   the inspiration goes or says something else.
 - **While somebody else holds the phone, the card is all of WAKA there is** (`CardGate.tsx`). Back, a
-  reload, another address and Escape end at the card. 끝 is at the owner's end, and leads to the card's
-  own lines and no further.
+  reload, another address and Escape end at the card. While the words face them the only control is
+  똑바로, at the owner's end; 끝 comes once it faces the owner, and leads to the card's own page. From
+  there only the "<" they can see leads on, home. 똑바로 pressed only to reach 끝 is not kept as a wish.
 - **It asks for nothing.** No permission, no account of the other person's, no name on the screen.
 
 ## Which way it faces
@@ -47,4 +48,6 @@ is pressed, and that press is kept for good, on either phone. A computer is alwa
 
 ## What no page can do
 
-Stop the phone's own way home, or another app's notice. And nobody has yet held this on a real phone.
+Stop the phone's own way home, or another app's notice. Stop Back: it can only be answered
+(`stays-on-card.ts`). Several in one breath leave WAKA for whatever was open before it in that tab, and
+coming back is coming back to the card. A browser may also pass over an entry nobody touched. And nobody has yet held this on a real phone.

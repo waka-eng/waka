@@ -10,7 +10,7 @@
  * the page had not used, as the film's last scene does (`SeasonFilm`).
  *
  * WHERE 끝 COMES BACK TO holds the card's own lines and nothing else, and it is the
- * page behind the card while somebody has the phone.
+ * page behind the card while somebody has the phone. From there Back stays too, until "<" is pressed.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -27,8 +27,9 @@ import { readStoredLocale, t, type MessageKey, type SupportedLocale } from "../l
 import { phraseOf } from "../lib/phrase-of";
 import { phraseReader } from "../lib/phrase-reads";
 import type { ProfileStorageScope } from "../lib/profile-storage";
+import { useStaysOnCard } from "../lib/stays-on-card";
 import { textLang } from "../lib/text-lang";
-import { CARD_LINE_MAX, CARD_MOST, holdCard, keepCard, readCard, WAKA_CARD_PATH, type CardLine } from "../lib/waka-card";
+import { CARD_LINE_MAX, CARD_MOST, keepCard, readCard, setCardHands, useCardHands, WAKA_CARD_PATH, type CardLine } from "../lib/waka-card";
 
 /** What only a press leads to. Its letters are asked for as the page opens. */
 const SAID_LATER: readonly MessageKey[] = ["handCardWhich", "handCardWhichHow", "handCardPress", "handCardAsked", "handCardAnother", "handCardUpright", "handCardFace", "handCardDone", "handCardGive", "handCardChange", "handCardFull", "handCardNone"];
@@ -75,8 +76,12 @@ function Card({ scope, locale, onLeave }: { scope: ProfileStorageScope; locale: 
   useEffect(() => { if (step === "ready" && !card.length) setStep("choose"); }, [step, card.length]);
 
   const change = () => { setStood(card.filter(line => line.from !== null)); setWriting(wrote !== null); setTold(null); setStep("choose"); };
-  const back = () => { setTold(null); if (step === "choose" && card.length) setStep("ready"); else onLeave(); };
-  useNativeBack(back, "waka-card");
+  /* After 끝 the other person may still be holding it: only the "<" they can see leads on from here, and it leads home. */
+  const after = useCardHands(scope) === "back";
+  const toReady = () => { setTold(null); if (step === "choose" && card.length) setStep("ready"); };
+  const back = () => { if (step === "choose" && card.length) toReady(); else if (after) { setCardHands(scope, null); navigate("/", { replace: true }); } else onLeave(); };
+  useStaysOnCard(after, toReady);
+  useNativeBack(after ? toReady : back, "waka-card");
   const press = (line: CardLine) => {
     const on = card.some(one => one.from === line.from);
     if (!on && card.length >= CARD_MOST) { setTold("handCardFull"); return; }
@@ -103,7 +108,7 @@ function Card({ scope, locale, onLeave }: { scope: ProfileStorageScope; locale: 
     keepCard(scope, trimmed);
     /* The page behind the card is the card's own lines, and it is drawn before the card stands on it. */
     flushSync(() => { setCard(trimmed); setStep("ready"); });
-    requestAnimationFrame(() => requestAnimationFrame(() => { holdCard(scope, true); navigate(WAKA_CARD_PATH, { state: { held: true } }); }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { setCardHands(scope, "theirs"); if (!after) navigate(WAKA_CARD_PATH, { state: { held: true } }); }));
   };
 
   const choosing = step === "choose", pressed = card.flatMap(line => line.from ?? []);
