@@ -182,7 +182,7 @@ it('"made something" stays after the step has gone with a member who left, is ta
   const w = await week();
   const [jimin, ben, chloe, doyun] = w.students;
   const pod = await w.approve([jimin!, ben!, chloe!, doyun!]);
-  await t.sql`INSERT INTO pod_steps (pod_group_id, body, inspiration_ids) VALUES (${pod}, '같이 당도계 만들기 build one thing', ARRAY[]::uuid[])`;
+  await t.sql`INSERT INTO pod_steps (pod_group_id, body, inspiration_ids, from_shown) VALUES (${pod}, '같이 당도계 만들기 build one thing', ARRAY[]::uuid[], true)`;
   const press = async (who: Person, said: 'done' | 'not_for_me') => expect((await appFor(who).request(`${w.g}/pod-step/answer`, json({ answer: said }, 'PUT'))).status).toBe(200);
   const made = async () => (await lasting())[0]!.made_something_at as unknown;
 
@@ -220,7 +220,7 @@ it('"made something" stays after the step has gone with a member who left, is ta
   /* a pod older than the record gets its row when it says done, with how it formed not recorded */
   const [old] = await t.sql`INSERT INTO groups (name, join_code, kind, parent_group_id) VALUES ('옛 팟 old pod', 'POLD', 'pod', ${w.cohort.id}) RETURNING id`;
   await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${old!.id}, ${w.students[4]!.profileId}, 'member'), (${old!.id}, ${w.students[5]!.profileId}, 'member')`;
-  await t.sql`INSERT INTO pod_steps (pod_group_id, body, inspiration_ids) VALUES (${old!.id}, 'step', ARRAY[]::uuid[])`;
+  await t.sql`INSERT INTO pod_steps (pod_group_id, body, inspiration_ids, from_shown) VALUES (${old!.id}, 'step', ARRAY[]::uuid[], true)`;
   await press(w.students[4]!, 'done');
   expect((await t.sql`SELECT origin, cities, made_something_at FROM pod_lasting WHERE pod_group_id = ${old!.id}`)[0])
     .toMatchObject({ origin: 'not_recorded', cities: 'not_recorded', made_something_at: expect.anything() });

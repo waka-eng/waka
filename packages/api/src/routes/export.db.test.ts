@@ -17,6 +17,7 @@
  * goes on the record like the smallest.
  */
 import { Hono } from "hono";
+import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
@@ -313,5 +314,152 @@ describe("the export: everything visible, and only yours", () => {
       SELECT surface, session_id FROM consultations WHERE profile_id = ${owner.profileId}`;
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ surface: "export", session_id: owner.session.sessionId });
+  });
+
+  /** What two people have between them, and what one has alone beside it: a row of `who` in every section that was missing (2026-12-29). */
+  async function seedBetween(who: Person, other: Person, words: string, ground: { cohort: string; meeting: string; introduction: string; side: "a" | "b" }) {
+    const [save] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${who.profileId}, ${`${words} saved`}) RETURNING id`;
+    const [second] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${who.profileId}, ${`${words} saved too`}) RETURNING id`;
+    const id = save!.id as string;
+    await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, question, options, why, answered_at) VALUES (${who.profileId}, ${id}, ${`${words} line`}, ${`${words} asked`}, ${[words, `${words} too`]}, ${`${words} mattered`}, now())`;
+    await t.sql`INSERT INTO save_moments (profile_id, inspiration_id, outcome) VALUES (${who.profileId}, ${id}, 'none')`;
+    await t.sql`INSERT INTO save_twins (profile_id, inspiration_id, twin_id, why_similarity, topic_similarity, why_rank, topic_rank, candidates) VALUES (${who.profileId}, ${id}, ${second!.id}, 0.5, 0.5, 0.5, 0.5, 1)`;
+    await t.sql`INSERT INTO hunches (profile_id, body, inspiration_ids) VALUES (${who.profileId}, ${`${words} thought`}, ${[id]})`;
+    await t.sql`INSERT INTO chat_openings (profile_id, subject_hash, line, asks, inspiration_id) VALUES (${who.profileId}, ${`h-${id}`}, ${`${words} opening`}, '["next?"]'::jsonb, ${id})`;
+    await t.sql`INSERT INTO mcp_reads (profile_id, key_kind, key_id, tool, detail) VALUES (${who.profileId}, 'keeper', gen_random_uuid(), 'recall', ${`${words} looked for`})`;
+    await t.sql`INSERT INTO week_readings (group_id, profile_id, body, inspiration_ids, saves_read) VALUES (${ground.cohort}, ${who.profileId}, ${`${words} week`}, ${[id]}, 2)`;
+    await t.sql`INSERT INTO tonight_lines (group_id, profile_id, evening, body, inspiration_ids, trace) VALUES (${ground.cohort}, ${who.profileId}, '2027-01-20', ${`${words} evening`}, ${[id]}, '{}')`;
+    await t.sql`INSERT INTO cohort_meeting_answers (meeting_id, group_id, profile_id, answer) VALUES (${ground.meeting}, ${ground.cohort}, ${who.profileId}, ${ground.side === "a" ? "keep_talking" : "not_now"})`;
+    await t.sql`INSERT INTO pod_opt_ins (group_id, profile_id, city) VALUES (${ground.cohort}, ${who.profileId}, ${`${words} city`})`;
+    const [pod] = await t.sql`INSERT INTO groups (name, kind, join_code, parent_group_id) VALUES (${`a line about ${other.session.profile.name}`}, 'pod', ${`pod-${id}`}, ${ground.cohort}) RETURNING id`;
+    await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${pod!.id}, ${who.profileId}, 'member')`;
+    await t.sql`INSERT INTO pod_meetings (group_id, profile_id, how) VALUES (${pod!.id}, ${who.profileId}, 'online')`;
+    await t.sql`INSERT INTO introduction_consents (profile_id, enabled) VALUES (${who.profileId}, true)`;
+    await t.sql`INSERT INTO introduction_messages (introduction_id, side, body) VALUES (${ground.introduction}, ${ground.side}, ${`${words} hello`})`;
+    await t.sql`INSERT INTO group_top_of_mind_proposals (group_id, proposed_by_profile_id, kind, body) VALUES (${ground.cohort}, ${who.profileId}, 'add_entry', ${`${words} proposal`})`;
+    await t.sql`INSERT INTO group_top_of_mind_affirmations (proposal_id, profile_id) SELECT id, ${who.profileId} FROM group_top_of_mind_proposals WHERE proposed_by_profile_id = ${who.profileId}`;
+  }
+  async function twoPeople() {
+    const people = [await seedPerson("Quince"), await seedPerson("Marigold")].sort((a, b) => (a.profileId < b.profileId ? -1 : 1)) as [Person, Person];
+    const [a, b] = people;
+    const [cohort] = await t.sql`INSERT INTO groups (name, kind, join_code) VALUES ('Winter week', 'cohort', 'WINTER27') RETURNING id`;
+    for (const one of people) await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${cohort!.id}, ${one.profileId}, 'member')`;
+    const [meeting] = await t.sql`INSERT INTO cohort_meetings (group_id, first_profile_id, second_profile_id) VALUES (${cohort!.id}, ${a.profileId}, ${b.profileId}) RETURNING id`;
+    const [introduction] = await t.sql`INSERT INTO introductions (profile_a_id, profile_b_id, theme_key, hello_a_at, hello_b_at, both_hello_at, answer_a, answer_b, answered_a_at, answered_b_at)
+      VALUES (${a.profileId}, ${b.profileId}, 'making-by-hand', '2026-12-01', '2026-12-02', '2026-12-02', 'yes', 'yes', '2026-12-03', '2026-12-04') RETURNING id`;
+    const ground = { cohort: cohort!.id as string, meeting: meeting!.id as string, introduction: introduction!.id as string };
+    await seedBetween(a, b, "applewood", { ...ground, side: "a" });
+    await seedBetween(b, a, "thistledown", { ...ground, side: "b" });
+    return { a, b, ground };
+  }
+
+  it("holds what was missing, and between two people only their own side of it", async () => {
+    const { a, b, ground } = await twoPeople();
+    for (const [who, other, own, theirs] of [[a, b, "applewood", "thistledown"], [b, a, "thistledown", "applewood"]] as const) {
+      const text = await (await appFor(who).request("/api/export")).text();
+      const { export: file } = JSON.parse(text) as { export: Record<string, Array<Record<string, unknown>>> };
+      for (const name of ["saveReactions", "saveMoments", "saveTwins", "hunches", "chatOpenings", "mcpReads", "weekReadings", "tonightLines", "cohortMeetings", "cohortMeetingAnswers", "podOptIns", "podMeetings",
+        "introductionConsents", "introductions", "introductionMessages", "groupTopOfMindProposals", "groupTopOfMindAnswers"]) expect(file[name], name).toHaveLength(1);
+      expect(file.groupMemberships!.map((row) => [row.kind, row.name]).sort()).toEqual([["cohort", "Winter week"], ["pod", null]]);
+      expect(file.saveReactions![0]).toMatchObject({ line: `${own} line`, question: `${own} asked`, options: [own, `${own} too`] });
+      /* nothing of the other: not a word, a name, an address, an id, an answer or when they gave it */
+      for (const theirThing of [theirs, other.session.profile.name, "Marigold", "Quince", other.profileId, ground.meeting, ground.introduction].filter((word) => word !== who.session.profile.name)) expect(text, theirThing).not.toContain(theirThing);
+      expect(file.cohortMeetingAnswers).toEqual([{ groupId: ground.cohort, answer: who === a ? "keep_talking" : "not_now", answeredAt: expect.any(String) }]);
+      expect(Object.keys(file.cohortMeetings![0]!).sort()).toEqual(["groupId", "suggestedAt"]);
+      const day = who === a ? ["2026-12-01", "2026-12-03"] : ["2026-12-02", "2026-12-04"];
+      expect([file.introductions![0]!.saidHelloAt, file.introductions![0]!.approvedAt].map((at) => String(at).slice(0, 10))).toEqual(day);
+      expect(file.introductionMessages!.map((row) => row.body)).toEqual([`${own} hello`]);
+      expect(text).not.toMatch(/passwordHash|tokenHash|joinCode/);
+    }
+  });
+
+  it("an introduction the other turned down is written as the silence it is shown as", async () => {
+    const { a, b } = await twoPeople();
+    await t.sql`UPDATE introductions SET both_hello_at = NULL, hello_b_at = NULL, answer_a = NULL, answer_b = NULL, answered_a_at = NULL, answered_b_at = NULL`;
+    const read = async () => { const body = (await (await appFor(a).request("/api/export")).json()) as { export: Record<string, unknown> }; return JSON.stringify([body.export.introductions, body.export.introductionMessages]); };
+    const silence = await read();
+    expect(silence, "the line is there only once it could be read").toContain('"line":null');
+    await t.sql`UPDATE introductions SET declined_b_at = now(), updated_at = now()`;
+    expect(await read()).toBe(silence);
+    void b;
+  });
+
+  it("every table of the database is one the schema names, so none can be missed by the list", async () => {
+    const { getTableName, is } = await import("drizzle-orm"); const { PgTable } = await import("drizzle-orm/pg-core");
+    const named = new Set(Object.values(await import("../db/index.js") as Record<string, unknown>).filter((one): one is InstanceType<typeof PgTable> => is(one, PgTable)).map((one) => getTableName(one)));
+    const rows = await t.sql`SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'`;
+    expect(rows.length).toBeGreaterThan(100);
+    expect(rows.map((row) => row.table_name as string).filter((name) => !named.has(name) && !/migrations/.test(name))).toEqual([]);
+  });
+
+  /* ── NO SIZE IS TOO MUCH (2026-12-29) ─────────────────────────────── */
+  const parts = async (who: Person) => {
+    const all: Array<{ export: Record<string, unknown[]>; next: string | null }> = [];
+    for (let next: string | null = ""; next !== null;) {
+      const res: Response = await appFor(who).request(`/api/export?after=${encodeURIComponent(next)}`);
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(Buffer.byteLength(text), "one answer fits what the server may send").toBeLessThan(4 * 1024 * 1024);
+      all.push(JSON.parse(text)); next = all.at(-1)!.next;
+    }
+    return all;
+  };
+
+  it("an archive the door refused comes out whole in parts, each row once, and goes on the record once", async () => {
+    const owner = await seedPerson("Owner"), other = await seedPerson("Other");
+    await seedStack(owner.profileId); await seedStack(other.profileId);
+    /* many at the very same moment, and moments a millionth of a second apart: a clock alone would skip or repeat some */
+    await t.sql`INSERT INTO inspirations (profile_id, text, created_at) SELECT ${owner.profileId}, 'long ' || n || repeat(' word', 1200), timestamptz '2026-11-01' + (n / 7) * interval '1 microsecond' FROM generate_series(1, 900) n`;
+    await t.sql`INSERT INTO inspirations (profile_id, text) SELECT ${other.profileId}, 'another person''s ' || n FROM generate_series(1, 200) n`;
+    expect((await appFor(owner).request("/api/export")).status, "never a part that looks like the whole").toBe(413);
+    const all = await parts(owner);
+    expect(all.length).toBeGreaterThan(2);
+    const rows = all.flatMap((part) => part.export.inspirations ?? []) as Array<{ id: string; text: string }>;
+    const [{ n }] = await t.sql`SELECT count(*)::int AS n FROM inspirations WHERE profile_id = ${owner.profileId}`;
+    expect([rows.length, new Set(rows.map((row) => row.id)).size]).toEqual([n, n]);
+    expect(JSON.stringify(all)).not.toContain("another person");
+    /* put together, the parts are the bundle */
+    const { assembleProfileExport } = await import("../lib/profile-export.js");
+    const whole = JSON.parse(JSON.stringify(await assembleProfileExport(t.db as never, owner.profileId, { bytes: 90_000, ms: 8_000 }))) as Record<string, unknown>;
+    const together: Record<string, unknown> = {};
+    for (const part of all) for (const [name, value] of Object.entries(part.export)) together[name] = Array.isArray(together[name]) ? [...together[name] as unknown[], ...value] : value;
+    delete whole.consultations; delete together.consultations;
+    expect(together).toEqual(whole);
+    expect(await t.sql`SELECT 1 FROM consultations WHERE profile_id = ${owner.profileId} AND surface = 'export'`).toHaveLength(1);
+  });
+
+  it("a part begun by hand is on the record too, a place that is not one is refused, and nobody's place opens another's", async () => {
+    const owner = await seedPerson("Owner"), other = await seedPerson("Other");
+    await seedStack(owner.profileId); await seedStack(other.profileId);
+    const place = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const ask = (after: string) => appFor(owner).request(`/api/export?after=${encodeURIComponent(after)}`);
+    for (const bad of ["x", place(["nothing", null]), place(["constructor", null]), place(["inspirations", ["yesterday-ish", "id"]]), place(["inspirations", ["2026-01-01", "id"]]), place(["inspirations", ["1"]]), "y".repeat(3_000)]) {
+      const res = await ask(bad);
+      expect([res.status, (await res.json() as { code: string }).code], bad.slice(0, 60)).toEqual([400, "export_cursor_invalid"]);
+    }
+    expect(await t.sql`SELECT 1 FROM consultations WHERE surface = 'export'`).toHaveLength(0);
+    const from = await ask(place(["signals", null]));
+    expect(from.status).toBe(200);
+    const [theirs] = await t.sql`SELECT id FROM signals WHERE profile_id = ${other.profileId}`;
+    expect(await from.text()).not.toContain(theirs!.id);
+    expect(await t.sql`SELECT 1 FROM consultations WHERE profile_id = ${owner.profileId} AND surface = 'export'`).toHaveLength(1);
+  });
+
+  it("one part at a time for one person: the others are told to wait, and another person is not", async () => {
+    const owner = await seedPerson("Owner"), other = await seedPerson("Other");
+    await seedStack(owner.profileId);
+    const url = new URL(process.env.DB_CONNECTION_URL!);
+    url.searchParams.set("options", `-c search_path=${t.schemaName}`);
+    const elsewhere = postgres(url.toString(), { max: 1, prepare: false, onnotice: () => {} });
+    let letGo = () => {}; const held = new Promise<void>((resolve) => { letGo = resolve; });
+    let holds = () => {}; const holding = new Promise<void>((resolve) => { holds = resolve; });
+    const first = elsewhere.begin(async (sql) => { await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`profile-export:${owner.profileId}`}, 0))`; holds(); await held; });
+    await holding;
+    const busy = await appFor(owner).request("/api/export?after=");
+    const others = await appFor(other).request("/api/export?after=");
+    letGo(); await first; await elsewhere.end();
+    expect([busy.status, busy.headers.get("retry-after"), (await busy.json() as { code: string }).code]).toEqual([429, "2", "export_busy"]);
+    expect(others.status).toBe(200);
+    expect((await appFor(owner).request("/api/export?after=")).status).toBe(200);
   });
 });

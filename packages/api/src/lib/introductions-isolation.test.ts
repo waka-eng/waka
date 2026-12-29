@@ -24,6 +24,7 @@ const NAMES = /\bintroduction_(?:messages|consents|theme_vectors)\b|\bintroducti
 const ALLOWED: Record<string, string> = {
   "db/schema-introductions.ts": "declares them",
   "lib/introductions.ts": "the one module that reads and writes them",
+  "lib/profile-export.ts": "a person's own file: their side only, never the other's words, id, answer or when they gave it (`routes/export.db.test.ts`), to their own session at a browser",
 };
 
 it("only the introductions module names the introduction tables", () => {

@@ -16,7 +16,7 @@ import { Hono } from "hono";
 
 import { attachments, deletedInspirations, harvestCandidates, inspirationRevisions, inspirations, reflections } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { deletedShelfCutoff, deletedShelfGoneAt, sweepDeletedShelf } from "../lib/deleted-shelf.js";
+import { carriedBack, deletedShelfCutoff, deletedShelfGoneAt, originsBack, sweepDeletedShelf } from "../lib/deleted-shelf.js";
 import { humanSessionsOnly, type AuthEnv } from "../lib/middleware.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
 import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from "../lib/queue.js";
@@ -28,23 +28,37 @@ import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
 // Old copies predate attachment retention; their restore still reports the loss.
 const ATTACHMENT_KINDS = new Set(["image", "audio", "link", "mixed"]);
 
+/** Trash is read a page at a time, as the archive is, on from the last row's own time and id (2026-12-29): past two
+ * hundred the rest could not be seen, and nothing said there was more. */
+const SHELF_PAGE = 200;
+function heardShelfPlace(raw: string): { at: string; id: string } | null {
+  const [, at, id] = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f-]{36})$/.exec(Buffer.from(raw.slice(0, 200), "base64url").toString("utf8")) ?? [];
+  return at && id && uuidSchema.safeParse(id).success && !Number.isNaN(Date.parse(at)) ? { at, id } : null;
+}
+
 export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof getDb, now: () => Date = () => new Date()): void {
   routes.get("/deleted", humanSessionsOnly, async (c) => {
     c.header("Cache-Control", "private, no-store");
     const db = getDatabase();
-    const query = profileQuerySchema.safeParse(c.req.query());
+    const { cursor, ...asked } = c.req.query();
+    const query = profileQuerySchema.safeParse(asked);
     if (!query.success) return c.json({ error: "Invalid profile" }, 400);
+    const after = cursor === undefined ? null : heardShelfPlace(cursor);
+    if (cursor !== undefined && !after) return c.json({ error: "Invalid cursor" }, 400);
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
     const profileId = target.profileId;
     await sweepDeletedShelf(db, now(), profileId);
     const rows = await db.select({ id: deletedInspirations.id, text: deletedInspirations.text, kind: deletedInspirations.kind,
       hadPhoto: deletedInspirations.hadPhoto, attachmentCount: sql<number>`jsonb_array_length(${deletedInspirations.attachments})`,
-      attachmentName: sql<string | null>`${deletedInspirations.attachments}->0->>'name'`, keptAt: deletedInspirations.keptAt, deletedAt: deletedInspirations.deletedAt })
-      .from(deletedInspirations).where(eq(deletedInspirations.profileId, profileId))
-      .orderBy(desc(deletedInspirations.deletedAt), asc(deletedInspirations.id)).limit(200);
+      attachmentName: sql<string | null>`${deletedInspirations.attachments}->0->>'name'`, keptAt: deletedInspirations.keptAt, deletedAt: deletedInspirations.deletedAt,
+      place: sql<string>`to_char(${deletedInspirations.deletedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')` })
+      .from(deletedInspirations).where(and(eq(deletedInspirations.profileId, profileId), after ? sql`(${deletedInspirations.deletedAt} < ${after.at}::timestamptz OR (${deletedInspirations.deletedAt} = ${after.at}::timestamptz AND ${deletedInspirations.id} > ${after.id}::uuid))` : undefined))
+      .orderBy(desc(deletedInspirations.deletedAt), asc(deletedInspirations.id)).limit(SHELF_PAGE + 1);
+    /* One more than a page is asked for, so "there is more" is said only when there is. */
+    const last = rows.length > SHELF_PAGE ? rows[SHELF_PAGE - 1]! : null;
     return c.json({
-      deleted: rows.map((row) => ({
+      deleted: rows.slice(0, SHELF_PAGE).map((row) => ({
         id: row.id,
         text: row.text,
         kind: row.kind,
@@ -55,11 +69,13 @@ export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof
         deletedAt: row.deletedAt.toISOString(),
         goneAt: deletedShelfGoneAt(row.deletedAt).toISOString(),
       })),
+      ...(last ? { nextCursor: Buffer.from(`${last.place}|${last.id}`, "utf8").toString("base64url") } : {}),
     });
   });
 
   /* BACK. An ordinary save under the same id and the original date, then
-     the reading runs again. Pressing it twice finds it already back. */
+     the reading runs again, unless it was left out of memory. Its place in a
+     cohort does not come back: that is theirs to choose again. Pressing it twice finds it already back. */
   routes.post("/deleted/:id/restore", humanSessionsOnly, async (c) => {
     c.header("Cache-Control", "private, no-store");
     const id = uuidSchema.safeParse(c.req.param("id"));
@@ -84,7 +100,9 @@ export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof
       const missingAttachments = copy.hadPhoto && copy.attachments.length === 0;
       const kind = missingAttachments && copy.kind && ATTACHMENT_KINDS.has(copy.kind) ? "note" as const : copy.kind;
       await tx.insert(inspirations).values({ id: copy.id, profileId, text: copy.text, kind, category: copy.category,
-        source: copy.source, visibility: copy.visibility, createdAt: copy.keptAt, updatedAt: at });
+        source: copy.source, visibility: copy.visibility, createdAt: copy.keptAt, updatedAt: at,
+        /* What they left out of WAKA's memory comes back left out, and an answer with the question it answered. */
+        prompt: copy.prompt, memoryExcludedAt: copy.memoryExcludedAt, ...await carriedBack(tx, copy) });
       if (copy.attachments.length) await tx.insert(attachments).values(copy.attachments.map(item => ({
         ...item, profileId, inspirationId: copy.id, conversationId: null, messageId: null, stagedMessageId: null,
         createdAt: new Date(item.createdAt), updatedAt: new Date(item.updatedAt),
@@ -92,7 +110,8 @@ export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof
         transcriptCorrectedAt: item.transcriptCorrectedAt ? new Date(item.transcriptCorrectedAt) : null,
         enrichmentRetryWindowAt: item.enrichmentRetryWindowAt ? new Date(item.enrichmentRetryWindowAt) : null,
       })));
-      for (const item of copy.attachments) {
+      /* Left out of memory: nothing of it is read, now or because it came back. */
+      if (!copy.memoryExcludedAt) for (const item of copy.attachments) {
         if (item.enrichmentStatus === 'pending' || item.enrichmentStatus === null && item.type !== 'file') {
           await enqueueEnrichAttachment(profileId, item.id, copy.id, tx);
         }
@@ -110,8 +129,9 @@ export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof
       if (copy.reflections.length) {
         await tx.insert(reflections).values(copy.reflections.map((reflection, index) => ({ profileId, inspirationId: copy.id,
           question: reflection.question, answer: reflection.answer, skipped: reflection.skipped,
-          createdAt: new Date(at.getTime() + index) })));
+          createdAt: reflection.answeredAt ? new Date(reflection.answeredAt) : new Date(at.getTime() + index) })));
       }
+      await originsBack(tx, copy);
       /* A save that a harvest candidate became is that candidate's again:
          its link emptied when the save was deleted, and its hash was held
          while the copy waited here (`lapseHarvest`), so the same sentence
@@ -120,7 +140,7 @@ export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof
         .where(and(eq(harvestCandidates.profileId, profileId), eq(harvestCandidates.status, "kept"), isNull(harvestCandidates.inspirationId),
           sql`${harvestCandidates.context}->>'keptAs' = ${copy.id}::text`));
       await tx.delete(deletedInspirations).where(eq(deletedInspirations.id, copy.id));
-      await requestSignalDerivation({ profileId, inspirationId: copy.id, reason: "created" }, tx);
+      if (!copy.memoryExcludedAt) await requestSignalDerivation({ profileId, inspirationId: copy.id, reason: "created" }, tx);
       return { state: "restored" as const, notRestored: missingAttachments ? ["attachments"] : [] };
     });
     if (!restored) return c.json({ error: "Nothing to bring back" }, 404);

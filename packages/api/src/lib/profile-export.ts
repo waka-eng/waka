@@ -1,363 +1,334 @@
 /**
- * The export — everything, in one deterministic bundle.
+ * THE EXPORT: everything of theirs, from one list, in as many parts as it takes.
  *
- * goal: no-quiet-corners, Phase 3 (register item 6). The anti-Dreaming: a
- * platform's "memory summary" admits it "will not include everything"; this
- * bundle IS everything — principles verbatim, every signal with its lock
- * state, evidence and statement chain, the full top-of-mind version chain
- * with reasons, raw inspirations with their attachments and reflections,
- * the consultation record, the suppression record, the feedback record,
- * and the decision citations. A person can leave with all of it.
+ * goal: no-quiet-corners, Phase 3 (register item 6). A person can leave with
+ * all of it: what they saved and answered, what WAKA made of it, what they
+ * chose, and the record of who read it.
  *
- * TENANCY AT EGRESS. Every query here is the same profile-scoped read the
- * serving routes make — the export db test proves the bundle carries every
- * row of the exported profile and zero rows of any other.
+ * "EVERYTHING" IS CHECKED, NOT CLAIMED (review, 2026-12-29: this header said it
+ * was everything while two dozen tables of theirs were missing). Every table of
+ * the database is either in `SECTIONS` below or in `LEFT_OUT` with the reason,
+ * and `profile-export.test.ts` fails on a new table that is in neither.
  *
- * DETERMINISTIC. Same rows in, same bundle out: every list is ordered by
- * (created_at, id), rows are served whole (no cherry-picked columns to go
- * stale against the schema), and serialization is the caller's plain JSON.
+ * THEIR OWN ROWS, NEVER ANOTHER PERSON'S. Each section is held to this profile.
+ * Where a row stands between two people (a suggested meeting, an introduction)
+ * only this side of it is written: not who the other is, not what they said.
  *
- * DELIBERATELY EXCLUDED, stated rather than implied: embedding vectors and
- * background jobs (recomputable infrastructure, not memory), session rows
- * (credentials are not memory and do not leave), and other members' group
- * content (a room's wall is the room's; the person's own `signalShares`
- * rows record what THEY said out loud, and those are here).
+ * NO SIZE IS TOO MUCH (review, 2026-12-29: past 2 MB or 4,000 rows, about 700
+ * inspirations, the door refused and the person could take nothing out). The
+ * answer of one request is bounded by the server it runs on (about 6 MB, thirty
+ * seconds), so it is read in PARTS: `readExportPart` reads on from where the
+ * last one ended, by the last row's own key and never by counting, so nothing
+ * is skipped or said twice however long it takes. A part is one unchanging view
+ * of the database; the whole is as of the minutes it was read in.
+ *
+ * NO PILE-UP: one part at a time for one profile (`export_busy`), each bounded
+ * in bytes, rows held and time.
+ *
+ * DETERMINISTIC. Same rows in, same bundle out: every list has a fixed order.
  */
+import { and, asc, eq, getTableColumns, gte, isNull, or, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn as Column, PgTable } from "drizzle-orm/pg-core";
 
-import { and, asc, eq, getTableColumns, gte, inArray, isNull, sql } from "drizzle-orm";
+import * as table from "../db/index.js";
+import type { getDb } from "./db.js";
 import { deletedShelfCutoff } from "./deleted-shelf.js";
 import { isPrincipleProposed } from "./principle-proposal.js";
-import {conversations,conversationMessages,conversationReplyRequests} from '../db/schema-conversations.js';
-import {principleGenerationSteps} from '../db/schema-principle-work.js';
-import { groupConsents, groupInspirations, groupPrinciples } from '../db/schema-cohorts.js';
-import { groupPlacementEvents, whoElseFirstShown } from '../db/schema-cohort-sharing.js';
-import { groupReadLedger } from '../db/schema-read-ledger.js';
-import { inspirationNoteOrigins, notes } from '../db/schema-notes.js';
-
-import {
-  attachments,
-  consultations,
-  decisionPrincipleCitations,
-  deletedInspirations,
-  HARVEST_LAPSE_DAYS,
-  harvestCandidates,
-  feedback,
-  inspirations,
-  inspirationConversationOrigins,
-  principleSignals,
-  principleStatements,
-  principles,
-  profiles,
-  reflections,
-  reviewSessions,
-  saveDrawings,
-  askedBefore,
-  conversationDrawings,
-  reviewItems,
-  reviewAnswers,
-  reviewAnswerSources,
-  signalReviewEvidence,
-  signalReviewEvidenceSources,
-  reviewSignalSupport,
-  reviewAnswerProcessing,
-  reviewModelRuns,
-  signalContradictions,
-  signalEvidence,
-  experiences,
-  signalShares,
-  signalStatements,
-  signals,
-  suppressions,
-  topOfMindEntries,
-  topOfMindEntrySignals,
-  topOfMinds,
-  homeLineChoices,
-} from "../db/index.js";
-import type { getDb } from "./db.js";
 
 type WakaDb = ReturnType<typeof getDb>;
-type ExportReader = Pick<WakaDb, "select">;
+type Reader = Pick<WakaDb, "select" | "execute">;
 
-// Leave room for the Lambda response envelope, including escaped JSON.
-const EXPORT_BYTES = 2 * 1024 * 1024;
-const EXPORT_ROWS = 4000;
-const EXPORT_PAGE_ROWS = 64;
-const EXPORT_DURATION_MS = 12000;
+/** What one part may hold, and how long it may read. Room is left for the envelope of the answer. */
+export interface ExportPartLimits { bytes: number; ms: number }
+export const EXPORT_PART: ExportPartLimits = { bytes: 2 * 1024 * 1024, ms: 8_000 };
+const PAGE_ROWS = 64;
 
-export class ProfileExportLimitError extends Error {
-  constructor(readonly code: "export_too_large" | "export_timed_out") {
-    super(code);
-  }
+export class ProfileExportError extends Error {
+  constructor(readonly code: "export_busy" | "export_cursor_invalid") { super(code); }
 }
 
-export function assembleProfileExport(db: WakaDb, profileId: string) {
+type Fields = Record<string, Column | SQL | SQL.Aliased>;
+type Said<T> = T extends bigint ? string : T;
+type Row<F extends Fields> = { [K in keyof F]: F[K] extends Column<infer C> ? Said<C["data"]> | (C["notNull"] extends true ? never : null)
+  : F[K] extends SQL<infer T> ? Said<T> : F[K] extends SQL.Aliased<infer T> ? Said<T> : never };
+interface Section<Out> {
+  /** Every table this section speaks for. */
+  of: PgTable;
+  fields: Fields;
+  where: (profileId: string, now: Date) => SQL | undefined;
+  /** What orders it, and names each row once: columns that never change. */
+  by: Column[];
+  groupBy?: Column[];
+  map: (row: never, now: Date) => Out;
+  /** Not in the file at all when there is none. */
+  quietWhenEmpty?: true;
+}
+const plain = <T>(row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === "bigint" ? value.toString() : value])) as T;
+
+/** A section whose rows are written as they stand, but for the columns named in `without`. */
+function whole<T extends PgTable, W extends keyof T["_"]["columns"] = never, Out = Row<Omit<T["_"]["columns"], W>>>(of: T, spec: {
+  where: Section<Out>["where"]; by: Column[]; without?: readonly W[]; map?: (row: Row<Omit<T["_"]["columns"], W>>, now: Date) => Out;
+}): Section<Out> {
+  const fields = Object.fromEntries(Object.entries(getTableColumns(of)).filter(([name]) => !(spec.without as readonly string[] | undefined)?.includes(name)));
+  return { of, fields, where: spec.where, by: spec.by, map: (spec.map ?? ((row: unknown) => row)) as Section<Out>["map"] };
+}
+/** A section with its own fields: a row that stands between people, or a sum. */
+function some<F extends Fields, Out = Row<F>>(of: PgTable, spec: {
+  fields: F; where: Section<Out>["where"]; by: Column[]; groupBy?: Column[]; map?: (row: Row<F>, now: Date) => Out;
+}): Section<Out> {
+  return { of, fields: spec.fields, where: spec.where, by: spec.by, ...(spec.groupBy ? { groupBy: spec.groupBy } : {}), map: (spec.map ?? ((row: unknown) => row)) as Section<Out>["map"] };
+}
+const mine = (column: Column) => (profileId: string) => eq(column, profileId);
+
+/** This side of a row two people share: `a` when they are its first person. */
+const mySide = (a: Column, b: Column) => (profileId: string) => sql`CASE WHEN ${table.introductions.profileAId} = ${profileId} THEN ${a} ELSE ${b} END`.mapWith(a);
+
+const t = table;
+/* The order here is the order of the file and of the parts. A new section goes
+   where it reads best; an export under way when it lands still finishes. */
+const SECTIONS = {
+  conversations: whole(t.conversations, { where: (id) => and(eq(t.conversations.profileId, id), isNull(t.conversations.deletedAt)), by: [t.conversations.createdAt, t.conversations.id] }),
+  conversationMessages: whole(t.conversationMessages, { where: mine(t.conversationMessages.profileId), by: [t.conversationMessages.conversationId, t.conversationMessages.position] }),
+  conversationReplyRequests: whole(t.conversationReplyRequests, { where: mine(t.conversationReplyRequests.profileId), by: [t.conversationReplyRequests.createdAt, t.conversationReplyRequests.id] }),
+  /* What WAKA wrote ahead under a line of the reading: what they might ask, and what it would say. */
+  chatOpenings: whole(t.chatOpenings, { where: mine(t.chatOpenings.profileId), by: [t.chatOpenings.createdAt, t.chatOpenings.id], without: ["subjectHash"] }),
+  principleGenerationSteps: whole(t.principleGenerationSteps, { where: mine(t.principleGenerationSteps.profileId), by: [t.principleGenerationSteps.startedAt, t.principleGenerationSteps.id] }),
+  /* The named grounds (2026-08-17): the person's own words for their stretches
+     of work. The inspirations name them by id. */
+  experiences: whole(t.experiences, { where: mine(t.experiences.profileId), by: [t.experiences.createdAt, t.experiences.id] }),
+  /* The digest and the search index are made from the words, which are here. */
+  inspirations: whole(t.inspirations, { where: mine(t.inspirations.profileId), by: [t.inspirations.createdAt, t.inspirations.id], without: ["evidenceTextHash", "textSearchVector", "textSearchVectorPolicy"] }),
+  /* Only what is still on the shelf: a copy past its month is gone, even if no
+     sweep has reached it yet. */
+  deletedInspirations: whole(t.deletedInspirations, { where: (id, now) => and(eq(t.deletedInspirations.profileId, id), gte(t.deletedInspirations.deletedAt, deletedShelfCutoff(now))), by: [t.deletedInspirations.deletedAt, t.deletedInspirations.id] }),
+  /* A candidate past its week has lapsed whether or not the basket was opened
+     since, so its words are not exported as if they were waiting. */
+  harvestCandidates: whole(t.harvestCandidates, { where: mine(t.harvestCandidates.profileId), by: [t.harvestCandidates.createdAt, t.harvestCandidates.id], without: ["profileId", "sourceHash"],
+    map: (row, now) => row.status === "pending" && now.getTime() - row.createdAt.getTime() >= t.HARVEST_LAPSE_DAYS * 86_400_000 ? { ...row, status: "lapsed" as const, text: null, title: null } : row }),
+  inspirationConversationOrigins: whole(t.inspirationConversationOrigins, { where: mine(t.inspirationConversationOrigins.profileId), by: [t.inspirationConversationOrigins.createdAt, t.inspirationConversationOrigins.inspirationId] }),
+  notes: whole(t.notes, { where: mine(t.notes.profileId), by: [t.notes.createdAt, t.notes.id] }),
+  inspirationNoteOrigins: whole(t.inspirationNoteOrigins, { where: mine(t.inspirationNoteOrigins.profileId), by: [t.inspirationNoteOrigins.markedAt, t.inspirationNoteOrigins.inspirationId] }),
+  /* The small picture is the picture itself again, made for lists. */
+  attachments: whole(t.attachments, { where: mine(t.attachments.profileId), by: [t.attachments.createdAt, t.attachments.id], without: ["smallPicture"] }),
+  reflections: whole(t.reflections, { where: mine(t.reflections.profileId), by: [t.reflections.createdAt, t.reflections.id] }),
+  /* WAKA's line about an inspiration, what it asked, why it thought it mattered,
+     and what they said was closer. The vector of the why is not words. */
+  saveReactions: whole(t.saveReactions, { where: mine(t.saveReactions.profileId), by: [t.saveReactions.createdAt, t.saveReactions.inspirationId], without: ["whyEmbedding", "whyEmbeddingModel"] }),
+  saveMoments: whole(t.saveMoments, { where: mine(t.saveMoments.profileId), by: [t.saveMoments.createdAt, t.saveMoments.inspirationId] }),
+  /* Two of their own WAKA thought were alike. It has never been said to them. */
+  saveTwins: whole(t.saveTwins, { where: mine(t.saveTwins.profileId), by: [t.saveTwins.createdAt, t.saveTwins.inspirationId] }),
+  hunches: whole(t.hunches, { where: mine(t.hunches.profileId), by: [t.hunches.createdAt, t.hunches.id] }),
+  /* What WAKA drew of the inspirations they opened: its words, and which of
+     their own things it shows. And of the replies they asked to see. */
+  saveDrawings: whole(t.saveDrawings, { where: (id) => and(eq(t.saveDrawings.profileId, id), eq(t.saveDrawings.outcome, "drawn")), by: [t.saveDrawings.createdAt, t.saveDrawings.inspirationId] }),
+  conversationDrawings: whole(t.conversationDrawings, { where: (id) => and(eq(t.conversationDrawings.profileId, id), eq(t.conversationDrawings.outcome, "drawn")), by: [t.conversationDrawings.createdAt, t.conversationDrawings.messageId] }),
+  /* Which questions of WAKA's were on their screen, and what answered one later. */
+  askedBefore: { ...whole(t.askedBefore, { where: mine(t.askedBefore.profileId), by: [t.askedBefore.shownAt, t.askedBefore.entryId] }), quietWhenEmpty: true as const },
+  reviewSessions: whole(t.reviewSessions, { where: mine(t.reviewSessions.profileId), by: [t.reviewSessions.createdAt, t.reviewSessions.id] }),
+  reviewItems: whole(t.reviewItems, { where: mine(t.reviewItems.profileId), by: [t.reviewItems.sessionId, t.reviewItems.position] }),
+  reviewAnswers: whole(t.reviewAnswers, { where: (id) => and(eq(t.reviewAnswers.profileId, id), isNull(t.reviewAnswers.deletedAt)), by: [t.reviewAnswers.createdAt, t.reviewAnswers.id] }),
+  reviewAnswerSources: whole(t.reviewAnswerSources, { where: mine(t.reviewAnswerSources.profileId), by: [t.reviewAnswerSources.answerId, t.reviewAnswerSources.inspirationId] }),
+  signals: whole(t.signals, { where: mine(t.signals.profileId), by: [t.signals.createdAt, t.signals.id] }),
+  signalEvidence: whole(t.signalEvidence, { where: mine(t.signalEvidence.profileId), by: [t.signalEvidence.createdAt, t.signalEvidence.id] }),
+  signalReviewEvidence: whole(t.signalReviewEvidence, { where: mine(t.signalReviewEvidence.profileId), by: [t.signalReviewEvidence.signalId, t.signalReviewEvidence.answerId] }),
+  signalReviewEvidenceSources: whole(t.signalReviewEvidenceSources, { where: mine(t.signalReviewEvidenceSources.profileId), by: [t.signalReviewEvidenceSources.signalId, t.signalReviewEvidenceSources.answerId, t.signalReviewEvidenceSources.inspirationId] }),
+  /* Whether an inspiration was found to hold up a signal, each time it was looked at. */
+  signalSupportReviews: whole(t.signalSupportReviews, { where: mine(t.signalSupportReviews.profileId), by: [t.signalSupportReviews.createdAt, t.signalSupportReviews.reviewId, t.signalSupportReviews.signalId], without: ["reviewHash", "statementHash", "material"] }),
+  reviewSignalSupport: whole(t.reviewSignalSupport, { where: mine(t.reviewSignalSupport.profileId), by: [t.reviewSignalSupport.answerId, t.reviewSignalSupport.signalId] }),
+  reviewAnswerProcessing: whole(t.reviewAnswerProcessing, { where: mine(t.reviewAnswerProcessing.profileId), by: [t.reviewAnswerProcessing.answerId] }),
+  reviewModelRuns: whole(t.reviewModelRuns, { where: mine(t.reviewModelRuns.profileId), by: [t.reviewModelRuns.startedAt, t.reviewModelRuns.id] }),
+  signalStatements: whole(t.signalStatements, { where: mine(t.signalStatements.profileId), by: [t.signalStatements.createdAt, t.signalStatements.id] }),
+  signalShares: whole(t.signalShares, { where: mine(t.signalShares.profileId), by: [t.signalShares.createdAt, t.signalShares.id] }),
+  signalContradictions: whole(t.signalContradictions, { where: mine(t.signalContradictions.profileId), by: [t.signalContradictions.createdAt, t.signalContradictions.id] }),
+  signalDuplicates: whole(t.signalDuplicates, { where: mine(t.signalDuplicates.profileId), by: [t.signalDuplicates.createdAt, t.signalDuplicates.id] }),
+  topOfMinds: whole(t.topOfMinds, { where: mine(t.topOfMinds.profileId), by: [t.topOfMinds.createdAt, t.topOfMinds.id] }),
+  topOfMindEntries: whole(t.topOfMindEntries, { where: (id) => sql`${t.topOfMindEntries.topOfMindId} IN (SELECT m.id FROM top_of_minds m WHERE m.profile_id = ${id})`, by: [t.topOfMindEntries.createdAt, t.topOfMindEntries.id] }),
+  topOfMindEntrySignals: whole(t.topOfMindEntrySignals, { where: (id) => sql`${t.topOfMindEntrySignals.entryId} IN (SELECT e.id FROM top_of_mind_entries e JOIN top_of_minds m ON m.id = e.top_of_mind_id WHERE m.profile_id = ${id})`, by: [t.topOfMindEntrySignals.createdAt, t.topOfMindEntrySignals.id] }),
+  /* Every row leaves with the person, a question they have not answered
+     included, and says which it is: `proposed` is "Is this you?" still open or
+     refused (principle-proposal.ts), never a principle they hold. */
+  principles: whole(t.principles, { where: mine(t.principles.profileId), by: [t.principles.createdAt, t.principles.id], map: (row) => ({ ...row, proposed: isPrincipleProposed(row) }) }),
+  principleSignals: whole(t.principleSignals, { where: mine(t.principleSignals.profileId), by: [t.principleSignals.createdAt, t.principleSignals.id] }),
+  principleStatements: whole(t.principleStatements, { where: mine(t.principleStatements.profileId), by: [t.principleStatements.createdAt, t.principleStatements.id] }),
+  decisionPrincipleCitations: whole(t.decisionPrincipleCitations, { where: mine(t.decisionPrincipleCitations.profileId), by: [t.decisionPrincipleCitations.createdAt, t.decisionPrincipleCitations.id] }),
+  /* Which kind of line home chose, which kind their own reactions would have
+     put first, and when the line was seen and opened. */
+  homeLineChoices: whole(t.homeLineChoices, { where: mine(t.homeLineChoices.profileId), by: [t.homeLineChoices.createdAt, t.homeLineChoices.id] }),
+  suppressions: whole(t.suppressions, { where: mine(t.suppressions.profileId), by: [t.suppressions.suppressedAt, t.suppressions.id] }),
+  feedback: whole(t.feedback, { where: mine(t.feedback.profileId), by: [t.feedback.createdAt, t.feedback.id] }),
+  /* Who read what WAKA knows of them, and what each key they gave out read. */
+  consultations: whole(t.consultations, { where: mine(t.consultations.profileId), by: [t.consultations.servedAt, t.consultations.id] }),
+  mcpReads: whole(t.mcpReads, { where: mine(t.mcpReads.profileId), by: [t.mcpReads.readAt, t.mcpReads.id] }),
+
+  /* ── WITH OTHER PEOPLE: their own part only ─────────────────────────── */
+  /* The places they made, and the ones they are in. A pod's name is a line an
+     organizer wrote about several people, so it is not here. */
+  groupsMade: some(t.groups, { fields: { id: t.groups.id, name: t.groups.name, kind: t.groups.kind, timezone: t.groups.timezone, createdAt: t.groups.createdAt },
+    where: (id) => and(eq(t.groups.createdByProfileId, id), sql`${t.groups.kind}::text <> 'pod'`), by: [t.groups.createdAt, t.groups.id] }),
+  groupMemberships: some(t.groupMembers, { fields: { groupId: t.groupMembers.groupId, role: t.groupMembers.role, joinedAt: t.groupMembers.createdAt,
+    name: sql<string | null>`(SELECT g.name FROM groups g WHERE g.id = "group_members"."group_id" AND g.kind::text <> 'pod')`,
+    kind: sql<string>`(SELECT g.kind::text FROM groups g WHERE g.id = "group_members"."group_id")` },
+    where: mine(t.groupMembers.profileId), by: [t.groupMembers.createdAt, t.groupMembers.id] }),
+  groupMembershipEvents: whole(t.groupMembershipEvents, { where: mine(t.groupMembershipEvents.profileId), by: [t.groupMembershipEvents.occurredAt, t.groupMembershipEvents.id] }),
+  /* What they proposed for a room's shared page, and their own yes or no to one. */
+  groupTopOfMindProposals: some(t.groupTopOfMindProposals, { fields: { id: t.groupTopOfMindProposals.id, groupId: t.groupTopOfMindProposals.groupId, kind: t.groupTopOfMindProposals.kind, body: t.groupTopOfMindProposals.body,
+    rationale: t.groupTopOfMindProposals.rationale, status: t.groupTopOfMindProposals.status, createdAt: t.groupTopOfMindProposals.createdAt, resolvedAt: t.groupTopOfMindProposals.resolvedAt },
+    where: mine(t.groupTopOfMindProposals.proposedByProfileId), by: [t.groupTopOfMindProposals.createdAt, t.groupTopOfMindProposals.id] }),
+  groupTopOfMindAnswers: whole(t.groupTopOfMindAffirmations, { where: mine(t.groupTopOfMindAffirmations.profileId), by: [t.groupTopOfMindAffirmations.createdAt, t.groupTopOfMindAffirmations.id] }),
+  cohortConsents: whole(t.groupConsents, { where: mine(t.groupConsents.profileId), by: [t.groupConsents.acceptedAt, t.groupConsents.id] }),
+  cohortPlacements: whole(t.groupInspirations, { where: mine(t.groupInspirations.profileId), by: [t.groupInspirations.createdAt, t.groupInspirations.inspirationId, t.groupInspirations.groupId] }),
+  /* Which of their principles sit in a cohort, with the yes each was shared
+     under (goal `principles-find-people`, phase 5). */
+  cohortPrinciples: whole(t.groupPrinciples, { where: mine(t.groupPrinciples.profileId), by: [t.groupPrinciples.createdAt, t.groupPrinciples.principleId, t.groupPrinciples.groupId] }),
+  /* What they did with their own sharing: each put-in and take-out, and when
+     they were first shown a classmate's name ("what has to be true", 2). */
+  cohortPlacementEvents: whole(t.groupPlacementEvents, { where: mine(t.groupPlacementEvents.profileId), by: [t.groupPlacementEvents.at, t.groupPlacementEvents.id] }),
+  cohortWhoElseFirstShown: whole(t.whoElseFirstShown, { where: mine(t.whoElseFirstShown.profileId), by: [t.whoElseFirstShown.shownAt, t.whoElseFirstShown.groupId] }),
+  weekReadings: whole(t.weekReadings, { where: mine(t.weekReadings.profileId), by: [t.weekReadings.writtenAt, t.weekReadings.id] }),
+  tonightLines: whole(t.tonightLines, { where: mine(t.tonightLines.profileId), by: [t.tonightLines.writtenAt, t.tonightLines.id] }),
+  /* That somebody was suggested to them, and when. Not who. */
+  cohortMeetings: some(t.cohortMeetings, { fields: { groupId: t.cohortMeetings.groupId, suggestedAt: t.cohortMeetings.suggestedAt },
+    where: (id) => or(eq(t.cohortMeetings.firstProfileId, id), eq(t.cohortMeetings.secondProfileId, id)), by: [t.cohortMeetings.suggestedAt, t.cohortMeetings.id] }),
+  /* Their own answer after one. Not what the other said, nor whether both said yes. */
+  cohortMeetingAnswers: some(t.cohortMeetingAnswers, { fields: { groupId: t.cohortMeetingAnswers.groupId, answer: t.cohortMeetingAnswers.answer, answeredAt: t.cohortMeetingAnswers.answeredAt },
+    where: mine(t.cohortMeetingAnswers.profileId), by: [t.cohortMeetingAnswers.answeredAt, t.cohortMeetingAnswers.meetingId] }),
+  podOptIns: whole(t.podOptIns, { where: mine(t.podOptIns.profileId), by: [t.podOptIns.optedAt, t.podOptIns.groupId] }),
+  podMeetings: whole(t.podMeetings, { where: mine(t.podMeetings.profileId), by: [t.podMeetings.metAt, t.podMeetings.id] }),
+  introductionConsents: whole(t.introductionConsents, { where: mine(t.introductionConsents.profileId), by: [t.introductionConsents.answeredAt, t.introductionConsents.profileId], without: ["lastPassAt"] }),
+  /* The line is WAKA's own words, there from when either side could read it. */
+  introductions: some(t.introductions, { fields: { createdAt: t.introductions.createdAt, line: sql<string | null>`CASE WHEN ${t.introductions.bothHelloAt} IS NOT NULL THEN ${t.introductions.themeKey} END`,
+    endedAt: t.introductions.endedAt, lapsedAt: t.introductions.lapsedAt },
+    where: (id) => or(eq(t.introductions.profileAId, id), eq(t.introductions.profileBId, id)), by: [t.introductions.createdAt, t.introductions.id] }),
+  introductionMessages: some(t.introductionMessages, { fields: { body: t.introductionMessages.body, createdAt: t.introductionMessages.createdAt },
+    where: (id) => sql`EXISTS (SELECT 1 FROM introductions i WHERE i.id = ${t.introductionMessages.introductionId} AND ((i.profile_a_id = ${id} AND ${t.introductionMessages.side} = 'a') OR (i.profile_b_id = ${id} AND ${t.introductionMessages.side} = 'b')))`,
+    by: [t.introductionMessages.createdAt, t.introductionMessages.id] }),
+  /* The ledger of reads by someone else ("what has to be true", 4): every day a
+     cohort door answered other people with this one in the answer: the cohort,
+     the door, the day, the seat of whoever read (the organizer or a member) and
+     how many readers that was. Which classmate it was is not here: that would
+     tell this person what a classmate looked at. Summed by day so a week among
+     150 classmates still fits. And their own reads of others, without whom. */
+  cohortReadsOfMe: some(t.groupReadLedger, { fields: { groupId: t.groupReadLedger.groupId, door: t.groupReadLedger.door, readBy: t.groupReadLedger.readerSeat, day: t.groupReadLedger.day,
+    readers: sql<number>`count(*)::int`, firstAt: sql<Date>`min(${t.groupReadLedger.at})` },
+    where: mine(t.groupReadLedger.readProfileId), by: [t.groupReadLedger.day, t.groupReadLedger.groupId, t.groupReadLedger.door, t.groupReadLedger.readerSeat], groupBy: [t.groupReadLedger.groupId, t.groupReadLedger.door, t.groupReadLedger.readerSeat, t.groupReadLedger.day] }),
+  cohortReadsByMe: some(t.groupReadLedger, { fields: { groupId: t.groupReadLedger.groupId, door: t.groupReadLedger.door, day: t.groupReadLedger.day, people: sql<number>`count(*)::int` },
+    where: mine(t.groupReadLedger.readerProfileId), by: [t.groupReadLedger.day, t.groupReadLedger.groupId, t.groupReadLedger.door], groupBy: [t.groupReadLedger.groupId, t.groupReadLedger.door, t.groupReadLedger.day] }),
+};
+/** An introduction's own side depends on who is asking, so it is added when the section is read. */
+const OWN_SIDE = {
+  saidHelloAt: mySide(t.introductions.helloAAt, t.introductions.helloBAt), approved: mySide(t.introductions.answerA, t.introductions.answerB),
+  approvedAt: mySide(t.introductions.answeredAAt, t.introductions.answeredBAt), notNowAt: mySide(t.introductions.declinedAAt, t.introductions.declinedBAt),
+};
+
+type Sections = typeof SECTIONS;
+type Name = keyof Sections;
+type RowsOf<K extends Name> = Sections[K] extends Section<infer Out> ? Out[] : never;
+const NAMES = Object.keys(SECTIONS) as Name[];
+
+/** The tables the file speaks for: every section's, and the two it opens with. */
+export const EXPORTED_TABLES: ReadonlySet<PgTable> = new Set<PgTable>([t.profiles, t.accounts, ...NAMES.map((name) => SECTIONS[name].of)]);
+
+/** What each section writes of a row, for the test that reads them. */
+export const EXPORTED_COLUMNS: Record<string, string[]> = Object.fromEntries(NAMES.map((name) => [name, Object.keys(SECTIONS[name].fields)]));
+
+/** Every other table, and why it is not in the file. */
+export const LEFT_OUT: Record<string, string> = {
+  /* keys and signing in: whoever holds the file would hold these too */
+  accountPasskeys: "a way in, not memory", sessions: "a way in, not memory", agentKeys: "a hash of a key", keeperKeys: "a hash of a key", agentReadGrants: "which key may read which companion: kept with the keys",
+  appleUsedNonces: "signing in", cliLoginCodes: "signing in", mobileLoginCodes: "signing in", webauthnChallenges: "signing in", loginFailures: "signing in, by a hash and no person", signupAdmissions: "signing in, before there is a person",
+  guestStarts: "counts of first visits, no person", guestKeepAttempts: "a counter against misuse",
+  /* counters and money */
+  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", cohortModelSpend: "what WAKA paid, no words",
+  /* made again from what is in the file */
+  inspirationEmbeddings: "numbers made from their words", signalEmbeddings: "numbers made from their words", introductionThemeVectors: "numbers made from WAKA's own phrases",
+  profileEmbeddingIndexes: "bookkeeping of those numbers", embeddingIndexWork: "bookkeeping of those numbers", embeddingIndexAttempts: "bookkeeping of those numbers",
+  /* work in progress */
+  backgroundJobs: "work waiting to be done", backgroundJobRuns: "work that was done", inspirationProcessing: "how far the reading of an inspiration got", inspirationRevisions: "how many times it changed, a number", generationRevisions: "how many times it changed, a number",
+  profilePrincipleHistory: "a count of principles made", inspirationSaveRequests: "so one press is not saved twice: ids and hashes", attachmentObjects: "where files lie in storage",
+  /* other people's, or everybody's */
+  groupMoments: "the program's own schedule", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
+  podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",
+};
+
+const PROFILE_FIELDS = { id: t.profiles.id, name: t.profiles.name, type: t.profiles.type, createdAt: t.profiles.createdAt, avatarUrl: t.profiles.avatarUrl, preferredLocale: t.profiles.preferredLocale, seasonZone: t.profiles.seasonZone,
+  publicHandle: t.profiles.publicHandle, publicProfileEnabled: t.profiles.publicProfileEnabled, publicTopOfMindEnabled: t.profiles.publicTopOfMindEnabled };
+/* How they sign in, as yes or no: never the hash, never what a provider calls them. */
+const ACCOUNT_FIELDS = { email: t.accounts.email, emailVerifiedAt: t.accounts.emailVerifiedAt, onboardingCompletedAt: t.accounts.onboardingCompletedAt, createdAt: t.accounts.createdAt,
+  hasPassword: sql<boolean>`${t.accounts.passwordHash} IS NOT NULL`, withGoogle: sql<boolean>`${t.accounts.googleSub} IS NOT NULL`, withApple: sql<boolean>`${t.accounts.appleSub} IS NOT NULL` };
+
+export type ProfileExport = { profile: Row<typeof PROFILE_FIELDS> | null; account: Row<typeof ACCOUNT_FIELDS> | null }
+  & { [K in Exclude<Name, "askedBefore">]: RowsOf<K> } & { askedBefore?: RowsOf<"askedBefore"> };
+export interface ExportPart { export: Partial<ProfileExport>; /** Where the next part goes on from. Null: this was the last. */ next: string | null }
+
+/** Where a part ended: a section, and the key of its last row. Null: at its first. */
+interface Place { section: Name; key: string[] | null }
+const say = (place: Place) => Buffer.from(JSON.stringify([place.section, place.key]), "utf8").toString("base64url");
+function heard(raw: string): Place {
+  try {
+    const [section, key] = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as unknown[];
+    if (typeof section === "string" && Object.hasOwn(SECTIONS, section)
+      && (key === null || (Array.isArray(key) && key.length === SECTIONS[section as Name].by.length && key.every((part) => typeof part === "string" && part.length <= 200)))) return { section: section as Name, key: key as string[] | null };
+  } catch { /* not one of ours */ }
+  throw new ProfileExportError("export_cursor_invalid");
+}
+
+/** One page of a section after a row, each row with the key it is named by. The key is the database's own
+ * text of it: a Date would drop the microseconds and read the last row twice. */
+async function readPage(db: Reader, name: Name, profileId: string, now: Date, key: string[] | null) {
+  const section = SECTIONS[name] as Section<unknown>;
+  const row: Fields = name === "introductions" ? { ...section.fields, ...Object.fromEntries(Object.entries(OWN_SIDE).map(([field, side]) => [field, side(profileId)])) } : section.fields;
+  const after = key ? sql`(${sql.join(section.by, sql`, `)}) > (${sql.join(section.by.map((column, at) => sql`${key[at]!}::${sql.raw(column.getSQLType())}`), sql`, `)})` : undefined;
+  const asked = db.select({ row, key: sql<string[]>`ARRAY[${sql.join(section.by.map((column) => sql`${column}::text`), sql`, `)}]` }).from(section.of as typeof t.inspirations).where(and(section.where(profileId, now), after)).$dynamic();
+  const rows = await (section.groupBy ? asked.groupBy(...section.groupBy) : asked).orderBy(...section.by.map((column) => asc(column))).limit(PAGE_ROWS);
+  return rows.map((one) => ({ key: one.key, row: section.map(plain(one.row as Record<string, unknown>) as never, now) }));
+}
+
+/**
+ * One part, from where the last ended (`after`; null for the first). It holds at
+ * least one row whatever its size, so it always goes on. Throws `export_busy`
+ * while another part for the same profile is being read.
+ */
+export async function readExportPart(db: WakaDb, profileId: string, after: string | null, limits: ExportPartLimits = EXPORT_PART): Promise<ExportPart> {
+  const place = after ? heard(after) : null;
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SET LOCAL statement_timeout = '2s'`);
-    return readProfileExport(tx, profileId);
+    await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
+    const [turn] = await tx.execute(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`profile-export:${profileId}`}, 0)) AS mine`) as unknown as Array<{ mine: boolean }>;
+    if (!turn?.mine) throw new ProfileExportError("export_busy");
+    const now = new Date(), started = performance.now(), part: Record<string, unknown> = {};
+    let bytes = 16 * 1024, rows = 0;
+    if (!place) {
+      const [profile] = await tx.select(PROFILE_FIELDS).from(t.profiles).where(eq(t.profiles.id, profileId)).limit(1);
+      const [account] = await tx.select(ACCOUNT_FIELDS).from(t.accounts).innerJoin(t.profiles, eq(t.profiles.accountId, t.accounts.id)).where(eq(t.profiles.id, profileId)).limit(1);
+      part.profile = profile ?? null; part.account = account ?? null;
+    }
+    for (let at = place ? NAMES.indexOf(place.section) : 0; at < NAMES.length; at += 1) {
+      const name = NAMES[at]!, said: unknown[] = [];
+      let key = place && place.section === name ? place.key : null;
+      const stop = (): ExportPart => { if (said.length || !(SECTIONS[name] as Section<unknown>).quietWhenEmpty) part[name] = said; return { export: part as Partial<ProfileExport>, next: say({ section: name, key }) }; };
+      for (;;) {
+        if (rows > 0 && performance.now() - started >= limits.ms) return stop();
+        const page = await readPage(tx as unknown as Reader, name, profileId, now, key);
+        for (const one of page) {
+          bytes += Buffer.byteLength(JSON.stringify(one.row)) + 1;
+          if (rows > 0 && bytes > limits.bytes) return stop();
+          said.push(one.row); key = one.key; rows += 1;
+        }
+        if (page.length < PAGE_ROWS) break;
+      }
+      if (said.length || !(SECTIONS[name] as Section<unknown>).quietWhenEmpty) part[name] = said;
+    }
+    return { export: part as Partial<ProfileExport>, next: null };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
-async function readProfileExport(db: ExportReader, profileId: string) {
-  const now = new Date();
-  const started = performance.now();
-  let rowsRemaining = EXPORT_ROWS;
-  // Reserve room for the profile and the response's keys and punctuation.
-  let bytesRemaining = EXPORT_BYTES - 16 * 1024;
-  async function read<Row>(query: {
-    limit(n: number): { offset(n: number): PromiseLike<Row[]> };
-  }): Promise<Row[]> {
-    const collected: Row[] = [];
-    for (;;) {
-      if (performance.now() - started >= EXPORT_DURATION_MS) {
-        throw new ProfileExportLimitError("export_timed_out");
-      }
-      const limit = Math.min(rowsRemaining + 1, EXPORT_PAGE_ROWS);
-      const page = await query.limit(limit).offset(collected.length);
-      for (const row of page) {
-        const json = JSON.stringify(row, (_, value: unknown) =>
-          typeof value === "bigint" ? value.toString() : value);
-        bytesRemaining -= Buffer.byteLength(json) + 1;
-        if (--rowsRemaining < 0 || bytesRemaining < 0) {
-          throw new ProfileExportLimitError("export_too_large");
-        }
-      }
-      collected.push(...page);
-      if (page.length < limit) return collected;
-    }
-  }
-
-  const [profile] = await db
-    .select({
-      id: profiles.id,
-      name: profiles.name,
-      type: profiles.type,
-      createdAt: profiles.createdAt,
-    })
-    .from(profiles)
-    .where(eq(profiles.id, profileId))
-    .limit(1);
-
-  // This derived digest serves the evidence counter. The export already carries the original words.
-  const { evidenceTextHash: _digest, ...exportedInspirationFields } = getTableColumns(inspirations);
-  const inspirationRows = await read(db
-    .select(exportedInspirationFields)
-    .from(inspirations)
-    .where(eq(inspirations.profileId, profileId))
-    .orderBy(asc(inspirations.createdAt), asc(inspirations.id)));
-  /* The small picture is the picture itself again, made for lists. */
-  const { smallPicture: _small, ...exportedAttachmentFields } = getTableColumns(attachments);
-  const attachmentRows = await read(db
-    .select(exportedAttachmentFields)
-    .from(attachments)
-    .where(eq(attachments.profileId, profileId))
-    .orderBy(asc(attachments.createdAt), asc(attachments.id)));
-  const reflectionRows = await read(db
-    .select()
-    .from(reflections)
-    .where(eq(reflections.profileId, profileId))
-    .orderBy(asc(reflections.createdAt), asc(reflections.id)));
-
-  const signalRows = await read(db
-    .select()
-    .from(signals)
-    .where(eq(signals.profileId, profileId))
-    .orderBy(asc(signals.createdAt), asc(signals.id)));
-  const evidenceRows = await read(db
-    .select()
-    .from(signalEvidence)
-    .where(eq(signalEvidence.profileId, profileId))
-    .orderBy(asc(signalEvidence.createdAt), asc(signalEvidence.id)));
-  const signalStatementRows = await read(db
-    .select()
-    .from(signalStatements)
-    .where(eq(signalStatements.profileId, profileId))
-    .orderBy(asc(signalStatements.createdAt), asc(signalStatements.id)));
-  const shareRows = await read(db
-    .select()
-    .from(signalShares)
-    .where(eq(signalShares.profileId, profileId))
-    .orderBy(asc(signalShares.createdAt), asc(signalShares.id)));
-  const contradictionRows = await read(db
-    .select()
-    .from(signalContradictions)
-    .where(eq(signalContradictions.profileId, profileId))
-    .orderBy(asc(signalContradictions.createdAt), asc(signalContradictions.id)));
-
-  const topOfMindRows = await read(db
-    .select()
-    .from(topOfMinds)
-    .where(eq(topOfMinds.profileId, profileId))
-    .orderBy(asc(topOfMinds.createdAt), asc(topOfMinds.id)));
-  const artifactIds = topOfMindRows.map((row) => row.id);
-  const entryRows = artifactIds.length
-    ? await read(db
-        .select()
-        .from(topOfMindEntries)
-        .where(inArray(topOfMindEntries.topOfMindId, artifactIds))
-        .orderBy(asc(topOfMindEntries.createdAt), asc(topOfMindEntries.id)))
-    : [];
-  const entryIds = entryRows.map((row) => row.id);
-  const entrySignalRows = entryIds.length
-    ? await read(db
-        .select()
-        .from(topOfMindEntrySignals)
-        .where(inArray(topOfMindEntrySignals.entryId, entryIds))
-        .orderBy(asc(topOfMindEntrySignals.createdAt), asc(topOfMindEntrySignals.id)))
-    : [];
-
-  const principleRows = await read(db
-    .select()
-    .from(principles)
-    .where(eq(principles.profileId, profileId))
-    .orderBy(asc(principles.rank), asc(principles.id)));
-  const principleCitationRows = await read(db
-    .select()
-    .from(principleSignals)
-    .where(eq(principleSignals.profileId, profileId))
-    .orderBy(asc(principleSignals.createdAt), asc(principleSignals.id)));
-  const principleStatementRows = await read(db
-    .select()
-    .from(principleStatements)
-    .where(eq(principleStatements.profileId, profileId))
-    .orderBy(asc(principleStatements.createdAt), asc(principleStatements.id)));
-
-  const consultationRows = await read(db
-    .select()
-    .from(consultations)
-    .where(eq(consultations.profileId, profileId))
-    .orderBy(asc(consultations.servedAt), asc(consultations.id)));
-  const suppressionRows = await read(db
-    .select()
-    .from(suppressions)
-    .where(eq(suppressions.profileId, profileId))
-    .orderBy(asc(suppressions.suppressedAt), asc(suppressions.id)));
-  const feedbackRows = await read(db
-    .select()
-    .from(feedback)
-    .where(eq(feedback.profileId, profileId))
-    .orderBy(asc(feedback.createdAt), asc(feedback.id)));
-  const decisionCitationRows = await read(db
-    .select()
-    .from(decisionPrincipleCitations)
-    .where(eq(decisionPrincipleCitations.profileId, profileId))
-    .orderBy(asc(decisionPrincipleCitations.createdAt), asc(decisionPrincipleCitations.id)));
-  /* The named grounds (2026-08-17): the person's own words for their
-     stretches of work, so they belong in "everything visible". The
-     inspirations rows already carry experience_id; without this table the
-     ids would point at names the export never said. `agent_keys` stays out
-     deliberately — the rows are credential hashes plus bookkeeping, not
-     memory, and a hash has no business travelling. */
-  const experienceRows = await read(db
-    .select()
-    .from(experiences)
-    .where(eq(experiences.profileId, profileId))
-    .orderBy(asc(experiences.createdAt), asc(experiences.id)));
-
-  return {
-    profile: profile ?? null,
-    conversations:await read(db.select().from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt))).orderBy(asc(conversations.createdAt),asc(conversations.id))),
-    conversationMessages:await read(db.select().from(conversationMessages).where(eq(conversationMessages.profileId,profileId)).orderBy(asc(conversationMessages.conversationId),asc(conversationMessages.position))),
-    conversationReplyRequests:await read(db.select().from(conversationReplyRequests).where(eq(conversationReplyRequests.profileId,profileId)).orderBy(asc(conversationReplyRequests.createdAt),asc(conversationReplyRequests.id))),
-    principleGenerationSteps:await read(db.select().from(principleGenerationSteps).where(eq(principleGenerationSteps.profileId,profileId)).orderBy(asc(principleGenerationSteps.startedAt),asc(principleGenerationSteps.id))),
-    experiences: experienceRows,
-    inspirations: inspirationRows,
-    /* What the person deleted and can still bring back for a month, and the
-       sentences waiting in their basket or decided there — both are theirs,
-       and an export that left them out would say less than the product
-       keeps (found in review, 2026-10-15). */
-    /* Only what is still on the shelf: a copy past its month is gone, even
-       if no sweep has reached it yet. */
-    deletedInspirations: (await read(db.select().from(deletedInspirations).where(and(eq(deletedInspirations.profileId, profileId), gte(deletedInspirations.deletedAt, deletedShelfCutoff(now)))).orderBy(asc(deletedInspirations.deletedAt), asc(deletedInspirations.id))))
-      .map(row => ({ ...row, personalRevision: row.personalRevision.toString(), publicRevision: row.publicRevision.toString() })),
-    /* A candidate past its week has lapsed whether or not the basket was
-       opened since, so its words are not exported as if they were waiting. */
-    harvestCandidates: (await read(db.select({ id: harvestCandidates.id, text: harvestCandidates.text, title: harvestCandidates.title, context: harvestCandidates.context,
-      status: harvestCandidates.status, reason: harvestCandidates.reason, reasonNote: harvestCandidates.reasonNote, inspirationId: harvestCandidates.inspirationId,
-      createdAt: harvestCandidates.createdAt, decidedAt: harvestCandidates.decidedAt })
-      .from(harvestCandidates).where(eq(harvestCandidates.profileId, profileId)).orderBy(asc(harvestCandidates.createdAt), asc(harvestCandidates.id))))
-      .map((row) => row.status === "pending" && now.getTime() - row.createdAt.getTime() >= HARVEST_LAPSE_DAYS * 86_400_000
-        ? { ...row, status: "lapsed" as const, text: null, title: null }
-        : row),
-    inspirationConversationOrigins:await read(db.select().from(inspirationConversationOrigins).where(eq(inspirationConversationOrigins.profileId,profileId)).orderBy(asc(inspirationConversationOrigins.createdAt),asc(inspirationConversationOrigins.inspirationId))),
-    /* The week (goal `the-week-comes-home`): a talk's running page is the
-       student's own words, so a data request carries it whole; the yes to
-       a cohort's notice and which saves sit in a cohort go with it. */
-    notes: await read(db.select().from(notes).where(eq(notes.profileId, profileId)).orderBy(asc(notes.createdAt), asc(notes.id))),
-    inspirationNoteOrigins: await read(db.select().from(inspirationNoteOrigins).where(eq(inspirationNoteOrigins.profileId, profileId)).orderBy(asc(inspirationNoteOrigins.markedAt), asc(inspirationNoteOrigins.inspirationId))),
-    cohortConsents: await read(db.select().from(groupConsents).where(eq(groupConsents.profileId, profileId)).orderBy(asc(groupConsents.acceptedAt), asc(groupConsents.id))),
-    cohortPlacements: await read(db.select().from(groupInspirations).where(eq(groupInspirations.profileId, profileId)).orderBy(asc(groupInspirations.createdAt), asc(groupInspirations.inspirationId))),
-    /* Which of their principles sit in a cohort, with the yes each was
-       shared under (goal `principles-find-people`, phase 5). */
-    cohortPrinciples: await read(db.select().from(groupPrinciples).where(eq(groupPrinciples.profileId, profileId)).orderBy(asc(groupPrinciples.createdAt), asc(groupPrinciples.principleId))),
-    /* What they did with their own sharing: each put-in and take-out, and
-       when they were first shown a classmate's name ("what has to be true", 2). */
-    cohortPlacementEvents: await read(db.select().from(groupPlacementEvents).where(eq(groupPlacementEvents.profileId, profileId)).orderBy(asc(groupPlacementEvents.at), asc(groupPlacementEvents.id))),
-    cohortWhoElseFirstShown: await read(db.select().from(whoElseFirstShown).where(eq(whoElseFirstShown.profileId, profileId)).orderBy(asc(whoElseFirstShown.shownAt), asc(whoElseFirstShown.groupId))),
-    /* The ledger of reads by someone else ("what has to be true", 4): every
-       day a cohort door answered other people with this one in the answer:
-       the cohort, the door, the day, the seat of whoever read (the organizer
-       or a member) and how many readers that was. Which classmate it was is
-       not in the export: that would tell this person what a classmate looked
-       at. Summed by day so a week among 150 classmates still fits. And this
-       person's own reads of others, by door and day, without whom. */
-    cohortReadsOfMe: await read(db.select({ groupId: groupReadLedger.groupId, door: groupReadLedger.door, readBy: groupReadLedger.readerSeat, day: groupReadLedger.day,
-      readers: sql<number>`count(*)::int`, firstAt: sql<Date>`min(${groupReadLedger.at})` })
-      .from(groupReadLedger).where(eq(groupReadLedger.readProfileId, profileId))
-      .groupBy(groupReadLedger.groupId, groupReadLedger.door, groupReadLedger.readerSeat, groupReadLedger.day)
-      .orderBy(asc(groupReadLedger.day), asc(groupReadLedger.groupId), asc(groupReadLedger.door), asc(groupReadLedger.readerSeat))),
-    cohortReadsByMe: await read(db.select({ groupId: groupReadLedger.groupId, door: groupReadLedger.door, day: groupReadLedger.day, people: sql<number>`count(*)::int` })
-      .from(groupReadLedger).where(eq(groupReadLedger.readerProfileId, profileId))
-      .groupBy(groupReadLedger.groupId, groupReadLedger.door, groupReadLedger.day)
-      .orderBy(asc(groupReadLedger.day), asc(groupReadLedger.groupId), asc(groupReadLedger.door))),
-    /* What WAKA drew of the inspirations they opened: its words, and which of their own things it shows. */
-    saveDrawings: await read(db.select().from(saveDrawings).where(and(eq(saveDrawings.profileId, profileId), eq(saveDrawings.outcome, 'drawn'))).orderBy(asc(saveDrawings.createdAt), asc(saveDrawings.inspirationId))),
-    /* And of the replies they asked to see. */
-    conversationDrawings: await read(db.select().from(conversationDrawings).where(and(eq(conversationDrawings.profileId, profileId), eq(conversationDrawings.outcome, 'drawn'))).orderBy(asc(conversationDrawings.createdAt), asc(conversationDrawings.messageId))),
-    /* Which questions of WAKA's were on their screen, and what answered one later. */
-    ...(rows => rows.length ? { askedBefore: rows } : {})((await read(db.select().from(askedBefore).where(eq(askedBefore.profileId, profileId)).orderBy(asc(askedBefore.shownAt), asc(askedBefore.entryId)))).map(row => ({ ...row, bodyRevision: row.bodyRevision.toString() }))),
-    attachments: attachmentRows,
-    reflections: reflectionRows,
-    reviewSessions: await read(db.select().from(reviewSessions).where(eq(reviewSessions.profileId,profileId)).orderBy(asc(reviewSessions.createdAt),asc(reviewSessions.id))),
-    reviewItems: (await read(db.select().from(reviewItems).where(eq(reviewItems.profileId,profileId)).orderBy(asc(reviewItems.sessionId),asc(reviewItems.position))))
-      .map(row=>({...row,sourceRevision:row.sourceRevision.toString()})),
-    reviewAnswers:await read(db.select().from(reviewAnswers).where(and(eq(reviewAnswers.profileId,profileId),isNull(reviewAnswers.deletedAt))).orderBy(asc(reviewAnswers.createdAt),asc(reviewAnswers.id))),
-    reviewAnswerSources:(await read(db.select().from(reviewAnswerSources).where(eq(reviewAnswerSources.profileId,profileId)).orderBy(asc(reviewAnswerSources.answerId),asc(reviewAnswerSources.inspirationId))))
-      .map(row=>({...row,sourceRevision:row.sourceRevision.toString()})),
-    signals: signalRows.map((row) => ({ ...row, statementRevision: row.statementRevision.toString() })),
-    signalEvidence: evidenceRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
-      materialRevision: row.materialRevision?.toString() ?? null })),
-    signalReviewEvidence:(await read(db.select().from(signalReviewEvidence).where(eq(signalReviewEvidence.profileId,profileId)).orderBy(asc(signalReviewEvidence.signalId), asc(signalReviewEvidence.answerId))))
-      .map(row=>({...row,statementRevision:row.statementRevision.toString()})),
-    signalReviewEvidenceSources:(await read(db.select().from(signalReviewEvidenceSources).where(eq(signalReviewEvidenceSources.profileId,profileId)).orderBy(asc(signalReviewEvidenceSources.signalId), asc(signalReviewEvidenceSources.answerId), asc(signalReviewEvidenceSources.inspirationId))))
-      .map(row=>({...row,materialRevision:row.materialRevision.toString()})),
-    reviewSignalSupport:(await read(db.select().from(reviewSignalSupport).where(eq(reviewSignalSupport.profileId,profileId)).orderBy(asc(reviewSignalSupport.answerId), asc(reviewSignalSupport.signalId))))
-      .map(row=>({...row,statementRevision:row.statementRevision.toString()})),
-    reviewAnswerProcessing:(await read(db.select().from(reviewAnswerProcessing).where(eq(reviewAnswerProcessing.profileId,profileId)).orderBy(asc(reviewAnswerProcessing.answerId))))
-      .map(row=>({...row,derivationRequestVersion:row.derivationRequestVersion?.toString()??null,readingRequestVersion:row.readingRequestVersion?.toString()??null})),
-    reviewModelRuns:await read(db.select().from(reviewModelRuns).where(eq(reviewModelRuns.profileId,profileId)).orderBy(asc(reviewModelRuns.startedAt),asc(reviewModelRuns.id))),
-    signalStatements: signalStatementRows,
-    signalShares: shareRows,
-    signalContradictions: contradictionRows,
-    topOfMinds: topOfMindRows,
-    topOfMindEntries: entryRows.map((row) => ({ ...row, bodyRevision: row.bodyRevision.toString() })),
-    topOfMindEntrySignals: entrySignalRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
-      entryBodyRevision: row.entryBodyRevision?.toString() ?? null })),
-    /* Every row leaves with the person, a question they have not answered
-       included, and says which it is: `proposed` is "Is this you?" still
-       open or refused (principle-proposal.ts), never a principle they hold. */
-    principles: principleRows.map((row) => ({ ...row, statementRevision: row.statementRevision.toString(), proposed: isPrincipleProposed(row) })),
-    principleSignals: principleCitationRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
-      principleStatementRevision: row.principleStatementRevision?.toString() ?? null })),
-    principleStatements: principleStatementRows,
-    /* Which kind of line home chose, which kind their own reactions would
-       have put first, and when the line was seen and opened: labels and times,
-       and what was said is in `topOfMindEntries`. */
-    homeLineChoices: await read(db.select().from(homeLineChoices).where(eq(homeLineChoices.profileId, profileId)).orderBy(asc(homeLineChoices.createdAt), asc(homeLineChoices.id))),
-    consultations: consultationRows,
-    suppressions: suppressionRows,
-    feedback: feedbackRows.map((row) => ({ ...row, targetRevision: row.targetRevision?.toString() ?? null })),
-    decisionPrincipleCitations: decisionCitationRows,
-  };
+/** The parts put together, as the page puts them together (`lib/whole-export.ts` on the web). */
+export async function assembleProfileExport(db: WakaDb, profileId: string, limits?: ExportPartLimits): Promise<ProfileExport> {
+  const file: Record<string, unknown> = {};
+  let next: string | null = null;
+  do {
+    const part: ExportPart = await readExportPart(db, profileId, next, limits);
+    for (const [name, rows] of Object.entries(part.export)) file[name] = Array.isArray(rows) && Array.isArray(file[name]) ? [...file[name] as unknown[], ...rows] : rows;
+    next = part.next;
+  } while (next);
+  return file as ProfileExport;
 }
-
-export type ProfileExport = Awaited<ReturnType<typeof assembleProfileExport>>;
