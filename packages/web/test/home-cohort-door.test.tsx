@@ -45,14 +45,19 @@ vi.mock('../src/lib/api/lists', async (importOriginal) => ({
 
 import { forgetCohortMembership } from '../src/lib/cohort-membership';
 import { useCohortSeat } from '../src/lib/use-cohort-seat';
-import { forgetTogetherLists, useBroadcastFeed } from '../src/lib/use-together-door';
+import {
+  forgetTogetherLists,
+  isBroadcastSetAside,
+  setAsideBroadcast,
+  useBroadcastFeed,
+} from '../src/lib/use-together-door';
 
 const scope = { accountId: 'account-a', profileId: 'profile-a' };
 
 function Probe() {
   const cohort = useCohortSeat(scope);
   const feed = useBroadcastFeed(scope, cohort.seats.length > 0);
-  const lead = feed.shared[0] ?? null;
+  const lead = feed.shared.find((item) => !item.own) ?? null;
   return (
     <div data-probe>
       {lead ? (
@@ -61,6 +66,7 @@ function Probe() {
           <span data-body>{lead.body}</span>
         </div>
       ) : null}
+      <span data-shared-count>{feed.shared.length}</span>
       <span data-archived-count>{feed.archived.length}</span>
     </div>
   );
@@ -156,15 +162,78 @@ it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via cen
   expect(home).toContain('data-broadcast-bubble');
   expect(home).toContain('askingBroadcast');
   expect(home).toContain('simApiRef.current?.think((asking || askingBroadcast) && !mouthOpen)');
-  expect(home).toContain('/lists/${leadSharedItem.listId}?item=');
+  expect(home).toContain('/lists/waiting?item=');
   /* Cohort Console in Settings is gated to verified admins only */
   expect(home).toContain("auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') }");
   /* SavesOverlay gets Saved / Shared / Archived broadcast tabs (no cohort Public/Private toggle) */
   expect(home).toContain('broadcast={conversationProfile.type === \'human\'');
   expect(home).not.toContain('cohort={cohort.seat');
-  /* Cohort Console route requires admin */
+  /* Cohort Console route requires admin, and /lists/waiting precedes /lists/:id */
   const main = readFileSync(resolve(__dirname, '../src/main.tsx'), 'utf8');
   expect(main).toContain('path="/cohort-console" element={<RequireAuth requireAdmin');
+  expect(main.indexOf('path="/lists/waiting"')).toBeGreaterThan(-1);
+  expect(main.indexOf('path="/lists/waiting"')).toBeLessThan(main.indexOf('path="/lists/:id"'));
   const gate = readFileSync(resolve(__dirname, '../src/components/RequireAuth.tsx'), 'utf8');
   expect(gate).not.toMatch(/Navigate to="\/week"/);
+});
+
+it('excludes own broadcasts from Home lead, refreshes on online/pageshow (never a timer), picks up a new seat on return, and tracks set-aside per lead item', async () => {
+  const makeItem = (id: string, body: string, own = false) => ({
+    id,
+    listId: `list-${id}`,
+    listTitle: 'Talk',
+    groupId: 'cohort-1',
+    groupName: 'SNUTI 2027',
+    position: 0,
+    kind: 'text' as const,
+    body,
+    secondaryText: null,
+    attribution: null,
+    url: null,
+    revision: 1,
+    saveTimes: 0,
+    publishedAt: '2026-12-29T01:00:00.000Z',
+    dismissedAt: null,
+    own,
+  });
+
+  // 1. Starts with 0 cohorts -> 0 feed asks; admin adds user while app is open -> online picks up seat & feed!
+  await open();
+  expect(net.askedFeed).toBe(0);
+  net.cohorts = [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }];
+  net.feed = { shared: [makeItem('own-1', 'My own broadcast', true), makeItem('item-1', 'Broadcast #1')], archived: [] };
+  await act(async () => { window.dispatchEvent(new Event('online')); });
+  for (let i = 0; i < 12; i += 1) {
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+  }
+  expect(net.askedFeed).toBe(1);
+  // Own broadcast stays in Shared (count 2), but Home lead skips own and shows item-1!
+  expect(host.querySelector('[data-shared-count]')?.textContent).toBe('2');
+  expect(host.querySelector('[data-body]')?.textContent).toBe('Broadcast #1');
+
+  // 2. Per-item set-aside: setting aside item-1 keeps item-1 quiet while allowing a newer item-2 to surface
+  setAsideBroadcast('account-a:self', 'item-1');
+  expect(isBroadcastSetAside('account-a:self', 'item-1')).toBe(true);
+  expect(isBroadcastSetAside('account-a:self', 'item-2')).toBe(false);
+
+  // 3. Persisted pageshow (bfcache restore) refreshes feed and picks up Broadcast #2
+  net.feed = { shared: [makeItem('item-2', 'Broadcast #2'), makeItem('item-1', 'Broadcast #1')], archived: [] };
+  const ev = new Event('pageshow') as PageTransitionEvent;
+  Object.defineProperty(ev, 'persisted', { value: true });
+  await act(async () => { window.dispatchEvent(ev); });
+  for (let i = 0; i < 8; i += 1) {
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+  }
+  expect(net.askedFeed).toBe(2);
+  expect(host.querySelector('[data-body]')?.textContent).toBe('Broadcast #2');
+
+  // 4. No foreground timer polls /api/lists/items
+  const asksBeforeWait = net.askedFeed;
+  vi.useFakeTimers();
+  try {
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+    expect(net.askedFeed).toBe(asksBeforeWait);
+  } finally {
+    vi.useRealTimers();
+  }
 });

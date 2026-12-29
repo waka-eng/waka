@@ -121,6 +121,7 @@ const JoinCohort = lazy(() => import("./pages/JoinCohort"));
 const openTogether = () => import("./pages/Together");
 const Together = lazy(openTogether);
 const Week = lazy(() => import("./pages/Week"));
+const BroadcastSitting = lazy(() => import("./pages/BroadcastSitting"));
 const ListDetail = lazy(() => import("./pages/ListDetail"));
 const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const AdminHub = lazy(() => import("./pages/AdminHub"));
@@ -319,6 +320,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/together/c/:groupId/t/:momentId" element={<RequireAuth><SurfaceBoundary surface="talk"><Suspense fallback={<LoadingHome />}><Together view="talk" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together/c/:groupId/people" element={<RequireAuth><SurfaceBoundary surface="people"><Suspense fallback={<LoadingHome />}><Together view="people" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together/c/:groupId/week" element={<RequireAuth><SurfaceBoundary surface="your week"><Suspense fallback={<LoadingHome />}><Together view="week" /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/lists/waiting" element={<RequireAuth><SurfaceBoundary surface="shared inspirations"><Suspense fallback={<LoadingHome />}><BroadcastSitting /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/lists/:id" element={<RequireAuth><SurfaceBoundary surface="a shared list"><Suspense fallback={<LoadingHome />}><ListDetail /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/days" element={<RequireAuth><SurfaceBoundary surface="your days"><Suspense fallback={<LoadingHome />}><Days /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/:handle" element={<SurfaceBoundary surface="a public page"><Suspense fallback={<LoadingHome />}><PublicProfilePage /></Suspense></SurfaceBoundary>} />

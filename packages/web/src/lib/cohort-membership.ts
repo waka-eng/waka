@@ -38,9 +38,10 @@ export function inACohort(profileId: string): Promise<boolean> {
   return mine(profileId).then((cohorts) => cohorts.length > 0, () => false);
 }
 
-/** After joining or leaving a cohort: the next question is asked afresh. */
-export function forgetCohortMembership(): void {
-  asked.clear();
+/** After joining, leaving, or returning to the page: the next question is asked afresh. */
+export function forgetCohortMembership(profileId?: string): void {
+  if (profileId) asked.delete(profileId);
+  else asked.clear();
 }
 
 function normalizeSeat(raw: unknown): CohortSeat | null {

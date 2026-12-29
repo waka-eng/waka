@@ -1284,6 +1284,7 @@
   "listPrevItem": "Previous",
   "listNextItem": "Next",
   "listOneEndTitle": "All caught up.",
+  "listScopedEndTitle": "That's all of this one.",
   "listOneEndDone": "Done",
   "listSaveItem": "Save",
   "listSavingItem": "Saving…",

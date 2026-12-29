@@ -5,9 +5,10 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP seams only:
  *   - `lib/api/inspirations` (`createInspiration`, `addInspirationReflection`)
+ *   - `lib/api/inspiration-save-requests` (`fetchInspirationSaveRequest`)
  *   - `lib/api/lists` (`dismissBroadcastItem`)
  * The real `ListReader`, `BroadcastComposer`, `HomeBar`, `broadcast-lists`
- * helpers, `week-outbox`, and `localStorage` run intact.
+ * helpers, `save-list-item`, `week-outbox`, and `localStorage` run intact.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -20,6 +21,7 @@ import type { ApiReaderBroadcastListDetail } from "../src/lib/api/lists";
 const mocks = vi.hoisted(() => ({
   createInspiration: vi.fn(),
   addInspirationReflection: vi.fn(),
+  fetchInspirationSaveRequest: vi.fn(),
   dismissBroadcastItem: vi.fn(async () => undefined),
 }));
 
@@ -29,6 +31,11 @@ vi.mock("../src/lib/api/inspirations", async (importOriginal) => ({
   addInspirationReflection: (...args: unknown[]) => mocks.addInspirationReflection(...args),
 }));
 
+vi.mock("../src/lib/api/inspiration-save-requests", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../src/lib/api/inspiration-save-requests")>(),
+  fetchInspirationSaveRequest: (...args: unknown[]) => mocks.fetchInspirationSaveRequest(...args),
+}));
+
 vi.mock("../src/lib/api/lists", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/lib/api/lists")>(),
   dismissBroadcastItem: (...args: unknown[]) => mocks.dismissBroadcastItem(...args),
@@ -36,7 +43,7 @@ vi.mock("../src/lib/api/lists", async (importOriginal) => ({
 
 import { BroadcastComposer } from "../src/components/BroadcastComposer";
 import { HomeBar } from "../src/components/HomeBar";
-import { ListReader } from "../src/components/ListReader";
+import { ListReader, type BroadcastReviewCard } from "../src/components/ListReader";
 import type { ApiAuthoredBroadcastList, BroadcastAuthorApi } from "../src/lib/api/lists";
 import {
   buildListItemSavePayload,
@@ -45,7 +52,25 @@ import {
   listSaveRequestId,
   parseBulkPaste,
 } from "../src/lib/broadcast-lists";
-import { weekOutboxWaiting } from "../src/lib/week-outbox";
+import { flushWeekOutbox, listItemsWaiting, weekOutboxWaiting } from "../src/lib/week-outbox";
+
+function toCards(list: ApiReaderBroadcastListDetail): BroadcastReviewCard[] {
+  return list.items
+    .filter((item) => !item.saved && !item.dismissedAt)
+    .map((item) => ({
+      id: item.id,
+      listId: list.id,
+      groupName: list.groupName || "",
+      kind: item.kind,
+      body: item.body,
+      secondaryText: item.secondaryText,
+      attribution: item.attribution,
+      url: item.url,
+      revision: item.revision,
+      saveTimes: item.saveTimes,
+      dismissedAt: item.dismissedAt,
+    }));
+}
 
 const scope = { accountId: "acc-1", profileId: "prof-1" };
 
@@ -145,6 +170,9 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   mocks.dismissBroadcastItem.mockResolvedValue(undefined);
+  mocks.fetchInspirationSaveRequest.mockRejectedValue(
+    new ApiError({ status: 404, code: "save_not_found", message: "Not found" }),
+  );
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -225,7 +253,7 @@ it("ListReader opens straight in One-by-one with only Save, Add a thought, and P
 
   const onDone = vi.fn();
   await act(async () => {
-    root.render(<ListReader scope={scope} list={cohortList} locale="en-US" onDone={onDone} />);
+    root.render(<ListReader scope={scope} cards={toCards(cohortList)} locale="en-US" onDone={onDone} />);
   });
   await flush();
 
@@ -284,12 +312,12 @@ it("ListReader opens straight in One-by-one with only Save, Add a thought, and P
   expect(onDone).toHaveBeenCalledTimes(1);
 });
 
-it("ListReader skips already-saved items and lets you start directly on a requested item id", async () => {
+it("ListReader wraps to earlier undecided cards when starting on the last card", async () => {
   await act(async () => {
     root.render(
       <ListReader
         scope={scope}
-        list={fourItemList}
+        cards={toCards(fourItemList)}
         locale="en-US"
         initialItemId="44444444-4444-4444-8444-444444444444"
       />,
@@ -300,23 +328,182 @@ it("ListReader skips already-saved items and lets you start directly on a reques
   // Only the 3 unsaved items are in the queue (item 3 is already saved), starting on item 4
   expect(host.querySelectorAll(".waka-bl-dot").length).toBe(3);
   expect(host.textContent).toContain("Keep what stays with you after the room empties.");
+
+  // Passing item 4 MUST wrap to item 1 (never jump straight to All caught up!)
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="pass-item"]')!.click();
+  });
+  await flush();
+  expect(host.querySelector("[data-one-end]")).toBeNull();
+  expect(host.textContent).toContain("Build something small before spending more.");
 });
 
-it("queues offline list saves in week-outbox and shows waiting status", async () => {
-  mocks.createInspiration.mockRejectedValue(new ApiError({ status: 0, message: "Offline" }));
+it("ListReader walks multiple broadcasts in one sitting, updates kicker & scoped dots, calls onReach once per list, skips 404 pass, and appends mid-sitting arrivals", async () => {
+  const listAId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const listBId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const listCId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const cards: BroadcastReviewCard[] = [
+    {
+      id: "a-1",
+      listId: listAId,
+      groupName: "SNU Alpha",
+      kind: "text",
+      body: "Alpha card 1",
+      secondaryText: null,
+      attribution: null,
+      url: null,
+      revision: 1,
+      saveTimes: 0,
+      dismissedAt: null,
+    },
+    {
+      id: "a-2",
+      listId: listAId,
+      groupName: "SNU Alpha",
+      kind: "text",
+      body: "Alpha card 2",
+      secondaryText: null,
+      attribution: null,
+      url: null,
+      revision: 1,
+      saveTimes: 0,
+      dismissedAt: null,
+    },
+    {
+      id: "b-1",
+      listId: listBId,
+      groupName: "SNU Beta",
+      kind: "text",
+      body: "Beta card 1",
+      secondaryText: null,
+      attribution: null,
+      url: null,
+      revision: 1,
+      saveTimes: 0,
+      dismissedAt: null,
+    },
+  ];
+  const arrivedMidSitting: BroadcastReviewCard[] = [
+    {
+      id: "c-1",
+      listId: listCId,
+      groupName: "SNU Gamma",
+      kind: "text",
+      body: "Mid-sitting arrival",
+      secondaryText: null,
+      attribution: null,
+      url: null,
+      revision: 1,
+      saveTimes: 0,
+      dismissedAt: null,
+    },
+  ];
+  const onReach = vi.fn();
+  const onEmpty = vi.fn().mockResolvedValueOnce(arrivedMidSitting).mockResolvedValueOnce([]);
 
   await act(async () => {
-    root.render(<ListReader scope={scope} list={cohortList} locale="en-US" />);
+    root.render(<ListReader scope={scope} cards={cards} locale="en-US" onReach={onReach} onEmpty={onEmpty} />);
   });
   await flush();
 
+  // Broadcast A: 2 dots (scoped to Broadcast A only, NOT 3), kicker = SNU Alpha, onReach called only for A
+  expect(host.querySelector(".waka-bl-kicker")?.textContent).toBe("SNU Alpha");
+  expect(host.querySelectorAll(".waka-bl-dot").length).toBe(2);
+  expect(onReach).toHaveBeenCalledTimes(1);
+  expect(onReach).toHaveBeenCalledWith(listAId);
+
+  // Pass a-1 normally, then simulate a-2 taken down mid-review (404) -> both advance cleanly into Broadcast B!
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="save-item"]')!.click();
+    host.querySelector<HTMLButtonElement>('[data-act="pass-item"]')!.click();
+  });
+  await flush();
+  expect(host.textContent).toContain("Alpha card 2");
+
+  mocks.dismissBroadcastItem.mockRejectedValueOnce(new ApiError({ status: 404, message: "Gone" }));
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="pass-item"]')!.click();
+  });
+  await flush();
+
+  // Crossed into Broadcast B: kicker updates to SNU Beta, onReach fires once for B
+  expect(host.querySelector(".waka-bl-kicker")?.textContent).toBe("SNU Beta");
+  expect(host.textContent).toContain("Beta card 1");
+  expect(onReach).toHaveBeenCalledTimes(2);
+  expect(onReach).toHaveBeenNthCalledWith(2, listBId);
+
+  // Finish Broadcast B -> onEmpty fetches mid-sitting arrival from Gamma before showing All caught up!
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="pass-item"]')!.click();
+  });
+  await flush();
+  expect(onEmpty).toHaveBeenCalledTimes(1);
+  expect(host.querySelector("[data-one-end]")).toBeNull();
+  expect(host.querySelector(".waka-bl-kicker")?.textContent).toBe("SNU Gamma");
+  expect(host.textContent).toContain("Mid-sitting arrival");
+  expect(onReach).toHaveBeenNthCalledWith(3, listCId);
+
+  // Decide Gamma -> now truly All caught up!
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="pass-item"]')!.click();
+  });
+  await flush();
+  expect(host.querySelector("[data-one-end]")?.textContent).toContain("All caught up.");
+});
+
+it("queues offline list saves WITH optional thought in week-outbox, advances immediately, and delivers thought after unmount", async () => {
+  mocks.createInspiration.mockRejectedValueOnce(new ApiError({ status: 0, message: "Offline" }));
+
+  await act(async () => {
+    root.render(<ListReader scope={scope} cards={toCards(cohortList)} locale="en-US" />);
+  });
+  await flush();
+
+  // Write an optional thought while offline -> save hands over to outbox and advances to card 2!
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="add-note"]')!.click();
+  });
+  setControlValue(host.querySelector<HTMLTextAreaElement>(".waka-bl-reflection-field")!, "Remember this after the week.");
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="save-with-note"]')!.click();
   });
   await flush();
 
   expect(weekOutboxWaiting(scope)).toBe(1);
+  expect(listItemsWaiting(scope).has("11111111-2222-3333-4444-555555555555")).toBe(true);
   expect(host.querySelector("[data-waiting]")).not.toBeNull();
+  expect(host.textContent).toContain("Small sharp tools");
+
+  // Unmount ListReader completely, then come back online and flush outbox -> both save AND thought deliver!
+  await act(async () => { root.unmount(); });
+  root = createRoot(host);
+  mocks.createInspiration.mockResolvedValueOnce({
+    id: "insp-offline-1",
+    profileId: scope.profileId,
+    text: formatListItemSaveText(cohortList.items[0]!),
+    kind: "note",
+    source: "app",
+    visibility: "private",
+    createdAt: "2026-12-29T02:00:00.000Z",
+    updatedAt: "2026-12-29T02:00:00.000Z",
+    attachments: [],
+    reflections: [],
+  });
+  mocks.addInspirationReflection.mockResolvedValueOnce({
+    id: "refl-offline-1",
+    inspirationId: "insp-offline-1",
+    question: LIST_REFLECTION_QUESTION,
+    answer: "Remember this after the week.",
+    skipped: false,
+    createdAt: "2026-12-29T02:01:00.000Z",
+  });
+
+  await flushWeekOutbox(scope);
+  expect(weekOutboxWaiting(scope)).toBe(0);
+  expect(mocks.addInspirationReflection).toHaveBeenCalledWith(
+    "insp-offline-1",
+    { question: LIST_REFLECTION_QUESTION, answer: "Remember this after the week." },
+    expect.objectContaining({ profile: scope.profileId, requestId: expect.any(String) }),
+  );
 });
 
 it("HomeBar linked notice triggers onOpen on text click and onDismiss on × click", async () => {
