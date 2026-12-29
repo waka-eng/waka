@@ -1,4 +1,4 @@
-import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
+import { accountStoragePrefix, profileStorageKey, type ProfileStorageScope } from './profile-storage';
 import { isMobileBuild } from './platform';
 import { dropLeadingBlankLine, forgetLegacyMarks, liftLegacyMarks, type Placement } from './compose-blocks';
 
@@ -230,9 +230,9 @@ async function putInspirationDraft(scope: ProfileStorageScope, draft: Inspiratio
  * A ROW MARKED `queued` STAYS (2026-12-28): Save was pressed on it and it is
  * waiting for the network, so it is what `pendingSave:` is, not a draft. It
  * holds the only copy of that save's pictures. Only deleting the account
- * takes it (`waitingToo`).
+ * takes it (`forgetDraftsOf`).
  */
-export async function clearInspirationDrafts(scope: ProfileStorageScope, options: { waitingToo?: boolean } = {}): Promise<void> {
+export async function clearInspirationDrafts(scope: ProfileStorageScope): Promise<void> {
   const owner = ownerKey(scope);
   return transaction('readwrite', (store, done) => {
     /* A bare key, not an `IDBKeyRange`: the range object is a separate global
@@ -242,9 +242,18 @@ export async function clearInspirationDrafts(scope: ProfileStorageScope, options
       const cursor = request.result;
       if (!cursor) { done(undefined); return; }
       const row = cursor.value as Partial<StoredDraft> | undefined;
-      if ((typeof row?.savedInspirationId !== 'string' || !row.savedInspirationId) && (options.waitingToo || !row?.queued)) cursor.delete();
+      if ((typeof row?.savedInspirationId !== 'string' || !row.savedInspirationId) && !row?.queued) cursor.delete();
       cursor.continue();
     };
+  });
+}
+
+/** The account is gone: every row of every profile of it, waiting or saved. */
+export function forgetDraftsOf(accountId: string): Promise<void> {
+  const mine = accountStoragePrefix(accountId);
+  return transaction('readwrite', (store) => {
+    const each = store.openCursor();
+    each.onsuccess = () => { const row = each.result; if (!row) return; if ((row.value as Partial<StoredDraft>).owner?.startsWith(mine)) row.delete(); row.continue(); };
   });
 }
 

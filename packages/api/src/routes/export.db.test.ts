@@ -461,5 +461,9 @@ describe("the export: everything visible, and only yours", () => {
     expect([busy.status, busy.headers.get("retry-after"), (await busy.json() as { code: string }).code]).toEqual([429, "2", "export_busy"]);
     expect(others.status).toBe(200);
     expect((await appFor(owner).request("/api/export?after=")).status).toBe(200);
+    /* a part asked for as somebody else is not given: two people never stand in one file */
+    expect((await appFor(owner).request(`/api/export?after=&as=${owner.profileId}`)).status).toBe(200);
+    const another = await appFor(other).request(`/api/export?after=&as=${owner.profileId}`);
+    expect([another.status, (await another.json() as { code: string }).code]).toEqual([409, "another_account"]);
   });
 });

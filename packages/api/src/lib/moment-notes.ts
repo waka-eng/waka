@@ -55,23 +55,29 @@ export async function readNoteById(db: Db, profileId: string, noteId: string): P
   return row ? record(row, await marksOf(db, profileId, row.id)) : null;
 }
 
-/** One note a moment: writing again replaces its words. A note outside any moment is addressed by id. */
-export async function writeNote(db: Db, input: { profileId: string; momentId: string | null; noteId?: string; text: string }): Promise<NoteRecord | null> {
-  const now = new Date();
-  if (input.noteId) {
-    const [row] = await db.update(notes).set({ text: input.text, updatedAt: now })
-      .where(and(eq(notes.id, input.noteId), eq(notes.profileId, input.profileId))).returning();
-    return row ? record(row, await marksOf(db, input.profileId, row.id)) : null;
-  }
-  if (input.momentId) {
-    const [row] = await db.insert(notes).values({ profileId: input.profileId, groupMomentId: input.momentId, text: input.text, updatedAt: now })
-      .onConflictDoUpdate({ target: [notes.profileId, notes.groupMomentId], set: { text: input.text, updatedAt: now } }).returning();
-    return row ? record(row, await marksOf(db, input.profileId, row.id)) : null;
-  }
-  const [row] = await db.insert(notes).values({ profileId: input.profileId, groupMomentId: null, text: input.text, updatedAt: now }).returning();
-  return row ? record(row, []) : null;
+/**
+ * One note a talk: writing again replaces its words, unless they were begun
+ * from other words than the ones held (`was`, '' for none): then nothing is
+ * written and what is held is the answer. The row is locked before it is
+ * compared, so of two devices at the same moment one is told. The same words
+ * again are accepted: that is an answer that was lost.
+ */
+export async function writeTalkNote(db: Db, input: { profileId: string; momentId: string; text: string; was?: string }): Promise<{ note: NoteRecord; changed: boolean }> {
+  return db.transaction(async (tx) => {
+    const now = new Date(), mine = and(eq(notes.profileId, input.profileId), eq(notes.groupMomentId, input.momentId));
+    /* No note yet: made here, or by whoever was first, whose row is then waited for. */
+    const [made] = await tx.insert(notes).values({ profileId: input.profileId, groupMomentId: input.momentId, text: input.text, updatedAt: now })
+      .onConflictDoNothing({ target: [notes.profileId, notes.groupMomentId] }).returning();
+    if (made) return { note: record(made, []), changed: false };
+    const [held] = await tx.select().from(notes).where(mine).for('update');
+    if (!held) throw new Error('The note went away while it was being written');
+    const marks = await marksOf(tx as unknown as Db, input.profileId, held.id);
+    if (held.text === input.text) return { note: record(held, marks), changed: false };
+    if (input.was !== undefined && input.was !== held.text) return { note: record(held, marks), changed: true };
+    const [row] = await tx.update(notes).set({ text: input.text, updatedAt: now }).where(mine).returning();
+    return { note: record(row!, marks), changed: false };
+  });
 }
-
 /** The marked lines, as they stand in the note now; '' for a line past its end. */
 export function linesOf(text: string, lineStart: number, lineEnd: number): string {
   return text.split('\n').slice(lineStart, lineEnd + 1).join('\n').trim();

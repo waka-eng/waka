@@ -204,3 +204,72 @@ it('the profile export carries the note, its marks, the yes to the notice and th
   expect(exported.cohortPlacements).toHaveLength(1);
   expect(exported).toHaveProperty('cohortConsents');
 });
+
+/* ═══ TWO DEVICES, ONE NOTE (2026-12-29). ═══ The server kept whatever arrived
+   last. A device now says what its words were begun from, and one that was
+   begun from an older text is answered with what is held. */
+type Answer = { code?: string; note: { id: string; text: string } };
+const put = async (person: Person, momentId: string, body: { text: string; was?: string }, as = '') => {
+  const response = await call(person, 'PUT', `/moment/${momentId}${as}`, body);
+  return { status: response.status, body: await response.json() as Answer };
+};
+const heldText = async (person: Person, momentId: string) => (await (await call(person, 'GET', `/moment/${momentId}`)).json() as Answer).note?.text;
+
+it('words begun from an older text are not written over a newer one: the answer is what is held', async () => {
+  const student = await seedPerson(), classmate = await seedPerson();
+  const momentId = await seedCohort([student, classmate]);
+  expect((await put(student, momentId, { text: 'first 첫 줄', was: '' })).status).toBe(200);
+  expect((await put(student, momentId, { text: 'first 첫 줄\nlaptop', was: 'first 첫 줄' })).status).toBe(200);
+  const late = await put(student, momentId, { text: 'first 첫 줄\nphone', was: 'first 첫 줄' });
+  expect([late.status, late.body.code, late.body.note.text]).toEqual([409, 'changed_elsewhere', 'first 첫 줄\nlaptop']);
+  expect(await heldText(student, momentId)).toBe('first 첫 줄\nlaptop');
+  /* put together, it goes */
+  expect((await put(student, momentId, { text: 'first 첫 줄\nlaptop\nphone', was: late.body.note.text })).status).toBe(200);
+  /* a classmate's note of the same talk is another note: nothing of this one is answered */
+  const theirs = await put(classmate, momentId, { text: 'mine 내 것', was: 'something else' });
+  expect([theirs.status, theirs.body.note.text]).toEqual([200, 'mine 내 것']);
+});
+
+it('the same words sent twice are accepted, whatever they were begun from', async () => {
+  const student = await seedPerson();
+  const momentId = await seedCohort([student]);
+  await put(student, momentId, { text: 'half 반', was: '' });
+  const again = await put(student, momentId, { text: 'half 반', was: '' });
+  expect([again.status, again.body.note.text]).toEqual([200, 'half 반']);
+});
+
+it('an app that does not say what it began from writes as before', async () => {
+  const student = await seedPerson();
+  const momentId = await seedCohort([student]);
+  await put(student, momentId, { text: 'one', was: '' });
+  expect((await put(student, momentId, { text: 'two' })).status).toBe(200);
+  expect(await heldText(student, momentId)).toBe('two');
+});
+
+it('many devices at the same moment, on a talk with no note yet and on one that has: one is taken, every other is told', async () => {
+  const student = await seedPerson();
+  for (const begun of ['', 'held 줄']) {
+    const momentId = await seedCohort([student]);
+    if (begun) await put(student, momentId, { text: begun, was: '' });
+    const all = await Promise.all(['a', 'b', 'c', 'd', 'e', 'f'].map((own) => put(student, momentId, { text: `${begun}\n${own}`, was: begun })));
+    const taken = all.filter((one) => one.status === 200);
+    expect(taken).toHaveLength(1);
+    expect(all.filter((one) => one.status === 409).map((one) => one.body.note.text)).toEqual(Array(5).fill(taken[0]!.body.note.text));
+    expect(await heldText(student, momentId)).toBe(taken[0]!.body.note.text);
+  }
+});
+
+it('what one person\'s page sends is never written, read or saved as the person signed in now', async () => {
+  const writer = await seedPerson(), other = await seedPerson();
+  const momentId = await seedCohort([writer, other]);
+  const as = `?as=${writer.profileId}`;
+  const { body } = await put(writer, momentId, { text: NOTE, was: '' }, as);
+  expect(body.note.text).toBe(NOTE);
+  const wrong = await put(other, momentId, { text: 'theirs, not mine', was: '' }, as);
+  expect([wrong.status, wrong.body.code, wrong.body.note]).toEqual([409, 'another_account', undefined]);
+  expect((await call(other, 'GET', `/moment/${momentId}${as}`)).status).toBe(409);
+  expect((await call(other, 'POST', `/${body.note.id}/marks${as}`, { lineStart: 1, lineEnd: 1 })).status).toBe(409);
+  expect((await call(other, 'GET', `/${body.note.id}/export${as}`)).status).toBe(409);
+  expect(await heldText(other, momentId)).toBeUndefined();
+  expect((await call(writer, 'GET', `/${body.note.id}/export${as}`)).status).toBe(200);
+});

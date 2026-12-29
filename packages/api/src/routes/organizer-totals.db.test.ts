@@ -125,7 +125,8 @@ it('over many cohorts, no figure and no difference between two is about one to f
   }
   /* it is not true for want of anything shown, or of anything held */
   expect(shown).toBeGreaterThan(20); expect(held).toBeGreaterThan(20);
-});
+/* twenty-four cohorts made one after another: fifteen seconds on a quiet machine */
+}, 90_000);
 
 it('a round that made a few meetings says there were some, never how many', async () => {
   const c = await cohort(12), [a, b] = c.students as [string, string];

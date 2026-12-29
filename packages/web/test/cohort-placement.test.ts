@@ -43,7 +43,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => {
 
 import { clearUnsentDrafts } from '../src/lib/draft-eviction';
 import { handToHome, takeHandedToHome } from '../src/lib/bar-handoff';
-import { chooseCohortForSave, cohortPlacementsWaiting, flushCohortPlacements, forgetCohortPlacements, insteadOfKept, keepPress, keyOf, placeChosenSave, placeSaveInCohort, pressKept, takeSaveOutOfCohort } from '../src/lib/cohort-placement';
+import { chooseCohortForSave, cohortPlacementsWaiting, flushCohortPlacements, forgetCohortPlacements, insteadOfKept, keepPress, keyOf, placeChosenSave, placeSaveInCohort, pressKept, takeSaveOutOfCohort, watchPresses } from '../src/lib/cohort-placement';
 
 const scope = { accountId: 'account-a', profileId: 'profile-a' };
 const other = { accountId: 'account-a', profileId: 'profile-b' };
@@ -233,4 +233,16 @@ it('two tabs take turns on one save: the browser\'s lock is held for that save a
   try { await takeSaveOutOfCohort(scope, 'save-1', 'cohort-1'); } finally { vi.unstubAllGlobals(); }
   const name = 'waka-press:account-a:profile-a:save:cohort-1:save-1';
   expect([held, net.log]).toEqual([[`+${name}`, `-${name}`], ['out save-1 profile-a']]);
+});
+
+/* Walked in two real tabs (2026-12-29): made private in one, the other went on saying it was public. */
+it('what became of a press in one tab is told in the other, and only there once', async () => {
+  const heard: string[] = [], stop = watchPresses((news) => heard.push(`${news.now} ${keyOf(news.press)}`));
+  const otherTab = new BroadcastChannel('waka-presses'), there: string[] = []; otherTab.onmessage = (event) => { there.push((event.data as { now: string }).now); };
+  await takeSaveOutOfCohort(scope, 'save-1', 'cohort-1');
+  await vi.waitFor(() => expect(there).toEqual(['kept', 'landed']));
+  expect(heard).toEqual(['kept save:cohort-1:save-1', 'landed save:cohort-1:save-1']);
+  otherTab.postMessage({ scope, press: { what: 'save', id: 'save-2', in: false, groupId: 'cohort-1' }, now: 'landed' });
+  await vi.waitFor(() => expect(heard.at(-1)).toBe('landed save:cohort-1:save-2'));
+  stop(); otherTab.close();
 });

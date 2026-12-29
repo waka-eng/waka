@@ -89,6 +89,7 @@ import { onlyLinks } from "../lib/inspiration-input";
 import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspiration-preview";
 import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, editNeedsLook, editedNoteGone, saveEditAsNew, sendNoteEditLater } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
+import { anotherAccountHere } from "../lib/whose-session";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
 import { textLang } from "../lib/text-lang";
 import { wordsCanStand } from "../lib/note-words";
@@ -699,8 +700,12 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     const failed = () => { if (!same()) return; setSaveWaits(waits); setSaveFailed(true); };
     if (editedNoteGone(error)) {
       /* Deleted on another device: the words go on as a note of their own. */
-      void saveEditAsNew(scope, id).then((kept) => {
-        if (!mounted.current) return;
+      void (async () => {
+        /* Or somebody else is signed in, and it is not theirs to see: it waits for its writer. */
+        if (scope && await anotherAccountHere(scope.accountId)) { const later = sendNoteEditLater(scope, id, revision); if (same()) { setSaveWaits(later); setSaveFailed(true); } return null; }
+        return saveEditAsNew(scope, id);
+      })().then((kept) => {
+        if (kept === null || !mounted.current) return;
         if (!kept) { failed(); return; }
         setRows((all) => all.filter((row) => row.id !== id));
         if (openNow.current && openNow.current.id !== id) return;
@@ -1276,7 +1281,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   const noteLost = useRef<(id: string) => void>(() => undefined);
   noteLost.current = (id) => {
     setNoteGone(true); tellAddress.current?.('missing', id);
-    if (readNoteEdit(scope, id)?.look) void saveEditAsNew(scope, id).then((kept) => { if (kept && mounted.current) setNoteGone("kept"); });
+    if (scope && readNoteEdit(scope, id)?.look) void anotherAccountHere(scope.accountId).then((other) => !other && saveEditAsNew(scope, id)).then((kept) => { if (kept && mounted.current) setNoteGone("kept"); });
   };
   const letGo = useRef<string | null>(null);
   const wasOpen = useRef<string | null>(null);

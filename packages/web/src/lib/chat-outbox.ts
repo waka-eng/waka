@@ -13,6 +13,7 @@
 import {ApiError} from './api';
 import {createConversation,fetchConversation,saveConversationMessage} from './api/conversations';
 import {noteChatOn} from './chat-subjects';
+import {anotherAccountHere} from './whose-session';
 import {moveToNewChat,clearConversationDraft,pendingConversationDrafts,type PendingConversationDraft} from './conversation-drafts';
 import {clearDraftLineage} from './draft-lineage';
 import {letGoOfBytes} from './staged-bytes';
@@ -56,6 +57,8 @@ export async function flushChatMessages(scope:ProfileStorageScope,signal:AbortSi
     try{await send(scope,row,signal);clearConversationDraft(row);letGoOfBytes(row.value.attachments);clearDraftLineage(scope,row.key);}
     catch(reason){
       if(signal.aborted||!(reason instanceof ApiError)||reason.status===0||reason.status===401||reason.status===408||reason.status===429&&reason.code!=='conversation_full'||reason.status>=500)return;
+      /* not theirs to see: it waits for its writer */
+      if(reason.status===404&&await anotherAccountHere(scope.accountId))return;
       /* its chat is gone: the words wait in a new one, never in a chat nobody can open */
       if((reason.status===404||reason.status===410)&&!row.journal.startsWith('new:')&&await moveToNewChat(scope,row.journal))continue;
       refused.add(row.value.id);
