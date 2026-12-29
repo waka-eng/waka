@@ -14,7 +14,7 @@
  * of the person, where they can say it is not quite so.
  */
 import { gateOneAsk } from './chat-opening-gates.js';
-import { saidHeavy } from './conversation-turn.js';
+import { weary } from './weary-words.js';
 import { leavesForeignWord, lineBarIssue, pointsAtNothing } from './line-bar.js';
 import { besideAddress, onlyAddress } from './quoted-save.js';
 import type { AskedAnswerResult } from './model-provider.js';
@@ -28,7 +28,7 @@ const FEELS = /\b(?:afraid|scared|fear|fears|lonely|loneliness|happy|happier|hap
 /* Telling them, or telling them who they are. */
 const PRESCRIBES = /\byou (?:should|must|need to|have to|ought)\b|\b(?:try|start|stop|remember|make sure|let yourself|give yourself|keep) (?:to |\w+ing\b)|\bdon'?t forget\b|해야 ?(?:해|돼|하|겠)|하세요|보세요|으세요|해 ?봐요|해 ?보면 좋|합시다|시작하면 돼/iu;
 const ABOUT_THEM = /\byou(?:'re| are)? (?:always|never|only ever|tend to|really|truly|clearly)\b|\bpeople like you\b|당신|(?:늘|항상|언제나|절대|한 번도) [^.?!]{0,16}(?:사람|편이|타입)/iu;
-/* Hard days are wider than the words `heavyTalk` steps aside for. Nobody's grief is brought back as a question. */
+/* Hard days are wider than the words `weary-words.ts` holds. Nobody's grief is brought back as a question. */
 const HARD_DAY = /\b(?:died|passed away|funeral|grie(?:f|ving)|panic attack|can(?:'|’)?t (?:cope|breathe|go on)|breaking down|sobbing|cried all|hospice|miscarr\w*|abus(?:e|ed|ive)|assault\w*|hopeless|worst (?:day|week))\b|돌아가셨|장례|세상을 떠|하늘나라|공황|숨이 안 쉬|숨을 못 쉬|무너질 것|무너졌|(?:계속|밤새|펑펑|엉엉) ?울|버틸 수가 없|못 버티|견딜 수가 없|너무 (?:힘들|괴로|외로)|유산했|최악|(?:다|완전|전부) ?망했|학대|폭행|맞고 ?(?:자랐|살)/iu;
 
 export const ASKED_SENTENCE_MAX_EN = 140;
@@ -45,7 +45,7 @@ const SOUNDS_ALIKE = /(?:반죽|가죽)(?=은|이|을|에|과|도|만|으|의|�
 /** Grief, health, and everything the standing rules never let WAKA conclude. */
 export const tooTender = (said: string): boolean => {
   const text = said.replace(SOUNDS_ALIKE, '○');
-  return TENDER.test(text) || HARD_DAY.test(text) || saidHeavy([text]) || new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu').test(text);
+  return TENDER.test(text) || HARD_DAY.test(text) || weary(text) !== null || new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu').test(text);
 };
 
 /* "Shall we…", "how about…": an offer is taken up, never answered. */
