@@ -19,7 +19,7 @@ import { expect, it, vi } from "vitest";
 import * as tables from "../db/schema-people.js";
 import { isNight, peopleAvailable, peopleSettingsProblem } from "./people-base.js";
 import { mayReadReports, reportReadersProblem } from "./people-reports.js";
-import { enqueueLookForPeople, sweepPeopleScheduled, takePeopleTurnsScheduled } from "./queue.js";
+import { enqueueLookForPeople, takePeopleTurnsScheduled } from "./queue.js";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => { const path = join(dir, name); return statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : []; });
@@ -50,9 +50,9 @@ it("no row of theirs points at an inspiration, a signal, a top of mind, a princi
   expect([...new Set(to)].filter((name) => !name.startsWith("people_")).sort()).toEqual(["groups", "profiles", "sessions"]);
 });
 
-it("with WAKA_PEOPLE unset nothing is queued and nothing is swept, before any table is read", async () => {
+it("with WAKA_PEOPLE unset nobody is looked for and no turn is taken, before any table is read", async () => {
   vi.stubEnv("WAKA_PEOPLE", undefined); vi.stubEnv("DB_CONNECTION_URL", undefined);
-  try { expect([peopleAvailable(), await enqueueLookForPeople("10000000-0000-4000-8000-000000000001", "on"), await sweepPeopleScheduled(), await takePeopleTurnsScheduled()]).toEqual([false, null, null, null]); }
+  try { expect([peopleAvailable(), await enqueueLookForPeople("10000000-0000-4000-8000-000000000001", "on"), await takePeopleTurnsScheduled()]).toEqual([false, null, null]); }
   finally { vi.unstubAllEnvs(); }
 });
 

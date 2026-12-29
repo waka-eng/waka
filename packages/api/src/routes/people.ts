@@ -35,7 +35,7 @@
  *
  * A LINK'S TOKEN TRAVELS IN A BODY, never in an address, so it is in no log.
  * SOMEBODY WHO WAS STOPPED (`people-reports.ts`) reads `{ stopped: { text, writeTo } }`
- * alone from every GET, and 403 `stopped` from every act.
+ * alone from every GET (with the lines that are theirs alone at the first, which they may still delete), and 403 `stopped` from every act.
  * `night` is the UTC minute at which it is 22:00 where they are, worked out on the
  * phone; the time zone itself is not asked for.
  */
@@ -50,7 +50,7 @@ import { answerValueSchema, dropOwnLine, giveAnswer, ownLines, sayOfPlan, type C
 import { peopleAvailable, type Refusal } from "../lib/people-base.js";
 import { beginGroup, changeLink, changeMine, countTry, joinByLink, leaveChat, LINK_TRIES_PER_HOUR, listChats, localeOf, markRead, openLink, readChat, sendMessage, turnAway } from "../lib/people-chats.js";
 import { answerFound, readFinding, readFound, reportFound, setFinding } from "../lib/people-found.js";
-import { readStopped } from "../lib/people-reports.js";
+import { readStopped, refusedAsStopped } from "../lib/people-reports.js";
 import { forgetDevice, registerDevice } from "../lib/people-tellings.js";
 import { weekChance } from "../lib/people-week.js";
 import { peopleLocale } from "../lib/people-words.js";
@@ -135,7 +135,15 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
   /* Somebody who was stopped reads that, at the page and at every act; nothing else is done or shown. */
   routes.use("*", async (c, next) => {
     const stopped = await readStopped(db(), me(c), () => localeOf(db(), me(c)));
-    if (!stopped) return next();
+    if (!stopped) {
+      await next();
+      /* Stopped while their own press was on its way: said as it is, not as an error or a closed door. */
+      if (c.error ? refusedAsStopped(c.error) : c.req.method !== "GET" && c.res.status >= 400) { const late = await readStopped(db(), me(c), () => localeOf(db(), me(c))); if (late) c.res = refuseStopped(c, late); }
+      return;
+    }
+    /* What a meeting left with them is theirs still: they read it here, and may take it away. */
+    if (c.req.method === "DELETE" && /\/lines\/[^/]+$/.test(c.req.path)) return next();
+    if (c.req.method === "GET" && /\/people\/?$|^\/$/.test(c.req.path)) return c.json({ stopped, lines: await ownLines(db(), me(c)) });
     return c.req.method === "GET" ? c.json({ stopped }) : refuseStopped(c, stopped);
   });
 

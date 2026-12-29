@@ -28,7 +28,7 @@ export function AdminHome({
   const [status, setStatus] = useState<ApiAdminAnalyticsStatus | null>(null);
   const [attempt, setAttempt] = useState(0);
   /* Null for everybody but the two who read reports: to them the server says there is no such page, and no door is drawn. */
-  const [reports, setReports] = useState<{ waiting: boolean; late: boolean } | null>(null);
+  const [reports, setReports] = useState<{ waiting: boolean; late: boolean; unreadable: boolean } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,8 +114,8 @@ export function AdminHome({
             <li>
               <Link to="/admin/reports" className="waka-cohort-moment" data-door="reports">
                 <span>{say("reportsTitle")}</span>
-                <span className="waka-cohort-when" data-reports-state={reports.late ? "late" : reports.waiting ? "waiting" : "none"}>
-                  {say(reports.late ? "reportsDoorLate" : reports.waiting ? "reportsDoorWaiting" : "reportsNone")}
+                <span className="waka-cohort-when" data-reports-state={reports.unreadable ? "unreadable" : reports.late ? "late" : reports.waiting ? "waiting" : "none"}>
+                  {say(reports.unreadable ? "reportsUnreadable" : reports.late ? "reportsDoorLate" : reports.waiting ? "reportsDoorWaiting" : "reportsNone")}
                 </span>
               </Link>
             </li>

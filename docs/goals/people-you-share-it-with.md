@@ -102,10 +102,13 @@ Leaving, blocking or erasing an account takes a talk of two off both pages at on
 
 - The words of a talk that ended are held 7 days where nobody can read them and only a
   report can copy them, so nobody can write abuse, leave and be out of reach. Then they
-  are gone (the daily run takes them, so up to a day later). Block and report both work
+  are gone (the daily run takes them, so up to a day later). It runs whatever the switches say:
+  a lost setting closes the pages and keeps nobody's words. Block and report both work
   in those 7 days, on a talk that ended or that one left oneself.
 - A report keeps a copy of what was reported for the person who reads it. It goes when
-  the report is dealt with, and after 90 days at the very longest. What somebody who
+  the report is dealt with, and after 90 days at the very longest. An empty report
+  stands on after that, so none goes unread in silence, and while a report waits the empty
+  talk it is about stands too: that is how nobody who was in it can read the report. What somebody who
   erased their account had said stays in an open report until then, with nothing that
   says who it was. Their words anywhere else go with the account at once, so a talk whose
   other side erased themselves can no longer be reported with its words.
@@ -143,7 +146,8 @@ and a person who never turned it on.
 - **Who reads reports**: the founder and a second organizer, within a day (the founder's rule).
   Whose addresses those are is still to be filled in, and whether the same day in program week.
 - **How somebody who was stopped comes back**, if they write and are right. There is an address
-  to write to and no way back in the product.
+  to write to and no way back in the product. Decided (2026-12-29): a fourth act for the two who
+  read reports, "let this person back", built later, before many people are let in.
 - **The privacy policy and terms**: chats between people, WAKA reading them, how long
   they are held (7 days after a talk ends, 90 days in a report, an erased person's words
   in an open report), and sharing between strangers, read by the lawyer in Korean
@@ -166,11 +170,14 @@ or team you are both in.
 
 `/admin/reports`, for the two who are named and nobody else: to anybody else, an admin included,
 there is no such page. The oldest first; the reason, both people's words as copied, never who they
-are. Three acts: nothing wrong, end this talk (a group that goes on), stop this person. An act
-erases the copy and is kept as which, who and when. A reader who is one of the two never sees that
-report; it waits for the other reader. Neither person is told who reported or that anybody did.
+are. A report that nobody named may read is said to both of them, and not whose. One whose words
+went unread at 90 days stands last, empty. Three acts: nothing wrong, end this talk (a group that
+goes on), stop this person. An act erases the copy and is kept as which, who and when, for a year; then the whole report goes. Each
+reading leaves who read which report and on which day, never a word of it (`people_report_reads`). A reader who is or was in the talk, as either
+of the two or anybody else, never sees that report; it waits for the other reader. Neither person is told who reported or that anybody did.
 Somebody stopped leaves every talk, cannot come back into one, keeps WAKA alone as it was, and is
-told that and where to write. Nothing outside the page tells a reader that one waits; the door on
+told that and where to write; what a meeting left with them alone they still read and may delete.
+Nothing outside the page tells a reader that one waits; the door on
 `/admin` says when one has waited more than a day.
 
 ## Log
