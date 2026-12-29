@@ -46,6 +46,8 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { usePressGoes } from "../lib/again-by-itself";
+import { ApiError } from "../lib/api/http";
 import { answerFeedbackNovelty, createFeedback, disputePrinciple, updatePrinciple, type ApiPrinciple } from "../lib/api";
 import { useOptionalAuth } from "../lib/auth-context";
 import { t, type SupportedLocale } from "../lib/locales";
@@ -80,7 +82,11 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   const [left] = useState(() => readTyped(scope, about));
   const [draft, setDraft] = useState<string | null>(left?.text ?? null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /* A press the network ate goes by itself; one refused because the sentence
+     moved on another device reads it again and says so (2026-12-29). */
+  const goes = usePressGoes();
+  const [moved, setMoved] = useState(false);
+  const clear = () => { goes.forget(); setMoved(false); };
   /* THE FIELD IS AS TALL AS ITS WORDS (2026-12-27). It was two rows whatever
      it held, so a sentence of three lines opened already cut, and a longer
      one was written through a slot. It grows with the words to a cap the
@@ -107,41 +113,38 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("pointerdown", leave, true); document.removeEventListener("keydown", escape); };
   }, [said, profileId]);
-  const answer = (act: () => Promise<unknown>) => {
+  /** What is held, read again. The answer has landed whether or not this read does. */
+  const readAgain = async () => { try { await onAnswered(); } catch { /* read again with the next visit */ } };
+  const send = (work: () => Promise<unknown>) => {
     if (busy) return;
-    setBusy(true); setFailed(false);
-    void act()
-      .then(async () => { principleVisitDone(profileId); await onAnswered(); })
-      .catch(() => setFailed(true))
-      .finally(() => setBusy(false));
+    setBusy(true); setMoved(false);
+    void goes.go(async () => {
+      try { await work(); }
+      catch (reason) { if (reason instanceof ApiError && reason.status === 409) { await readAgain(); setMoved(true); } throw reason; }
+    }).finally(() => setBusy(false));
+  };
+  const answer = (act: () => Promise<unknown>) => {
+    send(async () => { await act(); principleVisitDone(profileId); await readAgain(); });
   };
   const yes = () => {
-    if (busy) return;
-    setBusy(true); setFailed(false);
-    void createFeedback({ targetType: "principle", targetId: row.id, value: "true",
-      ...(row.statementRevision ? { targetRevision: row.statementRevision } : {}), ...(profile ? { profile } : {}) })
-      .then(async (verdict) => {
-        onYes?.();
-        /* Their own sentence, their own yes: the second answer is theirs to give. */
-        if (verdict?.id) { principleSaidYes(profileId, row, verdict.id); setSaid(verdict.id); }
-        else principleVisitDone(profileId);
-        await onAnswered();
-      })
-      .catch(() => setFailed(true))
-      .finally(() => setBusy(false));
+    send(async () => {
+      const verdict = await createFeedback({ targetType: "principle", targetId: row.id, value: "true",
+      ...(row.statementRevision ? { targetRevision: row.statementRevision } : {}), ...(profile ? { profile } : {}) });
+      onYes?.();
+      /* Their own sentence, their own yes: the second answer is theirs to give. */
+      if (verdict?.id) { principleSaidYes(profileId, row, verdict.id); setSaid(verdict.id); }
+      else principleVisitDone(profileId);
+      await readAgain();
+    });
   };
   const second = (novelty: "knew" | "new") => {
-    if (busy || !said) return;
-    setBusy(true); setFailed(false);
-    void answerFeedbackNovelty(said, novelty)
-      .then(() => { if (onward) { principleGoesOn(profileId); setWent(true); } else principleVisitDone(profileId); })
-      .catch(() => setFailed(true))
-      .finally(() => setBusy(false));
+    if (!said) return;
+    send(async () => { await answerFeedbackNovelty(said, novelty); if (onward) { principleGoesOn(profileId); setWent(true); } else principleVisitDone(profileId); });
   };
   const no = () => answer(() => disputePrinciple(row.id, row.statementRevision, profile));
   const [over, setOver] = useState(left?.over ?? "");
-  const write = (text: string, beside: string) => { setDraft(text); setOver(beside); keepTyped(scope, about, text !== row.statement || beside.trim() ? { text, over: beside } : null); };
-  const putAway = () => { setFailed(false); setDraft(null); setOver(""); keepTyped(scope, about, null); };
+  const write = (text: string, beside: string) => { clear(); setDraft(text); setOver(beside); keepTyped(scope, about, text !== row.statement || beside.trim() ? { text, over: beside } : null); };
+  const putAway = () => { clear(); setDraft(null); setOver(""); keepTyped(scope, about, null); };
   const save = () => {
     const text = draft?.trim();
     if (!text) return;
@@ -161,7 +164,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   if (said) return (
     <span ref={whole} className="waka-ask waka-ask--bubble" data-principle-question={row.id} data-principle-second="1">
       <span className="jar-char-bubble-reading waka-ask-words">{row.statement}</span>
-      {failed ? <span className="waka-ask-failed" role="alert">{say("worldDisputeNotRecorded")}</span> : null}
+      {goes.said ? <span className="waka-ask-failed" role="alert">{say(goes.said)}</span> : null}
       <span className="jar-char-bubble-acts">
         <button type="button" className={quiet} data-answer="knew" disabled={busy} onClick={() => second("knew")}>{say("backKnew")}</button>
         <button type="button" className={quiet} data-answer="new" disabled={busy} onClick={() => second("new")}>{say("backNew")}</button>
@@ -174,25 +177,25 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
         {/* Gone while they write: their field asks, and a bubble asks one thing. */}
         <span className="jar-char-bubble-of">{say("worldPrincipleAsk")}</span>
         <AskWords text={row.statement} locale={locale} from={onFrom} />
-        {failed ? <span className="waka-ask-failed" role="alert">{say("worldDisputeNotRecorded")}</span> : null}
+        {goes.said ? <span className="waka-ask-failed" role="alert">{say(goes.said)}</span> : null}
         <span className="jar-char-bubble-acts">
           <button type="button" className={act} data-answer="yes" disabled={busy} onClick={yes}>{say("worldBubbleYes")}</button>
-          <button type="button" className={quiet} data-answer="not-quite" disabled={busy} onClick={() => { setFailed(false); setDraft(row.statement); }}>{say("worldReadingNotQuite")}</button>
+          <button type="button" className={quiet} data-answer="not-quite" disabled={busy} onClick={() => { clear(); setDraft(row.statement); }}>{say("worldReadingNotQuite")}</button>
           <button type="button" className={quiet} data-answer="no" disabled={busy} onClick={no}>{say("worldPrincipleAskNo")}</button>
         </span>
       </> : <>
-        <textarea ref={field} className="waka-ask-edit" aria-label={say("worldPrincipleInYourWords")} value={draft} rows={1} autoFocus={!left}
+        <textarea ref={field} className="waka-ask-edit" aria-label={say("worldPrincipleInYourWords")} value={draft} rows={1} autoFocus={!left} readOnly={busy} dir="auto"
           data-jar-interactive="1"
           onChange={(event) => write(event.target.value, over)}
           onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); putAway(); } }} />
         <input type="text" className="waka-ask-edit waka-ask-over" data-principle-over="1" data-jar-interactive="1" maxLength={PRINCIPLE_OVER_MAX}
-          aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={over} autoComplete="off"
+          aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={over} autoComplete="off" readOnly={busy}
           onChange={(event) => write(draft, event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); putAway(); }
             else if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); save(); }
           }} />
-        {failed ? <span className="waka-ask-failed" role="alert">{say("worldNotSaved")}</span> : null}
+        {goes.said ? <span className="waka-ask-failed" role="alert">{say(moved ? "worldPrincipleChangedElsewhere" : goes.said)}</span> : null}
         <span className="jar-char-bubble-acts">
           <button type="button" className={act} data-answer="save" disabled={busy || !draft.trim()} onClick={save}>{say(busy ? "worldSaving" : "worldSave")}</button>
           <button type="button" className={quiet} disabled={busy} onClick={putAway}>{say("worldLeaveIt")}</button>

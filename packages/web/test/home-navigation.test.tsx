@@ -23,6 +23,7 @@ import { openNoteActions } from './helpers/note-actions';
 import { loadInspirations, loadInspiration, type InspirationDetail } from '../src/lib/data';
 import { putPrincipleInCohort, takePrincipleOutOfCohort } from '../src/lib/api/cohorts';
 import { forgetCohortMembership } from '../src/lib/cohort-membership';
+import {ApiError} from '../src/lib/api/http';
 import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,disputePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
 
 /* THE ROOM "Renamed room" IS GONE FROM THESE FACTS (founder, 2026-10-12: "방
@@ -417,6 +418,20 @@ it('keeps the selected principle and its route after editing, so Back returns to
   expect(statementSaid()).toBe('Leave unhurried time for thought.');
   expect(updatePrinciple).toHaveBeenCalledWith('principle-one','Leave unhurried time for thought.', expect.objectContaining({ profile: VIEWER_ID }));
   await navigate(-1);expect(location.pathname+location.search).toBe('/');
+});
+it('words written for a principle go by themselves when the network ate the press, and stand once saved even where the list cannot be read',async()=>{
+  principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
+  vi.mocked(updatePrinciple).mockReset().mockRejectedValueOnce(new ApiError({status:0,message:'none'})).mockImplementation(async(_id,text)=>({...principleState.rows[0]!,statement:text,statementRevision:'5'}));
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  await choose('Edit');
+  const editor=()=>world!.container.querySelector<HTMLTextAreaElement>('[aria-label="This principle in your own words"]');
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(editor()!,'Leave unhurried time.');editor()!.dispatchEvent(new Event('input',{bubbles:true}));});
+  await act(async()=>inPage('Save')!.click());await settle();
+  expect(editor()!.value).toBe('Leave unhurried time.');expect(document.body.textContent).toContain('Not sent yet. It will send itself.');
+  vi.mocked(fetchPrinciples).mockRejectedValueOnce(new ApiError({status:503,message:'busy'}));
+  await act(async()=>{window.dispatchEvent(new Event('online'));});await settle();
+  expect(updatePrinciple).toHaveBeenCalledTimes(2);expect(editor()).toBeNull();
+  expect(statementSaid()).toBe('Leave unhurried time.');expect(document.body.textContent).not.toContain('Not sent yet.');
 });
 /* WHAT THEIR OWN WORDS WIN OVER (goal principles-find-people, phase 4). One
    quiet line on the rewrite form: theirs to fill or leave, never pre-filled

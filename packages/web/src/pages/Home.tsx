@@ -1,5 +1,5 @@
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
-import { useAgainByItself } from "../lib/again-by-itself";
+import { mayGoYet, useAgainByItself, usePressGoes } from "../lib/again-by-itself";
 import {askAhead} from '../lib/opening-ahead';
 import { sameWords } from '../lib/same-words';
 import {chatOnSubject} from '../lib/chat-subjects';
@@ -7676,56 +7676,71 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * ever had to support. The route still answers on the server; nothing in
    * the product calls it, and retiring the endpoint is its own decision.
    */
+  /* AN ACT THE NETWORK ATE GOES BY ITSELF, AND ONE THAT LANDED HAS LANDED
+     (2026-12-29). The list read after each act was part of it, so a save that
+     arrived was called a failure when only that read had failed, and pressing
+     again was refused for having arrived. The read goes again on its own. */
+  const [principlesStale, setPrinciplesStale] = useState(false);
+  const rereadPrinciples = useCallback(() => reloadPrinciples().then(() => setPrinciplesStale(false), () => setPrinciplesStale(true)), [reloadPrinciples]);
+  useAgainByItself(principlesStale, rereadPrinciples);
+  const principleGoes = usePressGoes(), principleWaits = useRef(false);
+  const actOnPrinciple = useCallback((work: () => Promise<unknown>, refused: string) => {
+    setPBusy(true);
+    void principleGoes.go(async () => {
+      try { await work(); }
+      catch (err) {
+        const moved = (err as { status?: number })?.status === 409;
+        if (moved) void rereadPrinciples();
+        principleWaits.current = mayGoYet(err);
+        setCharSay(mayGoYet(err) ? say('worldSendsItself') : moved ? say('worldPrincipleChangedElsewhere') : whyFailed(err, refused));
+        throw err;
+      }
+      if (principleWaits.current) { principleWaits.current = false; setCharSay(''); }
+      await rereadPrinciples();
+    }).finally(() => setPBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rereadPrinciples, whyFailed]);
+
   const savePrinciple = useCallback(() => {
     const draft = pDraft;
     if (!draft || pBusy) return;
     const text = draft.text.trim();
     if (text === "") return;
-    setPBusy(true);
     const before = principles.find(row => row.id === draft.id);
     const over = draft.over.trim();
     /* Sent when they typed one, and as null when they emptied their own. */
     const theirs = over ? { chosenOver: over } : before?.chosenOverByOwner ? { chosenOver: null } : {};
-    void updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: before?.statementRevision, ...theirs }
-      : 'chosenOver' in theirs ? theirs : undefined)
-      .then(() => { keepTyped(storageScope, `principle:${draft.id}`, null); return reloadPrinciples(); })
-      .then(() => {
-        setPDraft(null);
-      })
-      .catch((err) => setCharSay(whyFailed(err, say("worldNotSaved"))))
-      .finally(() => setPBusy(false));
-  }, [pDraft, pBusy, reloadPrinciples, whyFailed, memoryScope, principles, storageScope]);
+    actOnPrinciple(async () => {
+      const now = await updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: before?.statementRevision, ...theirs }
+        : 'chosenOver' in theirs ? theirs : undefined);
+      keepTyped(storageScope, `principle:${draft.id}`, null); setPDraft(null);
+      /* Their words stand at once, even where the list cannot be read yet. */
+      if (now?.id === draft.id) setPrincipleMemory(memory => ({ ...memory, rows: memory.rows.map(row => row.id === now.id ? { ...row, statement: now.statement, statementRevision: now.statementRevision, locked: now.locked } : row) }));
+    }, say("worldNotSaved"));
+  }, [pDraft, pBusy, actOnPrinciple, memoryScope, principles, storageScope]);
 
   const disputeThisPrinciple = useCallback(
     (id: string, disputeId?: string, targetRevision?: string) => {
       if (pBusy) return;
-      setPBusy(true);
-      (disputeId ? undoPrincipleDispute(id, disputeId, memoryScopeRef.current?.profileId) : disputePrinciple(id, targetRevision, memoryScopeRef.current?.profileId))
-        .then(() => reloadPrinciples())
-        .catch((err) => {
-          if ((err as { code?: string })?.code === 'feedback_target_changed') void reloadPrinciples();
-          setCharSay(whyFailed(err, say("worldDisputeNotRecorded")));
-        })
-        .finally(() => setPBusy(false));
+      actOnPrinciple(() => disputeId ? undoPrincipleDispute(id, disputeId, memoryScopeRef.current?.profileId) : disputePrinciple(id, targetRevision, memoryScopeRef.current?.profileId),
+        say("worldDisputeNotRecorded"));
     },
-    [pBusy, reloadPrinciples, whyFailed],
+    [pBusy, actOnPrinciple],
   );
 
   const removePrinciple = useCallback(
     (id: string) => {
       if (pBusy) return;
-      setPBusy(true);
-      deletePrinciple(id, memoryScopeRef.current?.profileId)
-        .then(() => reloadPrinciples())
-        .then(() => {
-          setPGoing(null);
-          const nav = viewNavigationRef.current;
-          nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'principles' }, { replace: true });
-        })
-        .catch((err) => setCharSay(whyFailed(err, say("worldPrincipleStillHere"))))
-        .finally(() => setPBusy(false));
+      actOnPrinciple(async () => {
+        /* Gone already, by a try whose answer was lost: it is what they asked for. */
+        await deletePrinciple(id, memoryScopeRef.current?.profileId).catch((err: unknown) => { if ((err as { status?: number })?.status !== 404) throw err; });
+        setPrincipleMemory(memory => ({ ...memory, rows: memory.rows.filter(row => row.id !== id) }));
+        setPGoing(null);
+        const nav = viewNavigationRef.current;
+        if (nav.view?.principleId === id) nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'principles' }, { replace: true });
+      }, say("worldPrincipleStillHere"));
     },
-    [pBusy, reloadPrinciples, whyFailed],
+    [pBusy, actOnPrinciple],
   );
 
   /* MOVED PAST THE CARD BESIDE IT, NOT DRAGGED. Rank IS the ordering — "states render,
@@ -8870,8 +8885,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      a card used to leave the page for a second list of the same sentences
      on another ground (docs/six-laws.md). `above` and `below` are the cards
      beside it on the page, which is what the arrows move it past. */
-  const dropPDraft = () => { if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
-  const writePDraft = (next: { id: string; text: string; over: string }) => { setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
+  const dropPDraft = () => { principleGoes.forget(); if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
+  const writePDraft = (next: { id: string; text: string; over: string }) => { principleGoes.forget(); setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
   /** "<" and Escape while one is being edited: out of the edit, and with words typed it asks. */
   const leavePDraft = () => {
     if (pBusy) return;
@@ -8888,6 +8903,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
         rows={1}
         autoFocus
+        readOnly={pBusy}
+        dir="auto"
         onChange={(e) =>
           writePDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
         }
@@ -8902,7 +8919,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           what these words win over. Never required,
           never checked, never filled by WAKA. */}
       <input type="text" className="jar-ground-edit jar-principle-over" data-principle-over="1" maxLength={PRINCIPLE_OVER_MAX}
-        aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off"
+        aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off" readOnly={pBusy}
         onChange={(e) => writePDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
         onKeyDown={(e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leavePDraft(); }

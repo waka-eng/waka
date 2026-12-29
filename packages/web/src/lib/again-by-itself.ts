@@ -71,5 +71,7 @@ export function usePressGoes() {
     }
   };
   useAgainByItself(trouble === "waits", () => (owed.current ? go(owed.current) : undefined));
-  return { go, said: trouble === "waits" ? "worldSendsItself" as const : trouble ? "worldPressAgain" as const : null };
+  /** They went on to another answer, or changed the words: the old press is not theirs any more. */
+  const forget = () => { owed.current = null; setTrouble(null); };
+  return { go, forget, said: trouble === "waits" ? "worldSendsItself" as const : trouble ? "worldPressAgain" as const : null };
 }
