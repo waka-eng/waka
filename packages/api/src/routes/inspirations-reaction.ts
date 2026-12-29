@@ -62,6 +62,7 @@ import { declineTheSameGuess } from "../lib/hunches.js";
 import { correctSaveReaction, markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReactions } from "../lib/save-reactions.js";
 import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
+import { saidNo } from "../lib/said-no.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
@@ -80,7 +81,8 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const db = getDatabase();
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
-    for (const row of await readUnsaidReactions(db, target.profileId, new Date(), query.data.today ? new Date(query.data.today) : undefined)) {
+    const [unsaid, no] = await together(() => readUnsaidReactions(db, target.profileId, new Date(), query.data.today ? new Date(query.data.today) : undefined), () => saidNo(db, target.profileId));
+    for (const row of unsaid.map(each => ({ ...each, no }))) {
       const held = await readSaveLink(db, target.profileId, row.inspirationId, row);
       const link = held ? { save: held.save, why: held.why } : null;
       const ask = link ? null : row.ask;
@@ -204,11 +206,12 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const id = idCheck.data.toLowerCase();
     /* Three facts about one save of theirs, none waiting on another (each names the owner itself).
        The job is read before the line: a line written in between is found, never missed. */
-    const [[save], [job], reaction] = await together(() => db.select({ id: inspirations.id, source: inspirations.source, excluded: inspirations.memoryExcludedAt }).from(inspirations)
+    const [[save], [job], stored, no] = await together(() => db.select({ id: inspirations.id, source: inspirations.source, excluded: inspirations.memoryExcludedAt }).from(inspirations)
       .where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1),
       () => db.select({ status: backgroundJobs.status, later: reactionIsLater(target.profileId) }).from(backgroundJobs)
         .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1),
-      () => readSaveReaction(db, target.profileId, id));
+      () => readSaveReaction(db, target.profileId, id), () => saidNo(db, target.profileId));
+    const reaction = stored && { ...stored, no };
     if (!save) return c.json({ error: "Inspiration not found" }, 404);
     /* Out of memory: nothing is looked for, and nothing is said. */
     if (save.excluded && !reaction) return c.json({ phase: "none" as const }, 200);
@@ -238,7 +241,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
          line lands, `ready` may name a different earlier save: the one the
          line is about (`link_with_why` comes before `link_only`). */
       const looking = await readLooking(db, target.profileId, id);
-      return c.json({ phase: "pending" as const, ...(looking.candidates ? { candidates: looking.candidates } : {}),
+      return c.json({ phase: "pending" as const, ...(looking.comparing ? { comparing: true as const } : {}), ...(looking.candidates ? { candidates: looking.candidates } : {}),
         ...(looking.link ? { link: looking.link } : {}), ...(looking.own ? { own: looking.own } : {}) }, 200);
     }
     const moment = await readSaveMoment(db, target.profileId, id, null);

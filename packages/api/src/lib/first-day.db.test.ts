@@ -52,7 +52,8 @@ async function newcomer(locale: 'en-US' | 'ko-KR') {
     const said = await (await app.request(`/api/inspirations/${id}/reaction`)).json() as { phase: string; thought?: string; link?: { save: { id: string }; why: string | null } | null };
     return { id, said };
   };
-  return { profileId, save };
+  const moment = async (id: string) => await (await app.request(`/api/inspirations/${id}/reaction`)).json() as { phase: string; comparing?: true };
+  return { profileId, save, moment };
 }
 
 it('says a thought of its own on the first, over the first on the second, and across them on the third, all in one sitting', async () => {
@@ -106,4 +107,20 @@ it('tells the writer what the first, second and third ask of it, and nothing aft
   const asked = (earlierCount: number) => JSON.stringify(buildSaveReactionRequest({ preferredLocale: 'ko-KR', save: { id: 'a', savedOn: '2026-12-28', material: 'their words: 발표' }, recent: [], earlierCount }).contents);
   for (const [at, line] of FIRST_DAY_LINES.entries()) expect(asked(at)).toContain(line);
   expect(FIRST_DAY_LINES.some(line => asked(3).includes(line))).toBe(false);
+});
+
+it('while the second and the third are thought about, says that they are looked at with the ones before; the first and the fourth are not', async () => {
+  const p = await newcomer('ko-KR'), other = await newcomer('ko-KR'), waits: unknown[] = [];
+  const nothing = () => ({ line: '', anchor: '', connectsTo: [] });
+  await other.save('남의 메모', nothing);
+  const ids: string[] = [];
+  for (const text of ['국은 눈을 감고 간을 본다', '기타는 불을 끄고 조율한다', '버스 창가에 앉아 있었다', '우산을 그냥 빌려줬다']) {
+    const { id } = await p.save(text, nothing);
+    await t.sql`DELETE FROM save_reactions WHERE inspiration_id=${id}`;
+    await t.sql`UPDATE background_jobs SET status='pending' WHERE type='react_to_save' AND payload->>'inspirationId'=${id}`;
+    waits.push(await p.moment(id)); ids.push(id);
+  }
+  expect(waits.map(row => (row as { comparing?: true }).comparing ?? false)).toEqual([false, true, true, false]);
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${ids[0]!}`;
+  expect(await p.moment(ids[1]!), 'the one before it is left out: there is nothing to look at').not.toHaveProperty('comparing');
 });

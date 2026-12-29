@@ -49,6 +49,7 @@ import type { ModelProvider, SaveReactionInput, SaveReactionResult } from './mod
 import { together } from './together.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice, saysNothing } from './save-reaction-material.js';
+import { saidNo, saysItAgain } from './said-no.js';
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
@@ -84,10 +85,12 @@ const day = (at: Date) => at.toISOString().slice(0, 10);
 export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
 
 /** Every save made before this one, in memory or not. */
-export async function countEarlierSaves(db: Reader, profileId: string, inspirationId: string): Promise<number> {
-  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(inspirations)
+export const countEarlierSaves = async (db: Reader, profileId: string, inspirationId: string): Promise<number> => (await earlierSaves(db, profileId, inspirationId)).all;
+/** All the saves before this one, and how many of them are not left out of memory. */
+export async function earlierSaves(db: Reader, profileId: string, inspirationId: string): Promise<{ all: number; held: number }> {
+  const [row] = await db.select({ all: sql<number>`count(*)::int`, held: sql<number>`(count(*) FILTER (WHERE ${inspirations.memoryExcludedAt} IS NULL))::int` }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), madeBefore(db, profileId, inspirationId)));
-  return row?.count ?? 0;
+  return row ?? { all: 0, held: 0 };
 }
 /* Asked of the save itself, so it needs no earlier answer. Their order is the order they were made in, and by id at the same instant. */
 const madeBefore = (db: Reader, profileId: string, inspirationId: string) => sql`(${inspirations.createdAt}, ${inspirations.id}) < (${db.select({ at: sql`made.created_at`, id: sql`made.id` })
@@ -216,7 +219,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   if (!provider.reactToSave) return 'skipped';
   /* One line per save: a second read landing never buys a second call. */
   if (await readSaveReaction(db, input.profileId, input.inspirationId)) return 'skipped';
-  const loaded = await loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes);
+  const [loaded, no] = await together(() => loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes), () => saidNo(db, input.profileId));
   if (!loaded) return 'skipped';
   let result: SaveReactionResult;
   /* A dropped connection or a provider's 429/5xx is asked once more, at
@@ -233,7 +236,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   }
   const amongFirst = loaded.input.earlierCount < FIRST_SAVES_TOGETHER;
   type Thought = Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo'>;
-  const judge = (answer: Thought): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' | 'below_bar' | 'not_shown' } => {
+  const judge = (answer: Thought): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' | 'below_bar' | 'not_shown' | 'said_no' } => {
     const gated = judgeOwnRules(answer);
     if ('refused' in gated) return gated;
     /* AND THE BAR EVERY LINE IS HELD TO (`line-bar.ts`, founder,
@@ -242,12 +245,14 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
        names something of this save. */
     const issue = lineBarIssue(gated.line, [{ id: input.inspirationId, texts: [loaded.ground] }]);
     if (TIME_APART.test(gated.line) && !TIME_APART.test(loaded.ground)) return { refused: 'weak_line' };
+    /* Nor what they said no to, or put right, wherever they said it. */
+    if (saysItAgain(gated.line, no)) return { refused: 'said_no' };
     return issue && ['surface', 'invitation', 'template', 'verdict', 'foreign_word', 'made_up_address'].includes(issue) ? { refused: 'weak_line' } : gated;
   };
   const judgeOwnRules = (answer: Thought) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
   /* THE LINK IS CHOSEN IN CODE (`save-link.ts`): every one offered is held
      to both saves' own words, and the best placed that stands is the one. */
-  const choose = (answer: typeof result) => chooseSaveLink(answer.links, { ground: loaded.ground, voice: loaded.voice,
+  const choose = (answer: typeof result) => chooseSaveLink(answer.links?.filter(row => !saysItAgain(row.line, no)), { ground: loaded.ground, voice: loaded.voice,
     preferredLocale: loaded.input.preferredLocale, savedAt: loaded.savedAt, amongFirst, candidates: loaded.candidates });
   /* THE BEST OF THREE THOUGHTS (2026-12-28): one call writes them, reads each
      back and marks it, and they arrive best first (`parseSaveReaction`). The
@@ -281,7 +286,8 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   /* A link that stands needs no second ask: its line is what is said. Nor
      does a thought that passed the checks and is only under the bar: before the
      drafts were marked that save cost one call, and it still does. */
-  if ('refused' in gated && !link && gated.refused !== 'below_bar') {
+  /* And one they have already refused is let go: another is not bought. */
+  if ('refused' in gated && !link && gated.refused !== 'below_bar' && gated.refused !== 'said_no') {
     console.warn('[save-reaction] refused; asking once more', { reason: gated.refused });
     try {
       const second = await provider.reactToSave({ ...loaded.input, refused: gated.refused });

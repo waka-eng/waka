@@ -58,6 +58,7 @@ import { enqueuePrinciplesReconcile, enqueueTopOfMindRefresh, wakeCommittedBackg
 import { lockSignalStatementSources, requestSignalStatementWork } from '../lib/signal-statement-work.js';
 import {loadSignalEvidence,reviewEvidenceCurrent} from '../lib/review-evidence.js';
 import { reconcilePrinciplesAfterSignalLoss } from "../lib/principle-generation.js";
+import { saidNo, saysItAgain } from "../lib/said-no.js";
 import {
   computeSignalConfidence,
   selectIndependentEvidence,
@@ -446,7 +447,8 @@ export async function listClaimsAwaitingVerdict(
   db: WakaDb,
   input: { profileId: string; limit: number },
 ): Promise<SignalSummary[]> {
-  const rows = await db
+  const no = await saidNo(db, input.profileId);
+  const waiting = await db
     .select({
       id: signals.id,
       statement: signals.statement,
@@ -485,7 +487,11 @@ export async function listClaimsAwaitingVerdict(
        Ranking by confidence here would rebuild the bias the queue exists to
        undo. */
     .orderBy(sql`${signals.lastEvidenceAt} DESC NULLS LAST`, desc(signals.createdAt),desc(signals.id))
-    .limit(input.limit);
+    /* As many more as could be passed over below. */
+    .limit(input.limit + no.length);
+  /* THE SAME THING IS NOT ASKED TWICE (founder's boundary, 2026-12-29): one
+     that says again what they said no to or put right, under any name, waits unasked. */
+  const rows = waiting.filter((row) => !saysItAgain(row.statement, no)).slice(0, input.limit);
 
   /* The origins ride along: a claim shown with no sense of where it came from
      is a horoscope, and "from 4 things you saved" is the cheapest honest

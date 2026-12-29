@@ -8,7 +8,7 @@
 import { lineBarIssue } from './line-bar.js';
 import { judgeSaveLink, linkTier } from './save-link.js';
 import type { SaveMaterial } from './save-material.js';
-import { AGO, plainEnough, TIME_APART, wordsFrom } from './save-reaction-gates.js';
+import { AGO, plainEnough, shortWordsFrom, TIME_APART, wordsFrom } from './save-reaction-gates.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 
 /** The stored line, as far as it still stands between these two saves. */
@@ -34,7 +34,7 @@ function thoughtJoins(own: SaveMaterial, earlier: SaveMaterial, line: string, am
   if (linkTier({ savedAt: earlier.createdAt, sharesSignal: null }, own.createdAt, amongFirst) === null) return null;
   /* It names something of the earlier save, or says when it was saved in the
      words it was given: otherwise that save is not what it is about. */
-  if (!wordsFrom(line, saveGround(earlier)).length && !AGO.test(line)) return null;
+  if (!wordsFrom(line, saveGround(earlier)).length && !shortWordsFrom(line, saveGround(earlier), saveGround(own)).length && !AGO.test(line)) return null;
   return thoughtHolds([own, earlier], line);
 }
 export function thoughtHolds(saves: SaveMaterial[], line: string): string | null {

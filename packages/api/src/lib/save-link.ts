@@ -40,7 +40,7 @@
  */
 import { ASK } from './save-ask-budget.js';
 import { ECHO_MIN_AGE_DAYS } from './save-echoes.js';
-import { AGO, hangulShare, letters, lineIsKorean, plainEnough, saysWord, wordsFrom } from './save-reaction-gates.js';
+import { AGO, hangulShare, letters, lineIsKorean, plainEnough, saysWord, shortWordsFrom, wordsFrom } from './save-reaction-gates.js';
 
 /** How many links one reaction call may offer for code to choose from. */
 export const SAVE_LINKS_OFFERED = 2;
@@ -138,9 +138,9 @@ export function judgeSaveLink(offered: { to: string; line: string }, context: Sa
     if (share > 0.5 && !korean || share < 0.05 && korean) return no('wrong_language');
   } else if (context.preferredLocale && korean !== (context.preferredLocale === 'ko-KR')) return no('wrong_language');
   /* A detail from each, really there. */
-  const fromNew = concrete(wordsFrom(line, context.ground));
+  const fromNew = [...concrete(wordsFrom(line, context.ground)), ...shortWordsFrom(line, context.ground, candidate.ground)];
   if (!fromNew.length) return no('ungrounded_new');
-  const fromEarlier = concrete(wordsFrom(line, candidate.ground));
+  const fromEarlier = [...concrete(wordsFrom(line, candidate.ground)), ...shortWordsFrom(line, candidate.ground, context.ground)];
   const cited = candidate.near ? fromEarlier : fromEarlier.filter(word => !fromNew.includes(word));
   if (!cited.length) return no('ungrounded_earlier');
   return { to: candidate.id, line, tier, near: candidate.near };

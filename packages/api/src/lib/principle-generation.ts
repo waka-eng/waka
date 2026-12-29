@@ -26,6 +26,7 @@ import { readGenerationRevision, assertGenerationRevision, type GenerationRevisi
 import { assignFirstPrincipleOrigins, directFirstPrinciplePolicy, deedPrincipleOpen, firstPrincipleOrigins, firstPrincipleWording, isDirectFirstPrinciplePolicy, loadFirstPrincipleExcerpts, usesFirstPrincipleBar, FIRST_PRINCIPLE_SIGNAL_COUNT, type FirstPrincipleSignal } from './first-principle-evidence.js';
 import { personalEntrySupportCurrent, personalPrincipleSupportCurrent, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { principleProposed, principleRefused } from "./principle-proposal.js";
+import { saidNo, saysItAgain } from './said-no.js';
 import { signalRefused } from './signal-refusal.js';
 import { ANSWER_PROMPT_LINES, paraphrasesRefusedLine } from './person-answers.js';
 import { citationStatementCurrent, evidenceSupportCurrent, loadSignalStatementRevisions } from './signal-support-state.js';
@@ -570,10 +571,10 @@ export async function refreshPrinciplesForProfile(
     .from(principles)
     .where(eq(principles.profileId, input.profileId)).orderBy(asc(principles.rank),asc(principles.id));
 
-  /* What they said no to as a pattern is not said again as a principle, from
-     whatever other patterns: compared in code, as a refused line is. */
-  const refusedStatements = (await db.select({ statement: signals.statement }).from(signals)
-    .where(and(eq(signals.profileId, input.profileId), signalRefused()))).map((row) => row.statement);
+  /* What they said no to or put right, as a pattern, a guess or a line, is not
+     asked as a principle, from whatever other patterns: compared in code. One
+     refused AS a principle is a row of its own, and a candidate attaches to it below. */
+  const refusedAlready = (await saidNo(db, input.profileId)).filter((row) => !existing.some((own) => own.statement === row.words));
 
   /* A PROPOSAL THEY REWROTE (founder, 2026-12-26). The row's statement is
      their wording and stays the canonical one everywhere; the sentence it
@@ -753,7 +754,7 @@ export async function refreshPrinciplesForProfile(
         statement.length === 0 ||
         statement.length > PRINCIPLE_MAX_STATEMENT_LENGTH ||
         cited.some(id=>!activeIds.has(id)) ||
-        paraphrasesRefusedLine(statement, refusedStatements) ||
+        saysItAgain(statement, refusedAlready) ||
         (!ordinaryCandidate && !assigned)
       ) {
         unsound += 1;
