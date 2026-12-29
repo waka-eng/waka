@@ -16,7 +16,8 @@
  * match, on a catalogue prompt, and refuses every other sentence with 409),
  * so a line kind that sends something the server cannot open lands on the
  * gone state in this file exactly as it did for the founder. Every reply
- * word is synthetic; no model is reached. The stylesheet and Home's source
+ * word is synthetic; no model is reached. `components/Companion` is the shipped one with
+ * its `look` noted as it is drawn (jsdom paints no eyes). The stylesheet and Home's source
  * are read from disk, unmocked. */
 import {act} from 'react';
 import {readFileSync} from 'node:fs';
@@ -34,6 +35,10 @@ import {askAhead,forgetAhead} from '../src/lib/opening-ahead';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
 vi.mock('../src/lib/api/conversations',async original=>({...await original<typeof import('../src/lib/api/conversations')>(),createConversation:vi.fn(),fetchConversation:vi.fn(),fetchConversationReply:vi.fn(),requestConversationReply:vi.fn(),stopConversationReply:vi.fn(),listConversations:vi.fn(),saveConversationMessage:vi.fn(),prepareConversationOpening:vi.fn(),openConversationWithQuestion:vi.fn()}));
+
+const looked=vi.hoisted(()=>({now:undefined as {x:number;y:number}|null|undefined}));
+vi.mock('../src/components/Companion',async original=>{const real=await original<typeof import('../src/components/Companion')>();
+  return {...real,Companion:(props:Parameters<typeof real.Companion>[0])=>{if('look' in props)looked.now=props.look;return real.Companion(props);}};});
 
 const here=dirname(fileURLToPath(import.meta.url));
 const css=readFileSync(resolve(here,'../src/styles/chat.css'),'utf8'),home=readFileSync(resolve(here,'../src/pages/Home.tsx'),'utf8'),panelSource=readFileSync(resolve(here,'../src/components/ConversationPanel.tsx'),'utf8');
@@ -178,6 +183,23 @@ describe('the chat a line opens',()=>{
     const sent=vi.mocked(createConversation).mock.calls[0]!;
     expect(sent[4]).toMatchObject({content:ASKS[1]});expect(JSON.stringify(sent)).toContain(ENTRY);
     expect(choose).toHaveBeenCalledWith(stored.id);expect(chatOnSubject(scope.profileId,LINE)).toBe(stored.id);
+  });
+  /* 2026-12-29: which way WAKA faces is what it is attending to. */
+  it('WAKA turns to what was just said while it thinks about it, never while the person is still writing',async()=>{
+    vi.mocked(createConversation).mockImplementation(()=>new Promise(()=>undefined));
+    await open(lineSelection,{ask:LINE,asks:ASKS});expect(looked.now).toBeNull();
+    await type('half a th');expect(looked.now,'it looks at words it does not have').toBeNull();
+    await type('');await act(async()=>host.querySelectorAll<HTMLButtonElement>('.chat-ask')[1]!.click());await tick(0);
+    expect(looked.now!.x).toBeGreaterThan(0);expect(looked.now!.y).toBeGreaterThan(0);
+  });
+  it('and faces them again when it answers',async()=>{
+    const said={id:'m1',profileId:scope.profileId,conversationId:chatId,position:1,role:'user',content:'Which one?',createdAt:'2026-12-28T00:00:00Z'};
+    stored={...stored,revision:1,opening:server(lineSelection),messages:[said]} as unknown as ApiConversation;replyState={...replyState,messageId:'m1',revision:1};
+    const show=async()=>{await act(async()=>root.render(<ConversationPanel scope={scope} id={chatId} locale="en-US" initialConversation={stored} onChoose={choose} onOpenSave={openSave}/>));await tick(0);await tick(0);};
+    await show();expect(looked.now,'it does not attend to what waits for an answer').not.toBeNull();
+    stored={...stored,revision:2,messages:[said,{...said,id:'m2',position:2,role:'assistant',content:'The smaller one.',citations:[]}]} as unknown as ApiConversation;replyState={...replyState,phase:'ready',revision:2};
+    await tick(5000);await tick(5000);
+    expect(host.textContent).toContain('The smaller one.');expect(looked.now).toBeNull();
   });
   /* A principle is a line too (2026-12-28): its chat opens on its sentence, and the question pressed on its page is already said. */
   it('a principle opens as a line does: its sentence is WAKA’s, the question is sent once, bound to it, and that chat is the one to go on with',async()=>{

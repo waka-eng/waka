@@ -1488,7 +1488,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   background: none;
   color: inherit;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 /* ═══ RAISED, AND PUT BACK DOWN ═══════════════════════════════════════════
@@ -9154,7 +9153,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* ═══ HOME SAYS ONE THING (founder, 2026-12-28: "too much going on") ═══
    The sentence and one row; what it came from is its own page (`LinePage`,
    below). A press on the words does what the row does. */
-.jar-char-bubble-reading[data-opens] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.jar-char-bubble-reading[data-opens] { cursor: pointer; }
 .jar-char-bubble:has(.waka-pair-pick) { padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
 /* While they pick, the bubble keeps the top and the creature stands clear of
    the two under it, or is out of sight (`useClearBelow`). */

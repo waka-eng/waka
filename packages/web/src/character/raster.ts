@@ -81,6 +81,16 @@ const GLASS_FROM = 0.9;
 export const THINK_EYE_X = 1.5;
 export const THINK_EYE_Y = -1.9;
 export const THINK_SQUINT = 0.74;
+/** A head turned to look at something: how far round it goes at most, in
+    radians, and how far the eyes travel up or down, as a share of the body.
+    One look, whoever draws it. */
+export const LOOK_YAW = 0.62;
+export const LOOK_DOWN = 0.085;
+/** The way to something `dx`, `dy` away, as a look: full across at 45°. */
+export function towards(dx: number, dy: number): { x: number; y: number } {
+  const d = Math.hypot(dx, dy) || 1, most = (v: number) => Math.max(-1, Math.min(1, v));
+  return { x: most((dx / d) * 1.4), y: most((dy / d) * 1.4) };
+}
 /** How far a px of vertical gaze turns the eyes' latitude on the form. */
 export const GAZE_LAT = 0.06;
 /** A nub's seat: a quarter turn either side, at this height on the body. */
@@ -628,6 +638,8 @@ export function restPose(
   glasses = 0,
   /** 0..1, the thinking face the world wears with them. */
   thinking = 0,
+  /** Where its head is turned (`towards`), or nowhere. */
+  look = { x: 0, y: 0 },
 ): void {
-  turnedPose(g, size, ramp, be, lit, dpr, 0, 0, 0, grain, eyes === "shut", glasses, thinking);
+  turnedPose(g, size, ramp, be, lit, dpr, look.x * LOOK_YAW, 0, look.y, grain, eyes === "shut", glasses, thinking);
 }

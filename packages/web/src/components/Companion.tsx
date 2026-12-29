@@ -102,17 +102,18 @@ function useStillness(onChange: (still: boolean) => void): MutableRefObject<bool
  * the page changing what the creature is doing. Under reduced motion, or
  * with no frames to draw on, it is simply there.
  */
-function useEased(on: boolean): number {
-  const [value, setValue] = useState(on ? 1 : 0);
+function useEased(goal: boolean | number): number {
+  const on = Number(goal);
+  const [value, setValue] = useState(on);
   const now = useRef(value);
   useEffect(() => {
-    const target = on ? 1 : 0;
+    const target = on;
     const from = now.current;
     if (from === target) return undefined;
     const set = (v: number) => { now.current = v; setValue(v); };
     if (prefersStillness() || typeof requestAnimationFrame !== "function") { set(target); return undefined; }
     const began = performance.now();
-    const span = GLASS_EASE_MS * Math.abs(target - from);
+    const span = GLASS_EASE_MS * Math.min(1, Math.abs(target - from));
     let frame = 0;
     const step = (at: number) => {
       const t = Math.min(1, (at - began) / span);
@@ -143,7 +144,9 @@ function useEased(on: boolean): number {
  * already a press target (a switcher row, a portrait in a list), so it never
  * steals the press the row is for.
  */
-export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, handle }: {
+export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, look, handle }: {
+  /** Something it is attending to: which way to turn its head (`towards`). */
+  look?: { x: number; y: number } | null;
   size?: number;
   /** Filled while this creature is on screen: where its body is drawn, and
       a way to bring it to rest (see `CompanionHandle`). */
@@ -298,6 +301,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
   useEffect(() => { if (flareKey) shine(); }, [flareKey, shine]);
   const wear = useEased(glasses);
   const ponder = useEased(thinking);
+  const lookX = useEased(look?.x ?? 0), lookY = useEased(look?.y ?? 0);
 
   /* BEFORE ITS BOX IS PAINTED, never after: one waiting screen hands over to
      the next as home comes, and a creature drawn a moment late went out and
@@ -337,7 +341,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     const tile = rasterGrain(ramp.dorm);
     const grain = tile ? g.createPattern(tile, "repeat") : null;
     if (!pixel) {
-      restPose(g, size, ramp, being, 1, dpr, grain, eyes, wear, ponder);
+      restPose(g, size, ramp, being, 1, dpr, grain, eyes, wear, ponder, { x: lookX, y: lookY });
       return;
     }
     /* Drawn whole, then stepped: the world quantises the BODY sprite, so the
@@ -349,10 +353,10 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     if (!sg) return;
     sg.scale(dpr, dpr);
     sg.translate(pad, pad);
-    restPose(sg, size, ramp, being, 1, dpr, grain, eyes, wear, ponder);
+    restPose(sg, size, ramp, being, 1, dpr, grain, eyes, wear, ponder, { x: lookX, y: lookY });
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(pixelate(sharp, MACHINE_CELLS * (box / size)), 0, 0);
-  }, [size, being, cool, lavender, pixel, eyes, wear, ponder, zoomed]);
+  }, [size, being, cool, lavender, pixel, eyes, wear, ponder, lookX, lookY, zoomed]);
 
   /* The element is the padded box too, so the drawing is not squashed back
      into `size` by CSS — which would reintroduce the crop as a scale. */

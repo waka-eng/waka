@@ -977,6 +977,10 @@ button.login-link { text-decoration: none; }
 
 html {
   overflow-x: clip;
+  /* A press is answered by what was pressed (its own dimming and spring). The
+     browser's box over it was blue on Android and grey on an iPhone, and three
+     rules turned it off one button at a time (2026-12-29). Inherited by all. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {

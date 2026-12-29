@@ -245,6 +245,17 @@
 .jar-char-bubble:not(:has(.jar-char-bubble-body))::after { content: none; }
 .jar--breath-a .jar-char-bubble:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge var(--dur-bridge) var(--ease-settle) backwards; }
 .jar--breath-b .jar-char-bubble:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge-b var(--dur-bridge) var(--ease-settle) backwards; }
+/* What was just saved, on its way into WAKA (`lib/give-to-waka`). What WAKA
+   says of it waits, unseen, at its first frame: the motion first, then the
+   bubble. No press can reach the copy. */
+.waka-given {
+  position: fixed; z-index: 120; box-sizing: border-box; width: max-content; margin: 0; overflow: hidden;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  pointer-events: none; will-change: transform, opacity;
+}
+.jar[data-given][data-given] .jar-char-bubble:has(.jar-char-bubble-body)::after,
+.jar[data-given][data-given] .jar-char-bubble > .jar-char-bubble-body,
+.jar[data-given][data-given] .jar-char-bubble .jar-bubble-ph { animation-play-state: paused; }
 /* A tap: whatever it was saying dissolves back down into the creature.
    Home makes those bubbles inert for the length of it (and any that mounts
    meanwhile); no press reaches them either way. */
@@ -411,7 +422,6 @@
 /* Tabs answer in brightness, never an underline or a fill. */
 .waka-tab { transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle), scale var(--dur-press) var(--ease-settle); }
 .waka-tab--on { text-shadow: var(--glow-lit); }
-.waka-tab { -webkit-tap-highlight-color: transparent; }
 
 @media (pointer: coarse) {
   .jar-note-actions > .waka-add-menu.jar-draft-menu {

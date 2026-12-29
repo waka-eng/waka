@@ -143,3 +143,9 @@ it('draws every ⋯ menu of a thing alike: its words and no mark', () => {
     for (const row of rows) expect(row, `${file} draws a mark in its menu`).not.toContain('HomeActionIcon');
   }
 });
+
+it('turns the browser’s own box over a press off once, for everything', () => {
+  const said = ['global', 'claims', 'chrome', 'home', 'chat', 'material', 'onboarding'].flatMap(sheet => source(`styles/${sheet}.css`).match(/-webkit-tap-highlight-color:[^;]+/g) ?? []);
+  expect(said).toEqual(['-webkit-tap-highlight-color: transparent']);
+  expect(source('styles/global.css')).toMatch(/\nhtml \{[^}]*-webkit-tap-highlight-color: transparent;/);
+});
