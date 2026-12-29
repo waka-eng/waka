@@ -143,3 +143,27 @@ it('restores every byte of a large photo after the original file becomes unavail
   expect(await loadInspirationDraft(scope, draft.id)).toBeNull();
 });
 });
+/* A PRIVATE TAB ON AN IPHONE (found in a real WebKit, 2026-12-29): its store
+   refuses any row holding a Blob, so a photo could not be saved at all. */
+it('keeps a photo in a store that refuses Blobs, and gives it back whole', async () => {
+  vi.resetModules(); platform.isMobileBuild = false;
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const fresh = await import('../src/lib/inspiration-draft-store');
+  const { IDBObjectStore } = await import('fake-indexeddb');
+  const put = IDBObjectStore.prototype.put;
+  let refused = 0;
+  const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value: { media?: { blob?: Blob }[] }) {
+    if (value.media?.some(item => item.blob)) { refused += 1; throw new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError'); }
+    return put.call(this, value);
+  } as never);
+  try {
+    const draft = { ...fresh.newInspirationDraft('with a photo'), revision: 1, media: [{ id: 'photo', type: 'image' as const, blob: new Blob(['light'], { type: 'image/jpeg' }) }] };
+    await fresh.writeInspirationDraft(scope, draft, 0);
+    await fresh.writeInspirationDraft(scope, { ...draft, revision: 2, text: 'and a word' }, 1);
+    const back = await fresh.loadInspirationDraft(scope, draft.id);
+    expect(back?.text).toBe('and a word');
+    expect([back?.media[0]?.blob?.type, await back?.media[0]?.blob?.text()]).toEqual(['image/jpeg', 'light']);
+    expect(refused, 'asked again after it had refused').toBe(1);
+    await expect(fresh.writeInspirationDraft(scope, { ...draft, revision: 2 }, 1)).rejects.toBeInstanceOf(fresh.InspirationDraftConflict);
+  } finally { spy.mockRestore(); vi.unstubAllGlobals(); }
+});

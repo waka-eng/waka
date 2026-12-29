@@ -68,7 +68,8 @@ import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale, t, writeStoredLocale } from "../lib/locales";
 import type { MessageKey, SupportedLocale } from "../lib/locales";
 import { resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
-import { insideKakaoTalk } from "../lib/in-app-browser";
+import { insideAnApp } from "../lib/in-app-browser";
+import { OpenElsewhere } from "../components/OpenElsewhere";
 import { caretAtADesk } from "../lib/desk-focus";
 
 /**
@@ -673,9 +674,10 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
   /* THE FIELDS ARE OPEN ONLY WHERE THEY ARE THE WAY IN: for the handoff the
      app makes to create an account with a password behind the human check
      (`NativePasswordSignup`, the only caller that names a language), and
-     inside KakaoTalk, whose browser Google refuses (`tools/e2e/groups.ts`
+     inside another app, whose browser Google refuses (`tools/e2e/groups.ts`
      walks a student signing up by email from a cohort link there). */
-  const [open, setOpen] = useState(() => (arrived.get("signup") === "1" && arrived.has("preferredLocale")) || insideKakaoTalk());
+  const inApp = insideAnApp() !== null;
+  const [open, setOpen] = useState(() => (arrived.get("signup") === "1" && arrived.has("preferredLocale")) || inApp);
 
   /* ONE SWITCH BETWEEN THE TWO WAYS IN (sign-in board, 2026-11-28). After
      the press, focus moves to the creature's line, which names the new face
@@ -708,14 +710,14 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
                 pebble", `Door`): under the fine print it pushed the pebble
                 47px up from where sign-in keeps it (MEASURED at 390x760). */}
             {(!returning || mode === "signup") && <p className="onb-ways-hint">{t(locale, "loginGoogleDataUse")}</p>}
-            {/* INSIDE KAKAOTALK, FROM A COHORT LINK, say how to reach a real
-                browser before Google, which KakaoTalk's own browser refuses
-                (goal `the-week-comes-home`, task C). */}
-            {insideKakaoTalk() && returnTo.startsWith("/join/") ? <p className="onb-ways-hint" data-kakao-hint>{t(locale, "loginKakaoOpenInBrowser")}</p> : null}
+            {/* INSIDE KAKAOTALK, INSTAGRAM OR THREADS (2026-12-29): Google
+                refuses to sign in there, so its pebble is not drawn, and the
+                way to a real browser stands in its place. */}
+            <OpenElsewhere locale={locale} path={`/login?${new URLSearchParams({ ...(mode === "signup" ? { signup: "1" } : {}), returnTo })}`} />
             {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be
                 at least as prominent as any other provider (`AppleSignIn.tsx`). */}
             <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(oauthErrorCode)} />
-            <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />
+            {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />}
             <Unfolding open={open}>
               <div id="login-panel" role="group" aria-labelledby="login-title" key={`panel-${mode}`} className="onb-unfold-group">
                 {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first
@@ -737,9 +739,9 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
               </div>
             </Unfolding>
             <QuietLine>
-              <button type="button" className="onb-quiet" aria-expanded={open} aria-controls="login-panel" onClick={() => setOpen(!open)}>
+              {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} aria-controls="login-panel" onClick={() => setOpen(!open)}>
                 {t(locale, open ? "entryFewerOptions" : mode === "login" ? "entryOtherWays" : "entryUseEmail")}
-              </button>
+              </button>}
               <button type="button" id="login-switch" className="onb-quiet" onClick={flip}>
                 {t(locale, mode === "login" ? "loginSwitchNewHere" : "loginSwitchHaveAccount")} <b>{t(locale, mode === "login" ? "signupTab" : "loginTab")}</b>
               </button>

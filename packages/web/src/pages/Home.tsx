@@ -5481,16 +5481,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       standingAway(nav.view) ? { replace: true } : {});
   }, []);
 
-  /** The shortcut returns to the present wall before putting the pen in hand. */
-  const startNewInspiration = useCallback((/** Written in for them, when nothing is written yet. */ words?: unknown) => {
-    if (typeof words === 'string' && words.trim() && !draftRef.current.trim()) { draftRef.current = words.trim(); setDraft(words.trim()); }
-    if (!atNow && dial) windTo(dial.end);
-    simApiRef.current?.toTop();
-    setNewInspirationRequested(true);
-  }, [atNow, dial, windTo]);
-  useEffect(() => {
-    if (!newInspirationRequested || !atNow || inField || inSky) return;
-    setNewInspirationRequested(false);
+  const penInHand = useCallback(() => {
     if (mouthOpen) {
       /* The notepad is already open UNDER whatever overlay asked (the empty
          archive's "save" in Saves): close the overlay first, or the focus
@@ -5502,7 +5493,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
       } else setMouthNote("");
       mouthFieldRef.current?.focus();
     } else openMouth();
-  }, [newInspirationRequested, atNow, inField, inSky, mouthOpen, openMouth, leaveOpen]);
+  }, [mouthOpen, openMouth, leaveOpen]);
+  /** The shortcut returns to the present wall before putting the pen in hand. */
+  const startNewInspiration = useCallback((/** Written in for them, when nothing is written yet. */ words?: unknown) => {
+    if (typeof words === 'string' && words.trim() && !draftRef.current.trim()) { draftRef.current = words.trim(); setDraft(words.trim()); }
+    simApiRef.current?.toTop();
+    /* IN THE PRESS ITSELF WHERE THE WALL IS ALREADY HERE (2026-12-29): an
+       iPhone raises its keyboard only for a field that takes the caret inside
+       the tap. Asked for through state, it came one turn later: the page
+       opened with a caret and no keys, and wanted a second tap. */
+    if (atNow && !inField && !inSky) { penInHand(); return; }
+    if (!atNow && dial) windTo(dial.end);
+    setNewInspirationRequested(true);
+  }, [atNow, inField, inSky, penInHand, dial, windTo]);
+  useEffect(() => {
+    if (!newInspirationRequested || !atNow || inField || inSky) return;
+    setNewInspirationRequested(false);
+    penInHand();
+  }, [newInspirationRequested, atNow, inField, inSky, penInHand]);
   /* ═══ A SHARE ARRIVING FROM OUTSIDE ═════════════════════════════════
      `/share` (the phone's share menu, the bookmarklet) left what was shared
      in this tab's session. ANY PAGE ON THE WEB can open `/share` with words
@@ -6236,7 +6244,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!press) return;
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
-    else handedRef.current.startNewInspiration();
+    else handedRef.current.startNewInspiration(press.words);
   }, [phase, composerDraft.ready]);
 
   /* ═══ THE SAVE RULE, SAID ONCE, AND NOW ACTUALLY ONCE ═════════════════

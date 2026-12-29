@@ -33,7 +33,6 @@ vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, jo
 import JoinCohort from '../src/pages/JoinCohort';
 import { ApiError } from '../src/lib/api/http';
 import { LOCALE_STORAGE_KEY } from '../src/lib/i18n';
-import { insideKakaoTalk } from '../src/lib/in-app-browser';
 
 const NAME = '창업 캠프 Winter 2027';
 const PREVIEW = { name: NAME, notice: { version: '2026-12-23-draft-1', locale: 'ko-KR', paragraphs: ['저장한 것은 기본적으로 나만 봐요. Only you see a save until you choose.'] } };
@@ -69,12 +68,6 @@ const open = async (code = 'ABCD2345') => {
 };
 const act$ = (name: string) => host.querySelector(`[data-act="${name}"]`);
 
-it('knows KakaoTalk by its user agent, and nothing else as KakaoTalk', () => {
-  expect(insideKakaoTalk(KAKAO)).toBe(true);
-  expect(insideKakaoTalk('Mozilla/5.0 (iPhone) Safari/604.1')).toBe(false);
-  expect(insideKakaoTalk('Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile')).toBe(false);
-});
-
 it('signed out inside KakaoTalk: the invitation alone, email sign-up first, back to this link, and the way to a real browser', async () => {
   userAgent(KAKAO);
   await open();
@@ -87,9 +80,10 @@ it('signed out inside KakaoTalk: the invitation alone, email sign-up first, back
   expect(signUp.textContent).toBe('이메일로 계정 만들기');
   expect(signUp.getAttribute('href')).toBe(`/login?signup=1&returnTo=${encodeURIComponent('/join/ABCD2345')}`);
   /* how to reach a real browser is said first; sign-up comes before sign-in */
-  const order = [...host.querySelectorAll('[data-act], [data-kakao-hint]')].map((node) => node.getAttribute('data-act') ?? 'kakao');
-  expect(order).toEqual(['kakao', 'sign-up', 'sign-in']);
-  expect(host.querySelector('[data-kakao-hint]')?.textContent).toContain('카카오톡');
+  const order = [...host.querySelectorAll('[data-act]')].map((node) => node.getAttribute('data-act'));
+  expect(order).toEqual(['open-elsewhere', 'sign-up', 'sign-in']);
+  expect(host.querySelector('[data-in-app]')?.textContent).toContain('이 앱 안에서는 Google 로그인이 안 돼요.');
+  expect(host.querySelector('[data-act="open-elsewhere"]')?.getAttribute('href')).toMatch(/^kakaotalk:\/\/web\/openExternal\?url=/);
   expect(act$('join')).toBeNull();
 });
 
@@ -98,7 +92,7 @@ it('outside KakaoTalk there is no browser hint', async () => {
   await open();
   /* the page it opens leads with Google there, so it does not say email */
   expect(act$('sign-up')?.textContent).toBe('계정 만들기');
-  expect(host.querySelector('[data-kakao-hint]')).toBeNull();
+  expect(host.querySelector('[data-in-app]')).toBeNull();
 });
 
 it('signed in: one press joins with the version of the notice it showed', async () => {
