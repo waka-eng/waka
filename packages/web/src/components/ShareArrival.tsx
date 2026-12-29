@@ -17,6 +17,8 @@
  * when the visitor is signed out — and steps to the home with `replace`, so
  * Back does not return to it. The home puts it in the notepad and waits for
  * Save: any site can open this address, so nothing is kept without a press.
+ * It waits there, on the device, until it is saved or put away
+ * (`lib/shares-waiting`).
  *
  * IT STANDS IN FRONT OF THE SIGN-IN GATE, NOT BEHIND IT. Behind it, a
  * signed-out visitor's share was carried only as the address to come back
@@ -34,37 +36,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
-import { aiChatText } from '../lib/ai-chat-share';
 import { useOptionalAuth } from '../lib/auth-context';
-import { dropSharedPictures, SHARED_MAX_AGE_MS } from '../lib/shared-pictures';
+import { letSharedPicturesGo } from '../lib/shared-pictures';
+import { leaveAtTheDoor, SHARED_KEY, sharedText, type SharedPayload } from '../lib/shares-waiting';
 
-export { SHARED_MAX_AGE_MS };
-
-/** Where a share waits for the home to pick it up. One tab, one share. */
-export const SHARED_KEY = 'waka:shared';
-
-export interface SharedPayload {
-  title: string; text: string; url: string; via: 'share' | 'bookmarklet'; at: number;
-  /** Where its pictures wait (`lib/shared-pictures`), and whose they are. */
-  pictures?: string; account?: string;
-  /** Some were not taken: over the size one may have, or more than one save holds. */
-  left?: 'large' | 'many';
-  /** What was shared did not come: no worker, or no space on the device. */
-  missed?: 'full' | 'unknown';
-}
-
-/** What is kept: the words, then the address — said once each. */
-export function sharedText(payload: Pick<SharedPayload, 'title' | 'text' | 'url'>): { text: string; url: string | null } {
-  const url = /^https?:\/\//i.test(payload.url.trim()) ? payload.url.trim() : null;
-  /* Android puts the page's address in `text` when the app has no `url`. */
-  const textUrl = !url && /^https?:\/\/\S+$/i.test(payload.text.trim()) ? payload.text.trim() : null;
-  const link = url ?? textUrl;
-  const shared = textUrl ? '' : payload.text.trim();
-  /* A chat out of an AI app: the AI's lines arrive as quotes, never as the person's words. */
-  const words = (aiChatText(shared) ?? shared) || (link ? payload.title.trim() : '');
-  const lines = [words, link].filter((line): line is string => Boolean(line));
-  return { text: [...new Set(lines)].join('\n'), url: link };
-}
+export { SHARED_KEY, sharedText, type SharedPayload };
 
 export function ShareArrival(): JSX.Element | null {
   const location = useLocation();
@@ -91,29 +67,12 @@ export function ShareArrival(): JSX.Element | null {
       } : {}),
     };
     if (sharedText(payload).text || payload.account) {
-      try { sessionStorage.setItem(SHARED_KEY, JSON.stringify(payload)); } catch { /* nothing to hand over */ }
+      leaveAtTheDoor(payload);
     }
     if (needsOwner && !account) {
-      void dropSharedPictures();
+      if (pictures) void letSharedPicturesGo(pictures);
       setNext({ to: '/login', state: { from: '/', shareAgain: true } });
     } else setNext({ to: '/' });
   }, [params, undecided, account, needsOwner, pictures, left, missed]);
   return next ? <Navigate to={next.to} state={next.state} replace /> : null;
-}
-
-/**
- * A SHARE STILL WAITING WHILE ONBOARDING RUNS. Onboarding can outlast the
- * ten minutes a share waits, and a share that arrived before it was meant for
- * the person who is about to reach home. So onboarding takes it up while it
- * is fresh and puts it back, freshly stamped, as it hands over to home.
- */
-export function pendingShare(): SharedPayload | null {
-  try {
-    const raw = sessionStorage.getItem(SHARED_KEY);
-    const payload = raw ? JSON.parse(raw) as SharedPayload : null;
-    return payload && typeof payload.at === 'number' && Date.now() - payload.at <= SHARED_MAX_AGE_MS ? payload : null;
-  } catch { return null; }
-}
-export function renewShare(payload: SharedPayload): void {
-  try { sessionStorage.setItem(SHARED_KEY, JSON.stringify({ ...payload, at: Date.now() })); } catch { /* it simply was not carried */ }
 }

@@ -335,7 +335,7 @@ well explained; the gaps are organisational more than technical.
 | Secrets | SST secrets (SSM), linked per function; model keys not given to web, cleanup or monitoring | `sst.config.ts`; `docs/operations/model-routing.md` |
 | Rotation | `JwtSecret` also keys the sign-in counters and OAuth cookies; rotating it signs everyone out. No written procedure | `routes/auth-google.ts:106`; G9 |
 | Google | state cookie, PKCE, `aud`/`iss`/`exp` checked, `email_verified` required, token fetched server to server | `routes/auth-google.ts:286-330, 398-484` |
-| Account takeover by pre-registration | handled: when Google or Apple proves an address that a password account never proved, the password and everything it minted are dropped | `lib/account-reproof.ts`, `lib/provider-account.ts` |
+| Account takeover by pre-registration | handled: when Google or Apple proves an address that a password account never proved, nothing changes and nobody is signed in until the password is typed once (everything is kept, the provider is linked) or they come in without it (the password and everything it minted are dropped). The waiting state is a signed 10-minute httpOnly cookie tied to one identity and one account; wrong passwords count in the sign-in limits | `lib/password-first.ts`, `lib/account-reproof.ts`, `lib/provider-account.ts` |
 | Email verification, reset | **none** | G10 |
 | New accounts | production default `closed`; Turnstile mode available; hourly ceiling | `lib/signup-admission.ts`; `.github/workflows/deploy.yml:50` |
 | Cross-site requests | same-origin API under `/api`, Lax cookie, JSON bodies; native app must use a bearer token and is refused if it sends a cookie | `lib/mobile-cors.ts` |
@@ -688,7 +688,7 @@ opened unless stated. Law firm pages are secondary sources.
 
 ### In this repository
 
-`sst.config.ts`; `packages/api/src/lib/{auth,session,login-throttle,signup-admission,account-reproof,provider-account,admin-auth,middleware,account-erasure,deleted-shelf,attachment-sweep,profile-export,read-ledger,cohort-notice,cohorts,signal-enrichment,prompt-fence,openrouter-http,openai-http,image-description,audio-transcription,model-budget,share-door}.ts`;
+`sst.config.ts`; `packages/api/src/lib/{auth,session,login-throttle,signup-admission,account-reproof,password-first,provider-account,admin-auth,middleware,account-erasure,deleted-shelf,attachment-sweep,profile-export,read-ledger,cohort-notice,cohorts,signal-enrichment,prompt-fence,openrouter-http,openai-http,image-description,audio-transcription,model-budget,share-door}.ts`;
 `packages/api/src/routes/{auth-password,auth-google,auth-me,attachments,cohorts,admin-background-jobs}.ts`;
 `packages/web/src/lib/analytics.ts`; `packages/web/src/pages/LegalDocument.tsx` and `legal/*.md`;
 `docs/goals/the-week-comes-home.md`; `docs/operations/{model-routing,production-readiness,the-week-runbook}.md`;

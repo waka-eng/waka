@@ -11,14 +11,15 @@
  *
  * TO TURN IT OFF: change `ON` to false and deploy. A device that has the
  * worker fetches this file again when WAKA is next opened (and on the next
- * share); the new one empties what waits and removes itself. NEVER DELETE THIS
+ * share); the new one empties what waits for nobody and removes itself. NEVER DELETE THIS
  * FILE and never revert past it: a worker whose file is missing stays as it was.
  * With no worker, a share is answered by `infra/share-in.mjs`.
  *
  * ANY WEBSITE CAN POST A FORM TO THIS ADDRESS, exactly as any website can open
  * `/share?text=…`. So nothing is kept without a press on the page; what is
- * taken is bounded in number and size, one arrival waits at a time, and the
- * page checks the bytes before it shows a picture.
+ * taken is bounded in number and size, only a few arrivals wait at a time, and
+ * the page checks the bytes before it shows a picture. What home has taken up
+ * for somebody (`held`) is theirs, and this never clears it.
  *
  * The names and limits here are `src/lib/shared-pictures.ts`'s; a test holds
  * the two together, because this file is served as it is and imports nothing.
@@ -29,6 +30,9 @@ const DATABASE = 'waka-shared-pictures';
 const STORE = 'waiting';
 const MOST_PICTURES = 6;
 const LARGEST_PICTURE = 25 * 1024 * 1024;
+/** Two shares, one straight after the other, both stand (2026-12-29); a page that keeps posting does not fill the phone. */
+const MOST_WAITING = 3;
+const LONGEST_WAIT = 10 * 60 * 1000;
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => { if (!ON) event.waitUntil(leave()); });
@@ -63,7 +67,15 @@ function goTo(said) {
 }
 
 function put(arrival) {
-  return withStore((store) => { store.clear(); if (arrival) store.put(arrival); });
+  return withStore((store) => {
+    const all = store.getAll();
+    all.onsuccess = () => {
+      const nobodys = all.result.filter((row) => !row.held).sort((a, b) => b.at - a.at);
+      const stay = arrival ? nobodys.filter((row, at) => at < MOST_WAITING - 1 && Date.now() - row.at <= LONGEST_WAIT) : [];
+      for (const row of nobodys) if (!stay.includes(row)) store.delete(row.id);
+      if (arrival) store.put(arrival);
+    };
+  });
 }
 function withStore(work) {
   return new Promise((resolve, reject) => {

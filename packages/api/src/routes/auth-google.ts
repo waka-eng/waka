@@ -38,6 +38,7 @@
 
 import {bindOAuthSignup,readOAuthSignupGrant} from "../lib/signup-admission.js";
 import { resolveProviderAccount } from "../lib/provider-account.js";
+import { dropWaiting, PASSWORD_FIRST_PATH, waitInBrowser } from "../lib/password-first.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -287,6 +288,7 @@ googleAuthRoutes.get("/login", async (c) => {
   if (c.req.query('mobile') === '1') {
     if (!await readMobileBinding(getCookie(c, MOBILE_BINDING_COOKIE))) return c.json({ error: 'Sign-in expired. Please try again.' }, 400);
   } else deleteCookie(c, MOBILE_BINDING_COOKIE, { path: '/' });
+  dropWaiting(c);
   const state = randomToken(32);
   const locale = c.req.query("preferredLocale");
   const codeVerifier = randomToken(32);
@@ -547,6 +549,17 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
     name: claims.name ?? '', avatarUrl: claims.picture ?? null, preferredLocale,
     admission: () => readOAuthSignupGrant(c, 'google', stateFromUrl, pkceCookie),
   });
+  if (!resolved.ok && resolved.reason === 'password_first') {
+    /* they made this account with a password: nothing is changed, no session,
+       and one page asks (`lib/password-first.ts`). The app's browser asks
+       there too, then goes back to the app. */
+    for (const name of [STATE_COOKIE_NAME, PKCE_COOKIE_NAME, RETURN_TO_COOKIE_NAME, LOCALE_COOKIE_NAME, MOBILE_BINDING_COOKIE]) deleteCookie(c, name, { path: '/' });
+    await waitInBrowser(c, resolved.held, { returnTo, ...(mobileBinding ? { binding: mobileBinding } : {}) });
+    const page = new URL(PASSWORD_FIRST_PATH, webOrigin);
+    /* the browser the app opened may not know which language they read */
+    if (mobileBinding && preferredLocale) page.searchParams.set('preferredLocale', preferredLocale);
+    return c.redirect(page.toString(), 302);
+  }
   if (!resolved.ok) return failTo(resolved.reason);
   identity = { accountId: resolved.accountId, email: resolved.email, profileId: resolved.profileId };
 

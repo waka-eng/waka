@@ -20,7 +20,7 @@ export type PutPicture = (input: { bucket: string; key: string; contentType: str
 
 /** The most one request may carry; the function's own payload limit is 6 MB after base64. The Shortcut makes a picture smaller first. */
 export const SHARE_DOOR_MAX_BYTES = 4 * 1024 * 1024;
-const SHARED_WORDS_MAX = 8_000;
+export const SHARED_WORDS_MAX = 8_000;
 const SAME_SHARE_MS = 24 * 60 * 60 * 1000;
 /** As on the web (`lib/week-moment.ts`): a talk holds this long after it ends, if nothing has begun since. */
 const MOMENT_AFTERGLOW_MS = 90 * 60 * 1000;
@@ -34,11 +34,11 @@ export function readPictureKind(bytes: Uint8Array): SharedPicture | null {
   return null;
 }
 
-/** Words, or null when the bytes are not text (a film, a PDF). */
+/** Words, or null when the bytes are not text (a film, a PDF). How long they may be is the door's to say. */
 export function readSharedWords(bytes: Uint8Array): string | null {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
-    return text && text.length <= SHARED_WORDS_MAX && !text.includes('\u0000') ? text : null;
+    return text && !text.includes('\u0000') ? text : null;
   } catch { return null; }
 }
 

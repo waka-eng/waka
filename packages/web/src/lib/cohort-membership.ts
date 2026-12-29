@@ -59,9 +59,11 @@ export function forgetSeat(scope: ProfileStorageScope): void {
  */
 export async function cohortSeat(scope: ProfileStorageScope): Promise<CohortSeat | null> {
   try {
-    const [cohort] = await mine(scope.profileId);
+    const about = mine(scope.profileId), [cohort] = await about;
     if (!cohort) { forgetSeat(scope); return null; }
     const moments = await listCohortMoments(cohort.id).catch(() => seatSeen(scope)?.moments ?? []);
+    /* They left, or joined another, while this was on its way: it is no answer about now. */
+    if (asked.get(scope.profileId) !== about) return seatSeen(scope);
     const seat = { id: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments };
     writeProfileText(scope, "weekSeat", JSON.stringify(seat));
     return seat;

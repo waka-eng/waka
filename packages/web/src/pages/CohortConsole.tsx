@@ -179,7 +179,8 @@ export default function CohortConsole() {
     setMeetings(await readMeetingTotals(id).catch(() => null));
     setReadings(await readReadingTotals(id).catch(() => null));
     const zone = read.timezone || "Asia/Seoul";
-    const saved: TalkRow[] = moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone), recording: m.recording }));
+    /* a talk off the schedule comes only to whoever wrote in it, and is not on it */
+    const saved: TalkRow[] = moments.filter((m) => !m.removed).map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone), recording: m.recording }));
     const typed = typedSchedule(readTyped(scope, `schedule:${id}`));
     /* A talk another organizer added since stands beside them; one taken out since is a new one if it is saved here. */
     setTalks(typed ? [...typed.rows.map(({ id: was, ...row }) => { const now = saved.find((one) => one.id === was); return now ? { ...row, id: was, recording: now.recording } : row; }), ...saved.filter((one) => !typed.over.includes(one.id!))] : saved);

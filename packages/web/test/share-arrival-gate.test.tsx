@@ -64,7 +64,7 @@ it.each([["LOGIN", true], ["HELLO", false]])("keeps a long share from a signed-o
   });
   for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); });
   expect(host.textContent).toContain(lands);
-  const kept = JSON.parse(sessionStorage.getItem(SHARED_KEY) ?? "null");
+  const kept = JSON.parse(sessionStorage.getItem(SHARED_KEY) ?? "[]")[0];
   expect(kept?.text).toBe(words.slice(0, 20000));
   expect(kept?.via).toBe("bookmarklet");
 });

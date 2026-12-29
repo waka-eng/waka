@@ -44,7 +44,7 @@ const WEEK_LEAD_MS = 24 * 3_600_000;
 
 async function weekStart(db: Pick<Db, 'select'>, groupId: string): Promise<Date | null> {
   const [first] = await db.select({ startsAt: groupMoments.startsAt }).from(groupMoments)
-    .where(eq(groupMoments.groupId, groupId)).orderBy(asc(groupMoments.startsAt)).limit(1);
+    .where(and(eq(groupMoments.groupId, groupId), isNull(groupMoments.removedAt))).orderBy(asc(groupMoments.startsAt)).limit(1);
   return first ? new Date(first.startsAt.getTime() - WEEK_LEAD_MS) : null;
 }
 
@@ -212,7 +212,7 @@ export async function answerWeekReading(db: Pick<Db, 'update'>, input: {
  */
 export async function countWeekReadings(db: Pick<Db, 'execute'>, groupId: string, minSaves = 8) {
   const [row] = await db.execute(sql`
-    WITH week AS (SELECT min(starts_at) - interval '1 day' AS since FROM group_moments WHERE group_id = ${groupId}),
+    WITH week AS (SELECT min(starts_at) - interval '1 day' AS since FROM group_moments WHERE group_id = ${groupId} AND removed_at IS NULL),
     keepers AS (
       SELECT gm.profile_id FROM group_members gm, week
       WHERE gm.group_id = ${groupId} AND gm.role = 'member'
@@ -243,7 +243,7 @@ export async function countWeekReadings(db: Pick<Db, 'execute'>, groupId: string
       (SELECT count(DISTINCT profile_id) FROM heard)::int AS savers,
       (SELECT count(DISTINCT profile_id) FROM heard WHERE read)::int AS "readSavers",
       (SELECT count(DISTINCT profile_id) FROM heard WHERE NOT read)::int AS "unreadSavers",
-      (SELECT greatest(1, ceil(extract(epoch FROM max(ends_at) - min(starts_at)) / 86400))::int FROM group_moments WHERE group_id = ${groupId}) AS days,
+      (SELECT greatest(1, ceil(extract(epoch FROM max(ends_at) - min(starts_at)) / 86400))::int FROM group_moments WHERE group_id = ${groupId} AND removed_at IS NULL) AS days,
       count(*)::int AS read,
       count(*) FILTER (WHERE verdict IS NOT NULL)::int AS answered,
       count(*) FILTER (WHERE verdict = 'true')::int AS "true",

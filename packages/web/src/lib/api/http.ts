@@ -56,6 +56,9 @@ export class ApiError extends Error {
   /** A chat send refused as `attachment_not_ready` names the attachment ids
       the server no longer has staged, so the composer can drop just those. */
   readonly missingAttachmentIds?: string[];
+  /** Apple's sheet in the installed app, at an address whose account has a
+      password (`password_first`): what the app holds and answers with. */
+  readonly waiting?: { token: string; email: string };
   /** A talk's note refused as `changed_elsewhere` comes with the note the
       server holds (`/notes/moment/:id`), so the two can be put together. */
   readonly heldNote?: unknown;
@@ -71,6 +74,7 @@ export class ApiError extends Error {
     fieldErrors?: ApiFieldErrors;
     code?: string;
     missingAttachmentIds?: string[];
+    waiting?: { token: string; email: string };
     heldNote?: unknown;
     unsaid?: boolean;
   }) {
@@ -80,6 +84,7 @@ export class ApiError extends Error {
     this.fieldErrors = input.fieldErrors;
     this.code = input.code;
     this.unsaid = input.unsaid === true;
+    if (input.waiting) this.waiting = input.waiting;
     if (input.missingAttachmentIds) this.missingAttachmentIds = input.missingAttachmentIds;
     if (input.heldNote) this.heldNote = input.heldNote;
   }
@@ -303,6 +308,8 @@ export async function writeJson<T>(
       details?: ApiFieldErrors;
       code?: string;
       missingAttachmentIds?: unknown;
+      waiting?: unknown;
+      email?: unknown;
       note?: unknown;
     };
     const missingAttachmentIds = idList(errorBody.missingAttachmentIds);
@@ -315,6 +322,7 @@ export async function writeJson<T>(
       fieldErrors: errorBody.details,
       code: typeof errorBody.code === 'string' ? errorBody.code : undefined,
       ...(missingAttachmentIds ? { missingAttachmentIds } : {}),
+      ...(typeof errorBody.waiting === 'string' && typeof errorBody.email === 'string' ? { waiting: { token: errorBody.waiting, email: errorBody.email } } : {}),
       ...(errorBody.note ? { heldNote: errorBody.note } : {}),
     });
   }
