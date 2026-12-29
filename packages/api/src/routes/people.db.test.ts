@@ -321,6 +321,13 @@ describe("WAKA's turn", () => {
     expect(again.plan).toBeNull(); expect(again.asks.at(-1)).toMatchObject({ kind: "times", text: "그날은 어렵대요. 다른 때를 골라 볼까요?" });
     expect(await t.sql`SELECT 1 FROM people_tellings WHERE lane = 'day'`).toHaveLength(0);
   });
+  it("a read changes nothing about when WAKA speaks: a phone that says its night there is not listened to", async () => {
+    const c = await chatOfTwo({ program: true }); await t.sql`UPDATE people_chat_members SET night_from = NULL WHERE profile_id = ${c.b.profileId}`; await t.sql`UPDATE profiles SET preferred_locale = 'en-US' WHERE id = ${c.b.profileId}`;
+    await talk(c); const kinds = async () => (await c.ra.chat(c.id)).asks.map((ask: any) => ask.kind), before = await kinds();
+    expect((await c.rb.post(`/chats/${c.id}/read`, { night: SEOUL })).status).toBe(400); expect((await c.rb.post(`/chats/${c.id}/read`, {})).status).toBe(200);
+    await c.ra.post(`/chats/${c.id}/messages`, say("still there?")); expect(await kinds()).toEqual(before); expect(await takeDueTurns(t.db as never, { now: NOON })).toBe(0);
+    expect((await t.sql`SELECT night_from FROM people_chat_members WHERE profile_id = ${c.b.profileId}`)[0]!.night_from).toBeNull();
+  });
   it("after a meeting: a line only they see, and again only if both", async () => {
     const c = await chatOfTwo({ program: true }); await talk(c);
     const ask = (await c.ra.chat(c.id)).asks.at(-1);
@@ -458,9 +465,26 @@ describe("nobody gets out of reach by leaving", () => {
     await g.r.post(`/chats/${g.id}/report`, { person: them, reason: "unkind" });
     expect((await t.sql`SELECT copy FROM people_reports ORDER BY created_at DESC LIMIT 1`)[0]!.copy.said, "nothing from after I went").toHaveLength(2);
   });
-  it("the other of two erased their account: reporting answers as it does when they left", async () => {
-    const c = await chatOfTwo(), person = (await c.rb.chat(c.id)).people[0].id; await erase(c.a.profileId);
-    for (const id of [person, c.id]) expect((await c.rb.post(`/chats/${c.id}/report`, { person: id, reason: "unkind" })).json).toEqual({ ok: true });
+  it.each([["report"], ["block"]])("they left or they erased their account: a %s answers the same, and everything after it does too", async (what) => {
+    const seen: unknown[] = [];
+    for (const how of ["left", "erased"]) for (const by of ["before", "now"]) {
+      const c = await chatOfTwo(), before = (await c.rb.chat(c.id)).people[0].id; if (how === "left") await c.ra.post(`/chats/${c.id}/leave`); else await erase(c.a.profileId);
+      const press = { person: by === "now" ? (await c.rb.chat(c.id)).people[0].id : before, ...(what === "report" ? { reason: "unkind" } : {}) }, out: unknown[] = [];
+      for (const path of [what, what, "leave", "read"]) { const said = await c.rb.post(`/chats/${c.id}/${path}`, path === what ? press : {}); out.push([path, said.status, said.json, (await c.rb.state()).chats, (await c.rb.get(`/chats/${c.id}`)).status]); }
+      seen.push(out); await t.truncateAll();
+    }
+    expect(seen[0]).toEqual([[what, 200, { ok: true }, [], 404], [what, 200, { ok: true }, [], 404], ["leave", 404, expect.anything(), [], 404], ["read", 404, expect.anything(), [], 404]]);
+    for (const one of seen) expect(one).toEqual(seen[0]);
+  });
+  it("in a group too: somebody who erased is reported and blocked as somebody who left is", async () => {
+    const seen: unknown[] = [];
+    for (const how of ["left", "erased"]) {
+      const g = await group(), b = await person_("Somebody"), rb = as(b); await rb.post("/links/join", { token: g.token, as: "colour" }); await rb.post(`/chats/${g.id}/messages`, say("bad"));
+      const them = (await g.r.chat(g.id)).people[0].id; if (how === "left") await rb.post(`/chats/${g.id}/leave`); else await erase(b.profileId);
+      const out: unknown[] = []; for (const [path, body] of [["report", { person: them, reason: "unkind" }], ["block", { person: them }]] as const) { const said = await g.r.post(`/chats/${g.id}/${path}`, body); out.push([said.status, said.json]); }
+      seen.push([...out, (await g.r.state()).chats.length, (await g.r.chat(g.id)).people]); await t.truncateAll();
+    }
+    expect(seen[1]).toEqual(seen[0]); expect((seen[0] as unknown[])[0]).toEqual([200, { ok: true }]);
   });
   it("a report too many is refused, and the block holds", async () => {
     const c = await chatOfTwo(), f = await foundTwo(undefined, { names: ["Another One", "And Another"] });

@@ -17,9 +17,9 @@ import { PgTable } from "drizzle-orm/pg-core";
 import { expect, it, vi } from "vitest";
 
 import * as tables from "../db/schema-people.js";
-import { peopleAvailable, peopleSettingsProblem } from "./people-base.js";
+import { isNight, peopleAvailable, peopleSettingsProblem } from "./people-base.js";
 import { mayReadReports, reportReadersProblem } from "./people-reports.js";
-import { enqueueLookForPeople, sweepPeopleScheduled } from "./queue.js";
+import { enqueueLookForPeople, sweepPeopleScheduled, takePeopleTurnsScheduled } from "./queue.js";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => { const path = join(dir, name); return statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : []; });
@@ -52,7 +52,7 @@ it("no row of theirs points at an inspiration, a signal, a top of mind, a princi
 
 it("with WAKA_PEOPLE unset nothing is queued and nothing is swept, before any table is read", async () => {
   vi.stubEnv("WAKA_PEOPLE", undefined); vi.stubEnv("DB_CONNECTION_URL", undefined);
-  try { expect([peopleAvailable(), await enqueueLookForPeople("10000000-0000-4000-8000-000000000001", "on"), await sweepPeopleScheduled()]).toEqual([false, null, null]); }
+  try { expect([peopleAvailable(), await enqueueLookForPeople("10000000-0000-4000-8000-000000000001", "on"), await sweepPeopleScheduled(), await takePeopleTurnsScheduled()]).toEqual([false, null, null, null]); }
   finally { vi.unstubAllEnvs(); }
 });
 
@@ -74,4 +74,12 @@ it("a reader is a proven admin who is also named, and nobody by one of those alo
     expect(reportReadersProblem({ WAKA_PEOPLE: "1", WAKA_PEOPLE_REPORT_READERS: "one@example.test,two@example.test" })).toContain("WAKA_ADMIN_EMAILS");
     vi.stubEnv("WAKA_ADMIN_EMAILS", "one@example.test,two@example.test"); expect(reportReadersProblem({ WAKA_PEOPLE: "1", WAKA_PEOPLE_REPORT_READERS: "one@example.test,two@example.test" })).toBeNull(); expect(reportReadersProblem({})).toBeNull();
   } finally { vi.unstubAllEnvs(); }
+});
+
+it("turns that night put off are taken by the one daily run whose hour is fixed, and that hour is day in Seoul", () => {
+  const config = readFileSync(resolve(SRC, "../../../sst.config.ts"), "utf8"), refresh = config.slice(config.indexOf('Cron("PrincipleRefresh"'));
+  const [, minute, hour] = refresh.match(/schedule: "cron\((\d+) (\d+) \* \* \? \*\)"[\s\S]*?principle-refresh\.handler/)!;
+  expect(isNight(13 * 60, new Date(Date.UTC(2027, 0, 11, Number(hour), Number(minute))))).toBe(false);
+  expect(readFileSync(join(SRC, "principle-refresh.ts"), "utf8")).toContain("await takePeopleTurnsScheduled()");
+  expect(readFileSync(join(SRC, "background-worker.ts"), "utf8")).not.toContain("takePeopleTurnsScheduled");
 });

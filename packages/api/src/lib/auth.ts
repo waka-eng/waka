@@ -44,10 +44,14 @@ const JWT_ALG = "HS256" as const;
 export const SESSION_COOKIE_NAME = "waka_session";
 
 /**
- * Session lifetime: 30 days. Long enough that users don't get logged out
- * mid-week, short enough that a leaked token has a finite blast radius.
+ * Session lifetime: 30 days. A person's own sign-in (a browser, the app) has
+ * them from its LAST USE and ends for good 180 days after it began
+ * (`stayLonger` in ./session.ts). Every other one (a tool connected through
+ * the CLI, whose consent page says 30 days; a first visit) keeps the end it
+ * was given.
  */
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+export const SESSION_LONGEST_SECONDS = 60 * 60 * 24 * 180;
 
 /**
  * bcrypt cost factor. 10 is the industry default — ~100ms on a modern CPU,
@@ -116,6 +120,13 @@ export interface SessionPayload extends JWTPayload {
    * concurrent signups can't collide either.
    */
   jti: string;
+  /**
+   * Signed at sign-in and never added later: this session's thirty days are
+   * counted from its last use. `exp` is then its last day, 180 days on, and
+   * the row, read on every request, ends it before that. Absent: the token
+   * ends when it was first said to.
+   */
+  stays?: true;
 }
 
 /**
@@ -146,13 +157,16 @@ export function getJwtSecret(): string {
 export async function signSessionToken(input: {
   profileId: string;
   email: string;
+  /** a person's own sign-in: see `SessionPayload.stays` */
+  stays?: true;
 }): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
     sub: input.profileId,
     email: input.email,
     iat: now,
-    exp: now + SESSION_TTL_SECONDS,
+    exp: now + (input.stays ? SESSION_LONGEST_SECONDS : SESSION_TTL_SECONDS),
+    ...(input.stays ? { stays: true as const } : {}),
     // 16 bytes = 128 bits of entropy. Without it, two tokens minted for the
     // same profile inside one wall-clock second would be byte-identical and
     // collide on the `sessions.token_hash` unique index.
@@ -192,7 +206,7 @@ export interface SessionCookieOptions {
    * see `wantsSecureCookie`.
    */
   secure?: boolean;
-  /** Shorter than the usual thirty days (a first visit's week). */
+  /** Shorter than the usual thirty days (a first visit's week, the last of the 180). */
   maxAgeSeconds?: number;
 }
 

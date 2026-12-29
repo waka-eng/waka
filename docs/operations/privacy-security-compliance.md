@@ -56,7 +56,7 @@ questions · 9 what to tell students · 10 sources and what could not be verifie
 | # | Gap | Where |
 | --- | --- | --- |
 | G16 | Admin allow-list trusts an unproven email (the cohort route fixed the same flaw; admin did not). Latent: no deployed stage sets the list. See 5.2. | `packages/api/src/lib/admin-auth.ts:36-42` |
-| G17 | Account deletion needs only the word `DELETE`, no fresh proof of identity; a session lasts 30 days. **Since 2026-12-27:** an account with a password must give it again (`routes/auth-password.ts`, `refusalWithoutCurrentPassword`), counted by the sign-in limiter. An account with no password (Google, Apple, passkey) still deletes on its session. | `packages/api/src/routes/auth-me.ts:85-89`; `lib/auth.ts:51` |
+| G17 | Account deletion needs only the word `DELETE`, no fresh proof of identity; a session lasts 30 days from its last use, 180 at most. **Since 2026-12-27:** an account with a password must give it again (`routes/auth-password.ts`, `refusalWithoutCurrentPassword`), counted by the sign-in limiter. An account with no password (Google, Apple, passkey) still deletes on its session. | `packages/api/src/routes/auth-me.ts:85-89`; `lib/auth.ts:51` |
 | G18 | Saves accept any `image/*` (SVG included) and any `text/*` (HTML included). They are served from S3's own host with a five-minute link, so the app's origin is not exposed, but a file can still carry script for whoever opens it. No malware scan. | `packages/api/src/lib/inspiration-attachment-input.ts:66` |
 | G19 | The organizer's older totals have no minimum group size, so a count of one can identify a student. **Closed 2026-12-29**: held back by the outcomes report's rule (`routes/organizer-totals.db.test.ts`). | `docs/goals/the-week-comes-home.md:1590`; `/reading-totals`, `/meeting-totals` in `routes/cohorts.ts:439-460` |
 | G20 | Transport headers: HSTS is 30 days without subdomains; the CSP has no `script-src`. | `sst.config.ts` (`PublicResponseHeaders`) |
@@ -334,7 +334,7 @@ well explained; the gaps are organisational more than technical.
 | --- | --- | --- |
 | Passwords | bcrypt cost 10, 8 to 72 bytes, no composition rules | `lib/auth.ts:56-72`, `lib/password-policy.ts` |
 | Guessing | 10 failures per address per 15 minutes, device-cookie exemption so the owner cannot be locked out; counters keyed by HMAC | `lib/login-throttle.ts:160-193`, `db/schema-login-failures.ts` |
-| Sessions | HS256 JWT, 30 days, httpOnly + Secure + SameSite=Lax cookie; a server row holds only the token's hash, so sessions can be revoked and listed; a password change ends other sessions | `lib/auth.ts`, `lib/session.ts`, `routes/sessions.ts`, `routes/auth-password.ts:594` |
+| Sessions | HS256 JWT, httpOnly + Secure + SameSite=Lax cookie; a server row holds only the token's hash, so sessions can be revoked and listed; the row ends a session 30 days after its last use and 180 days after it began (since 2026-12-29; before, 30 days after it began), a connected tool's 30 days after it began; a password change ends other sessions | `lib/auth.ts`, `lib/session.ts`, `routes/sessions.ts`, `routes/auth-password.ts:594` |
 | Secrets | SST secrets (SSM), linked per function; model keys not given to web, cleanup or monitoring | `sst.config.ts`; `docs/operations/model-routing.md` |
 | Rotation | `JwtSecret` also keys the sign-in counters and OAuth cookies; rotating it signs everyone out. No written procedure | `routes/auth-google.ts:106`; G9 |
 | Google | state cookie, PKCE, `aud`/`iss`/`exp` checked, `email_verified` required, token fetched server to server | `routes/auth-google.ts:286-330, 398-484` |
@@ -441,7 +441,7 @@ invoices have alerts, not a hard stop (`docs/operations/model-routing.md`).
 | --- | --- |
 | Internal management plan | missing (G9) |
 | Access rights, least privilege | in code: yes; for staff: unwritten |
-| Access control, session timeout | yes; 30-day session is long for an admin |
+| Access control, session timeout | yes; 30 days unused, 180 at most, is long for an admin |
 | Encryption: passwords one-way, transit | yes |
 | Access records for those who handle personal data | missing for direct database access |
 | Malware protection | not applicable to servers; no scan of uploads |

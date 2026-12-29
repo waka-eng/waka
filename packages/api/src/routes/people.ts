@@ -9,7 +9,7 @@
  *   POST   /chats                    { topic, as, night? }         a group, and its link once
  *   GET    /chats/:id?before=        one talk, a page of its words
  *   POST   /chats/:id/messages       { id, body }
- *   POST   /chats/:id/read           { upTo?, night? }
+ *   POST   /chats/:id/read           { upTo? }
  *   POST   /chats/:id/muted          { muted }
  *   POST   /chats/:id/name           { shown }                     a group: my own name
  *   POST   /chats/:id/answers        { ask, value }
@@ -65,7 +65,7 @@ const BODIES = {
   reportFound: z.object(report).strict(),
   begin: z.object({ topic: z.string().min(1).max(500), as, night }).strict(),
   message: z.object({ id: z.string().uuid(), body: z.string().min(1).max(4000) }).strict(),
-  read: z.object({ upTo: z.string().uuid().nullish().transform((value) => value ?? null), night }).strict(),
+  read: z.object({ upTo: z.string().uuid().nullish().transform((value) => value ?? null) }).strict(),
   muted: z.object({ muted: z.boolean() }).strict(),
   name: z.object({ shown: z.boolean() }).strict(),
   answer: z.object({ ask: z.string().uuid(), value: answerValueSchema }).strict(),
@@ -192,7 +192,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
       const done = await work(chatId, input as z.output<T>, c);
       return !done.ok ? refuse(c, done) : answer === "ok" ? c.json({ ok: true }) : chat(c, chatId);
     });
-  act("read", BODIES.read, (chatId, input, c) => markRead(db(), me(c), chatId, input.upTo, input.night), "ok");
+  act("read", BODIES.read, (chatId, input, c) => markRead(db(), me(c), chatId, input.upTo), "ok");
   act("muted", BODIES.muted, (chatId, input, c) => changeMine(db(), me(c), chatId, { muted: input.muted }));
   act("name", BODIES.name, (chatId, input, c) => changeMine(db(), me(c), chatId, { showsName: input.shown }));
   act("answers", BODIES.answer, (chatId, input, c) => giveAnswer(db(), me(c), chatId, input.ask, input.value, turn()));
