@@ -7,7 +7,9 @@
  * WHAT THIS MOCKS, AND WHY (gate G6). `components/PrinciplesOverlay`, once, as a
  * file that never comes. Everywhere else the file is a stand-in promise the
  * test keeps or breaks; `window.location` carries a spy `reload`,
- * and `navigator.onLine` is set, because jsdom has no network to lose. */
+ * and `navigator.onLine` is set, because jsdom has no network to lose.
+ * `requestIdleCallback` and `cancelIdleCallback` are the test's own for one
+ * question, what is asked for before the phone is idle: jsdom has neither. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, type JSX } from 'react';

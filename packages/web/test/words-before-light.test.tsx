@@ -63,3 +63,12 @@ it('it is baked once, however often what is read comes back', async () => {
   world = await mountWorld(facts); await act(async () => reading.answer!(tom)); await world.step(12);
   baked = []; await act(async () => { vi.advanceTimersByTime(2_000); }); await world.step(12); expect(baked.filter((w) => w === LAST)).toEqual([]);
 });
+it('a screen that finds its real ratio while the light is baking is baked again at that one', async () => {
+  const was = window.devicePixelRatio; Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
+  try {
+    world = await mountWorld(facts); await act(async () => reading.answer!(tom)); await world.step(4); expect(baked).not.toContain(LAST);
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+    await world.step(20);
+    expect(baked.filter((w) => w === LAST || w === LAST * 2).at(-1), 'it stands soft: baked at the ratio the page mounted with').toBe(LAST * 2);
+  } finally { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: was }); }
+});
