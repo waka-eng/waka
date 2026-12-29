@@ -32,7 +32,7 @@ function given(note: Element): { from: HTMLElement; copy: HTMLElement } | null {
   if (!from) return null;
   const box = from.getBoundingClientRect(), worn = getComputedStyle(from), copy = document.createElement(picture ? "img" : "div");
   if (picture) { (copy as HTMLImageElement).src = (picture as HTMLImageElement).currentSrc || (picture as HTMLImageElement).src; Object.assign(copy.style, { objectFit: "cover", borderRadius: "20px" }); }
-  else { copy.textContent = words!.value; copy.style.font = worn.font; copy.style.letterSpacing = worn.letterSpacing; copy.style.color = worn.color; copy.style.padding = worn.padding; }
+  else { copy.textContent = words!.value; copy.lang = words!.closest<HTMLElement>("[lang]")?.lang ?? ""; /* breaks its lines as the page does */ copy.style.font = worn.font; copy.style.letterSpacing = worn.letterSpacing; copy.style.color = worn.color; copy.style.padding = worn.padding; }
   copy.className = "waka-given";
   copy.setAttribute("aria-hidden", "true");
   Object.assign(copy.style, { left: `${box.left}px`, top: `${box.top}px`, [picture ? "width" : "maxWidth"]: `${box.width}px`, height: `${picture ? box.height : Math.min(box.height, window.innerHeight * MOST)}px` });

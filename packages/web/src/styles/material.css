@@ -250,7 +250,7 @@
    bubble. No press can reach the copy. */
 .waka-given {
   position: fixed; z-index: 120; box-sizing: border-box; width: max-content; margin: 0; overflow: hidden;
-  white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere;
+  white-space: pre-wrap; overflow-wrap: anywhere;
   pointer-events: none; will-change: transform, opacity;
 }
 .jar[data-given][data-given] .jar-char-bubble:has(.jar-char-bubble-body)::after,
