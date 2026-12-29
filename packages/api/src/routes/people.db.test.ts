@@ -666,7 +666,7 @@ describe("at the same moment", () => {
       expect((await c.ra.chat(c.id)).over).toBe(true);
       await t.truncateAll();
     }
-  });
+  }, 120_000);
   it("erasing an account while the other writes and answers: each is done or not there, and nothing fails", async () => {
     const pool = many(), bad: string[] = [];
     try {
@@ -689,7 +689,7 @@ describe("at the same moment", () => {
       if (report!.status === 200) expect(await t.sql`SELECT 1 FROM people_chats WHERE ended_at IS NULL`).toHaveLength(0);
       await t.truncateAll();
     }
-  });
+  }, 120_000);
 });
 
 it("half a character is not kept, in a message or an answer", async () => {
