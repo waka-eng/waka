@@ -11,7 +11,8 @@
  * holds accounts by address and refuses a second one with a 409, as
  * `signupHandler` does (`auth-password.ts`; the lost-answer case is run on the
  * real one by `signup-admission.db.test.ts`), and `components/Companion` (a
- * canvas character jsdom cannot draw). The real AuthProvider, the account
+ * canvas character jsdom cannot draw). One case
+ * stubs `matchMedia`, which says whether there is a mouse. The real AuthProvider, the account
  * page, the sign-up door and their forms run.
  */
 import { act } from "react";
@@ -160,4 +161,20 @@ it("sign-in greets a return only where somebody has signed in before", async () 
   await act(async () => root.render(<MemoryRouter initialEntries={["/login"]}><AuthProvider><LoginPage /></AuthProvider></MemoryRouter>));
   await settle();
   expect(host.querySelector("h1")?.textContent).toBe(t("ko-KR", "loginWelcome"));
+});
+
+it("after a wrong password the caret is back in the password at a desk, and a phone's keyboard stays down", async () => {
+  for (const mouse of [true, false]) {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: mouse && /pointer: fine/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    await mount("/login");
+    const other = [...host.querySelectorAll("button")].find((b) => b.textContent === t("ko-KR", "entryOtherWays"));
+    if (other) { await act(async () => other.click()); await settle(); }
+    await type("email", "a@example.test"); await type("password", "not-the-one1");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press();
+    expect(host.querySelector("[role=alert]")?.textContent).toBe(t("ko-KR", "loginInvalidCredentials"));
+    const password = host.querySelector("input[name=password]");
+    if (mouse) expect(document.activeElement).toBe(password); else expect(document.activeElement).not.toBe(password);
+    act(() => root.unmount()); root = createRoot(host);
+  }
 });

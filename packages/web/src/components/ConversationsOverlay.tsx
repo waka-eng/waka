@@ -355,10 +355,10 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               aria-label={say("worldChatsSearch")} placeholder={say("worldChatsSearch")}
               value={query} onChange={event => setQuery(event.target.value)}
               onBlur={() => { if (!query.trim()) setFinding(false); }} />
-            {query ? <button type="button" className="waka-over-find-clear" aria-label={say("worldInspirationsSearchClear")}
+            {query ? <button type="button" className="waka-over-find-clear" aria-label={say("worldInspirationsSearchClear")} title={say("worldInspirationsSearchClear")}
               onClick={() => { setQuery(''); setFinding(true); searchField.current?.focus(); }} /> : null}
           </div> : (
-            <button type="button" className="waka-days-find-open" aria-label={say("worldChatsSearch")} onClick={() => setFinding(true)}>
+            <button type="button" className="waka-days-find-open" aria-label={say("worldChatsSearch")} title={say("worldChatsSearch")} onClick={() => setFinding(true)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             </button>
           )}
@@ -531,14 +531,14 @@ function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, on
         </span>
       </button>
       <span ref={menu.wrap} className="jar-note-actions waka-row-acts">
-        <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger waka-row-more" aria-label={say("worldMoreActions")} disabled={going}>
+        <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger waka-row-more" aria-label={say("worldMoreActions")} title={say("worldMoreActions")} disabled={going}>
           <HomeActionIcon kind="more" />
         </button>
         {menu.open ? (
           <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={say("worldMoreActions")}>
             <button type="button" role="menuitem" className="waka-add-row" data-row-delete=""
               onClick={() => { menu.close(false); onErase(item.current); }}>
-              <HomeActionIcon kind="erase" /><span>{say("worldDelete")}</span>
+              <span>{say("worldDelete")}</span>
             </button>
           </div>
         ) : null}

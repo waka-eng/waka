@@ -307,6 +307,17 @@ hello, and what they were sent is there after they join. **The class: one senten
 for the usual cause and shown for every cause.** Held by `home-capture-recovery`,
 `saves-go-again`, `moment-note`, `share-arrival-gate` and `signup-way-on`.
 
+### A mouse is answered before it presses, and a mark says its name (2026-12-29)
+
+Found by walking the whole app at a desk (1000x800, 1440x900, 800x600, and at
+125 and 150 percent). A row or a card lit under the pointer; the "<", every tool on the
+two writing bars, 이어서 대화하기, a recording's play and the language row did
+not, so half the screen said it could be pressed and half did not. And no mark
+without a word said what it was: the cog, the "<", the search, the ⋯, the tools.
+**The rule:** light answers the pointer, only where there is one; every icon-only
+press has its own name as its tooltip; a dimmed one's tooltip is the reason.
+**Held by** `desk-walk`. **Look next** at any new press drawn as an icon.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -550,6 +561,41 @@ Upright is untouched, and so is 1000x760. REPLACES the column of question over
 creature (2026-12-27, "one form") on a short wide window only.
 Held by `test/carry-to-save.test.ts`. **Where else to look:** any column that stacks the
 creature under words, seen at 390 high.
+
+### A name used twice, and what arrives by hand (2026-12-29)
+
+The small 비공개 / 공개 word took the class a public page already had, and its
+rules landed on the page: at a desk the whole page was 369px against the left
+edge with its sentence cut. Nobody looked at the page when the word shipped.
+The word has a name of its own now (`waka-public-choice`), so the page is right
+at every width, a phone too, and its bubble is home's: same measure, label and
+sentence, centred. No ruling had set it to the left.
+And "drag and drop screenshots right into the Waka surface" (2026-12-27) was
+true of home and the notepad only: over a chat it did nothing, and over any
+other page the browser opened the picture in WAKA's place. Pasted words on home
+did nothing where dropped words opened the notepad.
+**The rule:** a class names one thing; what home takes by hand, a chat takes too,
+and a page with no place for it refuses it by the pointer itself.
+**Held by** `desk-walk`, `home-drop`, `chat-composer-attachments`.
+내 영감 refused a picture too, the very thing it is made of: it opens the
+notepad with it now, a link and words as well, and its days' lights answer
+while something is held. An open inspiration keeps what is dropped on it.
+**Look next** at Principles: it refuses a picture; that is right only while a
+principle is words.
+
+### One menu, one line, one label (2026-12-29)
+
+A line's ⋯ had a mark on each row and a principle's had none, for one menu: the
+words are enough, so neither has, and nor has the ⋯ of an opened inspiration or of a
+chat's row. A talk's two acts on the organizer's page
+stood one under the other; they share a line. A principle's choices began 14px
+left of its card on a short desk; they are as wide as the card. The question
+of who sees a talk's line stood between that line's acts; it stands under them
+all from 640px up. And the
+notepad said "영감 저장" to eyes and "메모 저장하기" to a screen reader; it says one.
+**Held by** `line-page`, `cohort-console`, `share-looks-on-the-edge`, `desk-walk`.
+**Look next** at the notepad's own overflow: its rows keep the marks because they are
+the bar's tools, folded away.
 
 ## Law 4 — Don't print what the person can already see or already knows
 
@@ -2224,6 +2270,16 @@ drawing is made of forms this product already has, and one lit point is its only
 emphasis. Its thing-in-the-night, card, pale line and ruled principle are the
 four; a fifth kind of thing needs a ruling, not a new shape.
 
+### A photo is its own card (2026-12-29)
+
+"Aren't we wasting so much space on the right?" (2026-11-30), again: a photo with
+no words stood in a card as wide as a sentence's, 88px of picture in 668.
+Three were drawn at 1000x800: as it was; the same card drawn close round the photo,
+following photos beside it; the photo alone, the same. The last is built, being
+the least: a box round a picture is a second box. From 641px up; a phone is as it
+was. This narrows "one row, one width" (2026-12-27), which still holds for every
+row with words. **Held by** `desk-walk`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
@@ -2521,6 +2577,21 @@ REPLACES: the opened save's page fading in from nothing, and the list's own
 Held by `test/carry-to-save.test.ts` and `test/motion-tokens.test.ts`.
 **Where it is still broken:** settings still arrives in one frame, and a chat
 fades in rather than growing from the line that asked.
+
+### The keyboard's place is kept (2026-12-29)
+
+Closing any page (내 영감, the notepad, a chat, a line's page, Settings) left focus
+on nothing: the page gave it back while home could not take it yet. Settings
+never took focus at all, and Tab walked on into home's controls behind it. Escape
+while changing the name closed the whole of Settings. The creature took focus and
+nothing showed it. At sign-in, unfolding the email fields, or a wrong
+password, left the caret nowhere.
+**The rule:** what opened a page has focus again once it closes; Escape undoes
+the innermost thing; at a desk the caret is in the field just asked for, and on a
+phone the keyboard is never raised by it.
+**Held by** `desk-walk`, `home-navigation`, `settings-panel`, `signup-way-on`,
+`onboarding-regressions`. **Look next** at any control turned off while it waits:
+that drops its focus too.
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
 

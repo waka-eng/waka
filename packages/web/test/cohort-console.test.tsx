@@ -101,6 +101,12 @@ it('the link, the schedule on Seoul time, who said yes, and the counts', async (
   expect($('[data-counts]')?.textContent).toContain('소모임 희망1');
 });
 
+it('keeps a talk\'s two acts on one line, the recording first so the word pressed stays put', async () => {
+  await open();
+  const acts = $('[data-talk] .waka-console-talk-acts')!;
+  expect([...acts.children].map(act => act.getAttribute('data-act') ?? act.tagName)).toEqual(['DETAILS', 'remove-talk']);
+});
+
 it('pods: propose, take one out, write the line, approve; a reject is a press', async () => {
   await open();
   expect($('[data-waiting]')?.textContent).toBe('지원 Jiwon');

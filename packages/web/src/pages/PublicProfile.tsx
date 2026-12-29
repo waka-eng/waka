@@ -87,6 +87,7 @@ import { CreatureSlot, CreatureStage } from "../components/onboarding/CreatureSt
 import { SayBubble } from "../components/onboarding/SayBubble";
 import { Fine, QuietLine } from "../components/onboarding/Skeleton";
 import { ApiError, fetchPublicProfile, type FetchPublicProfileResponse } from "../lib/api";
+import { textLang } from "../lib/text-lang";
 import { useOptionalAuth } from "../lib/auth-context";
 import { formatMessage, normalizeSupportedLocale, readStoredLocale, t } from "../lib/locales";
 
@@ -223,7 +224,8 @@ export default function PublicProfilePage(): JSX.Element {
      Floored so the last line of a long reading is still read and not merely
      present: fading never deletes. */
   const weight = (index: number) => ({ "--waka-said-weight": Math.max(0.55, 1 - index * 0.1).toFixed(2) } as React.CSSProperties);
-  const saidLang = normalizeSupportedLocale(data.profile.preferredLocale);
+  /* a sentence breaks as the language it is written in, whatever theirs is set to */
+  const theirs = normalizeSupportedLocale(data.profile.preferredLocale);
   const [first, ...rest] = entries;
   /* The product's own sentence for this state, not a second one written for
      this page: one state gets one sentence everywhere (Law 3). */
@@ -243,10 +245,10 @@ export default function PublicProfilePage(): JSX.Element {
           <div className="onb-entry-top">
             <div className="onb-entry-say">
               <SayBubble say="public" className="onb-entry-bubble waka-public-bubble">
-                <h1 className="waka-public-title">{formatMessage(locale, "publicProfileTitle", { name: data.profile.name })}</h1>
+                <h1 className="jar-char-bubble-of waka-public-title">{formatMessage(locale, "publicProfileTitle", { name: data.profile.name })}</h1>
                 {first ? (
                   <div className="waka-public-said" style={weight(0)}>
-                    <p className="waka-public-body" lang={saidLang}>{first.body}</p>
+                    <p className="waka-public-body" lang={textLang(first.body) ?? theirs}>{first.body}</p>
                     {aside(first.supportChanged)}
                   </div>
                 ) : <p className="waka-public-state">{t(locale, "publicProfileEmpty")}</p>}
@@ -262,7 +264,7 @@ export default function PublicProfilePage(): JSX.Element {
               <ol className="waka-public-reading" start={2}>
                 {rest.map((entry, index) => (
                   <li className="waka-public-said" key={`${entry.body}-${index}`} style={weight(index + 1)}>
-                    <p className="waka-public-body" lang={saidLang}>{entry.body}</p>
+                    <p className="waka-public-body" lang={textLang(entry.body) ?? theirs}>{entry.body}</p>
                     {aside(entry.supportChanged)}
                   </li>
                 ))}

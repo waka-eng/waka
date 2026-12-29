@@ -138,6 +138,12 @@ describe("the page a stranger sees", () => {
     ]);
   });
 
+  it("breaks a Korean sentence as Korean when its writer reads WAKA in English", async () => {
+    vi.mocked(fetchPublicProfile).mockResolvedValue({ ...SHARED, topOfMind: { ...SHARED.topOfMind, entries: [{ ...SHARED.topOfMind.entries[0]!, body: "빈 시간은 먼저 떼어 두는 거예요." }, SHARED.topOfMind.entries[1]!] } });
+    await visit();
+    expect([...host.querySelectorAll(".waka-public-body")].map(line => line.getAttribute("lang"))).toEqual(["ko", "en-US"]);
+  });
+
   /**
    * LIGHT IS THE ONLY MEANING CHANNEL — the founder law this page broke most
    * directly. Each statement carried `--bg` and `--ink` set to a pastel pair

@@ -140,3 +140,10 @@ question; the ones only the founder can do are at the end.
   that failed were dull or one-word days. The rule against errands was tightened
   after that and has not been marked. **Not checked:** the live model's lines, and the real
   seconds in production.
+- 2026-12-29, item 6 (speed), later slices, all live. A chat's first answer after
+  home's question went from 8.2 to 5.6 seconds and a prepared one from 3.3 to 1.5;
+  presses answer at once on a slow phone, answers travel packed, and home draws at
+  half the rate while nothing moves. Local, on a simulated slow phone with the fake
+  model. **Not measured in production**, and not on a real iPhone.
+- 2026-12-29, item 8. The January 10 rehearsal was walked again end to end and what it
+  showed was fixed. The cohort stays off.

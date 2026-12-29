@@ -92,12 +92,12 @@ export function NoteBarAttach(props: {
     if (picked.length) handle?.(picked);
   };
   return <>
-    <button type="button" className="waka-dock-tool" aria-label={props.photoLabel} title={props.title} disabled={props.disabled}
+    <button type="button" className="waka-dock-tool" aria-label={props.photoLabel} title={props.title ?? props.photoLabel} disabled={props.disabled}
       onClick={() => photos.current?.click()}><HomeActionIcon kind="photo" /></button>
-    {props.cameraLabel ? <button type="button" className={`waka-dock-tool${props.cameraClassName ? ` ${props.cameraClassName}` : ''}`} aria-label={props.cameraLabel} title={props.title} disabled={props.disabled}
+    {props.cameraLabel ? <button type="button" className={`waka-dock-tool${props.cameraClassName ? ` ${props.cameraClassName}` : ''}`} aria-label={props.cameraLabel} title={props.title ?? props.cameraLabel} disabled={props.disabled}
       onClick={() => camera.current?.click()}><HomeActionIcon kind="camera" /></button> : null}
     {props.between}
-    {props.onFiles ? <button type="button" className={`waka-dock-tool${props.fileClassName ? ` ${props.fileClassName}` : ''}`} aria-label={props.fileLabel} title={props.title} disabled={props.disabled}
+    {props.onFiles ? <button type="button" className={`waka-dock-tool${props.fileClassName ? ` ${props.fileClassName}` : ''}`} aria-label={props.fileLabel} title={props.title ?? props.fileLabel} disabled={props.disabled}
       onClick={() => files.current?.click()}><HomeActionIcon kind="file" /></button> : null}
     <input ref={photos} type="file" hidden multiple={props.multiple} accept={PHOTO_ACCEPT} onChange={take(props.onPhotos)} />
     {props.cameraLabel ? <input ref={camera} type="file" hidden accept={PHOTO_ACCEPT} capture="environment" onChange={take(props.onPhotos)} /> : null}

@@ -19,12 +19,13 @@ function VoicePlayer({ url, name, locale, onError }: { url: string; name: string
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false), [part, setPart] = useState(0);
   const lit = Math.round(part * VOICE_LIGHTS);
+  const press = formatMessage(locale, playing ? 'worldComposerPauseFile' : 'worldComposerPlayFile', { name });
   return <div className="waka-voice" data-playing={playing ? '' : undefined}>
     <audio ref={audio} src={url} preload="metadata" aria-hidden="true" onError={onError}
       onTimeUpdate={event => { const node = event.currentTarget; setPart(Number.isFinite(node.duration) && node.duration > 0 ? node.currentTime / node.duration : 0); }}
       onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)}
       onEnded={() => { setPlaying(false); setPart(0); }} />
-    <button type="button" className="waka-voice-press" aria-label={formatMessage(locale, playing ? 'worldComposerPauseFile' : 'worldComposerPlayFile', { name })}
+    <button type="button" className="waka-voice-press" aria-label={press} title={press}
       onClick={() => { const node = audio.current; if (!node) return; if (node.paused) void node.play()?.catch(() => undefined); else node.pause(); }}>
       <HomeActionIcon kind={playing ? 'pause' : 'play'} />
     </button>
