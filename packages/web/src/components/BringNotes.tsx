@@ -30,6 +30,8 @@ export interface NotesToBring {
   notes: BroughtNote[];
   sure: boolean;
   notAll?: boolean;
+  /** They came in a zip with other things in it, which stay out. */
+  wordsOnly?: boolean;
   /** The text as it was, when it may also be saved as one. */
   whole?: string;
 }
@@ -63,7 +65,7 @@ export function BringNotes({ found, locale, onSave, onBack }: {
     <DialogSurface className="waka-bring" aria-label={say(mine ? 'bringTitle' : 'bringMineAsk')} focusFirst={false} onClose={back}>
       <div className="waka-bring-list" tabIndex={-1}>
         <h2>{say(mine ? 'bringTitle' : 'bringMineAsk')}</h2>
-        <p className="waka-bring-how">{mine ? `${say('bringHow')}${found.notAll ? ` ${say('bringNotAll')}` : ''}` : say('bringMineWhy')}</p>
+        <p className="waka-bring-how">{mine ? `${say('bringHow')}${found.notAll ? ` ${say('bringNotAll')}` : ''}${found.wordsOnly ? ` ${say('bringWordsOnly')}` : ''}` : say('bringMineWhy')}</p>
         <ul>
           {shown.map(([note, at]) => <li key={at}>
             {mine ? <button type="button" className="waka-bring-note" aria-pressed={!out.has(at)} disabled={saving} lang={textLang(note.text)} onClick={() => flip(at)}><span>{note.text}</span></button>

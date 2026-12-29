@@ -4855,6 +4855,28 @@ consent summary on Who joined, and read-only grouped Numbers. `/admin` and
 draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
 `broadcast-lists`, and `week-page-calm`.
 
+### Law 1, before there is a screen: what is not said can be read too (2026-12-29)
+
+Two people are asked the same question apart. The page that says "they have not answered yet",
+the notice that comes when they do, the list that moves up, the proposal that disappears an hour
+after the other's no: each says what we promised nobody is told. **A silence that looks different
+is an answer.** So the ground for people who find each other holds one rule in one place: what the
+others did changes nothing that is sent to me until what I gave has been met.
+- A no, a yes alone, silence, turning off and an ended proposal are the same bytes, and the
+  closing day is set when it opens, for everybody.
+- Leaving, blocking, reporting and erasing end a talk of two in one way.
+- A notice is written only for what its reader could already see, from fixed sentences.
+- A link that is wrong, old, turned off or full answers in one way.
+
+Read again by somebody else the same day, it was still broken in four places nobody had asked about:
+WAKA's own turn came at the moment one of them opened the talk; a colour could be worked out from
+a list of people; a block closed a link only to those outside; and an erased account lost its line but
+kept its name. **What moves because somebody looked is an answer too.** The other way round, silence must not
+be a way to hide: abuse written just before leaving can be reported for a week.
+
+Held by `people.db.test`, `people-notices.db.test`, `people-isolation.test`. **Look next** at any
+screen that will wait on somebody else: a spinner, a "sent" or an order can say it as well.
+
 ### Law 2, again: what WAKA brings can be put away (2026-12-29)
 
 Founder, at a new chat with WAKA's line, "다른 생각" and three questions: "how to
@@ -4869,6 +4891,28 @@ another chat stay there; and the next new chat begins on a line again. **Held by
 `chat-back-to-past-chats`, `chat-from-line`. **Look next** at the day's sitting and
 at home's bubble: each can be passed, neither says how to have it quiet.
 
+### Law 1, again: a light is a claim, so it is never made falsely (2026-12-29)
+
+Found by drawing two of their own side by side: "둘 다 ‘아직’에서 멈췄어요" stood
+under two inspirations that both say 아직, and nothing was lit. 아직 was on the
+list of words any two share, and a verb under two endings was two words. Counting
+thirty invented pairs found worse: eight of twenty Korean pairs lit something
+false (있었다 in both, an apple and an apology, 사이 in 사이다).
+
+The class: what is lit says "this is where they meet". Held by: a small word is
+lit only when the line is about it (quoted, or standing alone in it); a verb is
+one word under its endings (`shared-verbs.ts`); one spelling that is two words, a
+word of any day and a particle never are. Thirty pairs, none lit falsely
+(`test/fixtures/shared-words-pairs.ts`): a new false light is added there first.
+
+And "다른 메모 옆에 놓기" (the founder): one stays, another they are already
+written about with comes beside it. WHICH LEADS: this one, and the next question
+is the first thing behind the ⋯. Law 12: another of their own is brought in one
+press, and a question asks them to go on. When there is no other, the question is
+the row, so going through them ends in it. One row, never two (Law 4). The one
+that stays is never drawn again and never pushed under the fold (Law 6): beside a
+photo at 320 it was, so on a short phone the photo, not their words, gives way.
+
 ### Law 1, again: near is not alike (2026-12-29)
 
 No complaint; from two organizers' talk about how to find somebody's people.
@@ -4881,9 +4925,21 @@ on the schedule, both still in it, and no evening where the schedule fills it
 or the week is over. Held by `meeting-round`, `cohort-groupings.db`.
 
 **Look next** at whatever shows a match: the chance says where the other one
-will be, and nobody has been asked about that. And at a save made while two
-tours run at once: the clock alone still picks the talk (`save-talks`, the
-phone's own guess), and may now pick the wrong tour.
+will be, and nobody has been asked about that.
+
+### Law 1, for a clock: the first in the list is not an answer (2026-12-29)
+
+Found by building it. With two tours on at once, three clocks each took one by
+its place in the schedule: the web's, the share button's and the week's reading.
+A save made at one was filed under the other, and nobody was told. **The class:
+where two things could be true, picking one is making it up.** Their own word
+settles it; without it there is none, and WAKA asks while the tour is on, once.
+The same hour given to two talks for everybody is nobody's either. Held by
+`moment-clock`, `week-moment`, `cohort-groupings.db`, `grouping-ask`.
+
+**Look next** at every `find` over the schedule, and at a save already filed:
+saying the tour later corrects what the week reads, not a save made public
+under no talk meanwhile.
 
 ### Law 2, again: the line went before it was enjoyed (2026-12-29)
 
@@ -4933,6 +4989,32 @@ Held by `became-beside-words`, `saved-moment-payoff`, `drawings-gone.db` and
 **Look next** at anything else that stands in place of a sentence, or that a page waits
 for before it says what it already knows.
 
+### Law 1, again: the file a phone really hands over (2026-12-29)
+
+Found by reading what KakaoTalk exports: a chat that holds photos comes out as a
+.zip, and "파일 고르기" said "나와의 채팅" and would not take it. A file of a kind
+nothing takes ended the press in silence too.
+
+**The class: a door that names a thing and refuses the shape it comes in.** The words
+in a zip are now taken out on the device and shown before Save, as a plain file's are.
+Photos in it stay out and the page says so. A chat with somebody else in it stays out,
+also when it is split so that each part holds one of them alone. A zip that is locked,
+holds a zip, has a name that climbs out of its folder, or unpacks past what one file
+may be is turned away in one sentence, by what comes out of it and never by what it
+says of itself. **Held by** `zip-words`.
+
+**Look next** at what each other row in Settings names, and whether that is what the
+other app gives.
+
+### Law 1, again: a round says why somebody may be left out (2026-12-29)
+
+Found on the console: when one or two pairs came out of a round, it said "New pairs
+suggested", as if the class had been matched, and the organizer could not know why
+most were not. It now says that some may be left out and the reason: only people who
+share something public and were not paired before are paired. No number, because the
+server gives none when fewer than five people are in the round or left out of it. **The class: a result told without its size or its
+cause.** **Held by** `cohort-console`.
+
 ### Law 5, inside the installed app (2026-12-29)
 
 Found by asking, of every place the web asks its browser for something, what answers it inside the app.
@@ -4948,6 +5030,72 @@ any no is the last, and Settings keeps the way.
 Held by `app-hands-over`, `app-opened-offline`, `native-navigation`, `notices`, `native-notices` and the
 mobile workspace's `shell`. **Look next** at anything new that calls `window.open`, `download`, `navigator.share`
 or `location.origin`; and at sharing INTO WAKA from another app, which the installed app cannot do yet.
+
+### Law 6, on staying signed in: thirty days of what (2026-12-29)
+
+They did nothing, and were put out. A session ended thirty days after signing in, however often WAKA was opened. A student who
+joined on January's first evening and came every day met the first screen a stranger meets in
+February. **The class: a clock that runs from when something began, over a person who is using
+it.** Now thirty days from the last use, 180 at the longest, moved at most once a day on the
+first thing WAKA asks when it opens; the cookie and the row move together, and signing out, a new
+password and deleting the account end one that was moved as they always did. What was given an
+end of its own keeps it: a connected tool, a first visit. When it does end, the sign-in page
+says "로그인이 풀렸어요" and the first screen is for strangers again. **Held by**
+`stay-signed-in.db`, `session-ended-says-so`. **Look next** at the app on a phone, which still
+opens on the first screen when its session ends, and at the other clocks that run from a
+beginning (a join link, a waiting password sign-up).
+
+### Law 12, again: an answer can be one press (2026-12-29)
+
+> *"user should be able to react to these top of minds"*
+> *"i want them to be able to react via emoji somehow"*
+> *"so reacting is so easy"*
+
+**WAKA said something about them every day, and to answer they had to open a page and find words.** Everything
+between "that is so me" and a sentence typed in a chat was lost. **The class: a statement whose only answers
+cost more than what they feel.** Five emoji stand under WAKA where there was only dark, one press each, and the
+same press takes it back. Six ways were drawn; the others hid them behind a hold, a mark or a menu.
+
+- **Each one changes something, and WAKA says what in the same breath.** 💓 stays days longer, 😳 is a yes the
+  next writer reads, 🔥 turns the row into one small thing to do, 🤔 goes and comes back once, 🙅 is never said
+  again. One that would do nothing is not offered. A promise that could not be kept was reworded: "the next
+  thought goes on from here" became "I'll look at this when I write the next one".
+- **No second rule.** The yes and the no are the ones there were, so everything that reads them already knows.
+- **Taking it back takes all of it back**, on every device. The line does not move until they leave.
+- No counts, no history of presses, nothing asked why.
+
+Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
+to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
+
+### Law 1, and the picture with their own words (2026-12-29)
+
+The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
+actual phases from their inspirations", and "WAKA arranges, I drag".
+
+Eight ways were drawn and tried on a white beach, a face in the middle, two words, a long line, English,
+three short inspirations and no photo at all. **What stands:** WAKA comes up inside their own photo holding
+one line of theirs, and the photo turns to night round its light. It can be sent as it comes; another line
+and another photo are one press each; WAKA is dragged. With no photo it is home, with up to three lines in
+WAKA's light. **What lost, and why:** shaking the phone (a permission asked first), picking two for WAKA to
+find a third (homework, and nothing to find among three), dragging a light about to find the words (the
+best to do, the worst to look at), WAKA bringing them one at a time (a wait, the second time), a friend
+choosing (nobody shy sends it), more lines on the photo (the eye goes to two places).
+
+**The class: a photo is not paper.** Words laid on a pale sky could not be read and looked like any other
+app's. However light a photo is, it comes down to the same dark and WAKA is the light in it.
+
+**Never:** a sentence cut short; somebody else's words without their name; words beside a link, which may be
+the page's; a line WAKA wrote; a picture that is itself a page or a chat. Held by `phrase-picture` and
+`picture-of-home`. **Look next** at a photo that is a chat whose words were not read: it is offered as a photo.
+
+**Nothing of pain on a sign (the same day).** WAKA's face does not change with what it holds, so "죽고 싶다"
+held up would be WAKA making light of it. An inspiration that speaks anywhere of wanting out, an illness, a
+loss, or somebody by name gives this picture no line, first or later, and not its photo either. With nothing
+left there is no button. The server reads all of the inspiration and says so when it is opened
+(`fit-to-show.ts`); unsaid is no. "배고파 죽겠다" and "웃겨 죽는 줄" stay. **What it cannot do:** it matches
+words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
+line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
+middle is plainly busier, as with a face low in the photo.
 
 ## How to use this
 

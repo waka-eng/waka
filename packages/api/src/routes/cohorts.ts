@@ -41,6 +41,7 @@ import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/q
 import { quoteFromTranscript, takeInTalkTranscript, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
+import { noticeCoversGroupings } from '../lib/cohort-notice.js';
 import { listGroupings, readGroupingTotals, replaceGroupings, setOwnGroupings } from '../lib/cohort-groupings.js';
 import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodMet, setPodOptIn } from '../lib/pods.js';
 import {
@@ -128,6 +129,8 @@ export interface CohortRouteDependencies {
   /** The second flag, for a principle its owner puts in the cohort; off unless both are on. */
   sharedPrinciples?: () => boolean;
   mayOrganize?: (email: string) => boolean;
+  /** Whether the notice in force names teams, buses and tours. Until it does none can be added; a test says it does. */
+  groupingsCovered?: () => boolean;
   /** Asks the queue for a student's week reading; a test runs it in place. */
   askWeekReading?: (profileId: string, groupId: string) => Promise<unknown>;
   /** Where a talk's recording is kept, and who asks for the words behind a student's marks (F3). */
@@ -151,6 +154,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
   const available = deps.available ?? (() => cohortsAvailable());
+  const groupingsCovered = deps.groupingsCovered ?? noticeCoversGroupings;
   const store = deps.store ?? talkStore, askMarkQuotes = deps.askMarkQuotes ?? enqueueMarkQuotes;
   const mayOrganize = deps.mayOrganize ?? ((email: string) => mayOrganizeCohorts(email));
   const auth = deps.authMiddleware ?? requireAuth;
@@ -469,7 +473,8 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
 
   /* The week's teams, buses and tours (`lib/cohort-groupings.ts`). The list is
      the organizer's; which of it a student is in is that student's own word,
-     read back to them and to nobody else. */
+     read back to them and to nobody else. None is added before the notice
+     students say yes to names them; one already there can be renamed or removed. */
   routes.get('/:groupId/groupings', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await seat(c);
@@ -493,6 +498,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!membership) return c.json(NOT_FOUND, 404);
     const body = await readBody(c, groupingsSchema);
     if (!body) return c.json({ error: 'Invalid list' }, 400);
+    if (body.groupings.some((one) => !one.id) && !groupingsCovered()) return c.json({ error: 'The notice does not name teams, buses and tours yet', code: 'notice_does_not_cover' }, 409);
     const result = await replaceGroupings(getDatabase(), membership.groupId, body.groupings);
     if (!result.ok) return c.json({ error: result.reason === 'grouping_has_moments' ? 'These have moments on the schedule and stay' : 'Unknown team, bus or tour', code: result.reason, ids: result.ids }, 409);
     return c.json({ groupings: await readGroupingTotals(getDatabase(), membership.groupId) });
@@ -501,7 +507,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ groupings: await readGroupingTotals(getDatabase(), membership.groupId) });
+    return c.json({ groupings: await readGroupingTotals(getDatabase(), membership.groupId), open: groupingsCovered() });
   });
 
   routes.get('/:groupId/roster', async (c) => {

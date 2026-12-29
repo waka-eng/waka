@@ -8,15 +8,17 @@
  * Signed out, the way in is email sign-up first (Google is often refused
  * inside KakaoTalk); the door brings them straight back here. Signed in, one
  * press says yes to the notice it shows and joins, and that yes is stored
- * with the notice's version.
+ * with the notice's version. Joined, and only when the program has teams, tours
+ * or buses, WAKA asks which is theirs (`GroupingAsk`), one press each.
  *
  * With `WAKA_COHORTS` unset the server answers "not available" and this page
  * says the link is not open, with the way home. Nothing else is reachable.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { Door } from "../components/Door";
+import { GroupingDoor } from "../components/GroupingAsk";
 import { declineCohort, getCohortJoinPreview, joinCohort, joinedCohortId, type ApiCohortJoinPreview } from "../lib/api/cohorts";
 import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
 import { forgetCohortMembership } from "../lib/cohort-membership";
@@ -38,7 +40,9 @@ type State =
 
 export default function JoinCohort() {
   const { code = "" } = useParams();
-  const { isAuthenticated, profile } = useAuth();
+  const { isAuthenticated, account, profile } = useAuth();
+  const accountId = account?.id, profileId = profile?.id;
+  const scope = useMemo(() => (accountId && profileId ? { accountId, profileId } : null), [accountId, profileId]);
   const locale = profile?.preferredLocale ?? readStoredLocale();
   const [state, setState] = useState<State>({ kind: "loading" }), [attempt, setAttempt] = useState(0);
   /* A cohort names its people to each other, so a nameless profile gives
@@ -89,8 +93,13 @@ export default function JoinCohort() {
       act={<button type="button" className="onb-peb onb-peb--lit" data-act="again" onClick={again}>{t(locale, "worldRetry")}</button>} />
   );
   if (state.kind === "joined") return (
-    <Door lang={lang} say={{ key: "joined", line: state.name, lineLang: textLang(state.name), note: t(locale, state.already ? "cohortJoinAlready" : "cohortJoinJoined"), titleId: "join-title" }}
-      act={<Link to="/" className="onb-peb onb-peb--lit" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>} />
+    <GroupingDoor scope={scope} groupId={state.id} locale={locale}
+      goOn={(words) => <Link to="/" className="onb-peb onb-peb--lit" data-act="continue">{words}</Link>}
+      before={(start) => (
+        <Door lang={lang} say={{ key: "joined", line: state.name, lineLang: textLang(state.name), note: t(locale, state.already ? "cohortJoinAlready" : "cohortJoinJoined"), titleId: "join-title" }}
+          act={start ? <button type="button" className="onb-peb onb-peb--lit" data-act="next" onClick={start}>{t(locale, "groupingNext")}</button>
+            : <Link to="/" className="onb-peb onb-peb--lit" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>} />
+      )} />
   );
   const { preview } = state;
   /* ONE THING ON EACH SCREEN (founder, 2026-12-25: "too messy"). A stranger

@@ -96,11 +96,12 @@ it('the top of mind stands alone, however long home is left; a press opens its p
   expect(sentence().textContent).toBe('You ask for evenings nobody can touch.');
   expect(tiles(), 'home drew save tiles under its sentence with no press').toEqual([]);
   /* data arriving later moves nothing: the bubble holds the same things after every later read */
+  /* (the last is the mark for what they felt, drawn only where nothing fits under WAKA: 2026-12-29) */
   const drawn = () => [...bubble().children].map(child => child.className.split(' ')[0]);
-  expect(drawn()).toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts']);
+  expect(drawn()).toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts', 'waka-feel-open']);
   expect(bubble().querySelector('.jar-char-bubble-of')?.textContent).toBe('Top of Mind');
   await settle(20);
-  expect(drawn(), 'the bubble changed at rest').toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts']);
+  expect(drawn(), 'the bubble changed at rest').toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts', 'waka-feel-open']);
   /* and at the row's end, home as a picture (2026-12-29) */
   expect(rows().map(row => row.textContent || row.getAttribute('aria-label')), 'the question stood beside the thought').toEqual(['See where this came from', 'Share as a picture']);
 

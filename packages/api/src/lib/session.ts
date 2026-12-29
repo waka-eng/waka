@@ -11,10 +11,10 @@
  * binding — see `resolveProfileAccess` in ./middleware.ts.
  */
 
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, lt, sql, type SQLWrapper } from "drizzle-orm";
 
 import { accountActivityDays, accounts, profiles, sessions, type ProfileType } from "../db/index.js";
-import { SESSION_TTL_SECONDS } from "./auth.js";
+import { SESSION_LONGEST_SECONDS, SESSION_TTL_SECONDS, type SessionPayload } from "./auth.js";
 import { getDb } from "./db.js";
 import { normalizeSupportedLocale, type SupportedLocale } from "./locales.js";
 
@@ -126,6 +126,8 @@ export async function createSessionRow(input: {
  */
 export interface AuthenticatedSession {
   sessionId: string;
+  /** When it ends as things stand. Set by `lookupSession` only: a key has no such day. */
+  expiresAt?: Date;
   account: {
     id: string;
     email: string;
@@ -178,6 +180,7 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
     .select({
       sessionId: sessions.id,
       lastSeenAt: sessions.lastSeenAt,
+      expiresAt: sessions.expiresAt,
       profileId: profiles.id,
       profileType: profiles.type,
       profileName: profiles.name,
@@ -204,8 +207,9 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
   const now = new Date();
   const staleBefore = new Date(now.getTime() - SESSION_ACTIVITY_INTERVAL_MS);
   const shouldTouchSession = row.lastSeenAt < staleBefore;
+  let touch: Promise<unknown> | undefined;
   if (shouldTouchSession) {
-    void db
+    touch = db
       .update(sessions)
       .set({ lastSeenAt: now })
       // Recheck in SQL so simultaneous stale reads only update the row once.
@@ -227,8 +231,9 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
     }
   }
 
-  return {
+  const session: AuthenticatedSession = {
     sessionId: row.sessionId,
+    expiresAt: row.expiresAt,
     account: { id: row.accountId, email: row.accountEmail, emailVerified: row.emailVerifiedAt !== null },
     profile: {
       id: row.profileId,
@@ -239,6 +244,60 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
     },
     ...(row.guestExpiresAt !== null ? { guest: true as const } : {}),
   };
+  if (touch) touching.set(session, touch);
+  return session;
+}
+
+const EXTEND_AT_MOST_EVERY_MS = 24 * 60 * 60 * 1000;
+/** This request's own "last used" write, still holding the row it would pass over. */
+const touching = new WeakMap<AuthenticatedSession, Promise<unknown>>();
+const OWN_WRITE_MS = 250;
+
+/**
+ * THIRTY DAYS FROM THE LAST USE (2026-12-29). A session ended thirty days
+ * after it began, for somebody here every day too.
+ *
+ * Moves the row's end to thirty days from now, never past 180 days after the
+ * session began, and answers the new end (the cookie is then given the same
+ * one), or null where nothing moved. Asked on every request, answered from
+ * what the request already read: the database is written at most once a day.
+ *
+ * Only a session signed as a person's own (`stays`) moves. A row that is gone
+ * (signed out here or elsewhere, a changed password, an erased account) is not
+ * there to be moved, and nothing here can make one. IT WAITS FOR NOBODY: a row
+ * another tab is moving, or an account a password change or an erasure holds,
+ * is passed over, and the next request asks again.
+ */
+export async function stayLonger(session: AuthenticatedSession, token: Pick<SessionPayload, "stays" | "exp">): Promise<Date | null> {
+  if (token.stays !== true || !session.expiresAt || session.guest || session.keyScoped || session.profile.type !== "human") return null;
+  const now = Date.now();
+  const dueBefore = new Date(now + SESSION_TTL_SECONDS * 1000 - EXTEND_AT_MOST_EVERY_MS);
+  const lastDay = new Date(token.exp * 1000);
+  if (session.expiresAt > dueBefore || session.expiresAt >= lastDay) return null;
+  const wanted = new Date(Math.min(now + SESSION_TTL_SECONDS * 1000, lastDay.getTime()));
+  const ends = (began: SQLWrapper) => sql`least(${wanted.toISOString()}::timestamptz, ${began} + make_interval(secs => ${SESSION_LONGEST_SECONDS}))`;
+  const touch = touching.get(session);
+  if (touch) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([touch, new Promise((late) => { timer = setTimeout(late, OWN_WRITE_MS); })]);
+    clearTimeout(timer);
+  }
+  try {
+    /* Written out: the query builder keeps one row lock per select, and this
+       takes two, each passed over when somebody else holds it. */
+    const free = sql`(SELECT s.id FROM ${sessions} s
+      JOIN ${profiles} p ON p.id = s.profile_id AND p.type = 'human'
+      JOIN ${accounts} a ON a.id = p.account_id AND a.guest_expires_at IS NULL
+      WHERE s.id = ${session.sessionId} AND s.expires_at > ${new Date(now).toISOString()}::timestamptz
+        AND s.expires_at <= ${dueBefore.toISOString()}::timestamptz AND s.expires_at < ${ends(sql`s.created_at`)}
+      FOR NO KEY UPDATE OF s SKIP LOCKED FOR KEY SHARE OF a SKIP LOCKED)`;
+    const [moved] = await getDb().update(sessions).set({ expiresAt: ends(sessions.createdAt) }).where(eq(sessions.id, free))
+      .returning({ expiresAt: sessions.expiresAt });
+    return moved?.expiresAt ?? null;
+  } catch {
+    // Whoever is here stays signed in until the old end; asked again next time.
+    return null;
+  }
 }
 
 /**

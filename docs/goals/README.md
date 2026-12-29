@@ -33,6 +33,7 @@ Work happening now, or stopped mid-way with a recorded reason.
 | [`end-the-geography-of-ambition.md`](end-the-geography-of-ambition.md) | **In progress** (2026-12-29): what the whole product is for: something to want, not forgetting it, and people who want it too. Settles which work comes first. |
 | [`after-the-reset.md`](after-the-reset.md) | **In progress** (2026-12-28): the ordered plan for the next round, from a live walk-through to the January 10 test. |
 | [`after-the-meeting.md`](after-the-meeting.md) | **In progress** (2026-12-28): what the two founders decided to build that day: two inspirations meeting on screen, a talk transcript for every student, lines that learn what lands, better chat. |
+| [`people-you-share-it-with.md`](people-you-share-it-with.md) | **In progress** (2026-12-29): WAKA finds people with a close top of mind, opens a chat of two or a group, and gets them to meet. Rules written; behind a flag that is off. |
 | [`the-week-comes-home.md`](the-week-comes-home.md) | **In progress** (2026-12-23): A merged; B waiting on the founder's baseline run; rulings at their defaults. 150 SNUTI students save through one cohort in January, and the week is read back, pods formed and measured in Korea. Eight founder rulings open. |
 | [`lines-worth-reading.md`](lines-worth-reading.md) | **In progress** (2026-12-28): one bar for every line WAKA says. Held-out round done with a stand-in writer: home lead, other home entries, early guess and save reaction cleared the rule; the chat opening failed and stays as it was. The production writer is unmeasured. |
 | [`principles-find-people.md`](principles-find-people.md) | **In progress** (2026-12-27): Phase 6: the affinity term failed its gate and is reverted; the names of who chose the same way are kept, flags off. Phase 5 passed with both flags off: a person can put one principle in their cohort (`WAKA_SHARED_PRINCIPLES` with `WAKA_COHORTS`, both off). Phases 1 to 4 passed: the baseline is recorded, a minted principle keeps its grounded trade-off for its owner alone, the sentence that kept one is asked first, its owner can say "I hadn't seen this" after a Yes, and a person rewriting a principle can say what it wins over; Phase 5 (one principle in the cohort, flag off) next. $0 of paid runs. Sharing ships behind a flag that is off. |
@@ -106,7 +107,7 @@ Ideas with a shape, no commitment.
 | --- | --- |
 | [`metabolism-game.md`](metabolism-game.md) | 2026-08-10 |
 | [`salience.md`](salience.md) | 2026-08-03 |
-| [`board-selection.md`](board-selection.md) | 2026-08-02 — the code exists, parked; see `scoring/board-selection.ts`. |
+| [`board-selection.md`](board-selection.md) | 2026-08-02 — the code for it left on 2026-12-29: the group wall it chose for is gone. |
 | [`wall-that-evolves.md`](wall-that-evolves.md) | 2026-08-02 |
 
 ## Not a goal

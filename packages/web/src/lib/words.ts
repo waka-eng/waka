@@ -221,41 +221,6 @@ export function noteStamp(ms: number, T: number, locale: WordsLocale = "en-US"):
 }
 
 /**
- * THE DAY AND THE MINUTE, COMPACT — a moment named inside a sentence.
- *
- * `noteStamp` is the line at the top of a note, and it
- * heads a page beside the "<" and the owner.
- * This is the same fact when it has to fit INSIDE a sentence somebody reads
- * once and moves on from: "Saved. The next reading is scheduled for Oct 11
- * at 7:05 AM." Exactly the relationship `dateWords` has to `dateStamp` one
- * rung up — short because it is surrounded by other words, not because it
- * matters less.
- *
- * COMPOSED FROM THE TWO FUNCTIONS THAT ALREADY SAY ITS HALVES, which is the
- * whole reason it is in this file rather than at its call site.
- * `InspirationProcessingNotice` carried
- * `new Intl.DateTimeFormat(locale, { month, day, hour, minute })` and printed
- * `Oct 11, 7:05 AM` — a comma where English says "at" — while the clock in
- * `AttachmentPreview` two inches away came out of a different option bag.
- * Two `Intl` calls agreeing is not a property anybody is holding: `Intl`
- * output moves with ICU versions and platforms, so the agreement was a
- * coincidence of today's Node and today's browser. Built out of `dateWords`
- * and `timeOf`, it cannot drift from the surfaces that print either half.
- *
- * THE YEAR FOLLOWS `dateWords`: present only when it is not this one. A
- * scheduled reading is usually minutes away, so in practice the year never
- * shows — but a queue that has been stuck since December must not tell
- * somebody in January that it will be read "Dec 3".
- */
-export function momentTag(ms: number, T: number, locale: WordsLocale = "en-US"): string {
-  const day = dateWords(ms, T, locale);
-  const clock = timeOf(ms, locale);
-  /* Korean needs no joiner — 날짜 다음에 시각이 바로 온다 — and inserting one
-     would be an English habit wearing Hangul. */
-  return locale === "ko-KR" ? `${day} ${clock}` : `${day} at ${clock}`;
-}
-
-/**
  * JUST THE CLOCK — a turn's own timestamp in a transcript.
  *
  * Founder, of the chat: "make the chat message thing also follow what you

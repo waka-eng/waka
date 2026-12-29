@@ -117,6 +117,8 @@ const REGISTER: Record<string, string> = {
   replaceCohortMoments: "RULED: the schedule is replaced whole, so its way back is saving it again as it was; a talk that holds saves cannot be removed (409), so no student's save loses its talk",
   proposePods: "RULED: proposals are only proposals; asking again replaces what still waits, and nothing is a pod until the organizer approves (ruling 2)",
   answerMeeting: "RULED: one press, private to the person who pressed it; pressing the other one changes it, and nobody else ever reads it, so there is nothing to take back (Phase 9)",
+  replaceGroupings: "RULED: it saves the organizer's whole list of teams, buses and tours, so it is its own way back: add the name again, or rename it. Taking one out takes two presses, because the students who had picked it are asked again",
+  saveMyGroupings: "RULED: it saves all that a student says they are in, so it is its own way back: the row on the program's page changes or takes back each answer, and leaving the program removes them",
   suggestMeetings: "RULED: a suggestion is only a name to meet; the other exit is each person's not now, and leaving the cohort removes every meeting with both answers (Phase 9)",
   answerPodStep: "RULED: the pod's one answer; pressing the other one changes it, and the step goes with any member who leaves (plan F5)",
   uploadTalkRecording: "takeDownTalkRecording",
@@ -205,6 +207,8 @@ const REGISTER: Record<string, string> = {
   declineHarvest: "RULED: letting a candidate go deletes its words at once (the Harvest design), so there is nothing to restore; the same sentence is not proposed again",
   updateTopOfMindEntry: "releaseTopOfMindEntry",
   releaseTopOfMindEntry: "updateTopOfMindEntry",
+  reactToLine: "reactToLine",
+  reportReactionDay: "RULED: not a choice the person makes: it notes that a line their reaction keeps stood first today, so every device counts the same days; it goes with the reaction",
   dismissTopOfMindEntry: "restoreTopOfMindEntry",
   restoreTopOfMindEntry: "dismissTopOfMindEntry",
   holdTopOfMindEntry:

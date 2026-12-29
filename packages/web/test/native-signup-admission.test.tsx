@@ -16,7 +16,7 @@ const f=vi.hoisted(()=>({
 }));
 vi.mock('../src/lib/platform',()=>({isMobileBuild:true,platformServices:async()=>({openBrowser:f.openBrowser,identity:async()=>({}),health:async()=>({connected:false}),files:{write:async()=>{}},listenForLinks:f.listen,credentials:{get:async()=>null,set:async()=>{},remove:async()=>{}}})}));
 vi.mock('../src/lib/platform/google-sign-in',()=>({hasNativeGoogleSignIn:f.hasPending,noteNativeAuthorizationCallback:vi.fn()}));
-vi.mock('../src/lib/auth-context',()=>({useAuth:()=>f,hasSignedInHere:()=>false}));
+vi.mock('../src/lib/auth-context',()=>({useAuth:()=>f,hasSignedInHere:()=>false,sessionEndedHere:()=>false}));
 import LoginPage,{SignupForm,LoginForm} from '../src/pages/Login';
 import {MobileShell} from '../src/components/MobileShell';
 import {ApiError} from '../src/lib/api';

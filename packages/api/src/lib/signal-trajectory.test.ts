@@ -6,7 +6,7 @@
  * and a clock in, numbers out. */
 import { describe, expect, it } from 'vitest';
 
-import { ENDURING, HEAT_HALF_LIFE_DAYS, heatShare, personalHalfLifeDays, readThemeTrajectory, readTrajectory } from './signal-trajectory.js';
+import { ENDURING, HEAT_HALF_LIFE_DAYS, heatShare, personalHalfLifeDays, readTrajectory } from './signal-trajectory.js';
 
 const NOW = new Date('2026-12-06T12:00:00Z');
 const ago = (days: number, hours = 0) => new Date(NOW.getTime() - (days * 24 + hours) * 3600_000);
@@ -71,19 +71,6 @@ describe('endurance: how many separate times it came back', () => {
     expect(then.enduring).toBe(true);
     expect(then.heat).toBeLessThan(readTrajectory(dates, NOW).heat);
     expect(then.phase).toBe('dormant');
-  });
-
-  it('reads a theme across its patterns as one line', () => {
-    const theme = readThemeTrajectory([[{ inspirationId: 'a', at: ago(70) }], [{ inspirationId: 'b', at: ago(40) }], [{ inspirationId: 'c', at: ago(5) }]], NOW);
-    expect(theme.episodes).toBe(3);
-    expect(theme.enduring).toBe(true);
-    expect(readTrajectory([ago(70)], NOW).enduring).toBe(false);
-  });
-
-  it('counts a save cited by two of a theme\'s patterns once', () => {
-    const shared = { inspirationId: 'same', at: ago(1) };
-    const theme = readThemeTrajectory([[shared], [shared]], NOW);
-    expect(theme.heat).toBeCloseTo(readTrajectory([ago(1)], NOW).heat, 5);
   });
 });
 

@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { reactToLine, reportReactionDay } from './api/top-of-mind';
+import type { Entry } from './data';
+import { LINE_MET_MS, whenInFront } from './line-met';
+import { placeFor, type LineReaction, type LineReactionKind } from './line-reactions';
+import { daysStood, openingDay } from './lines-read';
+
+/**
+ * WHAT THEY FELT AT A LINE, AS THIS PAGE KNOWS IT (founder, 2026-12-29: "so reacting is
+ * so easy"). The press is shown at once and sent behind it. Pressed again before the
+ * answer is back, only the last press is sent. One that did not go is taken off again and
+ * said (`onLost`), so nothing is shown that is not kept.
+ *
+ * The line does not move under the press. What it changes about the line's place is seen
+ * the next time home is come back to (`held-lead`).
+ */
+interface Here { reaction: LineReaction | null; /** When it was settled; null while it is on its way. */ at: number | null }
+/** A reading asked for this long before a press can still land after it. */
+const LANDING_MS = 5_000;
+const NONE: ReadonlyMap<string, Here> = new Map();
+
+export interface FeltHere {
+  /** What they feel at these words now; `was`: what the server said of them. */
+  of: (body: string, was?: LineReaction | null) => LineReaction | null;
+  give: (line: { id: string; body: string; reaction?: LineReaction | null }, kind: LineReactionKind | null) => void;
+  /** The reading with what was pressed here. */
+  entries: (rows: Entry[] | null) => Entry[] | null;
+}
+
+export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null) => void): FeltHere {
+  const [held, setHeld] = useState<{ scope: string | null; by: ReadonlyMap<string, Here> }>({ scope: null, by: NONE });
+  const by = held.scope === scope ? held.by : NONE;
+  const sending = useRef(new Map<string, { turn: object; sure: LineReaction | null; last: Promise<unknown> }>());
+  const lost = useRef(onLost); lost.current = onLost;
+  const put = useCallback((body: string, here: Here) => setHeld(was => ({ scope, by: new Map(was.scope === scope ? was.by : NONE).set(body, here) })), [scope]);
+  const server = useMemo(() => new Map((notes ?? []).flatMap(row => [[row.body, row.reaction ?? null] as const, ...(row.also ?? []).map(one => [one.text, one.reaction ?? null] as const)])), [notes]);
+  /* The server's own word again, once a reading asked for after the press has landed. */
+  useEffect(() => setHeld(was => {
+    const still = [...was.by].filter(([body, here]) => here.at === null || Date.now() - here.at < LANDING_MS || !server.has(body));
+    return still.length === was.by.size ? was : { ...was, by: new Map(still) };
+  }), [server]);
+  const of = useCallback((body: string, was?: LineReaction | null) => by.has(body) ? by.get(body)!.reaction : server.has(body) ? server.get(body)! : was ?? null, [by, server]);
+  const give = useCallback<FeltHere['give']>((line, kind) => {
+    if (!scope) return;
+    const { id, body } = line, key = `${scope}:${body}`, before = sending.current.get(key), turn = {};
+    const days = kind === 'moved' ? daysStood(scope, body) : [];
+    const mine = () => sending.current.get(key)?.turn === turn;
+    const last = (before?.last ?? Promise.resolve()).then(async () => {
+      if (!mine()) return;
+      try {
+        const kept = await reactToLine(id, body, kind, days);
+        if (!mine()) { const next = sending.current.get(key); if (next) next.sure = kept; return; }
+        sending.current.delete(key); put(body, { reaction: kept, at: Date.now() });
+      } catch {
+        if (!mine()) return;
+        const stands = sending.current.get(key)!.sure;
+        sending.current.delete(key); put(body, { reaction: stands, at: Date.now() }); lost.current(body, stands);
+      }
+    });
+    sending.current.set(key, { turn, sure: before ? before.sure : of(body, line.reaction), last });
+    put(body, { reaction: kind && { kind, at: new Date().toISOString(), days: [...days] }, at: null });
+  }, [scope, of, put]);
+  const entries = useCallback((rows: Entry[] | null) => rows && by.size ? rows.map(row => {
+    const also = row.also?.some(one => by.has(one.text)) ? row.also.map(one => by.has(one.text) ? { ...one, reaction: by.get(one.text)!.reaction ?? undefined } : one) : row.also;
+    return by.has(row.body) || also !== row.also ? { ...row, also, reaction: of(row.body, row.reaction) } : row;
+  }) : rows, [by, of]);
+  return useMemo(() => ({ of, give, entries }), [of, give, entries]);
+}
+
+/** A line a reaction keeps, or brought back, was in front of them today: said once, so every device counts the same days. */
+export function useReactionDay(id: string | null, reaction: LineReaction | null): void {
+  const day = openingDay(), place = placeFor(reaction, day);
+  const wants = id !== null && (place === 'stays' || place === 'back') && !reaction!.days.includes(day);
+  const told = useRef('');
+  useEffect(() => {
+    if (!wants || told.current === `${id}:${day}`) return undefined;
+    return whenInFront(LINE_MET_MS, () => { told.current = `${id}:${day}`; void reportReactionDay(id!, day).catch(() => { told.current = ''; }); });
+  }, [wants, id, day]);
+}

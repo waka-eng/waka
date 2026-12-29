@@ -320,8 +320,7 @@ const FORBIDDEN = [
  *     uses both itself ("A room's *field* is exactly this...", and the Wall row
  *     says the concept is unchanged). A gate cannot forbid a word its own
  *     source of truth uses. `routes/groups-field.ts` and `groups-wall.ts` stay.
- *   `board`  — `scoring/board-selection.ts` and `docs/goals/board-selection.md`
- *     use it, and the canon offers no replacement noun. Forbidding a word with
+ *   `board`  — `docs/goals/board-selection.md` uses it, and the canon offers no replacement noun. Forbidding a word with
  *     nothing to move to produces a violation nobody can honestly fix, which is
  *     how allowlists start growing.
  *   `note`, `moment`  — the canon deleted `top_of_mind_notes` and

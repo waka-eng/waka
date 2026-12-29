@@ -60,7 +60,9 @@ export async function getWhoElse(inspirationId: string, signal?: AbortSignal): P
 }
 
 export interface ApiCohortMoment { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; /** the program's recording is in (plan F3) */ recording?: boolean;
-  /** off the schedule, and still here because this person wrote in it: nobody else is shown it */ removed?: boolean }
+  /** off the schedule, and still here because this person wrote in it: nobody else is shown it */ removed?: boolean;
+  /** the one team, bus or tour it is for; without one it is everybody's */ groupingId?: string;
+  /** with it, whether that is mine: false is surely another's, null one I said nothing of */ mine?: boolean | null }
 
 /** The cohort's schedule, in order. */
 export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {
@@ -209,7 +211,7 @@ export function readMeetingTotals(groupId: string, signal?: AbortSignal): Promis
 }
 
 /** The organizer asks for one round of suggestions. */
-export function suggestMeetings(groupId: string): Promise<{ /** Null: some, for too few people to say how many. */ suggested: number | null; totals: ApiMeetingTotals }> {
+export function suggestMeetings(groupId: string): Promise<{ /** Null: some, and too few people in it or left out of it to say how many. */ suggested: number | null; totals: ApiMeetingTotals }> {
   return postJson<{ suggested: number | null; totals: Record<keyof ApiMeetingTotals, number | null> }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), {}, "Could not suggest")
     .then((round) => ({ ...round, totals: toldOnly(round.totals) }));
 }
@@ -258,8 +260,32 @@ export function createCohort(name: string, timezone: string): Promise<{ cohort: 
   return postJson(apiPath("/groups"), { name, timezone }, "Could not make the cohort");
 }
 
+export type ApiGroupingKind = "team" | "bus" | "tour";
+/** One team, bus or tour of the program, and whether I said it is mine. */
+export interface ApiGrouping { id: string; kind: ApiGroupingKind; label: string; mine: boolean }
+/** The organizer's: how many picked it, null while a number of that kind would be small enough to point at somebody. */
+export interface ApiGroupingTotal { id: string; kind: ApiGroupingKind; label: string; people: number | null }
+const groupingsPath = (groupId: string, rest = "") => apiPath(`/groups/${encodeURIComponent(groupId)}/groupings${rest}`);
+
+export async function readGroupings(groupId: string, signal?: AbortSignal): Promise<ApiGrouping[]> {
+  return (await getJson<{ groupings: ApiGrouping[] }>(groupingsPath(groupId), "Could not read the teams", signal)).groupings;
+}
+/** What I am in, all of it at once: what is not named here is taken back. */
+export async function saveMyGroupings(groupId: string, groupingIds: string[]): Promise<ApiGrouping[]> {
+  return (await putJson<{ groupings: ApiGrouping[] }>(groupingsPath(groupId, "/mine"), { groupingIds }, "Could not keep it")).groupings;
+}
+export async function readGroupingDesk(groupId: string, signal?: AbortSignal): Promise<{ groupings: ApiGroupingTotal[]; /** whether one may be added: not before the program's notice names them */ open: boolean }> {
+  const { groupings, open } = await getJson<{ groupings: ApiGroupingTotal[]; open?: boolean }>(apiPath(`/groups/${encodeURIComponent(groupId)}/grouping-totals`), "Could not read the teams", signal);
+  return { groupings, open: open === true };
+}
+export const readGroupingTotals = async (groupId: string, signal?: AbortSignal): Promise<ApiGroupingTotal[]> => (await readGroupingDesk(groupId, signal)).groupings;
+/** Replace the list. One with a moment on the schedule cannot be left out (409, `grouping_has_moments`). */
+export async function replaceGroupings(groupId: string, groupings: Array<{ id?: string; kind: ApiGroupingKind; label: string }>): Promise<ApiGroupingTotal[]> {
+  return (await putJson<{ groupings: ApiGroupingTotal[] }>(groupingsPath(groupId), { groupings }, "Could not keep the teams")).groupings;
+}
+
 /** Replace the week's schedule. A talk holding saves cannot be removed (409). */
-export async function replaceCohortMoments(groupId: string, moments: Array<{ id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }>): Promise<ApiCohortMoment[]> {
+export async function replaceCohortMoments(groupId: string, moments: Array<{ id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string; groupingId?: string | null }>): Promise<ApiCohortMoment[]> {
   return (await putJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), { moments }, "Could not keep the schedule")).moments;
 }
 

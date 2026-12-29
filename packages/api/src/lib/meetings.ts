@@ -26,7 +26,7 @@ import { cohortGroupingMembers, cohortGroupings, cohortMeetingAnswers, cohortMee
 import { readCohortAffinity } from './cohort-affinity.js';
 import type { getDb } from './db.js';
 import { nearRound, strongestRound, type Chance, type ChanceKind, type Week } from './meeting-round.js';
-import { allOrNone, heldBack, tooFew } from './outcomes-report.js';
+import { allOrNone, heldBack } from './outcomes-report.js';
 import { hueOf } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -48,7 +48,9 @@ async function readWeek(db: Db, groupId: string): Promise<Week | null> {
   return { zone: group?.zone ?? 'Asia/Seoul', moments, groupings: new Map(groupings.map((row) => [row.id, row.kind])), memberOf };
 }
 
-/** One round of suggestions. Returns how many were made: none, or a number only when five or more people are in it. */
+/** One round of suggestions. Returns how many were made: none, or a number only
+    by the rule of the totals beside it (`heldBack`): null when fewer than five
+    people are in it, and when fewer than five are left out of it. */
 export async function suggestMeetings(db: Db, groupId: string, now: Date = new Date()): Promise<{ suggested: number | null }> {
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db;
@@ -74,7 +76,9 @@ export async function suggestMeetings(db: Db, groupId: string, now: Date = new D
         chanceMomentId: chance?.momentId ?? null, chanceEveningAt: chance?.kind === 'evening' ? chance.at : null })))
         .onConflictDoNothing();
     }
-    return { suggested: tooFew(2 * pairs.length) ? null : pairs.length };
+    if (!pairs.length) return { suggested: 0 };
+    const [all] = await tx.execute(sql`SELECT count(*)::int AS students FROM group_members WHERE group_id = ${groupId} AND role = 'member'`) as unknown as Array<{ students: number }>;
+    return { suggested: heldBack(2 * pairs.length, all!.students) === null ? null : pairs.length };
   });
 }
 
