@@ -55,7 +55,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { fetchInspirationSnapshot } from "../lib/api";
 import { CreatureSlot, CreatureStage } from "../components/onboarding/CreatureStage";
 import { Fine, QuietLine, Said } from "../components/onboarding/Skeleton";
-import { pendingShare, renewShare } from "../components/ShareArrival";
+import { renewShares, sharesAtTheDoor } from "../lib/shares-waiting";
 import { OnboardingIntro } from "../components/onboarding/OnboardingIntro";
 import { useAuth } from "../lib/auth-context";
 import { caretAtADesk } from "../lib/desk-focus";
@@ -204,8 +204,8 @@ export default function OnboardingPage(): JSX.Element {
   });
 
   /* A share that arrived on the way in waits through onboarding (see
-     `pendingShare`): taken up now, put back freshly on the way to home. */
-  const share = useRef(pendingShare());
+     `renewShares`): taken up now, put back freshly on the way to home. */
+  const share = useRef(sharesAtTheDoor());
 
   /* Where onboarding was going is forgotten once onboarding is gone. */
   useEffect(() => () => clearOnboardingExit(), []);
@@ -223,7 +223,7 @@ export default function OnboardingPage(): JSX.Element {
     try {
       await updateProfile({ name: profile.name, preferredLocale: normalizeSupportedLocale(profile.preferredLocale), completeOnboarding: true });
       clearOnboardingMarker(accountId);
-      if (share.current) renewShare(share.current);
+      if (share.current.length) renewShares(share.current);
       navigate(destination, { replace: true });
     } catch {
       clearOnboardingExit();

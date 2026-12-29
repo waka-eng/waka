@@ -45,7 +45,7 @@ it('hands a share to the home and steps there, with nothing on screen', async ()
     </MemoryRouter>,
   ));
   expect(host.textContent).toBe('home');
-  const handed = JSON.parse(sessionStorage.getItem(SHARED_KEY)!) as SharedPayload;
+  const handed = JSON.parse(sessionStorage.getItem(SHARED_KEY)!)[0] as SharedPayload;
   expect(handed).toMatchObject({ title: 'T', url: 'https://example.com/x', text: '', via: 'bookmarklet' });
 });
 

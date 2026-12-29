@@ -24,6 +24,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { SHARED_KEY } from '../src/components/ShareArrival';
+import { SHARES_MOST } from '../src/lib/shares-waiting';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [] as Array<{ id: string; text: string; daysAgo: number }> }));
 const created = vi.hoisted(() => ({ calls: [] as unknown[] }));
@@ -110,6 +111,7 @@ it('names the site a shared page is from, and does not repeat an address already
   world = await mountWorld(FACTS); await settle();
   const site = () => world.container.querySelector('.jar-char-bubble .waka-share-site')?.textContent ?? null;
   expect(site(), 'Just save it keeps the page too, so the offer says which').toBe('example.com');
+  await press('Not this'); /* it stands until it is answered (2026-12-29) */
   await act(async () => world.unmount());
   share('https://example.com/post');
   world = await mountWorld(FACTS); await settle();
@@ -174,4 +176,41 @@ it('offers a waiting share on human Home after a retired profile link, without p
   expect(bubbleText()).toContain('words for my memory');
   expect(field()?.value ?? '').not.toContain('words for my memory');
   expect([...world.container.querySelectorAll('button')].some(node => node.textContent?.trim() === 'Add words')).toBe(true);
+});
+
+/* WHAT WAS SHARED STAYS UNTIL IT IS SAVED OR PUT AWAY (2026-12-29). */
+const onDevice = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
+const again = async () => { await act(async () => world.unmount()); world = await mountWorld(FACTS); await settle(); };
+it('a share not yet answered is offered again after a reload, and never again once it is put away', async () => {
+  share('first shared line'); world = await mountWorld(FACTS); await settle();
+  expect(bubbleText()).toContain('first shared line');
+  await again(); expect(bubbleText()).toContain('first shared line');
+  await press('Not this'); expect(onDevice()).not.toContain('first shared line');
+  await again(); expect(bubbleText()).not.toContain('first shared line');
+});
+it('two shares both stand, one after the other, the first first', async () => {
+  share('first shared line'); world = await mountWorld(FACTS); await settle();
+  await act(async () => world.unmount()); /* the share menu navigates the installed window */
+  share('second shared line'); world = await mountWorld(FACTS); await settle();
+  expect(bubbleText()).toContain('first shared line'); expect(bubbleText()).not.toContain('second shared line');
+  await press('Not this');
+  expect(bubbleText()).toContain('second shared line');
+  await press('Add words'); expect(field()!.value).toBe('second shared line');
+  await again(); expect(bubbleText()).not.toContain('shared line');
+});
+it('the same thing shared twice is asked once; what is answered in another tab is not asked here', async () => {
+  share('one line'); world = await mountWorld(FACTS); await settle();
+  await act(async () => world.unmount()); share('one line'); world = await mountWorld(FACTS); await settle();
+  const key = Object.keys(localStorage).find((name) => name.endsWith(':sharedIn'))!;
+  expect(JSON.parse(localStorage.getItem(key)!)).toHaveLength(1);
+  localStorage.removeItem(key);
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key })); }); await settle();
+  expect(bubbleText()).not.toContain('one line');
+});
+it('a page that keeps opening the share address pushes nothing out', async () => {
+  sessionStorage.setItem(SHARED_KEY, JSON.stringify(Array.from({ length: SHARES_MOST + 3 }, (_, n) => ({ title: '', text: `line ${n}.`, url: '', via: 'share', at: Date.now() }))));
+  world = await mountWorld(FACTS); await settle();
+  const rows = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((name) => name.endsWith(':sharedIn'))!)!) as Array<{ text: string }>;
+  expect(rows.map((row) => row.text)).toEqual(Array.from({ length: SHARES_MOST }, (_, n) => `line ${n}.`));
+  expect(bubbleText()).toContain('line 0.');
 });
