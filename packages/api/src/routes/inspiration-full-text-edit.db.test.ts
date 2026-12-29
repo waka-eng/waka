@@ -64,6 +64,20 @@ it('opens a photo-only save with empty words, never its attachment label',async(
   expect(opened.inspiration.text).toBe('');
 });
 
+it('says of one inspiration, when it is opened, whether it may be held up for others, from all of it',async()=>{
+  const f=await fixture();
+  const fit=async(text:string,answer?:string,reading?:string)=>{
+    const [row]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${f.profileId},${text}) RETURNING id`,id=row.id as string;
+    if(answer)await t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${f.profileId},${id},'어디였어요?',${answer})`;
+    if(reading)await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,name,enrichment_status,enrichment_text) VALUES (${f.profileId},${id},'image','https://example.test/p.jpg','p.jpg','ready',${reading})`;
+    return (await (await f.app.request(`/api/inspirations/${id}`)).json() as {inspiration:{fitToShow?:boolean}}).inspiration.fitToShow;
+  };
+  expect(await fit('배고파 죽겠다')).toBe(true);
+  expect(await fit('죽고 싶다')).toBe(false);
+  expect(await fit('복도가 길다','엄마 수술하는 동안 앉아 있던 곳')).toBe(false);
+  expect(await fit('복도가 길다',undefined,'Words: none\nImage: A photograph of a hospital corridor.')).toBe(false);
+});
+
 const patchText=(app:Hono<AuthEnv>,id:string,text:string)=>app.request(`/api/inspirations/${id}`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({text})});
 
 it('lets a save with an attachment have its words cleared, the create rule',async()=>{
