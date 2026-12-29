@@ -7684,17 +7684,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const rereadPrinciples = useCallback(() => reloadPrinciples().then(() => setPrinciplesStale(false), () => setPrinciplesStale(true)), [reloadPrinciples]);
   useAgainByItself(principlesStale, rereadPrinciples);
   const principleGoes = usePressGoes(), principleWaits = useRef(false);
-  const actOnPrinciple = useCallback((work: () => Promise<unknown>, refused: string) => {
-    setPBusy(true);
+  /* SAID WHERE IT WAS PRESSED. A principle's page has no creature on it, so
+     what went wrong with an act there was said in a bubble nobody could see. */
+  const [pSays, setPSays] = useState<{ id: string; words: string } | null>(null);
+  const actOnPrinciple = useCallback((id: string, work: () => Promise<unknown>, refused: string) => {
+    setPBusy(true); setPSays(null);
     void principleGoes.go(async () => {
       try { await work(); }
       catch (err) {
         const moved = (err as { status?: number })?.status === 409;
         if (moved) void rereadPrinciples();
         principleWaits.current = mayGoYet(err);
-        setCharSay(mayGoYet(err) ? say('worldSendsItself') : moved ? say('worldPrincipleChangedElsewhere') : whyFailed(err, refused));
+        const words = mayGoYet(err) ? say('worldSendsItself') : moved ? say('worldPrincipleChangedElsewhere') : whyFailed(err, refused);
+        setPSays({ id, words }); setCharSay(words);
         throw err;
       }
+      setPSays(null);
       if (principleWaits.current) { principleWaits.current = false; setCharSay(''); }
       await rereadPrinciples();
     }).finally(() => setPBusy(false));
@@ -7710,7 +7715,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const over = draft.over.trim();
     /* Sent when they typed one, and as null when they emptied their own. */
     const theirs = over ? { chosenOver: over } : before?.chosenOverByOwner ? { chosenOver: null } : {};
-    actOnPrinciple(async () => {
+    actOnPrinciple(draft.id, async () => {
       const now = await updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: before?.statementRevision, ...theirs }
         : 'chosenOver' in theirs ? theirs : undefined);
       keepTyped(storageScope, `principle:${draft.id}`, null); setPDraft(null);
@@ -7722,7 +7727,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const disputeThisPrinciple = useCallback(
     (id: string, disputeId?: string, targetRevision?: string) => {
       if (pBusy) return;
-      actOnPrinciple(() => disputeId ? undoPrincipleDispute(id, disputeId, memoryScopeRef.current?.profileId) : disputePrinciple(id, targetRevision, memoryScopeRef.current?.profileId),
+      actOnPrinciple(id, () => disputeId ? undoPrincipleDispute(id, disputeId, memoryScopeRef.current?.profileId) : disputePrinciple(id, targetRevision, memoryScopeRef.current?.profileId),
         say("worldDisputeNotRecorded"));
     },
     [pBusy, actOnPrinciple],
@@ -7731,7 +7736,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const removePrinciple = useCallback(
     (id: string) => {
       if (pBusy) return;
-      actOnPrinciple(async () => {
+      actOnPrinciple(id, async () => {
         /* Gone already, by a try whose answer was lost: it is what they asked for. */
         await deletePrinciple(id, memoryScopeRef.current?.profileId).catch((err: unknown) => { if ((err as { status?: number })?.status !== 404) throw err; });
         setPrincipleMemory(memory => ({ ...memory, rows: memory.rows.filter(row => row.id !== id) }));
@@ -7754,14 +7759,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const at = order.indexOf(id), to = order.indexOf(past);
       if (at < 0 || to < 0) return;
       order.splice(to, 0, ...order.splice(at, 1));
-      setPBusy(true);
-      reorderPrinciples(order, memoryScopeRef.current?.profileId)
+      actOnPrinciple(id, () => reorderPrinciples(order, memoryScopeRef.current?.profileId)
         /* The order's answer is the plain list: what a page leads on with is the person's own read's, and stays. */
-        .then(rows => acceptPrinciples(rows.map(row => { const was = principles.find(one => one.id === row.id && one.statement === row.statement); return { ...row, asks: was?.asks, chatId: was?.chatId }; })))
-        .catch((err) => setCharSay(whyFailed(err, say("worldOrderNotSaved"))))
-        .finally(() => setPBusy(false));
+        .then(rows => acceptPrinciples(rows.map(row => { const was = principles.find(one => one.id === row.id && one.statement === row.statement); return { ...row, asks: was?.asks, chatId: was?.chatId }; }))), say("worldOrderNotSaved"));
     },
-    [pBusy, principles, whyFailed, acceptPrinciples],
+    [pBusy, principles, actOnPrinciple, acceptPrinciples],
   );
 
   /* ═══ THE AGENT-KEY EFFECTS AND VERBS ARE GONE — THEY COULD NOT FIRE ══
@@ -8885,14 +8887,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
      a card used to leave the page for a second list of the same sentences
      on another ground (docs/six-laws.md). `above` and `below` are the cards
      beside it on the page, which is what the arrows move it past. */
-  const dropPDraft = () => { principleGoes.forget(); if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
-  const writePDraft = (next: { id: string; text: string; over: string }) => { principleGoes.forget(); setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
+  const dropPDraft = () => { principleGoes.forget(); setPSays(null); if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
+  const writePDraft = (next: { id: string; text: string; over: string }) => { principleGoes.forget(); setPSays(null); setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
   /** "<" and Escape while one is being edited: out of the edit, and with words typed it asks. */
   const leavePDraft = () => {
     if (pBusy) return;
     const was = principles.find(row => row.id === pDraft?.id);
     if (pDraft && was && (pDraft.text !== was.statement || pDraft.over !== (was.chosenOverByOwner ? was.chosenOver ?? "" : ""))) setPLeaving(true); else dropPDraft();
   };
+  const principleSaid = (pr: ApiPrinciple) => pSays?.id === pr.id ? <span className="jar-principle-ask" role="status" data-principle-said>{pSays.words}</span> : null;
   const editPrinciple = (pr: ApiPrinciple) => pDraft?.id !== pr.id ? null : (
     <>
       <textarea
@@ -8925,6 +8928,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leavePDraft(); }
           else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); savePrinciple(); }
         }} />
+      {principleSaid(pr)}
       {/* The way out of the sentence itself ("Not my principle", Remove) is
           behind the page's ⋯ with every other act (`principleLine`). */}
       {pLeaving ? <span role="alert" className="jar-ask jar-principle-actions">
@@ -8999,11 +9003,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {pPutting !== pr.id && atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision ? (
         principleCohort.isIn(pr.id)
           ? <PublicWord on locale={locale} who={say("principlePublicWho")} data-principle-cohort="out" disabled={pBusy} onPress={() => {
-              setPBusy(true);
-              void principleCohort.takeOut(pr.id).then((went) => { if (!went) setCharSay(say("worldNotSaved")); }).finally(() => setPBusy(false));
+              actOnPrinciple(pr.id, () => principleCohort.takeOut(pr.id), say("worldNotSaved"));
             }} />
           : <PublicWord on={false} locale={locale} data-principle-cohort="in" disabled={pBusy} onPress={() => { setPGoing(null); setPPutting(pr.id); }} />
       ) : null}
+      {pPutting !== pr.id && pGoing !== pr.id ? principleSaid(pr) : null}
       {/* WHO CHOSE THE SAME WAY (phase 6): under a principle of
           mine that is in the cohort, the few classmates whose
           own shared principle chooses the same way, each by
@@ -9056,21 +9060,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
         {/* ASKED IN PLACE: the question, Cancel, then the verb (the one
             destructive pattern for what cannot be undone). */}
         <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
+        {principleSaid(pr)}
         <span className="jar-ask jar-principle-actions">
-          <button type="button" className="jar-principle-quiet" onClick={() => setPGoing(null)}>{say("worldCancel")}</button>
+          <button type="button" className="jar-principle-quiet" onClick={() => { principleGoes.forget(); setPSays(null); setPGoing(null); }}>{say("worldCancel")}</button>
           <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>{pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}</button>
         </span>
       </> : pPutting === pr.id ? <>
         {/* PUTTING IT IN THE COHORT IS ASKED IN PLACE, FOR THIS SENTENCE
             (phase 5): what will be seen and by whom, Cancel, then the verb. */}
         <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
+        {principleSaid(pr)}
         <span className="jar-ask jar-principle-actions">
-          <button type="button" className="jar-principle-quiet" onClick={() => setPPutting(null)}>{say("worldCancel")}</button>
+          <button type="button" className="jar-principle-quiet" onClick={() => { principleGoes.forget(); setPSays(null); setPPutting(null); }}>{say("worldCancel")}</button>
           <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
-            setPBusy(true);
-            void principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale)
-              .then((went) => { if (went) setPPutting(null); else setCharSay(say("worldNotSaved")); })
-              .finally(() => setPBusy(false));
+            actOnPrinciple(pr.id, () => principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale).then(() => setPPutting(null)), say("worldNotSaved"));
           }}>{say("publicYes")}</button>
         </span>
       </> : undefined,

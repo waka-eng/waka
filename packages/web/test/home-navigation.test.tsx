@@ -24,7 +24,7 @@ import { loadInspirations, loadInspiration, type InspirationDetail } from '../sr
 import { putPrincipleInCohort, takePrincipleOutOfCohort } from '../src/lib/api/cohorts';
 import { forgetCohortMembership } from '../src/lib/cohort-membership';
 import {ApiError} from '../src/lib/api/http';
-import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,disputePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
+import {deleteInspiration,deletePrinciple,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,disputePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
 
 /* THE ROOM "Renamed room" IS GONE FROM THESE FACTS (founder, 2026-10-12: "방
    없애"). It held one memory of the viewer's and one of Bo's, and it was the
@@ -40,7 +40,7 @@ vi.mock('../src/lib/api/cohorts',async original=>({...await original<typeof impo
 vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:principleState.rows,status:{phase:'ready',eligible:false}}))}));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(),
   ...dataMockFrom(FACTS), loadInspirations: vi.fn(dataMockFrom(FACTS).loadInspirations), loadInspiration: vi.fn() }));
-vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),disputePrinciple:vi.fn(async()=>{}),reorderPrinciples:vi.fn(async()=>principleState.rows),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
+vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),disputePrinciple:vi.fn(async()=>{}),reorderPrinciples:vi.fn(async()=>principleState.rows),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),deletePrinciple:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -427,11 +427,22 @@ it('words written for a principle go by themselves when the network ate the pres
   const editor=()=>world!.container.querySelector<HTMLTextAreaElement>('[aria-label="This principle in your own words"]');
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(editor()!,'Leave unhurried time.');editor()!.dispatchEvent(new Event('input',{bubbles:true}));});
   await act(async()=>inPage('Save')!.click());await settle();
-  expect(editor()!.value).toBe('Leave unhurried time.');expect(document.body.textContent).toContain('Not sent yet. It will send itself.');
+  expect(editor()!.value).toBe('Leave unhurried time.');
+  /* on the page it was pressed on: that page has no creature to say it */
+  expect(principlePage()!.querySelector('[data-principle-said]')?.textContent).toBe('Not sent yet. It will send itself.');
   vi.mocked(fetchPrinciples).mockRejectedValueOnce(new ApiError({status:503,message:'busy'}));
   await act(async()=>{window.dispatchEvent(new Event('online'));});await settle();
   expect(updatePrinciple).toHaveBeenCalledTimes(2);expect(editor()).toBeNull();
   expect(statementSaid()).toBe('Leave unhurried time.');expect(document.body.textContent).not.toContain('Not sent yet.');
+});
+it('a removal the network ate says so where it was pressed, and Cancel drops it for good',async()=>{
+  principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
+  const gone=vi.fn().mockRejectedValue(new ApiError({status:0,message:'none'}));vi.mocked(deletePrinciple).mockImplementation(gone);
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  await choose('Remove');await act(async()=>inPage('Remove')!.click());await settle();
+  expect(gone).toHaveBeenCalledOnce();expect(principlePage()!.querySelector('[data-principle-said]')?.textContent).toBe('Not sent yet. It will send itself.');
+  await act(async()=>inPage('Cancel')!.click());await act(async()=>{window.dispatchEvent(new Event('online'));});await settle();
+  expect(gone).toHaveBeenCalledOnce();expect(principlePage()!.querySelector('[data-principle-said]')).toBeNull();expect(statementSaid()).toBe('Leave room for thought.');
 });
 /* WHAT THEIR OWN WORDS WIN OVER (goal principles-find-people, phase 4). One
    quiet line on the rewrite form: theirs to fill or leave, never pre-filled
