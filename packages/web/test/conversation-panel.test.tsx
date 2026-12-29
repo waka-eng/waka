@@ -1135,3 +1135,12 @@ it('shows a visible writing cue beside the three lights that progresses from thi
   expect(host.querySelector('.chat-waiting')).toBeNull();
   expect(host.querySelector('.chat-writing-label')).toBeNull();
 });
+
+it('a message over the limit is whole in the field, says so, and is not sent until it is shorter',async()=>{
+  await mount();const long='가'.repeat(4_001);await type(long);
+  expect(host.querySelector('textarea')!.value).toHaveLength(4_001);expect(host.querySelector('textarea')!.maxLength).toBe(-1);
+  expect(host.textContent).toContain('Too long for one message. Send it in parts.');
+  await click('Send');expect(saveConversationMessage).not.toHaveBeenCalled();
+  await type(long.slice(1));expect(host.textContent).not.toContain('Too long for one message.');
+  await click('Send');expect(saveConversationMessage).toHaveBeenCalledOnce();
+});

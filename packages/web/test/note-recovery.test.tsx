@@ -157,3 +157,11 @@ it('the note was deleted on another device: the words written in it become a not
   expect(line,'the line does not hold them under the edit’s own id').toContain('Written in a note that is gone.');
   expect(readNoteEdit(scope,'agent-note')).toBeNull();
 });
+
+it('an edit too long to be one note says so, nothing is sent, and the page can be left with the words still here',async()=>{
+  await boot();const long='가'.repeat(8_193);await edit(long);
+  expect(world.container.textContent).toContain('Too long for one inspiration. Save it in two parts.');
+  await act(async()=>page()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await settle();
+  expect(page()).toBeNull();expect(vi.mocked(updateInspiration)).not.toHaveBeenCalled();
+  expect(readNoteEdit(scope,'agent-note')?.text).toBe(long);
+});

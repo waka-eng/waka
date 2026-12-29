@@ -318,7 +318,8 @@ it('allows editing only after a confirmed validation rejection, never after an a
   vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({ status: 400, message: 'Invalid inspiration', fieldErrors: { text: ['Inspiration text is too long'] } }));
   await act(async () => root.render(<Probe />)); await act(async () => { latest.start(input); });
   const original = latest.pending!.requestId;
-  expect(latest.phase).toBe('rejected'); expect(latest.pending?.validationMessage).toBe('Inspiration text is too long');
+  /* REPLACES the server's sentence carried to the screen: it was English under Korean (2026-12-29). */
+  expect(latest.phase).toBe('rejected'); expect(JSON.stringify(latest.pending)).not.toContain('too long');
   await act(async () => { latest.editRejected(); });
   expect(records()).toHaveLength(0);
   vi.mocked(createInspiration).mockRejectedValue(new Error('Ambiguous response'));

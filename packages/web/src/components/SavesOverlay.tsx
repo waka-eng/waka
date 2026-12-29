@@ -67,7 +67,7 @@ import {
 } from "../lib/api";
 import { attachToNote } from "../lib/attach-to-note";
 import { useArchiveRecorderContext } from "../lib/archive-recorder";
-import { canKeep, type KeepReadiness } from "../lib/keep-ready";
+import { canKeep, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { recentPress } from "../lib/press-origin";
 import { byTime } from "../lib/archive-days";
 import { useMediaQuery } from "../lib/use-media-query";
@@ -701,7 +701,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
        no words beside a photo or a file. A note that would end with neither
        is not written (the server refuses it too); its stored words stay, and
        the page said so while it was empty (`placeholder` below). */
-    if (base === null || words === base.trim() || !wordsCanStand(words, note.attachments.length)) { setOpen(null); return; }
+    /* Too long to be one note (the bar says so): it stays as this device's edit, and nobody is held here. */
+    if (base === null || words.length > KEEP_WORDS_LIMIT || words === base.trim() || !wordsCanStand(words, note.attachments.length)) { setOpen(null); return; }
     const revision = editRevision.current;
     /* It has been said that it goes by itself, so nobody is held on the page. */
     if (saveWaits) { setOpen(null); return; }
@@ -1196,6 +1197,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
        against the wrong act. */
     invalidFiles: 0,
     files: 0,
+    letters: draft.trim().length,
   };
   keepReady.current = keepState;
   /* ONE OBJECT, READ TWICE — the button here, the press through the ref. */
@@ -1669,7 +1671,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                      falls back to the preview below. */
                   : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
                   : <textarea
-                  className="jar-panel-text waka-note-page"
+                  className="jar-panel-text waka-note-page" dir="auto"
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
@@ -1722,7 +1724,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
             /* the notepad's recorder is running under this page: one
                microphone at a time */
             recordDisabled={recorder.blocked}
-            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say(saveWaits ? "worldSendsItself" : "worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
+            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : whyNotKept(keepState) === "worldComposerTooLong" ? say("worldComposerTooLong") : saveFailed ? say(saveWaits ? "worldSendsItself" : "worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
             /* STRIPPED: the idle "Saved" status. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience".
                AND "UNSAVED CHANGES" (2026-12-28): Save in full ink says it.
                It went from the notepad's bar for that on 2026-11-08 and was

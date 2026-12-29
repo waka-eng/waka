@@ -33,7 +33,7 @@ export function AuthoredSaveNotice({ save, locale, inBar = false }: { save: Retu
     return <div className="jar-source-status" role="status" data-jar-chrome="1"><WorkingLights words={t(locale, message)} /></div>;
   }
   return <div className="jar-source-status" role="status" data-jar-chrome="1" data-said="">
-    <span>{save.phase === 'invalid' && asking ? t(locale, 'worldSaveResetConfirm') : save.phase === 'rejected' && save.pending?.validationMessage ? save.pending.validationMessage : t(locale, message)}</span>
+    <span>{save.phase === 'invalid' && asking ? t(locale, 'worldSaveResetConfirm') : t(locale, message)}</span>
     {save.phase === 'invalid' && asking ? <>
         <button type="button" onClick={() => setAsking(false)}>{t(locale, 'worldCancel')}</button>
         <button type="button" onClick={() => { setAsking(false); save.resetInvalid(); }}>{t(locale, 'worldSaveStartAgain')}</button>

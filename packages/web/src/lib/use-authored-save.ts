@@ -27,7 +27,7 @@ import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
  */
 export type AuthoredSaveInput = { operation: 'inspiration'; input: CreateInspirationRequest; draft?: { id: string; revision: number } };
 type SavedReference = { inspirationId: string; reflectionId: string | null; processing?: ApiInspirationProcessingReceipt };
-export type AuthoredSaveIntent = AuthoredSaveInput & { version: 1; accountId: string; profileId: string; requestId: string; createdAt: number; checksum: number; acknowledged?: SavedReference; rejected?: boolean; validationMessage?: string };
+export type AuthoredSaveIntent = AuthoredSaveInput & { version: 1; accountId: string; profileId: string; requestId: string; createdAt: number; checksum: number; acknowledged?: SavedReference; rejected?: boolean; };
 export interface AuthoredSaveResult { inspiration: ApiInspiration; reflection: ApiReflection | null; processing?: ApiInspirationProcessingReceipt; recovered: boolean }
 type Phase = 'idle' | 'checking' | 'saving' | 'uncertain' | 'storage_error' | 'unsupported' | 'invalid' | 'removed' | 'rejected';
 
@@ -198,8 +198,8 @@ export function useAuthoredSave(options: {
           intentRef.current = null; setPending(null); setPhase('removed');
         } catch { setPhase('storage_error'); }
       } else if (attempted && error instanceof ApiError && error.status === 400 && !intentRef.current?.acknowledged) {
-        const validationMessage = [error.fieldErrors?.text?.[0], error.fieldErrors?.answer?.[0], error.fieldErrors?.question?.[0]].find((value) => typeof value === 'string')?.slice(0, 180);
-        const rejected = { ...intent, rejected: true, validationMessage };
+        /* The server's sentence is for a program, in English: never said (2026-12-29). */
+        const rejected = { ...intent, rejected: true };
         try { persist(key, rejected); } catch { /* the original immutable intent is still retained */ }
         intentRef.current = rejected; setPending(rejected); setPhase('rejected');
       } else setPhase(error instanceof ApiError && error.code === 'save_protocol_unavailable' ? 'unsupported' : 'uncertain');

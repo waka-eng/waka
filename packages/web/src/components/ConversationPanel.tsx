@@ -165,6 +165,8 @@ async function checkPick(file:File,door:'photo'|'file'):Promise<{file:File;type:
     was an answer, a chat that is full among them. */
 const mayStillGo=(reason:unknown)=>!(reason instanceof ApiError)||reason.status===0||reason.status===408||reason.status===429&&reason.code!=='conversation_full'||reason.status>=500;
 /** As the saves that wait (`WeekOutboxFlush`): soon, then further apart. */
+/** The server's own bound on one message (`CONVERSATION_LIMITS.inputCharacters`). */
+const MESSAGE_LETTERS=4_000;
 const RESEND_MS=[4_000,10_000,30_000,60_000,120_000,300_000];
 /** The browser's own word that there is no network — the one case where a
     failed request is known not to have left this device. */
@@ -605,7 +607,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     return()=>controller.abort();
   },[scope.accountId,scope.profileId,id,journal,openingAttempt]);
   const save=async(byItself=false)=>{
-    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(Boolean(id)&&generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||focusFailed||id&&!conversation)return;
+    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(Boolean(id)&&generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||focusFailed||id&&!conversation||!draftRef.current?.pending&&(draftRef.current?.content.length??0)>MESSAGE_LETTERS)return;
 
     /* REPLIES UNKNOWN BECAUSE THE SERVER WAS UNREACHABLE: ask again first.
        Send used to be dead here — disabled as "loading" forever after a
@@ -903,6 +905,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     /* A PHOTO IS A MESSAGE. Founder: "photo-only messages allowed" — words
        or at least one attachment, and the server accepts '' then. */
     : !draft?.content.trim()&&!draft?.attachments?.length ? 'worldConversationNeedsWords' as const
+    /* A paste over the limit was cut at it without a word (2026-12-29). */
+    : (draft?.content.length??0)>MESSAGE_LETTERS ? 'worldConversationTooLong' as const
     : null;
   const replyNotice=reply.terminal==='gone'?'worldConversationReplyGone' as const
     :reply.behind?'worldConversationReplyBehind' as const
@@ -1462,6 +1466,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             chat "your message is still here" spoke of a message that did not
             exist. */}
         {generationEnabled===false&&(conversation?.messages.length||sending)?<p className="chat-reply-status" role="status">{say('worldConversationRepliesUnavailable')}</p>:null}
+        {whyNoSend==='worldConversationTooLong'?<p className="chat-reply-status" role="alert">{say(whyNoSend)}</p>:null}
         {storageFailed&&draft&&!draft.pending?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
         {full?<p className="chat-reply-status">{say('worldConversationFull')}</p>:null}
         {/* A long paste is cut where the field ends; it used to be cut and not said. */}
@@ -1523,7 +1528,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   typed (six lines, then they scroll). Only where there is
                   something to write into: loading, unreadable or gone, the
                   row is Back and the notice, with no field. */}
-              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
+              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} dir="auto" rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
           </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat

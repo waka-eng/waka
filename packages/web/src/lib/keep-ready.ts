@@ -33,6 +33,7 @@ export type WhyNotKept =
   | "worldComposerChooseRecording"
   | "worldComposerFixFiles"
   | "worldComposerTooManyFiles"
+  | "worldComposerTooLong"
   | "worldComposerFinishRecording";
 
 export interface KeepReadiness {
@@ -52,10 +53,14 @@ export interface KeepReadiness {
   invalidFiles: number;
   /** How many attachments there are in total. */
   files: number;
+  /** How long the words are. */
+  letters: number;
 }
 
 /** Up to this many attachments in one inspiration. */
 export const KEEP_FILE_LIMIT = 6;
+/** And this much text: the server's own bound on one (`routes/inspirations-validation.ts`). */
+export const KEEP_WORDS_LIMIT = 8_192;
 
 /**
  * The first reason this note cannot be kept, or `null` when it can.
@@ -79,6 +84,7 @@ export function whyNotKept(state: KeepReadiness): WhyNotKept | null {
   if (state.uploading || state.saving) return "worldComposerUploading";
   if (state.invalidFiles > 0) return "worldComposerFixFiles";
   if (state.files > KEEP_FILE_LIMIT) return "worldComposerTooManyFiles";
+  if (state.letters > KEEP_WORDS_LIMIT) return "worldComposerTooLong";
   return null;
 }
 

@@ -6311,6 +6311,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     undecidedRecording: Boolean(composerDraft.draft.recordingCandidate),
     invalidFiles: inputMedia.filter(item => item.validationError).length,
     files: inputMedia.length,
+    letters: draft.trim().length,
   };
   const keepReadinessRef = useRef(keepReadiness); keepReadinessRef.current = keepReadiness;
   const whyNotKeeping = whyNotKept(keepReadiness);
@@ -6340,7 +6341,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     || (recording.phase === 'idle' && recording.notice ? say(recording.notice) : '')
     /* A DEAD SAVE SAYS WHY: too many files is no one file's fault, so no tile
        marks it, and Save's `title` is not on a phone (2026-12-28). */
-    || (whyNotKeeping === 'worldComposerTooManyFiles' ? say(whyNotKeeping) : '')
+    || (whyNotKeeping === 'worldComposerTooManyFiles' || whyNotKeeping === 'worldComposerTooLong' ? say(whyNotKeeping) : '')
     /* AND A FILE THAT CANNOT GO (2026-12-29): an empty or unreadable one was
        ringed, Save went dim, and why was in a `title` no thumb can open. */
     || (whyNotKeeping === 'worldComposerFixFiles' ? `${wrongFile} ${say(whyNotKeeping)}`.trim() : '')
@@ -6397,7 +6398,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          place, said above the bar, and stops nothing. */
       const live = composerDraft.current.current.text.trim();
       if (mouthOpen && (!live || live === intent.input.text.trim())) {
-        const why = intent.validationMessage || say('worldSaveRejected');
+        const why = say('worldSaveRejected');
         inspirationSave.editRejected(); setMouthNote(why);
       } else void goOnWaitingRef.current(intent, true);
       return;
@@ -6447,6 +6448,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       undecidedRecording: Boolean(composerDraft.current.current.recordingCandidate),
       invalidFiles: initialMedia.filter(item => item.validationError).length,
       files: media.length,
+      letters: text.length,
     });
     if (blocked) { setMouthNote(say(blocked)); return; }
     if (!text && !initialMedia.length) return;
