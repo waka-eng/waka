@@ -318,6 +318,7 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
   const token = await signSessionToken({
     profileId: created.profile.id,
     email: created.account.email,
+    stays: true,
   });
 
   // 5b. Persist a server-side session row keyed by SHA-256(token). This is
@@ -499,6 +500,7 @@ export async function loginHandler(c: Context<AuthEnv>): Promise<Response> {
   const token = await signSessionToken({
     profileId: candidate.profile.id,
     email: candidate.account.email,
+    stays: true,
   });
   const persisted = await db.transaction(async tx => {
     // bcrypt ran outside the transaction. Recovery/revocation uses the same
@@ -553,7 +555,7 @@ const passwordProofAttempt = (accountId: string) => ({ identifier: `password-cha
 
 /**
  * THE PERSON AT THE KEYBOARD IS THE PERSON WHO KNOWS THE PASSWORD (G17).
- * A session lasts thirty days and an open laptop holds one. Before an act
+ * A session lasts thirty days from its last use and an open laptop holds one. Before an act
  * with no undo, an account that has a password must give it again. An
  * account with no password (Google, Apple, a passkey) has nothing to give
  * and passes: its session is the only proof it ever had.
