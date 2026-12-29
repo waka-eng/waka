@@ -618,6 +618,23 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
     expect(reloaded.sharedLists).toEqual(data.sharedLists);
     expect(reloaded.programs).toEqual(data.programs);
 
+    // Per-section partial snapshot immutability: if only `people` was frozen before a timeout,
+    // a retry MUST preserve frozen `people` while atomically merging the remaining sections!
+    await t.sql`
+      UPDATE admin_analytics_snapshots
+      SET payload = jsonb_build_object('version', 1, 'people', payload->'people')
+      WHERE cohorts_on = true`;
+    const partialRetryRes = await appFor(admin).request('/api/admin/analytics');
+    expect(partialRetryRes.status).toBe(200);
+    const partialRetry = await partialRetryRes.json() as Awaited<ReturnType<typeof readAdminAnalytics>>;
+    expect(partialRetry.people).toEqual(data.people); // frozen pre-mutation people preserved!
+    expect(partialRetry.memory.state).toBe('ok');
+    expect(partialRetry.sharedLists.state).toBe('ok');
+    expect(partialRetry.programs.state).toBe('ok');
+    const [mergedSnap] = await t.sql`SELECT payload FROM admin_analytics_snapshots WHERE cohorts_on = true`;
+    expect((mergedSnap!.payload as Record<string, unknown>).people).toEqual(data.people);
+    expect((mergedSnap!.payload as Record<string, unknown>).memory).toBeTruthy();
+
     // Verify clean sequential execution over a `max: 1` single-connection Postgres pool (`WAKA_DB_POOL_MAX=1`),
     // both on the cached snapshot path and with `bypassSnapshot: true` (full live computation)
     const singleClient = postgres(process.env.DB_CONNECTION_URL!, {
