@@ -420,7 +420,8 @@ describe("talking", () => {
     await pass(8); await sweep(); expect(await held()).toBe(0); expect((await c.ra.state()).chats).toHaveLength(1);
     await c.ra.post(`/chats/${c.id}/leave`);
     expect((await c.ra.state()).chats).toEqual([]);
-    await sweep(); expect(await t.sql`SELECT 1 FROM people_chats`, "nobody is left in it").toHaveLength(0);
+    await sweep(); if (_what.includes("report")) { expect(await t.sql`SELECT 1 FROM people_chats`, "a report about it waits: it stands, empty, so that nobody who was in it reads the report").toHaveLength(1); await t.sql`UPDATE people_reports SET dealt_at = now(), act = 'nothing'`; await sweep(); }
+    expect(await t.sql`SELECT 1 FROM people_chats`, "nobody is left in it").toHaveLength(0);
   });
 
   it("a report keeps what the two said until it is dealt with, and the other never learns", async () => {
@@ -494,13 +495,13 @@ describe("nobody gets out of reach by leaving", () => {
     expect((await f.ra.post(`/found/${f.fa}/report`, { reason: "scam" })).json.code).toBe("too_many_today");
     expect(await t.sql`SELECT 1 FROM people_blocks`).toHaveLength(2); expect((await c.ra.chat(c.id)).over).toBe(true); expect((await f.ra.state()).found).toEqual([]);
   });
-  it("a report goes after ninety days at the longest; until then it holds what somebody erased had said", async () => {
+  it("a report's words go after ninety days at the longest, and it stands empty; until then it holds what somebody erased had said", async () => {
     const c = await chatOfTwo(); await c.ra.post(`/chats/${c.id}/messages`, say("words of the erased"));
     await c.rb.post(`/chats/${c.id}/report`, { person: (await c.rb.chat(c.id)).people[0].id, reason: "unkind" });
     await erase(c.a.profileId); await erase(c.b.profileId); await sweep();
     expect(await heldReports()).toMatchObject([{ reporter_id: null, reported_id: null, copy: { said: [{ body: "words of the erased" }] } }]);
     await t.sql`UPDATE people_reports SET created_at = now() - interval '89 days'`; await sweep(); expect(await heldReports()).toHaveLength(1);
-    await t.sql`UPDATE people_reports SET created_at = now() - interval '91 days'`; await sweep(); expect(await heldReports()).toHaveLength(0);
+    await t.sql`UPDATE people_reports SET created_at = now() - interval '91 days'`; await sweep(); expect(await heldReports()).toMatchObject([{ copy: null }]); expect(await t.sql`SELECT 1 FROM people_reports WHERE words IS NOT NULL OR copy IS NOT NULL OR dealt_at IS NOT NULL`).toHaveLength(0);
   });
   it.each([["report", async (f: any) => f.ra.post(`/found/${f.fa}/report`, { reason: "scam" })], ["block in a group", async (f: any) => {
     const made = (await f.ra.post("/chats", { topic: "a group", as: "name" })).json; await f.rb.post("/links/join", { token: made.link.token, as: "name" }); await f.ra.post(`/chats/${made.chat.id}/block`, { person: (await f.ra.chat(made.chat.id)).people[0].id }); }]] as const)("after a %s they read the line as it was, never a later one, and not one taken away", async (_what, act) => {
