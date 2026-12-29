@@ -687,7 +687,7 @@
   "worldShareSheet": "Share image",
   "worldShareSheetClosed": "Share sheet closed.",
   "worldShareSourceChanged": "Your principle changed. This card keeps your edits.",
-  "worldShareStorageFailed": "This device can’t hold a draft. Send it before you leave.",
+  "worldShareStorageFailed": "This device couldn’t save the draft. Copy your words before leaving.",
   "worldShareTooLong": "Too long to fit. Shorten it, hide your name, or try Story size.",
   "worldShareTooLongCard": "Shorten the words so they fit on the card.",
   "worldShareTopOfMindTitle": "Share this thought",
