@@ -4950,6 +4950,16 @@ Held by `app-hands-over`, `app-opened-offline`, `native-navigation`, `notices`, 
 mobile workspace's `shell`. **Look next** at anything new that calls `window.open`, `download`, `navigator.share`
 or `location.origin`; and at sharing INTO WAKA from another app, which the installed app cannot do yet.
 
+### The world never moves, again: the film's own page (2026-12-29)
+
+Found by looking at two pictures of one page, playing and over: when the film ended, the words under it
+came in and the picture shrank to make way. The class: **a thing that arrives and takes its place from
+what was already being looked at.** Its place is kept from the start now, empty. On a phone on its side
+the words stand beside the film.
+
+Held by `season-film` and `season-film-page` for the words; the places by looking. **Look next** at any
+row that appears when something finishes: a saved line, an answer, a loaded photo.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

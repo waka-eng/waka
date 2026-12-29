@@ -1,62 +1,51 @@
 /**
- * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The film's words and its mp4 are
- * plain functions. The people are invented, and their pages are the ones the
- * server settled for them (`api/test/fixtures/report-people.settled.json`).
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The film's words, its line breaks
+ * and its mp4 are plain functions. The people are invented.
  */
 import { describe, expect, it } from "vitest";
 
-import people from "../../api/test/fixtures/report-people.settled.json";
 import { broken } from "../src/film/draw";
 import { writeMp4 } from "../src/film/mp4";
-import { filmInWords, filmLines, filmScript, isSaid, NO_CHOICES, sceneChoices, toAskAbout } from "../src/film/script";
+import { filmInWords, filmPhotos, filmScript, NO_CHOICES, sceneChoices, toAskAbout } from "../src/film/script";
 import { justEnded } from "../src/lib/season-film";
-import type { ReportPage, ReportShown } from "../src/lib/report-parts";
+import type { FilmCredit, ReportShown } from "../src/lib/report-parts";
 
-const all = people as unknown as Array<{ key: string; name: string; locale: "ko-KR" | "en-US"; pages: Array<{ page: ReportPage; photo: string | null }> }>;
-const reportOf = (key: string): ReportShown => ({ state: "ready", titles: [], missing: null, more: false, quiet: false,
-  pages: all.find(one => one.key === key)!.pages.map(({ page, photo }, place) => ({ place, page, photo, asSaved: {}, ask: null, out: false })) });
-const scriptOf = (key: string, choices = NO_CHOICES) => { const one = all.find(each => each.key === key)!; return filmScript(reportOf(key), choices, one.name, one.locale); };
+const credit = (words: string, kind: FilmCredit["kind"], photo: string | null = null): FilmCredit => ({ words, kind, photo });
+const seoi = (film: Partial<ReportShown["film"]> = {}): ReportShown => ({ state: "ready", pages: [], missing: null, more: false, quiet: false,
+  titles: [{ words: "지우가 준 귤", ask: "someone" }, { words: "폐장 후", ask: null }],
+  film: { season: "winter", scene: "밤 열한 시에 여는 꽃집", credits: [credit("폐장 후", null), credit("빈 강의실", "place"), credit("마감 십 분 전 수영장", "place", "pool"), credit("사람 막 나간 데가 좋다", "said")], ...film } });
+const scriptOf = (report: ReportShown, choices = NO_CHOICES) => filmScript(report, choices, "서이", "ko-KR");
 
 describe("what is in the film", () => {
-  it("lets their lines go by and ends on the want", () => {
-    const film = scriptOf("seoi")!;
-    expect(film.opens).toBe("서이의 겨울");
-    expect(film.scene).toBe("밤 열한 시에 여는 꽃집");
-    expect(film.things).toContain("마감 십 분 전 수영장");
-    expect(film.said).toContain("사람 막 나간 데가 좋다");
-    expect(filmInWords(film)[0]).toBe("서이의 겨울");
-    expect(filmInWords(film).at(-1)).toBe(film.scene);
+  it("is their lines in the server's order, a heading where the kind changes, and the want last", () => {
+    expect(filmInWords(scriptOf(seoi())!)).toEqual(["서이의 겨울", "폐장 후", "나온 곳", "빈 강의실", "마감 십 분 전 수영장", "나온 말", "사람 막 나간 데가 좋다", "서이의 겨울, 끝나고 나오는 장면", "밤 열한 시에 여는 꽃집"]);
   });
-  it("never lets the two that disagree, or an earlier self, go by", () => {
-    for (const { key, pages } of all) for (const { page } of pages) {
-      const words = filmLines(reportOf(key)).map(line => line.words);
-      if (page.kind === "pair") for (const one of [page.one, page.other]) expect(words).not.toContain(one);
-      if (page.kind === "turn") expect(words).not.toContain(page.then);
-    }
+  it("puts no heading over a line the server was not sure of", () => {
+    expect(scriptOf(seoi())!.rows[0]).toEqual({ heading: null, words: "폐장 후" });
   });
-  it("asks for one line where no want is sure, and guesses none", () => {
-    for (const key of ["minjae", "doyun", "jia", "eunsu"]) {
-      expect(scriptOf(key), key).toBeNull();
-      expect(scriptOf(key, { lines: {}, scene: "봄에는 창문 열고 자기" })!.scene).toBe("봄에는 창문 열고 자기");
-    }
-    /* only links: no lines, so the film is the glass alone and says whose it is */
-    expect(scriptOf("jia", { lines: {}, scene: "작은 부엌" })!.label).toBe("지아의 요즘");
+  it("asks for one line where there is no want, and falls back on none of theirs", () => {
+    expect(scriptOf(seoi({ scene: null }))).toBeNull();
+    expect(scriptOf(seoi({ scene: null }), { lines: {}, scene: "봄에는 창문 열고 자기" })!.scene).toBe("봄에는 창문 열고 자기");
   });
-  it("leaves out what they left out, the want too", () => {
-    expect(scriptOf("seoi", { lines: { "마감 십 분 전 수영장": false }, scene: null })!.things).not.toContain("마감 십 분 전 수영장");
-    expect(scriptOf("seoi", { lines: { "밤 열한 시에 여는 꽃집": false }, scene: null })).toBeNull();
-    expect(sceneChoices(reportOf("seoi"), NO_CHOICES)[0]).toBe("밤 열한 시에 여는 꽃집");
+  it("is the glass alone for somebody with only links, and says whose season", () => {
+    const film = scriptOf(seoi({ scene: null, credits: [] }), { lines: {}, scene: "작은 부엌" })!;
+    expect([film.rows, film.label]).toEqual([[], "서이의 겨울"]);
+    expect(filmScript(seoi({ season: "lately" }), NO_CHOICES, " ", "en-US")!.opens).toBe("Lately");
   });
-  it("asks about somebody else only while they are in it", () => {
-    const report = reportOf("seoi");
-    report.pages[1]!.ask = "someone";
-    const [line] = toAskAbout(report, NO_CHOICES);
-    expect(line!.words).toBe("불 하나 켜 둔 빨래방");
-    expect(toAskAbout(report, { lines: Object.fromEntries(toAskAbout(report, NO_CHOICES).map(one => [one.words, false])), scene: null })).toEqual([]);
+  it("leaves out what they left out, its photo with it, and keeps the heading over what is left", () => {
+    const choices = { lines: { "마감 십 분 전 수영장": false, "빈 강의실": true }, scene: null };
+    expect(scriptOf(seoi(), choices)!.rows[1]).toEqual({ heading: "나온 곳", words: "빈 강의실" });
+    expect(filmPhotos(seoi(), NO_CHOICES)).toEqual(["pool"]);
+    expect(filmPhotos(seoi(), choices)).toEqual([]);
+    expect(scriptOf(seoi(), { lines: { "빈 강의실": false }, scene: null })!.rows[1]).toEqual({ heading: "나온 곳", words: "마감 십 분 전 수영장" });
   });
-  it("tells a thing from a saying", () => {
-    for (const thing of ["마감 십 분 전 수영장", "할머니 밥솥", "전깃줄", "연필 깎는 소리", "의자 두 개", "the florist", "chairs on tables", "벨 눌렀는데 아무도 안 내린 버스"]) expect(isSaid(thing), thing).toBe(false);
-    for (const said of ["사람 막 나간 데가 좋다", "국밥은 혼자 먹어야됨", "물이 나만 기다린 것 같다", "ㅋㅋ 배고파ㅋㅋ", "the florist let me stay after closing and sweep", "질문 하나 하고 하루종일 기분 좋았음"]) expect(isSaid(said), said).toBe(true);
+  it("does not let the last scene go by first", () => {
+    expect(scriptOf(seoi(), { lines: {}, scene: "사람 막 나간 데가 좋다" })!.rows.map(row => row.words)).not.toContain("사람 막 나간 데가 좋다");
+    expect(sceneChoices(seoi(), NO_CHOICES)[0]).toBe("밤 열한 시에 여는 꽃집");
+  });
+  it("asks about somebody else only when they are on the last scene", () => {
+    expect(toAskAbout(seoi(), NO_CHOICES)).toBeNull();
+    expect(toAskAbout(seoi(), { lines: {}, scene: "지우가 준 귤" })).toEqual({ words: "지우가 준 귤", ask: "someone" });
   });
   it("breaks lines between words, evenly, and never past the edge", () => {
     expect(broken("밤 열한 시에 여는 꽃집", text => text.length * 10, 90)).toEqual(["밤 열한 시에", "여는 꽃집"]);

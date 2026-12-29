@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { CohortSeat } from "./cohort-membership";
-import { NO_CHOICES, type FilmChoices } from "../film/script";
+import type { FilmChoices } from "../film/script";
 import { readProfileText, writeProfileText, type ProfileStorageScope } from "./profile-storage";
 
 export const SEASON_FILM_OPEN = import.meta.env.VITE_SEASON_FILM === "1";
@@ -50,6 +50,6 @@ export function readFilmChoices(scope: ProfileStorageScope | null): FilmChoices 
   try {
     const kept = JSON.parse(readProfileText(scope, "filmChoices")) as Partial<FilmChoices> | null;
     return { lines: Object.fromEntries(Object.entries(kept?.lines ?? {}).filter(([, on]) => typeof on === "boolean")), scene: typeof kept?.scene === "string" ? kept.scene : null };
-  } catch { return NO_CHOICES; }
+  } catch { return { lines: {}, scene: null }; }
 }
 export const keepFilmChoices = (scope: ProfileStorageScope | null, choices: FilmChoices): void => writeProfileText(scope, "filmChoices", JSON.stringify(choices));

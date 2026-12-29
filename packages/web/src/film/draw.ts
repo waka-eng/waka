@@ -19,7 +19,7 @@ import { rgbCss } from "../canvas/sprites";
 import { OWNER_BEING } from "../character/body";
 import { NUB_LIT, NUB_R_LIT, turnedPose } from "../character/raster";
 import { FACE } from "../lib/face";
-import type { FilmScript } from "./script";
+import { filmInWords, type FilmScript } from "./script";
 
 /** It is laid out on this many points across and drawn as large as the canvas is. */
 export const STAGE = { width: 390, height: (390 * 16) / 9 } as const;
@@ -97,7 +97,7 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
   if (!g) throw new Error("No canvas");
   const scale = sheet.width / W;
   const ramp = rampFromCss(root), tile = rasterGrain(ramp.dorm), grain = tile ? g.createPattern(tile, "repeat") : null;
-  const count = script.things.length + script.said.length, rolls = count > 0;
+  const count = script.rows.length, rolls = count > 0;
   const rollMs = rolls ? hold(1900 + count * 330, 2500, 4200) : 0, lastsMs = rolls ? rollMs + TURN + GLASS.over : GLASS.over + 480;
 
   /* ── parts ── */
@@ -150,8 +150,7 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
   const row = (words: string, heading: string | null, size: number, after: number) => { face(g, size, 600); const lines = broken(words, wide, 330); if (heading) tall += 40; rows.push({ heading, lines, y: tall, size }); tall += size * LINE * lines.length + after; };
   g.setTransform(scale, 0, 0, scale, 0, 0);
   row(script.opens, null, 44, 120);
-  script.things.forEach((words, i) => row(words, i ? null : script.headings.things, 25, 17));
-  script.said.forEach((words, i) => row(words, i ? null : script.headings.said, 25, 17));
+  for (const { heading, words } of script.rows) row(words, heading, 25, 17);
 
   const roll = (ms: number) => {
     const lift = soft((ms - rollMs + 300) / 800);
@@ -181,7 +180,7 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
 
   /* ── the glass ── */
   const fine = Math.min(2, scale), [fog, f] = paper(W * fine, H * fine), [wiped, w] = paper(W * fine, H * fine);
-  const small = [2, 4, 8, 16].map(by => paper(W / by, H / by)), back = [8, 4, 2].map(by => paper(W / by, H / by));
+  const small = [2, 4, 8].map(by => paper(W / by, H / by)), back = [4, 2].map(by => paper(W / by, H / by));
   const [frost, frostPen] = paper(260, 260);
   const specks = frostPen.createImageData(260, 260);
   for (let i = 0; i < specks.data.length; i += 4) { specks.data[i] = specks.data[i + 1] = specks.data[i + 2] = Math.floor(scatter(i, 5) * 255); specks.data[i + 3] = 255; }
@@ -189,10 +188,16 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
   /** What is on the sheet, out of focus, onto the fog. */
   const outOfFocus = () => {
     let from: HTMLCanvasElement = sheet;
-    for (const [to, pen] of [...small, ...back]) { pen.imageSmoothingQuality = "high"; pen.globalCompositeOperation = "copy"; pen.drawImage(from, 0, 0, to.width, to.height); from = to; }
+    for (const [to, pen] of small) { pen.imageSmoothingQuality = "high"; pen.globalCompositeOperation = "copy"; pen.drawImage(from, 0, 0, to.width, to.height); from = to; }
+    /* Made large again it is laid down four times, a little apart: laid once, one browser leaves it in squares. */
+    for (const [to, pen] of back) {
+      const apart = to.width / from.width;
+      ([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).forEach(([x, y], i) => { pen.globalCompositeOperation = i ? "source-over" : "copy"; pen.globalAlpha = 1 / (i + 1); pen.drawImage(from, x * apart * 0.6, y * apart * 0.6, to.width, to.height); });
+      from = to;
+    }
     f.imageSmoothingQuality = "high"; f.drawImage(from, 0, 0, W, H);
   };
-  const letters = script.scene.length, big = letters > 28 ? 27 : letters > 19 ? 32 : letters > 13 ? 38 : letters > 7 ? 44 : 58, leading = big * 1.36;
+  const letters = [...script.scene].reduce((sum, one) => sum + (/[가-힣]/u.test(one) ? 1 : 0.6), 0), big = letters > 27 ? 27 : letters > 19 ? 32 : letters > 13 ? 38 : letters > 7 ? 44 : 58, leading = big * 1.36;
   face(g, big, 600);
   const scene = broken(script.scene, wide, 290), widths = scene.map(wide), whole = widths.reduce((sum, one) => sum + one, 0), middle = 262, top = middle - (scene.length * leading) / 2, foot = top + scene.length * leading;
   g.save(); face(g, 15, 500); const label = broken(script.label, wide, 320); g.restore();
@@ -266,6 +271,6 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
 
 /** The letters' own files, only the ones these words need. Not come in time, the film is in the device's face. */
 export async function filmFace(script: FilmScript, withinMs = 2500): Promise<void> {
-  const words = [script.opens, script.label, script.headings.things, script.headings.said, ...script.things, ...script.said, script.scene, "waka.im"].join("");
+  const words = [...filmInWords(script), "waka.im"].join("");
   await Promise.race([Promise.allSettled([400, 500, 600].map(weight => document.fonts?.load(`${weight} 40px ${FACE}`, words))), new Promise(done => { setTimeout(done, withinMs); })]);
 }

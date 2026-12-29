@@ -2048,6 +2048,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     broadcastShownForScope.current = promptScope;
     setPromptChoice({ scope: promptScope, kind: 'broadcast' });
   }, [leadSharedItem, correcting, refused, mouthOpen, reviewing, charSay, promptScope]);
+  /* The same for the evening it all ended: said when it is known, once, over nothing they are in the middle of. */
+  const filmShown = useRef(false);
+  useEffect(() => {
+    if (!offersFilm || filmShown.current || correcting || refused || mouthOpen || reviewing || charSay) return;
+    filmShown.current = true;
+    setPromptChoice({ scope: promptScope, kind: 'film' });
+  }, [offersFilm, correcting, refused, mouthOpen, reviewing, charSay, promptScope]);
   /* A LINE THAT WENT IS NO LONGER WHAT THEY CHOSE (review, 2026-12-28): the
      choice was kept for a dot that had gone, so the next one of its kind came up
      in the bubble with no press. A pair's dot goes only while something else is

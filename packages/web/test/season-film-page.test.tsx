@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+/**
+ * WHAT THIS MOCKS, AND WHY (gate G6): the account, the report the server would
+ * send, and the flag, which is closed until the privacy policy says so. The
+ * file maker is replaced because this browser has no encoder and no canvas: what
+ * is held here is when the page asks, and what it sends. The people are invented.
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ReportShown } from "../src/lib/report-parts";
+
+const served = vi.hoisted(() => ({ report: null as unknown, calls: 0 }));
+vi.mock("../src/lib/auth-context", () => {
+  const who = { isLoading: false, account: { id: "account-a" }, profile: { id: "profile-a", name: "서이", preferredLocale: "ko-KR" } };
+  return { useAuth: () => who };
+});
+vi.mock("../src/lib/api/report", () => ({ askForReport: async () => { served.calls += 1; return served.report; }, readReport: async () => served.report }));
+vi.mock("../src/lib/season-film", async original => ({ ...await original<object>(), SEASON_FILM_OPEN: true }));
+vi.mock("../src/film/photos", () => ({ filmPhotosOf: async () => new Map() }));
+vi.mock("../src/film/draw", async original => ({ ...await original<object>(), filmFace: async () => undefined, filmOn: () => ({ lastsMs: 0, draw: () => undefined }) }));
+vi.mock("../src/film/make-film", () => ({ FILM: { width: 1080, height: 1920, fps: 30 }, makeFilm: async () => new Blob(["film"], { type: "video/mp4" }) }));
+
+import SeasonFilm from "../src/pages/SeasonFilm";
+
+const report = (more: Partial<ReportShown> = {}): ReportShown => ({ state: "ready", pages: [], missing: null, more: false, quiet: false, titles: [{ words: "지우가 준 귤", ask: "someone" }],
+  film: { season: "winter", scene: "밤 열한 시에 여는 꽃집", credits: [{ words: "빈 강의실", kind: "place", photo: null }] }, ...more });
+let root: Root | null = null, host: HTMLElement;
+const rest = (ms = 30) => act(async () => { await new Promise(done => setTimeout(done, ms)); });
+const close = async () => { await act(async () => root?.unmount()); root = null; host?.remove(); };
+const open = async (given: ReportShown) => {
+  served.report = given;
+  host = document.body.appendChild(document.createElement("div")); root = createRoot(host);
+  await act(async () => root!.render(<MemoryRouter><SeasonFilm /></MemoryRouter>));
+  await rest();
+};
+const button = (name: string) => { const found = [...document.querySelectorAll("button")].find(one => one.textContent === name); if (!found) throw new Error(`No button "${name}"`); return found; };
+const press = async (name: string) => { await act(async () => button(name).click()); await rest(); };
+const words = () => [...document.querySelectorAll("li")].map(one => one.textContent);
+const share = vi.fn(async (_: ShareData) => undefined), fetched = vi.fn();
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.clear(); share.mockClear(); fetched.mockClear();
+  vi.stubGlobal("fetch", fetched);
+  Object.assign(navigator, { share, canShare: () => true });
+});
+afterEach(async () => { await close(); vi.unstubAllGlobals(); });
+
+const writeLine = async (line: string) => {
+  const field = document.querySelector("input")!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, line); field.dispatchEvent(new Event("input", { bubbles: true })); });
+  await press("보기");
+};
+/** Past the rest after the last frame: the file is made. */
+const made = () => rest(700);
+
+describe("the film of their season", () => {
+  it("gives a screen reader the words in the order they are seen", async () => {
+    await open(report());
+    expect(document.querySelector("h1")!.textContent).toBe("서이의 겨울");
+    expect(words()).toEqual(["나온 곳", "빈 강의실", "서이의 겨울, 끝나고 나오는 장면", "밤 열한 시에 여는 꽃집"]);
+  });
+
+  it("sends one file when they press, and nothing before", async () => {
+    await open(report()); await made();
+    expect(share).not.toHaveBeenCalled();
+    expect(fetched).not.toHaveBeenCalled();
+    await press("올리기");
+    expect(share).toHaveBeenCalledTimes(1);
+    const [file] = share.mock.calls[0]![0].files!;
+    expect([file!.name, file!.type]).toEqual(["waka.mp4", "video/mp4"]);
+  });
+
+  it("starts nothing by itself after a hard month", async () => {
+    await open(report({ quiet: true }));
+    expect(document.body.textContent).toContain("옆에 있을게요. 보고 싶을 때 봐요.");
+    expect(document.querySelector(".waka-film-stage")).toBeNull();
+    await press("보기");
+    expect(document.querySelector(".waka-film-stage")).not.toBeNull();
+  });
+
+  it("asks for one line where there is no want, and keeps it on this phone", async () => {
+    const only = report({ film: { season: "winter", scene: null, credits: [] } });
+    await open(only);
+    await writeLine("  작은   부엌 ");
+    expect(words()).toEqual(["작은 부엌"]);
+    expect(fetched).not.toHaveBeenCalled();
+    await close(); await open(only);
+    expect(words()).toEqual(["작은 부엌"]);
+  });
+
+  it("leaves a line out at a press, and asks before somebody else is sent", async () => {
+    await open(report());
+    await press("줄 고르기"); await press("빈 강의실");
+    expect(button("빈 강의실").getAttribute("aria-pressed")).toBe("false");
+    await press("지우가 준 귤"); await press("보기"); await made();
+    expect(words()).toEqual(["지우가 준 귤"]);
+    await press("올리기");
+    expect(share).not.toHaveBeenCalled();
+    await press("그대로 올리기");
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+});

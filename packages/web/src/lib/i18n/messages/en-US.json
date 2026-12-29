@@ -1500,7 +1500,7 @@
   "filmOfSummer": "{name}’s summer",
   "filmOfAutumn": "{name}’s autumn",
   "filmOfLately": "{name}, lately",
-  "filmThings": "Featuring",
+  "filmPlaces": "Seen at",
   "filmSaid": "Said",
   "filmAfterwards": "{title}, one more scene",
   "filmOpen": "Look back",
@@ -1528,8 +1528,8 @@
   "filmWriteOne": "Write a new one",
   "filmSomeone": "Someone else is in it",
   "filmTheirPost": "From someone else’s post",
-  "filmAskOthers": "Someone else is in this. Okay to post it?",
-  "filmWithThem": "Post it all",
-  "filmWithout": "Leave it out",
+  "filmAskOthers": "Someone else is in the last scene. Okay to post it?",
+  "filmWithThem": "Post it",
+  "filmWithout": "Change it",
   "filmFailed": "I couldn’t get it just now."
 }

@@ -34,6 +34,10 @@ export interface ReportPageShown {
   /** Taken out by them. It stays here, so it can be put back. */
   out: boolean;
 }
+/** A line that goes by. `kind` is null wherever the rules are not sure, and then it has no heading. */
+export interface FilmCredit { words: string; kind: "place" | "said" | null; photo: string | null }
+/** Already chosen and in the order to show them; `scene` is a want of theirs, or null: then they are asked for one. */
+export interface ReportFilm { credits: FilmCredit[]; scene: string | null; season: ReportSeason }
 export interface ReportShown {
   /** `none`: never made. `making`: the writer is at it, and `pages` are what stands meanwhile. */
   state: "none" | "making" | "ready";
@@ -46,5 +50,6 @@ export interface ReportShown {
   more: boolean;
   /** A hard stretch of late: what is made of it waits to be asked for, and is never offered. */
   quiet: boolean;
+  film: ReportFilm;
 }
 export interface ReportPhotoChoice { id: string; ask: ReportAsk | null }

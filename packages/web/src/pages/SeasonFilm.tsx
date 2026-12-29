@@ -9,8 +9,8 @@
  * iPhone opens its share sheet only inside the press that asks; and where a phone
  * cannot make one, the last picture is what goes.
  *
- * SOMEBODY ELSE in a line (their name, their post, their face) is asked about once
- * before it is sent, never decided for them.
+ * SOMEBODY ELSE (their name, their post) can only be on a last scene they chose
+ * themselves. It is asked about once before it is sent, never decided for them.
  *
  * WITH LESS MOTION ASKED FOR nothing plays: the last picture stands, with the
  * lines under it. For a screen reader the film is its words, in the same order.
@@ -26,7 +26,7 @@ import { LoadingHome } from "../components/LoadingHome";
 import { useNativeBack } from "../components/SurfaceHeader";
 import { filmFace, filmOn, STAGE, type Film } from "../film/draw";
 import { filmPhotosOf } from "../film/photos";
-import { filmInWords, filmLines, filmPhotos, filmScript, filmWant, isIn, SCENE_MAX, sceneChoices, toAskAbout, type FilmChoices } from "../film/script";
+import { filmInWords, filmPhotos, filmScript, isIn, SCENE_MAX, sceneChoices, toAskAbout, type FilmChoices } from "../film/script";
 import { askForReport } from "../lib/api/report";
 import { useAuth } from "../lib/auth-context";
 import { readStoredLocale, t, type MessageKey } from "../lib/locales";
@@ -64,7 +64,7 @@ export default function SeasonFilm(): JSX.Element {
     let here = true;
     setFailed(false);
     void askForReport().then(async found => {
-      const want = filmPhotos(found, readFilmChoices(scope)).map(one => one.id);
+      const want = filmPhotos(found, { lines: {}, scene: null });
       photos.current = await filmPhotosOf(want);
       if (here) { setReport(found); setBegun(!found.quiet); }
     }).catch(() => { if (here) setFailed(true); });
@@ -73,7 +73,7 @@ export default function SeasonFilm(): JSX.Element {
 
   const change = useCallback((next: FilmChoices) => { agreed.current = false; setChoices(next); keepFilmChoices(scope, next); }, [scope]);
   const script = useMemo(() => report ? filmScript(report, choices, profile?.name ?? "", locale) : null, [report, choices, profile?.name, locale]);
-  const pictures = useMemo(() => report ? filmPhotos(report, choices).flatMap(one => photos.current.get(one.id) ?? []) : [], [report, choices]);
+  const pictures = useMemo(() => report ? filmPhotos(report, choices).flatMap(id => photos.current.get(id) ?? []) : [], [report, choices]);
 
   /* ── it plays, and then it is made ── */
   const plays = Boolean(script && begun && !choosing);
@@ -122,7 +122,7 @@ export default function SeasonFilm(): JSX.Element {
   const posts = made ? canShare : typeof navigator.share === "function" || !canDownload;
   const go = useCallback((how: "post" | "save") => {
     if (!report) return;
-    if (how === "post" && !agreed.current && toAskAbout(report, choices).length) { setOthers(true); return; }
+    if (how === "post" && !agreed.current && toAskAbout(report, choices)) { setOthers(true); return; }
     if (!made) { setWanted(how); setSaid(null); return; }
     if (how === "post") void share(); else download();
   }, [report, choices, made, share, download]);
@@ -138,25 +138,25 @@ export default function SeasonFilm(): JSX.Element {
   const home = <button type="button" className="onb-quiet" onClick={leave}>{say("worldGoBack")}</button>;
   if (failed) return <Door lang={lang} say={{ key: "failed", line: say("filmFailed") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setAsked(n => n + 1)}>{say("worldRetry")}</button>} quiet={home} />;
   if (isLoading || !report) return <LoadingHome />;
-  if (!script) return <OneLine key="ask" lang={lang} line={say(filmLines(report).length ? "filmAskWant" : "filmAskLine")} hint={filmLines(report).length ? say("filmAskHint") : null} say={say} quiet={home}
+  if (report.quiet && !begun) return <Door lang={lang} say={{ key: "quiet", line: say("filmQuiet") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setBegun(true)}>{say("filmWatch")}</button>} quiet={home} />;
+  if (!script) return <OneLine key="ask" lang={lang} line={say(report.film.credits.length ? "filmAskWant" : "filmAskLine")} hint={report.film.credits.length ? say("filmAskHint") : null} say={say} quiet={home}
     onLine={scene => { change({ ...choices, scene }); setBegun(true); }} />;
   if (writing) return <OneLine key="write" lang={lang} line={say("filmAskWant")} hint={say("filmAskHint")} say={say} quiet={<button type="button" className="onb-quiet" onClick={() => setWriting(false)}>{say("worldGoBack")}</button>}
     onLine={scene => { change({ ...choices, scene }); setWriting(false); setChoosing(false); setBegun(true); }} />;
-  if (!begun) return <Door lang={lang} say={{ key: "quiet", line: say("filmQuiet") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setBegun(true)}>{say("filmWatch")}</button>} quiet={home} />;
 
-  const lines = filmLines(report), scenes = sceneChoices(report, choices), words = filmInWords(script), from = { someone: say("filmSomeone"), post: say("filmTheirPost") };
+  const lines = report.film.credits, asks = toAskAbout(report, choices), scenes = sceneChoices(report, choices), words = filmInWords(script), from = { someone: say("filmSomeone"), post: say("filmTheirPost") };
   if (choosing) return <main className="waka-film waka-film--lines" lang={lang}>
     <div className="waka-film-column">
       {lines.length ? <section aria-labelledby="film-lines">
         <h1 id="film-lines">{say("filmLines")}</h1>
         <p>{say("filmLinesHow")}</p>
         <ul>{lines.map(line => <li key={line.words}><button type="button" className="waka-film-line" aria-pressed={isIn(line, choices)} lang={textLang(line.words)}
-          onClick={() => change({ ...choices, lines: { ...choices.lines, [line.words]: !isIn(line, choices) } })}>{line.words}{line.ask ? <small lang={lang}>{from[line.ask]}</small> : null}</button></li>)}</ul>
+          onClick={() => change({ ...choices, lines: { ...choices.lines, [line.words]: !isIn(line, choices) } })}>{line.words}</button></li>)}</ul>
       </section> : null}
       <section aria-labelledby="film-last">
         <h2 id="film-last">{say("filmLast")}</h2>
         <ul role="radiogroup" aria-labelledby="film-last">{scenes.map(one => <li key={one} role="presentation"><button type="button" role="radio" className="waka-film-line" aria-checked={one === script.scene} lang={textLang(one)}
-          onClick={() => change({ ...choices, scene: one === filmWant(report, choices) ? null : one })}>{one}</button></li>)}
+          onClick={() => change({ ...choices, scene: one === report.film.scene ? null : one })}>{one}</button></li>)}
           <li role="presentation"><button type="button" className="waka-film-line waka-film-write" onClick={() => setWriting(true)}>{say("filmWriteOne")}</button></li></ul>
       </section>
     </div>
@@ -170,10 +170,10 @@ export default function SeasonFilm(): JSX.Element {
     </div>
     <div className="waka-film-foot">
       <p className="waka-film-said" role="status">{wanted ? say("filmMaking") : said ? say(said) : null}</p>
-      {over ? <div className="waka-film-asides">
+      <div className="waka-film-asides">{over ? <>
         {still ? null : <button type="button" onClick={() => setRound(n => n + 1)}>{say("filmAgain")}</button>}
         <button type="button" onClick={() => setChoosing(true)}>{say("filmChange")}</button>
-      </div> : null}
+      </> : null}</div>
       <div className="waka-film-bar"><BackChevron locale={locale} className="waka-home-bar-round waka-home-bar-back" onBack={leave} />
         {over ? <div className="waka-film-acts" aria-busy={Boolean(wanted) || busy}>
           {posts ? <button type="button" aria-disabled={wanted !== null || busy || undefined} onClick={() => go("post")}><HomeActionIcon kind="share" />{say("filmPost")}</button> : null}
@@ -181,13 +181,12 @@ export default function SeasonFilm(): JSX.Element {
         </div> : null}
       </div>
     </div>
-    {others ? <DialogSurface className="waka-film-others" aria-labelledby="film-others" onClose={() => setOthers(false)}>
+    {others && asks ? <DialogSurface className="waka-film-others" aria-labelledby="film-others" onClose={() => setOthers(false)}>
       <p id="film-others">{say("filmAskOthers")}</p>
-      <ul>{toAskAbout(report, choices).map(line => <li key={line.words}><span lang={textLang(line.words)}>{line.words}</span><small>{from[line.ask!]}</small></li>)}</ul>
+      <p className="waka-film-whose"><span lang={textLang(asks.words)}>{asks.words}</span><small>{from[asks.ask]}</small></p>
       <div className="waka-film-acts">
         <button type="button" onClick={() => { agreed.current = true; setOthers(false); go("post"); }}>{say("filmWithThem")}</button>
-        <button type="button" onClick={() => { const out = toAskAbout(report, choices).map(line => line.words); setOthers(false);
-          change({ lines: { ...choices.lines, ...Object.fromEntries(out.map(one => [one, false])) }, scene: choices.scene && out.includes(choices.scene) ? null : choices.scene }); }}>{say("filmWithout")}</button>
+        <button type="button" onClick={() => { setOthers(false); setChoosing(true); }}>{say("filmWithout")}</button>
       </div>
     </DialogSurface> : null}
   </main>;

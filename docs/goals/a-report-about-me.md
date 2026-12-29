@@ -1,8 +1,8 @@
 # A report about me
 
-Status: **In progress** (2026-12-29): the server is built (`/api/report`) and no screen asks
-for it yet. How a report looks, still or moving, is being explored; the coloured papers and
-the serif were refused by the founder and are gone.
+Status: **In progress** (2026-12-29): the server (`/api/report`) and its film are
+built. The film is closed until `VITE_SEASON_FILM=1`, because the privacy policy must first
+say WAKA keeps reports, and no real phone has made one yet.
 
 The founder, 2026-12-29: "Help me brainstorm how to make this product genuinely fun,
 insightful to understanding themselves and their ambitions. ex) generate report about
@@ -84,14 +84,37 @@ common shapes, the writer marks the rest, the person reads it before posting).
 nobody in it, few words, and it did not come in from another app. A screenshot or a
 post is theirs to choose and never chosen for them.
 
+## The film
+
+A film of about eight seconds at `/season-film`: their own lines go by like credits, then WAKA breathes on
+the glass and writes the one thing still to come. What they watch and what they post are one
+drawing (`web/src/film/draw.ts`), made from a clock.
+
+- **Made on the phone** by its own video encoder (`film/make-film.ts`) and put in an mp4 by a
+  small writer of ours (`film/mp4.ts`); no package. It is begun when they have watched it,
+  because an iPhone opens its share sheet only inside a press. Nothing leaves the phone until
+  they post. Where a phone cannot make one, the last picture is what goes.
+- **The lines and the last scene come from the server** (`ReportFilm`), by rules. A line it is
+  not sure of has no heading. With no plain want WAKA asks for one line and never guesses;
+  what they write or leave out stays on that phone.
+- **They ask for it** from the top of the saved list. Home offers it once, on the evening the
+  last talk ended, and not after a hard month: then the page says "옆에 있을게요. 보고 싶을
+  때 봐요." and plays only at a press.
+- "쿠키 영상" was left out: not everybody of forty-five knows it. It says "끝나고 나오는 장면".
+- With less motion asked for, the last picture stands with its lines under it. A screen
+  reader has the words in order.
+
+**Before it opens:** one film made and posted to Instagram from a real iPhone and a real
+Android phone (time, heat, the share sheet), and the privacy policy.
+
 ## Order
 
 1. ~~The rules for what stands on it.~~ Done.
 2. ~~The server: one report kept per person and season, made of their own phrases at once;
    the one call behind `WAKA_REPORT_WRITER`, off.~~ Done.
-3. How it looks: explored widely, then chosen by the founder.
-4. The page in the app: ask, turn the title, choose the photo, put a word right, take a
-   page out, be asked about anybody else on it, save or share.
+3. ~~How it looks: explored widely.~~ The film, sent to the founder.
+4. ~~The page in the app: watch, leave a line out, change the last scene, be asked about
+   anybody else on it, save or share.~~ Built, closed.
 5. A few real drafts read, only with the founder's budget, before the flag is on. The
    privacy policy must first say WAKA keeps reports.
 
@@ -111,3 +134,5 @@ each is about, and no sentence rests on nothing.
 - 2026-12-29, a poster set in coloured papers with a serif title was drawn and refused by
   the founder: it was not WAKA. Taken out whole.
 - 2026-12-29, the server built, with no writer needed.
+- 2026-12-29, the film built. The same code made a playable 1080x1920 file in Chrome and in
+  WebKit on a computer (4 to 8 MB). A phone is still to be tried.

@@ -1500,7 +1500,7 @@
   "filmOfSummer": "{name}의 여름",
   "filmOfAutumn": "{name}의 가을",
   "filmOfLately": "{name}의 요즘",
-  "filmThings": "나온 것",
+  "filmPlaces": "나온 곳",
   "filmSaid": "나온 말",
   "filmAfterwards": "{title}, 끝나고 나오는 장면",
   "filmOpen": "요즘 돌아보기",
@@ -1528,8 +1528,8 @@
   "filmWriteOne": "새로 적기",
   "filmSomeone": "다른 사람이 나와요",
   "filmTheirPost": "다른 사람이 쓴 글이에요",
-  "filmAskOthers": "다른 사람이 나오는 줄이 있어요. 같이 올려도 돼요?",
-  "filmWithThem": "같이 올리기",
-  "filmWithout": "빼기",
+  "filmAskOthers": "마지막 장면에 다른 사람이 있어요. 그대로 올려도 돼요?",
+  "filmWithThem": "그대로 올리기",
+  "filmWithout": "바꾸기",
   "filmFailed": "지금은 못 불러왔어요."
 }

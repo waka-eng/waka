@@ -129,7 +129,9 @@ export async function readReport(db: Db, profileId: string, now = new Date(), gi
   ]);
   const byId = new Map(from.saves.map(save => [save.id, save])), no = new Set(refused);
   const words = !from.saves.some(save => ownPieces(save).length) ? 'words' as const : null;
-  if (!report) return { season: here.season, state: 'none', pages: [], titles: [], missing: words, more: false, quiet: hardStretch(from.saves, now) };
+  /* The lines of the film are chosen on the report's own branch. With none chosen WAKA asks for one line. */
+  const film = { credits: [], scene: null, season: from.called };
+  if (!report) return { season: here.season, state: 'none', pages: [], titles: [], missing: words, more: false, quiet: hardStretch(from.saves, now), film };
 
   /* The rules are asked again of every line, and an inspiration older than what is read now still stands by the database's word. */
   const stands = (line: Line): boolean => {
@@ -160,7 +162,7 @@ export async function readReport(db: Db, profileId: string, now = new Date(), gi
   }
   const title = at(0, 'title')?.words ?? '';
   return { season: here.season, state: 'ready', pages, titles: otherTitles(from.saves, title, spare, refused).map(({ words, ask }) => ({ words, ask })),
-    missing: !pages.length ? 'words' : !from.saves.some(save => save.photos?.length) ? 'photo' : pages.length < 3 ? 'words' : null, more: report.madeFrom !== from.madeFrom, quiet: hardStretch(from.saves, now) };
+    missing: !pages.length ? 'words' : !from.saves.some(save => save.photos?.length) ? 'photo' : pages.length < 3 ? 'words' : null, more: report.madeFrom !== from.madeFrom, quiet: hardStretch(from.saves, now), film };
 }
 
 /** Whose this photo may be, before the person puts it on something others see. */
