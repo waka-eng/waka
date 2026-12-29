@@ -239,10 +239,14 @@ body {
   transition: background var(--duration-base) var(--ease-organic);
 }
 
-#root {
+#root,
+#hello {
   min-height: 100vh;
   min-height: 100dvh;
 }
+/* The app, come in behind the hello that stands in front of it
+   (`lib/front-door.ts`): laid out where it will stand, and not seen. */
+#root[data-behind] { position: fixed; inset: 0; overflow: hidden; visibility: hidden; opacity: 0; pointer-events: none; }
 
 /* THE WORLD'S SCREENS NEVER SCROLL, NO MATTER WHAT (founder, 2026-12-11).
    Set on <html> while the world is mounted (`lib/pin-document.ts`): every

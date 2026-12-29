@@ -313,7 +313,7 @@ one trap a reader reliably falls into, which is that the `Space` type lives in
 
 | Directory | What lives there |
 | --- | --- |
-| `.` (root) | `main.tsx` — React root, the route table, and the stylesheet import order that `styles/layers.css` exists to make irrelevant. Plus `sst-env.d.ts`, generated typings for the deploy-time bindings. |
+| `.` (root) | `start.ts` — what the document runs: the hello alone for a newcomer (`first-hello.tsx`), the app for everybody else. `main.tsx` — React root, the route table, and the stylesheet import order that `styles/layers.css` exists to make irrelevant. Plus `sst-env.d.ts`, generated typings for the deploy-time bindings. |
 | `canvas/` | The machinery half of the drawing: baked sprites, bloom, dither, colour ramps. Knows orbs and light; does not know what an inspiration is. |
 | `character/` | The companion — what it *is* (`body.ts`) and how it is rasterized (`raster.ts`). How it moves still lives in Home's frame loop. |
 | `components/` | Plain React components outside the canvas. Currently `RequireAuth.tsx`, the route guard. |

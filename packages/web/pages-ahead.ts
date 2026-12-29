@@ -10,18 +10,42 @@
  * an address with no page here, or the door, asks for nothing.
  *
  * It only fetches. Whether anything is shown is still the guard's to say.
+ *
+ * THE APP ITSELF IS ONE OF THE PAGES (2026-12-29). A newcomer waited for all of it,
+ * nine seconds on a hall's line, to be able to press the hello. The document no
+ * longer names the app's files: this line of script asks for them, in the same
+ * trip as before, for everybody but somebody nobody has ever signed in as here.
+ * They are sent the hello alone (`src/first-hello.tsx`), and it brings the app.
  */
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { brotliCompressSync, constants } from 'node:zlib';
 import type { Plugin } from 'vite';
+
+import { helloOnly } from './hello-only';
 
 /** Where the device keeps who was here (`lib/auth-context.tsx`). */
 export const VIEWER_KEY = 'waka.auth.viewer';
+/** Whether anybody ever signed in here (`lib/auth-context.tsx`), and a sign-in window on its way back (`lib/auth-popup.ts`). */
+export const SEEN_KEY = 'waka.auth.seenHere', POPUP_KEY = 'waka.auth.popup';
+/**
+ * WHAT THE HELLO MAY WEIGH, in bytes on the line: the document, the script, the
+ * sheet and the letters, all that is waited for before it can be pressed. It was
+ * 369 KB, the app's; on 400 kbit/s every ten more are a fifth of a second. The
+ * build stops above this. Something the hello does not show belongs after it.
+ */
+export const HELLO_BUDGET = 98_000;
 /** Files of the document still on their way when the page's own are asked for. */
 const LAST_FEW = 4;
 /** The sheet that names the typeface's files (`main.tsx` asks for it after the page). */
 const FACES = 'font-files.css';
-const PAGES = { home: 'src/pages/Home.tsx', week: 'src/pages/Week.tsx', hello: 'src/components/onboarding/Welcome.tsx' } as const;
+/** The hello's letters (`styles/first-face.css`). */
+const LETTERS = 'first-face.woff2';
+const PAGES = { app: 'src/main.tsx', home: 'src/pages/Home.tsx', week: 'src/pages/Week.tsx', welcome: 'src/components/onboarding/Welcome.tsx', hello: 'src/first-hello.tsx' } as const;
 
-interface Chunk { type: 'chunk'; fileName: string; isEntry: boolean; facadeModuleId: string | null; imports: string[]; viteMetadata?: { importedCss?: Set<string> } }
+interface Asset { type: 'asset'; fileName: string; names: string[]; source: string | Uint8Array }
+interface Chunk { type: 'chunk'; fileName: string; code: string; isEntry: boolean; facadeModuleId: string | null; imports: string[]; viteMetadata?: { importedCss?: Set<string> } }
 
 /** What each page reads first, in the very words its client asks in
     (`test/asked-ahead.test.ts` holds the two together): `lib/home-ahead.ts` for
@@ -47,8 +71,12 @@ function filesOf(chunk: Chunk, all: Record<string, unknown>, named: string): str
   return [...files].filter((file) => !named.includes(file));
 }
 
-export function pagesAhead(): Plugin {
-  let api = '/api';
+/** What it is on the line: text as the edge packs it, a font as it is. */
+const onTheLine = (name: string, body: string | Uint8Array): number => (/\.woff2$/.test(name) ? Buffer.from(body as Uint8Array).length
+  : brotliCompressSync(typeof body === 'string' ? Buffer.from(body) : body, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length);
+
+export function pagesAhead(budget = HELLO_BUDGET): Plugin {
+  let api = '/api', hellos = { name: '', css: '' };
   return {
     name: 'waka-pages-ahead', apply: 'build', enforce: 'post',
     configResolved(config) { api = `${String(config.env.VITE_API_URL ?? '').replace(/\/$/, '')}/api`; },
@@ -57,11 +85,22 @@ export function pagesAhead(): Plugin {
       handler(html, { bundle }) {
         if (!bundle) return html;
         const chunks = Object.values(bundle).filter((one) => one.type === 'chunk') as unknown as Chunk[];
-        const files = Object.fromEntries(Object.entries(PAGES).map(([page, source]) => {
+        const assets = Object.values(bundle).filter((one) => one.type === 'asset') as unknown as Asset[];
+        const files: Record<string, string[]> = Object.fromEntries(Object.entries(PAGES).map(([page, source]) => {
           const chunk = chunks.find((one) => one.facadeModuleId?.endsWith(source));
           if (!chunk) throw new Error(`pages-ahead: ${source} is not a file of its own any more`);
           return [page, filesOf(chunk, bundle, html).map((file) => `/${file}`)];
         }));
+        /* A page asks for what the app has not. */
+        for (const page of ['home', 'week', 'welcome']) files[page] = files[page]!.filter((file) => !files.app!.includes(file));
+        /* THE HELLO'S SHEET is cut from the app's (`hello-only.ts`), by what its own code can say. */
+        const text = (file: string) => { const one = bundle[file.slice(1)] as unknown as Chunk | Asset; return one.type === 'chunk' ? one.code : one.source; };
+        const said = files.hello!.filter((file) => /\.js$/.test(file)).map(text).join('\n');
+        const css = files.app!.filter((file) => /\.css$/.test(file)).map((file) => helloOnly(String(text(file)), said)).join('\n');
+        hellos = { name: `/assets/hello-${createHash('sha256').update(css).digest('hex').slice(0, 8)}.css`, css };
+        const letters = assets.find((one) => one.names.includes(LETTERS));
+        if (!letters) throw new Error(`pages-ahead: ${LETTERS} is not a file of its own any more`);
+        files.hello!.push(`/${letters.fileName}`);
         /* THE FACE COMES AFTER THE PAGE. The slices the document names, and the
            sheet that says what they are, are asked for once the page's files are
            here: beside them they took the line for half a second, and a word can
@@ -75,12 +114,23 @@ export function pagesAhead(): Plugin {
            own code held back the first thing drawn by half a second on a slow
            phone. When only the last few are still coming, it is asked for, and
            follows them with no trip between. */
-        const wait = Math.max(0, (slim.match(/<link\b[^>]*\brel="(?:modulepreload|preload|stylesheet)"/g) ?? []).length - LAST_FEW);
-        const script = `(function(f,w,g,q,b){var n='',d=0;try{var p=location.pathname,v=JSON.parse(localStorage.getItem(${JSON.stringify(VIEWER_KEY)})||'null'),k=!!(v&&v.account&&v.account.onboardingCompletedAt);n=k?(p==='/'?'home':p==='/week'?'week':''):!v&&(p==='/'||p==='/onboarding')?'hello':'';var o=v&&v.profile&&v.profile.type==='human'&&encodeURIComponent(v.profile.id),s={};window.__wakaAsked={at:performance.now(),sent:s};(['/auth/me'].concat((o&&q[n]||[]).map(function(u){return u.replace('{profile}',o)}))).forEach(function(u){(s[b+u]=fetch(b+u,{method:'GET',credentials:'include',headers:{Accept:'application/json'}})).catch(function(){})})}catch(e){}function ask(a,then){var c=a.length;if(!c)then();a.forEach(function(x){var l=document.createElement('link'),t=/\\.css$/.test(x)?'style':/\\.woff2$/.test(x)?'font':'';l.rel=t?'preload':'modulepreload';if(t)l.as=t;l.crossOrigin='';l.fetchPriority='low';l.onload=l.onerror=function(){if(!--c)then()};l.href=x;document.head.appendChild(l)})}function go(){ask(f[n]||[],function(){ask(g,function(){})})}function on(e){if(e.target.tagName==='LINK'&&++d>=w){document.removeEventListener('load',on,true);document.removeEventListener('error',on,true);go()}}if(w){document.addEventListener('load',on,true);document.addEventListener('error',on,true)}else go()})(${JSON.stringify(files)},${wait},${JSON.stringify(faces)},${JSON.stringify(FIRST_READS)},${JSON.stringify(api)})`;
+        const wait = Math.max(0, (slim.match(/<link\b[^>]*\brel="(?:modulepreload|preload|stylesheet)"/g) ?? []).length + files.app!.length - LAST_FEW);
+        const script = `(function(f,w,g,q,b,c){var n='',d=0,h=false;try{var p=location.pathname,v=JSON.parse(localStorage.getItem(${JSON.stringify(VIEWER_KEY)})||'null'),k=!!(v&&v.account&&v.account.onboardingCompletedAt),r=!v&&(p==='/'||p==='/onboarding');n=k?(p==='/'?'home':p==='/week'?'week':''):r?'welcome':'';h=r&&!location.search&&!location.hash&&!localStorage.getItem(${JSON.stringify(SEEN_KEY)})&&!sessionStorage.getItem(${JSON.stringify(POPUP_KEY)});var o=v&&v.profile&&v.profile.type==='human'&&encodeURIComponent(v.profile.id),s={};window.__wakaAsked={at:performance.now(),sent:s};(['/auth/me'].concat((o&&q[n]||[]).map(function(u){return u.replace('{profile}',o)}))).forEach(function(u){(s[b+u]=fetch(b+u,{method:'GET',credentials:'include',headers:{Accept:'application/json'}})).catch(function(){})})}catch(e){}function none(){}function link(x,rel,as,low,then){var l=document.createElement('link');l.rel=rel;if(as)l.as=as;l.crossOrigin='';if(low)l.fetchPriority='low';l.onload=function(){then(true)};l.onerror=function(){then(false)};l.href=x;document.head.appendChild(l)}function ask(a,then,now){var c=a.length;if(!c)then();a.forEach(function(x){var t=/\\.css$/.test(x)?'style':/\\.woff2$/.test(x)?'font':'';link(x,t?'preload':'modulepreload',t,!now,function(){if(!--c)then()})})}function faces(){ask(g,none)}if(h){window.__wakaHello={dressed:new Promise(function(y){link(c,'stylesheet','',false,y)}),faces:faces};ask(f.hello,none,true);return}function go(){ask(f[n]||[],faces)}function on(e){if(e.target.tagName==='LINK'&&++d>=w){document.removeEventListener('load',on,true);document.removeEventListener('error',on,true);go()}}if(w){document.addEventListener('load',on,true);document.addEventListener('error',on,true)}ask(f.app,none,true);if(!w)go()})(${JSON.stringify(files)},${wait},${JSON.stringify(faces)},${JSON.stringify(FIRST_READS)},${JSON.stringify(api)},${JSON.stringify(hellos.name)})`;
         /* Before any stylesheet: a script after one waits for it to arrive. */
         const at = slim.search(/<link\b|<script\b/);
-        return `${slim.slice(0, at)}<script>${script}</script>\n    ${slim.slice(at)}`;
+        const page = `${slim.slice(0, at)}<script>${script}</script>\n    ${slim.slice(at)}`;
+        const named = [...slim.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((one) => one[1]!);
+        const weights = [['the document', onTheLine('.html', page)], [hellos.name, onTheLine('.css', css)], ...[...new Set([...named, ...files.hello!])].map((file) => [file, onTheLine(file, text(file))])] as Array<[string, number]>;
+        const weight = weights.reduce((sum, [, one]) => sum + one, 0);
+        if (weight > budget) throw new Error(`pages-ahead: the hello weighs ${weight} bytes and may weigh ${budget} (HELLO_BUDGET). Heaviest first:\n${weights.sort((a, b) => b[1] - a[1]).map(([file, one]) => `  ${one} ${file}`).join('\n')}`);
+        return page;
       },
+    },
+    writeBundle(options) {
+      if (!hellos.name) return;
+      const file = resolve(options.dir ?? 'dist', `.${hellos.name}`);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, hellos.css);
     },
   };
 }
