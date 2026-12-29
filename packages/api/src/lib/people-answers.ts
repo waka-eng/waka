@@ -24,8 +24,9 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { peopleAnswers, peopleAsks, peopleOwnLines, peopleChatMembers, peopleChats, PEOPLE_ANSWER_MAX, type PeopleAnswerValue, type PeopleAskAbout, type PeopleAskKind, type PeopleAskOutcome } from "../db/index.js";
+import { peopleAnswers, peopleAsks, peopleOwnLines, peopleChatMembers, peopleChats, peopleMessages, PEOPLE_ANSWER_MAX, type PeopleAnswerValue, type PeopleAskAbout, type PeopleAskKind, type PeopleAskOutcome } from "../db/index.js";
 import { clockAhead, dayThere, all, GONE, holdChat, inOne, isNight, iso, nightOf, no, one, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
+import { checkWords, readWords } from "./people-held.js";
 import { tell, tellOnTheDay, untellDay } from "./people-tellings.js";
 import { CHANCE_HOURS, whenTogether } from "./people-week.js";
 import { askText, PEOPLE_QUESTIONS, PEOPLE_SLOTS, placeView, plainWords, questionText, slotView, type PeopleLocale } from "./people-words.js";
@@ -159,9 +160,9 @@ function readValue(ask: Ask, raw: PeopleAnswerValue): PeopleAnswerValue | null {
 export interface TurnOptions { now?: Date; chanceFor?: ChanceFor }
 
 /** One person's answer. What comes of it is in the talk, read again by whoever looks. */
-export async function giveAnswer(db: Db, profileId: string, chatId: string, askId: string, raw: PeopleAnswerValue, options: TurnOptions = {}): Promise<{ ok: true } | Refusal> {
+export async function giveAnswer(db: Db, profileId: string, chatId: string, askId: string, raw: PeopleAnswerValue, options: TurnOptions = {}): Promise<{ ok: true; help?: boolean } | Refusal> {
   const now = options.now ?? new Date();
-  return inOne(db, async (tx): Promise<{ ok: true } | Refusal> => {
+  return inOne(db, async (tx): Promise<{ ok: true; help?: boolean } | Refusal> => {
     const chat = await holdChat(tx, chatId);
     const members = chat && !chat.endedAt ? await membersHere(tx, chatId) : [];
     const me = members.find((member) => member.profileId === profileId);
@@ -173,11 +174,13 @@ export async function giveAnswer(db: Db, profileId: string, chatId: string, askI
     if (at && ask.about.chance) ask.about.chance.at = at;
     const value = readValue(ask, raw);
     if (!value) return no(400, "answer_invalid");
-    /* What stayed with them is theirs, not the talk's: it is there after the talk is over. */
+    /* What stayed with them is theirs, not the talk's: it is there after the talk is over. Nobody else reads it, so nothing in it is held. */
     if (ask.kind === "after") {
       await tx.insert(peopleOwnLines).values({ profileId, askId: ask.id, body: value.text! }).onConflictDoUpdate({ target: [peopleOwnLines.profileId, peopleOwnLines.askId], set: { body: value.text! } });
-      return { ok: true };
+      return { ok: true, help: readWords(value.text!).help };
     }
+    const said = value.text ? checkWords(value.text, await wroteBack(tx, me)) : { ok: true as const, help: false };
+    if (!said.ok) return said;
     const before = (await tx.select().from(peopleAnswers).where(and(eq(peopleAnswers.askId, ask.id), inArray(peopleAnswers.memberId, members.map((member) => member.id)))))
       .filter((answer) => fresh(ask, answer, now));
     /* Once met it stands: what is read back is what is true. */
@@ -192,7 +195,7 @@ export async function giveAnswer(db: Db, profileId: string, chatId: string, askI
       if (chat.kind === "two") await tell(tx, chatId, members.filter((member) => member.id !== me.id).map((member) => member.profileId), "answered");
       await takeTurn(tx, chatId, options);
     }
-    return { ok: true };
+    return { ok: true, help: said.help };
   });
 }
 
@@ -253,6 +256,9 @@ export async function sayOfPlan(db: Db, profileId: string, chatId: string, planI
 
 export const membersHere = (db: Reader, chatId: string): Promise<Member[]> =>
   db.select().from(peopleChatMembers).where(and(eq(peopleChatMembers.chatId, chatId), isNull(peopleChatMembers.leftAt))).orderBy(asc(peopleChatMembers.id));
+
+/** Somebody else has written here since this one came: from then on they may send a link. */
+export const wroteBack = async (db: Reader, me: Member): Promise<boolean> => Boolean(one(await db.execute(sql`SELECT 1 FROM ${peopleMessages} WHERE chat_id = ${me.chatId}::uuid AND member_id <> ${me.id}::uuid AND place > ${me.joinedAfter} LIMIT 1`)));
 
 /* ── WAKA's turns ──────────────────────────────────────────────────────── */
 

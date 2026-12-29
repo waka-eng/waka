@@ -122,6 +122,24 @@ its first page.
 The pale bubble is always WAKA; people's words stand on the dark in their colour.
 In the list, people stand on top, and talks alone with WAKA stay as they are today.
 
+## Words that are not sent
+
+Apple asks any app where people talk to filter bad content. Ours is small and honest: words
+only, in code, on the server, before anything is saved (`people-held.ts`). The lists are one
+file for the founder to read and approve before `WAKA_PEOPLE` is on: `people-held-words.ts`.
+
+- Read: messages, answers, the line others see, what a group is about. A name with a held
+  word in it is shown as a colour. A line of one's own, and a report, are never held.
+- Held: slurs, sexual threats, threats of violence, telling somebody else to hurt themselves.
+  Ordinary swearing is sent. The writer keeps their words and reads one plain line; the
+  other is told nothing; only which list it was is counted.
+- **Somebody who writes that they want to die or are being hurt is never refused**, whatever
+  else is in it. It is sent, and `help` comes back to the writer alone: what WAKA says in a
+  chat, with 109 and 119 in Korean. It is not kept, counted or logged. The page has to show it.
+- A link waits until the other has written back.
+- It misses anything clever. Reporting and blocking protect people, so who reads reports
+  (below) matters more than this list.
+
 ## Order
 
 1. Matching that knows the week (`claude/who-is-near`).
@@ -140,6 +158,7 @@ and a person who never turned it on.
 
 ## Only the founder can decide
 
+- **The lists of words that are not sent** (`people-held-words.ts`), and the three sentences.
 - **Who reads reports**: the founder and a second organizer, within a day (the founder's rule).
   Whose addresses those are is still to be filled in, and whether the same day in program week.
 - **How somebody who was stopped comes back**, if they write and are right. There is an address
@@ -201,5 +220,6 @@ told that and where to write. Nothing outside the page tells a reader that one w
 
 - 2026-12-29: drawn (three ways for each moment, one story, a prototype for both sides);
   five rules above changed by what the drawings showed. The terms say 18, not 19.
+- 2026-12-29: words that are not sent, on the server, behind `WAKA_PEOPLE`. No screen shows `say` or `help` yet.
 - 2026-12-29: written. `introductions.ts` (one other person, no names, both approve
   one line, off) and `meetings.ts` (the week) exist and are built upon, not beside.
