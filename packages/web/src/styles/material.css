@@ -422,7 +422,6 @@
 /* Tabs answer in brightness, never an underline or a fill. */
 .waka-tab { transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle), scale var(--dur-press) var(--ease-settle); }
 .waka-tab--on { text-shadow: var(--glow-lit); }
-.waka-tab { -webkit-tap-highlight-color: transparent; }
 
 @media (pointer: coarse) {
   .jar-note-actions > .waka-add-menu.jar-draft-menu {
