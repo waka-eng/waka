@@ -75,7 +75,7 @@ export const peoplePairs = pgTable("people_pairs", {
 }, (t) => ({
   pk: primaryKey({ name: "people_pairs_pkey", columns: [t.firstId, t.secondId, t.kind] }),
   second: index("people_pairs_second_idx").on(t.secondId),
-  shape: check("people_pairs_shape", sql`${t.firstId} < ${t.secondId} AND ${t.kind} IN ('two', 'group')`),
+  shape: check("people_pairs_shape", sql`${t.firstId} < ${t.secondId} AND ${t.kind} IN ('two', 'group'::text)`),
 }));
 
 export const peopleBlocks = pgTable("people_blocks", {
@@ -88,6 +88,7 @@ export const peopleBlocks = pgTable("people_blocks", {
   shape: check("people_blocks_shape", sql`${t.blockerId} <> ${t.blockedId}`),
 }));
 
+/** Written `'group'::text` in the checks: an enum elsewhere has a value of that name, and `fresh-migrate` reads for it. */
 export type PeopleKind = "two" | "group";
 
 export const peopleChats = pgTable("people_chats", {
@@ -106,7 +107,7 @@ export const peopleChats = pgTable("people_chats", {
   createdAt: created(),
 }, (t) => ({
   ofKind: unique("people_chats_kind_identity").on(t.id, t.kind),
-  shape: check("people_chats_shape", sql`${t.kind} IN ('two', 'group') AND (${t.kind} = 'group' OR (${t.topic} IS NULL AND ${t.makerId} IS NULL))`),
+  shape: check("people_chats_shape", sql`${t.kind} IN ('two', 'group'::text) AND (${t.kind} = 'group'::text OR (${t.topic} IS NULL AND ${t.makerId} IS NULL))`),
   topic: check("people_chats_topic_check", sql`${t.topic} IS NULL OR char_length(${t.topic}) BETWEEN 1 AND 60`),
 }));
 
@@ -122,7 +123,7 @@ export const peopleFound = pgTable("people_found", {
   closesAt: at("closes_at").notNull(),
   createdAt: created(),
 }, (t) => ({
-  shape: check("people_found_shape", sql`(${t.kind} = 'two' AND ${t.asked} = 2) OR (${t.kind} = 'group' AND ${t.asked} BETWEEN 3 AND 5)`),
+  shape: check("people_found_shape", sql`(${t.kind} = 'two' AND ${t.asked} = 2) OR (${t.kind} = 'group'::text AND ${t.asked} BETWEEN 3 AND 5)`),
 }));
 
 export const peopleFoundSides = pgTable("people_found_sides", {
@@ -228,13 +229,13 @@ export const peopleAnswers = pgTable("people_answers", {
 export const peopleLinks = pgTable("people_links", {
   chatId: uuid("chat_id").primaryKey(),
   /** Always 'group': with the key below, a talk of two cannot have a link. */
-  chatKind: text("chat_kind").$type<"group">().notNull().default("group"),
+  chatKind: text("chat_kind").$type<"group">().notNull().default(sql`'group'::text`),
   tokenHash: text("token_hash").notNull().unique("people_links_token_unique"),
   expiresAt: at("expires_at").notNull(),
   createdAt: created(),
 }, (t) => ({
   ofGroup: foreignKey({ name: "people_links_group_fk", columns: [t.chatId, t.chatKind], foreignColumns: [peopleChats.id, peopleChats.kind] }).onDelete("cascade"),
-  onlyGroups: check("people_links_only_groups", sql`${t.chatKind} = 'group'`),
+  onlyGroups: check("people_links_only_groups", sql`${t.chatKind} = 'group'::text`),
 }));
 
 export const peopleLinkTries = pgTable("people_link_tries", {

@@ -64,7 +64,7 @@ CREATE TABLE "people_chats" (
 	"ended_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "people_chats_kind_identity" UNIQUE("id","kind"),
-	CONSTRAINT "people_chats_shape" CHECK ("people_chats"."kind" IN ('two', 'group') AND ("people_chats"."kind" = 'group' OR ("people_chats"."topic" IS NULL AND "people_chats"."maker_id" IS NULL))),
+	CONSTRAINT "people_chats_shape" CHECK ("people_chats"."kind" IN ('two', 'group'::text) AND ("people_chats"."kind" = 'group'::text OR ("people_chats"."topic" IS NULL AND "people_chats"."maker_id" IS NULL))),
 	CONSTRAINT "people_chats_topic_check" CHECK ("people_chats"."topic" IS NULL OR char_length("people_chats"."topic") BETWEEN 1 AND 60)
 );
 --> statement-breakpoint
@@ -105,7 +105,7 @@ CREATE TABLE "people_found" (
 	"opened_at" timestamp with time zone,
 	"closes_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "people_found_shape" CHECK (("people_found"."kind" = 'two' AND "people_found"."asked" = 2) OR ("people_found"."kind" = 'group' AND "people_found"."asked" BETWEEN 3 AND 5))
+	CONSTRAINT "people_found_shape" CHECK (("people_found"."kind" = 'two' AND "people_found"."asked" = 2) OR ("people_found"."kind" = 'group'::text AND "people_found"."asked" BETWEEN 3 AND 5))
 );
 --> statement-breakpoint
 CREATE TABLE "people_found_sides" (
@@ -130,12 +130,12 @@ CREATE TABLE "people_link_tries" (
 --> statement-breakpoint
 CREATE TABLE "people_links" (
 	"chat_id" uuid PRIMARY KEY NOT NULL,
-	"chat_kind" text DEFAULT 'group' NOT NULL,
+	"chat_kind" text DEFAULT 'group'::text NOT NULL,
 	"token_hash" text NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "people_links_token_unique" UNIQUE("token_hash"),
-	CONSTRAINT "people_links_only_groups" CHECK ("people_links"."chat_kind" = 'group')
+	CONSTRAINT "people_links_only_groups" CHECK ("people_links"."chat_kind" = 'group'::text)
 );
 --> statement-breakpoint
 CREATE TABLE "people_messages" (
@@ -157,7 +157,7 @@ CREATE TABLE "people_pairs" (
 	"parted_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "people_pairs_pkey" PRIMARY KEY("first_id","second_id","kind"),
-	CONSTRAINT "people_pairs_shape" CHECK ("people_pairs"."first_id" < "people_pairs"."second_id" AND "people_pairs"."kind" IN ('two', 'group'))
+	CONSTRAINT "people_pairs_shape" CHECK ("people_pairs"."first_id" < "people_pairs"."second_id" AND "people_pairs"."kind" IN ('two', 'group'::text))
 );
 --> statement-breakpoint
 CREATE TABLE "people_reports" (

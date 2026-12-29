@@ -129,6 +129,10 @@ and a person who never turned it on.
 
 ## Log
 
+- 2026-12-29: the ground is built, behind `WAKA_PEOPLE` (off): `/api/people`, migration 0153,
+  `people-*.ts`. No screen, no provider for notices, no reader for reports, and no source of
+  meeting places joined yet. Erasing an account also takes that person's line off the other's
+  page, which looks the same as a line they took away themselves.
 - 2026-12-29: DECIDED BY THE FOUNDER: people are told by push notification ("앱으로
   만들거라 push notification 가능!"). Replaces "being told outside the app" in the list above.
 - 2026-12-29: decided FOR the founder by the lead, who was asked to: the line is shown

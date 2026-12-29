@@ -12366,7 +12366,7 @@
       "checkConstraints": {
         "people_chats_shape": {
           "name": "people_chats_shape",
-          "value": "\"people_chats\".\"kind\" IN ('two', 'group') AND (\"people_chats\".\"kind\" = 'group' OR (\"people_chats\".\"topic\" IS NULL AND \"people_chats\".\"maker_id\" IS NULL))"
+          "value": "\"people_chats\".\"kind\" IN ('two', 'group'::text) AND (\"people_chats\".\"kind\" = 'group'::text OR (\"people_chats\".\"topic\" IS NULL AND \"people_chats\".\"maker_id\" IS NULL))"
         },
         "people_chats_topic_check": {
           "name": "people_chats_topic_check",
@@ -12684,7 +12684,7 @@
       "checkConstraints": {
         "people_found_shape": {
           "name": "people_found_shape",
-          "value": "(\"people_found\".\"kind\" = 'two' AND \"people_found\".\"asked\" = 2) OR (\"people_found\".\"kind\" = 'group' AND \"people_found\".\"asked\" BETWEEN 3 AND 5)"
+          "value": "(\"people_found\".\"kind\" = 'two' AND \"people_found\".\"asked\" = 2) OR (\"people_found\".\"kind\" = 'group'::text AND \"people_found\".\"asked\" BETWEEN 3 AND 5)"
         }
       },
       "isRLSEnabled": false
@@ -12870,7 +12870,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'group'"
+          "default": "'group'::text"
         },
         "token_hash": {
           "name": "token_hash",
@@ -12924,7 +12924,7 @@
       "checkConstraints": {
         "people_links_only_groups": {
           "name": "people_links_only_groups",
-          "value": "\"people_links\".\"chat_kind\" = 'group'"
+          "value": "\"people_links\".\"chat_kind\" = 'group'::text"
         }
       },
       "isRLSEnabled": false
@@ -13145,7 +13145,7 @@
       "checkConstraints": {
         "people_pairs_shape": {
           "name": "people_pairs_shape",
-          "value": "\"people_pairs\".\"first_id\" < \"people_pairs\".\"second_id\" AND \"people_pairs\".\"kind\" IN ('two', 'group')"
+          "value": "\"people_pairs\".\"first_id\" < \"people_pairs\".\"second_id\" AND \"people_pairs\".\"kind\" IN ('two', 'group'::text)"
         }
       },
       "isRLSEnabled": false
