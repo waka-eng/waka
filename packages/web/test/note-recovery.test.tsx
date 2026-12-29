@@ -3,7 +3,8 @@
  * and `lib/api` holds roster loading and records writes. `lib/api/principles`
  * supplies the unrelated reading; `lib/auth-context` supplies a human owner.
  * `helpers/render-home` and `helpers/canvas-stub` supply canvas/clock. Real Home, router, archive,
- * textarea events and localStorage run through a full unmount/remount. */
+ * textarea events and localStorage run through a full unmount/remount. One
+ * test replaces global `fetch`, to read what the shell itself sends. */
 import { act } from 'react';
 import { useLocation } from 'react-router-dom';
 import { beforeAll, beforeEach, afterEach, expect, it, vi } from 'vitest';
