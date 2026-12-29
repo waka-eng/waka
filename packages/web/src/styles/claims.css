@@ -8082,6 +8082,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    94px under the top. */
 .waka-days-top--held > .waka-days-tools {
   align-self: flex-end;
+  min-height: var(--sp-44);
   margin: calc(var(--page-top) - var(--sp-10)) calc(var(--days-gutter) - var(--sp-12)) 0 0;
 }
 .waka-days-top--held:not(.waka-days-pin) > .waka-over-find {
@@ -9990,18 +9991,18 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 
 .waka-bl-shelf {
-  margin: 0; padding: var(--sp-12) 0 var(--sp-32); list-style: none; display: grid; gap: var(--sp-12);
+  margin: 0; padding: var(--sp-12) var(--days-gutter, 0) var(--sp-32); list-style: none; display: grid; gap: var(--sp-12);
 }
 .waka-bl-shelf-card {
-  display: grid; gap: var(--sp-12); padding: var(--save-card-pad);
+  display: grid; gap: var(--sp-12); min-width: 0; padding: var(--save-card-pad);
   border-radius: var(--save-card-r); background: var(--save-card-fill);
 }
 .waka-bl-shelf-open {
-  all: unset; display: grid; gap: var(--sp-6); cursor: pointer; text-align: start;
+  all: unset; display: grid; gap: var(--sp-6); min-width: 0; cursor: pointer; text-align: start;
 }
 .waka-bl-shelf-open:focus-visible { text-shadow: var(--glow-lit); }
 .waka-bl-shelf-cohort { color: var(--muted); font-size: var(--t-meta); }
-.waka-bl-shelf-body { color: var(--ink); font-size: var(--t-body); line-height: 1.5; white-space: pre-wrap; }
+.waka-bl-shelf-body { color: var(--ink); font-size: var(--t-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .waka-bl-shelf-attr { color: var(--muted); font-size: var(--t-ui); }
 .waka-bl-shelf-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 
