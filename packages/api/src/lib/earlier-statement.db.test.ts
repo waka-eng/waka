@@ -20,7 +20,7 @@ const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toIS
 interface Past { lines: string[]; /** Days since it was written, and since another took its place. */ written?: number; replaced?: number }
 let made = 0, ranks = 0;
 /** One person whose reading today only asks, over a pattern nobody would say aloud, with these readings before it, oldest first. */
-async function person(past: Past[], today: string[] = [ASK]) {
+async function person(past: Past[], today: string[] = [ASK], saved = 1) {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`earlier-${made += 1}@example.test`}) RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${account.id},'human','Someone') RETURNING id`;
   const [signal] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${profile.id},${NOTE}) RETURNING id`;
@@ -33,7 +33,7 @@ async function person(past: Past[], today: string[] = [ASK]) {
   await t.sql`UPDATE inspiration_revisions SET updated_at=${at(60)} WHERE profile_id=${profile.id}`;
   /* What today's line rests on is its own, so a save lost under an earlier line takes nothing from today's. */
   const [signalNow] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${profile.id},'늦은 저녁을 선호한다.') RETURNING id`;
-  const [saveNow] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profile.id},'Late again.',${at(1)}) RETURNING id`;
+  const [saveNow] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profile.id},'Late again.',${at(saved)}) RETURNING id`;
   await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${profile.id},${profile.id},${signalNow.id},${saveNow.id})`;
   const lines: Record<string, string> = {}, readings: string[] = [];
   for (const [index, one] of [...past, { lines: today, written: 0 } as Past].entries()) {
@@ -250,6 +250,24 @@ describe('what else can be said first on a later day', () => {
     expect(await also(other.profileId)).toEqual([null]);
     await t.sql`DELETE FROM inspirations WHERE id=${who.saves[1]!}`;
     expect(await also(who.profileId)).toEqual([null]);
+  });
+  it('after a month with nothing saved, the older ones come back where nothing newer holds; never one refused, from before the bar, or gone quiet', async () => {
+    const yes = (profileId: string, id: string) => t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value,created_at) VALUES (${profileId},'top_of_mind_entry',${id},'true',${at(40)})`;
+    const quiet = async (lines: string[], saved: number) => {
+      const who = await person([{ lines, written: 50, replaced: 40 }], [NEWER], saved);
+      for (const line of lines) await yes(who.profileId, who.lines[line]!);
+      return who;
+    };
+    expect(await also((await quiet([OLD, THIRD], 1)).profileId), 'they saved something yesterday').toEqual([null]);
+    const who = await quiet([OLD, THIRD], 45);
+    expect(await also(who.profileId)).toEqual([[OLD, THIRD]]);
+    await createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'top_of_mind_entry', targetId: who.lines[OLD]!, value: 'not_true' });
+    expect(await also(who.profileId), 'one they said no to').toEqual([[THIRD]]);
+    await t.sql`INSERT INTO brought_back(profile_id,inspiration_id,kind,answer,answered_at) VALUES (${who.profileId},${who.saves[0]!},'alone','gone_quiet',now())`;
+    expect(await also(who.profileId), 'one that rests on what has gone quiet').toEqual([null]);
+    /* no yes keeps this one, and it is from before the bar */
+    const before = await person([{ lines: [OLD], written: 50, replaced: 40 }], [NEWER], 45);
+    expect(await also(before.profileId)).toEqual([null]);
   });
   /* The two rules meet (2026-12-29): the turn an earlier line takes, and what they answered. */
   const all = async (profileId: string) => (await getLiveTopOfMind(t.db as never, { profileId }))!.entries[0]!;

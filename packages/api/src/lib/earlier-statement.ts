@@ -36,13 +36,20 @@
  * how far back an answer still counts here (`ANSWER_WINDOW_DAYS`); past that it is
  * a memory, and the name over it says "lately".
  *
+ * UNLESS THEY HAVE SAVED NOTHING SINCE EITHER (2026-12-29). After a month of that they had
+ * nothing left inside the thirty days, so home opened on the same sentence for ever. Then
+ * the older ones come back, under every other rule above: never one they refused, never
+ * one from before the bar. And none that rests on an inspiration they said has gone quiet
+ * (`brought-back.ts`), however new.
+ *
  * ONLY THIS PERSON'S: every table is read by their own profile id.
  */
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { standsFirstOver } from '../../../web/src/lib/stated-for.js';
-import { principles, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { inspirations, principles, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { goneQuiet } from './brought-back.js';
 import type { getDb } from './db.js';
 import { hiddenLineIds } from './hidden-lines.js';
 import { answerLineKey, ANSWER_WINDOW_DAYS, isTheSameSentence, type CorrectedLine, type PersonAnswers } from './person-answers.js';
@@ -70,9 +77,12 @@ function eachNew<Row>(rows: readonly Row[], words: (row: Row) => string, standin
   return chosen;
 }
 
+const savedSince = async (db: Db, profileId: string, since: string) => (await db.select({ id: inspirations.id }).from(inspirations)
+  .where(and(eq(inspirations.profileId, profileId), sql`${inspirations.createdAt} >= ${since}::timestamptz`)).limit(1)).length > 0;
+
 /** `standing`: every line of the reading in front of them, the ones that ask first. */
-export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date()): Promise<EarlierStatement[]> {
-  const since = new Date(now.getTime() - EARLIER_DAYS * 86_400_000).toISOString();
+export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), older = false): Promise<EarlierStatement[]> {
+  const since = (older ? new Date(0) : new Date(now.getTime() - EARLIER_DAYS * 86_400_000)).toISOString();
   const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt,
     signalIds: sql<string[]>`ARRAY(SELECT cited.signal_id::text FROM top_of_mind_entry_signals cited WHERE cited.entry_id = "top_of_mind_entries"."id" AND cited.signal_id IS NOT NULL ORDER BY cited.id)` })
@@ -91,6 +101,8 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
           AND coalesce(answer.target_revision, 1) = judged.body_revision AND judged.body = "top_of_mind_entries"."body"
         ORDER BY answer.created_at DESC, answer.id DESC LIMIT 1), true)`,
       personalEntrySupportCurrent(profileId),
+      sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array' THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
+        JOIN inspirations ON inspirations.id::text = ground.save_id AND inspirations.profile_id = ${profileId}::uuid WHERE ${goneQuiet(profileId)})`,
       /* Each save it was written from still stands under what it cites, and is as it was then. */
       sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
           THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
@@ -102,7 +114,9 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
     .orderBy(desc(topOfMinds.version), asc(topOfMindEntries.sortOrder));
   const fits = rows.filter(row => standsFirstOver(row.body, standing));
   const hidden = fits.length ? await hiddenLineIds(db, profileId, fits, now) : new Set<string>();
-  return eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, said, EARLIER_OFFERED).map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
+  const offered = eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, said, EARLIER_OFFERED);
+  if (!offered.length && !older && !await savedSince(db, profileId, since)) return earlierStatements(db, profileId, standing, said, now, true);
+  return offered.map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
     groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [] }));
 }
 
