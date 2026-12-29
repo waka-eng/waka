@@ -214,7 +214,7 @@ it('while nobody has saved enough to be counted, it says so in words and keeps t
   net.keepers = 0;
   await open();
   const part = $('[data-reading-totals]')!;
-  expect(part.querySelector('[data-uncounted]')?.textContent).toBe('정리에 한 답은 8개 이상 저장한 사람 것만 세요. 아직 그만큼 저장한 사람이 없어요.');
+  expect(part.querySelector('[data-uncounted]')?.textContent).toBe('정리에 한 답은 8개 이상 저장한 사람 것만 세요. 누구 이야기인지 알 만큼 적은 수는 보여 주지 않아요.');
   /* no row of zeros that reads as "nobody answered" */
   expect([...part.querySelectorAll('dt')].map((el) => el.textContent)).toEqual(['읽은 저녁', '한 줄이 있던 저녁', '저녁 한 줄: 맞음', '저녁 한 줄: 어느 정도', '저녁 한 줄: 아님', '학생', '메모']);
 });

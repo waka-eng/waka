@@ -1099,7 +1099,7 @@
   "consoleRecordingFirst": "The first words were said at, to the second",
   "consoleRecordingNoTimes": "This file does not say when each thing was said, so nothing was sent. Choose one with times in it, or the sound.",
   "consoleReadings": "The week's readings",
-  "consoleReadingsUncounted": "Answers to a reading are counted only from people who saved {count} or more. Nobody has saved that many yet.",
+  "consoleReadingsUncounted": "Answers to a reading are counted only from people who saved {count} or more. A number small enough to be about someone in particular is not shown.",
   "consoleWhy": "Words they share",
   "consoleMeetings": "Meetings",
   "consoleMeetSuggest": "Suggest meetings",

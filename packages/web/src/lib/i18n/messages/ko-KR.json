@@ -1099,7 +1099,7 @@
   "consoleRecordingFirst": "첫 말이 나온 시각 (초까지)",
   "consoleRecordingNoTimes": "이 파일에는 말한 시각이 없어서 보내지 않았어요. 시각이 적힌 글이나 소리 파일을 골라 주세요.",
   "consoleReadings": "이번 주 정리",
-  "consoleReadingsUncounted": "정리에 한 답은 {count}개 이상 저장한 사람 것만 세요. 아직 그만큼 저장한 사람이 없어요.",
+  "consoleReadingsUncounted": "정리에 한 답은 {count}개 이상 저장한 사람 것만 세요. 누구 이야기인지 알 만큼 적은 수는 보여 주지 않아요.",
   "consoleWhy": "같이 쓴 말",
   "consoleMeetings": "만남",
   "consoleMeetSuggest": "만남 제안하기",

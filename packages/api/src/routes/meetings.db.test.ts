@@ -27,6 +27,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import { eraseAccount } from '../lib/account-erasure.js';
+import { countMeetings } from '../lib/meetings.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
@@ -172,9 +173,9 @@ it('a round suggests the rare pairs to each other, by name, and nobody to a pers
   expect((await appFor(jimin).request(`/api/groups/${cohort.id}/meetings`, json({}))).status).toBe(404);
   const round = await appFor(organizer).request(`/api/groups/${cohort.id}/meetings`, json({}));
   expect(round.status).toBe(201);
-  const made = await round.json() as { suggested: number; totals: { suggested: number; answered: number; mutual: number; people: number } };
-  expect(made.suggested).toBe(2);
-  expect(made.totals).toEqual({ suggested: 2, answered: 0, mutual: 0, people: 4 });
+  /* two meetings of four people: the organizer is told there were some, and the page has no number that is about four faces */
+  expect(await round.json()).toEqual({ suggested: null, totals: { suggested: null, answered: null, mutual: null, people: null } });
+  expect(await countMeetings(t.db as never, cohort.id)).toMatchObject({ suggested: 2, answered: 0, mutual: 0, people: 4 });
   expect((await meetings(jimin, cohort.id)).map((m) => m.with.name)).toEqual(['Ben 벤']);
   expect((await meetings(ben, cohort.id)).map((m) => m.with.name)).toEqual(['지민 Jimin']);
   expect((await meetings(seoyeon, cohort.id)).map((m) => m.with.name)).toEqual(['Chloe 클로이']);
@@ -204,9 +205,9 @@ it('a not now, and a one-sided keep talking, look to the other person exactly li
   expect((await answer(jimin, cohort.id, meeting!.id, 'keep_talking')).status).toBe(200);
   expect(await (await get(`/api/groups/${cohort.id}/meetings`, ben)).text()).toBe(silence);
 
-  /* the organizer sees that the meeting was answered, never by whom or how */
-  const totals = await (await get(`/api/groups/${cohort.id}/meeting-totals`, organizer)).json();
-  expect(totals).toEqual({ suggested: 2, answered: 1, mutual: 0, people: 4 });
+  /* it is counted as answered; the organizer of a cohort this small is told no number (organizer-totals.db.test) */
+  expect(await countMeetings(t.db as never, cohort.id)).toMatchObject({ suggested: 2, answered: 1, mutual: 0, people: 4 });
+  expect(await (await get(`/api/groups/${cohort.id}/meeting-totals`, organizer)).json()).toEqual({ suggested: null, answered: null, mutual: null, people: null });
   expect((await get(`/api/groups/${cohort.id}/meeting-totals`, jimin)).status).toBe(404);
 
   /* Ben says not now to a one-sided yes: Jimin still sees only their own press */
@@ -218,7 +219,8 @@ it('a not now, and a one-sided keep talking, look to the other person exactly li
   expect((await answer(ben, cohort.id, meeting!.id, 'keep_talking')).status).toBe(200);
   expect((await meetings(jimin, cohort.id))[0]!.both).toBe(true);
   expect((await meetings(ben, cohort.id))[0]!.both).toBe(true);
-  expect(await (await get(`/api/groups/${cohort.id}/meeting-totals`, organizer)).json()).toEqual({ suggested: 2, answered: 1, mutual: 1, people: 4 });
+  expect(await countMeetings(t.db as never, cohort.id)).toMatchObject({ suggested: 2, answered: 1, mutual: 1, people: 4 });
+  expect(await (await get(`/api/groups/${cohort.id}/meeting-totals`, organizer)).json()).toEqual({ suggested: null, answered: null, mutual: null, people: null });
 });
 
 /* Review, 2026-12-29: a yes taken back after both had said it showed the

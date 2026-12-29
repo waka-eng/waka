@@ -28,7 +28,7 @@ const POD_STEP_SAVE_CHARS = 500;
  * says whether it used them. It cannot be made good, so it stands for nothing:
  * nobody is served it, the pod counts as having none, and it is deleted when
  * the pod's next step is written. That the pod said it had made something
- * stays (`pod_lasting`).
+ * stays (`lib/pod-lasting.ts`).
  */
 const standing = eq(podSteps.fromShown, true);
 
