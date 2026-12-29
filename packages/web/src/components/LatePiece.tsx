@@ -34,6 +34,9 @@ interface Shape<P> {
   name: string;
   /** Its way out, so waiting and failing leave by the handler it leaves by. */
   leave?: (props: P) => (() => void) | undefined;
+  /** What home waits to hear from the piece itself, said for it while its file is not here: a page that
+      never came must not hold home. Called after every draw of the waiting. */
+  absent?: (props: P) => void;
   /** `page` brings its own ground, as the piece will; `inside` stands on one that is already open. */
   place?: 'page' | 'inside';
 }
@@ -41,7 +44,7 @@ interface Shape<P> {
 /** Fails as the file did, inside the boundary that knows what to do with it. */
 function Failed({ reason }: { reason: unknown }): JSX.Element { throw reason; }
 
-export function latePiece<P extends object>(load: () => Promise<ComponentType<P>>, { name, leave, place = 'page' }: Shape<P>): LatePiece<P> {
+export function latePiece<P extends object>(load: () => Promise<ComponentType<P>>, { name, leave, absent, place = 'page' }: Shape<P>): LatePiece<P> {
   let Here: ComponentType<P> | null = null;
   let coming: Promise<void> | null = null;
   const bring = (): Promise<void> => coming ??= load().then(
@@ -59,6 +62,7 @@ export function latePiece<P extends object>(load: () => Promise<ComponentType<P>
       bring().then(() => { if (!gone) arrived(true); }, reason => { if (!gone) setFailed({ reason }); });
       return () => { gone = true; };
     }, [asked]);
+    useEffect(() => { if (!Here) absent?.(props); });
     if (Here) return <Here {...props} />;
     const onLeave = leave?.(props);
     const waiting = (

@@ -11,7 +11,9 @@ export const InspirationComposer = latePiece(() => import('./InspirationComposer
 export const ConversationPanel = latePiece(() => import('./ConversationPanel').then(m => m.ConversationPanel), { name: 'the chat', leave: p => p.onClose, place: 'inside' });
 export const SavesOverlay = latePiece(() => import('./SavesOverlay').then(m => m.SavesOverlay), { name: 'the list', leave: p => p.onBack });
 export const LinePage = latePiece(() => import('./LinePage').then(m => m.LinePage), { name: 'the line', leave: p => p.onBack });
-export const PrinciplesOverlay = latePiece(() => import('./PrinciplesOverlay').then(m => m.PrinciplesOverlay), { name: 'principles', leave: p => p.onClose });
+/** Home keeps Principles standing until its creature has walked home. With no page there is no walk, so it is over. */
+export const PrinciplesOverlay = latePiece(() => import('./PrinciplesOverlay').then(m => m.PrinciplesOverlay), { name: 'principles', leave: p => p.onClose,
+  absent: p => { if (p.crossing?.going === 'out') p.onCrossed?.(p.crossing); } });
 export const ConversationsOverlay = latePiece(() => import('./ConversationsOverlay').then(m => m.ConversationsOverlay), { name: 'past chats', leave: p => p.onBack });
 export const SettingsPanel = latePiece(() => import('./SettingsPanel').then(m => m.SettingsPanel), { name: 'settings', leave: p => p.onClose, place: 'inside' });
 export const InspirationAttachments = latePiece(() => import('./InspirationAttachments').then(m => m.InspirationAttachments), { name: 'the attachments', place: 'inside' });

@@ -4,8 +4,9 @@
  * the press still opens something. Never came, it is `SurfaceBoundary`'s to
  * answer for, never a blank and never the browser's own error page.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): nothing. No module is replaced. The file is a stand-in
- * promise the test keeps or breaks; `window.location` carries a spy `reload`,
+ * WHAT THIS MOCKS, AND WHY (gate G6). `components/PrinciplesOverlay`, once, as a
+ * file that never comes. Everywhere else the file is a stand-in promise the
+ * test keeps or breaks; `window.location` carries a spy `reload`,
  * and `navigator.onLine` is set, because jsdom has no network to lose. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -69,6 +70,16 @@ it('Try again with no network asks for the file, and never leaves for the browse
   again(); expect(host.querySelector('.chat-thinking-dots')).not.toBeNull(); expect(load).toHaveBeenCalledTimes(2);
   await act(async () => lose(GONE)); expect(host.querySelector('[role="alert"]')).not.toBeNull();
   again(); await act(async () => keep(Real)); expect(host.querySelector('h1')?.textContent).toBe('here'); expect(reload).not.toHaveBeenCalled();
+});
+it('Principles that never came does not hold home for a walk nobody will draw', async () => {
+  vi.resetModules(); vi.doMock('../src/components/PrinciplesOverlay', () => { throw GONE; });
+  try {
+    const { PrinciplesOverlay } = await import('../src/components/home-pieces'), over = vi.fn(), draw = (going: 'in' | 'out') => {
+      const crossing = { going, home: null };
+      act(() => root.render(<PrinciplesOverlay locale="en-US" profileId="p" title="Principles" onClose={back} onOpen={() => {}} crossing={crossing} onCrossed={over} />)); return crossing; };
+    online(false); draw('in'); await act(async () => undefined); expect(over).not.toHaveBeenCalled(); // it may still walk in
+    const out = draw('out'); expect(over).toHaveBeenCalledWith(out);
+  } finally { vi.doUnmock('../src/components/PrinciplesOverlay'); vi.resetModules(); }
 });
 
 const read = (file: string) => readFileSync(resolve(__dirname, '../src', file), 'utf8');
