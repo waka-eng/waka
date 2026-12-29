@@ -42,7 +42,8 @@ it("says a wrong password under the fields, and offers Google after the words th
   const css = read("styles/onboarding.css");
   const login = read("pages/Login.tsx");
   expect(css).toContain(".onb .onb-ways:has(.login-recover) > .onb-unfold { order: -1; }");
-  expect(login).toContain('<FieldTrouble form="login" email={emailError} password={passwordError} said={formError} />');
+  /* REPLACES said={formError} (2026-12-29): all of it still, but for "could not connect" where the page above has said it. */
+  expect(login).toContain('<FieldTrouble form="login" email={emailError} password={passwordError} said={saidAbove && formError === t(locale, "loginNetworkError") ? null : formError} />');
   expect(login).not.toContain('<div className="form-error"');
   expect(login.indexOf('className="login-recover"')).toBeGreaterThan(login.indexOf('"loginSigningIn"'));
 });
