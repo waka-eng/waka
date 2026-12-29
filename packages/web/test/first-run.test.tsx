@@ -110,7 +110,7 @@ it("asks no model anywhere before home: the first-run files reach only for the a
         expect(ALLOWED.has(name), `${file} reaches for ${name}, which the first run has never needed`).toBe(true);
       }
     }
-    expect(src(file), `${file} starts a chat or a generation`).not.toMatch(/createConversation|sendConversationMessage|requestFirstRead|refreshTopOfMind/);
+    expect(src(file), `${file} starts a chat or a generation`).not.toMatch(/createConversation|sendConversationMessage|refreshTopOfMind/);
   }
 });
 

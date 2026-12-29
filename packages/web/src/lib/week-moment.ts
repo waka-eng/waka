@@ -26,14 +26,6 @@ export function momentAt(every: readonly ApiCohortMoment[], now: number): ApiCoh
   return held;
 }
 
-/** The next choice in the one-tap cycle: each moment of the day around now, then none. */
-export function nextMoment(moments: readonly ApiCohortMoment[], current: string | null, now: number): string | null {
-  const day = moments.filter((moment) => !moment.removed && Math.abs(Date.parse(moment.startsAt) - now) < 24 * 60 * 60 * 1000).map((moment) => moment.id);
-  const ring: Array<string | null> = [...day, null];
-  const at = ring.indexOf(current);
-  return ring[(at + 1) % ring.length] ?? null;
-}
-
 /** Strict start-to-end check for what is live on stage right now (no afterglow). */
 export function momentNow(moments: readonly ApiCohortMoment[], now: number): ApiCohortMoment | null {
   for (const moment of moments) {

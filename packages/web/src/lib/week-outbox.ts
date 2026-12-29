@@ -40,7 +40,6 @@ import { forgetStoresOf } from "./device-stores";
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
 import { inspirationInputMedia } from "./inspiration-input";
-import { KEEP_FILE_LIMIT } from "./keep-ready";
 import { anotherAccountHere } from "./whose-session";
 import { forgetDevice, profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
@@ -123,18 +122,6 @@ export function outboxOwners(first: ProfileStorageScope): ProfileStorageScope[] 
 /** The oldest save the server refused, until it is opened. */
 export function refusedSave(scope: ProfileStorageScope): string | null {
   return read(scope).find((row) => row.refused)?.requestId ?? null;
-}
-
-/**
- * How one press becomes saves. Pictures with no words are each their own
- * save (ten screenshots, ten saves: the save is the signal, one per thing
- * that moved you). With words, one save holds them and up to
- * `KEEP_FILE_LIMIT` pictures; any past that are each their own save, so no
- * picture is ever refused.
- */
-export function splitWeekPress(text: string, media: InspirationDraftMedia[]): Array<{ text: string; media: InspirationDraftMedia[] }> {
-  if (!text.trim()) return media.length ? media.map((item) => ({ text: "", media: [item] })) : [{ text, media }];
-  return [{ text, media: media.slice(0, KEEP_FILE_LIMIT) }, ...media.slice(KEEP_FILE_LIMIT).map((item) => ({ text: "", media: [item] }))];
 }
 
 /**

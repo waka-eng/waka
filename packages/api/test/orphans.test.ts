@@ -88,14 +88,6 @@ const ENTRY = [
  * only evidence of which one this was will be the line below.
  */
 const PARKED = new Map<string, string>([
-  [
-    "scoring/board-selection.ts",
-    "docs/goals/three-layers.md — the audit lists it K (P6 may reuse). " +
-      "It chooses six readings for a wall by coverage and distinctness " +
-      "rather than by arrival, and its header records the measurements " +
-      "that rejected doing the same thing in a prompt. Delete it when P6 " +
-      "lands without it, not before.",
-  ],
 ]);
 
 /**
