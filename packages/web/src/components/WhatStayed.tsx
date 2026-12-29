@@ -23,6 +23,7 @@ import { formatMessage, t, type MessageKey, type SupportedLocale } from '../lib/
 import { sendToOne } from '../lib/send-to-one';
 import { BreathWords } from './BreathWords';
 import { OwnSave } from './GroundSaves';
+import { comesFrom } from './LineReactions';
 
 type Press = Extract<BroughtAnswer, 'did' | 'still' | 'gone_quiet'>;
 const PRESSES: Record<Press, { emoji: string; word: MessageKey; said: MessageKey; body: Flourish }> = {
@@ -84,9 +85,7 @@ function Pressed({ emoji, label, from, onTakeBack }: { emoji: string; label: str
   useLayoutEffect(() => {
     const was = from.current, node = at.current;
     from.current = null;
-    if (!was || !node || typeof node.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const is = node.querySelector('.waka-emoji')!.getBoundingClientRect();
-    node.animate([{ transform: `translate(${was.x + was.width / 2 - is.x - is.width / 2}px, ${was.y + was.height / 2 - is.y - is.height / 2}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    if (was && node) comesFrom(node, was);
   }, [from]);
   return <button ref={at} type="button" className="waka-felt" data-take-back aria-label={label} title={label} onClick={onTakeBack}><span className="waka-emoji" aria-hidden="true">{emoji}</span></button>;
 }

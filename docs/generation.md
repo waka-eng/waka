@@ -943,6 +943,19 @@ newer ones stand before it, or no question rests on the pattern any more. Every 
 any earlier line, thirty days since it was last written included, and that it was named is stored nowhere. A second
 device has its own three days. No call is made and nothing is written sooner or oftener.
 
+### What comes back after a quiet month, and what has gone quiet (`earlier-statement.ts`, `brought-back.ts`)
+
+No model and no new line. A line of an earlier reading is offered beside the one that stands
+for thirty days after it was last said. When none of those is left and nothing was saved in
+those thirty days, the older ones are offered again, under every other rule they had: not one
+the person refused or put right, not one from before the bar, not one whose inspiration is
+gone or was edited.
+
+An inspiration somebody said has **gone quiet** (`brought_back.answer`) raises no question and
+stands under no earlier line, until something saved after that press touches it: a line that
+joins the two, or a pattern that rests on both. It is not left out of memory: the writer still
+reads it, and none of the three answers goes into a prompt.
+
 ### What they felt at a line (`line-reactions.ts`, `/api/top-of-mind/entries/:id/reaction`)
 
 A press costs no model call. `me` files a `true` and `no` a `not_true` in `feedback`, by the

@@ -5045,6 +5045,28 @@ same press takes it back. Six ways were drawn; the others hid them behind a hold
 Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
 to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
+### Law 1 and the fourth law, a month after a program (found by a walk of a made-up month, 2026-12-29)
+
+A week was saved, everybody flew home, and WAKA had nothing to say of it: for three
+weeks nothing, then the same questions as anybody. And somebody who saves nothing for a
+month met one sentence for ever, because no earlier line is older than thirty days. The
+class: a thing that is theirs has no way back to them unless they go and look. Now one of
+their own comes back at the moment it is about: the last evening, the first quiet days,
+three weeks on, and, for anybody at all, after a month with nothing saved. It waits on the
+second dot and never opens home. It is asked once, with one press, and the press is taken
+back on the corner. "Gone quiet" keeps the inspiration and stops every question about it
+until something newer touches it. An older thought comes back only when nothing newer
+holds. How many is never said, nobody else is told, and "it's been a while" is not a
+sentence here.
+
+- **A corner another control stands on is not a place for a press.** With their own words over
+  the question the bubble stood so tall at 320 that Settings took the tap meant for the mark.
+- **Nothing takes a press's place while it is on its way.** Home's return to its first line ran
+  out in the middle of one, and the first line flashed up between the two.
+
+**Held by** `brought-back`, `program-month-on`, `earlier-statement`, `top-of-mind-first`. **Look
+next** at the face on the corner of a long thought at 320 (`LineReactions`): it stands on the right.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

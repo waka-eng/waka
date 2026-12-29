@@ -38,6 +38,13 @@ export const FeelFive = ({ onFeel, locale, words, className }: { onFeel: (kind: 
       </button>; })}
   </span>;
 
+/** A mark on the corner comes from where its face was pressed. */
+export function comesFrom(node: HTMLElement, was: DOMRect): void {
+  if (typeof node.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const is = node.querySelector('.waka-emoji')!.getBoundingClientRect();
+  node.animate([{ transform: `translate(${was.x + was.width / 2 - is.x - is.width / 2}px, ${was.y + was.height / 2 - is.y - is.height / 2}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+}
+
 /** What they felt, on the corner of what WAKA says; pressed, it is taken back. `from`: where they pressed it, once. */
 export function FeltMark({ kind, locale, from, onTakeBack }: { kind: LineReactionKind; locale: SupportedLocale; from: { current: DOMRect | null }; onTakeBack?: () => void }) {
   const at = useRef<HTMLButtonElement>(null);
@@ -47,9 +54,7 @@ export function FeltMark({ kind, locale, from, onTakeBack }: { kind: LineReactio
     if (!was || !node) return;
     /* What they pressed is here now, and so is the keyboard's place. */
     node.focus({ preventScroll: true });
-    if (typeof node.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const is = node.querySelector('.waka-emoji')!.getBoundingClientRect();
-    node.animate([{ transform: `translate(${was.x + was.width / 2 - is.x - is.width / 2}px, ${was.y + was.height / 2 - is.y - is.height / 2}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    comesFrom(node, was);
   }, [kind, from]);
   const word = t(locale, FELT[kind].word);
   return <button ref={at} type="button" className="waka-felt" data-felt={kind} disabled={!onTakeBack} aria-label={formatMessage(locale, onTakeBack ? 'feelTakeBack' : 'feelYours', { word })} title={onTakeBack ? t(locale, 'feelRemove') : word} onClick={onTakeBack}><Emoji kind={kind} /></button>;
