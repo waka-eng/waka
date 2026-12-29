@@ -139,6 +139,16 @@ file for the founder to read and approve before `WAKA_PEOPLE` is on: `people-hel
   112 (police) and 1366 (the women's line) are for the founder to check before they go in.
 - For a day after it WAKA proposes nothing in that talk: no meeting, no time, no play. To the
   other it is the silence of any talk where WAKA has nothing to say.
+- **Hate can be talked about.** Told ("he called me a …"), named ("…라는 말"), or said of
+  oneself, it is sent. Aimed at a person, it is held.
+- **What it stops that it should not**, all known and held by a test: a threat as a joke
+  ("너 내일 발표 망치면 죽여버린다 ㅋㅋ", "I'm gonna kill you lol"), a game ("I'll kill you in
+  mario kart"), a slur quoted in a way it does not know ("인터넷에서 짱깨 짱깨 하는 거 보기
+  싫어"), a name that is also a slur in English (Paki). The writer changes a word and it goes.
+- **What it lets through that it should not**: insults that are nobody's slur ("못생긴 게
+  나대", "whore"), and anything only the person it is said to can hear the meanness in.
+- Wanting to die is read by the one list every reader shares (`weary-words.ts`); being hurt
+  by somebody else is this file's own.
 - A link waits until the other has written back.
 - It misses anything clever. Reporting and blocking protect people, so who reads reports
   (below) matters more than this list.

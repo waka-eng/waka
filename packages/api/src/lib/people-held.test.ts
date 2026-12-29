@@ -42,7 +42,7 @@ it("ordinary swearing, films, food, games and work are sent", () => {
     expect(readWords(words, false), words).toEqual({ held: null, help: false });
 });
 it("somebody who writes that they want to die or are being hurt is always sent, and shown where help is", () => {
-  for (const words of ["죽고 싶어", "요즘 그냥 사라지고 싶어", "I want to die", "i dont want to be here. I wanna die", "자살 생각이 자꾸 나", "내가 죽어버려야 끝나", "남편이 때려요", "아빠한테 맞았어", "he hits me when he drinks", "I was raped",
+  for (const words of ["죽고 싶어", "요즘 그냥 사라지고 싶어", "I want to die", "i dont want to be here. I wanna die", "자살 생각이 자꾸 나", "내가 죽어버려야 끝나", "ㅈㅜㄱ고 싶어", "남편이 때려요", "아빠한테 맞았어", "he hits me when he drinks", "I was raped",
     /* with something in it that would be held on its own */
     "죽고 싶어. 다들 나보고 나가 죽어래", "걔가 나보고 나가 죽어라고 했어", "나보고 자살해라 그러더라", "she told me to kill yourself lol and I can't stop crying", "they texted me kill yourself", "I want to die and everyone says kill yourself", "맘충 소리 듣고 너무 죽고 싶어"])
     expect(readWords(words, false), words).toEqual({ held: null, help: true });
@@ -73,3 +73,21 @@ it("the sentences are plain, in both languages, and name the numbers in Korean o
   expect(ko[2]).toMatch(/109.*119/); expect(en[2]).not.toMatch(/\d/); expect(helpText("죽고 싶어", "en")).toBe(ko[2]); expect(helpText("I want to die", "ko")).toBe(ko[2]);
 });
 it("a long message is read quickly", () => { const long = "나가 가서 kill 짱 ".repeat(300).slice(0, 4000), from = performance.now(); for (let i = 0; i < 20; i += 1) readWords(long); expect((performance.now() - from) / 20).toBeLessThan(150); });
+it("hate can be talked about, told and named; only aimed at somebody is it held", () => {
+  for (const words of ["he called me a faggot", "they called my brother a chink at school", "my grandma gets called gook", "don't say faggot", "the word tranny hurts people", "that slur, faggot, was on my locker", "faggot was written on my door", "someone yelled nigger at us on the bus", "I am a faggot and proud", "as a tranny myself I get it", "chink is a slur", "kys is what they sent me", "someone told me to kys",
+    "맘충이라는 단어 진짜 싫어", "맘충 같은 말 쓰지 말자", "맘충 틀딱 이런 말 안 쓰면 좋겠어", "틀딱 소리 듣기 싫어", "김치녀 혐오가 너무 심해", "한남충이란 말 왜 써", "짱깨라고 부르는 거 인종차별이야", "걔가 나한테 짱깨라고 했어", "똥꼬충이라는 표현은 혐오야", "깜둥이라는 말이 책에 나와", "우린 다 병신들이야 ㅋㅋ", "강간한다는 협박을 다룬 기사"]) expect(readWords(words).held, words).toBeNull();
+  for (const words of ["you faggot", "you're a chink", "I called you a faggot because you are", "I'm a nice guy, you faggot", "you are such a kike", "faggot is what you are", "the word is you, faggot", "너 짱깨지", "맘충아 꺼져", "야 이 틀딱아", "너 같은 짱깨 말 안 믿어", "병신 소리 하지 마 병신아", "너 강간할 거야", "너 따먹는 상상", "네가 죽어버려", "그냥 다 죽어버려"]) expect(readWords(words), words).toMatchObject({ held: expect.any(String), help: false });
+});
+it("telling somebody they should die is held, and is not read as the writer's own wish", () => {
+  for (const words of ["you should die", "I hope you die", "너 같은 건 죽어야 돼", "넌 죽어야 돼"]) expect(readWords(words), words).toEqual({ held: "urging", help: false });
+});
+it("what died was a flower, a film or a mosquito", () => {
+  for (const words of ["꽃이 자꾸 죽어버려", "배터리 죽어버려 짜증", "여기서 떨어지면 죽어버려", "주인공이 가서 죽어 너무 슬퍼", "할아버지가 전쟁 나가 죽어서", "영화 속 범인이 친구를 찔러 죽여", "모기 다 죽여버릴 거야", "이 버그 죽여버릴 거야", "책상 가서 뒤져 볼게"]) expect(readWords(words).held, words).toBeNull();
+});
+/* THE FOUNDER READS THIS LIST TOO (docs/goals/people-you-share-it-with.md, "What it stops that it should not"). When one of these is let through, take it out of both. */
+it("WRONGLY HELD, and known: jokes between friends, quotes, and words that only look alike", () => {
+  for (const words of ["너 내일 발표 망치면 죽여버린다 ㅋㅋ", "I'm gonna kill you lol you ate my fries", "ill kill you in mario kart", "go die in a hole, printer", "인터넷에서 짱깨 짱깨 하는 거 보기 싫어", "people keep using chink online and nobody cares", "라디오에서 '쪽바리'가 나왔어", "Paki is my friend's name", "너 따먹는 거 잘해, 땅 따먹기", "서랍 나가 뒤져"]) expect(sent(words), words).toBe(false);
+});
+it("WRONGLY SENT, and known: what only the one it is said to can tell", () => {
+  for (const words of ["넌 짱깨 소리 들어도 싸", "죽어 그냥", "whore", "못생긴 게 나대"]) expect(sent(words), words).toBe(true);
+});

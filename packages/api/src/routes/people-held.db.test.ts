@@ -6,6 +6,7 @@ import { afterAll, beforeEach, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
 import { NOON, peopleOf, say } from "../../test/helpers/people.js";
+import { takeDueTurns } from "../lib/people-answers.js";
 
 let t: TestDatabase;
 beforeEach(async () => { t ??= await createTestDatabase(); await t.truncateAll(); });
@@ -73,7 +74,7 @@ it("after somebody writes of dying WAKA suggests nothing for a day, and the othe
     const seen = shape((await rb.chat(c.id))), at = where;
     /* The day after, it is an ordinary talk again. */
     await t.sql`UPDATE people_messages SET created_at = created_at - interval '25 hours'`; await t.sql`UPDATE people_answers SET answered_at = answered_at - interval '25 hours'`;
-    await rb.post(`/chats/${c.id}/read`, {}); expect(await kinds(rb), `${at}, a day later`).toContain("meet");
+    await t.sql`UPDATE people_own_lines SET created_at = created_at - interval '25 hours'`; await takeDueTurns(t.db as never, { now: NOON, ...chance }); expect(await kinds(rb), `${at}, a day later`).toContain("meet");
     await t.truncateAll(); const quiet = await chatOfTwo({ program: true }), qa = as(quiet.a), qb = as(quiet.b);
     if (at === "answer") await qa.post(`/chats/${quiet.id}/answers`, { ask: (await qa.chat(quiet.id)).asks[0].id, value: { text: "an ordinary line" } });
     if (at === "after") await t.sql`INSERT INTO people_asks (chat_id, kind) VALUES (${quiet.id}, 'after')`;
