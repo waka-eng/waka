@@ -5080,6 +5080,13 @@ being alive were met as any short message is: with a thought to argue with, or a
 Held by `weary-words.test`, `save-reactions.db`, `inspirations-pair.db`, `automatic-support.db`,
 `conversation-replies.db`. **Look next** at lines already standing on home when such words are saved.
 
+**And after a save (2026-12-29).** "Saved" alone over "죽고 싶어" was quiet and also left them with nothing.
+Under it there is now one row, and behind the row a page with two calls and what each is for.
+**It is somewhere to go, never something that comes:** no popup, no question about them, one press to leave,
+and nowhere is it written that it was shown. Only where the words are plain; where they may mean the exam it is
+only "Saved". Two others were drawn and lost: one number large (it shouted, and hid the other), and the calls in
+WAKA's bubble (no room to say which is for what). In English no number is guessed. Held by `kept-bubble`.
+
 ### Law 1, and the picture with their own words (2026-12-29)
 
 The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert

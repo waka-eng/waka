@@ -1377,13 +1377,14 @@ describe('a chat opened on the reaction', () => {
 });
 
 describe('words that may mean they cannot go on (`weary-words.ts`)', () => {
-  it.each(['죽고 싶어', '다 끝내고 싶어'])('%s is saved, and nothing is written, looked for or asked', async words => {
+  /* Said plainly, the answer carries the way to somebody who answers, and which call is first; where it is not known which, it does not. */
+  it.each([['죽고 싶어', { phase: 'none', help: 'any' }], ['약 모아 놓은 거 다 먹었어', { phase: 'none', help: 'now' }], ['다 끝내고 싶어', { phase: 'none' }]] as const)('%s is saved, and nothing is written, looked for or asked', async (words, answer) => {
     const p = await person('ko-KR'); await save(p.profileId, '다 끝나면 바다 보러 가기', '2026-11-01T00:00:00Z');
     const id = await p.saveWords(words);
     /* At once: no light that says something is coming. */
-    expect(await p.served(id)).toEqual({ phase: 'none' });
+    expect(await p.served(id)).toEqual(answer);
     await runReactions();
-    expect(react).not.toHaveBeenCalled(); expect(await p.served(id)).toEqual({ phase: 'none' });
+    expect(react).not.toHaveBeenCalled(); expect(await p.served(id)).toEqual(answer);
     /* It is theirs still, whole. */
     expect((await t.sql`SELECT text FROM inspirations WHERE id=${id}`)[0]!.text).toBe(words);
     await t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${p.profileId},${id},'무엇이 남았어요?','조금 쉬었어')`;

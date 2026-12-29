@@ -134,7 +134,7 @@ import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-prob
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
 import type { ReadWords } from '../components/InspirationComposer';
-import { ConversationPanel, ConversationsOverlay, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet } from '../components/home-pieces';
+import { ConversationPanel, ConversationsOverlay, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet } from '../components/home-pieces';
 import { attachmentLabel } from '../lib/attachment-label';
 import { Menu } from '../components/Menu';
 import { usePageMenu } from '../lib/page-menu';
@@ -2774,7 +2774,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* Save, a chat and Past chats stand on the veil (the same pages chat.css
      and claims.css draw it for); every other page covers the world as it
      always did. */
-  const veilPage = (Boolean(making) && !viewNavigation.view?.open) || viewNavigation.view?.open === 'conversations' || viewNavigation.view?.open === 'line' || viewNavigation.view?.open === 'past';
+  const veilPage = (Boolean(making) && !viewNavigation.view?.open) || viewNavigation.view?.open === 'conversations' || viewNavigation.view?.open === 'line' || viewNavigation.view?.open === 'past' || viewNavigation.view?.open === 'there';
   /* AND A LEAVE GIVES IT BACK AT ITS START (Escape, `leaveAsModal`): the
      world comes back as the page and its veil fade, not after. */
   const [pageLeaving, setPageLeaving] = useState(false);
@@ -7340,6 +7340,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const heardMoment = savedUp ? visibleInspiration?.moment ?? null : null;
   /* With no network nothing is being looked for, and it does not say so. */
   const keptMoment = (offline || networkGone) && heardMoment?.kind === 'looking' ? null : heardMoment;
+  const keptHelp = keptMoment?.kind === 'help' ? keptMoment : null;
+  /** The line is over once they leave home for the page, which still puts the emergency number first. */
+  const [justDone, setJustDone] = useState(false);
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
   /** The one line said in place of "Saved": why the two connect, or that
       there is nothing like it yet. An earlier save with no line
@@ -7399,7 +7402,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* After a beat: come back to on a later day, home goes to its first line, and this was not read in passing. */
     return whenInFront(SAID_MS, () => {
       seenKept(saidId, dayKey(Date.now()));
-      if (saidReactions.current.get(saidId) === words) return;
+      /* That somebody was shown where to call is written down nowhere. */
+      if (saidMoment.kind === 'help' || saidReactions.current.get(saidId) === words) return;
       saidReactions.current.set(saidId, words);
       void markReactionSaid(saidId, momentShown(saidMoment), memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).catch(() => { saidReactions.current.delete(saidId); });
     });
@@ -12148,7 +12152,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      REPLACES 2026-11-20 "after you save something it should
                      prompt the user to chat more about it" and E4's "Chat
                      about this". */
-                  keptLink ? <BubbleFoot row={keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }} />
+                  keptHelp ? <BubbleFoot row={{ label: say('thereRow'), run: () => { setJustDone(keptHelp.now); viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }); } }} />
+                    : keptLink ? <BubbleFoot row={keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }} />
                     : keptReaction && keptAsks?.length && visibleInspiration && !offline ? (() => {
                       /* No other inspiration to go and see: the chat, where WAKA goes on from it (it sent their next
                          question as theirs, which they had never seen), or, where the thought asks, the answer to that. */
@@ -13836,6 +13841,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
         onOpen={one => { openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}
         onSave={id => openGroundSave(id)} /> : null}
+      {viewNavigation.view?.open === 'there' ? <SomebodyThere now={justDone} locale={locale} gesture={viewNavigation.href} onBack={backPage} /> : null}
       {openPrinciple && !principlesCrossing ? <LinePage key={openPrinciple.id} content={openPrinciple} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openPrincipleSave(id); }} gesture={viewNavigation.href} onBack={leavePrinciple} /> : null}
       {/* Chats, their drafts, and their memory all belong to the profile in the address. */}
