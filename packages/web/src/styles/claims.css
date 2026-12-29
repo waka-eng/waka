@@ -2465,23 +2465,18 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-title { margin: 0; color: var(--ink); font-size: var(--t-read); font-weight: 500; line-height: 1.4; }
 .waka-console .field-input { font-family: inherit; font-size: var(--t-input); color-scheme: dark; min-width: 0; width: 100%; box-sizing: border-box; }
 .waka-console-part { display: grid; gap: var(--sp-12); }
+.waka-console-link { display: grid; gap: var(--sp-8); padding: var(--sp-14) var(--sp-16); border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-console-link-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-12); }
+.waka-console-link-url { color: var(--ink); font-size: var(--t-ui); line-height: 1.45; overflow-wrap: anywhere; user-select: all; }
+.waka-console-field { display: grid; gap: var(--sp-6); color: var(--ink-soft); font-size: var(--t-ui); }
+.waka-console-field > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-console-foot { display: flex; justify-content: flex-start; padding-top: var(--sp-8); }
+.waka-console-days { display: grid; gap: var(--sp-24); }
+.waka-console-person { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-6) var(--sp-16); }
+.waka-console-person-meta { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); }
+.waka-console-pod-names { margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.5; }
 .waka-console-part > .field-input, .waka-console-pod > .field-input, .waka-console > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
-.waka-console-talk { display: grid; gap: 0 var(--sp-12); grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); align-items: center; padding: var(--sp-4) var(--sp-16) var(--sp-8); border-radius: var(--list-group-r); background: var(--list-group-fill); }
-.waka-console-talk > .field-input { min-height: var(--sp-48); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk-acts { grid-column: 1 / -1; }
-.waka-console-talk > .waka-console-talk-acts { margin-top: var(--sp-8); align-items: flex-start; }
-/* A talk's two acts are one line (2026-12-29). Its recording is closed until
-   asked for, and stands first so the word pressed stays where it was: opened,
-   it takes the talk's width and the other goes under it. */
-.waka-console-recording[open] { flex: 1 0 100%; }
-.waka-console-recording[open] { padding-bottom: var(--sp-8); }
-.waka-console-recording > * { display: block; width: fit-content; max-width: 100%; margin: 0 0 var(--sp-12); overflow-wrap: anywhere; }
-.waka-console-recording > summary { margin: 0; list-style: none; }
-.waka-console-recording[open] > summary { margin-bottom: var(--sp-12); }
-.waka-console-recording > summary::-webkit-details-marker { display: none; }
-.waka-console-recording .waka-console-button { display: inline-flex; }
-.waka-console-recording > label.waka-console-button { display: flex; margin-bottom: var(--sp-12); }
-.waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
+.waka-console-recording .waka-console-yes { display: flex; gap: var(--sp-8); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
 /* WHAT IS PRESSED LOOKS PRESSED (rehearsal, 2026-12-28): every act here was a
    grey word at the size of the labels beside it, so on the day the organizer
    read the page to find what to do. On the dark ground an act is an outline. */
@@ -9974,7 +9969,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* ═══ BROADCAST AUTHORING & ADMIN HUB (goal `broadcast-lists`) ════════════ */
 .waka-bc-root { display: grid; gap: var(--sp-16); }
 .waka-bc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-16); }
-.waka-bc-target { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-bc-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
 .waka-bc-card {
   display: grid; gap: var(--sp-10); padding: var(--sp-16); border-radius: var(--save-card-r);
@@ -10027,14 +10021,21 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   display: grid; gap: var(--sp-10); padding: var(--sp-14); border-radius: var(--save-card-r);
   background: color-mix(in srgb, var(--moon-warm) 10%, var(--list-group-fill));
 }
+.waka-bc-savers-wrap { display: grid; gap: var(--sp-8); justify-items: start; }
 .waka-bc-savers {
-  margin: 0; padding: var(--sp-8) 0 0; list-style: none; display: grid; gap: var(--sp-6);
+  width: 100%; display: grid; gap: var(--sp-6); padding-top: var(--sp-8);
   border-top: 1px solid var(--line);
 }
+.waka-bc-saver-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12);
+  color: var(--muted); font-size: var(--t-meta);
+}
+.waka-bc-savers-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-6); }
 .waka-bc-saver-row {
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12);
   color: var(--ink-soft); font-size: var(--t-ui);
 }
+.waka-bc-saver-count { flex: none; white-space: nowrap; color: var(--muted); font-size: var(--t-meta); }
 .waka-bc-error { margin: 0; color: var(--moon-warm); font-size: var(--t-ui); line-height: 1.45; }
 }
 

@@ -460,6 +460,11 @@ it("BroadcastComposer supports paste-first auto-merge, publish confirmation, Ope
   expect(api.publish).toHaveBeenCalledWith("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 1);
   expect(host.querySelector("[data-counts]")?.textContent).toContain("Under 5");
   expect(host.querySelector("[data-counts]")?.textContent).toContain("6");
+  // Per-line counts start collapsed behind "Saves by line"
+  expect(host.querySelector("[data-item-savers]")).toBeNull();
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="toggle-item-savers"]')!.click();
+  });
   expect(host.querySelector("[data-item-savers]")?.textContent).toContain("Under 5");
   // Unseated admin (`canOpen={false}`) does NOT get a broken Open list link
   expect(host.querySelector('[data-act="open-list"]')).toBeNull();

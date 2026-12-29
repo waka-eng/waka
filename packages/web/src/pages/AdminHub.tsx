@@ -12,11 +12,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { BroadcastComposer } from "../components/BroadcastComposer";
+import { JoinLink } from "../components/console/JoinLink";
 import { Door } from "../components/Door";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { ApiError } from "../lib/api/http";
 import {
   archiveAdminCohortList,
+  createAdminCohort,
   createAdminCohortList,
   fetchAdminCohortLists,
   fetchAdminCohorts,
@@ -27,6 +29,7 @@ import {
   type BroadcastAuthorApi,
 } from "../lib/api/lists";
 import { useAuth } from "../lib/auth-context";
+import { forgetCohortMembership } from "../lib/cohort-membership";
 import { formatMessage, readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 import { momentNow } from "../lib/week-moment";
@@ -55,6 +58,10 @@ export default function AdminHub(): JSX.Element {
   const [cohorts, setCohorts] = useState<ApiAdminCohort[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "closed" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
+  const [making, setMaking] = useState(false);
+  const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
+  const [makingBusy, setMakingBusy] = useState(false);
+  const [makeFailed, setMakeFailed] = useState(false);
   const copiedBanner = (location.state as { copiedToName?: string } | null)?.copiedToName ?? "";
 
   useEffect(() => {
@@ -98,6 +105,30 @@ export default function AdminHub(): JSX.Element {
       archive: (listId, expectedRevision) => archiveAdminCohortList(groupId, listId, expectedRevision),
     };
   }, [groupId]);
+
+  const handleCreateCohort = useCallback(async () => {
+    const name = made.name.trim();
+    const timezone = made.timezone.trim() || "Asia/Seoul";
+    if (!name || makingBusy) return;
+    setMakingBusy(true);
+    setMakeFailed(false);
+    try {
+      const created = await createAdminCohort(name, timezone);
+      forgetCohortMembership();
+      setCohorts((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+      setMade({ name: "", timezone });
+      setMaking(false);
+      navigate(`/admin/c/${created.id}`);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        setPhase("closed");
+      } else {
+        setMakeFailed(true);
+      }
+    } finally {
+      setMakingBusy(false);
+    }
+  }, [made, makingBusy, navigate]);
 
   const handleCopyToCohort = useCallback(
     async (targetCohortId: string, list: ApiAuthoredBroadcastList) => {
@@ -174,9 +205,17 @@ export default function AdminHub(): JSX.Element {
           back={{ kind: "back", onBack: () => navigate("/admin") }}
           gesture={`/admin/c/${activeCohort.id}`}
         />
-        <h1 className="waka-console-title" lang={textLang(activeCohort.name)}>
-          {activeCohort.name}
-        </h1>
+        <div className="waka-bc-head">
+          <h1 className="waka-console-title" lang={textLang(activeCohort.name)}>
+            {activeCohort.name}
+          </h1>
+          {activeCohort.seated ? (
+            <Link to={`/cohort-console/c/${activeCohort.id}`} className="waka-bc-link-button" data-act="open-console">
+              {say("adminOpenConsole")}
+            </Link>
+          ) : null}
+        </div>
+        <JoinLink joinCode={activeCohort.joinCode} locale={locale} />
         {copiedBanner ? (
           <p className="waka-bc-error" role="status" data-copied-to-program>
             {formatMessage(locale, "broadcastCopiedTo", { name: copiedBanner })}
@@ -189,7 +228,7 @@ export default function AdminHub(): JSX.Element {
           targetLabel={activeCohort.name}
           peopleCount={activeCohort.people}
           canOpen={activeCohort.seated}
-          storageId={`admin:${activeCohort.id}`}
+          storageId={`cohort:${activeCohort.id}`}
           moments={activeCohort.talks.map((talk) => ({ id: talk.id, title: talk.title }))}
           copyTargets={otherCohorts}
           onCopyToCohort={handleCopyToCohort}
@@ -199,12 +238,76 @@ export default function AdminHub(): JSX.Element {
     );
   }
 
-  // `/admin` — pick a program
+  // `/admin` — pick a program or make a new one
   const now = Date.now();
   return (
     <main className="waka-page waka-console" data-admin-hub data-held-scroller>
       <SurfaceHeader locale={locale} back={{ kind: "close", onBack: () => navigate("/") }} gesture="/admin" />
-      <h1 className="waka-console-title">{say("adminHubTitle")}</h1>
+      <div className="waka-bc-head">
+        <h1 className="waka-console-title">{say("adminHubTitle")}</h1>
+        <button
+          type="button"
+          className="waka-console-button"
+          data-act="new-program"
+          onClick={() => {
+            setMakeFailed(false);
+            setMaking((was) => !was);
+          }}
+        >
+          {say("consoleNewCohort")}
+        </button>
+      </div>
+      {making ? (
+        <section className="waka-console-part" data-admin-new-program>
+          <span className="waka-became-what">{say("consoleMake")}</span>
+          <label className="waka-console-field">
+            <span>{say("consoleName")}</span>
+            <input
+              className="field-input"
+              value={made.name}
+              placeholder={say("consoleName")}
+              lang={textLang(made.name)}
+              onChange={(event) => setMade((prev) => ({ ...prev, name: event.target.value }))}
+            />
+          </label>
+          <label className="waka-console-field">
+            <span>{say("consoleTimezone")}</span>
+            <input
+              className="field-input"
+              value={made.timezone}
+              placeholder={say("consoleTimezone")}
+              onChange={(event) => setMade((prev) => ({ ...prev, timezone: event.target.value }))}
+            />
+          </label>
+          <div className="waka-console-row">
+            <button
+              type="button"
+              className="waka-console-button"
+              data-act="make-program"
+              disabled={makingBusy || !made.name.trim()}
+              onClick={() => void handleCreateCohort()}
+            >
+              {say("consoleMake")}
+            </button>
+            <button
+              type="button"
+              className="waka-console-button"
+              disabled={makingBusy}
+              onClick={() => {
+                setMaking(false);
+                setMakeFailed(false);
+              }}
+            >
+              {say("broadcastCancelEdit")}
+            </button>
+          </div>
+          {makeFailed ? (
+            <p className="waka-bc-error" role="alert">
+              {say("worldPressAgain")}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
       <p className="waka-cohort-saver">{say("adminPickProgram")}</p>
       {phase === "ready" && cohorts.length === 0 ? (
         <p className="waka-cohort-saver">{say("adminProgramNone")}</p>

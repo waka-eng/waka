@@ -199,6 +199,7 @@ export function BroadcastComposer({
   targetLabel,
   peopleCount,
   canOpen = true,
+  hideHeading = false,
   storageId,
   moments,
   copyTargets,
@@ -210,6 +211,7 @@ export function BroadcastComposer({
   targetLabel: string;
   peopleCount?: number;
   canOpen?: boolean;
+  hideHeading?: boolean;
   storageId?: string;
   moments?: Array<{ id: string; title: string }>;
   copyTargets?: Array<{ id: string; name: string }>;
@@ -233,6 +235,7 @@ export function BroadcastComposer({
   const [confirmPublishCardId, setConfirmPublishCardId] = useState<string | null>(null);
   const [confirmTakeDownId, setConfirmTakeDownId] = useState<string | null>(null);
   const [copyingCardId, setCopyingCardId] = useState<string | null>(null);
+  const [expandedSaversIds, setExpandedSaversIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedNote, setCopiedNote] = useState<string>("");
   const pasteFieldRef = useRef<HTMLTextAreaElement>(null);
@@ -562,10 +565,7 @@ export function BroadcastComposer({
   return (
     <div className="waka-bc-root" data-broadcast-composer>
       <div className="waka-bc-head">
-        <div>
-          <span className="waka-became-what">{say("broadcastHeading")}</span>
-          <p className="waka-bc-target">{formatMessage(locale, "broadcastForTarget", { target: audienceLabel })}</p>
-        </div>
+        {!hideHeading ? <span className="waka-became-what">{say("broadcastHeading")}</span> : <span />}
         {!editor ? (
           <button type="button" className="waka-console-button" data-act="new-broadcast" onClick={openNewEditor}>
             {say("broadcastNew")}
@@ -953,16 +953,37 @@ export function BroadcastComposer({
               ) : null}
 
               {list.status !== "draft" && list.items.length > 0 ? (
-                <ul className="waka-bc-savers" data-item-savers>
-                  {list.items.map((item) => (
-                    <li key={item.id} className="waka-bc-saver-row">
-                      <span lang={textLang(item.body)}>{summarizeItemBody(item.body)}</span>
-                      <span className="waka-cohort-saver">
-                        {say("broadcastSavers")}: {countText(item.savers)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="waka-bc-savers-wrap">
+                  <button
+                    type="button"
+                    className="waka-back-act"
+                    data-act="toggle-item-savers"
+                    aria-expanded={expandedSaversIds.includes(list.id)}
+                    onClick={() =>
+                      setExpandedSaversIds((prev) =>
+                        prev.includes(list.id) ? prev.filter((id) => id !== list.id) : [...prev, list.id],
+                      )
+                    }
+                  >
+                    {say("broadcastSavesByLine")}
+                  </button>
+                  {expandedSaversIds.includes(list.id) ? (
+                    <div className="waka-bc-savers" data-item-savers>
+                      <div className="waka-bc-saver-head">
+                        <span />
+                        <span className="waka-bc-saver-count">{say("broadcastSavedColumn")}</span>
+                      </div>
+                      <ul className="waka-bc-savers-list">
+                        {list.items.map((item) => (
+                          <li key={item.id} className="waka-bc-saver-row">
+                            <span lang={textLang(item.body)}>{summarizeItemBody(item.body)}</span>
+                            <span className="waka-bc-saver-count">{countText(item.savers)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
 
               {confirmPublishCardId === list.id ? (
@@ -990,6 +1011,7 @@ export function BroadcastComposer({
                 </div>
               ) : confirmTakeDownId === list.id ? (
                 <div className="waka-bc-confirm" role="status" data-takedown-confirm>
+                  <p className="waka-bc-error">{say("broadcastTakeDownExplain")}</p>
                   <div className="waka-bc-acts">
                     <button
                       type="button"

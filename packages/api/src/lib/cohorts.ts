@@ -304,6 +304,7 @@ export interface AdminCohortSummary {
   id: string;
   name: string;
   timezone: string;
+  joinCode: string;
   /** Number of non-owner members in this cohort. Never names or ids anyone. */
   people: number;
   /** Whether the calling admin holds a seat in this cohort (decides if Open list works). */
@@ -313,7 +314,7 @@ export interface AdminCohortSummary {
 
 async function hydrateAdminCohorts(
   db: Db,
-  rows: Array<{ id: string; name: string; timezone: string | null }>,
+  rows: Array<{ id: string; name: string; timezone: string | null; joinCode: string }>,
   adminProfileId: string,
 ): Promise<AdminCohortSummary[]> {
   if (!rows.length) return [];
@@ -363,6 +364,7 @@ async function hydrateAdminCohorts(
     id: row.id,
     name: row.name,
     timezone: row.timezone ?? 'Asia/Seoul',
+    joinCode: row.joinCode,
     people: peopleByCohort.get(row.id) ?? 0,
     seated: seatedCohorts.has(row.id),
     talks: talksByCohort.get(row.id) ?? [],
@@ -371,12 +373,12 @@ async function hydrateAdminCohorts(
 
 /**
  * Every cohort in the workspace for the verified `/admin` hub: name, timezone,
- * member count (excluding owner), whether the admin is seated, and talk times.
- * Never returns profile ids, names, emails, join codes, or saves.
+ * join code, member count (excluding owner), whether the admin is seated, and
+ * talk times. Never returns profile ids, names, emails, or saves.
  */
 export async function listCohortsForAdmin(db: Db, adminProfileId: string): Promise<AdminCohortSummary[]> {
   const rows = await db
-    .select({ id: groups.id, name: groups.name, timezone: groups.timezone })
+    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode })
     .from(groups)
     .where(eq(groups.kind, 'cohort'))
     .orderBy(desc(groups.createdAt), asc(groups.id));
@@ -390,7 +392,7 @@ export async function loadCohortForAdmin(
   adminProfileId: string,
 ): Promise<AdminCohortSummary | null> {
   const rows = await db
-    .select({ id: groups.id, name: groups.name, timezone: groups.timezone })
+    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode })
     .from(groups)
     .where(and(eq(groups.id, groupId), eq(groups.kind, 'cohort')))
     .limit(1);

@@ -4763,6 +4763,21 @@ Where to look next: any write with no `was` where two devices can hold the same
 thing open (a principle's words has its revision; a name has nothing); and any
 404 that is read as "deleted".
 
+### Law 5, on the admin program console (2026-12-29)
+
+The program console held four different jobs on one long scroll — setup (link,
+talks, shared lists), the evening round of meetings, forming pods, and reading
+numbers — with buttons that hid live, irreversible effects and a whole-schedule
+form where reading and editing were the same screen. It is now one short hub
+per program (join link plus six doors; never reading pod proposals on the hub)
+with one focused page behind each door: read-first talks list, single-talk
+editor with per-talk drafts and re-read-before-save, two-press confirmations on
+irreversible acts, a three-step pods queue with read-first cards, single-line
+consent summary on Who joined, and read-only grouped Numbers. `/admin` and
+`/cohort-console` are each named by what they do and share one per-program
+draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
+`broadcast-lists`, and `week-page-calm`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -11,7 +11,7 @@
  *   4. `requireAdminUser` (403 unless account email is verified & allowlisted)
  *
  * Target cohort always comes from `:groupId` in the URL, never the body.
- * No person, profile id, email, join code, or private save is ever returned.
+ * No person, profile id, email, or private save is ever returned.
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
@@ -28,11 +28,29 @@ import {
   updateBroadcastList,
   updateBroadcastListSchema,
 } from '../lib/broadcast-lists.js';
-import { cohortsAvailable, listCohortsForAdmin, loadCohortForAdmin } from '../lib/cohorts.js';
+import {
+  cohortsAvailable,
+  createCohort,
+  listCohortsForAdmin,
+  loadCohortForAdmin,
+  type AdminCohortSummary,
+} from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 
 const uuid = z.string().uuid();
+const isTimezone = (zone: string) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const createAdminCohortSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
+}).strict();
 
 export interface AdminCohortRouteDependencies {
   getDatabase?: typeof getDb;
@@ -80,6 +98,26 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
   routes.get('/', async (c) => {
     const cohorts = await listCohortsForAdmin(getDatabase(), c.get('session').profile.id);
     return c.json({ cohorts });
+  });
+
+  routes.post('/', async (c) => {
+    const body = await readBody(c, createAdminCohortSchema);
+    if (!body) return c.json({ error: 'Invalid cohort' }, 400);
+    const created = await createCohort(getDatabase(), {
+      name: body.name,
+      timezone: body.timezone,
+      ownerProfileId: c.get('session').profile.id,
+    });
+    const cohort: AdminCohortSummary = {
+      id: created.id,
+      name: created.name,
+      timezone: created.timezone ?? body.timezone,
+      joinCode: created.joinCode,
+      people: 0,
+      seated: true,
+      talks: [],
+    };
+    return c.json({ cohort }, 201);
   });
 
   routes.get('/:groupId/lists', async (c) => {

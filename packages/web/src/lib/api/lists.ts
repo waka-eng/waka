@@ -125,6 +125,7 @@ export interface ApiAdminCohort {
   id: string;
   name: string;
   timezone: string;
+  joinCode: string;
   people: number;
   seated: boolean;
   talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
@@ -220,6 +221,16 @@ export interface BroadcastAuthorApi {
 export async function fetchAdminCohorts(signal?: AbortSignal): Promise<ApiAdminCohort[]> {
   const body = await getJson<{ cohorts: ApiAdminCohort[] }>(apiPath("/admin/cohorts"), "Failed to load programs", signal);
   return Array.isArray(body.cohorts) ? body.cohorts : [];
+}
+
+export async function createAdminCohort(name: string, timezone: string): Promise<ApiAdminCohort> {
+  return (
+    await postJson<{ cohort: ApiAdminCohort }>(
+      apiPath("/admin/cohorts"),
+      { name, timezone },
+      "Failed to create program",
+    )
+  ).cohort;
 }
 
 export async function fetchAdminCohortLists(

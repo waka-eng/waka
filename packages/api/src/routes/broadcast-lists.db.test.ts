@@ -199,23 +199,40 @@ describe('broadcast lists authorization, cohort-only reading & /api/admin/cohort
     expect((await appFor(member).request(`/api/lists/${globalId}/opened`, { method: 'PUT' })).status).toBe(404);
     expect((await appFor(member).request(`/api/lists/${globalId}/cue-dismissed`, { method: 'PUT' })).status).toBe(404);
 
-    // Admin lists cohorts: sees both cohorts, NEVER room/pod, NEVER any profileId/email/name/joinCode
+    // Admin lists cohorts: sees both cohorts + join codes, NEVER room/pod, NEVER any profileId/email/name
     const listCohortsRes = await appFor(admin).request('/api/admin/cohorts');
     expect(listCohortsRes.status).toBe(200);
     const listCohortsText = await listCohortsRes.text();
     expect(listCohortsText).not.toContain(org.profileId);
     expect(listCohortsText).not.toContain(member.profileId);
-    expect(listCohortsText).not.toContain(joinCode);
     expect(listCohortsText).not.toContain('Private Space');
     expect(listCohortsText).not.toContain('Pod 1');
     const { cohorts } = JSON.parse(listCohortsText) as {
-      cohorts: Array<{ id: string; name: string; people: number; seated: boolean; talks: Array<{ id: string }> }>;
+      cohorts: Array<{ id: string; name: string; joinCode: string; people: number; seated: boolean; talks: Array<{ id: string }> }>;
     };
     expect(cohorts).toHaveLength(2);
     const snuti = cohorts.find((c) => c.id === groupId)!;
+    expect(snuti.joinCode).toBe(joinCode);
     expect(snuti.people).toBe(1); // excludes owner
     expect(snuti.seated).toBe(false); // admin is not in the cohort
     expect(snuti.talks).toHaveLength(1);
+
+    // Admin can also create a new cohort directly from /api/admin/cohorts and gets its join code
+    expect((await appFor(admin).request('/api/admin/cohorts', json({ name: '', timezone: 'Asia/Seoul' }))).status).toBe(400);
+    expect((await appFor(admin).request('/api/admin/cohorts', json({ name: 'Bad TZ', timezone: 'Mars/Olympus' }))).status).toBe(400);
+    const createdAdminCohort = await appFor(admin).request('/api/admin/cohorts', json({ name: 'Spring Fellows', timezone: 'America/Los_Angeles' }));
+    expect(createdAdminCohort.status).toBe(201);
+    const { cohort: springCohort } = await createdAdminCohort.json() as {
+      cohort: { id: string; name: string; timezone: string; joinCode: string; people: number; seated: boolean; talks: unknown[] };
+    };
+    expect(springCohort.name).toBe('Spring Fellows');
+    expect(springCohort.timezone).toBe('America/Los_Angeles');
+    expect(springCohort.joinCode).toMatch(/^[A-Z2-9]{8}$/);
+    expect(springCohort.people).toBe(0);
+    expect(springCohort.seated).toBe(true);
+    expect(springCohort.talks).toEqual([]);
+    const adminGroups = await (await appFor(admin).request('/api/groups')).json() as { cohorts: Array<{ id: string; role: string }> };
+    expect(adminGroups.cohorts).toContainEqual(expect.objectContaining({ id: springCohort.id, role: 'owner' }));
 
     // Non-cohort group and pod return 404 under /api/admin/cohorts/:groupId/lists
     expect((await appFor(admin).request(`/api/admin/cohorts/${nonCohortGroup!.id}/lists`)).status).toBe(404);
