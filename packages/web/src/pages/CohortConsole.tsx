@@ -15,7 +15,7 @@
  * Gate (goal Phase 4c): the founder sets up the January schedule and reads
  * join and consent status without a database query.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { BroadcastComposer } from "../components/BroadcastComposer";
@@ -160,8 +160,12 @@ export default function CohortConsole() {
   const [said, setSaid] = useState<"" | "saved" | "held" | "not-saved">("");
   const [podSaid, setPodSaid] = useState(false);
   const [stepSaid, setStepSaid] = useState<"" | "asked" | "none">("");
+  const [makeError, setMakeError] = useState(false);
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
-  const timezone = roster?.timezone || "Asia/Seoul";
+  const loadSeq = useRef(0);
+  const selectedOwned = owned.find((item) => item.id === cohortId) ?? null;
+  const timezone = roster?.timezone || selectedOwned?.timezone || "Asia/Seoul";
+  const activeName = roster?.name || selectedOwned?.name || say("consoleTitle");
   const broadcastApi = useMemo<BroadcastAuthorApi | null>(() => {
     if (!cohortId) return null;
     return {
@@ -177,13 +181,28 @@ export default function CohortConsole() {
     [talks],
   );
 
-  const load = useCallback(async (id: string) => {
+  const load = useCallback(async (id: string, clearFirst = false) => {
+    const seq = ++loadSeq.current;
+    if (clearFirst) {
+      setRoster(null);
+      setReview(null);
+      setMeetings(null);
+      setReadings(null);
+      setTalks([]);
+    }
     const [read, pods, moments] = await Promise.all([readCohortRoster(id), readPodReview(id), listCohortMoments(id)]);
-    setRoster(read); setReview(pods);
-    setMeetings(await readMeetingTotals(id).catch(() => null));
-    setReadings(await readReadingTotals(id).catch(() => null));
+    if (loadSeq.current !== seq) return;
+    setRoster(read);
+    setReview(pods);
     const zone = read.timezone || "Asia/Seoul";
     setTalks(moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone), recording: m.recording })));
+    const [meetTotals, readTotals] = await Promise.all([
+      readMeetingTotals(id).catch(() => null),
+      readReadingTotals(id).catch(() => null),
+    ]);
+    if (loadSeq.current !== seq) return;
+    setMeetings(meetTotals);
+    setReadings(readTotals);
   }, []);
 
   useEffect(() => {
@@ -200,18 +219,28 @@ export default function CohortConsole() {
   const selectOwned = async (id: string) => {
     setCohortId(id);
     setMakingAnother(false);
+    setMakeError(false);
     setSaid(""); setCopied(""); setMeetSaid(""); setPodSaid(false); setStepSaid("");
-    await load(id);
+    await load(id, true);
   };
 
   const make = async () => {
+    setMakeError(false);
     try {
       const { cohort } = await createCohort(made.name.trim(), made.timezone.trim());
       setOwned((prev) => [...prev.filter((item) => item.id !== cohort.id), { id: cohort.id, name: cohort.name, timezone: cohort.timezone }]);
       setMade({ name: "", timezone: made.timezone.trim() || "Asia/Seoul" });
       setMakingAnother(false);
-      setCohortId(cohort.id); setState("in"); await load(cohort.id);
-    } catch { setState("not-organizer"); }
+      setCohortId(cohort.id); setState("in"); await load(cohort.id, true);
+    } catch (error) {
+      if (state === "in") {
+        setMakeError(true);
+      } else if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        setState("not-organizer");
+      } else {
+        setMakeError(true);
+      }
+    }
   };
   /* A talk is sent only whole: a title, and a start before its end on the
      cohort's clock. Anything less is not sent, and the schedule is not
@@ -253,6 +282,7 @@ export default function CohortConsole() {
         <input className="field-input" value={made.timezone} aria-label={say("consoleTimezone")} placeholder={say("consoleTimezone")}
           onChange={(event) => setMade({ ...made, timezone: event.target.value })} />
         <button type="button" className="waka-console-button" data-act="make" disabled={!made.name.trim()} onClick={() => void make()}>{say("consoleMake")}</button>
+        {makeError ? <p className="waka-bc-error" role="alert">{say("cohortJoinFailed")}</p> : null}
       </main>
     );
   }
@@ -273,11 +303,14 @@ export default function CohortConsole() {
               <option key={item.id} value={item.id}>{item.name}</option>
             ))}
           </select>
-        ) : null}
-        <button type="button" className="waka-console-button" data-act="new-cohort" onClick={() => setMakingAnother((v) => !v)}>
+        ) : (
+          <h1 className="waka-console-title" lang={textLang(activeName)}>{activeName}</h1>
+        )}
+        <button type="button" className="waka-console-button" data-act="new-cohort" onClick={() => { setMakeError(false); setMakingAnother((v) => !v); }}>
           {say("consoleNewCohort")}
         </button>
       </div>
+      {owned.length > 1 ? <h1 className="sr-only" lang={textLang(activeName)}>{activeName}</h1> : null}
       {makingAnother ? (
         <section className="waka-console-part" data-make-another>
           <span className="waka-became-what">{say("consoleMake")}</span>
@@ -286,9 +319,9 @@ export default function CohortConsole() {
           <input className="field-input" value={made.timezone} aria-label={say("consoleTimezone")} placeholder={say("consoleTimezone")}
             onChange={(event) => setMade({ ...made, timezone: event.target.value })} />
           <button type="button" className="waka-console-button" data-act="make" disabled={!made.name.trim()} onClick={() => void make()}>{say("consoleMake")}</button>
+          {makeError ? <p className="waka-bc-error" role="alert">{say("cohortJoinFailed")}</p> : null}
         </section>
       ) : null}
-      <h1 className="waka-console-title" lang={textLang(roster?.name ?? "")}>{roster?.name ?? say("consoleTitle")}</h1>
       {link ? (
         <section className="waka-console-part" data-link>
           <span className="waka-became-what">{say("consoleLink")}</span>
@@ -302,7 +335,15 @@ export default function CohortConsole() {
 
       {cohortId && broadcastApi ? (
         <section data-broadcasts>
-          <BroadcastComposer key={cohortId} locale={locale} api={broadcastApi} moments={savedMoments} />
+          <BroadcastComposer
+            key={cohortId}
+            locale={locale}
+            api={broadcastApi}
+            targetLabel={activeName}
+            isCohort
+            storageId={`cohort:${cohortId}`}
+            moments={savedMoments}
+          />
         </section>
       ) : null}
 

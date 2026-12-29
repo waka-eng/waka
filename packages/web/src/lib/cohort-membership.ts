@@ -18,6 +18,7 @@ export interface CohortSeat {
   id: string;
   name: string;
   timezone: string;
+  role?: string;
   moments: ApiCohortMoment[];
 }
 
@@ -44,12 +45,13 @@ export function forgetCohortMembership(): void {
 
 function normalizeSeat(raw: unknown): CohortSeat | null {
   if (!raw || typeof raw !== "object") return null;
-  const candidate = raw as { id?: unknown; name?: unknown; timezone?: unknown; moments?: unknown };
+  const candidate = raw as { id?: unknown; name?: unknown; timezone?: unknown; role?: unknown; moments?: unknown };
   if (typeof candidate.id !== "string" || !candidate.id) return null;
   return {
     id: candidate.id,
     name: typeof candidate.name === "string" ? candidate.name : "",
     timezone: typeof candidate.timezone === "string" && candidate.timezone ? candidate.timezone : "Asia/Seoul",
+    ...(typeof candidate.role === "string" ? { role: candidate.role } : {}),
     moments: Array.isArray(candidate.moments) ? (candidate.moments as ApiCohortMoment[]) : [],
   };
 }
@@ -128,6 +130,7 @@ export async function cohortSeats(scope: ProfileStorageScope): Promise<CohortSea
           id: cohort.id,
           name: cohort.name ?? prev?.name ?? "",
           timezone: cohort.timezone || prev?.timezone || "Asia/Seoul",
+          ...(cohort.role || prev?.role ? { role: cohort.role ?? prev?.role } : {}),
           moments,
         };
       }),

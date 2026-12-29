@@ -126,8 +126,8 @@ function towards(card: HTMLElement, from: DOMRect): string {
 const LEAVE_SLACK_MS = 120;
 
 export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
-  /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
-  cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
+  /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
+  cohort?: { seat: CohortSeat; seats?: CohortSeat[]; scope: ProfileStorageScope };
   /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
   onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string | null; drawn: boolean }) => void;
     /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string; drawn: boolean }) => void };
@@ -1647,7 +1647,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                 gesture={gesture}
                 /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
                 owner={ownerName}
-                aside={cohort ? <PublicSave key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
+                aside={cohort ? <PublicSave key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} seats={cohort.seats} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
               >
                 {canReview&&profileId&&loaded?<InspirationRelevanceControl key={open.id} id={open.id} profileId={profileId} locale={locale} onChanged={onRelevanceChanged}/>:null}
                 {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving

@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { Door } from "../components/Door";
-import { alreadyIn, declineCohort, getCohortJoinPreview, joinCohort, type ApiCohortJoinPreview } from "../lib/api/cohorts";
+import { declineCohort, getCohortJoinPreview, joinCohort, joinedCohortId, type ApiCohortJoinPreview } from "../lib/api/cohorts";
 import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
@@ -33,7 +33,7 @@ type State =
   | { kind: "unread" }
   | { kind: "ready"; preview: ApiCohortJoinPreview }
   | { kind: "joining"; preview: ApiCohortJoinPreview }
-  | { kind: "joined"; name: string; already?: boolean }
+  | { kind: "joined"; id: string; name: string; already?: boolean }
   | { kind: "failed"; preview: ApiCohortJoinPreview; reason: "notice" | "other" };
 
 export default function JoinCohort() {
@@ -53,9 +53,9 @@ export default function JoinCohort() {
         /* THE LINK OPENED A SECOND TIME (rehearsal, 2026-12-28): it stays in the
            chat they got it in, and it read the notice to them again, with a
            "Later" that was counted as a no from someone who was in. */
-        const already = isAuthenticated && await alreadyIn(code, controller.signal);
+        const existingId = isAuthenticated ? await joinedCohortId(code, controller.signal) : null;
         if (controller.signal.aborted) return;
-        setState(already ? { kind: "joined", name: preview.name, already } : { kind: "ready", preview });
+        setState(existingId ? { kind: "joined", id: existingId, name: preview.name, already: true } : { kind: "ready", preview });
       })
       /* ONLY THE SERVER SAYS A LINK IS CLOSED (2026-12-29): one bad answer in a
          full hall told a student their invitation did not work, for good. */
@@ -70,7 +70,7 @@ export default function JoinCohort() {
     try {
       const joined = await joinCohort(code, preview.notice.version, preview.notice.locale, nameless ? name.trim() : undefined);
       forgetCohortMembership();
-      setState({ kind: "joined", name: joined.cohort.name });
+      setState({ kind: "joined", id: joined.cohort.id, name: joined.cohort.name });
     } catch (error) {
       setState({ kind: "failed", preview, reason: error instanceof ApiError && error.status === 409 ? "notice" : "other" });
     }
@@ -90,7 +90,7 @@ export default function JoinCohort() {
   );
   if (state.kind === "joined") return (
     <Door lang={lang} say={{ key: "joined", line: state.name, lineLang: textLang(state.name), note: t(locale, state.already ? "cohortJoinAlready" : "cohortJoinJoined"), titleId: "join-title" }}
-      act={<Link to="/week" className="onb-peb onb-peb--lit" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>} />
+      act={<Link to={state.id ? `/together/c/${state.id}` : "/together"} className="onb-peb onb-peb--lit" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>} />
   );
   const { preview } = state;
   /* ONE THING ON EACH SCREEN (founder, 2026-12-25: "too messy"). A stranger

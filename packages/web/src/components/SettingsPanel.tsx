@@ -55,6 +55,10 @@ export interface SettingsPanelProps {
   onHomeScreen?: () => void;
   /** Opens the notepad, from the end of How WAKA works. */
   onSaveOne?: () => void;
+  /** Opens `/admin` when this verified account is an admin. */
+  onAdminHub?: () => void;
+  /** Opens `/cohort-console` when this profile runs one or more cohorts. */
+  onCohortConsole?: () => void;
 }
 
 /** The current Settings subpage; null is the overview. */
@@ -211,6 +215,20 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             : row("trash", say("worldDeletedShelf"))}
           {row("data", say("profileExportPrepare"))}
         </SettingsGroup>
+        {props.onAdminHub || props.onCohortConsole ? (
+          <SettingsGroup>
+            {props.onCohortConsole ? (
+              <button type="button" className="waka-settings-row" data-settings-console onClick={() => { props.onClose(); props.onCohortConsole!(); }}>
+                <span>{say("consoleTitle")}</span>
+              </button>
+            ) : null}
+            {props.onAdminHub ? (
+              <button type="button" className="waka-settings-row" data-settings-admin onClick={() => { props.onClose(); props.onAdminHub!(); }}>
+                <span>{say("adminHubTitle")}</span>
+              </button>
+            ) : null}
+          </SettingsGroup>
+        ) : null}
         <SettingsGroup>
           <button type="button" className="waka-settings-row waka-account-out" onClick={() => { props.onClose(); props.onSignOut(); }}>
             <span>{say("worldSignOutLower")}</span>

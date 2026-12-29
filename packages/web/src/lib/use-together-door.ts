@@ -1,15 +1,13 @@
 /**
  * Home's `Together / 함께` door state and dismissible new-list cue
- * (goal `broadcast-lists`, Phase 4).
+ * (goal `broadcast-lists`).
  *
  * - Persists whether the door should appear immediately on first paint so it
  *   does not pop in late for members or people with published global lists.
- * - Shows the door whenever the profile has 1+ cohort seats OR 1+ published
- *   global lists (hidden only with 0 cohorts and 0 published global lists).
- * - Picks at most ONE dismissible cue when Home opens (never mid-visit),
- *   choosing the newest readable list with `cueEligible === true`.
- * - Warm dot signal (`hasUnread`) is true when any readable list has `isNew`
- *   (never a number).
+ * - Refetches on mount and when the page becomes visible again (throttled) so
+ *   a list published while WAKA stays open lights the warm dot cleanly.
+ * - Picks at most ONE dismissible cue when Home opens (never mid-visit);
+ *   dismissing clears all current cues together so they never drip one by one.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -17,21 +15,28 @@ import { dismissListCue, fetchReadableLists, type ApiReaderBroadcastListSummary 
 import { rememberTogetherDoor, togetherDoorSeen } from "./broadcast-lists";
 import type { ProfileStorageScope } from "./profile-storage";
 
+const VISIBILITY_REFRESH_MS = 5_000;
 const inFlight = new Map<string, Promise<ApiReaderBroadcastListSummary[]>>();
 
-function loadLists(profileId: string): Promise<ApiReaderBroadcastListSummary[]> {
+function loadLists(profileId: string, fresh = false): Promise<ApiReaderBroadcastListSummary[]> {
+  if (fresh) inFlight.delete(profileId);
   let req = inFlight.get(profileId);
   if (!req) {
-    req = fetchReadableLists().catch(() => {
-      inFlight.delete(profileId);
-      throw new Error("lists_unreached");
-    });
+    req = fetchReadableLists()
+      .then((rows) => {
+        inFlight.delete(profileId);
+        return rows;
+      })
+      .catch(() => {
+        inFlight.delete(profileId);
+        throw new Error("lists_unreached");
+      });
     inFlight.set(profileId, req);
   }
   return req;
 }
 
-/** Forget cached readable lists (after opening a list, dismissing a cue, or in tests). */
+/** Forget in-flight list request (after opening a list, dismissing a cue, or in tests). */
 export function forgetTogetherLists(profileId?: string): void {
   if (profileId) inFlight.delete(profileId);
   else inFlight.clear();
@@ -58,6 +63,7 @@ export function useTogetherDoor(
   const [failed, setFailed] = useState(false);
   const [cueList, setCueList] = useState<ApiReaderBroadcastListSummary | null>(null);
   const cueChosenForScope = useRef<string>("");
+  const lastFetchedAt = useRef<number>(0);
 
   useEffect(() => {
     setCachedDoor(togetherDoorSeen(scope));
@@ -66,30 +72,45 @@ export function useTogetherDoor(
     setFailed(false);
     setCueList(null);
     cueChosenForScope.current = "";
+    lastFetchedAt.current = 0;
     if (!scope) {
       setSettled(true);
       return;
     }
     let alive = true;
-    void loadLists(scope.profileId)
-      .then((rows) => {
-        if (!alive) return;
-        setLists(rows);
-        setSettled(true);
-        if (cueChosenForScope.current !== scopeKey) {
+    const refresh = (fresh: boolean) => {
+      lastFetchedAt.current = Date.now();
+      void loadLists(scope.profileId, fresh)
+        .then((rows) => {
+          if (!alive) return;
+          setLists(rows);
+          setFailed(false);
+          setSettled(true);
+          if (cueChosenForScope.current !== scopeKey) {
+            cueChosenForScope.current = scopeKey;
+            const firstCue = rows.find((row) => row.cueEligible) ?? null;
+            setCueList(firstCue);
+          }
+        })
+        .catch(() => {
+          if (!alive) return;
+          setFailed(true);
+          setSettled(true);
           cueChosenForScope.current = scopeKey;
-          const firstCue = rows.find((row) => row.cueEligible) ?? null;
-          setCueList(firstCue);
-        }
-      })
-      .catch(() => {
-        if (!alive) return;
-        setFailed(true);
-        setSettled(true);
-        cueChosenForScope.current = scopeKey;
-      });
+        });
+    };
+
+    refresh(false);
+
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastFetchedAt.current < VISIBILITY_REFRESH_MS) return;
+      refresh(true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       alive = false;
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [scopeKey, scope?.accountId, scope?.profileId]);
 
@@ -108,7 +129,8 @@ export function useTogetherDoor(
     const target = cueList;
     if (!target) return;
     setCueList(null);
-    setLists((prev) => prev.map((row) => (row.id === target.id ? { ...row, cueEligible: false } : row)));
+    /* Dismiss all current cues locally to match server behavior (never drip one per visit). */
+    setLists((prev) => prev.map((row) => ({ ...row, cueEligible: false })));
     if (scope) forgetTogetherLists(scope.profileId);
     void dismissListCue(target.id).catch(() => undefined);
   }, [cueList, scope]);

@@ -200,9 +200,10 @@ it('in Home’s own file every cohort & Together surface stays behind its guard 
   expect(home).toContain('if (storageScope && intent.profileId === storageScope.profileId) void placeChosenSave(storageScope, intent.draft, made.id)');
   expect(home.match(/placeChosenSave\(/g)?.length).toBe(1);
   expect(home).not.toContain('placeSaveInCohort');
-  /* Week & Together are prefetched when reachable */
+  /* Week, Together, and ListDetail are prefetched when reachable */
   expect(home).toMatch(/if \(seated\) void import\(.\.\/Week.\)\.catch\(\(\) => undefined\); \}, \[seated\]\);/);
-  expect(home).toMatch(/if \(together\.showDoor\) void import\(.\.\/Together.\)\.catch\(\(\) => undefined\); \}, \[together\.showDoor\]\);/);
+  expect(home).toMatch(/void import\(.\.\/Together.\)\.catch\(\(\) => undefined\);/);
+  expect(home).toMatch(/void import\(.\.\/ListDetail.\)\.catch\(\(\) => undefined\);/);
   /* no redirect to the week is left anywhere a signed-in person passes */
   const gate = readFileSync(resolve(__dirname, '../src/components/RequireAuth.tsx'), 'utf8');
   expect(gate).not.toMatch(/Navigate to="\/week"/);

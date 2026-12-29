@@ -1,17 +1,17 @@
 /**
- * Shared client helpers for broadcast lists (goal `broadcast-lists`, Phase 4).
+ * Shared client helpers for broadcast lists (goal `broadcast-lists`).
  *
  * - `listSaveRequestId`: deterministic UUIDv5-shaped idempotency key that MUST
  *   match `listSaveRequestId` in `packages/api/src/lib/broadcast-lists.ts`.
- *   Pinned by the shared test vector in `test/broadcast-lists.test.ts`.
+ *   Pinned by the shared test vector in `test/broadcast-lists.test.tsx`.
  * - `formatListItemSaveText` & `buildListItemSavePayload`: independent of UI
  *   locale so changing language never changes the saved material hash.
  * - `togetherDoorSeen` / `rememberTogetherDoor`: persisted per profile on the
  *   device so Home draws `Together / 함께` immediately without late pop-in.
- * - Reflection drafts: unsent "Add a line" words + their idempotency key stay
- *   on the device until accepted by the server.
- * - `parseBulkPaste`: CRLF-safe blank-line split turning plain pasted text or
- *   URL blocks into draft items without dropping words.
+ * - Reflection drafts & composer drafts: unsent words stay on the device.
+ * - `parseBulkPaste`: CRLF-safe parser that splits blank-line paragraphs and
+ *   bulleted lists, lifts trailing `— Speaker` lines into `attribution`, and
+ *   recognizes both `http(s)://` and bare domain links (`waka.im/story`).
  */
 import type { CreateInspirationRequest } from "./api/inspirations";
 import type { ApiBroadcastItemKind } from "./api/lists";
@@ -154,47 +154,125 @@ export interface ParsedBulkItem {
   kind: ApiBroadcastItemKind;
   body: string;
   url: string | null;
+  attribution: string | null;
 }
 
-function parseSingleHttpUrl(block: string): URL | null {
+const BARE_LINK_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,12}(?:\/[^\s]*)?$/i;
+const BULLET_LINE_RE = /^(?:[-*•·]|\d+[.)])\s+(.+)$/;
+const ATTRIBUTION_LINE_RE = /^(?:—|–|--|―|-)\s*(.+)$/;
+
+function parseStandaloneLink(block: string): URL | null {
   if (/\s/.test(block)) return null;
+  const withScheme = /^https?:\/\//i.test(block)
+    ? block
+    : BARE_LINK_RE.test(block)
+      ? `https://${block}`
+      : null;
+  if (!withScheme) return null;
   try {
-    const parsed = new URL(block);
+    const parsed = new URL(withScheme);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (!parsed.hostname.includes(".")) return null;
     return parsed;
   } catch {
     return null;
   }
 }
 
+function parseSingleBlock(block: string): ParsedBulkItem {
+  const parsedUrl = parseStandaloneLink(block);
+  if (parsedUrl) {
+    const cleanPath = parsedUrl.pathname.replace(/\/$/, "");
+    const label = cleanPath && cleanPath !== "/" ? `${parsedUrl.host}${cleanPath}` : parsedUrl.host;
+    return {
+      kind: "link",
+      body: label.slice(0, 200),
+      url: parsedUrl.toString(),
+      attribution: null,
+    };
+  }
+
+  const lines = block.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (lines.length >= 2) {
+    const last = lines[lines.length - 1]!;
+    const attrMatch = ATTRIBUTION_LINE_RE.exec(last);
+    if (attrMatch && attrMatch[1]!.trim().length > 0 && attrMatch[1]!.trim().length <= 120) {
+      const quoteBody = lines.slice(0, -1).join("\n").trim();
+      if (quoteBody) {
+        return {
+          kind: "text",
+          body: quoteBody,
+          url: null,
+          attribution: attrMatch[1]!.trim(),
+        };
+      }
+    }
+  }
+
+  return {
+    kind: "text",
+    body: block,
+    url: null,
+    attribution: null,
+  };
+}
+
 /**
- * Split bulk pasted text into list items on blank lines (CRLF-safe).
- * A block containing only an `http(s)://` URL becomes a `link` item with a
- * readable host/path label; all other blocks remain `text` items with every
- * word preserved intact.
+ * Split bulk pasted text into list items (CRLF-safe):
+ * - Separates paragraphs on blank lines.
+ * - Splits bulleted/numbered lists (`- `, `* `, `• `, `1. `) into individual items.
+ * - Lifts a trailing `— Speaker` line inside a quote block into `attribution`.
+ * - Recognizes both `http(s)://` URLs and bare domain links (`waka.im/story`).
+ * Never drops words.
  */
 export function parseBulkPaste(raw: string): ParsedBulkItem[] {
   const normalized = raw.replace(/\r\n?/g, "\n").trim();
   if (!normalized) return [];
-  const blocks = normalized
+  const rawBlocks = normalized
     .split(/\n[ \t]*\n+/)
     .map((block) => block.trim())
     .filter(Boolean);
-  return blocks.map((block) => {
-    const parsedUrl = parseSingleHttpUrl(block);
-    if (parsedUrl) {
-      const cleanPath = parsedUrl.pathname.replace(/\/$/, "");
-      const label = cleanPath && cleanPath !== "/" ? `${parsedUrl.host}${cleanPath}` : parsedUrl.host;
-      return {
-        kind: "link" as const,
-        body: label.slice(0, 200),
-        url: parsedUrl.toString(),
-      };
+
+  const expanded: string[] = [];
+  for (const block of rawBlocks) {
+    const lines = block.split("\n").map((line) => line.trim()).filter(Boolean);
+    if (lines.length >= 2 && lines.every((line) => BULLET_LINE_RE.test(line))) {
+      for (const line of lines) {
+        const match = BULLET_LINE_RE.exec(line);
+        if (match && match[1]!.trim()) expanded.push(match[1]!.trim());
+      }
+    } else {
+      expanded.push(block);
     }
-    return {
-      kind: "text" as const,
-      body: block,
-      url: null,
-    };
-  });
+  }
+
+  return expanded.map(parseSingleBlock);
+}
+
+/** Device-local unsaved draft persistence for BroadcastComposer. */
+const COMPOSER_DRAFT_PREFIX = "waka:broadcast-draft:";
+
+export function readBroadcastEditorDraft<T>(storageId: string): T | null {
+  try {
+    const raw = localStorage.getItem(`${COMPOSER_DRAFT_PREFIX}${storageId}`);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeBroadcastEditorDraft(storageId: string, draft: unknown): void {
+  try {
+    localStorage.setItem(`${COMPOSER_DRAFT_PREFIX}${storageId}`, JSON.stringify(draft));
+  } catch {
+    /* ignore storage quota failures */
+  }
+}
+
+export function clearBroadcastEditorDraft(storageId: string): void {
+  try {
+    localStorage.removeItem(`${COMPOSER_DRAFT_PREFIX}${storageId}`);
+  } catch {
+    /* ignore */
+  }
 }

@@ -14,7 +14,7 @@
  * - Never returns `createdByProfileId` or any reader/saver profile id.
  */
 import { createHash } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -23,10 +23,12 @@ import {
   broadcastItems,
   broadcastListReads,
   broadcastLists,
+  groupInspirations,
   groupMembers,
   groupMoments,
   groups,
   profiles,
+  reflections,
   type BroadcastAudience,
   type BroadcastItemKind,
   type BroadcastSourceKind,
@@ -34,6 +36,7 @@ import {
 } from '../db/index.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
+import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'execute'>;
@@ -147,6 +150,12 @@ export interface ReaderBroadcastItem {
     itemRevision: number;
     times: number;
     savedAt: string;
+    /** True when this cohort list save is currently placed in the list's cohort. */
+    inCohort: boolean;
+    /** Classmates who also placed similar saves; populated ONLY when `inCohort` is true. */
+    whoElse: WhoElsePerson[];
+    /** Reader's latest non-skipped "Add a line" reflection on this save, if any. */
+    reflection: string | null;
   } | null;
   /** Number of previous saves of this item (even if later deleted); next save uses `saveTimes + 1`. */
   saveTimes: number;
@@ -240,6 +249,35 @@ async function listReadableContext(db: Db, profileId: string, cohortsOn: boolean
   };
 }
 
+function computeListReadSignals(input: {
+  audience: BroadcastAudience;
+  profileId: string;
+  createdByProfileId: string | null;
+  publishedAt: Date;
+  updatedAt: Date;
+  accountCreatedAt: Date;
+  firstOpenedAt: Date | null;
+  cueDismissedAt: Date | null;
+}): { isNew: boolean; cueEligible: boolean } {
+  /* Authors already know about the list they published. */
+  if (input.createdByProfileId === input.profileId) {
+    return { isNew: false, cueEligible: false };
+  }
+  if (input.firstOpenedAt !== null) {
+    /* Re-light the quiet dot if the list was updated after the reader last opened it;
+       never re-trigger the Home banner cue for an edit. */
+    return { isNew: input.updatedAt.getTime() > input.firstOpenedAt.getTime(), cueEligible: false };
+  }
+  /* Cohort lists stay unread for late joiners (e.g. scanning a code at the opening talk).
+     Global lists keep the accountCreatedAt baseline so new solo users aren't met by old archives. */
+  const eligible =
+    input.audience === 'cohort' || input.publishedAt.getTime() > input.accountCreatedAt.getTime();
+  return {
+    isNew: eligible,
+    cueEligible: eligible && input.cueDismissedAt === null,
+  };
+}
+
 /**
  * All published lists readable by `profileId`: global lists always, plus
  * cohort lists for cohorts `profileId` currently sits in when `cohortsOn`.
@@ -261,11 +299,13 @@ export async function readListsForProfile(
       audience: broadcastLists.audience,
       groupId: broadcastLists.groupId,
       groupMomentId: broadcastLists.groupMomentId,
+      createdByProfileId: broadcastLists.createdByProfileId,
       momentTitle: groupMoments.title,
       title: broadcastLists.title,
       intro: broadcastLists.intro,
       revision: broadcastLists.revision,
       publishedAt: broadcastLists.publishedAt,
+      updatedAt: broadcastLists.updatedAt,
       firstOpenedAt: broadcastListReads.firstOpenedAt,
       cueDismissedAt: broadcastListReads.cueDismissedAt,
     })
@@ -302,8 +342,16 @@ export async function readListsForProfile(
   return rows.map((row) => {
     const publishedAt = row.publishedAt!;
     const seat = row.groupId ? seatByGroup.get(row.groupId) : null;
-    const baseline = row.audience === 'cohort' && seat ? seat.joinedAt : accountCreatedAt;
-    const isNew = publishedAt.getTime() > baseline.getTime() && row.firstOpenedAt === null;
+    const { isNew, cueEligible } = computeListReadSignals({
+      audience: row.audience,
+      profileId: input.profileId,
+      createdByProfileId: row.createdByProfileId,
+      publishedAt,
+      updatedAt: row.updatedAt,
+      accountCreatedAt,
+      firstOpenedAt: row.firstOpenedAt,
+      cueDismissedAt: row.cueDismissedAt,
+    });
     return {
       id: row.id,
       audience: row.audience,
@@ -318,14 +366,16 @@ export async function readListsForProfile(
       preview: previewByList.get(row.id) ?? null,
       itemCount: countByList.get(row.id) ?? 0,
       isNew,
-      cueEligible: isNew && row.cueDismissedAt === null,
+      cueEligible,
       openedAt: row.firstOpenedAt?.toISOString() ?? null,
     };
   });
 }
 
 /**
- * Single published list with its active items and the reader's save state.
+ * Single published list with its active items and the reader's save state
+ * (including batched cohort placement, whoElse for placed saves, and latest
+ * reflection line so the reader never fans out per-card HTTP requests).
  * Returns null if draft, archived, missing, or cohort seat absent.
  */
 export async function readListDetailForProfile(
@@ -340,11 +390,13 @@ export async function readListDetailForProfile(
       audience: broadcastLists.audience,
       groupId: broadcastLists.groupId,
       groupMomentId: broadcastLists.groupMomentId,
+      createdByProfileId: broadcastLists.createdByProfileId,
       momentTitle: groupMoments.title,
       title: broadcastLists.title,
       intro: broadcastLists.intro,
       revision: broadcastLists.revision,
       publishedAt: broadcastLists.publishedAt,
+      updatedAt: broadcastLists.updatedAt,
       firstOpenedAt: broadcastListReads.firstOpenedAt,
       cueDismissedAt: broadcastListReads.cueDismissedAt,
     })
@@ -383,10 +435,73 @@ export async function readListDetailForProfile(
     .where(and(eq(broadcastItems.listId, row.id), isNull(broadcastItems.removedAt)))
     .orderBy(asc(broadcastItems.position), asc(broadcastItems.id));
 
+  const savedInspirationIds = itemRows
+    .map((item) => item.inspirationId)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+  const placedIds = new Set<string>();
+  const reflectionByInsp = new Map<string, string>();
+  let whoElseByInsp = new Map<string, WhoElsePerson[]>();
+
+  if (savedInspirationIds.length > 0) {
+    const [placementRows, reflectionRows] = await Promise.all([
+      row.audience === 'cohort' && row.groupId
+        ? db
+            .select({ inspirationId: groupInspirations.inspirationId })
+            .from(groupInspirations)
+            .where(
+              and(
+                eq(groupInspirations.groupId, row.groupId),
+                eq(groupInspirations.profileId, input.profileId),
+                inArray(groupInspirations.inspirationId, savedInspirationIds),
+              ),
+            )
+        : Promise.resolve([]),
+      db
+        .select({
+          inspirationId: reflections.inspirationId,
+          answer: reflections.answer,
+        })
+        .from(reflections)
+        .where(
+          and(
+            eq(reflections.profileId, input.profileId),
+            inArray(reflections.inspirationId, savedInspirationIds),
+            eq(reflections.skipped, false),
+            isNotNull(reflections.answer),
+          ),
+        )
+        .orderBy(desc(reflections.createdAt), desc(reflections.id)),
+    ]);
+
+    for (const p of placementRows) placedIds.add(p.inspirationId);
+    for (const r of reflectionRows) {
+      if (!reflectionByInsp.has(r.inspirationId) && r.answer?.trim()) {
+        reflectionByInsp.set(r.inspirationId, r.answer.trim());
+      }
+    }
+
+    if (row.audience === 'cohort' && row.groupId && placedIds.size > 0) {
+      whoElseByInsp = await readWhoElseEach(db, {
+        inspirationIds: [...placedIds],
+        profileId: input.profileId,
+        groupId: row.groupId,
+      });
+    }
+  }
+
   const publishedAt = row.publishedAt!;
   const seat = row.groupId ? seatByGroup.get(row.groupId) : null;
-  const baseline = row.audience === 'cohort' && seat ? seat.joinedAt : accountCreatedAt;
-  const isNew = publishedAt.getTime() > baseline.getTime() && row.firstOpenedAt === null;
+  const { isNew, cueEligible } = computeListReadSignals({
+    audience: row.audience,
+    profileId: input.profileId,
+    createdByProfileId: row.createdByProfileId,
+    publishedAt,
+    updatedAt: row.updatedAt,
+    accountCreatedAt,
+    firstOpenedAt: row.firstOpenedAt,
+    cueDismissedAt: row.cueDismissedAt,
+  });
 
   return {
     id: row.id,
@@ -402,27 +517,33 @@ export async function readListDetailForProfile(
     preview: itemRows[0]?.body ?? null,
     itemCount: itemRows.length,
     isNew,
-    cueEligible: isNew && row.cueDismissedAt === null,
+    cueEligible,
     openedAt: row.firstOpenedAt?.toISOString() ?? null,
-    items: itemRows.map((item) => ({
-      id: item.id,
-      position: item.position,
-      kind: item.kind,
-      body: item.body,
-      secondaryText: item.secondaryText,
-      attribution: item.attribution,
-      url: item.url,
-      revision: item.revision,
-      saved: item.inspirationId
-        ? {
-            inspirationId: item.inspirationId,
-            itemRevision: item.itemRevision ?? item.revision,
-            times: item.times ?? 1,
-            savedAt: (item.savedAt ?? new Date()).toISOString(),
-          }
-        : null,
-      saveTimes: item.times ?? 0,
-    })),
+    items: itemRows.map((item) => {
+      const inCohort = item.inspirationId ? placedIds.has(item.inspirationId) : false;
+      return {
+        id: item.id,
+        position: item.position,
+        kind: item.kind,
+        body: item.body,
+        secondaryText: item.secondaryText,
+        attribution: item.attribution,
+        url: item.url,
+        revision: item.revision,
+        saved: item.inspirationId
+          ? {
+              inspirationId: item.inspirationId,
+              itemRevision: item.itemRevision ?? item.revision,
+              times: item.times ?? 1,
+              savedAt: (item.savedAt ?? new Date()).toISOString(),
+              inCohort,
+              whoElse: inCohort ? (whoElseByInsp.get(item.inspirationId) ?? []) : [],
+              reflection: reflectionByInsp.get(item.inspirationId) ?? null,
+            }
+          : null,
+        saveTimes: item.times ?? 0,
+      };
+    }),
   };
 }
 
@@ -453,12 +574,13 @@ export async function markListOpened(
 ): Promise<boolean> {
   if (!(await isListReadable(db, input))) return false;
   const now = new Date();
+  /* Advances opened timestamp on re-open so an edited list's unread dot clears cleanly. */
   await db
     .insert(broadcastListReads)
     .values({ profileId: input.profileId, listId: input.listId, firstOpenedAt: now })
     .onConflictDoUpdate({
       target: [broadcastListReads.profileId, broadcastListReads.listId],
-      set: { firstOpenedAt: sql`COALESCE(${broadcastListReads.firstOpenedAt}, ${now.toISOString()}::timestamptz)` },
+      set: { firstOpenedAt: sql`GREATEST(COALESCE(${broadcastListReads.firstOpenedAt}, ${now.toISOString()}::timestamptz), ${now.toISOString()}::timestamptz)` },
     });
   return true;
 }
@@ -469,9 +591,15 @@ export async function dismissListCue(
 ): Promise<boolean> {
   if (!(await isListReadable(db, input))) return false;
   const now = new Date();
+  /* Dismiss ALL currently cue-eligible lists together so Home cues never drip one per visit. */
+  const readable = await readListsForProfile(db, { profileId: input.profileId, cohortsOn: input.cohortsOn });
+  const idsToDismiss = new Set<string>([input.listId]);
+  for (const row of readable) {
+    if (row.cueEligible) idsToDismiss.add(row.id);
+  }
   await db
     .insert(broadcastListReads)
-    .values({ profileId: input.profileId, listId: input.listId, cueDismissedAt: now })
+    .values([...idsToDismiss].map((listId) => ({ profileId: input.profileId, listId, cueDismissedAt: now })))
     .onConflictDoUpdate({
       target: [broadcastListReads.profileId, broadcastListReads.listId],
       set: { cueDismissedAt: sql`COALESCE(${broadcastListReads.cueDismissedAt}, ${now.toISOString()}::timestamptz)` },
@@ -890,7 +1018,8 @@ export async function publishBroadcastList(
       .for('update');
     if (!current) return 'not_found' as const;
     if (current.revision !== input.expectedRevision) return 'conflict' as const;
-    if (current.status !== 'draft') return 'not_draft' as const;
+    /* Supports both initial Publish (draft -> published) and Put back (archived -> published). */
+    if (current.status !== 'draft' && current.status !== 'archived') return 'not_draft' as const;
 
     const [firstItem] = await tx
       .select({ id: broadcastItems.id })
@@ -904,11 +1033,12 @@ export async function publishBroadcastList(
       .update(broadcastLists)
       .set({
         status: 'published',
+        archivedAt: null,
         publishedAt: sql`COALESCE(${broadcastLists.publishedAt}, ${now.toISOString()}::timestamptz)`,
         revision: current.revision + 1,
         updatedAt: now,
       })
-      .where(and(eq(broadcastLists.id, current.id), ne(broadcastLists.status, 'archived')));
+      .where(eq(broadcastLists.id, current.id));
 
     return 'ok' as const;
   });

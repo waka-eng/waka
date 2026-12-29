@@ -294,7 +294,7 @@ describe('broadcast lists authoring, revisions, heldBack counts, and replaceMome
     const c5 = await (await appFor(org).request(`/api/groups/${groupId}/lists`)).json() as { lists: Array<{ counts: { openers: number | null } }> };
     expect(c5.lists[0]!.counts.openers).toBe(5);
 
-    // Archive -> 404 for readers, 409 on further edits
+    // Archive -> 404 for readers, 409 on further edits; Put back (publish from archived) restores it cleanly
     const arch = await appFor(org).request(`/api/groups/${groupId}/lists/${empty.id}/archive`, json({ expectedRevision: l2.revision }));
     expect(arch.status).toBe(200);
     expect((await appFor(m5).request(`/api/lists/${empty.id}`)).status).toBe(404);
@@ -303,6 +303,68 @@ describe('broadcast lists authoring, revisions, heldBack counts, and replaceMome
       title: 'After archive',
       items: [{ id: itemA.id, kind: 'text', body: 'Line one' }],
     }))).status).toBe(409);
+
+    const putBack = await appFor(org).request(`/api/groups/${groupId}/lists/${empty.id}/publish`, json({ expectedRevision: l2.revision + 1 }));
+    expect(putBack.status).toBe(200);
+    const putBackBody = await putBack.json() as { list: { status: string; archivedAt: string | null } };
+    expect(putBackBody.list.status).toBe('published');
+    expect(putBackBody.list.archivedAt).toBeNull();
+    expect((await appFor(m5).request(`/api/lists/${empty.id}`)).status).toBe(200);
+  });
+
+  it('shows unread dot/cue to late cohort joiners, excludes authors, dismisses all cues together, and hydrates placement & reflection in list detail', async () => {
+    const { org, groupId, joinCode, momentId } = await setupCohort();
+    const c1 = await appFor(org).request(`/api/groups/${groupId}/lists`, json({
+      title: 'Pre-published list 1',
+      groupMomentId: momentId,
+      items: [{ kind: 'text', body: 'Build small first.' }],
+    }));
+    const { list: d1 } = await c1.json() as { list: { id: string; revision: number; items: Array<{ id: string; revision: number }> } };
+    await appFor(org).request(`/api/groups/${groupId}/lists/${d1.id}/publish`, json({ expectedRevision: d1.revision }));
+
+    const c2 = await appFor(org).request(`/api/groups/${groupId}/lists`, json({
+      title: 'Pre-published list 2',
+      items: [{ kind: 'text', body: 'Second note.' }],
+    }));
+    const { list: d2 } = await c2.json() as { list: { id: string; revision: number } };
+    await appFor(org).request(`/api/groups/${groupId}/lists/${d2.id}/publish`, json({ expectedRevision: d2.revision }));
+
+    // Author is NOT told about their own list
+    const orgLists = await (await appFor(org).request('/api/lists')).json() as { lists: Array<{ id: string; isNew: boolean; cueEligible: boolean }> };
+    expect(orgLists.lists.every((row) => !row.isNew && !row.cueEligible)).toBe(true);
+
+    // Late joiner joins AFTER publish -> still sees both cohort lists as new & cueEligible
+    const late = await seedPerson('LateStudent', { accountCreatedAt: new Date(Date.now() + 5_000) });
+    expect((await appFor(late).request('/api/groups/join', json({ code: joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
+    const lateLists = await (await appFor(late).request('/api/lists')).json() as { lists: Array<{ id: string; isNew: boolean; cueEligible: boolean }> };
+    expect(lateLists.lists).toHaveLength(2);
+    expect(lateLists.lists.every((row) => row.isNew && row.cueEligible)).toBe(true);
+
+    // Dismissing one cue dismisses all current cues together
+    expect((await appFor(late).request(`/api/lists/${d1.id}/cue-dismissed`, { method: 'PUT' })).status).toBe(204);
+    const afterDismiss = await (await appFor(late).request('/api/lists')).json() as { lists: Array<{ id: string; isNew: boolean; cueEligible: boolean }> };
+    expect(afterDismiss.lists.every((row) => row.isNew && !row.cueEligible)).toBe(true);
+
+    // Save item, place in cohort, add a reflection -> GET /api/lists/:id hydrates inCohort + reflection in one call
+    const item = d1.items[0]!;
+    const key = listSaveRequestId(item.id, item.revision, 1);
+    const saveRes = await appFor(late).request('/api/inspirations', json(
+      { text: 'Build small first.', fromList: { itemId: item.id, revision: item.revision, times: 1 } },
+      { 'Idempotency-Key': key },
+    ));
+    const { inspiration } = await saveRes.json() as { inspiration: { id: string } };
+    expect((await appFor(late).request(`/api/inspirations/${inspiration.id}/groups/${groupId}`, put({ momentId }))).status).toBe(200);
+    expect((await appFor(late).request(`/api/inspirations/${inspiration.id}/reflections`, json({
+      question: 'What stood out to you?',
+      answer: 'This reminded me of our first prototype.',
+    }))).status).toBe(201);
+
+    const detail = await (await appFor(late).request(`/api/lists/${d1.id}`)).json() as {
+      list: { items: Array<{ saved: { inspirationId: string; inCohort: boolean; whoElse: unknown[]; reflection: string | null } | null }> };
+    };
+    expect(detail.list.items[0]!.saved?.inCohort).toBe(true);
+    expect(detail.list.items[0]!.saved?.reflection).toBe('This reminded me of our first prototype.');
+    expect(Array.isArray(detail.list.items[0]!.saved?.whoElse)).toBe(true);
   });
 });
 

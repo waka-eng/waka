@@ -40,7 +40,8 @@ export function CohortWeekView({
   basePath = "/week",
   backTo = "/",
   header,
-  topContent,
+  listsByMoment,
+  generalLists,
   onLeft,
 }: {
   scope: ProfileStorageScope;
@@ -52,8 +53,10 @@ export function CohortWeekView({
   backTo?: string;
   /** Optional space switcher header rendered above the cohort column. */
   header?: ReactNode;
-  /** Optional cohort-scoped lists rendered at the top of the cohort place. */
-  topContent?: ReactNode;
+  /** Talk-linked shared lists rendered inside each talk under its note. */
+  listsByMoment?: Record<string, ReactNode>;
+  /** General cohort shared lists rendered after the talks. */
+  generalLists?: ReactNode;
   onLeft: () => void;
 }): JSX.Element {
   const navigate = useNavigate();
@@ -94,7 +97,7 @@ export function CohortWeekView({
 
   return (
     <main className="waka-cohort-week" lang={locale === "ko-KR" ? "ko" : "en"} data-week>
-      <h1 className="sr-only">{seat.name || say("weekPlaceCohort")}</h1>
+      {header ? null : <h1 className="sr-only">{seat.name || say("weekPlaceCohort")}</h1>}
       <div className="waka-week-column">
         {header}
         <CohortPlace
@@ -106,7 +109,8 @@ export function CohortWeekView({
           timezone={seat.timezone}
           locale={locale}
           saidKnown={saidKnown}
-          topContent={topContent}
+          listsByMoment={listsByMoment}
+          generalLists={generalLists}
           said={
             <WeekSaid
               key={seat.id}

@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 /**
- * SHARED LISTS — KEY PARITY, BULK PASTE, READER UX, OFFLINE SAVE & PRIVACY
- * (goal `broadcast-lists`, Phase 4).
+ * SHARED LISTS — KEY PARITY, BULK PASTE, READER UX, OFFLINE SAVE, PRIVACY & AUTHORING
+ * (goal `broadcast-lists`).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP seams only:
  *   - `lib/api/inspirations` (`createInspiration`, `addInspirationReflection`)
  *   - `lib/api/cohorts` (`readPlacement`, `placeInCohort`, `takeOutOfCohort`, `getWhoElse`)
- * The real `ListReader`, `HomeBar`, `PublicChoice`, `WhoElse`, `broadcast-lists`
- * helpers, `cohort-placement`, `week-outbox`, and `localStorage` run intact.
+ * The real `ListReader`, `BroadcastComposer`, `HomeBar`, `PublicChoice`, `WhoElse`,
+ * `broadcast-lists` helpers, `cohort-placement`, `week-outbox`, and `localStorage` run intact.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ApiError } from "../src/lib/api/http";
@@ -99,13 +100,54 @@ const cohortList: ApiReaderBroadcastListDetail = {
   ],
 };
 
+const fourItemList: ApiReaderBroadcastListDetail = {
+  ...cohortList,
+  id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  itemCount: 4,
+  items: [
+    ...cohortList.items,
+    {
+      id: "33333333-3333-4333-8333-333333333333",
+      position: 2,
+      kind: "text",
+      body: "Ask a sharper question before opening a deck.",
+      secondaryText: null,
+      attribution: "Speaker B",
+      url: null,
+      revision: 1,
+      saved: {
+        inspirationId: "insp-pre-saved",
+        itemRevision: 1,
+        times: 1,
+        savedAt: "2026-12-29T02:00:00.000Z",
+        inCohort: true,
+        whoElse: [{ profileId: "p-3", name: "지훈 Jihun", hue: 210 }],
+        reflection: "Hydrated reflection from server",
+      },
+      saveTimes: 1,
+    },
+    {
+      id: "44444444-4444-4444-8444-444444444444",
+      position: 3,
+      kind: "text",
+      body: "Keep what stays with you after the room empties.",
+      secondaryText: null,
+      attribution: null,
+      url: null,
+      revision: 1,
+      saved: null,
+      saveTimes: 0,
+    },
+  ],
+};
+
 let host: HTMLDivElement, root: Root;
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
   vi.clearAllMocks();
-  mocks.readPlacement.mockResolvedValue(false);
+  mocks.readPlacement.mockResolvedValue(true);
   mocks.placeInCohort.mockResolvedValue(undefined);
   mocks.takeOutOfCohort.mockResolvedValue(undefined);
   mocks.getWhoElse.mockResolvedValue([{ profileId: "p-2", name: "민수 Minsu", hue: 140 }]);
@@ -124,6 +166,13 @@ const flush = async () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   }
 };
+
+function setControlValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
+  setter.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
 
 it("matches the API deterministic listSaveRequestId vector and produces locale-independent save payloads", async () => {
   const vector = await listSaveRequestId("11111111-2222-3333-4444-555555555555", 1, 1);
@@ -144,18 +193,21 @@ it("matches the API deterministic listSaveRequestId vector and produces locale-i
   expect("visibility" in linkPayload).toBe(false);
 });
 
-it("parseBulkPaste splits on CRLF blank lines, turns pure http(s) URLs into links, and drops no words", () => {
+it("parseBulkPaste splits CRLF blocks, bulleted lists, lifts trailing speaker lines, and recognizes bare links", () => {
   const parsed = parseBulkPaste(
-    "First line\r\nsecond line of same block\r\n\r\nhttps://waka.im/notes/one\r\n\r\n  한글 문장도 그대로  ",
+    "First line\r\n--Speaker One\r\n\r\n- Bullet alpha\r\n- Bullet beta\r\n\r\nhttps://waka.im/notes/one\r\n\r\nwaka.im/story\r\n\r\n  한글 문장도 그대로  ",
   );
   expect(parsed).toEqual([
-    { kind: "text", body: "First line\nsecond line of same block", url: null },
-    { kind: "link", body: "waka.im/notes/one", url: "https://waka.im/notes/one" },
-    { kind: "text", body: "한글 문장도 그대로", url: null },
+    { kind: "text", body: "First line", url: null, attribution: "Speaker One" },
+    { kind: "text", body: "Bullet alpha", url: null, attribution: null },
+    { kind: "text", body: "Bullet beta", url: null, attribution: null },
+    { kind: "link", body: "waka.im/notes/one", url: "https://waka.im/notes/one", attribution: null },
+    { kind: "link", body: "waka.im/story", url: "https://waka.im/story", attribution: null },
+    { kind: "text", body: "한글 문장도 그대로", url: null, attribution: null },
   ]);
 });
 
-it("ListReader supports List & One-by-one modes, private 1-tap save, Open on tap, PublicChoice, WhoElse only after placement, and Add a line", async () => {
+it("ListReader hides One-by-one on <4 items, states privacy rule, saves privately, verifies PublicChoice, fetches WhoElse strictly after placement, and clears reflection draft on Cancel", async () => {
   mocks.createInspiration.mockResolvedValue({
     id: "insp-saved-1",
     profileId: scope.profileId,
@@ -183,24 +235,10 @@ it("ListReader supports List & One-by-one modes, private 1-tap save, Open on tap
   });
   await flush();
 
-  // Default is Scannable List: both items visible
+  // Privacy rule is stated at the top; 2-item list omits One-by-one toggle
+  expect(host.querySelector("[data-privacy-rule]")?.textContent).toContain("Only you see it.");
   expect(host.querySelectorAll("[data-list-item]").length).toBe(2);
-
-  // Switch to One by one mode
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-mode="one"]')!.click();
-  });
-  expect(host.querySelectorAll("[data-list-item]").length).toBe(1);
-  expect(host.textContent).toContain("Build something small");
-
-  // Step forward & back
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="next-item"]')!.click();
-  });
-  expect(host.textContent).toContain("Small sharp tools");
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="prev-item"]')!.click();
-  });
+  expect(host.querySelector('[data-mode="one"]')).toBeNull();
 
   // Before saving, no PublicChoice or WhoElse is shown
   expect(host.querySelector("[data-post-save]")).toBeNull();
@@ -216,9 +254,13 @@ it("ListReader supports List & One-by-one modes, private 1-tap save, Open on tap
   const [payload, opts] = mocks.createInspiration.mock.calls[0]!;
   expect(payload.arrivedVia).toBe("list");
   expect(payload.fromList).toEqual({ itemId: "11111111-2222-3333-4444-555555555555", revision: 1, times: 1 });
-  expect(opts).toEqual({ requestId: "08e66c8d-162d-5c22-bf3e-4176cf0fba46", profile: scope.profileId });
+  expect(opts).toEqual({
+    requestId: "08e66c8d-162d-5c22-bf3e-4176cf0fba46",
+    profile: scope.profileId,
+    signal: expect.any(AbortSignal),
+  });
 
-  // Tapping Open / saved card opens the save (never deletes)
+  // Tapping Saved › opens the save (never deletes)
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-act="open-saved"]')!.click();
   });
@@ -239,23 +281,33 @@ it("ListReader supports List & One-by-one modes, private 1-tap save, Open on tap
   await flush();
 
   expect(mocks.placeInCohort).toHaveBeenCalledWith("insp-saved-1", "cohort-1", "moment-1");
-  expect(mocks.getWhoElse).toHaveBeenCalledWith("insp-saved-1", expect.any(AbortSignal));
+  expect(mocks.getWhoElse).toHaveBeenCalledWith("insp-saved-1");
   expect(host.querySelector("[data-who-else]")?.textContent).toContain("민수 Minsu");
 
-  // Add a line (reflection)
+  // Add a line -> Cancel clears persisted draft
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-act="add-line"]')!.click();
   });
-  const textarea = host.querySelector<HTMLTextAreaElement>(".waka-list-reflection-field")!;
+  const textarea = host.querySelector<HTMLTextAreaElement>(".waka-bl-reflection-field")!;
   await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-    setter.call(textarea, "Matches what we talked about.");
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    setControlValue(textarea, "Temporary draft");
   });
-  expect(readListReflectionDraft(scope, "insp-saved-1")?.text).toBe("Matches what we talked about.");
-
+  expect(readListReflectionDraft(scope, "insp-saved-1")?.text).toBe("Temporary draft");
   await act(async () => {
-    host.querySelector<HTMLButtonElement>(".waka-list-reflection-submit")!.click();
+    host.querySelector<HTMLButtonElement>(".waka-bl-reflection-cancel")!.click();
+  });
+  expect(readListReflectionDraft(scope, "insp-saved-1")).toBeNull();
+
+  // Reopen Add a line and submit
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="add-line"]')!.click();
+  });
+  const textarea2 = host.querySelector<HTMLTextAreaElement>(".waka-bl-reflection-field")!;
+  await act(async () => {
+    setControlValue(textarea2, "Matches what we talked about.");
+  });
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>(".waka-bl-reflection-submit")!.click();
   });
   await flush();
 
@@ -266,6 +318,40 @@ it("ListReader supports List & One-by-one modes, private 1-tap save, Open on tap
   );
   expect(readListReflectionDraft(scope, "insp-saved-1")).toBeNull();
   expect(host.textContent).toContain("Matches what we talked about.");
+});
+
+it("ListReader shows One-by-one on 4+ items with calm end screen and hydrates saved state with zero N+1 requests", async () => {
+  await act(async () => {
+    root.render(<ListReader scope={scope} list={fourItemList} locale="en-US" onOpenSave={() => undefined} />);
+  });
+  await flush();
+
+  // Hydrated item 3 renders WhoElse & reflection directly without firing extra readPlacement/getWhoElse requests
+  expect(mocks.readPlacement).not.toHaveBeenCalled();
+  expect(mocks.getWhoElse).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("지훈 Jihun");
+  expect(host.textContent).toContain("Hydrated reflection from server");
+
+  // Switch to One by one mode
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-mode="one"]')!.click();
+  });
+  expect(host.querySelectorAll("[data-list-item]").length).toBe(1);
+  expect(host.textContent).toContain("Build something small");
+
+  // Step through all 4 cards to the calm end screen
+  for (let i = 0; i < 4; i++) {
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="next-item"]')!.click();
+    });
+  }
+  expect(host.querySelector("[data-one-end]")?.textContent).toContain("That’s all for now.");
+
+  // Return to full list
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="back-to-list"]')!.click();
+  });
+  expect(host.querySelectorAll("[data-list-item]").length).toBe(4);
 });
 
 it("queues offline list saves in week-outbox and keeps post-save cohort controls hidden while unsent", async () => {
@@ -283,7 +369,7 @@ it("queues offline list saves in week-outbox and keeps post-save cohort controls
 
   expect(weekOutboxWaiting(scope)).toBe(1);
   expect(host.querySelector("[data-post-save]")).toBeNull();
-  expect(host.textContent).toContain("Saved on this device");
+  expect(host.querySelector("[data-waiting]")).not.toBeNull();
 });
 
 it("HomeBar linked notice triggers onOpen on text click and onDismiss on × click", async () => {
@@ -310,8 +396,9 @@ it("HomeBar linked notice triggers onOpen on text click and onDismiss on × clic
   expect(onDismiss).toHaveBeenCalledTimes(1);
 });
 
-it("BroadcastComposer supports Bulk Paste preview, draft creation, publish, take down, and held-back (< 5) counts", async () => {
+it("BroadcastComposer supports paste-first auto-merge, publish confirmation, Open list, per-item savers, 2-tap Take down, Put back, and 409 conflict overwrite", async () => {
   let stored: ApiAuthoredBroadcastList[] = [];
+  let failNextUpdateWithConflict = false;
   const api: BroadcastAuthorApi = {
     list: vi.fn(async () => stored),
     create: vi.fn(async (input) => {
@@ -340,13 +427,18 @@ it("BroadcastComposer supports Bulk Paste preview, draft creation, publish, take
           attribution: item.attribution ?? null,
           url: item.url ?? null,
           revision: 1,
-          savers: 0,
+          savers: i === 0 ? null : 6,
         })),
       };
       stored = [made];
       return made;
     }),
     update: vi.fn(async (_id, input) => {
+      if (failNextUpdateWithConflict) {
+        failNextUpdateWithConflict = false;
+        stored[0] = { ...stored[0]!, title: "Remote title", revision: stored[0]!.revision + 1 };
+        throw new ApiError({ status: 409, message: "Conflict" });
+      }
       stored[0] = { ...stored[0]!, title: input.title, revision: stored[0]!.revision + 1 };
       return stored[0]!;
     }),
@@ -356,6 +448,7 @@ it("BroadcastComposer supports Bulk Paste preview, draft creation, publish, take
         status: "published",
         revision: stored[0]!.revision + 1,
         publishedAt: "2026-12-29T01:05:00.000Z",
+        archivedAt: null,
         counts: { openers: null, savers: 6 },
       };
       return stored[0]!;
@@ -372,7 +465,11 @@ it("BroadcastComposer supports Bulk Paste preview, draft creation, publish, take
   };
 
   await act(async () => {
-    root.render(<BroadcastComposer locale="en-US" api={api} />);
+    root.render(
+      <MemoryRouter>
+        <BroadcastComposer locale="en-US" api={api} targetLabel="SNUTI 2027" isCohort storageId="test-cohort" />
+      </MemoryRouter>,
+    );
   });
   await flush();
 
@@ -380,33 +477,24 @@ it("BroadcastComposer supports Bulk Paste preview, draft creation, publish, take
     host.querySelector<HTMLButtonElement>('[data-act="new-broadcast"]')!.click();
   });
 
+  // Paste box is open immediately on New list
   const titleInput = host.querySelector<HTMLInputElement>('[aria-label="Title"]')!;
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    setter.call(titleInput, "January notes");
-    titleInput.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-
-  // Bulk paste two items (one text, one link) with live preview before adding
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="toggle-bulk"]')!.click();
-  });
   const bulkArea = host.querySelector<HTMLTextAreaElement>("[data-bulk-paste] textarea")!;
   await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-    setter.call(bulkArea, "A sharp line to remember.\r\n\r\nhttps://waka.im/story");
-    bulkArea.dispatchEvent(new Event("input", { bubbles: true }));
+    setControlValue(titleInput, "January notes");
+    setControlValue(bulkArea, "A sharp line to remember.\r\n--Speaker X\r\n\r\nwaka.im/story");
   });
   expect(host.querySelectorAll("[data-bulk-preview] li").length).toBe(2);
 
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="apply-bulk"]')!.click();
-  });
-  expect(host.querySelectorAll("[data-draft-item]").length).toBe(2);
-
-  // Save draft then publish
+  // Publish directly WITHOUT clicking "Add these" — auto-merges pasted items & asks confirmation naming SNUTI 2027
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-act="save-publish"]')!.click();
+  });
+  expect(host.querySelector("[data-publish-confirm]")?.textContent).toContain("2 lines");
+  expect(host.querySelector("[data-publish-confirm]")?.textContent).toContain("SNUTI 2027");
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="confirm-publish"]')!.click();
   });
   await flush();
 
@@ -414,12 +502,55 @@ it("BroadcastComposer supports Bulk Paste preview, draft creation, publish, take
   expect(api.publish).toHaveBeenCalledWith("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 1);
   expect(host.querySelector("[data-counts]")?.textContent).toContain("Under 5");
   expect(host.querySelector("[data-counts]")?.textContent).toContain("6");
+  expect(host.querySelector("[data-item-savers]")?.textContent).toContain("Under 5");
+  expect(host.querySelector<HTMLAnchorElement>('[data-act="open-list"]')?.getAttribute("href")).toBe(
+    "/lists/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  );
 
-  // Take down
+  // Edit and hit 409 conflict -> Save mine over it retries with latest revision
+  failNextUpdateWithConflict = true;
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="edit-list"]')!.click();
+  });
+  const editTitle = host.querySelector<HTMLInputElement>('[aria-label="Title"]')!;
+  await act(async () => {
+    setControlValue(editTitle, "My local title");
+  });
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="save-draft"]')!.click();
+  });
+  await flush();
+  expect(host.querySelector("[data-broadcast-conflict]")).not.toBeNull();
+  // Local words stayed intact
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Title"]')?.value).toBe("My local title");
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="conflict-overwrite"]')!.click();
+  });
+  await flush();
+  expect(api.update).toHaveBeenLastCalledWith(
+    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    expect.objectContaining({ expectedRevision: 3, title: "My local title" }),
+  );
+
+  // Two-tap Take down
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-act="take-down-list"]')!.click();
   });
+  expect(api.archive).not.toHaveBeenCalled();
+  expect(host.querySelector("[data-takedown-confirm]")).not.toBeNull();
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="confirm-take-down"]')!.click();
+  });
   await flush();
-  expect(api.archive).toHaveBeenCalledWith("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 2);
+  expect(api.archive).toHaveBeenCalledTimes(1);
   expect(host.querySelector('[data-authored-list]')?.getAttribute("data-status")).toBe("archived");
+
+  // Put back re-publishes the archived list
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="put-back-list"]')!.click();
+  });
+  await flush();
+  expect(host.querySelector('[data-authored-list]')?.getAttribute("data-status")).toBe("published");
 });

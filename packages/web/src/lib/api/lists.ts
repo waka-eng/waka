@@ -3,6 +3,7 @@
  * `/api/groups/:groupId/lists`) — mirrors `packages/api/src/routes/lists.ts`
  * and `packages/api/src/lib/broadcast-lists.ts` (goal `broadcast-lists`).
  */
+import type { ApiWhoElsePerson } from "./cohorts";
 import { ApiError, apiPath, getJson, postJson, putJson, requestVoid } from "./http";
 
 export type ApiBroadcastAudience = "everyone" | "cohort";
@@ -24,6 +25,9 @@ export interface ApiReaderBroadcastItem {
     itemRevision: number;
     times: number;
     savedAt: string;
+    inCohort?: boolean;
+    whoElse?: ApiWhoElsePerson[];
+    reflection?: string | null;
   } | null;
   saveTimes: number;
 }

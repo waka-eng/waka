@@ -191,7 +191,7 @@ const MORE_AFTER = 3;
 /** The page holds its place this long for what stands higher up; a dead hall answers nothing. */
 const LAID_BY_MS = 2_000;
 
-export function CohortPlace({ scope, said, saidKnown = true, cohortId, cohortName, moments, timezone, locale, onLeft, topContent }: {
+export function CohortPlace({ scope, said, saidKnown = true, cohortId, cohortName, moments, timezone, locale, onLeft, listsByMoment, generalLists }: {
   /** Whose notes: a talk's own note stands inside its talk (2026-12-28). Absent, no note is drawn. */
   scope?: ProfileStorageScope;
   /** What WAKA says about the week (`WeekSaid`): after the talk on now and its note, else first. */
@@ -199,8 +199,10 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, cohortNam
   /** It is known what that is, so it will not grow any more. */
   saidKnown?: boolean;
   cohortId: string; cohortName?: string; moments: ApiCohortMoment[]; timezone: string; locale: SupportedLocale; onLeft: () => void;
-  /** Optional cohort-scoped lists rendered cleanly at the top of the cohort place. */
-  topContent?: ReactNode;
+  /** Shared lists tied to a specific talk: rendered inside that talk right below its note. */
+  listsByMoment?: Record<string, ReactNode>;
+  /** Shared lists not tied to a single talk: rendered after the talks so a live talk never shifts. */
+  generalLists?: ReactNode;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [people, setPeople] = useState<ApiCohortPerson[]>([]);
@@ -359,6 +361,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, cohortNam
     return (
       <div className="waka-cohort-opened">
         {note}
+        {listsByMoment?.[moment.id] ?? null}
         {onNow ? said : null}
         {!laid ? null : <>
         {seen.waiting ? <p className="waka-cohort-saver" role="status" data-talk-waiting><WorkingLights words={say("loading")} /></p> : null}
@@ -409,7 +412,6 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, cohortNam
 
   return (
     <section className="waka-cohort-place" data-cohort-place>
-      {topContent}
       {onNow ? null : said}
       {onNow ? null : meet}
       {here && opened && (laid || onNow) ? (
@@ -436,6 +438,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, cohortNam
         </div>
       ) : null}
       {!laid || moments.length ? null : <p className="waka-week-none" data-no-talks>{say("weekNoTalks")}</p>}
+      {laid ? generalLists : null}
       {footLaid ? <div className="waka-cohort-foot">
       {me && !me.organizer && pod ? <PodPart key={back} cohortId={cohortId} locale={locale} read={pod} /> : null}
       {people.length ? (

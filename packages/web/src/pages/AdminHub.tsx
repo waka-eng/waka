@@ -1,11 +1,12 @@
 /**
- * `/admin` — Admin hub shell (goal `broadcast-lists`, Phase 5).
+ * `/admin` — Admin hub shell (goal `broadcast-lists`).
  *
  * Production-safe admin surface gated server-side by `WAKA_ADMIN_HUB=1` and
- * `requireAdminUser` (verified allowlisted email). Ships the Broadcasts tab
- * for publishing global lists (`audience = 'everyone'`).
+ * `requireAdminUser` (verified allowlisted email). Ships the global
+ * BroadcastComposer (`audience = 'everyone'`) with a stabilized auth-error
+ * handler so re-renders never wipe an open draft.
  */
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { BroadcastComposer } from "../components/BroadcastComposer";
@@ -40,6 +41,8 @@ export default function AdminHub(): JSX.Element {
     [],
   );
 
+  const handleAuthError = useCallback(() => setClosed(true), []);
+
   if (closed) {
     return (
       <Door
@@ -56,14 +59,15 @@ export default function AdminHub(): JSX.Element {
 
   return (
     <main className="waka-page waka-console" data-admin-hub data-held-scroller>
-      <SurfaceHeader locale={locale} back={{ kind: "close", onBack: () => navigate("/") }} />
+      <SurfaceHeader locale={locale} back={{ kind: "close", onBack: () => navigate("/") }} gesture="/admin" />
       <h1 className="waka-console-title">{say("adminHubTitle")}</h1>
-      <nav className="waka-broadcast-tabs" aria-label={say("adminHubTitle")}>
-        <button type="button" className="waka-broadcast-tab" data-active="1">
-          {say("adminHubTabBroadcasts")}
-        </button>
-      </nav>
-      <BroadcastComposer locale={locale} api={api} onAuthError={() => setClosed(true)} />
+      <BroadcastComposer
+        locale={locale}
+        api={api}
+        targetLabel={say("broadcastEveryone")}
+        storageId="admin"
+        onAuthError={handleAuthError}
+      />
     </main>
   );
 }

@@ -5659,7 +5659,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
      its network, and a page whose code was never fetched cannot open there. */
   const seated = Boolean(cohort.seat);
   useEffect(() => { if (seated) void import('./Week').catch(() => undefined); }, [seated]);
-  useEffect(() => { if (together.showDoor) void import('./Together').catch(() => undefined); }, [together.showDoor]);
+  useEffect(() => {
+    if (together.showDoor) {
+      void import('./Together').catch(() => undefined);
+      void import('./ListDetail').catch(() => undefined);
+    }
+  }, [together.showDoor]);
   const [noteInCohort, setNoteInCohort] = useState(false);
   const [noteCohortId, setNoteCohortId] = useState<string | null>(null);
   const activeCohortSeat = useMemo(() => {
@@ -6242,6 +6247,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
     ...(screenWay ? { onHomeScreen: () => navigate('/home-screen') } : {}),
+    ...(auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') } : {}),
+    ...(cohort.seats.some((s) => s.role === 'owner') ? { onCohortConsole: () => navigate('/cohort-console') } : {}),
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
       /* The bar's photo button is not on that page; its two doors are. */
@@ -13527,7 +13534,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? erased => { if (erased) momentLost(erased); refreshPersonalArchive(); } : undefined}
         onNoteOpen={savedNoteChanged} onNoteEdited={kept.changed}
-        cohort={cohort.seat && storageScope && conversationScope.profileId === storageScope.profileId ? { seat: cohort.seat, scope: storageScope } : undefined}
+        cohort={cohort.seat && storageScope && conversationScope.profileId === storageScope.profileId ? { seat: cohort.seat, seats: cohort.seats, scope: storageScope } : undefined}
         note={viewNavigation.view.note}
         onNoteAddress={noteAddressChanged}
         key={`${conversationScope.accountId}:${conversationScope.profileId}:saves`}

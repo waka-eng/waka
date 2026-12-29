@@ -1,21 +1,23 @@
 /**
- * Shared list reader (goal `broadcast-lists`, Phase 4).
+ * Shared list reader (goal `broadcast-lists`).
  *
- * - Scannable List view by default, with a `One by one` mode toggle.
- * - One-tap Save sends the standard private `POST /api/inspirations` with a
- *   deterministic `Idempotency-Key` (`listSaveRequestId`) and falls back to
- *   `enqueueWeekSaves` when offline.
- * - Tapping an already-saved card (or `Open`) opens that save and never
- *   deletes it.
- * - Once saved with a server id, quietly reveals:
- *   · `PublicChoice` (`Private / Public`) and `WhoElse` (ONLY after placed
- *     publicly) on cohort lists;
- *   · `Add a line` (`POST /api/inspirations/:id/reflections` with a fixed
- *     locale-independent question and device-kept retry draft).
+ * Design principles:
+ * - States the one rule up front: "Save what you want to remember. Only you see it."
+ * - Quote leads in `--t-lead`; speaker attribution & secondary lines sit quiet.
+ * - Uses WAKA's `--save-card-fill` surface with light indicating saved state,
+ *   never generic wireframe boxes.
+ * - Per-item saving state with a 3-second handover to `enqueueWeekSaves` so
+ *   slow Wi-Fi never blocks other cards.
+ * - Hydrates `inCohort`, `whoElse`, and `reflection` directly from the list
+ *   response (zero per-card N+1 fan-out), verifies placement on toggle, and
+ *   fetches `whoElse` strictly AFTER placement lands.
+ * - Shows `One by one` toggle on lists with 4+ items (centered editorial card,
+ *   progress dots, Next under thumb, calm ending returning to list).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getWhoElse, readPlacement, type ApiWhoElsePerson } from "../lib/api/cohorts";
+import { ApiError } from "../lib/api/http";
 import { addInspirationReflection, createInspiration } from "../lib/api/inspirations";
 import type { ApiReaderBroadcastItem, ApiReaderBroadcastListDetail } from "../lib/api/lists";
 import {
@@ -27,14 +29,17 @@ import {
   writeListReflectionDraft,
 } from "../lib/broadcast-lists";
 import { placeSaveInCohort, placementWaits, takeSaveOutOfCohort } from "../lib/cohort-placement";
-import { t, type SupportedLocale } from "../lib/i18n";
+import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
+import { useNetworkGone } from "../lib/use-network-gone";
 import { enqueueWeekSaves, mayStillArrive, watchOutbox } from "../lib/week-outbox";
 import { PublicChoice } from "./PublicChoice";
 import { WhoElse } from "./WhoElse";
 
 type ReadMode = "list" | "one";
+const ONE_BY_ONE_MIN_ITEMS = 4;
+const SAVE_HANDOVER_MS = 3_000;
 
 interface WaitingOfflineItem {
   requestId: string;
@@ -59,7 +64,9 @@ function ListItemCard({
   locale,
   saving,
   waitingOffline,
+  networkGone,
   saveError,
+  centered = false,
   onSave,
   onOpenSave,
 }: {
@@ -69,7 +76,9 @@ function ListItemCard({
   locale: SupportedLocale;
   saving: boolean;
   waitingOffline: boolean;
+  networkGone: boolean;
   saveError: boolean;
+  centered?: boolean;
   onSave: (item: ApiReaderBroadcastItem) => void;
   onOpenSave: (inspirationId: string) => void;
 }): JSX.Element {
@@ -77,16 +86,65 @@ function ListItemCard({
   const inspirationId = item.saved?.inspirationId ?? null;
   const isCohort = list.audience === "cohort" && Boolean(list.groupId);
 
-  const [inCohort, setInCohort] = useState(false);
+  /* Never draw Private/Public until we genuinely know the placement status. */
+  const [inCohort, setInCohort] = useState<boolean | null>(() => {
+    if (!isCohort || !inspirationId) return null;
+    if (typeof item.saved?.inCohort === "boolean") {
+      return item.saved.inCohort || (list.groupId ? placementWaits(scope, inspirationId, list.groupId) : false);
+    }
+    return null;
+  });
   const [placementBusy, setPlacementBusy] = useState(false);
-  const [whoElse, setWhoElse] = useState<ApiWhoElsePerson[]>([]);
+  const [placementError, setPlacementError] = useState<string>("");
+  const [whoElse, setWhoElse] = useState<ApiWhoElsePerson[]>(() => item.saved?.whoElse ?? []);
 
   const [lineOpen, setLineOpen] = useState(false);
   const [lineText, setLineText] = useState("");
   const [lineRequestId, setLineRequestId] = useState<string>("");
   const [lineSending, setLineSending] = useState(false);
   const [lineError, setLineError] = useState(false);
-  const [savedLine, setSavedLine] = useState<string | null>(null);
+  const [savedLine, setSavedLine] = useState<string | null>(() => item.saved?.reflection ?? null);
+  const lastFailedLineText = useRef<string | null>(null);
+
+  // Sync hydrated values when item.saved updates (e.g. fresh save or list reload).
+  useEffect(() => {
+    if (!inspirationId) {
+      setInCohort(null);
+      setWhoElse([]);
+      setSavedLine(null);
+      return;
+    }
+    if (item.saved?.reflection) setSavedLine(item.saved.reflection);
+    if (isCohort && list.groupId) {
+      if (typeof item.saved?.inCohort === "boolean") {
+        const localWaiting = placementWaits(scope, inspirationId, list.groupId);
+        setInCohort(item.saved.inCohort || localWaiting);
+        setWhoElse(item.saved.whoElse ?? []);
+      } else {
+        const localWaiting = placementWaits(scope, inspirationId, list.groupId);
+        if (localWaiting) {
+          setInCohort(true);
+        } else {
+          const controller = new AbortController();
+          void readPlacement(inspirationId, list.groupId, controller.signal)
+            .then((placed) => {
+              if (!controller.signal.aborted) setInCohort(placed);
+            })
+            .catch(() => undefined);
+          return () => controller.abort();
+        }
+      }
+    }
+  }, [
+    inspirationId,
+    isCohort,
+    list.groupId,
+    item.saved?.inCohort,
+    item.saved?.reflection,
+    item.saved?.whoElse,
+    scope.accountId,
+    scope.profileId,
+  ]);
 
   // Restore any unsent reflection draft when the server inspiration id is known.
   useEffect(() => {
@@ -99,54 +157,37 @@ function ListItemCard({
     }
   }, [scope.accountId, scope.profileId, inspirationId]);
 
-  // Read existing placement for already-saved items on a cohort list.
-  useEffect(() => {
-    if (!isCohort || !list.groupId || !inspirationId) {
-      setInCohort(false);
-      setWhoElse([]);
-      return;
-    }
-    const controller = new AbortController();
-    const localWaiting = placementWaits(scope, inspirationId, list.groupId);
-    if (localWaiting) setInCohort(true);
-    void readPlacement(inspirationId, list.groupId, controller.signal)
-      .then((placed) => {
-        if (controller.signal.aborted) return;
-        const active = placed || placementWaits(scope, inspirationId, list.groupId!);
-        setInCohort(active);
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [isCohort, list.groupId, inspirationId, scope.accountId, scope.profileId]);
-
-  // Privacy invariant: fetch `WhoElse` ONLY AFTER the save is placed publicly.
-  useEffect(() => {
-    if (!isCohort || !inspirationId || !inCohort) {
-      setWhoElse([]);
-      return;
-    }
-    const controller = new AbortController();
-    void getWhoElse(inspirationId, controller.signal)
-      .then((people) => {
-        if (!controller.signal.aborted) setWhoElse(people);
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [isCohort, inspirationId, inCohort]);
-
   const handleTogglePublic = async (next: boolean) => {
-    if (!list.groupId || !inspirationId || placementBusy) return;
+    if (!list.groupId || !inspirationId || placementBusy || inCohort === null) return;
     setPlacementBusy(true);
-    setInCohort(next);
+    setPlacementError("");
+    let sent = false;
     try {
       if (next) {
         await placeSaveInCohort(scope, inspirationId, list.groupId, list.groupMomentId);
+        sent = true;
+        const confirmed =
+          placementWaits(scope, inspirationId, list.groupId) || (await readPlacement(inspirationId, list.groupId));
+        setInCohort(confirmed);
+        if (!confirmed) {
+          setPlacementError(say("cohortPutFailed"));
+        } else {
+          /* Fetch WhoElse strictly AFTER placement is confirmed. */
+          void getWhoElse(inspirationId)
+            .then((people) => setWhoElse(people))
+            .catch(() => undefined);
+        }
       } else {
-        setWhoElse([]);
         await takeSaveOutOfCohort(scope, inspirationId, list.groupId);
+        setInCohort(false);
+        setWhoElse([]);
       }
-    } catch {
-      setInCohort(!next);
+    } catch (error) {
+      if (sent && !(error instanceof ApiError)) {
+        setInCohort(true);
+      } else {
+        setPlacementError(say(next ? "cohortPutFailed" : "cohortTakeOutFailed"));
+      }
     } finally {
       setPlacementBusy(false);
     }
@@ -155,6 +196,7 @@ function ListItemCard({
   const openLineComposer = () => {
     if (!inspirationId) return;
     setLineError(false);
+    lastFailedLineText.current = null;
     setLineRequestId((prev) => prev || crypto.randomUUID());
     setLineOpen(true);
   };
@@ -163,9 +205,25 @@ function ListItemCard({
     setLineText(nextText);
     setLineError(false);
     if (!inspirationId) return;
-    const reqId = lineRequestId || crypto.randomUUID();
-    if (!lineRequestId) setLineRequestId(reqId);
+    /* Mint a fresh Idempotency-Key if the person edits their words after a failed send,
+       so the server never refuses the changed retry with 409. */
+    const needFreshKey =
+      !lineRequestId || (lastFailedLineText.current !== null && nextText.trim() !== lastFailedLineText.current);
+    const reqId = needFreshKey ? crypto.randomUUID() : lineRequestId;
+    if (needFreshKey) {
+      setLineRequestId(reqId);
+      lastFailedLineText.current = null;
+    }
     writeListReflectionDraft(scope, inspirationId, { text: nextText, requestId: reqId });
+  };
+
+  const handleLineCancel = () => {
+    setLineOpen(false);
+    setLineError(false);
+    setLineText("");
+    setLineRequestId("");
+    lastFailedLineText.current = null;
+    if (inspirationId) clearListReflectionDraft(scope, inspirationId);
   };
 
   const handleLineSubmit = async (event: React.FormEvent) => {
@@ -173,8 +231,7 @@ function ListItemCard({
     if (!inspirationId || lineSending) return;
     const trimmed = lineText.trim();
     if (!trimmed) {
-      setLineOpen(false);
-      clearListReflectionDraft(scope, inspirationId);
+      handleLineCancel();
       return;
     }
     const reqId = lineRequestId || crypto.randomUUID();
@@ -192,8 +249,10 @@ function ListItemCard({
       setSavedLine(trimmed);
       setLineText("");
       setLineRequestId("");
+      lastFailedLineText.current = null;
       setLineOpen(false);
     } catch {
+      lastFailedLineText.current = trimmed;
       setLineError(true);
     } finally {
       setLineSending(false);
@@ -206,43 +265,74 @@ function ListItemCard({
 
   return (
     <article
-      className="waka-list-card"
+      className={`waka-bl-card${centered ? " waka-bl-card--solo" : ""}`}
       data-list-item={item.id}
       data-saved={inspirationId ? "1" : undefined}
       data-waiting={waitingOffline ? "1" : undefined}
     >
-      <div
-        className="waka-list-card-body"
-        {...(inspirationId
-          ? {
-              role: "button",
-              tabIndex: 0,
-              onClick: handleCardBodyClick,
-              onKeyDown: (event: React.KeyboardEvent) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onOpenSave(inspirationId);
-                }
-              },
-            }
-          : {})}
-      >
-        <p lang={textLang(item.body)}>{item.body}</p>
-        {item.secondaryText ? (
-          <p className="waka-list-card-secondary" lang={textLang(item.secondaryText)}>
-            {item.secondaryText}
+      <div className="waka-bl-card-main">
+        <div
+          className="waka-bl-card-body"
+          {...(inspirationId
+            ? {
+                role: "button",
+                tabIndex: 0,
+                onClick: handleCardBodyClick,
+                onKeyDown: (event: React.KeyboardEvent) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onOpenSave(inspirationId);
+                  }
+                },
+              }
+            : {})}
+        >
+          <p className="waka-bl-card-quote" lang={textLang(item.body)}>
+            {item.body}
           </p>
-        ) : null}
-        {item.attribution ? (
-          <p className="waka-list-card-attribution" lang={textLang(item.attribution)}>
-            {item.attribution}
-          </p>
-        ) : null}
+          {item.secondaryText ? (
+            <p className="waka-bl-card-secondary" lang={textLang(item.secondaryText)}>
+              {item.secondaryText}
+            </p>
+          ) : null}
+          {item.attribution ? (
+            <p className="waka-bl-card-attribution" lang={textLang(item.attribution)}>
+              {item.attribution}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="waka-bl-card-act" onClick={(event) => event.stopPropagation()}>
+          {inspirationId ? (
+            <button
+              type="button"
+              className="waka-bl-open-btn"
+              data-act="open-saved"
+              onClick={() => onOpenSave(inspirationId)}
+            >
+              {say("listSavedItem")} ›
+            </button>
+          ) : waitingOffline ? (
+            <span className="waka-bl-waiting" role="status">
+              {say(networkGone ? "worldSaveWaits" : "worldSendsItself")}
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="waka-bl-save-btn"
+              data-act="save-item"
+              disabled={saving}
+              onClick={() => onSave(item)}
+            >
+              {saving ? say("listSavingItem") : say("listSaveItem")}
+            </button>
+          )}
+        </div>
       </div>
 
       {item.kind === "link" && item.url ? (
         <a
-          className="waka-list-card-link"
+          className="waka-bl-card-link"
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
@@ -253,41 +343,15 @@ function ListItemCard({
         </a>
       ) : null}
 
-      <div className="waka-list-card-foot" onClick={(event) => event.stopPropagation()}>
-        {inspirationId ? (
-          <button
-            type="button"
-            className="waka-list-open-btn"
-            data-act="open-saved"
-            onClick={() => onOpenSave(inspirationId)}
-          >
-            {say("listSavedItem")} · {say("listOpenSaved")}
-          </button>
-        ) : waitingOffline ? (
-          <p className="waka-list-status" role="status">
-            {say("listWaitingOffline")}
-          </p>
-        ) : (
-          <button
-            type="button"
-            className="waka-list-save-btn"
-            data-act="save-item"
-            disabled={saving}
-            onClick={() => onSave(item)}
-          >
-            {saving ? say("listSavingItem") : say("listSaveItem")}
-          </button>
-        )}
-        {saveError ? (
-          <p className="waka-list-status" role="alert">
-            {say("listSaveError")}
-          </p>
-        ) : null}
-      </div>
+      {saveError ? (
+        <p className="waka-bl-status" role="alert">
+          {say("listSaveError")}
+        </p>
+      ) : null}
 
       {inspirationId ? (
-        <div className="waka-list-post-save" data-post-save onClick={(event) => event.stopPropagation()}>
-          {isCohort && list.groupId ? (
+        <div className="waka-bl-post-save" data-post-save onClick={(event) => event.stopPropagation()}>
+          {isCohort && list.groupId && inCohort !== null ? (
             <PublicChoice
               on={inCohort}
               onChange={(next) => void handleTogglePublic(next)}
@@ -299,10 +363,10 @@ function ListItemCard({
             />
           ) : null}
 
-          {!lineOpen ? (
+          {!lineOpen && !savedLine ? (
             <button
               type="button"
-              className="waka-list-add-line-btn"
+              className="waka-bl-add-line-btn"
               data-act="add-line"
               onClick={openLineComposer}
             >
@@ -310,16 +374,22 @@ function ListItemCard({
             </button>
           ) : null}
 
-          {savedLine ? (
-            <p className="waka-list-reflection-saved" lang={textLang(savedLine)}>
+          {placementError ? (
+            <p className="waka-bl-status" role="alert">
+              {placementError}
+            </p>
+          ) : null}
+
+          {savedLine && !lineOpen ? (
+            <p className="waka-bl-reflection-saved" lang={textLang(savedLine)}>
               {savedLine}
             </p>
           ) : null}
 
           {lineOpen ? (
-            <form className="waka-list-reflection-form" onSubmit={(event) => void handleLineSubmit(event)}>
+            <form className="waka-bl-reflection-form" onSubmit={(event) => void handleLineSubmit(event)}>
               <textarea
-                className="waka-list-reflection-field"
+                className="waka-bl-reflection-field"
                 rows={2}
                 value={lineText}
                 disabled={lineSending}
@@ -328,22 +398,23 @@ function ListItemCard({
                 onChange={(event) => handleLineChange(event.target.value)}
               />
               {lineError ? (
-                <p className="waka-list-status" role="alert">
+                <p className="waka-bl-status" role="alert">
                   {say("listAddLineError")}
                 </p>
               ) : null}
-              <div className="waka-list-reflection-acts">
-                <button type="submit" className="waka-list-reflection-submit" disabled={lineSending || !lineText.trim()}>
+              <div className="waka-bl-reflection-acts">
+                <button
+                  type="submit"
+                  className="waka-bl-reflection-submit"
+                  disabled={lineSending || !lineText.trim()}
+                >
                   {say("listAddLineSave")}
                 </button>
                 <button
                   type="button"
-                  className="waka-list-reflection-cancel"
+                  className="waka-bl-reflection-cancel"
                   disabled={lineSending}
-                  onClick={() => {
-                    setLineOpen(false);
-                    setLineError(false);
-                  }}
+                  onClick={handleLineCancel}
                 >
                   {say("listAddLineCancel")}
                 </button>
@@ -362,32 +433,44 @@ export function ListReader({
   scope,
   list: initialList,
   locale,
+  initialMode = "list",
+  initialIndex = 0,
+  onViewChange,
   onOpenSave,
-  onBack,
-  backLabel,
 }: {
   scope: ProfileStorageScope;
   list: ApiReaderBroadcastListDetail;
   locale: SupportedLocale;
+  initialMode?: ReadMode;
+  initialIndex?: number;
+  onViewChange?: (view: { mode: ReadMode; index: number }) => void;
   onOpenSave: (inspirationId: string) => void;
-  onBack?: () => void;
-  backLabel?: string;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const networkGone = useNetworkGone();
   const [list, setList] = useState<ApiReaderBroadcastListDetail>(initialList);
-  const [mode, setMode] = useState<ReadMode>("list");
-  const [index, setIndex] = useState(0);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const allowOneByOne = list.items.length >= ONE_BY_ONE_MIN_ITEMS;
+  const [mode, setMode] = useState<ReadMode>(() => (allowOneByOne ? initialMode : "list"));
+  const [index, setIndex] = useState<number>(() => Math.min(Math.max(0, initialIndex), list.items.length));
+  const [savingIds, setSavingIds] = useState<Record<string, boolean>>({});
   const [errorByItem, setErrorByItem] = useState<Record<string, boolean>>({});
   const [waitingByItem, setWaitingByItem] = useState<Record<string, WaitingOfflineItem>>({});
-  const [copied, setCopied] = useState(false);
+  const savingRef = useRef(savingIds);
+  savingRef.current = savingIds;
   const waitingRef = useRef(waitingByItem);
   waitingRef.current = waitingByItem;
 
   useEffect(() => {
     setList(initialList);
-    setIndex(0);
   }, [initialList]);
+
+  useEffect(() => {
+    if (!allowOneByOne && mode === "one") setMode("list");
+  }, [allowOneByOne, mode]);
+
+  useEffect(() => {
+    onViewChange?.({ mode, index });
+  }, [mode, index, onViewChange]);
 
   // Upgrade any offline-queued item to its server inspiration id once flushed.
   useEffect(() => {
@@ -420,6 +503,9 @@ export function ListReader({
                   itemRevision: pending.revision,
                   times: pending.times,
                   savedAt: news.made.createdAt,
+                  inCohort: false,
+                  whoElse: [],
+                  reflection: null,
                 },
               }
             : row,
@@ -434,7 +520,7 @@ export function ListReader({
     const onKey = (event: KeyboardEvent) => {
       if ((event.target as HTMLElement | null)?.closest?.("textarea, input, select")) return;
       if (event.key === "ArrowRight") {
-        setIndex((i) => Math.min(list.items.length - 1, i + 1));
+        setIndex((i) => Math.min(list.items.length, i + 1));
       } else if (event.key === "ArrowLeft") {
         setIndex((i) => Math.max(0, i - 1));
       }
@@ -445,14 +531,27 @@ export function ListReader({
 
   const handleSave = useCallback(
     async (item: ApiReaderBroadcastItem) => {
-      if (savingId || item.saved || waitingRef.current[item.id]) return;
-      setSavingId(item.id);
+      if (savingRef.current[item.id] || item.saved || waitingRef.current[item.id]) return;
+      setSavingIds((prev) => ({ ...prev, [item.id]: true }));
       setErrorByItem((prev) => ({ ...prev, [item.id]: false }));
       const times = item.saveTimes + 1;
       const input = buildListItemSavePayload(item, times);
       const requestId = await listSaveRequestId(item.id, item.revision, times);
+
+      const controller = new AbortController();
+      let handedOver = false;
+      const timer = window.setTimeout(() => {
+        handedOver = true;
+        controller.abort();
+      }, SAVE_HANDOVER_MS);
+
       try {
-        const made = await createInspiration(input, { requestId, profile: scope.profileId });
+        const made = await createInspiration(input, {
+          requestId,
+          profile: scope.profileId,
+          signal: controller.signal,
+        });
+        window.clearTimeout(timer);
         setList((prev) => ({
           ...prev,
           items: prev.items.map((row) =>
@@ -465,13 +564,17 @@ export function ListReader({
                     itemRevision: item.revision,
                     times,
                     savedAt: made.createdAt,
+                    inCohort: false,
+                    whoElse: [],
+                    reflection: null,
                   },
                 }
               : row,
           ),
         }));
       } catch (error) {
-        if (mayStillArrive(error)) {
+        window.clearTimeout(timer);
+        if (handedOver || mayStillArrive(error)) {
           try {
             await enqueueWeekSaves(
               scope,
@@ -489,63 +592,48 @@ export function ListReader({
           setErrorByItem((prev) => ({ ...prev, [item.id]: true }));
         }
       } finally {
-        setSavingId(null);
+        setSavingIds((prev) => {
+          const next = { ...prev };
+          delete next[item.id];
+          return next;
+        });
       }
     },
-    [savingId, scope],
+    [scope],
   );
-
-  const handleCopyLink = async () => {
-    const shareUrl = `${window.location.origin}/lists/${list.id}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   const spaceLabel =
     list.audience === "cohort" ? list.groupName || say("weekPlaceCohort") : say("togetherFromWaka");
-  const visibleItems = mode === "one" ? (list.items[index] ? [list.items[index]!] : []) : list.items;
+  const atEnd = mode === "one" && index >= list.items.length;
+  const visibleItems = mode === "one" ? (atEnd ? [] : list.items[index] ? [list.items[index]!] : []) : list.items;
 
   return (
-    <section className="waka-together-column" data-list-reader={list.id}>
-      {onBack ? (
-        <div className="waka-together-bar">
-          <button type="button" className="waka-together-back" data-back="close" onClick={onBack}>
-            ← {backLabel || say("togetherBack")}
-          </button>
-          <button type="button" className="waka-list-copy" data-act="copy-link" onClick={() => void handleCopyLink()}>
-            {copied ? say("listLinkCopied") : say("listCopyLink")}
-          </button>
-        </div>
-      ) : null}
-
-      <header className="waka-list-head">
-        <p className="waka-list-meta">
+    <section className="waka-bl-reader" data-list-reader={list.id}>
+      <header className="waka-bl-head">
+        <p className="waka-bl-kicker">
           <span>{spaceLabel}</span>
           {list.momentTitle ? <span> · {list.momentTitle}</span> : null}
         </p>
-        <h1 className="waka-list-title" lang={textLang(list.title)}>
+        <h1 className="waka-bl-title" lang={textLang(list.title)}>
           {list.title}
         </h1>
         {list.intro ? (
-          <p className="waka-list-intro" lang={textLang(list.intro)}>
+          <p className="waka-bl-intro" lang={textLang(list.intro)}>
             {list.intro}
           </p>
         ) : null}
+        <p className="waka-bl-rule" data-privacy-rule>
+          {say("listPrivacyRule")}
+        </p>
       </header>
 
-      {list.items.length > 1 ? (
-        <div className="waka-list-controls">
-          <div className="waka-list-mode" role="tablist">
+      {allowOneByOne ? (
+        <div className="waka-bl-controls">
+          <div className="waka-bl-mode" role="group" aria-label={say("listModeList")}>
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "list"}
-              className="waka-list-mode-btn"
+              aria-pressed={mode === "list"}
+              className="waka-bl-mode-btn"
               data-mode="list"
               onClick={() => setMode("list")}
             >
@@ -553,27 +641,39 @@ export function ListReader({
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "one"}
-              className="waka-list-mode-btn"
+              aria-pressed={mode === "one"}
+              className="waka-bl-mode-btn"
               data-mode="one"
-              onClick={() => setMode("one")}
+              onClick={() => {
+                setMode("one");
+                setIndex((i) => Math.min(i, Math.max(0, list.items.length - 1)));
+              }}
             >
               {say("listModeOneByOne")}
             </button>
           </div>
-          {!onBack ? (
-            <button type="button" className="waka-list-copy" data-act="copy-link" onClick={() => void handleCopyLink()}>
-              {copied ? say("listLinkCopied") : say("listCopyLink")}
-            </button>
-          ) : null}
         </div>
       ) : null}
 
       {list.items.length === 0 ? (
         <p className="waka-together-empty">{say("listEmpty")}</p>
+      ) : atEnd ? (
+        <div className="waka-bl-end" data-one-end>
+          <p className="waka-bl-end-title">{say("listOneEndTitle")}</p>
+          <button
+            type="button"
+            className="waka-bl-pager-btn"
+            data-act="back-to-list"
+            onClick={() => {
+              setMode("list");
+              setIndex(0);
+            }}
+          >
+            {say("listOneEndBack")}
+          </button>
+        </div>
       ) : (
-        <div className="waka-list-items">
+        <div className={mode === "one" ? "waka-bl-stage" : "waka-bl-items"}>
           {visibleItems.map((item) => (
             <ListItemCard
               key={item.id}
@@ -581,9 +681,11 @@ export function ListReader({
               list={list}
               item={item}
               locale={locale}
-              saving={savingId === item.id}
+              saving={Boolean(savingIds[item.id])}
               waitingOffline={Boolean(waitingByItem[item.id])}
+              networkGone={networkGone}
               saveError={Boolean(errorByItem[item.id])}
+              centered={mode === "one"}
               onSave={(target) => void handleSave(target)}
               onOpenSave={onOpenSave}
             />
@@ -591,23 +693,27 @@ export function ListReader({
         </div>
       )}
 
-      {mode === "one" && list.items.length > 1 ? (
-        <nav className="waka-list-pager" aria-label={say("listModeOneByOne")}>
+      {mode === "one" && allowOneByOne && !atEnd ? (
+        <nav className="waka-bl-pager" aria-label={say("listModeOneByOne")}>
           <button
             type="button"
-            className="waka-list-pager-btn"
+            className="waka-bl-pager-btn"
             data-act="prev-item"
             disabled={index <= 0}
             onClick={() => setIndex((i) => Math.max(0, i - 1))}
           >
             ← {say("listPrevItem")}
           </button>
+          <span className="waka-bl-dots" aria-hidden="true">
+            {list.items.map((item, i) => (
+              <span key={item.id} className="waka-bl-dot" data-current={i === index ? "1" : undefined} />
+            ))}
+          </span>
           <button
             type="button"
-            className="waka-list-pager-btn"
+            className="waka-bl-pager-btn"
             data-act="next-item"
-            disabled={index >= list.items.length - 1}
-            onClick={() => setIndex((i) => Math.min(list.items.length - 1, i + 1))}
+            onClick={() => setIndex((i) => Math.min(list.items.length, i + 1))}
           >
             {say("listNextItem")} →
           </button>
@@ -615,4 +721,11 @@ export function ListReader({
       ) : null}
     </section>
   );
+}
+
+export function listCopiedMessage(list: Pick<ApiReaderBroadcastListDetail, "audience" | "groupName">, locale: SupportedLocale): string {
+  if (list.audience === "cohort" && list.groupName) {
+    return formatMessage(locale, "listLinkCopiedCohort", { name: list.groupName });
+  }
+  return t(locale, "listLinkCopied");
 }
