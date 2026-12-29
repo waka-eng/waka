@@ -5093,6 +5093,24 @@ answered with a receipt.**
 Held by `own-words.test`, `last-words-home`, `in-app-browser`. **Look next** at a photo and a recording, which
 still get a line about themselves and nothing of what is in them, and at other comments that say "or it is lost".
 
+### Law 12, again: nothing of theirs is lit for them (2026-12-29)
+
+The film of a season chose six of their lines by rules and played them. Of 150 invented lines that hurt or
+name a friend, 131 got through, most in words no list will ever hold. The class: **a rule deciding what of
+somebody's is fit to be seen.** Rules may leave out what is plainly dark; the person lights the rest, one
+press each, and nothing is lit when they come. Held by `season-film` and `season-film-page`. **Look next**
+at anything of theirs that is shown large, or offered for sending, before they touched it.
+
+### The world never moves, again: the film's own page (2026-12-29)
+
+Found by looking at two pictures of one page, playing and over: when the film ended, the words under it
+came in and the picture shrank to make way. The class: **a thing that arrives and takes its place from
+what was already being looked at.** Its place is kept from the start now, empty. On a phone on its side
+the words stand beside the film.
+
+Held by `season-film` and `season-film-page` for the words; the places by looking. **Look next** at any
+row that appears when something finishes: a saved line, an answer, a loaded photo.
+
 ### Law 3, at its gravest: it argued with "다 끝내고 싶어" (2026-12-30)
 
 **The class: a clever reply where only listening was wanted.** Words that may mean the exam and may mean
@@ -5148,10 +5166,20 @@ middle is plainly busier, as with a face low in the photo.
 not said by the founder. *Law 12's other side: a thought to argue with is WAKA at its best, and over somebody's
 death it is WAKA at its worst.* **The class: a list of words stood where understanding was needed.** The calls
 that already read an inspiration now say whether it speaks of a death, an illness, harm, or a wound still open;
-yes, and WAKA is quiet and never brings it up. A game lays its own cards and takes only what was judged clear; a picture is pressed by them, and only a yes is left out. A reply does not bring one into a talk of something else. Two inspirations that
+yes, and WAKA is quiet and never brings it up. A game lays its own cards and takes only what was judged clear; a picture's line and a film's are pressed by them, and only a yes is left out. A reply does not bring one into a talk of something else. Two inspirations that
 share only a person are no pair. Home is not quieter for anything else. Held by `tender.db`,
 `tender-everywhere.db`, `tender-in-reading.db` and `tender-words`. **Look next** at what no reading ever picks:
 saved before this and never read again, it stays not judged.
+
+### Law 12, again: what stands for them is picked by them (2026-12-29)
+
+The founder: "자랑 가능이 젤 중요한듯". The film of their season first chose its lines by rule,
+and a review put 150 lines of pain or somebody's name to it: 131 went by. A speaker's words, an
+answer WAKA had worded and half of a pasted chat went by as theirs. **The class: a rule standing
+in for the person where others will see it.** Now nothing is chosen: they are given their own
+lines to pick from, and anything that may be somebody else's is not among them. Its first look,
+coloured papers and a serif, was refused ("이건 너무 그냥 딴판임.."). **Held by** `report-lines`,
+`reports.db`, `fit-to-show`. **Look next** at anywhere WAKA picks words of theirs for a picture.
 
 ### 2026-12-29, "이 메모, 지금도 중요해요?" asked it of a death too (found by a reviewer)
 

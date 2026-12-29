@@ -14,6 +14,7 @@ import { ALL_LINES, LEFT_ALONE, ONLY_NAMES } from '../../test/fixtures/tender-li
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { createConversationRoutes } from '../routes/conversations.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
+import { createReportRoutes } from '../routes/reports.js';
 import { readUnsaidInspirations } from './conversation-context.js';
 import { loadDistantPool, selectDistantGroups } from './distant-pairs.js';
 import { hiddenLiveLines } from './hidden-lines.js';
@@ -26,7 +27,7 @@ import { withdrawFromSignals } from './withdraw-from-signals.js';
 
 const NOW = new Date(), DAY = 86_400_000, ago = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
 let t: TestDatabase, sequence = 0;
-beforeAll(async () => { vi.stubEnv('WAKA_CONVERSATION_REPLIES', '1'); t = await createTestDatabase(); });
+beforeAll(async () => { vi.stubEnv('WAKA_CONVERSATION_REPLIES', '1'); vi.stubEnv('WAKA_REPORT', '1'); t = await createTestDatabase(); });
 afterAll(async () => { vi.unstubAllEnvs(); await t?.cleanup(); });
 
 async function person() {
@@ -37,7 +38,7 @@ async function person() {
     c.set('session', { sessionId: randomUUID(), account: { id: account!.id, email: 'everywhere@example.test' }, profile: { id: profileId, accountId: account!.id, type: 'human', name: 'Invented', preferredLocale: 'en-US' } });
     await next();
   }) as never };
-  app.route('/saves', createInspirationsRoutes(deps)); app.route('/chats', createConversationRoutes(deps));
+  app.route('/saves', createInspirationsRoutes(deps)); app.route('/chats', createConversationRoutes(deps)); app.route('/film', createReportRoutes(deps));
   const save = async (text: string, days: number) => (await t.sql`INSERT INTO inspirations(profile_id,text,created_at,source) VALUES (${profileId},${text},${ago(days)}::timestamptz,'app') RETURNING id`)[0]!.id as string;
   const judge = async (id: string, read: boolean) => keepTender(t.db as never, { profileId, inspirationId: id, read, listed: false, whole: true,
     revision: (await t.sql`SELECT personal_revision::text AS r FROM inspiration_revisions WHERE inspiration_id=${id}`)[0]!.r as string });
@@ -58,6 +59,7 @@ const PLACES: Record<string, (p: Person, id: string, text: string) => Promise<bo
     return Boolean(pair && [pair.own.id, pair.pair.save.id, pair.other.id].includes(id));
   },
   'held up in a picture': async (p, id) => ((await (await p.app.request(`/saves/${id}`)).json()) as { inspiration: { fitToShow: boolean } }).inspiration.fitToShow,
+  'a line for the film': async (p, id) => ((await (await p.app.request('/film/lines')).json()) as { lines: { from: string }[] }).lines.some(row => row.from === id),
   'a question that opens the chat': async (p, id) => {
     const chat = randomUUID(), made = await p.app.request('/chats', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: chat, inspirationId: id, requestOpener: true }) });
     /* Nothing to open it with is a 409 of its own, and the app waits for their words. */
@@ -84,6 +86,7 @@ it('the 184 lines, in every place, not judged and judged', async () => {
   /* Nobody judged it yet: never a card WAKA lays by itself. A row they press for a picture goes by the lists, as for everybody here today. */
   expect(table['a card in find the pair']!.off).toBe(0);
   expect(table['held up in a picture']!.off).toBeGreaterThan(0);
+  expect(table['a line for the film']!.off).toBeGreaterThan(0);
   /* What is none of the five is lifted as before: WAKA is not made quiet. */
   expect(table['a line on home']!.on).toBe(ALL_LINES.length - LEFT_ALONE.size);
   expect(ONLY_NAMES.every(line => !LEFT_ALONE.has(line))).toBe(true);

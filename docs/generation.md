@@ -2307,6 +2307,22 @@ At the larger tier's price ($1 in, $5 out, per million): $0.0010 for a no, $0.00
 yes, $0.0022 for the longest inspiration it may read; at one a day, at most $0.07
 a person a month, without reasoning tokens. On the small tier about a tenth.
 
+### Their own lines, for the film of their season (2026-12-29)
+
+No model. `GET /api/report/lines` (`packages/api/src/lib/reports.ts`, off unless
+`WAKA_REPORT=1`) gives the person at most `REPORT_LINES_OFFERED` (24) short things they
+typed, word for word, `REPORT_LINES_OF_ONE` (2) of one inspiration at most, to pick a
+film from (`docs/goals/a-report-about-me.md`). It keeps nothing. What may be a line is in
+`report-lines.ts`, a heading or a want in `report-phrases.ts`, and pain in `fit-to-show.ts`.
+
+**What is read is bounded, because it runs in the request:** the newest
+`REPORT_SAVES_READ` (400) inspirations they put down themselves. Lines are cut from the first
+`REPORT_LETTERS_READ` (800) letters of each, and of each answer, up to the end of a sentence.
+All of it is still looked at for pain, and one longer than anybody can save here gives no
+line. Past `REPORT_LETTERS_IN_ALL` (1,000,000) letters, answers and photo descriptions
+included, older ones are not read. No rule goes back over a text for each letter in it
+(`report-speed.test.ts`).
+
 ### The opening question
 
 A chat opened from a top of mind line, a principle or one save is created at
@@ -2366,7 +2382,8 @@ judged is used there as before, under one rule every writer and reviewer has in 
 (`TENDER_RULE`): do not write about it at all. **A game needs a no**: find
 the pair lays its cards by itself, so it takes only what was judged clear in the words it has now
 (`clearOfTender`). **A picture for others does not**: they press the row themselves, so what nobody
-has judged is offered by the lists (`fit-to-show.ts`) and only a yes is left out.
+has judged is offered by the lists (`fit-to-show.ts`) and only a yes is left out. So it is with the
+lines of a film, which they pick too (`lib/reports.ts`).
 
 **Where they go by choice nothing changes:** its own page, 비슷한 메모, search, a chat on it. That
 chat begins with their words and WAKA waits: no opener is asked for. A reply does not
@@ -3269,6 +3286,11 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `ASKED_SENTENCE_MAX_EN` | 140 | Longest sentence said, in English |
 | `ASKED_SENTENCE_MAX_KO` | 64 | And in Korean |
 | `ASKED_ANSWER_MAX_OUTPUT_TOKENS` | 400 | Output ceiling of the one call; 5 to about 80 are written |
+| `REPORT_SAVES_READ` | 400 | Newest inspirations the lines of a film are cut from |
+| `REPORT_LETTERS_READ` | 800 | Letters of each, and of each answer, they are cut from |
+| `REPORT_LETTERS_IN_ALL` | 1000000 | Letters of all of them that are looked at, newest first |
+| `REPORT_LINES_OFFERED` | 24 | Lines to pick from |
+| `REPORT_LINES_OF_ONE` | 2 | Of those, from one inspiration |
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |

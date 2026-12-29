@@ -2305,9 +2305,10 @@ export async function refreshTopOfMindForProfile(
   });
 
   /* Kept now that what was written is in: see `tender-in-reading.ts`. Lost, the next reading asks again. */
-  if (leftAlone?.size) {
+  const named = [...(leftAlone as ReadonlySet<string> | null ?? [])];
+  if (named.length) {
     try {
-      await keepLeftAlone(db, input.profileId, [...leftAlone].map(id => ({ save: quality.materials!.get(id)!, revision: unjudged.get(id)! })), async tx => deps.beforeCommit?.(tx));
+      await keepLeftAlone(db, input.profileId, named.map(id => ({ save: quality.materials!.get(id)!, revision: unjudged.get(id)! })), async tx => deps.beforeCommit?.(tx));
     } catch (error) {
       console.warn('[top-of-mind] what to leave alone was not kept', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' }));
     }
