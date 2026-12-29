@@ -4359,10 +4359,12 @@ there twice. Signed out as Save was pressed, the note came back still written
 while the same words went by themselves, so one more press saved them twice. A
 note open on two devices kept the last one saved and dropped the other. A
 message over the limit was cut at the paste. An edit was refused because the
-list after it could not be read. Words left in a principle were behind its menu.
+list after it could not be read. Words left in a principle were behind its menu. A
+message sent into a chat deleted on another phone was refused at every press,
+and words left typed in one went with it.
 
-Now a save has one id for every try; two devices' words stand in one field; the
-limit is said, never cut; what landed has landed whatever is read after it.
+Now a save has one id for every try; two devices' words stand in one field; words whose place is
+gone get a new one; the limit is said, never cut; what landed has landed whatever is read after it.
 **Held by** `home-capture-recovery`, `note-recovery`, `full-text-edit`,
 `chat-outbox`, `keep-ready`, `conversation-panel`, `home-navigation`,
 `session-return-path`. **Look next** at any `maxLength` on a field a person can
