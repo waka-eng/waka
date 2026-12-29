@@ -209,7 +209,7 @@ it('an answer the network ate is said and goes by itself, the last one given, on
   server.reading = written(); await open();
   server.down = new TypeError('Failed to fetch');
   await press('yes'); await press('not-me');
-  expect(host.querySelector('[data-answer-waits]')?.textContent).toBe('아직 못 보냈어요. 알아서 다시 보낼게요.');
+  expect(host.querySelector('[data-answer-waits]')?.textContent).toBe('아직 못 보냈어요. 이 화면을 열어 두면 알아서 보낼게요.' /* REPLACES '…알아서 다시 보낼게요.': only this page holds it (2026-12-29) */);
   server.down = null;
   await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
   expect(server.answers).toEqual([['w-1', 'not_true', null]]);
@@ -221,6 +221,18 @@ it('an answer the network ate is said and goes by itself, the last one given, on
   server.down = null;
   await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
   expect(server.answers).toHaveLength(1);
+});
+
+it('tonight\'s line and the week\'s reading each keep their own answer: a second press does not take the first one\'s place (2026-12-29)', async () => {
+  server.tonight = { id: 't-1', evening: '2027-01-20', body: '오늘 두 번이나 작은 팀 쪽에 멈췄어요', saves: [{ id: 's-1', text: '작은 팀으로 시작한다', talk: null }], verdict: null, novelty: null };
+  server.reading = written(); await open();
+  server.down = new TypeError('Failed to fetch');
+  await press('yes'); await act(async () => host.querySelector<HTMLElement>('[data-line="week"]')!.click());
+  expect(host.querySelector('[data-answer-waits]'), 'tonight\'s trouble was said of the week').toBeNull();
+  await press('not-me');
+  server.down = null;
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect([server.tonight?.verdict, server.reading?.verdict]).toEqual(['true', 'not_true']);
 });
 
 it('a reading that took longer than the minute comes by itself; one never asked for is not looked for (2026-12-29)', async () => {

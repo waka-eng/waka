@@ -130,6 +130,15 @@ async function whoElseShown(db: Parameters<typeof noteWhoElseShown>[0], input: P
 }
 
 /** Mounted at `/api/groups`. */
+/* A PRESS SENT LATER IS THE ONE WHO PRESSED IT'S (2026-12-29). The app keeps a
+   press it could not send and sends it by itself; another person can be signed
+   in by then, and taking out what is not theirs answered "done". */
+const onlyWhoPressed: MiddlewareHandler<AuthEnv> = async (c, next) => {
+  const as = c.req.query('as');
+  if (as && as !== c.get('session')?.profile.id) return c.json({ error: 'Pressed by somebody else', code: 'another_account' }, 409);
+  await next();
+};
+
 export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
@@ -142,6 +151,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('*', async (c, next) => (isPreview(c) ? next() : auth(c, next)));
   routes.use('*', async (c, next) => (isPreview(c) ? next() : humanSessionsOnly(c, next)));
+  routes.use('*', async (c, next) => (isPreview(c) ? next() : onlyWhoPressed(c, next)));
   /* THE READ LEDGER ("what has to be true", 4): every answer of this router
      that holds another person is written down before it leaves, or it does
      not leave (`lib/read-ledger.ts`). */
@@ -579,6 +589,7 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
   routes.use('/:id/groups/*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('/:id/groups/*', deps.authMiddleware ?? requireAuth);
   routes.use('/:id/groups/*', humanSessionsOnly);
+  routes.use('/:id/groups/*', onlyWhoPressed);
   routes.use('/:id/who-else', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('/:id/who-else', deps.authMiddleware ?? requireAuth);
   routes.use('/:id/who-else', humanSessionsOnly);

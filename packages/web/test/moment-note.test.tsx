@@ -186,7 +186,7 @@ it('a server in trouble is not called the network, and the note goes when it is 
     server.up = false;
     await act(async () => { const area = host.querySelector('textarea')!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, '기다리는 메모'); area.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => { await vi.advanceTimersByTimeAsync(NOTE_SEND_PAUSE_MS); });
-    expect(host.querySelector('[data-note-waiting]')?.textContent).toBe('아직 못 보냈어요. 알아서 다시 보낼게요.');
+    expect(host.querySelector('[data-note-waiting]')?.textContent).toBe('아직 못 보냈어요. 이 화면을 열어 두면 알아서 보낼게요.' /* REPLACES '…알아서 다시 보낼게요.': the words are on the phone, and are sent only while this talk is open (2026-12-29) */);
     server.up = true;
     await act(async () => { await vi.advanceTimersByTimeAsync(NOTE_AGAIN_MS); });
     expect(server.text).toBe('기다리는 메모');

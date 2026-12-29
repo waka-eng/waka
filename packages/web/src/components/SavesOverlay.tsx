@@ -87,7 +87,7 @@ import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
 import { onlyLinks } from "../lib/inspiration-input";
 import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspiration-preview";
-import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, editedNoteGone, saveEditAsNew, sendNoteEditLater } from "../lib/note-edit-drafts";
+import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, editNeedsLook, editedNoteGone, saveEditAsNew, sendNoteEditLater } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
 import { textLang } from "../lib/text-lang";
@@ -398,11 +398,23 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [editUnavailable]);
-  const [saving, setSaving] = useState(false);
+  /* BY THE NOTE BEING SENT, never by the page (2026-12-29): a note can be left
+     while its save is still going, and the next one opened was shut, "Saving",
+     until the first had its answer. */
+  const [sending, setSending] = useState<ReadonlySet<string>>(() => new Set());
+  const nowSending = useCallback((id: string, on: boolean) => setSending((all) => { const next = new Set(all); if (on) next.add(id); else next.delete(id); return next; }), []);
   const [saveFailed, setSaveFailed] = useState(false);
   /* It could not go and goes again by itself (`lib/note-edit-drafts`), here and after this page is left. */
   const [saveWaits, setSaveWaits] = useState(false);
   const [open, setOpen] = useState<Inspiration | null>(null);
+  const saving = Boolean(open && sending.has(open.id));
+  /* ═══ AN ANSWER TOUCHES THE PAGE ONLY WHILE IT IS THE SAME PAGE (2026-12-29)
+     ═══ Everything asked for on a note may be answered after it was left, and
+     another opened. The late answer closed that other note, stopped its letters
+     being kept, or put its words in the first one's draft. Each opening has a
+     number, taken before the asking and compared after it. */
+  const openNow = useRef(open); openNow.current = open;
+  const opened = useRef(0);
   const [cohortFailed, setCohortFailed] = useState<{ id: string; said: string } | null>(null);
   /* A sheet with no header still answers the system's back (Android's back,
      iOS's edge swipe), as its header did (audit, 2026-11-26). */
@@ -458,6 +470,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /* TRASH IS THE ONE PAGE SETTINGS SHOWS (2026-12-28), opened over the list;
      its "<", Escape and the system's back all return to the list. */
   const [inTrash, setInTrash] = useState(false);
+  const inTrashNow = useRef(inTrash); inTrashNow.current = inTrash;
   const searching = Boolean(query.trim() || category);
   const search = useArchiveSearch(profileId, searching ? query.trim() : null, category, memory);
   const refreshSearch = search.refresh;
@@ -628,8 +641,9 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     void load();
   };
   const openRestored = async (id: string) => {
-    const detail = await loadInspiration(id, profileId ?? undefined);
-    if (!mounted.current) return;
+    const at = opened.current, detail = await loadInspiration(id, profileId ?? undefined);
+    /* they have opened something else, or left Trash, since */
+    if (!mounted.current || opened.current !== at || !inTrashNow.current) return;
     setQuery(''); setCategory(null); setInTrash(false);
     setRows(all => byTime(all, detail));
     pressNote(detail);
@@ -669,24 +683,41 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /* TWO DEVICES (2026-12-29). Changed on another one since it was opened here:
      nothing was written, so it is read again, and both versions stand in the
      field. A save that could not go waits and is sent by itself. */
-  const readAgain = useRef<(id: string, mine: string) => void>(() => undefined);
-  const notSaved = useCallback((id: string, revision: string | null, error: unknown) => {
+  const readAgain = useRef<(id: string, mine?: string) => void>(() => undefined);
+  const notSaved = useCallback((id: string, at: number, revision: string | null, error: unknown) => {
     const waits = editMayStillGo(error) && sendNoteEditLater(scope, id, revision);
-    if (!mounted.current) return;
-    if (error instanceof ApiError && error.code === 'changed_elsewhere') { readAgain.current(id, draftNow.current); return; }
-    const failed = () => { setSaveWaits(waits); setSaveFailed(true); };
+    /* WHOEVER IS ON THE PAGE NOW, the words that were sent are kept first: to
+       go by themselves, or for a look, which home points to. */
+    if (!waits) editNeedsLook(scope, id, revision);
+    const same = () => mounted.current && opened.current === at && openNow.current?.id === id;
+    if (error instanceof ApiError && error.code === 'changed_elsewhere') {
+      if (same()) readAgain.current(id, draftNow.current);
+      /* left, and opened again before the answer: what was sent is on the device */
+      else if (mounted.current && openNow.current?.id === id) readAgain.current(id);
+      return;
+    }
+    const failed = () => { if (!same()) return; setSaveWaits(waits); setSaveFailed(true); };
     if (editedNoteGone(error)) {
       /* Deleted on another device: the words go on as a note of their own. */
       void saveEditAsNew(scope, id).then((kept) => {
         if (!mounted.current) return;
         if (!kept) { failed(); return; }
         setRows((all) => all.filter((row) => row.id !== id));
+        if (openNow.current && openNow.current.id !== id) return;
         setOpen(null); setNoteGone("kept"); tellAddress.current?.("missing", id);
       });
       return;
     }
     failed();
   }, [scope]);
+  /** What was sent is what is stored now, on whichever page that note stands. */
+  const nowStored = useCallback((id: string, at: number, revision: string | null, was: string, words: string) => {
+    clearEdit(id, revision);
+    /* left and opened again meanwhile: read again, nothing can be written in it until now */
+    if (opened.current !== at) { if (openNow.current?.id === id) readAgain.current(id); return; }
+    editRevision.current = null;
+    setStored((held) => (held && held.id === id && held.text === was ? { ...held, text: words } : held));
+  }, [clearEdit]);
   const leaveNote = useCallback(async () => {
     const note = open;
     const words = draft.trim();
@@ -705,28 +736,27 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
        the page said so while it was empty (`placeholder` below). */
     /* Too long to be one note (the bar says so): it stays as this device's edit, and nobody is held here. */
     if (base === null || words.length > KEEP_WORDS_LIMIT || words === base.trim() || !wordsCanStand(words, note.attachments.length)) { setOpen(null); return; }
-    const revision = editRevision.current;
+    const revision = editRevision.current, at = opened.current;
     /* It has been said that it goes by itself, so nobody is held on the page. */
     if (saveWaits) { setOpen(null); return; }
-    setSaving(true);
+    nowSending(note.id, true);
     setSaveFailed(false);
     try {
       await updateInspiration(note.id, { text: words, was: base.trim() }, profileId ? { profile: profileId } : {});
       onNoteEdited?.(note.id);
-      clearEdit(note.id, revision);
-      editRevision.current = null;
-      if (!mounted.current) return;
+      if (!mounted.current) { clearEdit(note.id, revision); return; }
+      nowStored(note.id, at, revision, base, words);
       /* The list holds what the page loaded, so it has to agree without a
          refetch — otherwise going back reveals the old first line. */
       setRows((all) => all.map((row) => (row.id === note.id ? { ...row, preview: inspirationPreview(words, row.attachments) } : row)));
       refreshSearch();
-      setOpen(null);
+      if (opened.current === at) setOpen(null);
     } catch (error) {
-      notSaved(note.id, revision, error);
+      notSaved(note.id, at, revision, error);
     } finally {
-      if (mounted.current) setSaving(false);
+      if (mounted.current) nowSending(note.id, false);
     }
-  }, [draft, open, saving, stored, profileId, editConflict, saveWaits, scope, clearEdit, notSaved, onNoteEdited]);
+  }, [draft, open, saving, stored, profileId, editConflict, saveWaits, scope, clearEdit, nowSending, nowStored, notSaved, onNoteEdited]);
 
   /**
    * ═══ AND NOW THERE IS A SAVE TO PRESS, WITH THE NET STILL UNDER IT ═════
@@ -797,15 +827,15 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
        the same fact asked at the write, so no future change to that field can
        make a preview reach the server. */
     if (!stored || stored.id !== note.id || stored.text === null) return;
-    const revision = editRevision.current;
-    setSaving(true);
+    const revision = editRevision.current, at = opened.current, was = stored.text;
+    nowSending(note.id, true);
     if (!quiet) setSaveFailed(false);
     try {
-      await updateInspiration(note.id, { text: words, was: stored.text.trim() }, profileId ? { profile: profileId } : {});
+      await updateInspiration(note.id, { text: words, was: was.trim() }, profileId ? { profile: profileId } : {});
       onNoteEdited?.(note.id);
-      clearEdit(note.id, revision);
-      editRevision.current = null;
-      if (!mounted.current) return;
+      if (!mounted.current) { clearEdit(note.id, revision); return; }
+      /* What is stored now, which is what dims the button again. */
+      nowStored(note.id, at, revision, was, words);
       /* Both copies, for the reason `leaveNote` gives about the list and the
          reason `attach` gives about the snapshot: the grid behind must not
          show the old first line, and the note in front must agree that it is
@@ -813,16 +843,15 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
       setRows((all) => all.map((row) => (row.id === note.id ? { ...row, preview: inspirationPreview(words, row.attachments) } : row)));
       refreshSearch();
       setOpen((card) => (card && card.id === note.id ? { ...card, preview: inspirationPreview(words, card.attachments) } : card));
-      /* What is stored now, which is what dims the button again. */
-      setStored((held) => (held && held.id === note.id ? { ...held, text: words } : held));
+      if (opened.current !== at) return;
       setEditConflict(false); setSaveWaits(false); setSaveFailed(false);
       setEditUnavailable(false);
     } catch (error) {
-      notSaved(note.id, revision, error);
+      notSaved(note.id, at, revision, error);
     } finally {
-      if (mounted.current) setSaving(false);
+      if (mounted.current) nowSending(note.id, false);
     }
-  }, [draft, open, saving, stored, profileId, editConflict, clearEdit, notSaved, onNoteEdited]);
+  }, [draft, open, saving, stored, profileId, editConflict, clearEdit, nowSending, nowStored, notSaved, onNoteEdited]);
   useAgainByItself(saveWaits && Boolean(open), () => keepOpenNote(true));
 
   /* Whether the address has left the open note since it first named it
@@ -869,6 +898,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   const openNote = useCallback((row: Inspiration, whole?: Inspiration & { text: string }) => {
     /* Opened fresh, by a press or by its address: no departure yet. */
     addressFor.current = { id: row.id, named: false, left: false };
+    opened.current += 1;
     setOpen(row);
     setDraft(""); setWriting(null);
     setSaveFailed(false); setSaveWaits(false);
@@ -1241,6 +1271,13 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      "open this note" and reopen what was just closed. */
   const addressed = onNoteAddress !== undefined;
   const tellAddress = useRef(onNoteAddress); tellAddress.current = onNoteAddress;
+  /* An edit that needed a look, and the inspiration it was of is gone: the
+     words go on as a new one, as they do when that is met on the page. */
+  const noteLost = useRef<(id: string) => void>(() => undefined);
+  noteLost.current = (id) => {
+    setNoteGone(true); tellAddress.current?.('missing', id);
+    if (readNoteEdit(scope, id)?.look) void saveEditAsNew(scope, id).then((kept) => { if (kept && mounted.current) setNoteGone("kept"); });
+  };
   const letGo = useRef<string | null>(null);
   const wasOpen = useRef<string | null>(null);
   /* WHETHER THE ADDRESS HAS LEFT THE OPEN NOTE since it first named it — a
@@ -1282,16 +1319,16 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     /* Not in this archive (deleted, another owner's, a stale link): the
        address stops naming it rather than promising a page it cannot open. */
     if (!straight && (phase !== 'ready' || searching && search.phase !== 'ready')) return;
-    if (!straight && !archiveCursor && (total ?? rows.length) <= rows.length) { setNoteGone(true); tellAddress.current?.('missing', noteAddress); return; }
+    if (!straight && !archiveCursor && (total ?? rows.length) <= rows.length) { noteLost.current(noteAddress); return; }
     let active = true;
     const wanted = () => straight ? mounted.current && cameFor.current === noteAddress : active;
     if (straight) onItsWay.current = noteAddress;
     setAddressError(false);
     void loadInspiration(noteAddress, profileId ?? undefined).finally(() => { if (onItsWay.current === noteAddress) onItsWay.current = null; }).then(detail => {
-      if (wanted()) openNote(detail, detail);
+      if (wanted() && !openNow.current) openNote(detail, detail);
     }).catch(error => {
       if (!wanted()) return;
-      if (error instanceof ApiError && [403, 404].includes(error.status)) { setNoteGone(true); tellAddress.current?.('missing', noteAddress); }
+      if (error instanceof ApiError && [403, 404].includes(error.status)) noteLost.current(noteAddress);
       else setAddressError(true);
     });
     return () => { active = false; };
@@ -1314,7 +1351,9 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   const toConnected = useCallback((id: string) => {
     const listed = rows.find(row => row.id === id) ?? search.rows.find(row => row.id === id);
     if (listed) { pressNote(listed, true); return; }
-    void loadInspiration(id, profileId ?? undefined).then(detail => { if (mounted.current) pressNote(detail, true); }).catch(() => undefined);
+    /* Read first, so asked again on arrival: another may be open by then, or this one written in. */
+    const at = opened.current, words = draftNow.current;
+    void loadInspiration(id, profileId ?? undefined).then(detail => { if (mounted.current && opened.current === at && openNow.current && draftNow.current === words) pressNote(detail, true); }).catch(() => undefined);
   }, [rows, search.rows, pressNote, profileId]);
 
   // Deleted items and an explicitly scoped evidence list remain local views.

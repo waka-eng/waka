@@ -32,7 +32,6 @@ import { t, type SupportedLocale } from "../lib/i18n";
 import { linesAt, litLines } from "../lib/note-lines";
 import { readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
-import { useNetworkGone } from "../lib/use-network-gone";
 
 export const NOTE_SEND_PAUSE_MS = 800;
 /** How often a note that could not be sent is tried again while it is on screen. */
@@ -50,7 +49,6 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       written in it. An empty field under every past talk is a control with
       nothing to do; the talk on now always has its note. */ onlyWritten?: boolean }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const networkGone = useNetworkGone();
   const name = `weekNote:${momentId}`;
   const [text, setText] = useState("");
   const [read, setRead] = useState(false);
@@ -208,7 +206,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       ) : null}
       {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
       {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
-      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say(networkGone ? "weekWaiting" : "worldSendsItself")}</p> : null}
+      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say("worldSendsWhileOpen")}</p> : null}
     </section>
   );
 }

@@ -374,3 +374,52 @@ it('puts a dropped or pasted picture on the message, by the bar\'s own presses, 
   expect(await bring('drop',[png()])).toBe(false);
   expect(chips()).toHaveLength(3);
 });
+
+/* EXCEL, POWERPOINT AND WORD PUT A PICTURE OF THE WORDS BESIDE THE WORDS (2026-12-29): the chat took the picture. */
+it('words copied with a picture of them are left to the field, and a picture copied from a page is still taken',async()=>{
+  await mount();await flush();
+  const paste=async(kinds:Record<string,string>)=>{const event=new Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'clipboardData',{value:{files:[png('image.png')],getData:(kind:string)=>kinds[kind]??''}});
+    await act(async()=>{host.querySelector('textarea')!.dispatchEvent(event);});await flush();return event.defaultPrevented;};
+  expect(await paste({'text/plain':'a\tb','text/html':'<table><tr><td>a</td><td>b</td></tr></table>'})).toBe(false);
+  expect(chips()).toHaveLength(0);
+  expect(await paste({'text/html':'<img src="https://example.com/a.png" alt="a">'})).toBe(true);
+  expect(chips()).toHaveLength(1);
+});
+
+/* ITS CHAT WAS DELETED ON ANOTHER DEVICE: a photo in it was lost without a word, and "Your words are in a new one" was said with none (2026-12-29). */
+const gone=()=>vi.mocked(saveConversationMessage).mockRejectedValue(new ApiError({status:404,message:'gone'}));
+const anew=async()=>{await act(async()=>root.unmount());root=createRoot(host);await mount(null);await flush();};
+it('a photo this page still holds goes to the new chat with the words, staged again for it, and is sent from there',async()=>{
+  await mount();await flush();await type('Look at this');await pick('photos',[png()]);await flush();gone();
+  await act(async()=>send().click());await flush();await flush();
+  expect(host.textContent).toContain('What you were sending is in a new one.');expect(host.textContent).not.toContain('come along');
+  const again=vi.mocked(uploadMessageAttachment).mock.calls[1]![0];expect(again.conversationId).not.toBe(chat);
+  await anew();expect(host.querySelector('textarea')!.value).toBe('Look at this');expect(chips()).toHaveLength(1);expect(host.textContent).not.toContain('come along');
+  await act(async()=>send().click());await flush();
+  expect(vi.mocked(createConversation).mock.calls[0]).toMatchObject({1:again.conversationId,4:{id:again.messageId,content:'Look at this',attachmentIds:[expect.any(String)]}});
+});
+it('a photo alone, picked before the page was read again: it is not called words, and the new chat says it did not come, once',async()=>{
+  await mount();await flush();await pick('photos',[png()]);await flush();gone();const {forgetAllBytes}=await import('../src/lib/staged-bytes');forgetAllBytes();
+  await act(async()=>send().click());await flush();await flush();
+  expect(host.textContent).toContain('A photo or file in a deleted chat couldn’t come along. Add it again.');expect(host.textContent).not.toContain('Your words');
+  await anew();expect(host.textContent).toContain('couldn’t come along');expect(chips()).toHaveLength(0);
+  await anew();expect(host.textContent).not.toContain('couldn’t come along');
+});
+it('words with a photo that cannot go up again: the words are there, and the photo is said not to be',async()=>{
+  await mount();await flush();await type('Look at this');await pick('photos',[png()]);await flush();gone();
+  vi.mocked(uploadMessageAttachment).mockRejectedValue(new Error('no network'));
+  await act(async()=>send().click());await flush();await flush();
+  expect(host.textContent).toContain('Your words are in a new one. A photo or file in a deleted chat couldn’t come along.');
+  await anew();expect(host.querySelector('textarea')!.value).toBe('Look at this');expect(host.textContent).toContain('couldn’t come along');
+});
+it('opened again after it was deleted, a chat with words left in it says where they went',async()=>{
+  await mount();await flush();await type('Half a thought');await act(async()=>root.unmount());root=createRoot(host);
+  vi.mocked(fetchConversation).mockRejectedValue(new ApiError({status:404,message:'gone'}));
+  await mount();await flush();
+  expect(host.textContent).toContain('This chat was deleted on another device. Your words are in a new one.');expect(host.textContent).not.toContain('Couldn’t open');
+  expect([...host.querySelectorAll('button')].filter(one=>one.textContent==='New chat'),'the way there is said once').toHaveLength(1);
+  /* with nothing left in it there is nothing to say of it */
+  localStorage.clear();await act(async()=>root.unmount());root=createRoot(host);await mount();await flush();
+  expect(host.textContent).toContain('Couldn’t open this chat.');expect(host.textContent).not.toContain('Your words');
+});

@@ -15,7 +15,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const net = vi.hoisted(() => ({ up: true, refuse: false, cutAfterPut: false, placed: new Map<string, string | null>(), sent: [] as string[] }));
+const net = vi.hoisted(() => ({ up: true, refuse: false, refuseOut: false, cutAfterPut: false, placed: new Map<string, string | null>(), sent: [] as string[] }));
 vi.mock("../src/lib/api/cohorts", async (importOriginal) => {
   const { ApiError } = await import("../src/lib/api/http");
   const reach = () => { if (!net.up) throw new TypeError("Failed to fetch"); };
@@ -27,7 +27,7 @@ vi.mock("../src/lib/api/cohorts", async (importOriginal) => {
       if (net.refuse) throw new ApiError({ status: 404, message: "이 기수에 없어요 not a member" });
       net.placed.set(id, momentId); if (net.cutAfterPut) net.up = false;
     },
-    takeOutOfCohort: async (id: string) => { reach(); net.sent.push(`out ${id}`); net.placed.delete(id); },
+    takeOutOfCohort: async (id: string) => { reach(); if (net.refuseOut) throw new ApiError({ status: 403, message: "안 돼요 no" }); net.sent.push(`out ${id}`); net.placed.delete(id); },
   };
 });
 
@@ -42,13 +42,14 @@ const seat = { id: "g-1", timezone: "Asia/Seoul", moments: [
 let host: HTMLDivElement, root: Root, said = "";
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); net.placed.clear(); Object.assign(net, { up: true, refuse: false, cutAfterPut: false, sent: [] }); said = "";
+  localStorage.clear(); net.placed.clear(); Object.assign(net, { up: true, refuse: false, refuseOut: false, cutAfterPut: false, sent: [] }); said = "";
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 const open = async (id = "save-1") => {
   await act(async () => root.render(<PublicSave key={id} id={id} savedMs={Date.parse("2027-01-10T01:30:00Z")} scope={scope} seat={seat} locale="ko-KR" onFailed={(words) => { said = words; }} />));
 };
+const WAITS = "아직 못 보냈어요. 알아서 다시 보낼게요.";
 const act1 = () => host.querySelector<HTMLButtonElement>('[data-act="in-cohort"]');
 const click = (act: string) => host.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.click();
 const press = (act_ = "in-cohort") => act(async () => { click(act_); await new Promise((done) => setTimeout(done, 0)); });
@@ -95,19 +96,31 @@ it("offers nothing while the server has not said where it stands", async () => {
   expect(act1()).toBeNull();
 });
 
-it("pressed with the network gone it waits, and says so by staying lit; taken out before it was sent, it never goes", async () => {
+/* REPLACES "out, with the network gone: said it could not, and nothing was sent
+   later" (2026-12-29). Made private is kept and goes by itself; until it has,
+   the save is still public and says so, also when it is opened again. */
+it("pressed with the network gone it waits, said and shown public; made private it waits too, says it is still public, and goes by itself", async () => {
   told();
   await open(); net.up = false;
   await press();
-  expect([act1()?.textContent, cohortPlacementsWaiting(scope)]).toEqual(["공개", 1]);
-  /* out, with the network still gone: not known to be out, so it does not say it is */
+  expect([act1()?.textContent, said, cohortPlacementsWaiting(scope)]).toEqual(["공개", WAITS, 1]);
   await press();
-  expect([act1()?.textContent, said]).toEqual(["공개", "비공개로 바꾸지 못했어요. 아직 공개예요. 다시 눌러 주세요."]);
+  expect([act1()?.textContent, said, cohortPlacementsWaiting(scope)]).toEqual(["공개", WAITS, 1]);
+  /* left, and opened again with the network still gone */
+  await act(async () => root.unmount()); root = createRoot(host); said = "";
+  await open();
+  expect([act1()?.textContent, said]).toEqual(["공개", WAITS]);
   net.up = true;
   await act(() => flushCohortPlacements(scope));
-  expect(net.sent).toEqual([]);
-  await press();
   expect([net.sent, act1()?.textContent, said]).toEqual([["out save-1"], "비공개", ""]);
+});
+
+it("made private and refused: it is still public and asks to be pressed again", async () => {
+  told(); net.placed.set("save-1", null);
+  await open(); net.refuseOut = true; await press();
+  expect([act1()?.textContent, said]).toEqual(["공개", "비공개로 바꾸지 못했어요. 아직 공개예요. 다시 눌러 주세요."]);
+  net.refuseOut = false; await press();
+  expect([act1()?.textContent, said, net.placed.size]).toEqual(["비공개", "", 0]);
 });
 
 it("a refusal is said and leaves it theirs; an answer that never came is shown as in, so it can be taken out", async () => {

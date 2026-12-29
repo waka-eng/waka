@@ -2,6 +2,7 @@
  * server refused (`week-outbox`). Two facts, never how many. */
 import { useCallback, useSyncExternalStore } from "react";
 
+import { editToLookAt, watchEdits } from "./note-edit-drafts";
 import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 import { refusedSave, watchOutbox, weekOutboxWaiting } from "./week-outbox";
 
@@ -21,4 +22,18 @@ export function useSaveOutbox(scope: ProfileStorageScope | null): { waiting: boo
   });
   const at = now.indexOf(":");
   return { waiting: at > 0, refused: now.slice(at + 1) || null };
+}
+
+/** An edit they saved that needs a look before it can be, and whose memory it
+    is in (`note-edit-drafts`): theirs, or an agent's of theirs. One, never how many. */
+export function useEditToLookAt(accountId: string | undefined): { profileId: string; id: string } | null {
+  const subscribe = useCallback((again: () => void) => {
+    const elsewhere = (event: StorageEvent) => { if (!event.key || event.key.includes(":noteEdit:")) again(); };
+    window.addEventListener("storage", elsewhere);
+    const stop = watchEdits(again);
+    return () => { stop(); window.removeEventListener("storage", elsewhere); };
+  }, []);
+  const now = useSyncExternalStore(subscribe, () => { const edit = accountId ? editToLookAt(accountId) : null; return edit ? `${edit.profileId}:${edit.id}` : ""; });
+  const at = now.indexOf(":");
+  return at < 0 ? null : { profileId: now.slice(0, at), id: now.slice(at + 1) };
 }

@@ -493,6 +493,14 @@ describe('the page, drawn', () => {
     });
     expect(onFiles).toHaveBeenCalledExactlyOnceWith([file]);
   });
+  /* Excel and PowerPoint (2026-12-29): the page took the picture of the words and dropped the words. */
+  it('leaves words copied with a picture of them to the field', async () => {
+    await show();
+    const event = new Event('paste', { bubbles: true, cancelable: true }), kinds: Record<string, string> = { 'text/plain': 'one\ttwo', 'text/html': '<table><tr><td>one</td><td>two</td></tr></table>' };
+    Object.defineProperty(event, 'clipboardData', { value: { files: [new File(['p'], 'image.png', { type: 'image/png' })], getData: (kind: string) => kinds[kind] ?? '' } });
+    await act(async () => { fields()[0]!.dispatchEvent(event); });
+    expect(onFiles).not.toHaveBeenCalled(); expect(event.defaultPrevented).toBe(false);
+  });
 });
 
 /* ═══ NO MODEL IS ASKED ANYTHING WHILE WRITING OR SAVING ═══════════════════

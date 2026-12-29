@@ -158,11 +158,11 @@ it("does not carry a language queued behind the rename, which may yet be refused
 it("a rename and a language the network ate go again by themselves; one the server refuses waits, and says which (2026-12-29)", async () => {
   const wait = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); await flush(); };
   await type("Bo"); names[0]!.reject(); await flush();
-  expect(hook.said).toBe("worldSendsItself"); expect(hook.name).toBe("Bo");
+  /* REPLACES worldSendsItself: only the open page holds it */ expect(hook.said).toBe("worldSendsWhileOpen"); expect(hook.name).toBe("Bo");
   await wait(4_100); expect(names.map(row => row.args[0])).toEqual(["Bo", "Bo"]);
   names[1]!.resolve("Bo"); await flush(); expect(hook.said).toBeNull(); await wait(60_000); expect(names).toHaveLength(2);
   await act(async () => hook.onLocale("ko-KR")); await flush(); locales[0]!.reject(new ApiError({ status: 502, message: "bad gateway" })); await flush();
-  expect(hook.said).toBe("worldSendsItself"); await wait(4_100); expect(locales.map(row => row.args[0])).toEqual(["ko-KR", "ko-KR"]);
+  /* REPLACES worldSendsItself: only the open page holds it */ expect(hook.said).toBe("worldSendsWhileOpen"); await wait(4_100); expect(locales.map(row => row.args[0])).toEqual(["ko-KR", "ko-KR"]);
   locales[1]!.reject(new ApiError({ status: 400, message: "no" })); await flush();
   expect(hook.said, "a language was called a name").toBe("worldPressAgain"); await wait(200_000); expect(locales).toHaveLength(2);
   /* Typed over while it waits: only the newer name goes. */
