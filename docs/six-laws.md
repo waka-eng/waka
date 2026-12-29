@@ -486,6 +486,21 @@ button stays, the words say to press again, and if the first press had made the 
 second one signs in to it with the password in the box. A check the server uses up, a full
 day and a closed door are held as they were. Held by `signup-way-on` and `signup-admission`.
 
+### The second day: a way back to WAKA itself (2026-12-29)
+
+Found by walking six ways in and coming back the next day, not said by the founder. **Law 2,
+for the product and not a page of it.** Somebody who signed up inside KakaoTalk was signed in
+only there; in Safari the next day it took an address they had to remember, five presses and a
+password typed once in a hurry. **The class: a way out was drawn on every page and a way back
+in on none.** Behind the thought WAKA says of an inspiration, the creature now says once what
+the home screen gives, with one act and "괜찮아요"; any answer is the last, and it never stands
+on arrival, first, or in front of a thought. `/home-screen` says how for the browser it stands
+in; inside another app it opens itself outside with the fields open and, from KakaoTalk on an
+iPhone, the address filled in. Settings keeps the same row. No date, no count, no "you haven't".
+**Law 9, beside it:** WAKA cannot reset a password and nobody could read the one they were
+typing. It can be shown now, on both forms, and both name their fields for a password manager.
+Held by `home-screen`, `kept-bubble` and `browser-locale`.
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*

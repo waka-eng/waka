@@ -492,10 +492,18 @@ form > .onb-well-label { margin-bottom: var(--sp-22); }
    left edge of the content, never centred over the act). */
 .onb .onb-read-trouble { flex: none; margin: var(--sp-12) 0 0; color: var(--onb-ink); font-size: var(--t-body); line-height: 1.5; text-align: start; }
 .onb .onb-read-steps > li { display: flex; flex-direction: column; gap: var(--sp-12); }
+/* WHAT TO PRESS, IN ORDER (`pages/HomeScreen.tsx`): under the creature that says
+   it, one line each, and where to look under the one that is hard to find. */
+.onb-steps { display: flex; flex-direction: column; gap: var(--sp-14); margin: 0; padding: 0 0 0 var(--sp-24); color: var(--onb-ink); font-size: var(--t-body); line-height: 1.5; text-align: start; }
+.onb .onb-steps > li::marker { color: var(--onb-quiet-ink); }
+.onb .onb-steps p { margin: 0; }
+.onb .onb-steps svg { width: 22px; height: 22px; margin-left: var(--sp-2); vertical-align: -5px; }
+.onb .onb-steps .onb-steps-where { color: var(--onb-quiet-ink); font-size: var(--t-ui); }
 /* a few quiet words above the pebble, for the one browser that needs them */
 .onb .onb-ways-hint { margin: 0; color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
 /* inside another app (`OpenElsewhere`): why, the way out, and what follows the press */
 .onb .onb-ways-hint > p { margin: 0; }
+.onb .onb-ways-hint > .onb-peb + p:not(:empty) { margin-top: var(--sp-12); }
 .onb .onb-ways-hint > .onb-quiet { display: inline-flex; align-items: center; min-height: 44px; color: var(--onb-ink); }
 .onb .onb-address { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; color: var(--onb-ink-soft); }
 /* a group inside what unfolds (the two faces of `/login?signup=1`) lays out as the unfolding itself */

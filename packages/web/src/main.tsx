@@ -40,6 +40,7 @@ import { SurfaceBoundary } from "./components/SurfaceBoundary";
 import { AuthProvider, rememberedProfileId, useAuth } from "./lib/auth-context";
 import { readHomeAhead } from "./lib/home-ahead";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
+import { watchForHomeScreen } from "./lib/home-screen";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import { LoadingHome } from "./components/LoadingHome";
 import NotHere from "./pages/NotHere";
@@ -120,6 +121,7 @@ const openWeek = () => import("./pages/Week");
 const Week = lazy(openWeek);
 const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const ShareSetup = lazy(() => import("./pages/ShareSetup"));
+const HomeScreen = lazy(() => import("./pages/HomeScreen"));
 const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
@@ -192,6 +194,8 @@ forgetLegacyHeldStores();
 startAnalytics();
 /* Android's share menu can send a picture (`lib/share-worker.ts`). */
 installShareWorker();
+/* The phone's own offer to hold WAKA waits for the creature's (`lib/home-screen.ts`). */
+watchForHomeScreen();
 // Every pebble answers a press with light and a spring (`lib/pebble.ts`).
 installPebbles();
 
@@ -286,6 +290,7 @@ if (returnPageAttempt() !== null) {
           {/* The week, on a phone (goal `the-week-comes-home`, E): cohort members only; anyone else is sent home. */}
           <Route path="/cohort-console" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/share-setup" element={<RequireAuth cohortPlace><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
           <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/days" element={<RequireAuth><SurfaceBoundary surface="your days"><Suspense fallback={<LoadingHome />}><Days /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/:handle" element={<SurfaceBoundary surface="a public page"><Suspense fallback={<LoadingHome />}><PublicProfilePage /></Suspense></SurfaceBoundary>} />
