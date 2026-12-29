@@ -30,6 +30,7 @@ import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
 import { readLedger } from '../lib/read-ledger.js';
+import { getAdminEmailAllowlist } from '../lib/admin-auth.js';
 import { readOutcomesReport } from '../lib/outcomes-report.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { findLostPodStep, answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
@@ -587,7 +588,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json(await readOutcomesReport(getDatabase(), membership.groupId));
+    return c.json(await readOutcomesReport(getDatabase(), membership.groupId, { excludeAdminEmails: [...getAdminEmailAllowlist()] }));
   });
 
   routes.get('/:groupId/meeting-totals', async (c) => {

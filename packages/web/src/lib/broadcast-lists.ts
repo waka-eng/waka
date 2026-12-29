@@ -13,6 +13,7 @@
  */
 import type { CreateInspirationRequest } from "./api/inspirations";
 import type { ApiBroadcastItemKind } from "./api/lists";
+import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
 /** Fixed English question string for post-save "Add a line" reflections so
     the server's idempotency material is independent of UI locale. */
@@ -171,29 +172,33 @@ export function parseBulkPaste(raw: string): ParsedBulkItem[] {
   return expanded.map(parseSingleBlock);
 }
 
-/** Device-local unsaved draft persistence for BroadcastComposer. */
-const COMPOSER_DRAFT_PREFIX = "waka:broadcast-draft:";
-
-export function readBroadcastEditorDraft<T>(storageId: string): T | null {
+/** Account-scoped device-local draft persistence for broadcast editors (registered in `ON_THIS_DEVICE`). */
+export function readBroadcastEditorDraft<T>(scope: ProfileStorageScope | null, storageId: string): T | null {
+  const key = profileStorageKey(scope, `broadcastDraft:${storageId}`);
+  if (!key) return null;
   try {
-    const raw = localStorage.getItem(`${COMPOSER_DRAFT_PREFIX}${storageId}`);
+    const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
   }
 }
 
-export function writeBroadcastEditorDraft(storageId: string, draft: unknown): void {
+export function writeBroadcastEditorDraft(scope: ProfileStorageScope | null, storageId: string, draft: unknown): void {
+  const key = profileStorageKey(scope, `broadcastDraft:${storageId}`);
+  if (!key) return;
   try {
-    localStorage.setItem(`${COMPOSER_DRAFT_PREFIX}${storageId}`, JSON.stringify(draft));
+    localStorage.setItem(key, JSON.stringify(draft));
   } catch {
     /* ignore storage quota failures */
   }
 }
 
-export function clearBroadcastEditorDraft(storageId: string): void {
+export function clearBroadcastEditorDraft(scope: ProfileStorageScope | null, storageId: string): void {
+  const key = profileStorageKey(scope, `broadcastDraft:${storageId}`);
+  if (!key) return;
   try {
-    localStorage.removeItem(`${COMPOSER_DRAFT_PREFIX}${storageId}`);
+    localStorage.removeItem(key);
   } catch {
     /* ignore */
   }
