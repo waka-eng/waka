@@ -99,10 +99,20 @@ export const READING_QUOTE_MIN_WORDS = 3;
 export const READING_COPY_MIN_OWN_CHARS = 12;
 
 const QUOTED_SPAN = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|「([^」]+)」|『([^』]+)』/gu;
+const CLOSES: Record<string, string> = { '"': '"', '“': '”', '‘': '’', '「': '」', '『': '』' };
 const inner = (match: RegExpMatchArray | string[]) => (match.slice(1).find(Boolean) ?? '').trim();
 /** The quoted spans in an entry, as the person's words it claims to carry. */
 export function quotedSpans(text: string): string[] {
-  return [...text.matchAll(QUOTED_SPAN)].map(inner).filter(Boolean);
+  /* What `QUOTED_SPAN` finds, by hand: over text full of marks nobody closed, the expression looks to the end from every one of them. */
+  const spans: string[] = [], neverCloses = new Set<string>();
+  for (let at = 0; at < text.length; at += 1) {
+    const mark = CLOSES[text[at]!];
+    if (!mark || neverCloses.has(mark)) continue;
+    const end = text.indexOf(mark, at + 1);
+    if (end < 0) neverCloses.add(mark);
+    else if (end > at + 1) { spans.push(text.slice(at + 1, end).trim()); at = end; }
+  }
+  return spans.filter(Boolean);
 }
 /** The text with every quoted span removed: the person's own words are
  * theirs, and the voice gates judge only what the reading says itself. */

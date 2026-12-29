@@ -6,6 +6,9 @@
  *   GET   /api/report/photos         every photo of theirs they may put on a page.
  *   PATCH /api/report/pages/:place   one change to one page: its photo, its title, a word put right, taken out or put back.
  *
+ * OFF unless `WAKA_REPORT=1`: each of these is then an address that does not exist,
+ * before anybody is asked who they are.
+ *
  * Only the person, at the app, on their own profile. No model is called here.
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
@@ -16,7 +19,7 @@ import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { enqueueReport, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { changeReport, makeReport, photoChoices, readReport, REPORT_WORDS_MAX, reportBeingWritten, type ReportRead } from '../lib/reports.js';
-import { reportWriterAvailable } from '../lib/report-writer-request.js';
+import { reportAvailable, reportWriterAvailable } from '../lib/report-writer-request.js';
 
 const place = z.coerce.number().int().min(0).max(11);
 const slot = z.enum(['title', 'things0', 'things1', 'things2', 'name', 'line', 'then', 'now', 'thing', 'one', 'other']);
@@ -27,6 +30,7 @@ const change = z.union([
 
 export function createReportRoutes(options: { getDatabase?: () => ReturnType<typeof getDb>; authMiddleware?: MiddlewareHandler<AuthEnv> } = {}) {
   const routes = new Hono<AuthEnv>(), getDatabase = options.getDatabase ?? getDb;
+  routes.use('*', async (c, next) => { if (!reportAvailable()) return c.notFound(); await next(); });
   routes.use('*', options.authMiddleware ?? requireAuth, humanSessionsOnly);
   routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   const me = (c: Context<AuthEnv>) => c.get('session').profile.id;

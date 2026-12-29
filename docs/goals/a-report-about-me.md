@@ -109,7 +109,7 @@ post is theirs to choose and never chosen for them.
 
 1. ~~The rules for what stands on it.~~ Done.
 2. ~~The server: one report kept per person and season, made of their own phrases at once;
-   the one call behind `WAKA_REPORT_WRITER`, off.~~ Done.
+   all of it behind `WAKA_REPORT`, off, and the one call behind `WAKA_REPORT_WRITER` too.~~ Done.
 3. How it looks: explored widely, then chosen by the founder.
 4. The page in the app: ask, turn the title, choose the photo, put a word right, take a
    page out, be asked about anybody else on it, save or share.

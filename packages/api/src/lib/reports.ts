@@ -23,12 +23,13 @@ import { HOLDS_UP, MAY_BE_POSTED, type ReportPage, type ReportPageShown, type Re
 import { attachments, backgroundJobs, inspirations, profiles, reflections, reportLines, reportPhotos, reportRefusals, reports } from '../db/index.js';
 import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 import type { getDb } from './db.js';
+import { MAX_TEXT_CHARS } from './inspiration-limits.js';
 import { isRasterImageContentType } from './inspiration-attachment-input.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider } from './model-provider.js';
 import { filmOf } from './report-film.js';
-import { askOf, lineIssue, namesSomeone, otherTitles, ownPieces, photoIssue, settleReport, titleIssue, untouchable, type ReportDraft, type ReportSave } from './report-pages.js';
-import { reportWriterAvailable } from './report-writer-request.js';
+import { askOf, hardStretch, lineIssue, namesSomeone, otherTitles, ownPieces, photoIssue, readable, settleReport, titleIssue, untouchable, type ReportDraft, type ReportSave } from './report-pages.js';
+import { reportAvailable, reportWriterAvailable } from './report-writer-request.js';
 import { isSeasonZone, seasonOf } from './seasons.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -49,6 +50,9 @@ export const REPORT_WORDS_MAX = 120;
 const theirs = (profileId: string) => and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), sql`${inspirations.arrivedVia} IS DISTINCT FROM 'list'`);
 const cameBy = (via: string | null): ReportSave['arrivedVia'] => via === 'share' || via === 'import' || via === 'chat' ? via : null;
 
+/** One letter past the most anybody can save, so what is longer still shows that it is. */
+const asRead = (words: Parameters<typeof isNotNull>[0]) => sql<string>`left(${words}, ${MAX_TEXT_CHARS + 1})`;
+
 interface Material { saves: ReportSave[]; name: string; locale: 'en-US' | 'ko-KR'; season: string; called: ReportSeason; madeFrom: string }
 
 /** The first day of the season a moment is in: Decembers, Marches, Junes and Septembers, in UTC (`seasons.ts` says why that is near enough). */
@@ -60,18 +64,18 @@ export function seasonStart(now: Date): string {
 
 async function material(db: Db, profileId: string, now: Date): Promise<Material> {
   const [person] = await db.select({ name: profiles.name, locale: profiles.preferredLocale, zone: profiles.seasonZone }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
-  const rows = await db.select({ id: inspirations.id, savedAt: inspirations.createdAt, text: inspirations.text, source: inspirations.source, via: inspirations.arrivedVia }).from(inspirations)
+  const rows = await db.select({ id: inspirations.id, savedAt: inspirations.createdAt, text: asRead(inspirations.text), source: inspirations.source, via: inspirations.arrivedVia }).from(inspirations)
     .where(theirs(profileId)).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(REPORT_SAVES_READ);
   const ids = rows.map(row => row.id);
   const [answers, photos] = !ids.length ? [[], []] : await Promise.all([
-    db.select({ id: reflections.inspirationId, answer: reflections.answer }).from(reflections).where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, ids), eq(reflections.skipped, false), isNotNull(reflections.answer)))
+    db.select({ id: reflections.inspirationId, answer: asRead(reflections.answer) }).from(reflections).where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, ids), eq(reflections.skipped, false), isNotNull(reflections.answer)))
       .orderBy(asc(reflections.createdAt), asc(reflections.id)),
     db.select({ of: attachments.inspirationId, id: attachments.id, reading: effectiveAttachmentText, status: effectiveAttachmentStatus, type: attachments.contentType }).from(attachments)
       .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids), eq(attachments.type, 'image'))).orderBy(asc(attachments.createdAt), asc(attachments.id)),
   ]);
-  const saves = rows.map((row): ReportSave => ({ id: row.id, savedAt: row.savedAt, text: row.text, source: row.source, arrivedVia: cameBy(row.via),
-    answers: answers.filter(one => one.id === row.id).map(one => one.answer!),
-    photos: photos.filter(one => one.of === row.id && isRasterImageContentType(one.type ?? '')).map(one => ({ id: one.id, reading: one.status === 'ready' ? one.reading : null })) }));
+  const saves = readable(rows.map((row): ReportSave => ({ id: row.id, savedAt: row.savedAt, text: row.text, source: row.source, arrivedVia: cameBy(row.via),
+    answers: answers.filter(one => one.id === row.id).map(one => one.answer),
+    photos: photos.filter(one => one.of === row.id && isRasterImageContentType(one.type ?? '')).map(one => ({ id: one.id, reading: one.status === 'ready' ? one.reading : null })) })));
   const locale = isSupportedLocale(person?.locale) ? person.locale : 'en-US', zone = person?.zone;
   const season = seasonStart(now), called: ReportSeason = isSeasonZone(zone) && zone !== 'none' ? seasonOf(now, zone) : 'lately';
   const madeFrom = createHash('sha256').update(JSON.stringify([saves.map(save => [save.id, save.text, save.answers, save.photos]), locale, reportWriterAvailable()])).digest('hex');
@@ -130,7 +134,7 @@ export async function readReport(db: Db, profileId: string, now = new Date(), gi
   ]);
   const byId = new Map(from.saves.map(save => [save.id, save])), no = new Set(refused);
   const words = !from.saves.some(save => ownPieces(save).length) ? 'words' as const : null;
-  if (!report) return { season: here.season, state: 'none', pages: [], titles: [], missing: words, more: false, film: { season: from.called, credits: [], scene: null } };
+  if (!report) return { season: here.season, state: 'none', pages: [], titles: [], missing: words, more: false, quiet: hardStretch(from.saves, now), film: { season: from.called, credits: [], scene: null } };
 
   /* The rules are asked again of every line, and an inspiration older than what is read now still stands by the database's word. */
   const stands = (line: Line): boolean => {
@@ -165,7 +169,7 @@ export async function readReport(db: Db, profileId: string, now = new Date(), gi
   const put = new Map(stored.filter(line => line.shown).map(line => [`${line.inspirationId} ${line.words}`, line.shown]));
   const film = filmOf(from.saves.filter(save => save.savedAt <= report.madeAt), { season: from.called, refused, shown: cut => put.get(`${cut.from} ${cut.text}`) ?? null });
   return { season: here.season, state: 'ready', pages, titles: otherTitles(from.saves, title, spare, refused).map(({ words, ask }) => ({ words, ask })),
-    missing: !pages.length ? 'words' : !from.saves.some(save => save.photos?.length) ? 'photo' : pages.length < 3 ? 'words' : null, more: report.madeFrom !== from.madeFrom, film };
+    missing: !pages.length ? 'words' : !from.saves.some(save => save.photos?.length) ? 'photo' : pages.length < 3 ? 'words' : null, more: report.madeFrom !== from.madeFrom, quiet: hardStretch(from.saves, now), film };
 }
 
 /** Whose this photo may be, before the person puts it on something others see. */
@@ -202,7 +206,7 @@ export async function makeReport(db: Db, profileId: string, enqueue: (tx: Tx, ma
 /** The queue's half: one call, and its report in place of the one that stands, if that is still the one it was asked for. */
 export async function writeReport(db: Db, provider: Pick<ModelProvider, 'writeReport'>, input: { profileId: string; madeFrom: string; beforeCommit?: (tx: Tx) => Promise<void> }, now = new Date()): Promise<'written' | 'skipped' | 'failed'> {
   const { profileId } = input;
-  if (!provider.writeReport || !reportWriterAvailable()) return 'skipped';
+  if (!provider.writeReport || !reportAvailable() || !reportWriterAvailable()) return 'skipped';
   const from = await material(db, profileId, now);
   if (from.madeFrom !== input.madeFrom) return 'skipped';
   /* What no page may be cut from is not sent either. */

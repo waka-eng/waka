@@ -16,6 +16,8 @@ import { fence } from './prompt-fence.js';
 import type { ReportDraft } from './report-pages.js';
 import { aboutThePerson } from './sensitive-inference.js';
 
+/** Whether there are reports at all. OFF unless `WAKA_REPORT=1`: the privacy policy must first say WAKA keeps them. Off, every address of it is one that does not exist, and nothing is read, written or asked for. */
+export const reportAvailable = (env: Record<string, string | undefined> = process.env): boolean => env.WAKA_REPORT === '1';
 /** Off, a report is made of the person's own phrases alone, and no call is ever made for one. */
 export const reportWriterAvailable = (env: Record<string, string | undefined> = process.env): boolean => env.WAKA_REPORT_WRITER === '1';
 

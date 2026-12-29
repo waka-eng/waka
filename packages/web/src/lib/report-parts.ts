@@ -54,6 +54,8 @@ export interface ReportShown {
   missing: "words" | "photo" | null;
   /** They have saved something since. */
   more: boolean;
+  /** A hard stretch of late: what is made of it waits to be asked for, and is never offered. */
+  quiet: boolean;
   film: ReportFilm;
 }
 export interface ReportPhotoChoice { id: string; ask: ReportAsk | null }

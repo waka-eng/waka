@@ -30,7 +30,7 @@ beforeAll(async () => {
   const url = new URL(originalUrl); url.searchParams.set('options', `-c search_path=${t.schemaName}`); process.env.DB_CONNECTION_URL = url.toString();
 });
 beforeEach(async () => {
-  await t.truncateAll(); write.mockReset(); vi.unstubAllEnvs(); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0');
+  await t.truncateAll(); write.mockReset(); vi.unstubAllEnvs(); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0'); vi.stubEnv('WAKA_REPORT', '1');
   setDefaultModelProviderForTests({ name: 'synthetic', writeReport: write } as unknown as ModelProvider);
 });
 afterAll(async () => { setDefaultModelProviderForTests(null); await getDb().$client.end(); vi.unstubAllEnvs(); process.env.DB_CONNECTION_URL = originalUrl; await t?.cleanup(); });

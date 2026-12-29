@@ -27,11 +27,12 @@ import { answerLineKey } from '../../../web/src/lib/same-thought.js';
 import type { ReportAsk, ReportPage, ReportSeason, ReportSlot } from '../../../web/src/lib/report-parts.js';
 import { tooTender } from './asked-before-gates.js';
 import { besideAddress } from './quoted-save.js';
-import { aboutSomebody, BLEAK, readsAsWant, SAYS_DONE } from './report-phrases.js';
+import { MAX_TEXT_CHARS } from './inspiration-limits.js';
+import { aboutSomebody, BLEAK, offEnds, readsAsWant, SAYS_DONE } from './report-phrases.js';
 import { splitImageReading } from './save-material.js';
 import { unquoted } from './save-reaction-material.js';
 import { BANNED_WORDS } from './save-reaction-gates.js';
-import { letters, quoteSpan } from './shared-words.js';
+import { cleanEdges, letters, longEnough } from './shared-words.js';
 import { breaksKoreanStyle, quotedSpans, readingWords, sameStem, usesDash } from './top-of-mind-quality.js';
 
 /** One inspiration, as much of it as a page may need. */
@@ -70,19 +71,48 @@ export interface ReportDraft {
 export type TitleIssue = 'empty' | 'long' | 'mark' | 'numeral' | 'rests' | 'not_theirs' | 'anybody' | 'kind_of_person' | 'instruction' | 'copy' | 'tender' | 'names_someone' | 'refused';
 export type LineIssue = 'unknown_save' | 'not_theirs' | 'empty' | 'long' | 'numeral' | 'tender' | 'names_someone' | 'about_others' | 'refused' | 'too_close' | 'no_wish' | 'said_twice';
 
+/* ═══ HOW MUCH IS READ ══════════════════════════════════════════════════
+   This runs on the thread that answers everybody, so what is read is bounded
+   and each inspiration is read once, however many lines are held to it. */
+
+/** Of one inspiration, or one answer: how much of it lines are cut from. */
+export const REPORT_LETTERS_READ = 800;
+/** Of all of them, newest first: how much is looked at at all. */
+export const REPORT_LETTERS_IN_ALL = 1_000_000;
+const sizeOf = (save: ReportSave) => [save.text, ...(save.answers ?? []), ...(save.photos ?? []).map(photo => photo.reading ?? '')].reduce((sum, said) => sum + said.length, 0);
+/** The newest of these, as many as may be read. `saves` newest first. */
+export function readable(saves: readonly ReportSave[]): ReportSave[] {
+  let left = REPORT_LETTERS_IN_ALL;
+  const past = saves.findIndex(save => (left -= sizeOf(save)) < 0);
+  return past < 0 ? [...saves] : saves.slice(0, past);
+}
+/** What was worked out about an inspiration, for as long as it is held in memory. */
+function once<T>(work: (save: ReportSave) => T): (save: ReportSave) => T {
+  const known = new WeakMap<ReportSave, { is: T }>();
+  return save => { let had = known.get(save); if (!had) known.set(save, had = { is: work(save) }); return had.is; };
+}
+/** As much of a piece as lines are cut from, up to the end of its last whole sentence: half a sentence is not their line. */
+function start(piece: string): string {
+  if (piece.length <= REPORT_LETTERS_READ) return piece;
+  const read = piece.slice(0, REPORT_LETTERS_READ);
+  return read.slice(0, Math.max(...['\n', '.', '!', '?', '。', '！', '？', '…'].map(mark => read.lastIndexOf(mark))) + 1);
+}
+/** More addresses than this is a list of links, not something they said. */
+const LINKS = 12;
+const wordsOf = (text: string) => { const read = start(text); return (read.match(/https?:|www\./giu)?.length ?? 0) > LINKS ? '' : unquoted(besideAddress(read)); };
+/* A run of spaces is one, and of line ends one, so no rule below walks a long gap again and again. */
+const tidy = (pieces: readonly string[]) => pieces.map(piece => piece.normalize('NFC').replace(/\s+/gu, gap => gap.includes('\n') ? '\n' : ' ').trim()).filter(piece => letters(piece) > 0);
+
 /* ═══ WHOSE WORDS ═══════════════════════════════════════════════════════ */
 
 /** What they typed or answered themselves, each piece apart, so no line runs from one into the next. */
-export function ownPieces(save: ReportSave): string[] {
-  if (save.source === 'agent') return [];
-  const typed = save.arrivedVia === 'share' ? [] : [unquoted(besideAddress(save.text))];
-  return [...typed, ...(save.answers ?? [])].map(piece => piece.normalize('NFC').trim()).filter(piece => letters(piece) > 0);
-}
+export const ownPieces = once((save): readonly string[] => save.source === 'agent' ? [] : tidy([...(save.arrivedVia === 'share' ? [] : [wordsOf(save.text)]), ...(save.answers ?? []).map(start)]));
 
 /** What came in from another app: perhaps somebody else's words, so never used unasked. */
-export function sharedPieces(save: ReportSave): string[] {
-  return save.source === 'agent' || save.arrivedVia !== 'share' ? [] : [unquoted(besideAddress(save.text)).normalize('NFC').trim()].filter(piece => letters(piece) > 0);
-}
+export const sharedPieces = once((save): readonly string[] => save.source === 'agent' || save.arrivedVia !== 'share' ? [] : tidy([wordsOf(save.text)]));
+/** Its pieces with every gap one space, and what stands in quote marks in each. */
+const flatten = (pieces: readonly string[]) => pieces.map(piece => ({ flat: piece.replace(/\n/gu, ' '), quoted: quotedSpans(piece).map(said => said.replace(/\n/gu, ' ')) }));
+const ownFlat = once(save => flatten(ownPieces(save))), sharedFlat = once(save => flatten(sharedPieces(save)));
 
 /* What may be left hanging off the end of a cut: "수영장" out of "수영장은". */
 const TAIL = /^(?:은|는|이|가|을|를|에|의|로|으로|도|만|과|와|랑|이랑|나|이나|에서|까지|부터|처럼|보다|에게|한테|이라|라|라서|이라서|인데|인|이고|고)?(?=[\s.,!?…~)"'”’]|$)/u;
@@ -90,13 +120,16 @@ const TAIL = /^(?:은|는|이|가|을|를|에|의|로|으로|도|만|과|와|랑
 const LETTER = /(?![ㄱ-ㅎㅏ-ㅣ])[\p{L}\p{N}]/u;
 /** Where in their words this line stands, whole words only and not inside quote marks. */
 function foundIn(line: string, save: ReportSave, shared = false): boolean {
-  const text = line.normalize('NFC').trim();
-  return (shared ? sharedPieces(save) : ownPieces(save)).some(piece => {
-    const at = quoteSpan(piece, text);
-    if (!at) return false;
-    if (at.start > 0 && LETTER.test(piece[at.start - 1]!) && LETTER.test(piece[at.start]!)) return false;
-    if (LETTER.test(piece[at.end - 1]!) && LETTER.test(piece[at.end] ?? ' ') && !TAIL.test(piece.slice(at.end))) return false;
-    return !quotedSpans(piece).some(said => said.replace(/\s+/gu, ' ').includes(text.replace(/\s+/gu, ' ')));
+  const text = line.normalize('NFC').replace(/\s+/gu, ' ').trim();
+  if (!longEnough(text)) return false;
+  return (shared ? sharedFlat(save) : ownFlat(save)).some(({ flat, quoted }) => {
+    let at = flat.indexOf(text);
+    while (at >= 0 && !cleanEdges(flat, at, at + text.length)) at = flat.indexOf(text, at + 1);
+    if (at < 0) return false;
+    const end = at + text.length;
+    if (at > 0 && LETTER.test(flat[at - 1]!) && LETTER.test(flat[at]!)) return false;
+    if (LETTER.test(flat[end - 1]!) && LETTER.test(flat[end] ?? ' ') && !TAIL.test(flat.slice(end, end + 8))) return false;
+    return !quoted.some(said => said.includes(text));
   });
 }
 
@@ -127,7 +160,7 @@ export const keyOf = (text: string) => answerLineKey(text.normalize('NFC'));
 /* ═══ THE TITLE ═════════════════════════════════════════════════════════ */
 
 export const TITLE_MAX = { hangul: 8, latin: 22, words: 4 } as const;
-export const hangulOf = (text: string) => text.match(/[가-힣]/gu)?.length ?? 0;
+export const hangulOf = (text: string) => { let count = 0; for (let at = 0; at < text.length; at += 1) { const code = text.charCodeAt(at); if (code >= 0xac00 && code <= 0xd7a3) count += 1; } return count; };
 
 /* Words any title could be made of. A title of nothing else could stand over anybody's winter. */
 const ANYBODY = new Set((`나 내 나의 너 우리 겨울 봄 여름 가을 계절 밤 새벽 아침 저녁 오후 낮 하루 오늘 내일 어제 요즘 매일 일상 시간 순간 기억 추억 기록 조각 조각들 이야기 생각 생각들 마음 감정 감성 취향 추구미 무드
@@ -176,12 +209,30 @@ export function titleIssue(proposed: { title: string; restsOn: readonly string[]
 /* Not grief and not illness, and still nobody's poster unless they say so: a bad stretch of sleep, a break-up. */
 const NOT_TO_SHOW = /잠이? ?(?:안 ?[와오온]|못 ?[자잔])|못 ?잤|전 ?(?:남친|여친|남자친구|여자친구)|헤어[졌진지]|차였|\b(?:can(?:'|’)?t sleep|my ex|broke up|break-?up)\b/iu;
 
-/** An inspiration no line is cut from, whatever the line itself says: a page cut from a hard day is still about it. */
-export const untouchable = (save: ReportSave): boolean =>
-  [save.text, ...(save.answers ?? []), ...(save.photos ?? []).map(photo => photo.reading ?? '')].some(said => tooTender(said) || NOT_TO_SHOW.test(said));
+/** An inspiration no line is cut from, whatever the line itself says: a page cut from a hard day is still about it. Looked at whole, past where lines are cut from; one longer than anybody can save here is not looked at, so nothing is cut from it. */
+export const untouchable = once((save): boolean =>
+  [save.text, ...(save.answers ?? []), ...(save.photos ?? []).map(photo => photo.reading ?? '')].some(said => said.length > MAX_TEXT_CHARS || tooTender(said) || NOT_TO_SHOW.test(said)));
+/** Something in it is low, sworn, or sore at somebody (`BLEAK`). */
+export const isLow = once(save => ownPieces(save).some(piece => BLEAK.test(piece)));
+
+/** How far back a hard stretch still counts, and how much of it makes one: two inspirations no line is cut from, and those at least a quarter of what they saved in the time. One sad day in a full season is not one. */
+const HARD_MS = 45 * 24 * 60 * 60 * 1000;
+export function hardStretch(saves: readonly ReportSave[], now: Date): boolean {
+  const lately = saves.filter(save => now.getTime() - save.savedAt.getTime() < HARD_MS), hard = lately.filter(untouchable).length;
+  return hard > 1 && hard * 4 >= lately.length;
+}
 
 const LINE_MAX = { thing: [16, 32], name: [22, 44], line: [48, 100], turn: [28, 60], want: [26, 52], pair: [36, 76] } as const;
 type LineRole = keyof typeof LINE_MAX;
+
+/** What the words of a line are, whoever asks: the report, its other titles and its film all hold the same lines. */
+const linesOf = once(() => new Map<string, { tender: boolean; someone: boolean; own: boolean }>());
+function about(text: string, save: ReportSave) {
+  const known = linesOf(save);
+  let had = known.get(text);
+  if (!had) known.set(text, had = { tender: tooTender(text), someone: namesSomeone(text), own: foundIn(text, save) });
+  return had;
+}
 
 export interface Held { refused?: ReadonlySet<string>; aboutOthers?: ReadonlySet<string> }
 /** `asking`: the person themselves is choosing it, so what may be about or from somebody else is allowed here and asked about (`askOf`). */
@@ -193,10 +244,12 @@ export function lineIssue(cut: Cut, role: LineRole, saves: ReadonlyMap<string, R
   if (hangulOf(text) ? letters(text) > hangul : letters(text) > latin) return 'long';
   if (NUMERAL.test(text)) return 'numeral';
   if (held.refused?.has(keyOf(text))) return 'refused';
-  if (tooTender(text) || untouchable(save)) return 'tender';
+  if (untouchable(save)) return 'tender';
+  const is = about(text, save);
+  if (is.tender) return 'tender';
   if (!asking && held.aboutOthers?.has(save.id)) return 'about_others';
-  if (!asking && namesSomeone(text)) return 'names_someone';
-  return foundIn(text, save) || (asking && foundIn(text, save, true)) ? null : 'not_theirs';
+  if (!asking && is.someone) return 'names_someone';
+  return is.own || (asking && foundIn(text, save, true)) ? null : 'not_theirs';
 }
 /** What to ask before this line is on anything somebody else sees. */
 export function askOf(cut: Cut, save: ReportSave, held: Held = {}): ReportAsk | null {
@@ -236,7 +289,8 @@ export function photoIssue(save: ReportSave, photo: { reading: string | null }):
   if (words && !/^none\.?$/iu.test(words.trim()) && letters(words) > SIGN_LETTERS) return 'holds_words';
   return null;
 }
-export const photoOf = (save: ReportSave | undefined): string | null => save?.photos?.find(photo => !photoIssue(save, photo))?.id ?? null;
+const firstPhoto = once(save => save.photos?.find(photo => !photoIssue(save, photo))?.id ?? null);
+export const photoOf = (save: ReportSave | undefined): string | null => save ? firstPhoto(save) : null;
 
 /* ═══ THEIR OWN PHRASES, WITH NO MODEL ══════════════════════════════════ */
 
@@ -251,19 +305,21 @@ export const DANGLES = /(?:은|는|을|를|의|에|와|과|랑|고|서|면|며|�
 const SLIP = /일어 ?버[리렸림]|됬|되요|되서|안되(?=[^가-힣]|$)|않되|않돼|않 ?했|않 ?하|안았(?:다|어|음)|몇일|왠만|왠지몰|웬지|금새|어의 ?없|설겆이|할께|갈께|줄께|볼께|올께|해야되|먹어야되|역활|희안|오랫만|챙피|찌게|육계장|떡볶기|떢볶이|김치찌게|구지 |궂이|일부로|어떻해|어떡게|문안하|들어나|바램이|뵈요|뵜|쫌|잇다|잇어|잇음|잇네|햇다|햇어|햇음|갓다|갓어|왓다|왓어|엇다|엇어|엇음|엿다|네요ㅛ|[가-힣][ㄱ-ㅎㅏ-ㅣ](?=[가-힣])|\b(?:teh|recieve|definately|seperate|tommorow|tomorow|untill|wich|becuase|alot|thier|freind|beleive|wierd|realy|goin|dont|cant|wont|didnt|isnt|im|ive)\b/iu;
 export const likelySlip = (text: string): boolean => SLIP.test(text);
 
+/** A piece in the short parts a line may be: at its marks, its line ends and its dashes. */
+export const partsOf = (piece: string): string[] => piece.split(/[\n.!?。！？…]+|(?<=\S)[,;:]\s+|\s+[-–—]\s+/u);
+const phrasesOf = (pieces: readonly string[]) => pieces.flatMap(partsOf).flatMap(part => {
+  const text = offEnds(part, /[\s"'“‘(]/u, /[\s"'”’)~ㅋㅎㅠㅜ^]/u), size = hangulOf(text) ? letters(text) : letters(text) / 2;
+  return size < 4 || size > 18 || !text.includes(' ') || DANGLES.test(text) || POINTS.test(text) || !readingWords(text).some(word => !anybodys(word)) ? [] : [{ text, size, key: keyOf(text) }];
+});
+const ownOnes = once(save => phrasesOf(ownPieces(save))), sharedOnes = once(save => phrasesOf(sharedPieces(save)));
 /** Whole short things they said, the kind that can stand alone, best first. `asking`: also what has to be asked about, for the person's own choosing. */
 export function ownPhrases(saves: readonly ReportSave[], held: Held = {}, asking = false): Cut[] {
   const byId = new Map(saves.map(save => [save.id, save])), said = new Set<string>(), out: Array<Cut & { rank: number; at: number }> = [];
-  for (const save of saves) for (const piece of [...ownPieces(save), ...(asking ? sharedPieces(save) : [])]) {
-    for (const part of piece.split(/[\n.!?。！？…]+|(?<=\S)[,;:]\s+|\s+[-–—]\s+/u)) {
-      const text = part.replace(/^[\s"'“‘(]+|[\s"'”’)~ㅋㅎㅠㅜ^]+$/gu, '').replace(/\s+/gu, ' '), words = text.split(' '), key = keyOf(text);
-      const size = hangulOf(text) ? letters(text) : letters(text) / 2;
-      if (size < 4 || size > 18 || words.length < 2 || DANGLES.test(text) || POINTS.test(text) || said.has(key)) continue;
-      if (!readingWords(text).some(word => !anybodys(word)) || lineIssue({ text, from: save.id }, 'name', byId, held, asking)) continue;
-      said.add(key);
-      /* Near ten letters fills a page best; one with a photo of its own comes first among equals. */
-      out.push({ text, from: save.id, rank: Math.abs(size - 10) - (photoOf(save) ? 3 : 0) + (likelySlip(text) ? 20 : 0), at: save.savedAt.getTime() });
-    }
+  for (const save of saves) for (const { text, size, key } of asking ? [...ownOnes(save), ...sharedOnes(save)] : ownOnes(save)) {
+    if (said.has(key) || lineIssue({ text, from: save.id }, 'name', byId, held, asking)) continue;
+    said.add(key);
+    /* Near ten letters fills a page best; one with a photo of its own comes first among equals. */
+    out.push({ text, from: save.id, rank: Math.abs(size - 10) - (photoOf(save) ? 3 : 0) + (likelySlip(text) ? 20 : 0), at: save.savedAt.getTime() });
   }
   return out.sort((a, b) => a.rank - b.rank || b.at - a.at).map(({ text, from }) => ({ text, from }));
 }
@@ -272,6 +328,12 @@ export function ownPhrases(saves: readonly ReportSave[], held: Held = {}, asking
 
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 const WANTING = /싶|야지|야겠|좋겠|언젠가|언젠간|직접|배우|배워|만들|^(?:열|하나|한번|해|하|보고|졸업|내년|올해)|^(?:want|wanna|love|hope|someday|open|make|build|write|learn|really|just|still)$/iu;
+/** A want of more letters than this is no line, and after this many that have come true no older one is looked for. */
+const WANT_READ = 200, WANTS_LOOKED_AT = 12;
+/** The words of what says something was done. */
+const doneWords = once(save => [...new Set(ownPieces(save).filter(piece => SAYS_DONE.test(piece)).flatMap(piece => readingWords(piece)))]);
+/* Words of one stem begin with the same two letters, which costs nothing to see. */
+const alike = (one: string, other: string) => one.charCodeAt(0) === other.charCodeAt(0) && one.charCodeAt(1) === other.charCodeAt(1) && sameStem(one, other);
 /**
  * ONE WANT OF THEIRS THAT HAS NOT HAPPENED, whole and word for word, or null:
  * what they handed WAKA to hold first (`handed`, by inspiration), then the
@@ -283,17 +345,26 @@ const WANTING = /싶|야지|야겠|좋겠|언젠가|언젠간|직접|배우|배�
 export function lastScene(saves: readonly ReportSave[], { handed = [], held = {} }: { handed?: readonly string[]; held?: Held } = {}): Cut | null {
   const byId = new Map(saves.map(save => [save.id, save])), newest = Math.max(0, ...saves.map(save => save.savedAt.getTime()));
   const rest = saves.filter(save => !handed.includes(save.id) && newest - save.savedAt.getTime() < YEAR_MS).sort((a, b) => b.savedAt.getTime() - a.savedAt.getTime());
+  let looked = 0;
   for (const save of [...handed.flatMap(id => byId.get(id) ?? []), ...rest]) {
     const pieces = ownPieces(save), given = handed.includes(save.id);
-    if (pieces.some(piece => BLEAK.test(piece))) continue;
+    if (isLow(save)) continue;
     const said = pieces.flatMap(piece => piece.split(/(?<=[.!?。！？…])\s+|\n+/u)).map(one => one.trim()).filter(Boolean);
     for (const one of said) {
-      const text = one.replace(/^["'“‘(]+|[\s"'”’).!~…ㅋㅎㅠㅜ^]+$/gu, '').replace(/\s+/gu, ' ');
+      /* Longer than the line may be: no rule below has to read it. */
+      if (one.length > WANT_READ) continue;
+      const text = offEnds(one, /["'“‘(]/u, /[\s"'”’).!~…ㅋㅎㅠㅜ^]/u);
       /* Handed over, it is a want because they said so; the rest still has to hold. */
-      if (!readsAsWant(one, said.filter(other => other !== one).join(' ')) && !(given && said.length === 1 && !/[?？]/u.test(one) && !aboutSomebody(one))) continue;
+      const alone = readsAsWant(one);
+      /* What refuses it beside the others refuses every one of them. */
+      if (alone && !readsAsWant(one, said.filter(other => other !== one).join(' '))) break;
+      if (!alone && !(given && said.length === 1 && !/[?？]/u.test(one) && !aboutSomebody(one))) continue;
       if (lineIssue({ text, from: save.id }, 'want', byId, held)) continue;
       const of = readingWords(text).filter(word => !anybodys(word) && !WANTING.test(word));
-      if (saves.some(later => later.id !== save.id && later.savedAt >= save.savedAt && ownPieces(later).some(piece => SAYS_DONE.test(piece) && readingWords(piece).some(word => of.some(mine => sameStem(mine, word)))))) continue;
+      if (saves.some(later => later.id !== save.id && later.savedAt >= save.savedAt && doneWords(later).some(word => of.some(mine => alike(mine, word))))) {
+        if ((looked += 1) >= WANTS_LOOKED_AT) return null;
+        continue;
+      }
       return { text, from: save.id };
     }
   }

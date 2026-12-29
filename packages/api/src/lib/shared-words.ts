@@ -58,7 +58,7 @@ const HANGUL = /[가-힣]/u;
 const hangulCount = (value: string) => value.match(/[가-힣]/gu)?.length ?? 0;
 const latinCount = (value: string) => value.match(/[A-Za-zÀ-ɏ]/gu)?.length ?? 0;
 /** Long enough to be a word a person would recognise as the same. */
-const longEnough = (value: string) => hangulCount(value) >= LIT_MIN_HANGUL || latinCount(value) >= LIT_MIN_LATIN;
+export const longEnough = (value: string) => hangulCount(value) >= LIT_MIN_HANGUL || latinCount(value) >= LIT_MIN_LATIN;
 
 /* ═══ WHERE A SPAN MAY BEGIN AND END ════════════════════════════════════ */
 const isHigh = (code: number) => code >= 0xd800 && code <= 0xdbff;
@@ -67,7 +67,7 @@ const isLow = (code: number) => code >= 0xdc00 && code <= 0xdfff;
    the character before it. */
 const CONTINUES = /^(?:\p{M}|\u200d|[\ufe00-\ufe0f]|[\u{1F3FB}-\u{1F3FF}])/u;
 
-function cleanEdges(displayed: string, start: number, end: number): boolean {
+export function cleanEdges(displayed: string, start: number, end: number): boolean {
   if (start < 0 || end > displayed.length || start >= end) return false;
   if (start > 0 && isLow(displayed.charCodeAt(start)) && isHigh(displayed.charCodeAt(start - 1))) return false;
   if (end < displayed.length && isLow(displayed.charCodeAt(end)) && isHigh(displayed.charCodeAt(end - 1))) return false;
@@ -331,7 +331,15 @@ export function litGroup(saves: ReadonlyArray<LitSide & { quote?: string | null 
 }
 
 /** How many letters say something: not an address, not "ㅋㅋㅋ". */
-export const letters = (words: string) => words.replace(/https?:\/\/\S+/giu, ' ').match(/[\p{L}\p{N}]/gu)?.filter(one => !/[ㄱ-ㆎ]/u.test(one)).length ?? 0;
+export function letters(words: string): number {
+  let count = 0;
+  for (const one of words.replace(/https?:\/\/\S+/giu, ' ')) {
+    const code = one.codePointAt(0)!;
+    /* The two that nearly every letter is, seen without asking an expression. */
+    if ((code >= 0xac00 && code <= 0xd7a3) || (code >= 97 && code <= 122) || (code > 32 && /(?![ㄱ-ㆎ])[\p{L}\p{N}]/u.test(one))) count += 1;
+  }
+  return count;
+}
 
 /** One bare word, whatever stands round it. In a script people also write
     without spaces, only a short run is a word: a longer one is a sentence. */

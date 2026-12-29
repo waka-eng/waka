@@ -2282,6 +2282,7 @@ a person a month, without reasoning tokens. On the small tier about a tenth.
 
 A few pages of the person's own words and photos, for them to show
 (`docs/goals/a-report-about-me.md`). They ask for it; WAKA never makes one unasked.
+OFF unless `WAKA_REPORT=1`: its addresses then answer as one that does not exist.
 
 **With no model, always.** `makeReport` (`packages/api/src/lib/reports.ts`) reads
 their newest `REPORT_SAVES_READ` (400) inspirations and `settleReport`
@@ -2290,6 +2291,14 @@ the request itself. Asked again with nothing new it is the same report: nothing
 is written. The rules that refuse a line, a title or a photo are in that file,
 and are asked again at every read. It serves words and photos and says nothing of
 how they look, so any picture, still or moving, can be made of it.
+
+**What is read is bounded, because it runs in the request.** Of each inspiration and
+each answer, lines are cut from the first `REPORT_LETTERS_READ` (800) letters, up to the
+end of a sentence. All of it is still looked at for loss and illness, and one longer
+than anybody can save here gives no line. Past `REPORT_LETTERS_IN_ALL` (1,000,000)
+letters, answers and photo descriptions included, older inspirations are not read. An
+inspiration is worked out once however many lines are held to it, and no rule goes
+back over a text for each letter in it (`report-pages.speed.test.ts`).
 
 **The film of it** (`report-film.ts`): at most `FILM_CREDITS` (6) lines and one want that has
 not happened, by rules, never a model. `docs/goals/a-report-about-me.md` has how often they are wrong.
@@ -3227,6 +3236,8 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `ASKED_SENTENCE_MAX_KO` | 64 | And in Korean |
 | `ASKED_ANSWER_MAX_OUTPUT_TOKENS` | 400 | Output ceiling of the one call; 5 to about 80 are written |
 | `REPORT_SAVES_READ` | 400 | newest inspirations a report is made from |
+| `REPORT_LETTERS_READ` | 800 | letters of each inspiration and answer its lines are cut from |
+| `REPORT_LETTERS_IN_ALL` | 1000000 | letters of all of them it looks at, newest first |
 | `FILM_CREDITS` | 6 | lines that go by in the film of a season |
 | `REPORT_WRITER_SAVES` | 200 | of those, how many its one call reads |
 | `REPORT_WRITER_CHARS` | 220 | letters of each it reads |

@@ -31,11 +31,21 @@ const SAID_EN = /^(?:and |but |so |ok |okay |honestly )?(?:i|i'm|i've|i'd|i'll|w
 const SAID_EN_VERB = /^(?:(?!\b(?:that|which|who|where|when|if|whose)\b)[a-z'’-]+ ){1,5}(?:is|are|was|were|isn't|aren't|let|happen|happens|tastes|smells|sounds|feels) /iu;
 
 const KOREAN = /[가-힣]/u;
+/** The text without the marks at its two ends. By hand: `[marks]+$` goes over a long run of them once for every mark in it. */
+export function offEnds(text: string, before: RegExp, after: RegExp): string {
+  let start = 0, end = text.length;
+  while (start < end && before.test(text[start]!)) start += 1;
+  while (end > start && after.test(text[end - 1]!)) end -= 1;
+  return text.slice(start, end);
+}
 /** A line with its laughing and its marks off both ends. */
-export const plainLine = (text: string): string => text.normalize('NFC').replace(/[’‘]/gu, "'").replace(/^[\s"'“(ㅋㅎㅠㅜ~]+|[\s"'”).!?~…ㅋㅎㅠㅜ^]+$/gu, '').replace(/\s+/gu, ' ');
+export const plainLine = (text: string): string => offEnds(text.normalize('NFC').replace(/[’‘]/gu, "'"), /[\s"'“(ㅋㅎㅠㅜ~]/u, /[\s"'”).!?~…ㅋㅎㅠㅜ^]/u).replace(/\s+/gu, ' ');
 
 export function phraseKind(text: string): PhraseKind {
-  const line = plainLine(text);
+  return kindOf(plainLine(text));
+}
+/** The same, of a line that is plain already. */
+export function kindOf(line: string): PhraseKind {
   if (!line || /[,、:;/]/u.test(line)) return null;
   if (!KOREAN.test(line)) return PLACE_EN.test(line) ? 'place' : SAID_EN.test(line) || SAID_EN_VERB.test(line) ? 'said' : null;
   if (PLACE_KO.test(line)) return SAYS_WHAT_IT_IS(line) ? null : 'place';
@@ -81,17 +91,22 @@ const TAKES_BACK = /\b(?:but|don't|didn't|not|never|can't|won't|used to|already|
 export const aboutSomebody = (text: string): boolean => (KOREAN.test(text) ? SOMEBODY_KO.test(plainLine(text).replace(OURS, '○')) : SOMEBODY_EN.test(plainLine(text)));
 export const isChore = (text: string): boolean => CHORE_KO.test(text) || /(?:하|사|가|오|보내|쓰|읽|만나|모으|찾|버리|부르)기$/u.test(text);
 
+/* How each of the Korean ones above ends. */
+const COULD_KO = /(?:싶|좋겠)[가-힣]{1,2}$|야(?:지|겠다)$|래$|[다야임]$|거예요$/u;
 /** Whether this sentence, alone, is plainly their own want and has not happened. `rest`: what else they wrote beside it. */
 export function readsAsWant(text: string, rest = ''): boolean {
-  const line = plainLine(text), all = `${line} ${plainLine(rest)}`.replace(OURS, '○');
-  if (/[?？"“”]/u.test(text) || TAKES_BACK.test(all)) return false;
-  if (KOREAN.test(line)) return (line.match(/[가-힣]/gu)?.length ?? 0) >= 6 && line.includes(' ')
+  /* What it has to say first, then what it may not: nearly every sentence is no want at all. */
+  const line = plainLine(text), korean = KOREAN.test(line);
+  if (/[?？"“”]/u.test(text)) return false;
+  if (korean ? !(COULD_KO.test(line) && line.includes(' ') && (line.match(/[가-힣]/gu)?.length ?? 0) >= 6
     && (THERE_OUGHT_KO.test(line) || (LEARNS_KO.test(line) || WORTH_KO.test(line)) && (WANT_KO.test(line) || WILL_KO.test(line) || SOMEDAY_KO.test(line)))
-    && !NOT_KO.test(line) && !CHORE_KO.test(line) && !SOMEBODY_KO.test(all);
-  return line.split(' ').length >= 5 && (LEARNS_EN.test(line) || WORTH_EN.test(line)) && (WANT_EN.test(line) || SOMEDAY_EN.test(line)) && !NOT_EN.test(line) && !SOMEBODY_EN.test(all);
+    && !NOT_KO.test(line) && !CHORE_KO.test(line))
+    : !(line.split(' ').length >= 5 && (LEARNS_EN.test(line) || WORTH_EN.test(line)) && (WANT_EN.test(line) || SOMEDAY_EN.test(line)) && !NOT_EN.test(line))) return false;
+  const all = `${line} ${plainLine(rest)}`.replace(OURS, '○');
+  return !TAKES_BACK.test(all) && !(korean ? SOMEBODY_KO : SOMEBODY_EN).test(all);
 }
 
 /** Words that say something was done, for a want that has since come true. */
-export const SAYS_DONE = /(?:[았었했갔왔샀됐켰썼냈였]|다녀)(?:다|어|음|네|는데|고|지|습)|다녀[옴온와]|드디어|시작(?:함|했)|끝냄|완성|성공|[가-힣]+(?:함|옴|감|봄|삼|탐|뜸|엶|배움)$|\b(?:finally|did it|i did|went|bought|opened|made|built|started|learned|learnt|finished|baked|visited|walked|tried|grew|planted|first time)\b/iu;
+export const SAYS_DONE = /(?:[았었했갔왔샀됐켰썼냈였]|다녀)(?:다|어|음|네|는데|고|지|습)|다녀[옴온와]|드디어|시작(?:함|했)|끝냄|완성|성공|[가-힣](?:함|옴|감|봄|삼|탐|뜸|엶|배움)$|\b(?:finally|did it|i did|went|bought|opened|made|built|started|learned|learnt|finished|baked|visited|walked|tried|grew|planted|first time)\b/iu;
 /** Low, sore at somebody, or sworn: theirs to say, and nothing WAKA puts in front of everybody by itself. */
 export const BLEAK = /살기 ?싫|다 ?싫|(?<![반가])죽|사라지|외롭|외로|쓸쓸|우울|눈물|울었|울고|울다|엉엉|지친|지쳤|지침|힘들|힘듦|괴롭|괴로|무서|불안|자괴|자퇴|퇴사|미워|밉|꺼져|짜증|빡|시발|씨발|ㅅㅂ|ㅂㅅ|병신|좆|존나|졸라|미친|새끼|걔|쟤|그 ?(?:애|놈|년)|남친|여친|짝사랑|썸|뒷담|부장|팀장|교수|\b(?:lonely|alone again|cr(?:y|ied|ying)|exhausted|worthless|give up|hate|sad|scared|afraid|awful|miserable|fuck\w*|shit\w*|bitch|my ex|boss|professor)\b/iu;

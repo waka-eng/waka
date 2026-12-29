@@ -300,6 +300,9 @@ export default $config({
       // Owner-approved Chat on production and development, shared by API/worker.
       // An explicit deployment override can pause new replies without dropping data.
       WAKA_CONVERSATION_REPLIES: (isDevelopmentDomain || $app.stage === "production") && process.env.WAKA_CONVERSATION_REPLIES !== "0" ? "1" : "0",
+      // A report about themselves, when they ask (2026-12-29). OFF unless set to "1": the privacy
+      // policy must first say WAKA keeps reports. Off, its addresses do not exist.
+      WAKA_REPORT: process.env.WAKA_REPORT === "1" ? "1" : "0",
       // One call for the titles of a report somebody asked for (2026-12-29). OFF unless set to "1":
       // nobody has read a live one. Off, a report is made of their own phrases and calls nothing.
       WAKA_REPORT_WRITER: process.env.WAKA_REPORT_WRITER === "1" ? "1" : "0",
