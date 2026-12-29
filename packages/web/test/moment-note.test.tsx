@@ -30,14 +30,15 @@ vi.mock('../src/lib/api/notes', async (importOriginal) => ({
     if (!server.up) throw new TypeError('Failed to fetch');
     return server.text === null ? null : { id: 'note-1', momentId: 'm-1', text: server.text, updatedAt: '', marks: [] };
   },
-  writeMomentNote: async (_momentId: string, text: string) => {
+  writeMomentNote: async (_momentId: string, { text, was }: { text: string; was: string }) => {
     if (!server.up) throw new TypeError('Failed to fetch');
     const slow = server.slow; server.slow = null;
     if (slow) await slow;
+    if (server.text !== null && server.text !== text && server.text !== was) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 409, message: 'changed', code: 'changed_elsewhere', heldNote: { id: 'note-1', momentId: 'm-1', text: server.text, updatedAt: '', marks: [] } }); }
     server.text = text; server.puts += 1; server.sent.push(text);
     return { id: 'note-1', momentId: 'm-1', text, updatedAt: '', marks: [] };
   },
-  markNoteLines: async (_id: string, mark: { lineStart: number; lineEnd: number; expected?: string; clientMarkId?: string; markedAt?: string }) => {
+  markNoteLines: async (_id: string, mark: { lineStart: number; lineEnd: number; expected?: string; clientMarkId?: string; markedAt?: string }, _as: string) => {
     if (!server.up) throw new TypeError('Failed to fetch');
     if (server.refuse) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: server.refuse, message: 'refused' }); }
     const onServer = (server.text ?? '').split('\n').slice(mark.lineStart, mark.lineEnd + 1).join('\n').trim();
@@ -90,7 +91,7 @@ it('sends a beat after typing stops, marks the line under the caret, lights only
   expect(server.marks).toEqual([[1, 1]]);
   expect(host.querySelector('[data-kept]')?.textContent).toBe('저장했어요');
   expect([...host.querySelectorAll('[data-lit] li')].map((li) => li.textContent)).toEqual(['작은 팀이 big company보다 빨리 배운다']);
-  expect(host.querySelector<HTMLAnchorElement>('[data-act="export"]')!.getAttribute('href')).toBe('/api/notes/note-1/export');
+  expect(host.querySelector<HTMLAnchorElement>('[data-act="export"]')!.getAttribute('href')).toBe('/api/notes/note-1/export?as=profile-a'); /* REPLACES the link with no `as`: it says whose note it is (2026-12-29) */
   expect(host.querySelector<HTMLAnchorElement>('[data-act="export"]')!.hasAttribute('download')).toBe(true);
 });
 
@@ -326,6 +327,26 @@ it('typed in another tab, it stands here, and this tab does not send its older w
   expect(field().value).toBe('탭 하나\nfrom the other tab');
   await press('mark');
   expect(server.sent).toEqual(['탭 하나\nfrom the other tab']);
+});
+it('typed in another tab while a syllable is being composed here: both stand, there and here', async () => {
+  await open(); await type('탭 하나');
+  await act(async () => { field().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+  const key = 'waka.profile:account-a:profile-a:weekNote:m-1';
+  localStorage.setItem(key, JSON.stringify({ text: '탭 하나\nfrom the other tab', unsent: true }));
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key })); });
+  await type('탭 하나 빨'); await type('탭 하나 빨리');
+  expect(field().value).toBe('탭 하나 빨리');
+  await act(async () => { field().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); }); await settle();
+  expect(field().value).toBe('탭 하나 빨리\nfrom the other tab');
+  await press('mark');
+  expect(server.text).toBe('탭 하나 빨리\nfrom the other tab');
+});
+it('another device sends while this page is open and typing: its lines come in under these', async () => {
+  await open(); await type('처음 first'); await press('mark');
+  server.text = '처음 first\nlaptop line';
+  await type('처음 first\nphone line'); await press('mark');
+  expect(server.text).toBe('처음 first\nphone line\nlaptop line');
+  expect(field().value).toBe(server.text);
 });
 it('goes from any page once the talk is closed, and never as somebody else', async () => {
   await open(); server.up = false; await type('닫고 나간 메모');

@@ -3,7 +3,7 @@
  * (goal `the-week-comes-home`). Everything behind it answers "not available"
  * while `WAKA_COHORTS` is unset on the server.
  */
-import { ApiError, apiPath, getJson, postJson, putJson, requestVoid } from "./http";
+import { ApiError, apiPath, getJson, postJson, putJson, requestVoid, pressedAs } from "./http";
 import type { SupportedLocale } from "../locales";
 
 export interface ApiCohortJoinPreview {
@@ -62,9 +62,6 @@ export interface ApiCohortMoment { id: string; title: string; speaker: string | 
 export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {
   return (await getJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), "Could not read the schedule", signal)).moments;
 }
-
-/** Whose press it is. One sent long after it was pressed must never land on whoever is signed in by then: the server refuses it (`another_account`). */
-const pressedAs = (profileId?: string) => (profileId ? `?as=${encodeURIComponent(profileId)}` : "");
 
 /** Put one of my saves in the cohort, under a moment or none. Repeating it is harmless. */
 export function placeInCohort(inspirationId: string, groupId: string, momentId: string | null, signal?: AbortSignal, as?: string): Promise<void> {

@@ -131,8 +131,11 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   }, [momentId, scope.accountId, scope.profileId]);
 
   const change = (value: string) => {
+    const put = joined.current, had = put.before + latest.current + put.after;
     latest.current = value; setText(value); setKept(false); setNotKept(false);
-    keepTalkText(scope, momentId, joined.current.before + value + joined.current.after);
+    const more = keepTalkText(scope, momentId, put.before + value + put.after, had);
+    if (more && composing.current) joined.current = { ...put, after: `${put.after}\n${more}` };
+    else if (more) show(`${value}\n${more}`);
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void send(), NOTE_SEND_PAUSE_MS);
   };
@@ -199,7 +202,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
         <button type="button" className="waka-moment-note-act" data-act="mark" aria-disabled={done || undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (!done) void mark(); }}>{say(done ? "weekMarked" : here.length ? "weekMark" : "weekMarkMoment")}</button>
         {/* the choice is about the line being saved: beside a saved one it would say what that one is, wrongly */}
         {here.length && !done ? beside : null}
-        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
+        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id, scope.profileId)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
       </div>
       </div>
       {lit.size ? (
