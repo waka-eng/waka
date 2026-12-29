@@ -1602,5 +1602,14 @@
   "feelYours": "내 반응: {word}",
   "feelTakeBack": "내 반응: {word}. 누르면 지워요.",
   "feelRemove": "반응 지우기",
-  "feelFailed": "반응이 전해지지 않았어요. 다시 눌러 주세요."
+  "feelFailed": "반응이 전해지지 않았어요. 다시 눌러 주세요.",
+  "filmPost": "올리기",
+  "filmSave": "저장",
+  "filmAgain": "다시 보기",
+  "filmMaking": "만들고 있어요",
+  "filmReady": "다 됐어요. 한 번 더 누르면 돼요.",
+  "filmOnlyPicture": "이 폰에서는 마지막 장면을 사진으로 보내요.",
+  "filmNotSaved": "다운로드하지 못했어요. 다시 눌러 주세요.",
+  "filmSaving": "다운로드를 시작했어요.",
+  "filmNoPost": "여기서는 바로 올릴 수 없어요. 저장해서 올려 주세요."
 }
