@@ -7,6 +7,11 @@
  * alone, by number: no call is made for it. Only one shown to it in full is
  * asked about; one that was cut waits for its own reading.
  *
+ * ONLY A YES IS KEPT. One it missed among two dozen would count as a no, and a
+ * no is what lets WAKA lay an inspiration as a card in the game (`clearOfTender`).
+ * How careful a reader is with many at once is not known: until it is, the rest
+ * stay not judged, are asked about again, and the game stays thinner.
+ *
  * KEPT AFTER THE READING IS WRITTEN, never before: a yes is a change of their
  * material, and kept first it would throw away the reading that was paid for.
  * Until then the run itself leaves out every line that rests on one
@@ -18,7 +23,7 @@ import { inspirationRevisions, inspirations } from '../db/index.js';
 import type { getDb } from './db.js';
 import { renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
-import { keepTender, listsSayTender } from './tender.js';
+import { keepTender } from './tender.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -45,15 +50,15 @@ export function numbered(asked: readonly string[], numbers: readonly number[] | 
   return new Set(numbers.map(at => asked[at - 1]!));
 }
 
-/** Keeps what a reading said of each. A yes takes with it what rested on it, as one judged late does anywhere. */
-export async function keepWhatWasRead(db: Db, profileId: string, read: ReadonlyArray<{ save: SaveMaterial; revision: string; tender: boolean }>,
+/** Keeps the yes a reading gave each of these. It takes with it what rested on it, as one judged late does anywhere. */
+export async function keepLeftAlone(db: Db, profileId: string, named: ReadonlyArray<{ save: SaveMaterial; revision: string }>,
   guard?: (tx: Tx) => Promise<void>): Promise<void> {
-  if (!read.length) return;
+  if (!named.length) return;
   await db.transaction(async tx => {
     await guard?.(tx);
-    if (read.some(row => row.tender)) await acquireSignalDerivationLock(tx, profileId);
-    for (const { save, revision, tender } of [...read].sort((a, b) => a.save.id.localeCompare(b.save.id))) {
-      const kept = await keepTender(tx, { profileId, inspirationId: save.id, read: tender, listed: listsSayTender(save), revision, whole: true });
+    await acquireSignalDerivationLock(tx, profileId);
+    for (const { save, revision } of [...named].sort((a, b) => a.save.id.localeCompare(b.save.id))) {
+      const kept = await keepTender(tx, { profileId, inspirationId: save.id, read: true, listed: false, revision, whole: true });
       if (kept.turned) await withdrawFromSignals(tx, profileId, save.id, 'if_it_stood');
     }
   });

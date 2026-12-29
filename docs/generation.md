@@ -2386,8 +2386,9 @@ judged that are to be left alone (`toJudge`, `lib/tender-in-reading.ts`): no cal
 with none to judge the call is word for word what it was. Only one shown in full is asked about. A
 line that rests on one it named is not published, and the answer is kept after the reading is
 written: kept first, a yes would throw away the reading that was paid for. Words changed since:
-not kept. No answer, or a number that was never shown: nothing is judged. What no reading ever
-picks stays null.
+not kept. **Only a yes is kept.** One missed among two dozen would count as a no and could become a
+card in the game, so until a paid try has shown how careful such a reading is, the rest stay null and
+are asked about again. No answer, or a number that was never shown: nothing is judged.
 
 ## Deletion, restoration and erasure
 

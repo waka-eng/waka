@@ -57,21 +57,22 @@ const refresh = (who: Person, model: ReturnType<typeof provider>, when = now) =>
   { db: t.db as never, modelProvider: model as unknown as ModelProvider, now: when, distantGroups: false, collision: false });
 const asked = (model: ReturnType<typeof provider>) => model.synthesizeTopOfMind.mock.calls.flatMap(([input]) => input.toJudge ? [input.toJudge] : []);
 
-it('asks its first draft alone about what nobody has judged and it shows in full, and keeps the answer', async () => {
+it('asks its first draft alone about what nobody has judged and it shows in full, and keeps only what it named', async () => {
   const who = await teacher(), model = provider(who, ids => [ids.indexOf(who.saves.chair!) + 1]);
   await refresh(who, model);
   expect(asked(model)).toHaveLength(1);
   expect(model.synthesizeTopOfMind.mock.calls.length).toBeGreaterThan(1);
   expect(new Set(asked(model)[0])).toEqual(new Set(Object.entries(who.saves).filter(([key]) => key !== 'term').map(([, id]) => id)));
-  /* What was cut is not judged by a part of it. */
-  expect(await who.judged()).toEqual({ rubric: false, class1: false, term: null, chair: true, home: false, sunday: false, run1: false, run2: false, run3: false });
+  /* One it did not name may be one it missed, and a no would let it be a card: the rest stay not judged. */
+  expect(await who.judged()).toEqual({ ...ALL_NULL, chair: true });
   /* The draft written from the chair is not what home says, and nothing WAKA concluded rests on it. */
   expect(await who.lines()).toEqual([FROM_RUN]);
   expect(await t.sql`SELECT 1 FROM signal_evidence WHERE inspiration_id=${who.saves.chair!}`).toHaveLength(0);
 
   const next = provider(who, () => []);
   await refresh(who, next, new Date(now.getTime() + 3 * 86_400_000));
-  expect(asked(next)).toEqual([]);
+  expect(asked(next)).toHaveLength(1);
+  expect(asked(next)[0]).not.toContain(who.saves.chair);
 });
 
 it('takes nothing from an answer that was not given, or that names one it was not shown', async () => {
@@ -85,7 +86,7 @@ it('takes nothing from an answer that was not given, or that names one it was no
 
 it('keeps nothing of words that changed while it read them', async () => {
   const who = await teacher();
-  const model = provider(who, () => [], () => t.sql`UPDATE inspirations SET text=text||' again' WHERE id=${who.saves.home!} AND text NOT LIKE '%again'`);
+  const model = provider(who, ids => [ids.indexOf(who.saves.chair!) + 1], () => t.sql`UPDATE inspirations SET text=text||' again' WHERE id=${who.saves.home!} AND text NOT LIKE '%again'`);
   await expect(refresh(who, model)).rejects.toThrow();
   expect(await who.judged()).toEqual(ALL_NULL);
 });

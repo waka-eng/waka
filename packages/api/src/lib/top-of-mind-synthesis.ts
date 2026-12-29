@@ -80,7 +80,7 @@ import {
 } from "./model-provider.js";
 import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
 import { renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
-import { keepWhatWasRead, numbered, shownInFull, unjudgedOf } from './tender-in-reading.js';
+import { keepLeftAlone, numbered, shownInFull, unjudgedOf } from './tender-in-reading.js';
 import { TENDER_RULE } from './tender-words.js';
 import { loadLiftable, notTender } from './tender.js';
 import { saysTender } from './tender-words.js';
@@ -2305,9 +2305,9 @@ export async function refreshTopOfMindForProfile(
   });
 
   /* Kept now that what was written is in: see `tender-in-reading.ts`. Lost, the next reading asks again. */
-  if (leftAlone) {
+  if (leftAlone?.size) {
     try {
-      await keepWhatWasRead(db, input.profileId, toJudge.map(id => ({ save: quality.materials!.get(id)!, revision: unjudged.get(id)!, tender: leftAlone!.has(id) })), async tx => deps.beforeCommit?.(tx));
+      await keepLeftAlone(db, input.profileId, [...leftAlone].map(id => ({ save: quality.materials!.get(id)!, revision: unjudged.get(id)! })), async tx => deps.beforeCommit?.(tx));
     } catch (error) {
       console.warn('[top-of-mind] what to leave alone was not kept', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' }));
     }
