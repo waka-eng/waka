@@ -23,6 +23,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { peopleDevices, peopleTellings, type PeopleTellingKind } from "../db/index.js";
 import { all, dayThere, isNight, nightOf, type Db, type Reader, type Tx } from "./people-base.js";
 import { PEOPLE_GROUP_OPENED, PEOPLE_TELLINGS, peopleLocale } from "./people-words.js";
+import { DAY_STANDS } from "./people-week.js";
 
 /** After a notice was sent and not read, the next message is quiet for this long. */
 export const QUIET_AFTER_SENT_HOURS = 6;
@@ -55,13 +56,13 @@ export interface TellingToSend { platform: "ios" | "android"; token: string; tex
 export interface TellingSender { send(telling: TellingToSend): Promise<"sent" | "dead" | "failed"> }
 
 interface Due { profileId: string; chatId: string; lane: "now" | "day"; kind: PeopleTellingKind; day: string | null; chatKind: "two" | "group"; locale: string | null;
-  memberNight: number | null; deviceNight: number | null; here: boolean; awake: boolean; unread: boolean }
+  memberNight: number | null; deviceNight: number | null; here: boolean; stands: boolean; awake: boolean; unread: boolean }
 
 /** What is waiting, with what decides whether it is still so. */
 const readWaiting = (db: Reader, now: Date) => db.execute(sql`
   SELECT w.profile_id AS "profileId", w.chat_id AS "chatId", w.lane, w.kind, w.day::text AS day, c.kind AS "chatKind", p.preferred_locale AS locale,
     m.night_from AS "memberNight", (SELECT d.night_from FROM people_devices d WHERE d.profile_id = w.profile_id AND d.night_from IS NOT NULL ORDER BY d.last_seen_at DESC LIMIT 1) AS "deviceNight",
-    (m.id IS NOT NULL AND m.left_at IS NULL AND NOT m.muted AND c.ended_at IS NULL) AS here,
+    (m.id IS NOT NULL AND m.left_at IS NULL AND NOT m.muted AND c.ended_at IS NULL) AS here, (w.lane = 'now' OR ${DAY_STANDS}) AS stands,
     EXISTS (SELECT 1 FROM people_messages mine WHERE mine.chat_id = c.id AND mine.member_id = m.id AND mine.created_at > ${now.toISOString()}::timestamptz - ${sql.raw(`interval '${AWAKE_MINUTES} minutes'`)}) AS awake,
     EXISTS (SELECT 1 FROM people_messages said JOIN people_chat_members by ON by.id = said.member_id WHERE said.chat_id = c.id AND by.id <> m.id
       AND said.place > greatest(m.read_to, m.joined_after) AND NOT people_apart(by.profile_id, w.profile_id)) AS unread
@@ -79,7 +80,7 @@ export async function sendTellings(db: Db, sender: TellingSender, now = new Date
   for (const due of all<Due>(await readWaiting(db, now))) {
     const mine = and(eq(peopleTellings.profileId, due.profileId), eq(peopleTellings.chatId, due.chatId), eq(peopleTellings.lane, due.lane));
     const night = nightOf(due.deviceNight ?? due.memberNight, due.locale);
-    if (!due.here || (due.kind === "message" && !due.unread) || (due.day !== null && night !== null && dayThere(night, now) > due.day)) {
+    if (!due.here || !due.stands || (due.kind === "message" && !due.unread) || (due.day !== null && night !== null && dayThere(night, now) > due.day)) {
       await db.delete(peopleTellings).where(mine); result.dropped += 1; continue;
     }
     /* Where it is is not known: nobody is woken on a guess, except while they are in the talk. */

@@ -23,8 +23,20 @@ export type Db = ReturnType<typeof getDb>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type Reader = Pick<Db, "select" | "execute">;
 
-/** Off unless the founder turned it on. Off: every route answers as if it were not there, and nothing is queued or told. */
-export const peopleAvailable = (env: Record<string, string | undefined> = process.env): boolean => env.WAKA_PEOPLE === "1";
+type Env = Record<string, string | undefined>;
+const ADDRESS = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+/** Where somebody who was stopped may write. Null: not filled in, or not an address. */
+export const peopleWriteTo = (env: Env = process.env): string | null => { const to = (env.WAKA_PEOPLE_WRITE_TO ?? "").trim(); return ADDRESS.test(to) ? to : null; };
+/** Who reads reports: the founder and a second organizer, by account address (`people-reports.ts` also asks that each is an admin). */
+export const reportReaders = (env: Env = process.env): Set<string> => new Set((env.WAKA_PEOPLE_REPORT_READERS ?? "").split(/[\s,;]+/).map((one) => one.trim().toLowerCase()).filter((one) => ADDRESS.test(one)));
+/** What must be filled in before the flag does anything. Said once at start-up (`index.ts`, `background-worker.ts`). */
+export function peopleSettingsProblem(env: Env = process.env): string | null {
+  if (env.WAKA_PEOPLE !== "1") return null;
+  const missing = [...(peopleWriteTo(env) ? [] : ["WAKA_PEOPLE_WRITE_TO must be the address somebody who was stopped can write to"]), ...(reportReaders(env).size >= 2 ? [] : ["WAKA_PEOPLE_REPORT_READERS must name two people who read reports"])];
+  return missing.length ? `WAKA_PEOPLE is set but stays off: ${missing.join("; ")}.` : null;
+}
+/** Off unless the founder turned it on and its settings are filled in. Off: every route answers as if it were not there, and nothing is queued or told. */
+export const peopleAvailable = (env: Env = process.env): boolean => env.WAKA_PEOPLE === "1" && peopleSettingsProblem(env) === null;
 
 /** What an act answers when it is not taken. The route says it; no reason that is about somebody else is ever one. */
 export type Refusal = { ok: false; status: 400 | 404 | 409 | 429; code: string };
