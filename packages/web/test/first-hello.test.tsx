@@ -50,7 +50,7 @@ for (const [locale, whole] of [['en-US', en], ['ko-KR', ko]] as const) {
     await done();
   });
   it(`the page its press opens has its letters too (${locale})`, async () => {
-    await import('../src/lib/i18n/whole');
+    await import('./helpers/whole-words');
     const { RememberScreen } = await import('../src/components/onboarding/EntryScreens');
     const { AuthProvider } = await import('../src/lib/auth-context');
     vi.stubGlobal('fetch', () => new Promise(() => undefined));

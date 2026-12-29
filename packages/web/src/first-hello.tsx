@@ -23,6 +23,7 @@ import { goThrough, letIn, standInFront, whenGone, type Way } from "./lib/front-
 import { watchForHomeScreen } from "./lib/home-screen";
 import { applyDocumentLocale, readStoredLocale, writeStoredLocale, type SupportedLocale } from "./lib/i18n";
 import "./lib/i18n/hello-words";
+import { bringWords } from "./lib/i18n/words";
 import { installPebbles } from "./lib/pebble";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import "./styles/first-face.css";
@@ -50,7 +51,7 @@ const nextLetters = () => Promise.resolve(document.fonts?.load(`500 16px ${face(
 
 let app: Promise<unknown> | null = null;
 /** One that did not come is asked for again at the next press, or as the line comes back. */
-const bringApp = () => (app ??= Promise.all([import("./main"), import("./components/onboarding/Welcome"), nextLetters()]).catch((error: unknown) => { app = null; throw error; }));
+const bringApp = () => (app ??= Promise.all([import("./main"), import("./components/onboarding/Welcome"), bringWords(readStoredLocale()), nextLetters()]).catch((error: unknown) => { app = null; throw error; }));
 
 export function Hello({ onWay }: { onWay: (way: Way) => void }): JSX.Element {
   const [locale, setLocale] = useState<SupportedLocale>(readStoredLocale);
@@ -63,8 +64,8 @@ export function Hello({ onWay }: { onWay: (way: Way) => void }): JSX.Element {
 }
 
 function pressedThrough(way: Way): void {
-  goThrough(way);
-  const again = () => bringApp().then(() => setTimeout(letIn, STUCK_MS), () => {
+  /* The language can have been changed since the app was asked for. */
+  const again = () => bringApp().then(() => bringWords(readStoredLocale())).then(() => { goThrough(way); setTimeout(letIn, STUCK_MS); }, () => {
     /* With a line and still no app, these are an older release's files. */
     if (navigator.onLine) window.location.reload();
     else window.addEventListener("online", again, { once: true });

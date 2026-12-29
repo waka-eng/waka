@@ -53,6 +53,7 @@ import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 import { letIn, useWayThrough } from './lib/front-door';
+import { bringTheRest, bringWords, wordsForThisVisit } from './lib/i18n/words';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // The one typeface, from the app's own origin, for the web and the phone
@@ -234,6 +235,15 @@ if (remembered) {
   if (going === "/week" || going === "/together" || going.startsWith("/together/")) void openTogether().catch(() => undefined);
 }
 
+/** Draws the app once its language is here, which left with the document
+ * (`lib/i18n/words.ts`). If that one cannot be had, in the other. */
+async function standUp(at: HTMLElement, app: () => JSX.Element): Promise<void> {
+  await wordsForThisVisit().catch(() => Promise.any([bringWords("ko-KR"), bringWords("en-US")]));
+  const root = ReactDOM.createRoot(at), draw = () => root.render(app());
+  draw();
+  bringTheRest(draw);
+}
+
 const root = document.getElementById("root");
 if (!root) {
   throw new Error(
@@ -249,9 +259,8 @@ arriveAtTodaysAddress();
 
 /* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
    the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */
-if (returnPageAttempt() !== null) {
-  ReactDOM.createRoot(root).render(<AuthDone />);
-} else ReactDOM.createRoot(root).render(
+if (returnPageAttempt() !== null) void standUp(root, () => <AuthDone />);
+else void standUp(root, () => (
   <React.StrictMode>
     <BrowserRouter>
       <AnalyticsNavigation />
@@ -449,5 +458,5 @@ if (returnPageAttempt() !== null) {
         </ArchiveRecordingBoundary>
       </AuthProvider>
     </BrowserRouter>
-  </React.StrictMode>,
-);
+  </React.StrictMode>
+));

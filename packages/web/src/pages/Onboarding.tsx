@@ -234,6 +234,25 @@ export default function OnboardingPage(): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, accountId, navigate, updateProfile, locale, preview]);
 
+  /* A NAME THAT IS THE LAST THING ASKED GOES WITH THE STAMP (2026-12-30): one
+     question to the server where there were two in a row, half a second on a
+     hall's line. The page stays, saying so, until the server has said yes; then
+     the fade, then home. A no leaves the name in its field. */
+  const nameIsLast = onboardingStep({ saved: savedCount.current, marker: { ...markerNow(accountId), named: true }, hasName: true }).kind === "done";
+  const nameAndLeave = async (said: { name: string; preferredLocale: SupportedLocale }) => {
+    const destination = safeRedirect(state?.from);
+    leaveOnboardingFor(destination);
+    try {
+      await updateProfile({ ...said, completeOnboarding: true }, undefined, fadeOut);
+    } catch (reason) {
+      clearOnboardingExit(); setFading(false);
+      throw reason;
+    }
+    clearOnboardingMarker(accountId);
+    if (share.current.length) renewShares(share.current);
+    navigate(destination, { replace: true });
+  };
+
   /* DONE IS HOME. Nothing is asked here past the intro: the stamp and the
      move land together, once; a stamp that fails says so, with Retry. */
   const leftOnce = useRef(false);
@@ -256,7 +275,7 @@ export default function OnboardingPage(): JSX.Element {
        coming back; a browser that keeps nothing (private mode, blocked site
        data) would read "not named" straight back and ask the name forever —
        and onboarding is mandatory, so that is a person stuck at the door. */
-    return <NameStep kept={kept} onNamed={() => setPhase(onboardingStep({ saved: savedCount.current, marker: { ...markerNow(accountId), named: true }, hasName: true }))} />;
+    return <NameStep kept={kept} onLast={nameIsLast ? nameAndLeave : undefined} onNamed={() => setPhase(onboardingStep({ saved: savedCount.current, marker: { ...markerNow(accountId), named: true }, hasName: true }))} />;
   }
   if (phase.kind === "intro") {
     return <OnboardingIntro locale={locale} onDone={() => { if (!preview) writeOnboardingMarker(accountId, { introSeen: true }); setPhase({ kind: "done" }); }} />;
@@ -311,7 +330,7 @@ export default function OnboardingPage(): JSX.Element {
   }
 }
 
-function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boolean }): JSX.Element {
+function NameStep({ onNamed, onLast, kept = false }: { onNamed: () => void; /** when nothing is asked after it: saves the name and leaves for home */ onLast?: (said: { name: string; preferredLocale: SupportedLocale }) => Promise<void>; kept?: boolean }): JSX.Element {
   const { account, profile, logout, updateProfile } = useAuth();
   const [name, setName] = useState(profile?.name ?? "");
   const [preferredLocale, setPreferredLocale] = useState<SupportedLocale>(() =>
@@ -337,8 +356,8 @@ function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boole
     setSubmitting(true);
     setError(null);
     try {
-      /* NOT `completeOnboarding` any more: the three answers are still to
-         come, and onboarding is stamped only once they exist. */
+      if (onLast) { await onLast({ name: displayName, preferredLocale }); return; }
+      /* The intro is still to come, and onboarding is stamped only after it. */
       await updateProfile({ name: displayName, preferredLocale });
       writeStoredLocale(preferredLocale);
       writeOnboardingMarker(account?.id, { named: true });

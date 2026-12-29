@@ -11,7 +11,7 @@ import { runInNewContext } from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { FIRST_READS, HELLO_BUDGET, pagesAhead, POPUP_KEY, SEEN_KEY, STEADY, VIEWER_KEY } from '../pages-ahead';
+import { FIRST_READS, HELLO_BUDGET, LOCALE_KEY, pagesAhead, POPUP_KEY, SEEN_KEY, STEADY, VIEWER_KEY } from '../pages-ahead';
 
 const chunk = (fileName: string, facadeModuleId: string | null, imports: string[] = [], css: string[] = [], isEntry = false) =>
   ({ type: 'chunk', fileName, isEntry, facadeModuleId, imports, code: `/* ${fileName} */ "onb"`, viteMetadata: { importedCss: new Set(css) } });
@@ -19,6 +19,8 @@ const bundle = Object.fromEntries([
   chunk('assets/index.js', '/x/index.html', ['assets/shared.js'], [], true),
   chunk('assets/main.js', '/x/src/main.tsx', ['assets/shared.js', 'assets/react.js'], ['assets/main.css']),
   chunk('assets/react.js', null),
+  { ...chunk('assets/words-en.js', null), moduleIds: ['/x/src/lib/i18n/messages/en-US.json'] },
+  { ...chunk('assets/words-ko.js', null), moduleIds: ['/x/src/lib/i18n/messages/ko-KR.json'] },
   chunk('assets/first-hello.js', '/x/src/first-hello.tsx', ['assets/shared.js', 'assets/react.js'], ['assets/first.css']),
   { type: 'asset', fileName: 'assets/main.css', names: ['main.css'], source: '@layer base,parts;.onb{color:red}.later{color:blue}' },
   { type: 'asset', fileName: 'assets/first.css', names: ['first.css'], source: '@font-face{font-family:x}' },
@@ -37,19 +39,20 @@ const known = JSON.stringify({ account: { id: 'a', onboardingCompletedAt: '2026-
 const FACES = ['preload /assets/font-files.css', 'preload /a', 'preload /b', 'preload /c', 'preload /d'].map((one) => one.replace(/\/([abcd])$/, '/$1.woff2'));
 /** The app itself, asked for at once by everybody but a newcomer (`shared.js` the document asks for itself). */
 const APP = ['modulepreload /assets/main.js', 'preload /assets/main.css', 'modulepreload /assets/react.js'];
-/** The document's six links and the app's three. */
-const ALL = 9;
+const WORDS = { en: 'modulepreload /assets/words-en.js', ko: 'modulepreload /assets/words-ko.js' };
+/** The document's six links and the app's four, one language among them. */
+const ALL = 10;
 type Link = { rel: string; href: string; onload?: () => void; onerror?: () => void };
 /** What the script asks for: the links it writes, and the reads it sends. `arrive`: how many of those links' files came, in order. */
-const run = (pathname: string, viewer: string | null, landed = ALL, arrive = 0, { url = {}, held = {} }: { url?: { search?: string; hash?: string }; held?: Record<string, string> } = {}) => {
+const run = (pathname: string, viewer: string | null, landed = ALL, arrive = 0, { url = {}, held = {}, languages = ['en-US'] }: { url?: { search?: string; hash?: string }; held?: Record<string, string>; languages?: string[] } = {}) => {
   const script = /<script>([\s\S]*?)<\/script>/.exec(build())![1]!, links: Link[] = [], sent: Array<[string, RequestInit]> = [], heard = new Set<(event: object) => void>(), view: { __wakaAsked?: { sent: Record<string, unknown> }; __wakaHello?: { dressed: Promise<boolean>; faces: () => void } } = {};
-  runInNewContext(script, { window: view, performance: { now: () => 7 }, fetch: (url: string, init: RequestInit) => { sent.push([url, init]); return Promise.reject(new Error('offline')); }, location: { pathname, search: '', hash: '', ...url }, localStorage: { getItem: (key: string) => (key === VIEWER_KEY ? viewer : held[key] ?? null) }, sessionStorage: { getItem: (key: string) => held[key] ?? null },
+  runInNewContext(script, { window: view, navigator: { languages, language: languages[0] }, performance: { now: () => 7 }, fetch: (url: string, init: RequestInit) => { sent.push([url, init]); return Promise.reject(new Error('offline')); }, location: { pathname, search: '', hash: '', ...url }, localStorage: { getItem: (key: string) => (key === VIEWER_KEY ? viewer : held[key] ?? null) }, sessionStorage: { getItem: (key: string) => held[key] ?? null },
     document: { addEventListener: (_name: string, hear: () => void) => heard.add(hear), removeEventListener: (_name: string, hear: () => void) => heard.delete(hear), createElement: () => ({}), head: { appendChild: (link: never) => links.push(link) } }, JSON });
   for (let at = 0; at < landed; at++) for (const hear of [...heard]) hear({ target: { tagName: 'LINK' } });
-  const app = view.__wakaHello ? 0 : APP.length;
+  const app = view.__wakaHello ? 0 : APP.length + 1;
   for (let at = 0; at < arrive; at++) (at % 2 ? links[app + at]!.onerror : links[app + at]!.onload)!();
-  if (!view.__wakaHello) expect(links.slice(0, app).map((link) => `${link.rel} ${link.href}`)).toEqual(APP);
-  return { view, all: links, links: links.slice(app).map((link) => `${link.rel} ${link.href}`), sent, kept: Object.keys(view.__wakaAsked?.sent ?? {}) };
+  if (!view.__wakaHello) expect(links.slice(0, app - 1).map((link) => `${link.rel} ${link.href}`)).toEqual(APP);
+  return { view, all: links, words: view.__wakaHello ? null : `${links[app - 1]!.rel} ${links[app - 1]!.href}`, links: links.slice(app).map((link) => `${link.rel} ${link.href}`), sent, kept: Object.keys(view.__wakaAsked?.sent ?? {}) };
 };
 const asked = (pathname: string, viewer: string | null, landed = ALL) => run(pathname, viewer, landed).links;
 /** Somebody has signed in here before, and nobody is known now. */
@@ -68,9 +71,9 @@ it('asks for nothing when what the device holds cannot be read, or nobody finish
   expect(asked('/', JSON.stringify({ account: { id: 'a', onboardingCompletedAt: null } }))).toEqual(FACES);
 });
 it('asks as the document’s own last files land, not among the first and not after them', () => {
-  /* six files named here (the typeface's are not among them) and the app's three, the last four still on their way at the fifth */
-  expect(asked('/', known, 4)).toEqual([]);
-  expect(asked('/', known, 5)).toHaveLength(3);
+  /* six files named here (the typeface's are not among them) and the app's four, the last four still on their way at the sixth */
+  expect(asked('/', known, 5)).toEqual([]);
+  expect(asked('/', known, 6)).toHaveLength(3);
   expect(asked('/', known, ALL)).toHaveLength(3); // once
 });
 it('brings the typeface after the page it dresses, whether or not each of the page’s files came', () => {
@@ -90,6 +93,17 @@ it('stands before the first stylesheet, which would hold it back', () => {
   const html = build();
   expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('<link'));
   expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('type="module"'));
+});
+it('brings the one language this device reads', () => {
+  const spoken = (languages: string[], chosen?: string) => run('/', known, ALL, 0, { languages, held: chosen ? { [LOCALE_KEY]: chosen } : {} }).words;
+  expect(spoken(['ko-KR', 'en-US'])).toBe(WORDS.ko);
+  expect(spoken(['fr-FR', 'en-GB', 'ko'])).toBe(WORDS.en);
+  expect(spoken(['fr-FR'])).toBe(WORDS.en);
+  expect(spoken(['en-US'], 'ko-KR')).toBe(WORDS.ko);
+  expect(spoken(['ko-KR'], 'xx')).toBe(WORDS.ko);
+  expect(readFileSync(resolve(__dirname, '../src/lib/i18n/index.ts'), 'utf8')).toContain(`"${LOCALE_KEY}"`);
+  const { 'assets/words-ko.js': _ko, ...mute } = bundle;
+  expect(() => build(mute)).toThrow(/words of ko-KR/);
 });
 it('sends a newcomer the hello alone, and the typeface only when it is asked for', async () => {
   const HELLO = [/^stylesheet \/assets\/hello-[0-9a-f]{8}\.css$/, 'modulepreload /assets/first-hello.js', 'preload /assets/first.css', 'modulepreload /assets/react.js', 'preload /assets/first-face.woff2'];
@@ -123,7 +137,8 @@ it('what a release does not change is in files of its own, and the hello’s few
   expect(at('\0vite/preload-helper.js')).toBe('loads');
   expect(at('/x/node_modules/.pnpm/react-dom@18/node_modules/react-dom/client.js')).toBe('react');
   expect(at('/x/node_modules/react-router-dom/index.js')).toBe('router');
-  expect(at('/x/src/lib/i18n/messages/ko-KR.json')).toBe('words');
+  expect(at('/x/src/lib/i18n/messages/ko-KR.json')).toBe('words-ko');
+  expect(at('/x/src/lib/i18n/messages/en-US.json')).toBe('words-en');
   for (const own of ['/x/src/lib/i18n/messages/hello.json', '/x/src/main.tsx']) expect(at(own), own).toBeUndefined();
   expect((pagesAhead().config as unknown as () => object)()).toMatchObject({ build: { rolldownOptions: { output: { codeSplitting: { groups: STEADY } } } } });
 });

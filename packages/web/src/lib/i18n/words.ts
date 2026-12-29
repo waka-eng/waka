@@ -1,0 +1,52 @@
+/**
+ * ONE LANGUAGE AT A TIME (2026-12-30). Every word WAKA can say is twenty-three
+ * kilobytes in each language, and both came before anything could be shown. Now
+ * the language a person reads comes with the app and the other a while after it,
+ * when nothing waits for the line.
+ *
+ * Somebody whose account speaks another language than this phone waits for its
+ * words once, before they are let in (`inTheirWords`), and does not see the page
+ * change its language in front of them. Anywhere else a word that is not here
+ * yet is said in the language that is, and the page is drawn again when it comes.
+ */
+import { holdLanguage, onLacking, readStoredLocale, speaks, supportedLocaleValues, isSupportedLocale, type SupportedLocale } from "./index";
+
+type En = typeof import("./messages/en-US.json");
+type Ko = typeof import("./messages/ko-KR.json");
+/** Neither language may lack a word, or have one the other does not. */
+type Same = [Exclude<keyof En, keyof Ko>, Exclude<keyof Ko, keyof En>] extends [never, never] ? true : never;
+const same: Same = true;
+void same;
+
+const FILES: Record<SupportedLocale, () => Promise<{ default: En | Ko }>> = {
+  "en-US": () => import("./messages/en-US.json"),
+  "ko-KR": () => import("./messages/ko-KR.json"),
+};
+const coming: Partial<Record<SupportedLocale, Promise<void>>> = {};
+
+/** Resolves once this language can be spoken. One that did not come is asked for again at the next call. */
+export function bringWords(locale: SupportedLocale): Promise<void> {
+  if (speaks(locale)) return Promise.resolve();
+  return coming[locale] ??= FILES[locale]().then((file) => { holdLanguage(locale, file.default as En); }).finally(() => { delete coming[locale]; });
+}
+
+/** The language of this visit: the one chosen here, and the one an address asks for (`Login`). */
+export function wordsForThisVisit(): Promise<unknown> {
+  const asked = new URLSearchParams(window.location.search).get("lang");
+  return Promise.all([bringWords(readStoredLocale()), isSupportedLocale(asked) ? bringWords(asked) : undefined]);
+}
+
+/** How long after the app the other language is asked for. */
+const OTHER_AFTER_MS = 8_000;
+/** `draw` is called when words come that were already wanted. */
+export function bringTheRest(draw: () => void): void {
+  onLacking((locale) => { void bringWords(locale).then(draw, () => undefined); });
+  setTimeout(() => { for (const one of supportedLocaleValues) void bringWords(one).catch(() => undefined); }, OTHER_AFTER_MS);
+}
+
+/** An answer about who somebody is, once their language can be spoken. No words never means no way in. */
+export async function inTheirWords<T extends { profile: { preferredLocale?: unknown } }>(answer: Promise<T>): Promise<T> {
+  const viewer = await answer, theirs = viewer.profile?.preferredLocale;
+  if (isSupportedLocale(theirs) && !speaks(theirs)) await bringWords(theirs).catch(() => undefined);
+  return viewer;
+}

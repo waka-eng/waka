@@ -58,7 +58,7 @@ it.each(["ko-KR", "en-US"] as const)("shows, before any press, two examples whos
 
 it("tells it once a visit, and the other language does not start it again", async () => {
   vi.resetModules();
-  await import("../src/lib/i18n/whole");
+  await import("./helpers/whole-words");
   const { OnboardingIntro: Fresh } = await import("../src/components/onboarding/OnboardingIntro");
   const tells = () => host.querySelector(".onb-shown")!.hasAttribute("data-tells");
   const page = (locale: "ko-KR" | "en-US", key = "one") => <Fresh key={key} locale={locale} onDone={() => undefined} welcome={{ onLocale: (next) => root.render(page(next as "en-US", key)), onSignIn: () => undefined }} />;
