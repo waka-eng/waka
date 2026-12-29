@@ -8,6 +8,19 @@
 
 /* assigned to the `product` layer — see styles/layers.css for the order */
 @layer product {
+
+  /* The creature's glow under the world's canvas, the vignette over it (`canvas/light-layers`). */
+  .jar-glow,
+  .jar-vignette {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    display: block;
+    pointer-events: none;
+  }
+  .jar-glow { visibility: hidden; }
+  .jar-vignette { width: 100%; height: 100%; }
 /*
  * The Waka landing — MOONLIGHT (v9 art direction).
  *
@@ -3471,16 +3484,13 @@ input.jar-principle-over::placeholder { color: var(--jar-muted); opacity: 1; }
   color: var(--jar-ink);
   animation: jar-contested-pull 6s var(--ease-settle) infinite;
 }
+/* `--jar-muted` is this ink at 0.55, so the words go there by opacity: the
+   screen can do that alone. Changing the colour and the shadow laid out and
+   painted the page sixty times a second for as long as one was in view. */
 @keyframes jar-contested-pull {
   0%,
-  100% {
-    color: var(--jar-ink);
-    text-shadow: 0 0 12px var(--jar-scroll);
-  }
-  50% {
-    color: var(--jar-muted);
-    text-shadow: none;
-  }
+  100% { opacity: 1; }
+  50% { opacity: 0.55; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-ground--contested {

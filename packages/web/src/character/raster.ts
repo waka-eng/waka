@@ -117,6 +117,14 @@ export const NUB_LIT: [number, number, number] = [214, 209, 197];
 
 /** Dim tiers the character's body is baked at. */
 export const BODY_TIERS = 4;
+/** How lit the body is on the quietest home there is (`canvas/simulation`). */
+export const BODY_FLOOR = 0.55;
+/** The tiers home draws. Those under the floor were baked on every opening and
+    never drawn (2026-12-28), so each is the quietest that is. */
+export function bakeTiers(bake: (tier: number) => HTMLCanvasElement): HTMLCanvasElement[] {
+  const quietest = Math.round(BODY_FLOOR * (BODY_TIERS - 1)), first = bake(quietest);
+  return Array.from({ length: BODY_TIERS }, (_, tier) => tier <= quietest ? first : bake(tier));
+}
 /** The character's baked sprite size in logical px; it is scaled at draw. */
 export const BODY_PX = 240;
 

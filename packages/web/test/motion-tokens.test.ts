@@ -110,3 +110,24 @@ describe("reduced motion", () => {
     }
   });
 });
+
+/* A SLOW PHONE (2026-12-28): what loops for as long as a page is open may only
+   change what the screen can do by itself. A colour or a shadow in a loop laid
+   out and painted the page every frame, on Principles, with nothing moving. */
+it("a loop changes nothing that has to be laid out or painted again", () => {
+  const css = SHEETS.map(name => uncommented(read(name))).join("\n");
+  const loops = new Set([...css.matchAll(/animation(?:-name)?:([^;{}]*\binfinite\b[^;{}]*)/g)]
+    .flatMap(([, value]) => [...value!.matchAll(/[a-z][a-z0-9]*(?:-[a-z0-9]+)+/g)].map(([name]) => name!))
+    .filter(name => css.includes(`@keyframes ${name}`)));
+  expect(loops.size).toBeGreaterThan(5);
+  const wrong: string[] = [];
+  for (const name of loops) {
+    const at = css.indexOf("{", css.indexOf(`@keyframes ${name}`));
+    let depth = 0, end = at;
+    do { depth += css[end] === "{" ? 1 : css[end] === "}" ? -1 : 0; end++; } while (depth > 0);
+    for (const [, property] of css.slice(at + 1, end - 1).matchAll(/[{;]\s*([a-z-]+)\s*:/g))
+      if (!["opacity", "transform", "translate", "scale", "rotate", "filter", "animation-timing-function"].includes(property!)) wrong.push(`${name}: ${property}`);
+  }
+  /* The one that may: the lit microphone, only while somebody is speaking into it. */
+  expect(wrong.filter(one => one !== "waka-live-breathe: box-shadow")).toEqual([]);
+});

@@ -74,8 +74,6 @@ export const GRAIN_AMP = 1;
    real element, blended against an opaque backdrop. */
 /** The corners fall away. A photographic idea, so it is kept photographic. */
 export const VIGNETTE = 0.34;
-/** A candidate's unformed light: the same ramp, spread out and faint. */
-export const NEB_PEAK = 0.12;
 
 /**
  * THE RADII A FIELD ORB SNAPS TO. They were the sizes its disc was baked at;

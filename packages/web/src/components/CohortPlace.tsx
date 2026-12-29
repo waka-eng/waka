@@ -74,17 +74,11 @@ export function SaveWords({ text, empty }: { text: string; empty: string }): JSX
 interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null; /** still being asked for */ waiting?: boolean }
 const holds = ({ saves, after }: Opened) => Boolean(saves.length || after?.mine.length || after?.others.length);
 
-function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLocale }) {
+function PodPart({ cohortId, locale, read }: { cohortId: string; locale: SupportedLocale; read: ApiPodStanding }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [standing, setStanding] = useState<ApiPodStanding | null>(null);
-  const [city, setCity] = useState("");
+  const [standing, setStanding] = useState(read);
+  const [city, setCity] = useState(read.city ?? "");
   const [asking, setAsking] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    void readPodStanding(cohortId, controller.signal).then((read) => { setStanding(read); setCity(read.city ?? ""); }).catch(() => setStanding(null));
-    return () => controller.abort();
-  }, [cohortId]);
-  if (!standing) return null;
   const yes = async () => { try { setStanding(await sayYesToPod(cohortId, city.trim() || null)); } catch { /* the press stays available */ } };
   /* A no also takes them out of the pod they sit in: the yes was the consent. */
   const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false, pod: null }); setAsking(false); } catch { /* the press stays available */ } };
@@ -150,14 +144,9 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
   );
 }
 
-function MeetPart({ cohortId, locale }: { cohortId: string; locale: SupportedLocale }) {
+function MeetPart({ cohortId, locale, read }: { cohortId: string; locale: SupportedLocale; read: ApiMeeting[] }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [meetings, setMeetings] = useState<ApiMeeting[]>([]);
-  useEffect(() => {
-    const controller = new AbortController();
-    void readMyMeetings(cohortId, controller.signal).then(setMeetings).catch(() => setMeetings([]));
-    return () => controller.abort();
-  }, [cohortId]);
+  const [meetings, setMeetings] = useState(read);
   if (!meetings.length) return null;
   const press = async (meetingId: string, answer: ApiMeetingAnswer) => {
     try { setMeetings(await answerMeeting(cohortId, meetingId, answer)); } catch { /* the press stays available */ }
@@ -189,16 +178,28 @@ function MeetPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoc
     was saying then, who else saved it, and whether it is in the cohort. */
 interface MineHere { id: string; text: string; empty: string; quote?: string | null; quoteKo?: string | null; alsoBy: ApiWhoElsePerson[]; inCohort: boolean }
 const MORE_AFTER = 3;
+/** The page holds its place this long for what stands higher up; a dead hall answers nothing. */
+const LAID_BY_MS = 2_000;
 
-export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, onLeft }: {
+export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, timezone, locale, onLeft }: {
   /** Whose notes: a talk's own note stands inside its talk (2026-12-28). Absent, no note is drawn. */
   scope?: ProfileStorageScope;
   /** What WAKA says about the week (`WeekSaid`): after the talk on now and its note, else first. */
   said?: ReactNode;
+  /** It is known what that is, so it will not grow any more. */
+  saidKnown?: boolean;
   cohortId: string; moments: ApiCohortMoment[]; timezone: string; locale: SupportedLocale; onLeft: () => void;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [people, setPeople] = useState<ApiCohortPerson[]>([]);
+  const [meetings, setMeetings] = useState<ApiMeeting[]>([]);
+  const [pod, setPod] = useState<ApiPodStanding | null>(null);
+  /* THE PAGE IS LAID DOWN ONCE (a slow phone, 2026-12-28). The meeting, the
+     talk, the pod and the bubble each arrived when it arrived and pushed what
+     was already being read down the page, nearly half a screen in all. What
+     stands under something still being asked for waits for it now, a moment
+     and no longer, and all of it is asked for together. */
+  const [answered, setAnswered] = useState<{ people?: true; meetings?: true; pod?: true; talk?: true; late?: true }>({});
   const [opened, setOpened] = useState<Opened | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [everyone, setEveryone] = useState(false);
@@ -232,9 +233,22 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
 
   useEffect(() => {
     const controller = new AbortController();
-    void listCohortPeople(cohortId, controller.signal).then(setPeople).catch(() => setPeople([]));
+    const part = <T,>(name: "people" | "meetings" | "pod", asked: Promise<T>, set: (found: T) => void, none: T) =>
+      void asked.catch(() => none).then((found) => {
+        if (controller.signal.aborted) return;
+        set(found); setAnswered((was) => ({ ...was, [name]: true }));
+      });
+    part("people", listCohortPeople(cohortId, controller.signal), setPeople, []);
+    part("meetings", readMyMeetings(cohortId, controller.signal), setMeetings, []);
+    part("pod", readPodStanding(cohortId, controller.signal), setPod, null);
     return () => controller.abort();
   }, [cohortId, back]);
+  useEffect(() => {
+    const late = setTimeout(() => setAnswered((was) => ({ ...was, late: true })), LAID_BY_MS);
+    return () => clearTimeout(late);
+  }, []);
+  const laid = Boolean(answered.late || (saidKnown && answered.people && answered.meetings && answered.talk));
+  const footLaid = Boolean(laid && (answered.late || answered.pod));
 
   const look = async (momentId: string): Promise<Opened> => {
     const [saves, after] = await Promise.all([
@@ -296,7 +310,7 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
         if (holds(seen)) { first = seen; break; }
       }
       if (first) setOpened(first);
-    })();
+    })().finally(() => setAnswered((was) => ({ ...was, talk: true })));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the place opens
   }, []);
 
@@ -320,6 +334,7 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
       <div className="waka-cohort-opened">
         {note}
         {onNow ? said : null}
+        {!laid ? null : <>
         {seen.waiting ? <p className="waka-cohort-saver" role="status" data-talk-waiting><WorkingLights words={say("loading")} /></p> : null}
         {!seen.waiting && !holds(seen) && moment.id !== onNow ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
         {mine.length ? (
@@ -357,18 +372,19 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
             {others.length > MORE_AFTER && !all ? <button type="button" className="waka-back-act" data-act="more" onClick={() => setAll(true)}>{say("worldMoreInspirations")}</button> : null}
           </div>
         ) : null}
+        </>}
       </div>
     );
   };
   const here = opened ? moments.find((moment) => moment.id === opened.momentId) ?? null : null;
   const rest = moments.filter((moment) => moment.id !== here?.id);
-  const meet = me && !me.organizer ? <MeetPart cohortId={cohortId} locale={locale} /> : null;
+  const meet = laid && me && !me.organizer && meetings.length ? <MeetPart key={back} cohortId={cohortId} locale={locale} read={meetings} /> : null;
 
   return (
     <section className="waka-cohort-place" data-cohort-place>
       {onNow ? null : said}
       {onNow ? null : meet}
-      {here && opened ? (
+      {here && opened && (laid || onNow) ? (
         <article ref={top} tabIndex={-1} className="waka-week-talk" data-moment={here.id} data-opened>
           <p className="waka-cohort-when">{whenOf(here)}</p>
           <h2 className="waka-week-title" lang={textLang(here.title)}>{here.title}</h2>
@@ -376,7 +392,7 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
         </article>
       ) : null}
       {onNow ? meet : null}
-      {rest.length ? (
+      {laid && rest.length ? (
         <div className="waka-week-part" data-talks>
           <h3 className="waka-week-head">{say(here ? "weekOtherTalks" : "weekTalks")}</h3>
           <ul className="waka-week-list">
@@ -391,9 +407,9 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
           </ul>
         </div>
       ) : null}
-      {moments.length ? null : <p className="waka-week-none" data-no-talks>{say("weekNoTalks")}</p>}
-      <div className="waka-cohort-foot">
-      {me && !me.organizer ? <PodPart cohortId={cohortId} locale={locale} /> : null}
+      {!laid || moments.length ? null : <p className="waka-week-none" data-no-talks>{say("weekNoTalks")}</p>}
+      {footLaid ? <div className="waka-cohort-foot">
+      {me && !me.organizer && pod ? <PodPart key={back} cohortId={cohortId} locale={locale} read={pod} /> : null}
       {people.length ? (
         <div className="waka-week-list" data-people>
           <button type="button" className="waka-cohort-moment" data-act="people" aria-expanded={everyone} onClick={() => setEveryone(!everyone)}>{say("cohortPeople")}</button>
@@ -409,7 +425,7 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
           {say(leaving ? "cohortLeaveConfirm" : "cohortLeave")}
         </button>
       ) : null}
-      </div>
+      </div> : null}
     </section>
   );
 }

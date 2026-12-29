@@ -43,7 +43,7 @@
  *     type.
  */
 
-import { takeHomeReading } from './home-ahead';
+import { HOME_FIRST_PAGE, HOME_PATTERNS, takeAhead } from './home-ahead';
 import {
   fetchInspiration,
   fetchInspirationPage,
@@ -449,7 +449,10 @@ export function beyondOf(field: FieldLoad): number {
 
 export async function loadInspirations(profile?:string,options?:{scope?:ProfileStorageScope;signal?:AbortSignal;onFirstPage?:(field:FieldLoad)=>void;page?:{limit:number;cursor?:string}}):Promise<FieldLoad>{
   if(options?.page){
-    const page=await fetchInspirationPage({profile,...options.page,includeCategories:!options.page.cursor},options.signal);
+    const pageOptions=options.page,ask=()=>fetchInspirationPage({profile,...pageOptions,includeCategories:!pageOptions.cursor},options.signal);
+    /* Home's own first page may already be on its way (`lib/home-ahead.ts`). */
+    const page=await (options.scope&&!profile&&!pageOptions.cursor&&pageOptions.limit===HOME_FIRST_PAGE?takeAhead('inspirations',options.scope.profileId,ask):ask());
+    options.signal?.throwIfAborted();
     const total=Math.max(page.total??0,page.inspirations.length);
     const field={inspirations:page.inspirations.map(toInspiration).reverse(),total,short:total>page.inspirations.length,nextCursor:page.nextCursor,categories:page.categories};
     if(!options.signal?.aborted)options.onFirstPage?.(field);
@@ -502,15 +505,16 @@ async function loadInspirationPages(profile?:string,signal?:AbortSignal,onFirstP
 /** THE SKY. Patterns, brightest-first is decided by the sky's own layout;
     here they arrive as the server ranked them. Retired ones are included —
     nothing that exists pops out of existence, it sinks. */
-export async function loadSignals(profile?: string,includeInspirationIds=false): Promise<Signal[]> {
-  const rows = await fetchSignals({ limit: 200, profile,...(includeInspirationIds?{includeInspirationIds:true}:{}) });
+export async function loadSignals(profile?: string,includeInspirationIds=false,/** Home, for whom these may already be on their way. */ home?: string): Promise<Signal[]> {
+  const ask = () => fetchSignals({ limit: HOME_PATTERNS, profile,...(includeInspirationIds?{includeInspirationIds:true}:{}) });
+  const rows = await (home && includeInspirationIds ? takeAhead('patterns', home, ask) : ask());
   return rows.map(toSignal);
 }
 
 /** HEADQUARTERS. Null is a real state, not an error: a profile with nothing
     synthesized yet has nothing to stand on, and the layout says so in words. */
 export async function loadTopOfMind(profile?: string, signal?: AbortSignal): Promise<TopOfMind | null> {
-  const row = await takeHomeReading(profile, () => fetchTopOfMind({ profile }, signal));
+  const row = await takeAhead('reading', profile, () => fetchTopOfMind({ profile }, signal));
   signal?.throwIfAborted();
   return row ? toTopOfMind(row) : null;
 }

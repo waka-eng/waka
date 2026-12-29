@@ -60,6 +60,7 @@ export default function Week() {
   const accountId = account?.id, profileId = profile?.id;
   const scope = useMemo(() => (accountId && profileId ? { accountId, profileId } : null), [accountId, profileId]);
   const [seat, setSeat] = useState<Seat>({ kind: "asking" });
+  const [saidKnown, setSaidKnown] = useState(false);
 
   /* The seat is asked of the server; a dead hall answers nothing, so the
      last seat this phone saw is used until the network returns. Only a real
@@ -111,8 +112,8 @@ export default function Week() {
     <main className="waka-cohort-week" lang={locale === "ko-KR" ? "ko" : "en"} data-week>
       <h1 className="sr-only">{say("weekPlaceCohort")}</h1>
       <div className="waka-week-column">
-        <CohortPlace scope={scope} cohortId={seat.id} moments={seat.moments} timezone={seat.timezone} locale={locale}
-          said={<WeekSaid cohortId={seat.id} profileId={scope.profileId} locale={locale} onOpenSave={openSave}
+        <CohortPlace scope={scope} cohortId={seat.id} moments={seat.moments} timezone={seat.timezone} locale={locale} saidKnown={saidKnown}
+          said={<WeekSaid cohortId={seat.id} profileId={scope.profileId} locale={locale} onOpenSave={openSave} onKnown={() => setSaidKnown(true)}
             first={week?.line} from={Boolean(week?.from)} onFrom={(line) => navigate("/week", { state: { line, from: true } })} onBack={() => navigate(-1)} />}
           onLeft={() => { forgetCohortPlacements(scope, seat.id); forgetCohortMembership(); forgetSeat(scope); setSeat({ kind: "away" }); }} />
       </div>
