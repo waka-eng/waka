@@ -1329,6 +1329,26 @@ agent's relayed excerpt, an agent's own observation.
   together. A failed queue insertion cannot leave an accepted but unprocessed
   correction behind.
 
+### What a person felt at a line (2026-12-29)
+
+`line_reactions` (migration 0155, `packages/api/src/lib/line-reactions.ts`; the five and
+what each does are in `packages/web/src/lib/line-reactions.ts`). One press on home. One
+row a line, for the wording it was given to; taken back, the row is deleted.
+
+| Column | |
+| --- | --- |
+| `profile_id`, `top_of_mind_id`, `entry_id` | the line; two composite foreign keys hold it to a reading of the same profile, cascade |
+| `body_revision` | the wording it was given to: rewritten since, it is not shown |
+| `kind` | `moved`, `me`, `try`, `think` or `no`. A name, never the emoji |
+| `feedback_id` | the yes (`me`) or no (`no`) it filed in `feedback`, cascade. Taking the reaction back deletes that answer and no other |
+| `days` | days (theirs, `YYYY-MM-DD`) it stood first since, twelve at most: how every device counts the same six for `moved`, and the one return of `think` |
+
+A line said again in a later reading is a new row with the same words, so a reaction is
+found by its words, and there is one for the words however many rows hold them. Not on
+the entry: a write there moves the generation revision and discards a reading being
+written. Returned with home and with past thoughts, exported whole, erased with the
+person. `account_reaction_limits` admits 30 presses a minute and 200 an hour, apart from chats.
+
 ### Which line home chose, and what came of it (2026-12-28)
 
 `home_line_choices` (migration 0142, `packages/api/src/lib/line-landing.ts`,

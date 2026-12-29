@@ -153,6 +153,8 @@ const MUST_TAKE_A_PRESS: ReadonlyArray<readonly [string, string, readonly string
      — lives in here, and the bubble lets presses fall through to the world
      everywhere the words are not. */
   ["claims.css", ".jar-char-bubble", ["jar-char-bubble-body"]],
+  /* WHAT THEY FELT, UNDER WAKA (2026-12-29): the world stays draggable round the five. */
+  ["claims.css", ".waka-feel-under", ["waka-feel"]],
   /* THE SAVE BOX'S GROUND. It is `none` so the world stays draggable around
      the field; the field, its slots and the armed destination opt back in. */
   ["home.css", ".jar-mouth", ["jar-mouth-rest", "jar-mouth-field", "jar-mouth-slot--note"]],
