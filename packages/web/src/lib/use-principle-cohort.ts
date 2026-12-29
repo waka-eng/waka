@@ -22,9 +22,9 @@ export interface PrincipleCohort {
   isIn(principleId: string): boolean;
   /** The few classmates who chose the same way as this shared principle of mine (phase 6). Empty when nobody, or when it is not in. */
   sameWay(principleId: string): readonly ApiSameWayPerson[];
-  /** Resolves true when it went in; false when it did not (the page says so). */
-  putIn(principleId: string, statementRevision: string, locale: SupportedLocale): Promise<boolean>;
-  takeOut(principleId: string): Promise<boolean>;
+  /** Rejects when it did not go in or out: the page says so, and sends it again where it can. */
+  putIn(principleId: string, statementRevision: string, locale: SupportedLocale): Promise<void>;
+  takeOut(principleId: string): Promise<void>;
 }
 
 const NOBODY: readonly ApiSameWayPerson[] = [];
@@ -48,18 +48,16 @@ export function usePrincipleCohort(profileId: string | null | undefined, key: st
   }, [profileId, key, active]);
   const groupId = state?.groupId;
   const putIn = useCallback(async (principleId: string, statementRevision: string, locale: SupportedLocale) => {
-    if (!groupId) return false;
-    try { await putPrincipleInCohort(groupId, principleId, statementRevision, locale); } catch { return false; }
+    if (!groupId) throw new Error("no cohort");
+    await putPrincipleInCohort(groupId, principleId, statementRevision, locale);
     setState((now) => (now ? { groupId: now.groupId, mine: new Map([...now.mine, [principleId, []]]) } : now));
     /* who chose the same way is the server's to say: asked once it is in; a miss leaves the names off, never the share */
     try { const read = await readSharedPrinciples(groupId); if (read) setState((now) => (now?.groupId === groupId ? { groupId, mine: new Map([[principleId, NOBODY] as const, ...mineOf(read)]) } : now)); } catch { /* names only */ }
-    return true;
   }, [groupId]);
   const takeOut = useCallback(async (principleId: string) => {
-    if (!groupId) return false;
-    try { await takePrincipleOutOfCohort(groupId, principleId); } catch { return false; }
+    if (!groupId) throw new Error("no cohort");
+    await takePrincipleOutOfCohort(groupId, principleId);
     setState((now) => (now ? { groupId: now.groupId, mine: new Map([...now.mine].filter(([id]) => id !== principleId)) } : now));
-    return true;
   }, [groupId]);
   return { available: state !== null, isIn: (id) => state?.mine.has(id) ?? false, sameWay: (id) => state?.mine.get(id) ?? NOBODY, putIn, takeOut };
 }

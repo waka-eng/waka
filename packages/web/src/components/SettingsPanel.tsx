@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
@@ -34,6 +35,8 @@ export interface SettingsPanelProps {
   localeBusy: boolean;
   /** True when the last write was refused; silence is the success state. */
   failed: boolean;
+  /** Which of the two did not go, and whether it goes by itself. */
+  said?: MessageKey | null;
   onSignOut: () => void;
   /** Given the current password when the account has one. */
   onDeleteAccount: (currentPassword?: string) => Promise<void>;
@@ -166,7 +169,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const page = (body: ReactNode, line?: ReactNode) => (
     <SettingsFrame key={open} locale={locale} back={{ kind: "back", onBack: stepUp }} titleRef={heading} title={say(TITLE[open!])} line={line}>{body}</SettingsFrame>
   );
-  const trouble = props.failed ? <p className="waka-account-failed" role="alert">{say("profileSaveError")}</p> : null;
+  const trouble = props.failed ? <p className="waka-account-failed" role="alert">{say(props.said ?? "profileSaveError")}</p> : null;
 
   return (
     <div ref={panel} className="waka-settings" role="group" aria-label={say("worldSettingsOpen")}>
@@ -589,6 +592,7 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
     void load();
     return () => { alive.current = false; };
   }, [load]);
+  useAgainByItself(error === "load", load);
 
   const disconnect = async (session: ApiSession) => {
     setBusy(session.id);
@@ -716,6 +720,7 @@ export function ConnectPanel({ locale, onClose, back = "close", titleRef }: {
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [attempt]);
+  useAgainByItself(failed, () => setAttempt(n => n + 1));
   return (
     <SettingsFrame locale={locale} back={{ kind: back, onBack: onClose }} titleRef={titleRef} title={say("settingsDeveloper")}>
         {/* NO HEADINGS (2026-12-26): a tool's name and whether it is

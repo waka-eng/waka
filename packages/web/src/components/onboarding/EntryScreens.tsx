@@ -50,6 +50,17 @@ function oauthLine(code: string | null): MessageKey | null {
   return appleErrorMessageKey(code) ?? oauthErrorMessageKey(code);
 }
 
+/** THE SESSION ENDED WHILE THEY WERE WRITING (2026-12-29). They pressed Save
+    and met "Good to see you again" with their words nowhere in sight. The
+    words are on the device and go by themselves after sign-in, so the door
+    says so. Nobody can press Sign out from these places (a page being
+    written, a chat, a principle), so an `owner` who left from one was let go,
+    and no sign-out path has to say why (docs/plans/session-expiry.md). */
+function endedMidWords(state: unknown): boolean {
+  const { from, owner } = (state ?? {}) as { from?: unknown; owner?: unknown };
+  return typeof owner === "string" && typeof from === "string" && /^\/(?:chat|principles)\/|[?&](?:compose=1|note=)/.test(from);
+}
+
 /* ═══ SIGN IN ═══════════════════════════════════════════════════════════ */
 export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Element {
   const navigate = useNavigate();
@@ -98,7 +109,7 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const errorKey = cancelled ? "entryCancelledNote" : oauthLine(code);
   /* A picture shared while signed out was not kept (`ShareArrival`). */
   const shareAgain = (location.state as { shareAgain?: unknown } | null)?.shareAgain === true;
-  const note = errorKey ? t(locale, errorKey) : serverUnreachable ? t(locale, "loginNetworkError") : shareAgain ? t(locale, "loginShareAgain") : null;
+  const note = errorKey ? t(locale, errorKey) : serverUnreachable ? t(locale, "loginNetworkError") : shareAgain ? t(locale, "loginShareAgain") : endedMidWords(location.state) ? t(locale, "loginWordsSafe") : null;
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">

@@ -32,7 +32,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { arriveAtTodaysAddress } from "./lib/old-addresses";
 
 import { SaveLink } from "./components/SaveLink";
-import { RequireAuth } from "./components/RequireAuth";
+import { NotReached, RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
 import { AuthDone } from "./components/AuthDone";
 import { returnPageAttempt } from "./lib/auth-popup";
@@ -178,8 +178,9 @@ function ProtectedHome() {
  * signed in, it is the onboarding it always was, behind the guard.
  */
 function OnboardingRoute() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, unanswered, askAgain } = useAuth();
   if (isLoading) return <LoadingHome />;
+  if (!isAuthenticated && unanswered) return <NotReached askAgain={askAgain} />;
   if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;
   return <RequireAuth><Suspense fallback={<LoadingHome />}><OnboardingPage /></Suspense></RequireAuth>;
 }

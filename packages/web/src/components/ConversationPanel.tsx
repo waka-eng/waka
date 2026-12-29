@@ -1,4 +1,5 @@
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
+import { useAgainByItself } from "../lib/again-by-itself";
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
 import {noteChatOn} from '../lib/chat-subjects';
 import {textLang} from '../lib/text-lang';
@@ -104,7 +105,7 @@ import {useFieldGrows} from '../lib/use-field-grows';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
-import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,dropConversationDrafts,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,moveToNewChat,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {holdChat} from '../lib/chat-outbox';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
@@ -164,9 +165,13 @@ async function checkPick(file:File,door:'photo'|'file'):Promise<{file:File;type:
   if(door==='file'){const verdict=inspectAttachmentFile(file);if(verdict.kind==='file')return {file:verdict.file,type:'file',contentType:verdict.contentType};}
   const photo=await inspectInspirationPhoto(file);return {file:photo,type:'image',contentType:photo.type};
 }
-/** No answer, or a server in trouble: the same message may still go. Anything else was an answer. */
-const mayStillGo=(reason:unknown)=>!(reason instanceof ApiError)||reason.status===0||reason.status===408||reason.status>=500;
+/** No answer, a server in trouble, or too many at once: the same message may
+    still go, as it does once its chat is closed (`chat-outbox`). Anything else
+    was an answer, a chat that is full among them. */
+const mayStillGo=(reason:unknown)=>!(reason instanceof ApiError)||reason.status===0||reason.status===408||reason.status===429&&reason.code!=='conversation_full'||reason.status>=500;
 /** As the saves that wait (`WeekOutboxFlush`): soon, then further apart. */
+/** The server's own bound on one message (`CONVERSATION_LIMITS.inputCharacters`). */
+const MESSAGE_LETTERS=4_000;
 const RESEND_MS=[4_000,10_000,30_000,60_000,120_000,300_000];
 /** The browser's own word that there is no network — the one case where a
     failed request is known not to have left this device. */
@@ -243,11 +248,11 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(!initial),[error,setError]=useState<string|null>(null),[storageFailed,setStorageFailed]=useState(false);
   /* True when the notice is about words that never left this device — the
      notice's own button then sends them again rather than re-reading. */
-  const [unsent,setUnsent]=useState(false);
+  const [unsent,setUnsent]=useState(false),[movedOn,setMovedOn]=useState(false);
   /* A pressed message that did not get through but still may: it goes again by
      itself (`resend`, below), and its own line says what it waits for. Null
      while nothing waits, and after a refusal, which going again would not change. */
-  const [waits,setWaits]=useState<'network'|'server'|null>(null);
+  const [waits,setWaits]=useState<'network'|'server'|'turn'|null>(null);
   const [limitReached,setLimitReached]=useState(false);
   const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width:760px)').matches??false);
   const [earlierBusy,setEarlierBusy]=useState(false),[earlierFailed,setEarlierFailed]=useState(false);
@@ -370,6 +375,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   useEffect(() => {
     if (id && (reply.terminal || reply.state?.phase === 'failed' || reply.state?.phase === 'stopped')) cancelReplyTiming(scope.profileId, id);
   }, [id, scope.profileId, reply.terminal, reply.state?.phase]);
+  /* Its watch is over (a minute, or two reads that failed) and they may still be here: looked at now and then. */
+  useAgainByItself(reply.unheard,reply.glance);
   const replyPending=reply.state?.phase==='pending'||reply.state?.phase==='running';
   const latestMessage=conversation?.messages.at(-1);
   /* ═══ THE MESSAGE STILL IN FLIGHT IS PART OF THE TRANSCRIPT ══════════
@@ -406,7 +413,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      show while it comes, and it never holds the person's own words back:
      they may send first, and the question is then simply not asked. */
   const openerPending=replyPending&&reply.state?.messageId===null&&!conversation?.messages.some(message=>message.role==='user');
-  const awaitingReply=!reply.terminal&&(reply.busy||replyPending&&!openerPending||replyUnconfirmed);
+  const awaitingReply=!reply.terminal&&(reply.busy||reply.again||replyPending&&!openerPending||replyUnconfirmed);
   const [openerAsking,setOpenerAsking]=useState(false);
   /* ═══ ONE WAIT, IN ONE PLACE, FROM THE PRESS TO THE QUESTION (founder,
      2026-12-27: "이 내용으로 대화하기 눌렀을때 이건 좀 이상한데?") ═══
@@ -437,7 +444,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const sendInFlight=Boolean(saying||busy&&sending);
   const writingStage=longWait||reply.waiting?(sendInFlight?'thinking':'still_writing'):!sendInFlight&&(reply.state?.phase==='running'||writingBeat)?'writing':'thinking';
   // The send guards as they stand now, for code that resumes after an await.
-  const guards=useRef({loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple};
+  const guards=useRef({loading,awaitingReply,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,focusFailed,conversation,focusPrinciple};
   useLayoutEffect(()=>{const node=body.current;if(!node||!conversation&&!sending&&!waitingVisible)return;const saved=restoredScroll.current;
     if(prependScroll.current){const previous=prependScroll.current;node.scrollTop=previous.top+node.scrollHeight-previous.height;lastTop.current=node.scrollTop;prependScroll.current=null;prepended.current=true;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;return;}
     if(saved){nearBottom.current=saved.nearBottom;node.scrollTop=saved.nearBottom?node.scrollHeight:saved.top;lastTop.current=node.scrollTop;restoredScroll.current=null;}
@@ -531,7 +538,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     }catch(reason){
       /* Deleted somewhere else, it takes its unsent words with it, as it does here: left behind, they
          made the chat button open this chat that is gone, every time (2026-12-28). */
-      if(id&&mine(owner)&&reason instanceof ApiError&&reason.status===404)dropConversationDrafts(scope,id);
+      if(id&&mine(owner)&&reason instanceof ApiError&&(reason.status===404||reason.status===410))moveToNewChat(scope,id);
       if(mine(owner)&&draftRef.current?.pending&&mayStillGo(reason))setWaits(offlineNow()?'network':'server');
       /* SAY WHICH THING COULD NOT BE REACHED (audit f2afcbe2, desk/93). A
          new chat has nothing to open, so "This conversation couldn't be
@@ -606,7 +613,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     return()=>controller.abort();
   },[scope.accountId,scope.profileId,id,journal,openingAttempt]);
   const save=async(byItself=false)=>{
-    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(Boolean(id)&&generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||storageFailed||focusFailed||id&&!conversation)return;
+    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(Boolean(id)&&generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||focusFailed||id&&!conversation||!draftRef.current?.pending&&(draftRef.current?.content.length??0)>MESSAGE_LETTERS)return;
 
     /* REPLIES UNKNOWN BECAUSE THE SERVER WAS UNREACHABLE: ask again first.
        Send used to be dead here — disabled as "loading" forever after a
@@ -653,7 +660,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       setError(current=>current===say('worldConversationUnreachable')?null:current);
       const g=guards.current,now=draftRef.current;
       if(now!==pressed||!now||!now.content.trim()&&!now.attachments?.length||uploadsRef.current.length||working.current||
-        g.loading||g.awaitingReply||g.storageFailed||g.focusFailed||(id&&!g.conversation))return;
+        g.loading||g.awaitingReply||g.focusFailed||(id&&!g.conversation))return;
     }
     if(!draftRef.current)return;
     // Who the chat is with, as it stands now (equal to the press, by the check above).
@@ -664,7 +671,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       ...(!id&&!current.pending&&!detached&&openingView?.binding?{opening:openingView.binding}:{}),
       ...(!id ? {conversationId:current.conversationId??crypto.randomUUID()} : {}) };
 
-    if(!keep(intent))return;const owner=lifecycle.current;working.current=true;setBusy(true);
+    /* a phone that cannot hold the draft can still send it, under this one id (2026-12-29) */
+    keep(intent);const owner=lifecycle.current;working.current=true;setBusy(true);
     const acknowledge = startJourney('chat_acknowledged');
     if (replies !== false) startReplyTiming(scope.profileId, id ?? intent.conversationId!, intent.revision + 1);
     // The notice clears only now, with the send actually begun (review): a pre-flight that bails keeps it, and its Retry.
@@ -735,6 +743,21 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         setError(null);setAttachNote('worldAttachGone');
         return;
       }
+      /* THE CHAT WAS DELETED ELSEWHERE: the words are in a new one, one press away. */
+      if(id&&reason instanceof ApiError&&(reason.status===404||reason.status===410)&&moveToNewChat(scope,id)){
+        cancelReplyTiming(scope.profileId,id);receipt.current=undefined;draftRef.current=null;setDraft(null);setMovedOn(true);setError(say('worldConversationMovedOn'));return;
+      }
+      /* THE CHAT WENT ON ELSEWHERE (2026-12-29): the same account said
+         something in it on another device, so this send named an older chat
+         and nothing was written. It was then refused at every press. Read, and
+         sent into the chat as it is now. */
+      if(id&&reason instanceof ApiError&&reason.code==='conversation_moved'){
+        const fresh=await run(signal=>fetchConversation(scope.profileId,id,signal)).catch(()=>null);
+        if(!mine(owner))return;
+        if(fresh&&fresh.revision>intent.revision&&draftRef.current?.id===intent.id){observe(fresh);if(draftRef.current?.pending)resend.current.owed=true;}
+        /* The server said nothing was written, so it is not "we do not know". */
+        setError(say('worldConversationNotConfirmed'));setWaits('turn');return;
+      }
       /* NOT CONFIRMED, NOT "NOT SENT": the request may have reached the server
          before the connection dropped, so only the server can say. Retry (and
          the send control, now "Retry this message") sends the same message
@@ -789,7 +812,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     if(!id&&!next.conversationId)next.conversationId=crypto.randomUUID();
     if(!id&&next.opening===undefined&&openingView?.binding)next.opening=openingView.binding;
     if(carry&&next.writer===current!.writer&&next.conversationId===current!.conversationId)return current;
-    return keep(next)?next:null;
+    keep(next);return next;
   };
   const wanted=(key:string)=>uploadsRef.current.some(row=>row.key===key);
   const upload=async(item:Upload)=>{
@@ -879,8 +902,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
    * carry its own reason, and it also makes the condition readable, which
    * eight `||`s were not.
    */
-  const whyNoSend = storageFailed ? 'worldConversationDraftFailed' as const
-    : limitReached ? 'worldConversationLimitReached' as const
+  const whyNoSend = limitReached ? 'worldConversationLimitReached' as const
     /* GONE (404/410) IS GONE: never a Send onto a deleted conversation. The
        notice offers a new chat instead. */
     : reply.terminal === 'gone' ? 'worldConversationReplyGone' as const
@@ -895,13 +917,16 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     /* A PHOTO IS A MESSAGE. Founder: "photo-only messages allowed" — words
        or at least one attachment, and the server accepts '' then. */
     : !draft?.content.trim()&&!draft?.attachments?.length ? 'worldConversationNeedsWords' as const
+    /* A paste over the limit was cut at it without a word (2026-12-29). */
+    : (draft?.content.length??0)>MESSAGE_LETTERS ? 'worldConversationTooLong' as const
     : null;
-  const replyNotice=reply.terminal==='gone'?'worldConversationReplyGone' as const
+  const replyNotice=movedOn?null:reply.terminal==='gone'?'worldConversationReplyGone' as const
     :reply.behind?'worldConversationReplyBehind' as const
     :reply.stopped?'worldConversationReplyCheckStopped' as const
     :reply.error?'worldConversationReplyCheckFailed' as const
-    :reply.state?.retryAfter&&reply.state.phase!=='ready'?'worldConversationReplyLimit' as const
-    :reply.state?.phase==='failed'?(openerFailed?null:'worldConversationReplyFailed' as const)
+    :reply.state?.held||reply.state?.retryAfter&&reply.state.phase!=='ready'?'worldConversationReplyLimit' as const
+    :reply.again?null
+    :reply.state?.phase==='failed'||reply.state?.phase==='stale'&&reply.state.messageId&&latestMessage?.role==='user'?(openerFailed?null:'worldConversationReplyFailed' as const)
     :reply.state?.phase==='stopped'?'worldConversationReplyStopped' as const:null;
   /* THE MIC AND THE ＋, rendered once and placed by whoever has room for
      them: the bar's lent group when there is one, this footer when not. */
@@ -931,7 +956,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const ownDrag=useRef(false);
   const arrived=(event:SyntheticEvent,data:DataTransfer)=>{const files=[...data.files];if(!files.length||attachOff||ownDrag.current)return;event.preventDefault();
     for(const door of ['photo','file'] as const){const some=files.filter(file=>file.type.startsWith('image/')===(door==='photo'));if(some.length)void pick(some,door);}};
-  const attachOff=!canCompose||busy||Boolean(draft?.pending)||vacant<=0||storageFailed,attachTitle=vacant<=0?say('worldAttachLimit'):undefined;
+  const attachOff=!canCompose||busy||Boolean(draft?.pending)||vacant<=0,attachTitle=vacant<=0?say('worldAttachLimit'):undefined;
   const anyFile=useRef<HTMLInputElement>(null);
   const tools=()=>mobile?<>
       <button type="button" className="waka-dock-tool" data-attach="" aria-label={say('worldAddAnything')} title={attachTitle??say('worldAddAnything')} disabled={attachOff}
@@ -1108,7 +1133,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       {/* NOT WHILE THE MESSAGE'S OWN LINE SAYS IT (2026-12-28): one fact was
           said here and under the message, each with its own Send again. The
           line says it, and the bar's Send again is the one press. */}
-      {error&&!lineSaysIt?<div className="chat-notice" role="alert">{error} {limitReached
+      {error&&!lineSaysIt?<div className="chat-notice" role="alert">{error} {movedOn?<button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:limitReached
         ? onHistory?<button type="button" onClick={onHistory}>{say('worldPastChats')}</button>:null
         : (unsent&&!draft?.pending&&Boolean(draft?.content.trim()||draft?.attachments?.length))||(draft?.pending&&(!id||conversation))?
         /* RETRY ONLY WHERE IT WORKS (review): `save` stops for every reason
@@ -1331,7 +1356,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 {sending.content||sending.attachments?.length?<div className="chat-bubble">{sending.content?<ConversationText text={sending.content}/>:null}
                   <MessageAttachments locale={locale} attachments={(sending.attachments??[]).map(item=>({...item,conversationId:id??sending.conversationId??'',messageId:sending.id,staged:true,createdAt:new Date(sending.updatedAt).toISOString()}))}/></div>:null}
                 {/* On its way is the lights under it; words only when it has not landed. */}
-                {busy||lineSaysIt||!error?<p className={`chat-meta${busy&&!longWait?' chat-meta--time':''}`} role={busy?undefined:'status'}>{say(busy?'worldChatSending':waits==='network'?'worldSaveWaits':waits?'worldConversationSendsAgain':'worldReviewPending')}</p>:null}
+                {busy||lineSaysIt||!error?<p className={`chat-meta${busy&&!longWait?' chat-meta--time':''}`} role={busy?undefined:'status'}>{say(busy?'worldChatSending':waits==='network'?'worldSaveWaits':waits==='turn'?'worldSendsItself':waits?'worldConversationSendsAgain':'worldReviewPending')}</p>:null}
               </article>:null}
             {saying&&!sending?<article className="chat-message chat-sending" data-role="user" data-run="fl">
               <p className="chat-said">{say('worldConversationYou')}</p>
@@ -1344,7 +1369,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             {/* THE QUESTION DID NOT COME: one line where it would have stood
                 (law 5, "Trouble has one place"), and the field is free. */}
             {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
-            {waitingVisible?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
+            {waitingVisible&&!reply.state?.held?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
                 <span key={writingStage} className="chat-writing-label" aria-hidden="true">{say(writingStage==='still_writing'?'worldConversationWaitLong':writingStage==='writing'?'worldConversationWaitWriting':'worldConversationWaitThinking')}</span>
@@ -1423,13 +1448,13 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             a notice that something FAILED keeps its words and its way on. */}
         {/* ONE THING IS WRONG, SAID ONCE: with no network a message that waits to go already says so. */}
         {generationEnabled&&replyNotice&&!(unsentWaits&&reply.error)?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
-          {reply.state?.phase==='failed' && reply.state.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
+          {replyNotice==='worldConversationReplyFailed' && reply.state?.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
         </p>:null}
         {/* THE WAY PAST "COULDN'T CHECK", and past the bounded wait running
             out. Both stop polling on purpose; neither may stop the person.
             This reads the reply's progress again — it does not ask for a new
             reply, so it is not one of the regeneration buttons that went. */}
-        {generationEnabled&&reply.terminal?<button type="button" className="chat-recheck" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>
+        {generationEnabled&&reply.terminal&&!movedOn?<button type="button" className="chat-recheck" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>
           :generationEnabled&&!unsentWaits&&(reply.error||reply.waiting||reply.behind)?<button type="button" className="chat-recheck" onClick={()=>reply.check()}>{say('worldReadingCheckAgain')}</button>:null}
         {/* AND WHEN REPLIES ARE NOT CONNECTED AT ALL, THE SURFACE SAYS SO.
             Every notice above is gated behind `generationEnabled`, correctly
@@ -1453,10 +1478,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             chat "your message is still here" spoke of a message that did not
             exist. */}
         {generationEnabled===false&&(conversation?.messages.length||sending)?<p className="chat-reply-status" role="status">{say('worldConversationRepliesUnavailable')}</p>:null}
-        {storageFailed?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
+        {whyNoSend==='worldConversationTooLong'?<p className="chat-reply-status" role="alert">{say(whyNoSend)}</p>:null}
+        {storageFailed&&draft&&!draft.pending?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
         {full?<p className="chat-reply-status">{say('worldConversationFull')}</p>:null}
-        {/* A long paste is cut where the field ends; it used to be cut and not said. */}
-        {!draft?.pending&&(draft?.content.length??0)>=4000?<p className="chat-reply-status" role="status">{say('worldConversationFits')}</p>:null}
         {/* WHY A PICK WAS NOT ADDED, in the line the box already speaks in —
             a photo that is not one, a file over the cap or off the list, a
             seventh. Cleared by the next pick. */}
@@ -1514,7 +1538,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   typed (six lines, then they scroll). Only where there is
                   something to write into: loading, unreadable or gone, the
                   row is Back and the notice, with no field. */}
-              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} maxLength={4000} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
+              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} dir="auto" rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
           </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat

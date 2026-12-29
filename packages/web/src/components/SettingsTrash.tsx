@@ -10,6 +10,7 @@
  * what was written, Restore as the act and Delete for good as the quiet
  * word, which asks once more. Nothing here deletes on one press.
  */
+import { useAgainByItself } from "../lib/again-by-itself";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { forgetDeletedInspiration, listDeletedInspirations, restoreInspiration, type ApiDeletedInspiration } from "../lib/api";
@@ -39,6 +40,7 @@ export function useTrash(profileId: string | undefined, /** The person's own arc
     void load(controller.signal);
     return () => { controller.abort(); asked.current += 1; };
   }, [load]);
+  useAgainByItself(failed, () => load());
   return { items, failed, load, drop: (id: string) => setItems(rows => rows?.filter(row => row.id !== id) ?? null) };
 }
 

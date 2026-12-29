@@ -50,6 +50,7 @@ import { placeSaveInCohort, takeSaveOutOfCohort } from "../lib/cohort-placement"
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linkWords } from "../lib/link-words";
 import { textLang } from "../lib/text-lang";
+import { useAgainByItself, usePressGoes } from "../lib/again-by-itself";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { momentAt, talksBegun } from "../lib/week-moment";
 import { dayIn, timeIn } from "../lib/words";
@@ -71,19 +72,26 @@ export function SaveWords({ text, empty }: { text: string; empty: string }): JSX
   return <p className="waka-cohort-save-words" data-address={text.trim()}>{address.title}{address.where ? <span className="waka-cohort-save-where"> {address.where}</span> : null}</p>;
 }
 
-interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null; /** still being asked for */ waiting?: boolean }
+interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null; /** still being asked for */ waiting?: boolean; /** what is in it could not be read */ unread?: boolean }
 const holds = ({ saves, after }: Opened) => Boolean(saves.length || after?.mine.length || after?.others.length);
+
+/** What became of a press that did not go through. */
+function PressSaid({ said, locale }: { said: Parameters<typeof t>[1] | null; locale: SupportedLocale }) {
+  return said ? <p className="waka-cohort-saver" role="status" data-press-waits>{t(locale, said)}</p> : null;
+}
 
 function PodPart({ cohortId, locale, read }: { cohortId: string; locale: SupportedLocale; read: ApiPodStanding }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [standing, setStanding] = useState(read);
   const [city, setCity] = useState(read.city ?? "");
   const [asking, setAsking] = useState(false);
-  const yes = async () => { try { setStanding(await sayYesToPod(cohortId, city.trim() || null)); } catch { /* the press stays available */ } };
+  const press = usePressGoes();
+  const yes = () => press.go(async () => setStanding(await sayYesToPod(cohortId, city.trim() || null)));
   /* A no also takes them out of the pod they sit in: the yes was the consent. */
-  const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false, pod: null }); setAsking(false); } catch { /* the press stays available */ } };
-  const step = async (answer: "done" | "not_for_me") => { try { setStanding(await answerPodStep(cohortId, answer)); } catch { /* the press stays available */ } };
-  const met = async (now: boolean, how?: "in_person" | "online") => { try { setStanding(await setPodMet(cohortId, now, how)); } catch { /* the press stays available */ } };
+  const no = () => press.go(async () => { await sayNoToPod(cohortId); setStanding((now) => ({ ...now, optedIn: false, pod: null })); setAsking(false); });
+  const step = (answer: "done" | "not_for_me") => press.go(async () => setStanding(await answerPodStep(cohortId, answer)));
+  const met = (now: boolean, how?: "in_person" | "online") => press.go(async () => setStanding(await setPodMet(cohortId, now, how)));
+  const trouble = <PressSaid said={press.said} locale={locale} />;
   if (standing.pod) {
     return (
       <div className="waka-week-part" data-pod>
@@ -118,6 +126,7 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
             </div>
           </div>
         ) : null}
+        {trouble}
         <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button>
       </div>
     );
@@ -140,6 +149,7 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
           <div className="waka-week-acts"><button type="button" autoFocus className="waka-back-act waka-week-yes" data-act="pod-yes" onClick={() => void yes()}>{say("cohortPodAsk")}</button></div>
         </>
       )}
+      {trouble}
     </div>
   );
 }
@@ -147,10 +157,9 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
 function MeetPart({ cohortId, locale, read }: { cohortId: string; locale: SupportedLocale; read: ApiMeeting[] }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [meetings, setMeetings] = useState(read);
+  const answering = usePressGoes();
   if (!meetings.length) return null;
-  const press = async (meetingId: string, answer: ApiMeetingAnswer) => {
-    try { setMeetings(await answerMeeting(cohortId, meetingId, answer)); } catch { /* the press stays available */ }
-  };
+  const press = (meetingId: string, answer: ApiMeetingAnswer) => answering.go(async () => setMeetings(await answerMeeting(cohortId, meetingId, answer)));
   return (
     <div className="waka-week-part" data-meetings>
       <h3 className="waka-week-head">{say("cohortMeetLabel")}</h3>
@@ -169,6 +178,7 @@ function MeetPart({ cohortId, locale, read }: { cohortId: string; locale: Suppor
           </li>
         ))}
       </ul>
+      <PressSaid said={answering.said} locale={locale} />
       {meetings.some((meeting) => !meeting.both) ? <p className="waka-cohort-saver" data-private>{say("cohortMeetPrivate")}</p> : null}
     </div>
   );
@@ -201,7 +211,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
      and no longer, and all of it is asked for together. */
   const [answered, setAnswered] = useState<{ people?: true; meetings?: true; pod?: true; talk?: true; late?: true }>({});
   const [opened, setOpened] = useState<Opened | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState(false), [notLeft, setNotLeft] = useState(false);
   const [everyone, setEveryone] = useState(false);
   const [all, setAll] = useState(false);
   /* The saves already lit in the note above: not said a second time. */
@@ -218,18 +228,25 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
      people and Leave were not there, and stayed away after the network came
      back, until the page was opened again. Only what never arrived is asked for. */
   const [back, setBack] = useState(0);
-  const missing = !people.length;
-  useEffect(() => {
-    if (!missing) return undefined;
-    const again = () => {
+  /* a talk that could not be read is not a talk nobody put anything in */
+  const missing = !people.length || Boolean(opened?.unread);
+  useAgainByItself(missing, () => {
       setBack((n) => n + 1);
       const momentId = shown.current; if (momentId) void look(momentId).then((seen) => setOpened((now) => (now?.momentId === momentId ? seen : now)));
-    };
-    window.addEventListener("online", again);
-    return () => window.removeEventListener("online", again);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `look` reads only the cohort
-  }, [missing, cohortId]);
+  });
   const shown = useRef<string | null>(null); shown.current = opened?.momentId ?? null;
+  /* WHAT SOMEBODY TOOK BACK IS NOT LEFT ON ANOTHER PERSON'S PHONE (2026-12-29).
+     The page stays open through a talk, and it was read once: coming back to
+     it, what they made private, or left with, was still there. Read again as
+     the page is shown again; one that cannot be read changes nothing. */
+  useEffect(() => {
+    const again = () => {
+      const momentId = shown.current; if (document.hidden || !momentId) return;
+      void look(momentId).then((seen) => { if (!seen.unread) setOpened((now) => (now?.momentId === momentId && !now.waiting ? seen : now)); });
+    };
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, [cohortId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const controller = new AbortController();
@@ -251,11 +268,13 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
   const footLaid = Boolean(laid && (answered.late || answered.pod));
 
   const look = async (momentId: string): Promise<Opened> => {
+    let unread = false;
+    const none = <T,>(nothing: T) => () => { unread = true; return nothing; };
     const [saves, after] = await Promise.all([
-      listCohortSaves(cohortId, momentId).catch(() => [] as ApiCohortSave[]),
-      readCohortAfter(cohortId, momentId).catch(() => null),
+      listCohortSaves(cohortId, momentId).catch(none([] as ApiCohortSave[])),
+      readCohortAfter(cohortId, momentId).catch(none(null)),
     ]);
-    return { momentId, saves, after: after?.ended ? after : null };
+    return { momentId, saves, after: after?.ended ? after : null, ...(unread ? { unread } : {}) };
   };
   const pressed = useRef(false);
   const top = useRef<HTMLElement>(null);
@@ -269,17 +288,22 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
     const seen = await look(momentId);
     setOpened((current) => (current?.momentId === momentId ? seen : current));
   };
-  /* What it says is what the server answered: a press that did not go through changes nothing. */
-  const setPublic = async (inspirationId: string, momentId: string, to: boolean) => {
+  /* What it says is what the server answered: a press that did not go through
+     changes nothing yet, says so under its own card, and goes by itself. */
+  const placing = usePressGoes();
+  const [pressedOn, setPressedOn] = useState<string | null>(null);
+  const setPublic = (inspirationId: string, momentId: string, to: boolean) => { setPressedOn(inspirationId); return placing.go(async () => {
     if (!scope) return;
-    try { if (to) await placeSaveInCohort(scope, inspirationId, cohortId, momentId); else await takeSaveOutOfCohort(scope, inspirationId, cohortId); } catch { return; }
+    if (to) await placeSaveInCohort(scope, inspirationId, cohortId, momentId); else await takeSaveOutOfCohort(scope, inspirationId, cohortId);
     const placed = to ? (await listCohortSaves(cohortId, momentId).catch(() => null))?.some((save) => save.inspirationId === inspirationId) ?? true : false;
     setOut((was) => placed ? was.filter((id) => id !== inspirationId) : [...was, inspirationId]);
     setInto((was) => placed ? [...was, inspirationId] : was.filter((id) => id !== inspirationId));
-  };
+  }); };
   const leave = async () => {
     if (!leaving) { setLeaving(true); return; }
-    try { await leaveCohort(cohortId); } catch { setLeaving(false); return; }
+    /* Leaving is never sent again by itself: it is asked for again. */
+    setNotLeft(false);
+    try { await leaveCohort(cohortId); } catch { setLeaving(false); setNotLeft(true); return; }
     forgetCohortMembership();
     onLeft();
   };
@@ -336,7 +360,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
         {onNow ? said : null}
         {!laid ? null : <>
         {seen.waiting ? <p className="waka-cohort-saver" role="status" data-talk-waiting><WorkingLights words={say("loading")} /></p> : null}
-        {!seen.waiting && !holds(seen) && moment.id !== onNow ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
+        {!seen.waiting && !holds(seen) && moment.id !== onNow ? <p className="waka-cohort-saver" data-talk-empty>{say(seen.unread ? "worldReadsItself" : "cohortTalkEmpty")}</p> : null}
         {mine.length ? (
           <div className="waka-week-part">
           <h3 className="waka-week-head">{say("cohortAfterMine")}</h3>
@@ -353,6 +377,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
                 ) : null}
                 <WhoElse people={one.alsoBy} locale={locale} />
                 {scope ? <PublicChoice on={one.inCohort} onChange={(to) => void setPublic(one.id, moment.id, to)} scope={scope} locale={locale} /> : null}
+                {pressedOn === one.id ? <PressSaid said={placing.said} locale={locale} /> : null}
               </li>
             ))}
           </ul>
@@ -425,6 +450,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
           {say(leaving ? "cohortLeaveConfirm" : "cohortLeave")}
         </button>
       ) : null}
+      {notLeft && !leaving ? <PressSaid said="worldPressAgain" locale={locale} /> : null}
       </div> : null}
     </section>
   );

@@ -40,6 +40,7 @@
  * glasses on and the bubble holds the three lights; the words are for a
  * screen reader.
  */
+import { useAgainByItself, usePressGoes } from "../lib/again-by-itself";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -81,12 +82,16 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
      its first words were "read my week". Until it is known what there is to
      say, nothing is said, so the line is never swapped for another. */
   const [known, setKnown] = useState(false);
+  /* What there is to say could not be read: it is read again by itself, and
+     what stands in the bubble stays until it is (2026-12-29). */
+  const [unread, setUnread] = useState(false), [attempt, setAttempt] = useState(0);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     const here = () => !controller.signal.aborted;
+    setUnread(false);
     const waited = setTimeout(() => setKnown(true), FIRST_LINE_WAIT_MS);
     /* Asked with it and not after it: on a slow phone the second question was
        half a second more of a creature with nothing to say. An offer that does
@@ -98,19 +103,31 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
         if (!here()) return;
         setReading(found); if (!enough) setAsk((now) => now === "idle" ? "too_few" : now);
       })
-      .catch(() => { if (here()) setReading(null); });
+      .catch(() => { if (here()) setUnread(true); });
     const evening = readTonightLine(cohortId, controller.signal)
       .then((found) => { if (here()) setTonight(found); })
-      .catch(() => { if (here()) setTonight(null); });
+      .catch(() => { if (here()) setUnread(true); });
     void Promise.all([week, evening]).then(() => { if (here()) setKnown(true); });
     return () => { clearTimeout(waited); controller.abort(); };
-  }, [cohortId, profileId]);
+  }, [cohortId, profileId, attempt]);
+  useAgainByItself(unread && ask !== "reading", () => setAttempt((n) => n + 1));
 
   const tell = useRef(onKnown); tell.current = onKnown;
   useEffect(() => { if (known) tell.current?.(); }, [known]);
 
+  const land = (found: ApiWeekReading) => { late.current = null; setReading(found); setArrived((was) => ({ id: found.id, nth: (was?.nth ?? 0) + 1 })); setAsk("idle"); setChosen("week"); };
+  /* ONE THAT TOOK LONGER THAN THE MINUTE STILL COMES (2026-12-29): asked for
+     and not back yet, it is looked for by itself; pressing is never needed. */
+  const late = useRef<{ before: string | null } | null>(null);
+  useAgainByItself(ask === "unavailable", async () => {
+    const owed = late.current; if (!owed) return;
+    const found = await readWeekReading(cohortId);
+    if (live.current && late.current === owed && found && found.id !== owed.before) land(found);
+  });
+
   const read = async () => {
     if (ask === "reading") return;
+    late.current = null;
     setAsk("reading");
     try {
       const { outcome, reading: next } = await askWeekReading(cohortId);
@@ -129,21 +146,18 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
         if (!live.current) return;
         const found = await readWeekReading(cohortId).catch(() => null);
         if (!live.current) return;
-        if (found && found.id !== before) { setReading(found); setArrived((was) => ({ id: found.id, nth: (was?.nth ?? 0) + 1 })); setAsk("idle"); setChosen("week"); return; }
+        if (found && found.id !== before) { land(found); return; }
       }
+      late.current = { before };
       setAsk("unavailable");
     } catch { if (live.current) setAsk("unavailable"); /* it was pressed, so it answers (2026-12-28): with no network the press did nothing at all */ }
   };
-  const answerWeek = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
-    if (!reading) return;
-    try { setReading(await answerWeekReading(cohortId, reading.id, verdict, novelty)); }
-    catch { /* the reading stays; pressing again is the retry */ }
-  };
-  const answerTonight = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
-    if (!tonight) return;
-    try { setTonight(await answerTonightLine(cohortId, tonight.id, verdict, novelty)); }
-    catch { /* the line stays; pressing again is the retry */ }
-  };
+  /* An answer that did not get through is said and goes by itself (2026-12-29). */
+  const answered = usePressGoes();
+  const answerWeek = (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => reading
+    ? answered.go(async () => { const next = await answerWeekReading(cohortId, reading.id, verdict, novelty); if (live.current) setReading(next); }) : undefined;
+  const answerTonight = (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => tonight
+    ? answered.go(async () => { const next = await answerTonightLine(cohortId, tonight.id, verdict, novelty); if (live.current) setTonight(next); }) : undefined;
 
   /* What there is to say, in the order it is said: this evening's line, the
      week's reading, and the press that asks for a reading (none yet, or
@@ -170,9 +184,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
             )}
           </span>
         ) : line === "tonight" && tonight ? (
-          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
+          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} trouble={answered.said} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
         ) : reading ? (
-          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
+          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} trouble={answered.said} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
         ) : null}
       </div> : null}
       <span className="waka-ground-being"><Companion size={CREATURE_PRESENT} glasses={waiting} thinking={waiting} flareKey={arrived?.nth ?? 0} /></span>
@@ -195,7 +209,7 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
 }
 
 /** One line about the student, the saves it rests on, and their answer to it, in the bubble's form. */
-function Said({ kind, said, arriving = false, locale, onAnswer, onFrom }: { onFrom?: () => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
+function Said({ kind, said, arriving = false, locale, trouble, onAnswer, onFrom }: { trouble: Parameters<typeof t>[1] | null; onFrom?: () => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { verdict, novelty } = said;
   const act = "jar-char-bubble-act", quiet = `${act} ${act}--quiet`;
@@ -219,6 +233,7 @@ function Said({ kind, said, arriving = false, locale, onAnswer, onFrom }: { onFr
       <span className="sr-only">{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
       <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)}><BreathWords text={said.body} /></span>
       {answers}
+      {trouble ? <span className="jar-char-bubble-reading" role="status" data-answer-waits>{say(trouble)}</span> : null}
       {said.saves.length && onFrom ? <span className="waka-week-from"><button type="button" className={quiet} data-act="from" onClick={onFrom}>{say("worldLineOpens")}</button></span> : null}
     </span>
   );
