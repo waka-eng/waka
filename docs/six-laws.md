@@ -5052,9 +5052,8 @@ actual phases from their inspirations", and "WAKA arranges, I drag".
 
 Eight ways were drawn and tried on a white beach, a face in the middle, two words, a long line, English,
 three short inspirations and no photo at all. **What stands:** WAKA comes up inside their own photo holding
-one line of theirs, and the photo turns to night round its light. It can be sent as it comes; another line
-and another photo are one press each; WAKA is dragged. With no photo it is home, with up to three lines in
-WAKA's light. **What lost, and why:** shaking the phone (a permission asked first), picking two for WAKA to
+one line of theirs, and the photo turns to night round its light; WAKA is dragged. With no photo it is home,
+with up to three lines in WAKA's light. **What lost, and why:** shaking the phone (a permission asked first), picking two for WAKA to
 find a third (homework, and nothing to find among three), dragging a light about to find the words (the
 best to do, the worst to look at), WAKA bringing them one at a time (a wait, the second time), a friend
 choosing (nobody shy sends it), more lines on the photo (the eye goes to two places).
@@ -5066,13 +5065,22 @@ app's. However light a photo is, it comes down to the same dark and WAKA is the 
 the page's; a line WAKA wrote; a picture that is itself a page or a chat. Held by `phrase-picture` and
 `picture-of-home`. **Look next** at a photo that is a chat whose words were not read: it is offered as a photo.
 
+**WAKA never picks (the next round, 2026-12-29).** The first one stood at one press, with a line WAKA chose.
+A reviewer wrote a hundred and fifty lines, and most of the hard ones went through the words the server
+matches: "성추행 당했다" could have been held up by a smiling WAKA, before anybody asked. **The class: a list of
+words cannot make a smile safe, only the person can.** So nothing of theirs is drawn before they press it: the
+newest lines stand in rows, in the order they were saved, with no WAKA and no light on any; the line pressed is
+the one, in the photo it was saved with or with none. Other words, one more line and a photo go back to the
+rows. It costs one press. Held by `picture-of-home`. **Look next** at every place WAKA says or shows a line of
+theirs on its own to somebody else.
+
 **Nothing of pain on a sign (the same day).** WAKA's face does not change with what it holds, so "죽고 싶다"
 held up would be WAKA making light of it. An inspiration that speaks anywhere of wanting out, an illness, a
 loss, or somebody by name gives this picture no line, first or later, and not its photo either. With nothing
 left there is no button. The server reads all of the inspiration and says so when it is opened
 (`fit-to-show.ts`); unsaid is no. "배고파 죽겠다" and "웃겨 죽는 줄" stay. **What it cannot do:** it matches
 words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
-line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
+rows are pressed by them, and the line stands whole and large before Send, for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
 
 ## How to use this

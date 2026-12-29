@@ -48,7 +48,7 @@ export interface WorldFacts {
    * that axis means with nothing to be public TO. A fixture that stopped
    * being able to express the flag would quietly decide that question.
    */
-  inspirations: Array<{ id: string; text: string; daysAgo: number; isPublic?: boolean }>;
+  inspirations: Array<{ id: string; text: string; daysAgo: number; isPublic?: boolean; /** None unless said. */ attachments?: Inspiration["attachments"] }>;
 }
 
 /* `groups` IS GONE FROM THE FACTS, and with it `DECIDED` — the lead entry of
@@ -107,7 +107,7 @@ export function dataMockFrom(facts: WorldFacts) {
         source: "app" as const,
         capturedMs: at(c.daysAgo),
         updatedMs: at(c.daysAgo),
-        attachments: [],
+        attachments: c.attachments ?? [],
         reflectionCount: 0,
       }));
       return { inspirations, total: inspirations.length, short: false };
