@@ -62,9 +62,12 @@ import { downloadOriginal } from "../lib/picture-download";
 import { NoteTools } from "./NoteTools";
 import {
   ApiError,
+  createInspiration,
   deleteInspiration,
   updateInspiration,
 } from "../lib/api";
+import { dismissBroadcastItem, type ApiReaderBroadcastFeedItem } from "../lib/api/lists";
+import { buildListItemSavePayload, listSaveRequestId } from "../lib/broadcast-lists";
 import { attachToNote } from "../lib/attach-to-note";
 import { useArchiveRecorderContext } from "../lib/archive-recorder";
 import { canKeep, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
@@ -125,9 +128,20 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onWaka }: {
-  /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
-  cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
+export interface SavesBroadcastTabs {
+  shared: ApiReaderBroadcastFeedItem[];
+  archived: ApiReaderBroadcastFeedItem[];
+  showTabs: boolean;
+  onOpenItem: (item: ApiReaderBroadcastFeedItem) => void;
+  onSaved: (itemId: string) => void;
+  onArchived: (itemId: string) => void;
+}
+
+export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onWaka }: {
+  /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
+  cohort?: { seat: CohortSeat; seats?: CohortSeat[]; scope: ProfileStorageScope };
+  /** Broadcasted inspirations (`Shared` unconfirmed + `Archived` passed) for the 3-tab Inspirations UI. */
+  broadcast?: SavesBroadcastTabs;
   /** What can be done with what WAKA says of an opened inspiration: the chat its next question begins. Only on the person's own. */
   onWaka?: { ask: (of: { id: string; text: string; sentence: string; question: string | null }) => void;
     /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string }) => void };
@@ -331,11 +345,14 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      to your agent's. */
   const [rows, setRows] = useState<Inspiration[]>([]);
   const [archiveCursor, setArchiveCursor] = useState<string | undefined>();
-  const [archiveCategories, setArchiveCategories] = useState<string[]>([]);
   const [archiveMoreBusy, setArchiveMoreBusy] = useState(false), [archiveMoreFailed, setArchiveMoreFailed] = useState(false);
   const archiveRequest = useRef<AbortController | null>(null), archivePaging = useRef(false);
   const [addressError, setAddressError] = useState(false), [addressAttempt, setAddressAttempt] = useState(0);
-  const { query, setQuery, category, setCategory, memory, clearFilters } = useListFilters(viewState);
+  const { query, setQuery, memory } = useListFilters(viewState);
+  type ShelfTab = "saved" | "shared" | "archived";
+  const [shelf, setShelf] = useState<ShelfTab>("saved");
+  const [broadcastBusyId, setBroadcastBusyId] = useState<string | null>(null);
+  const [broadcastErr, setBroadcastErr] = useState<string>("");
   const [hiddenSearchIds, setHiddenSearchIds] = useState(() => new Set<string>());
   const showSearchId = (id: string) => setHiddenSearchIds(previous => { const next = new Set(previous); next.delete(id); return next; });
   /* THE FIELD ITSELF, so the clear control can hand focus back to it.
@@ -470,10 +487,10 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      its "<", Escape and the system's back all return to the list. */
   const [inTrash, setInTrash] = useState(false);
   const inTrashNow = useRef(inTrash); inTrashNow.current = inTrash;
-  const searching = Boolean(query.trim() || category);
-  const search = useArchiveSearch(profileId, searching ? query.trim() : null, category, memory);
+  const searching = shelf === "saved" && Boolean(query.trim());
+  const search = useArchiveSearch(profileId, searching ? query.trim() : null, null, memory);
   const refreshSearch = search.refresh;
-  const listScroll = useListScroll(memory, (searching ? search.phase === 'ready' : phase === 'ready') && !open && !noteAddress && !inTrash, JSON.stringify([query, category]), topRequest);
+  const listScroll = useListScroll(memory, (searching ? search.phase === 'ready' : phase === 'ready') && !open && !noteAddress && !inTrash, JSON.stringify([query, shelf]), topRequest);
   /* WHERE FOCUS GOES WHEN A DELETE TAKES THE NOTE AWAY: the press that
      deleted it goes with the note, so the list it returns to takes it. */
   const focusListNext = useRef(false);
@@ -532,7 +549,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
         return { ...first, inspirations: [...new Map(combined.map(row => [row.id, row])).values()].reverse(), nextCursor: cursor };
       }, () => mounted.current && !controller.signal.aborted, true);
       if (!mounted.current || controller.signal.aborted) return [];
-      setArchiveCursor(field.nextCursor); setArchiveCategories(field.categories ?? []);
+      setArchiveCursor(field.nextCursor);
       /* Newest first here: a grid is read from the top left, and the archive's
          own order is oldest first because the ground lays them down that way. */
       setRows([...field.inspirations].reverse());
@@ -643,7 +660,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     const at = opened.current, detail = await loadInspiration(id, profileId ?? undefined);
     /* they have opened something else, or left Trash, since */
     if (!mounted.current || opened.current !== at || !inTrashNow.current) return;
-    setQuery(''); setCategory(null); setInTrash(false);
+    setQuery(''); setShelf('saved'); setInTrash(false);
     setRows(all => byTime(all, detail));
     pressNote(detail);
   };
@@ -1363,45 +1380,56 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   // The main archive uses server search over complete owned material.
   const needle = query.trim().toLowerCase();
 
-  /* Ordered by how much each holds, largest first: the tab you are most
-     likely to want is the one with the most behind it, and an alphabetical
-     row would put that wherever its first letter happened to fall. */
-  const categories = (() => {
-    const counts = new Map<string, number>(archiveCategories.map((name, at) => [name, archiveCategories.length - at]));
-    for (const row of rows) if (row.category) counts.set(row.category, (counts.get(row.category) ?? 0) + 1);
-    for (const row of search.rows) if (row.category && !counts.has(row.category)) counts.set(row.category, 1);
-    if (category && searching && !counts.has(category)) counts.set(category, 1);
-    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
-  })();
-
-  /* A chosen category that no longer exists — the last keep in it was edited
-     or deleted — shows everything rather than an empty grid under a tab that
-     is no longer in the row to press again. */
-  const active = category && categories.includes(category) ? category : null;
-
-  /* What the thread shows, read once per change rather than once per render:
-     the months, the lights and the pin are all built from it. */
-  const tagged = searching && search.phase === 'loading' && !query.trim() && category && phase === 'ready'
-    ? rows.some(row => row.category === category) : false;
-  /* A TAG SHOWS WHAT IS ALREADY HERE AT ONCE (founder, 2026-12-28, of a
-     pressed tag over an empty sheet and three lights): the saves this list
-     holds under the tag stand while the server is asked for the rest. The
-     lights are left for a tag with none of its saves here yet. */
-  const listPhase = tagged ? 'ready' : searching ? search.phase : phase;
+  const listPhase = searching ? search.phase : phase;
   const shown = useMemo(() => {
-    if (searching && !tagged) return search.rows.filter(row => !hiddenSearchIds.has(row.id));
-    return rows.filter((row) =>
-      (!needle || row.preview.toLowerCase().includes(needle)) &&
-      (!active || row.category === active));
-  }, [searching, tagged, search.rows, hiddenSearchIds, rows, needle, active]);
+    if (searching) return search.rows.filter(row => !hiddenSearchIds.has(row.id));
+    return rows.filter((row) => !needle || row.preview.toLowerCase().includes(needle));
+  }, [searching, search.rows, hiddenSearchIds, rows, needle]);
   const foundRows = useMemo(() => {
     const near = new Set(search.meaning), of = (how: 'time' | 'words' | undefined) => shown.filter(row => row.foundBy === how && !near.has(row.id));
     const byId = new Map(shown.map(row => [row.id, row]));
     return { time: of('time'), phrase: of(undefined), words: of('words'), near: search.meaning.map(id => byId.get(id)).filter((row): row is Inspiration => Boolean(row)) };
   }, [shown, search.meaning]);
-  /* The field stays, with the caret, once its words are cleared: it is the
-     glyph again only when left empty (2026-12-27). */
-  const resetFilters = () => { clearFilters(); setFinding(true); field.current?.focus({ preventScroll: true }); };
+
+  const sharedItems = broadcast?.shared ?? [];
+  const archivedItems = broadcast?.archived ?? [];
+  const showBroadcastTabs = Boolean(broadcast && (broadcast.showTabs || sharedItems.length > 0 || archivedItems.length > 0));
+
+  useEffect(() => {
+    if (!showBroadcastTabs && shelf !== "saved") setShelf("saved");
+  }, [showBroadcastTabs, shelf]);
+
+  const handleBroadcastSave = useCallback(async (item: ApiReaderBroadcastFeedItem) => {
+    if (!scope || !broadcast || broadcastBusyId) return;
+    setBroadcastBusyId(item.id);
+    setBroadcastErr("");
+    try {
+      const times = item.saveTimes + 1;
+      const input = buildListItemSavePayload(item, times);
+      const requestId = await listSaveRequestId(item.id, item.revision, times);
+      await createInspiration(input, { requestId, profile: scope.profileId });
+      broadcast.onSaved(item.id);
+      void load();
+    } catch {
+      setBroadcastErr(say("listSaveError"));
+    } finally {
+      setBroadcastBusyId(null);
+    }
+  }, [scope, broadcast, broadcastBusyId, load, say]);
+
+  const handleBroadcastPass = useCallback(async (item: ApiReaderBroadcastFeedItem) => {
+    if (!broadcast || broadcastBusyId) return;
+    setBroadcastBusyId(item.id);
+    setBroadcastErr("");
+    try {
+      await dismissBroadcastItem(item.id);
+      broadcast.onArchived(item.id);
+    } catch {
+      setBroadcastErr(say("listPassError"));
+    } finally {
+      setBroadcastBusyId(null);
+    }
+  }, [broadcast, broadcastBusyId, say]);
   /**
    * NOW, ONE CLOCK FOR THE WHOLE RENDER RATHER THAN ONE PER ROW.
    *
@@ -1459,7 +1487,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     if (!watch || !node) return;
     watch.unobserve(node);
     watch.observe(node);
-  }, [rows.length, shown.length, phase, archiveCursor, archiveMoreBusy, search.phase, search.cursor, search.moreBusy, query, category]);
+  }, [rows.length, shown.length, phase, archiveCursor, archiveMoreBusy, search.phase, search.cursor, search.moreBusy, query, shelf]);
 
   useLayoutEffect(() => {
     if (open || noteAddress || !cameFrom.current) return;
@@ -1489,15 +1517,15 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /* NOTHING SAVED, NOTHING TO SEARCH AND NO MONTH TO NAME (2026-12-28): the
      empty list is its one sentence and its one step. */
   const trashHolds = Boolean(trash.items?.length);
-  const nothingYet = !searching && phase === "ready" && rows.length === 0;
+  const nothingYet = !searching && phase === "ready" && rows.length === 0 && !showBroadcastTabs;
   toList.current = inTrash ? () => { focusListNext.current = true; setInTrash(false); } : null;
   const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
-  const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
+  const pinMonth = shelf === "saved" ? (pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!) : undefined;
   /* Held on a desk too, but never in Trash, whose own head is held. */
   const held = !narrow;
   const [heldTop, setHeldTop] = useState<HTMLDivElement | null>(null);
   useObservedHeight(pinned || held ? heldTop : null, "--days-top-h", ".waka-days-card");
-  const heldKey = `${shown.length}|${query}|${category ?? ""}|${inTrash}`;
+  const heldKey = `${shown.length}|${query}|${shelf}|${inTrash}|${sharedItems.length}|${archivedItems.length}`;
   useHeldGround(pinned || held ? heldTop : null, "top", heldKey);
   const findField = (
               <div className="waka-over-find">
@@ -1559,28 +1587,26 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   ) : null}
                 </div>
   );
-  const chips = phase === "ready" && categories.length > 1 ? (
-
-                <div className="waka-tabs" role="tablist" aria-label={say("worldInspirationsCategories")}>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={active === null}
-                    className={`waka-tab${active === null ? " waka-tab--on" : ""}`}
-                    onClick={() => { setCategory(null); }}
-                  >
-                    {say("worldInspirationsAll")}
-                  </button>
-                  {categories.map((name) => (
+  const chips = phase === "ready" && showBroadcastTabs ? (
+                <div className="waka-tabs" role="tablist" aria-label={say("worldInspirationsShelves")}>
+                  {(["saved", "shared", "archived"] as const).map((tab) => (
                     <button
-                      key={name}
+                      key={tab}
                       type="button"
                       role="tab"
-                      aria-selected={active === name}
-                      className={`waka-tab${active === name ? " waka-tab--on" : ""}`}
-                      onClick={() => { setCategory(name); }}
+                      data-shelf={tab}
+                      aria-selected={shelf === tab}
+                      className={`waka-tab${shelf === tab ? " waka-tab--on" : ""}`}
+                      onClick={() => {
+                        setShelf(tab);
+                        setBroadcastErr("");
+                        if (tab !== "saved") {
+                          setQuery("");
+                          setFinding(false);
+                        }
+                      }}
                     >
-                      {name}
+                      {say(tab === "saved" ? "inspirationsTabSaved" : tab === "shared" ? "inspirationsTabShared" : "inspirationsTabArchived")}
                     </button>
                   ))}
                 </div>
@@ -1689,7 +1715,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                 gesture={gesture}
                 /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
                 owner={ownerName}
-                aside={cohort ? <PublicSave key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
+                aside={cohort ? <PublicSave key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} seats={cohort.seats} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
               >
                 {canReview&&profileId&&loaded?<InspirationRelevanceControl key={open.id} id={open.id} profileId={profileId} locale={locale} onChanged={onRelevanceChanged}/>:null}
                 {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving
@@ -1904,7 +1930,9 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   always its first child, so crossing the phone width while
                   typing never remounts the input (code review, 2026-11-30). */}
               <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
-                {nothingYet ? null : findOpen ? findField : (
+                {nothingYet ? null : shelf !== "saved" ? (
+                  <span className="waka-days-tools" aria-hidden="true" />
+                ) : findOpen ? findField : (
                   <span className="waka-days-tools">
                   {/* WHERE A DELETED SAVE WENT, SAID ON THE LINE A DELETE COMES BACK
                       TO (2026-12-28). It was the list's last word (audit DEL-01,
@@ -1917,23 +1945,76 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   </button>
                   </span>
                 )}
-                {/* NO ALL / DELETED TABS (founder, 2026-11-26): tabs stand only
-                    for real categories, and only while there are two. */}
                 {nothingYet ? null : pinned ? (
                   <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen} />
                 ) : chips}
               </div>
-              {/* ═══ AN ACT THAT DID NOT HAPPEN, AND AN ADDRESS THAT LEADS NOWHERE,
-                  EACH SAY SO IN ONE LINE WHERE THE CONTENT BEGINS (audit
-                  TRB-02, 2026-12-27) ═══ A refused delete was a small boxed
-                  pill held at the sheet's foot, the one trouble on this
-                  sheet said somewhere else in another shape; it is the
-                  sheet's one trouble line now, at the top of the list the
-                  save is back in. */}
+              {broadcastErr ? <p className="waka-over-status" role="alert">{broadcastErr}</p> : null}
               {noteGone ? <p className="waka-over-status" role="alert">{say(noteGone === "kept" ? "worldNoteGoneKept" : "worldNoteGone")}</p> : null}
               {eraseFailed ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
 
-              {listPhase === "loading" ? (
+              {shelf !== "saved" ? (
+                (() => {
+                  const feedList = shelf === "shared" ? sharedItems : archivedItems;
+                  if (feedList.length === 0) {
+                    return (
+                      <p className="waka-over-status waka-over-empty" data-broadcast-empty={shelf}>
+                        {say(shelf === "shared" ? "inspirationsSharedEmpty" : "inspirationsArchivedEmpty")}
+                      </p>
+                    );
+                  }
+                  return (
+                    <ul className="waka-bl-shelf" data-broadcast-shelf={shelf}>
+                      {feedList.map((item) => {
+                        const busy = broadcastBusyId === item.id;
+                        return (
+                          <li key={item.id} className="waka-bl-shelf-card" data-broadcast-item={item.id}>
+                            <button
+                              type="button"
+                              className="waka-bl-shelf-open"
+                              onClick={() => broadcast?.onOpenItem(item)}
+                            >
+                              <span className="waka-bl-shelf-cohort" lang={textLang(item.groupName)}>
+                                {item.groupName}
+                              </span>
+                              <span className="waka-bl-shelf-body" lang={textLang(item.body)}>
+                                {item.body}
+                              </span>
+                              {item.attribution ? (
+                                <span className="waka-bl-shelf-attr" lang={textLang(item.attribution)}>
+                                  {item.attribution}
+                                </span>
+                              ) : null}
+                            </button>
+                            <div className="waka-bl-shelf-acts">
+                              <button
+                                type="button"
+                                className="waka-bl-save-btn"
+                                data-act="shelf-save"
+                                disabled={busy}
+                                onClick={() => void handleBroadcastSave(item)}
+                              >
+                                {busy ? say("listSavingItem") : say("listSaveItem")}
+                              </button>
+                              {shelf === "shared" ? (
+                                <button
+                                  type="button"
+                                  className="waka-bl-pass-btn"
+                                  data-act="shelf-pass"
+                                  disabled={busy}
+                                  onClick={() => void handleBroadcastPass(item)}
+                                >
+                                  {say("listPassItem")}
+                                </button>
+                              ) : null}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  );
+                })()
+              ) : listPhase === "loading" ? (
                 /* WAITING IS THE APP'S THREE LIGHTS, NOT A SENTENCE (founder,
                    2026-12-26, of "Searching…" alone on this sheet: "off").
                    The words stay for a screen reader. */
@@ -1965,17 +2046,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   {/* A search alone is cleared as a search, in plain words on the
                       sentence's line (audit, 2026-11-26: "Clear filters" with no
                       filters, as an outlined pill). */}
-                  {/* ONE WAY TO CLEAR A SEARCH (audit SAV-05, 2026-12-27: "offers
-                      two ways to clear"): the field's own x. The word stays
-                      only for what the x does not clear, a tag. */}
-                  {category ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></>
-                    : <>
-                      {/* THEY ARE LOOKING, SO THE FIRST STEP LOOKS (2026-12-28; it
-                          offered only to save what they could not find): the field
-                          again, its words picked up so the next ones replace them. */}
-                      <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>{say("worldInspirationsOtherWords")}</button>
-                      {onNewSave && !(search.time && !search.time.beside) ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
-                    </>}
+                  <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>{say("worldInspirationsOtherWords")}</button>
+                  {onNewSave && !(search.time && !search.time.beside) ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
                 </p>
               ) : searching && query.trim() ? (
                 /* HOW EACH WAS FOUND, IN ORDER (2026-12-29): made in the time they
@@ -2005,11 +2077,11 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
               {/* MORE IS A WORD, AND ITS TROUBLE IS THE ONE LINE (third walk, 2026-12-26):
                   it was the last boxed button on a sheet, with its failure a
                   sentence stacked over the box. Law 5, the fourth look. */}
-              {!searching && archiveCursor && phase === 'ready'
+              {shelf === "saved" && !searching && archiveCursor && phase === 'ready'
                 ? <MoreLine busy={archiveMoreBusy} failed={archiveMoreFailed} onMore={() => void moreArchive()}
                     words={{ more: say('worldMoreInspirations'), failed: say('worldInspirationsFail'), retry: say('worldRetry'), busy: say('worldInspirationsLoad') }} /> : null}
 
-              {searching && search.phase === 'ready' && search.cursor
+              {shelf === "saved" && searching && search.phase === 'ready' && search.cursor
                 ? <MoreLine busy={search.moreBusy || search.refreshing} waiting={search.moreBusy} failed={search.moreFailed} onMore={() => void search.more()}
                     words={{ more: say('worldMoreResults'), failed: say('worldSearchFailed'), retry: say('worldRetry'), busy: say('worldSearchingInspirations') }} /> : null}
             </DialogSurface>

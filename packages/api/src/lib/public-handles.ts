@@ -28,9 +28,12 @@ const RESERVED_HANDLES = new Set([
   "api",
   "auth",
   "chat",
+  "cohort-console",
   "days",
   "health",
   "inspirations",
+  "join",
+  "lists",
   "login",
   "logout",
   "me",
@@ -41,12 +44,15 @@ const RESERVED_HANDLES = new Set([
   "public",
   "settings",
   "share",
+  "share-setup",
   "signin",
   "signup",
+  "together",
   "top-of-mind",
   "u",
   "user",
   "waka",
+  "week",
 ]);
 
 export function normalizePublicHandle(input: string): string {

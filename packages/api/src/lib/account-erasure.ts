@@ -48,6 +48,7 @@ import {
   accounts,
   attachmentObjects,
   backgroundJobs,
+  broadcastItemSaves,
   deletedInspirations,
   attachments,
   profiles,
@@ -156,6 +157,11 @@ export async function eraseAccount(
       await tx
         .delete(topOfMindEntrySignals)
         .where(inArray(topOfMindEntrySignals.entryId, ownBoardEntryIds));
+      /* Pre-clear broadcast_item_saves for the same mixed-action reason:
+         profile CASCADE + (profile_id, inspiration_id) SET NULL (inspiration_id). */
+      await tx
+        .delete(broadcastItemSaves)
+        .where(inArray(broadcastItemSaves.profileId, profileIds));
     }
 
     if (profileIds.length) {

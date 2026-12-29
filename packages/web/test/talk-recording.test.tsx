@@ -53,7 +53,11 @@ it('sends only after the speaker\'s yes, with the second the recorder was starte
     ['POST', '/api/groups/c/moments/m/recording/arrived', {}],
   ]);
   expect($('[data-recording]').dataset.recording).toBe('in');
+  /* Taking down requires two presses and explains the immediate effect. */
   await act(async () => $('[data-act="recording-down"]').click()); await settle();
+  expect(host.querySelector('[data-recording-down-confirm]')).not.toBeNull();
+  expect(calls.at(-1)![0]).not.toBe('DELETE');
+  await act(async () => $('[data-act="confirm-recording-down"]').click()); await settle();
   expect(calls.at(-1)!.slice(0, 2)).toEqual(['DELETE', '/api/groups/c/moments/m/recording']);
   expect($('[data-recording]').dataset.recording).toBe('none');
   /* the next recording needs its own yes */

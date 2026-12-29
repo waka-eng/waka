@@ -113,6 +113,7 @@ const REGISTER: Record<string, string> = {
   sayYesToPod: "sayNoToPod",
   sayNoToPod: "sayYesToPod",
   createCohort: "RULED: an organizer makes the cohort once for the week; there is no unmake in the console, because a cohort holds students' consents and saves, and those leave only by each student's own Leave or erasure (`the-week-comes-home`, G1)",
+  createAdminCohort: "RULED: an admin makes a cohort once for a program; there is no unmake in the admin hub, because a cohort holds students' consents and saves, and those leave only by each student's own Leave or erasure",
   replaceCohortMoments: "RULED: the schedule is replaced whole, so its way back is saving it again as it was; a talk that holds saves cannot be removed (409), so no student's save loses its talk",
   proposePods: "RULED: proposals are only proposals; asking again replaces what still waits, and nothing is a pod until the organizer approves (ruling 2)",
   answerMeeting: "RULED: one press, private to the person who pressed it; pressing the other one changes it, and nobody else ever reads it, so there is nothing to take back (Phase 9)",
@@ -324,6 +325,17 @@ const REGISTER: Record<string, string> = {
     "ruling as a claim that signing in has no inverse.",
   updateAuthProfile: "RULED: an edit is its own inverse",
   updateAuthPreferences: "RULED: an edit is its own inverse",
+  addInspirationReflection: "RULED: a reflection belongs to its saved inspiration; deleting or editing that save in Saves is the way back",
+  markListOpened: "RULED: records that this reader opened a shared list so its unread light turns off; opening is a read receipt with no unread toggle",
+  dismissBroadcastItem: "RULED: passing moves a broadcasted inspiration into Archived, where Save promotes it into Saved",
+  createAdminCohortList: "archiveAdminCohortList",
+  updateAdminCohortList: "RULED: an edit is its own inverse",
+  publishAdminCohortList: "archiveAdminCohortList",
+  archiveAdminCohortList: "publishAdminCohortList",
+  createCohortList: "archiveCohortList",
+  updateCohortList: "RULED: an edit is its own inverse",
+  publishCohortList: "archiveCohortList",
+  archiveCohortList: "publishCohortList",
   /* `pinConversationInspiration` LEFT THE REGISTER with its client
      wrapper. Founder: "let's get rid of the side part and referencing
      inspiration ... it's too complicated right now." The ROUTE is live

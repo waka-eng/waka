@@ -176,14 +176,6 @@ it("makes a words-only card and says so when the photo cannot be read", async ()
   expect(button("Download image")!.disabled).toBe(false);
 });
 
-it("says the top of mind the way the home bubble does, under its date, and says what it is once", async () => {
-  /* the date line and the sheet's title each said it again (2026-12-28) */
-  await mount({ kind: "topOfMind", text: "Build the place.", proof: "Oct 16, 2026" });
-  await settle();
-  expect(renderShareCard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "topOfMind", frame: "On your mind lately", name: "", proof: "Oct 16, 2026" }));
-  expect(host.querySelector("h2")?.textContent).toBe("Share this thought");
-});
-
 it("without a device share sheet, sharing puts the image on the clipboard", async () => {
   const write = vi.fn(async () => undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });

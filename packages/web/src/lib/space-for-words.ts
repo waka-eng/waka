@@ -5,7 +5,7 @@ import type { MakeWay } from './clear-below';
 const wordsAreLarger = () => (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) > 16.5;
 
 /** How far down from the top of the page a bubble reaches with all it says shown. */
-function spaceForWords(slot: HTMLElement): number | null {
+export function spaceForWords(slot: HTMLElement): number | null {
   const body = slot.querySelector<HTMLElement>(':scope > .jar-char-bubble-body, :scope > * > .jar-char-bubble-body');
   if (!body || slot.hasAttribute('data-opened') || slot.querySelector('.waka-pair-pick')) return null;
   let tall = body.offsetHeight;

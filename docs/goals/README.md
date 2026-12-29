@@ -30,6 +30,7 @@ Work happening now, or stopped mid-way with a recorded reason.
 
 | Goal | Status |
 | --- | --- |
+| [`end-the-geography-of-ambition.md`](end-the-geography-of-ambition.md) | **In progress** (2026-12-29): what the whole product is for: something to want, not forgetting it, and people who want it too. Settles which work comes first. |
 | [`after-the-reset.md`](after-the-reset.md) | **In progress** (2026-12-28): the ordered plan for the next round, from a live walk-through to the January 10 test. |
 | [`after-the-meeting.md`](after-the-meeting.md) | **In progress** (2026-12-28): what the two founders decided to build that day: two inspirations meeting on screen, a talk transcript for every student, lines that learn what lands, better chat. |
 | [`the-week-comes-home.md`](the-week-comes-home.md) | **In progress** (2026-12-23): A merged; B waiting on the founder's baseline run; rulings at their defaults. 150 SNUTI students save through one cohort in January, and the week is read back, pods formed and measured in Korea. Eight founder rulings open. |
@@ -59,6 +60,7 @@ Shipped, and kept for the measurements.
 
 | Goal | Status |
 | --- | --- |
+| [`broadcast-lists.md`](broadcast-lists.md) | Done 2026-12-29 on `feat/broadcast-lists` (PR targeting `dev`) — shared lists for everyone (`/admin`, `WAKA_ADMIN_HUB=1`) and cohorts (`/cohort-console`), multi-cohort `Together / 함께` reading UX (`/together`, `/together/c/:groupId`, `/lists/:id`), private-first `POST /api/inspirations` saving with deterministic key parity, `account_activity_days`, and `cohort-notice.ts` v2 (founder review pending). Typecheck, `db:check`, API 421/421 (5127 tests), web 384/384 (3396 tests), admin 6/6, web build, `e2e:saves-wait` (6/6), and `e2e:week` (7/7) passed. |
 | [`native-accounts.md`](native-accounts.md) | Done 2026-10-07 in owner-approved simulator scope — both account/lifecycle journeys and owner-confirmed live Android Google login; PRs 359/360 deployed with migration and green CI. Registered signing, verified device links and iOS live-provider follow-up remain explicit limitations. |
 | [`capacitor-foundation.md`](capacitor-foundation.md) | Done 2026-10-07 — M1 shared/native builds and simulator storage/callback/font/API checks accepted; Android network denial and iOS controlled failure/retry verified. Native accounts, full parity and stores remain M2–M6. |
 | [`responsiveness-reliability.md`](responsiveness-reliability.md) | Implementation complete 2026-10-06 — Review Next 28→20 statements, chat polling 7→4; bounded transient retry signaling and hold cleanup verified locally. Dev delivery approved; cloud timings remain unmeasured. |
