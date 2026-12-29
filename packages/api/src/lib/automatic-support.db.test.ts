@@ -37,6 +37,12 @@ describe('automatic current-support reconciliation', () => {
     expect(await t.sql`SELECT id FROM background_jobs WHERE type = 'refresh_top_of_mind'`).toHaveLength(0);
   });
 
+  it('reads no theme off words that may mean they cannot go on, and is finished with them', async () => {
+    const f = await fixture(); f.extractSignalCandidates.mockClear();
+    await t.sql`UPDATE inspirations SET text = '다 끝내고 싶어' WHERE id = ${f.sourceId}`;
+    expect((await f.run()).status).toBe('no_candidates'); expect(f.extractSignalCandidates).not.toHaveBeenCalled();
+  });
+
   it('rolls discovery changes back if their reading request cannot be persisted', async () => {
     const f = await fixture();
     await f.run(); // a current support check, so this isolates the discovery transaction

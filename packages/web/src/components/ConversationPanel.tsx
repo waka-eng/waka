@@ -1262,7 +1262,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 should be an actual chat that comes from the other side ...
                 because this way it's gonna be cut", then "the inspiration
                 should come from the other side, not as me sending it") ═══
-                Opened from the review card, the chat starts as WAKA's turn:
+                Opened from the review card (gone since 2026-12-29), the chat starts as WAKA's turn:
                 your inspiration, whole, as a card it holds up, then its
                 question; you reply. Opened from home's bubble (no quote),
                 the question stays above your answer once you give one. */}

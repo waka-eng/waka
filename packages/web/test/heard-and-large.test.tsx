@@ -102,8 +102,8 @@ it('leaves out what is an alert already, and what is only drawn', () => {
 
 it('has no bubble on home that announces itself too', () => {
   const src = resolve(__dirname, '../src');
-  const files = ['pages/Home.tsx', ...readdirSync(resolve(src, 'components')).filter(file => /^(PrincipleQuestion|PairToFind|IntroductionVisit|HomeScreenOffer|InspirationReviewCard|FirstAsk|ReadingBubbleText)\.tsx$/.test(file)).map(file => `components/${file}`)];
-  expect(files).toHaveLength(8);
+  const files = ['pages/Home.tsx', ...readdirSync(resolve(src, 'components')).filter(file => /^(PrincipleQuestion|PairToFind|IntroductionVisit|HomeScreenOffer|FirstAsk|ReadingBubbleText)\.tsx$/.test(file)).map(file => `components/${file}`)];
+  expect(files).toHaveLength(7);
   for (const file of files) expect(readFileSync(resolve(src, file), 'utf8'), `${file}: heard twice`).not.toMatch(/jar-char-bubble-reading[^>]*role="status"/);
 });
 
@@ -172,9 +172,8 @@ it('gives the words room over WAKA only when text is larger, and does not go bac
 
 const sheet = (name: string) => readFileSync(resolve(__dirname, '../src/styles', name), 'utf8');
 const source = (name: string) => readFileSync(resolve(__dirname, '../src', name), 'utf8');
-it('takes from the inspiration quoted over a question and never from the question', () => {
+it('never takes from the question where there is too little room', () => {
   expect(sheet('claims.css')).toMatch(/\.jar-pick \.jar-pick-said > \* \{ flex: none; \}/);
-  expect(sheet('claims.css')).toMatch(/\.jar-pick \.jar-pick-said > \.waka-pair-own \{ flex: 0 1 auto; min-height: 0; overflow-y: auto;/);
 });
 it('lets the notepad\'s bar take a second row where the page is zoomed, so Save is never over the edge', () => {
   const narrow = [...sheet('claims.css').matchAll(/@media \(max-width: 289px\) \{\n([\s\S]*?)\n\}/g)].map(one => one[1]).join('\n');
