@@ -330,6 +330,8 @@ const REGISTER: Record<string, string> = {
   dismissBroadcastItem: "RULED: passing moves a broadcasted inspiration into Archived, where Save promotes it into Saved",
   createAdminCohortList: "archiveAdminCohortList",
   broadcastToAdminCohorts: "archiveAdminCohortList",
+  addAdminCohortMembers: "removeAdminCohortMember",
+  removeAdminCohortMember: "addAdminCohortMembers",
   updateAdminCohortList: "RULED: an edit is its own inverse",
   publishAdminCohortList: "archiveAdminCohortList",
   archiveAdminCohortList: "publishAdminCohortList",

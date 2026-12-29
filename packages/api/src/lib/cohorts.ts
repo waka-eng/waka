@@ -21,16 +21,16 @@ import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzl
 
 import {
   broadcastLists,
+  cohortGroupings,
   groupConsents,
   groupInspirations,
   groupMembers,
   groupMembershipEvents,
   groupMoments,
   groups,
-  talkRecordings,
-  cohortGroupings,
   inspirations,
   notes,
+  talkRecordings,
   type GroupMemberRole,
 } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -427,6 +427,204 @@ export async function listCohortsForAdmin(db: Db, adminProfileId: string): Promi
     .where(eq(groups.kind, 'cohort'))
     .orderBy(desc(groups.createdAt), asc(groups.id));
   return hydrateAdminCohorts(db, rows, adminProfileId);
+}
+
+export const ADMIN_BULK_ADD_MAX_EMAILS = 200;
+
+export interface AdminCohortMember {
+  profileId: string;
+  name: string;
+  email: string;
+  role: GroupMemberRole;
+  joinedAt: string;
+  consented: boolean;
+}
+
+export interface AdminAddMemberPerson {
+  profileId: string;
+  email: string;
+  name: string;
+}
+
+export interface AdminAddMembersResult {
+  added: AdminAddMemberPerson[];
+  alreadyIn: AdminAddMemberPerson[];
+  notFound: string[];
+  people: number;
+}
+
+/**
+ * Current human members seated in a cohort for the temporary SNU admin roster
+ * screen (`/admin/c/:groupId/people`). Returns seat identity only (name, email,
+ * role, joinedAt, consented) — never private inspirations, signals, or readings.
+ */
+export async function listCohortMembersForAdmin(db: Db, groupId: string): Promise<AdminCohortMember[]> {
+  const rows = await db.execute(sql`
+    SELECT gm.profile_id,
+      p.name,
+      a.email,
+      gm.role,
+      gm.created_at AS joined_at,
+      EXISTS (
+        SELECT 1
+        FROM group_consents gc
+        WHERE gc.group_id = gm.group_id
+          AND gc.profile_id = gm.profile_id
+          AND gc.withdrawn_at IS NULL
+      ) AS consented
+    FROM group_members gm
+    JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
+    JOIN profiles p ON p.id = gm.profile_id AND p.type = 'human'
+    JOIN accounts a ON a.id = p.account_id
+    WHERE gm.group_id = ${groupId}::uuid
+      AND a.guest_expires_at IS NULL
+    ORDER BY (gm.role = 'owner') DESC, gm.created_at DESC, gm.profile_id ASC
+  `) as unknown as Array<{
+    profile_id: string;
+    name: string | null;
+    email: string;
+    role: GroupMemberRole;
+    joined_at: string | Date;
+    consented: boolean;
+  }>;
+  return rows.map((row) => ({
+    profileId: row.profile_id,
+    name: row.name ?? '',
+    email: row.email,
+    role: row.role,
+    joinedAt: row.joined_at instanceof Date ? row.joined_at.toISOString() : String(row.joined_at),
+    consented: Boolean(row.consented),
+  }));
+}
+
+/**
+ * Temporary SNU one-time admin placement: seats existing non-guest human WAKA
+ * accounts into a cohort by email without requiring user confirmation.
+ *
+ * - Never creates accounts and never fabricates `group_consents` rows.
+ * - Deduplicates emails case-insensitively and preserves owner roles.
+ * - Safe under concurrent retries (`ON CONFLICT DO NOTHING RETURNING`).
+ */
+export async function addCohortMembersByEmail(
+  db: Db,
+  input: { groupId: string; emails: readonly string[] },
+): Promise<AdminAddMembersResult | null> {
+  const uniqueEmails: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of input.emails) {
+    const normalized = raw.trim().toLowerCase();
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    uniqueEmails.push(normalized);
+    if (uniqueEmails.length >= ADMIN_BULK_ADD_MAX_EMAILS) break;
+  }
+
+  return db.transaction(async (tx) => {
+    const locked = (await tx.execute(sql`
+      SELECT id FROM groups WHERE id = ${input.groupId}::uuid AND kind = 'cohort' FOR SHARE
+    `)) as unknown as Array<{ id: string }>;
+    if (!locked.length) return null;
+
+    if (!uniqueEmails.length) {
+      const [countRow] = (await tx.execute(sql`
+        SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
+      `)) as unknown as Array<{ people: number }>;
+      return { added: [], alreadyIn: [], notFound: [], people: Number(countRow?.people ?? 0) };
+    }
+
+    const matched = (await tx.execute(sql`
+      SELECT lower(btrim(a.email)) AS normalized_email,
+        a.email,
+        p.id AS profile_id,
+        p.name
+      FROM accounts a
+      JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
+      WHERE a.guest_expires_at IS NULL
+        AND lower(btrim(a.email)) IN (${sql.join(
+          uniqueEmails.map((email) => sql`${email}`),
+          sql`, `,
+        )})
+    `)) as unknown as Array<{ normalized_email: string; email: string; profile_id: string; name: string | null }>;
+
+    const byNormalized = new Map(
+      matched.map((row) => [
+        row.normalized_email,
+        { profileId: row.profile_id, email: row.email, name: row.name ?? '' },
+      ]),
+    );
+
+    const matchedPeople: AdminAddMemberPerson[] = [];
+    const notFound: string[] = [];
+    for (const email of uniqueEmails) {
+      const found = byNormalized.get(email);
+      if (found) matchedPeople.push(found);
+      else notFound.push(email);
+    }
+
+    const newlySeatedIds = new Set<string>();
+    if (matchedPeople.length > 0) {
+      const inserted = await tx
+        .insert(groupMembers)
+        .values(
+          matchedPeople.map((person) => ({
+            groupId: input.groupId,
+            profileId: person.profileId,
+            role: 'member' as const,
+          })),
+        )
+        .onConflictDoNothing()
+        .returning({ profileId: groupMembers.profileId });
+
+      for (const row of inserted) newlySeatedIds.add(row.profileId);
+
+      if (inserted.length > 0) {
+        await tx.insert(groupMembershipEvents).values(
+          inserted.map((row) => ({
+            groupId: input.groupId,
+            profileId: row.profileId,
+            kind: 'joined' as const,
+          })),
+        );
+      }
+    }
+
+    const added: AdminAddMemberPerson[] = [];
+    const alreadyIn: AdminAddMemberPerson[] = [];
+    for (const person of matchedPeople) {
+      if (newlySeatedIds.has(person.profileId)) added.push(person);
+      else alreadyIn.push(person);
+    }
+
+    const [countRow] = (await tx.execute(sql`
+      SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
+    `)) as unknown as Array<{ people: number }>;
+
+    return {
+      added,
+      alreadyIn,
+      notFound,
+      people: Number(countRow?.people ?? 0),
+    };
+  });
+}
+
+/**
+ * Removes a non-owner member from a cohort for `/admin/c/:groupId/people`,
+ * reusing `leaveCohort` so membership events, cohort placements, and pod seats
+ * are cleaned up cleanly. Refuses removing the program owner.
+ */
+export async function removeCohortMemberForAdmin(
+  db: Db,
+  input: { groupId: string; profileId: string },
+): Promise<{ ok: true; people: number } | { ok: false; reason: 'not_found' | 'owner' }> {
+  const membership = await loadCohortMembership(db, input.groupId, input.profileId);
+  if (!membership) return { ok: false, reason: 'not_found' };
+  if (membership.role === 'owner') return { ok: false, reason: 'owner' };
+  await leaveCohort(db, input.groupId, input.profileId);
+  const [countRow] = (await db.execute(sql`
+    SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
+  `)) as unknown as Array<{ people: number }>;
+  return { ok: true, people: Number(countRow?.people ?? 0) };
 }
 
 /** Single cohort summary for `/admin/c/:groupId`, or null for a room/pod/missing group. */

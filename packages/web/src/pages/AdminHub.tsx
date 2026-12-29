@@ -13,12 +13,13 @@ import { useNavigate, useParams } from "react-router-dom";
 import { AdminAnalytics } from "../components/admin/AdminAnalytics";
 import { AdminHome } from "../components/admin/AdminHome";
 import { AdminProgram } from "../components/admin/AdminProgram";
+import { AdminProgramPeople } from "../components/admin/AdminProgramPeople";
 import { AdminPrograms } from "../components/admin/AdminPrograms";
 import { AdminSend } from "../components/admin/AdminSend";
 import { useAuth } from "../lib/auth-context";
 import { readStoredLocale, type SupportedLocale } from "../lib/i18n";
 
-type AdminView = "home" | "analytics" | "send" | "programs" | "program";
+type AdminView = "home" | "analytics" | "send" | "programs" | "program" | "program-people";
 
 export default function AdminHub({ view }: { view?: AdminView } = {}): JSX.Element {
   const { groupId } = useParams<{ groupId?: string }>();
@@ -37,6 +38,9 @@ export default function AdminHub({ view }: { view?: AdminView } = {}): JSX.Eleme
   }
   if (resolvedView === "programs") {
     return <AdminPrograms locale={locale} onBack={() => navigate("/admin")} />;
+  }
+  if (resolvedView === "program-people" && groupId) {
+    return <AdminProgramPeople groupId={groupId} locale={locale} onBack={() => navigate(`/admin/c/${groupId}`)} />;
   }
   if (resolvedView === "program" && groupId) {
     return <AdminProgram groupId={groupId} locale={locale} draftScope={draftScope} onBack={() => navigate("/admin/programs")} />;

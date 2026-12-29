@@ -11,7 +11,9 @@
  *   4. `requireAdminUser` (403 unless account email is verified & allowlisted)
  *
  * Target cohort always comes from `:groupId` in the URL, never the body.
- * No person, profile id, email, or private save is ever returned.
+ * List endpoints return counts only; temporary SNU member endpoints under
+ * `/:groupId/members` manage seat membership by email for existing accounts and
+ * never return private inspirations, signals, or readings.
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
@@ -31,10 +33,14 @@ import {
   updateBroadcastListSchema,
 } from '../lib/broadcast-lists.js';
 import {
+  addCohortMembersByEmail,
+  ADMIN_BULK_ADD_MAX_EMAILS,
   cohortsAvailable,
   createCohort,
+  listCohortMembersForAdmin,
   listCohortsForAdmin,
   loadCohortForAdmin,
+  removeCohortMemberForAdmin,
   type AdminCohortSummary,
 } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
@@ -52,6 +58,13 @@ const isTimezone = (zone: string) => {
 const createAdminCohortSchema = z.object({
   name: z.string().trim().min(1).max(120),
   timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
+}).strict();
+
+const addMembersSchema = z.object({
+  emails: z
+    .array(z.string().trim().email().max(320))
+    .min(1)
+    .max(ADMIN_BULK_ADD_MAX_EMAILS),
 }).strict();
 
 export interface AdminCohortRouteDependencies {
@@ -147,6 +160,44 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       return c.json({ error: 'This broadcast was already sent with different details', code: 'already_sent' }, 409);
     }
     return c.json(result.data, result.data.replayed ? 200 : 201);
+  });
+
+  /* Temporary SNU one-time manual & bulk member placement (existing accounts only). */
+  routes.get('/:groupId/members', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    const members = await listCohortMembersForAdmin(getDatabase(), cohort.id);
+    return c.json({ cohort, members });
+  });
+
+  routes.post('/:groupId/members', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    const body = await readBody(c, addMembersSchema);
+    if (!body) return c.json({ error: 'Invalid email list', code: 'invalid' }, 400);
+    const result = await addCohortMembersByEmail(getDatabase(), {
+      groupId: cohort.id,
+      emails: body.emails,
+    });
+    if (!result) return c.json({ error: 'Cohort not found' }, 404);
+    return c.json(result);
+  });
+
+  routes.delete('/:groupId/members/:profileId', async (c) => {
+    const cohort = await requireCohort(c);
+    const profileId = uuid.safeParse(c.req.param('profileId'));
+    if (!cohort || !profileId.success) return c.json({ error: 'Member not found' }, 404);
+    const removed = await removeCohortMemberForAdmin(getDatabase(), {
+      groupId: cohort.id,
+      profileId: profileId.data,
+    });
+    if (!removed.ok) {
+      if (removed.reason === 'owner') {
+        return c.json({ error: 'Cannot remove the program owner', code: 'owner' }, 409);
+      }
+      return c.json({ error: 'Member not found' }, 404);
+    }
+    return c.json({ removed: true, people: removed.people });
   });
 
   routes.get('/:groupId/lists', async (c) => {
