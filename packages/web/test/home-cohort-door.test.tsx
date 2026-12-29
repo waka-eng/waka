@@ -18,7 +18,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act } from 'react';
+import { act, useLayoutEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -226,14 +226,67 @@ it('excludes own broadcasts from Home lead, refreshes on online/pageshow (never 
   }
   expect(net.askedFeed).toBe(2);
   expect(host.querySelector('[data-body]')?.textContent).toBe('Broadcast #2');
+});
 
-  // 4. No foreground timer polls /api/lists/items
-  const asksBeforeWait = net.askedFeed;
+it('never registers a foreground polling timer for /api/lists/items (fake timers active BEFORE mount)', async () => {
+  net.cohorts = [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }];
+  net.feed = { shared: [], archived: [] };
   vi.useFakeTimers();
   try {
-    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
-    expect(net.askedFeed).toBe(asksBeforeWait);
+    await act(async () => root.render(<MemoryRouter><Probe /></MemoryRouter>));
+    for (let i = 0; i < 8; i += 1) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    }
+    expect(net.askedFeed).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60_000); });
+    expect(net.askedFeed).toBe(1);
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('Home resurfacing rule restores bubble after closing Saves, stays quiet on set-aside item, and surfaces a newer broadcast', async () => {
+  const promptScope = `${scope.accountId}:self`;
+  function HomeSurfaceHarness({ leadId, atNow }: { leadId: string | null; atNow: boolean }) {
+    const [kind, setKind] = useState<'reading' | 'broadcast' | 'kept'>('reading');
+    // Mirrors Home.tsx: leaving Home resets to reading without setting aside the lead item
+    useLayoutEffect(() => {
+      if (!atNow) setKind('reading');
+    }, [atNow]);
+    // Mirrors Home.tsx layout effect: restores broadcast before paint unless this exact lead is set aside
+    useLayoutEffect(() => {
+      if (!atNow || !leadId || kind !== 'reading') return;
+      if (isBroadcastSetAside(promptScope, leadId)) return;
+      setKind('broadcast');
+    }, [atNow, leadId, kind]);
+    const tapCreature = () => {
+      const next = kind === 'broadcast' ? 'reading' : 'reading';
+      if (kind === 'broadcast' && leadId) setAsideBroadcast(promptScope, leadId);
+      setKind(next);
+    };
+    return (
+      <div>
+        <span data-kind>{kind}</span>
+        <button type="button" data-tap onClick={tapCreature}>tap</button>
+      </div>
+    );
+  }
+
+  // Starts on broadcast for item-1; opening Saves (atNow=false) and closing (atNow=true) restores broadcast
+  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={true} />));
+  expect(host.querySelector('[data-kind]')?.textContent).toBe('broadcast');
+  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={false} />));
+  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={true} />));
+  expect(host.querySelector('[data-kind]')?.textContent).toBe('broadcast');
+
+  // Tapping creature off item-1 sets it aside; even closing Saves does NOT bring item-1 back
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-tap]')!.click());
+  expect(host.querySelector('[data-kind]')?.textContent).toBe('reading');
+  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={false} />));
+  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={true} />));
+  expect(host.querySelector('[data-kind]')?.textContent).toBe('reading');
+
+  // A newer broadcast item-2 arrives -> immediately surfaces!
+  await act(async () => root.render(<HomeSurfaceHarness leadId="item-2" atNow={true} />));
+  expect(host.querySelector('[data-kind]')?.textContent).toBe('broadcast');
 });

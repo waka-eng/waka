@@ -10,7 +10,7 @@
  * The real `ListReader`, `BroadcastComposer`, `HomeBar`, `broadcast-lists`
  * helpers, `save-list-item`, `week-outbox`, and `localStorage` run intact.
  */
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -52,7 +52,7 @@ import {
   listSaveRequestId,
   parseBulkPaste,
 } from "../src/lib/broadcast-lists";
-import { flushWeekOutbox, listItemsWaiting, weekOutboxWaiting } from "../src/lib/week-outbox";
+import { enqueueWeekSaves, flushWeekOutbox, listItemsWaiting, reopenRefused, weekOutboxWaiting } from "../src/lib/week-outbox";
 
 function toCards(list: ApiReaderBroadcastListDetail): BroadcastReviewCard[] {
   return list.items
@@ -504,6 +504,106 @@ it("queues offline list saves WITH optional thought in week-outbox, advances imm
     { question: LIST_REFLECTION_QUESTION, answer: "Remember this after the week." },
     expect.objectContaining({ profile: scope.profileId, requestId: expect.any(String) }),
   );
+});
+
+it("drops a queued thought whose parent save was deleted (404) so ordinary saves queued behind it still land, and preserves thought on reopenRefused", async () => {
+  // Queue entry 1: save already landed, thought still waiting; entry 2: ordinary save right behind it
+  await enqueueWeekSaves(
+    scope,
+    [
+      {
+        text: "Broadcast quote",
+        media: [],
+        arrivedVia: "list",
+        inspirationId: "deleted-insp-1",
+        sent: { requestId: "req-thought-1", input: { text: "Broadcast quote", kind: "note", source: "app", arrivedVia: "list" } },
+        thought: { question: LIST_REFLECTION_QUESTION, answer: "My own note", requestId: "req-refl-1" },
+      },
+      {
+        text: "Ordinary save behind it",
+        media: [],
+        arrivedVia: "app",
+      },
+    ],
+    null,
+  );
+  mocks.addInspirationReflection.mockRejectedValueOnce(
+    new ApiError({ status: 404, code: "inspiration_not_found", message: "Not found" }),
+  );
+  mocks.createInspiration.mockResolvedValueOnce({
+    id: "insp-behind-1",
+    profileId: scope.profileId,
+    text: "Ordinary save behind it",
+    kind: "note",
+    source: "app",
+    visibility: "private",
+    createdAt: "2026-12-29T02:00:00.000Z",
+    updatedAt: "2026-12-29T02:00:00.000Z",
+    attachments: [],
+    reflections: [],
+  });
+
+  const landed = await flushWeekOutbox(scope);
+  expect(weekOutboxWaiting(scope)).toBe(0);
+  expect(landed.map((i) => i.id)).toEqual(["insp-behind-1"]);
+  expect(mocks.createInspiration).toHaveBeenCalledTimes(1);
+
+  // Refused save with a thought preserves the person's own words when reopened
+  await enqueueWeekSaves(
+    scope,
+    [
+      {
+        text: "Refused quote",
+        media: [],
+        arrivedVia: "list",
+        refused: true,
+        sent: { requestId: "req-refused-1", input: { text: "Refused quote", kind: "note", source: "app", arrivedVia: "list" } },
+        thought: { question: LIST_REFLECTION_QUESTION, answer: "Keep my reflection too.", requestId: "req-refl-2" },
+      },
+    ],
+    null,
+  );
+  const reopened = await reopenRefused(scope, "req-refused-1");
+  expect(reopened).toContain("Refused quote");
+  expect(reopened).toContain("Keep my reflection too.");
+});
+
+it("ListReader shows loading lights while checking onEmpty, handles StrictMode, and refuses to say All caught up when check fails", async () => {
+  const rejectors: Array<(err: Error) => void> = [];
+  let retryReady = false;
+  const onEmpty = vi.fn<() => Promise<BroadcastReviewCard[]>>(() => {
+    if (retryReady) return Promise.resolve([]);
+    return new Promise((_res, rej) => { rejectors.push(rej); });
+  });
+
+  await act(async () => {
+    root.render(
+      <StrictMode>
+        <ListReader scope={scope} cards={[]} locale="en-US" onEmpty={onEmpty} />
+      </StrictMode>,
+    );
+  });
+  await flush();
+
+  // While pending under StrictMode, shows the three lights (not blank, not All caught up)
+  expect(host.querySelector("[data-checking-more] .chat-thinking-dots")).not.toBeNull();
+  expect(host.querySelector("[data-one-end]")).toBeNull();
+
+  // If the check fails -> shows honest retry state, NEVER "All caught up."
+  retryReady = true;
+  await act(async () => {
+    for (const rej of rejectors) rej(new Error("Offline"));
+  });
+  await flush();
+  expect(host.querySelector("[data-check-failed]")).not.toBeNull();
+  expect(host.textContent).not.toContain("All caught up.");
+
+  // Retry succeeds with empty -> now shows "All caught up."
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="retry-check"]')!.click();
+  });
+  await flush();
+  expect(host.querySelector("[data-one-end]")?.textContent).toContain("All caught up.");
 });
 
 it("HomeBar linked notice triggers onOpen on text click and onDismiss on × click", async () => {

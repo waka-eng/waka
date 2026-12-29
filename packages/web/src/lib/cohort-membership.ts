@@ -27,9 +27,12 @@ const asked = new Map<string, Promise<{ id: string; name?: string; timezone?: st
 function mine(profileId: string): Promise<{ id: string; name?: string; timezone?: string | null; role?: string }[]> {
   let answer = asked.get(profileId);
   if (!answer) {
-    answer = listMyCohorts();
-    answer.catch(() => { asked.delete(profileId); });
-    asked.set(profileId, answer);
+    const created = listMyCohorts();
+    created.catch(() => {
+      if (asked.get(profileId) === created) asked.delete(profileId);
+    });
+    asked.set(profileId, created);
+    answer = created;
   }
   return answer;
 }

@@ -75,16 +75,24 @@ export async function saveListItem(input: {
 
     let thoughtWaiting = false;
     if (thought) {
+      const thoughtController = new AbortController();
+      let thoughtHandedOver = false;
+      const thoughtTimer = window.setTimeout(() => {
+        thoughtHandedOver = true;
+        thoughtController.abort();
+      }, SAVE_HANDOVER_MS);
       try {
         await addInspirationReflection(
           made.id,
           { question: thought.question, answer: thought.answer },
-          { requestId: thought.requestId, profile: scope.profileId },
+          { requestId: thought.requestId, profile: scope.profileId, signal: thoughtController.signal },
         );
+        window.clearTimeout(thoughtTimer);
       } catch (thoughtError) {
-        if (mayStillArrive(thoughtError)) {
-          /* Save already landed, thought did not: queue under the same save requestId
-             so `week-outbox` resolves the existing inspiration and attaches the thought. */
+        window.clearTimeout(thoughtTimer);
+        if (thoughtHandedOver || mayStillArrive(thoughtError)) {
+          /* Save already landed, thought did not (or stalled past 3s): queue under
+             the saved inspirationId so `week-outbox` delivers only the thought. */
           await enqueueWeekSaves(
             scope,
             [{ text: payload.text, media: [], arrivedVia: "list", sent: { requestId, input: payload }, inspirationId: made.id, thought }],

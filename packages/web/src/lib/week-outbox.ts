@@ -362,8 +362,11 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
     } catch (error) {
       if (signal.aborted) throw error;
       const verdict = verdictOf(error);
-      if (verdict === "refused" || verdict === "gone") {
-        /* A permanently rejected thought must not block the outbox line behind it. */
+      const deletedParent =
+        error instanceof ApiError && error.status === 404 && !(await anotherAccountHere(scope.accountId));
+      if (verdict === "refused" || verdict === "gone" || deletedParent) {
+        /* A permanently rejected thought (or one whose parent save was deleted)
+           must not block the outbox line behind it. */
         await mark({ thought: undefined });
       } else {
         throw error;
@@ -387,9 +390,13 @@ export async function reopenRefused(scope: ProfileStorageScope, requestId: strin
   const entry = read(scope).find((row) => row.requestId === requestId);
   if (!entry) return null;
   const row = entry.draftId ? await loadInspirationDraft(scope, entry.draftId) : null;
-  const text = row?.text || entry.input?.text || "";
+  const baseText = row?.text || entry.input?.text || "";
+  const thoughtText = entry.thought?.answer?.trim() ?? "";
+  const text = thoughtText && !baseText.includes(thoughtText)
+    ? (baseText ? `${baseText}\n\n${thoughtText}` : thoughtText)
+    : baseText;
   try {
-    if (row) await writeInspirationDraft(scope, { ...row, queued: undefined, revision: row.revision + 1, updatedAt: Date.now() }, row.revision);
+    if (row) await writeInspirationDraft(scope, { ...row, text, queued: undefined, revision: row.revision + 1, updatedAt: Date.now() }, row.revision);
     else await writeInspirationDraft(scope, { ...newInspirationDraft(text), revision: 1 }, 0);
   } catch (error) { if (row) throw error; }
   await change(scope, (rows) => rows.filter((one) => one.requestId !== requestId));

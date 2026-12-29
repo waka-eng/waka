@@ -138,7 +138,8 @@ export function ListReader({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorByItem, setErrorByItem] = useState<Record<string, string>>({});
   const [waitingCount, setWaitingCount] = useState<number>(() => listItemsWaiting(scope).size);
-  const [checkingMore, setCheckingMore] = useState(false);
+  const [emptyCheck, setEmptyCheck] = useState<"idle" | "checking" | "done" | "failed">("idle");
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState("");
 
@@ -146,7 +147,6 @@ export function ListReader({
   const busyRef = useRef(busyId);
   busyRef.current = busyId;
   const reachedRef = useRef<Set<string>>(new Set());
-  const emptyCheckRef = useRef<{ done: boolean; inFlight: boolean }>({ done: false, inFlight: false });
   const decidedRef = useRef(queue.decidedIds);
   decidedRef.current = queue.decidedIds;
 
@@ -163,35 +163,34 @@ export function ListReader({
   // Before showing the end screen, check once more for broadcasts that arrived mid-sitting.
   useEffect(() => {
     if (queue.cards.length > 0) {
-      emptyCheckRef.current.done = false;
+      setEmptyCheck("idle");
       return;
     }
-    if (!onEmpty || emptyCheckRef.current.done || emptyCheckRef.current.inFlight) return;
+    if (!onEmpty) {
+      setEmptyCheck("done");
+      return;
+    }
     let alive = true;
-    emptyCheckRef.current.inFlight = true;
-    setCheckingMore(true);
+    setEmptyCheck("checking");
     void onEmpty()
       .then((incoming) => {
         if (!alive) return;
-        emptyCheckRef.current.inFlight = false;
         const fresh = incoming.filter((card) => !decidedRef.current.has(card.id));
         if (fresh.length > 0) {
           dispatch({ type: "append", cards: fresh });
+          setEmptyCheck("idle");
         } else {
-          emptyCheckRef.current.done = true;
+          setEmptyCheck("done");
         }
-        setCheckingMore(false);
       })
       .catch(() => {
         if (!alive) return;
-        emptyCheckRef.current.inFlight = false;
-        emptyCheckRef.current.done = true;
-        setCheckingMore(false);
+        setEmptyCheck("failed");
       });
     return () => {
       alive = false;
     };
-  }, [queue.cards.length, onEmpty]);
+  }, [queue.cards.length, onEmpty, checkAttempt]);
 
   // Reset inline note composer whenever the active card changes.
   useEffect(() => {
@@ -402,7 +401,34 @@ export function ListReader({
             )}
           </article>
         </div>
-      ) : checkingMore ? null : (
+      ) : emptyCheck === "checking" || (emptyCheck === "idle" && Boolean(onEmpty)) ? (
+        <div className="waka-bl-end" role="status" aria-label={say("loading")} data-checking-more>
+          <span className="chat-thinking-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        </div>
+      ) : emptyCheck === "failed" ? (
+        <div className="waka-bl-end" role="status" data-check-failed>
+          <p className="waka-bl-end-title">{say("notReached")}</p>
+          <div className="waka-bl-solo-acts">
+            <button
+              type="button"
+              className="waka-bl-pager-btn"
+              data-act="retry-check"
+              onClick={() => setCheckAttempt((n) => n + 1)}
+            >
+              {say("worldRetry")}
+            </button>
+            {onDone ? (
+              <button type="button" className="waka-bl-pager-btn" data-act="done-review" onClick={onDone}>
+                {say("listOneEndDone")}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : (
         <div className="waka-bl-end" data-one-end>
           <p className="waka-bl-end-title">{endTitle ?? say("listOneEndTitle")}</p>
           {onDone ? (

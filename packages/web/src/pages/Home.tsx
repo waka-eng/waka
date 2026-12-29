@@ -2601,9 +2601,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const passImport = askToImportRef.current && noneSavedRef.current;
     /* past the ask, the first line is the reading's (its ask, at none) */
     const next = passImport && promptLines[0] === 'reading' ? 'reading' : to && promptLines.includes(to) ? to : promptLines[((current ? promptLines.indexOf(current) : -1) + 1) % promptLines.length]!;
-    /* Moving off a broadcast via creature tap or dot press sets aside that exact
-       lead item for this page load; programmatic resets to 'reading' never do. */
-    if ((to === undefined || opts?.fromUser) && next !== 'broadcast' && leadSharedItem) {
+    /* Moving off a broadcast via creature tap (only when currently reading it) or
+       pressing another dot sets aside that exact lead item for this page load;
+       programmatic resets to 'reading' never do. */
+    if (((to === undefined && current === 'broadcast') || opts?.fromUser) && next !== 'broadcast' && leadSharedItem) {
       setAsideBroadcast(promptScope, leadSharedItem.id);
     }
     pendingLine.current = next;
