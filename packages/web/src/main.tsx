@@ -53,9 +53,11 @@ import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // The one typeface, from the app's own origin, for the web and the phone
-// build alike. It holds only @font-face rules, so it may stand before the
-// layer order below.
+// build alike. These hold only @font-face rules, so they may stand before the
+// layer order below. The files' own rules follow the page: without them the
+// words stand in the device's face, on the same lines.
 import "./styles/fonts.css";
+void import("./styles/font-files.css").catch(() => undefined);
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
 // move without silently restoring bundle-order precedence.

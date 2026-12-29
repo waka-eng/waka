@@ -134,6 +134,7 @@ it('tries a failed upload once more, quietly, then leaves it out and says where 
   world = await mountWorld(FACTS); await settle();
   await pick('photos', [photo('fine.png'), photo('broken.png'), photo('flaky.png')]);
   await settle(400);
+  await settle(400); // one settling ended on the very turn the notice came in
   expect(tries.get('https://bucket.test/broken.png'), 'the broken one was not tried exactly twice').toBe(2);
   expect(tries.get('https://bucket.test/flaky.png')).toBe(2);
   const kept = vi.mocked(createInspiration).mock.calls.map(([input]) => input.attachments![0]!.type === 'image' && input.attachments![0]!.key);
