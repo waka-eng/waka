@@ -163,3 +163,26 @@ describe('what code mends so nobody waits for it',()=>{
     expect(mendAtOnce(invented,['quote'],input)).toBeNull();
   });
 });
+
+describe('a reply in a language they do not write (2026-12-29)',()=>{
+  const ko:ConversationReplyInput={preferredLocale:'ko-KR',history:[{role:'user',content:'왜 자꾸 빈 칸이 좋을까'}],sources:[]};
+  const say=(answer:string)=>({kind:'reply' as const,answer,followUpQuestion:null,citations:[]});
+  const english=say('A blank line is the one place nobody has asked you for anything.'),japanese=say('空いているところは、だれも何も頼んでいない場所です。'),korean=say('빈 칸은 아무도 아직 아무것도 부탁하지 않은 자리예요.');
+  it('is asked for once more, and never shown',()=>{
+    for(const wrong of [english,japanese]){
+      const {problems}=judgeConversationReply(wrong,ko);
+      expect(problems).toContain('other_language');expect(replyRepairLines(problems,ko).join(' ')).toContain('the language of their latest message');
+      expect(mendAtOnce(wrong,problems,ko)).toBeNull();expect(settleConversationReply(wrong,ko)).toBeNull();
+    }
+    expect(judgeConversationReply(korean,ko).problems).not.toContain('other_language');
+    expect(judgeConversationReply(korean,{...ko,preferredLocale:'en-US',history:[{role:'user',content:'Why do I keep liking the blank ones?'}]}).problems).toContain('other_language');
+  });
+  it('is left alone where somebody could want it',()=>{
+    const fine=(input:ConversationReplyInput,reply=english)=>expect(judgeConversationReply(reply,input).problems).not.toContain('other_language');
+    fine({...ko,history:[{role:'user',content:'이 문장 영어로 번역해 줘'}]});
+    fine({...ko,history:[{role:'user',content:'Why do I keep liking the blank ones?'},{role:'assistant',content:'...'},{role:'user',content:'응'}]});
+    fine({...ko,preferredLocale:'en-US'});
+    fine(ko,say('“Ship before it feels ready”라는 말을 여러 번 저장했어요.'));
+    fine(ko,say('OK, 좋아요.'));
+  });
+});
