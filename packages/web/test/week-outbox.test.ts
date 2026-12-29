@@ -4,7 +4,7 @@
  * task E1): the network is cut, two saves are made (one in the cohort under
  * a moment), nothing is lost or reordered, and when the network returns the
  * same calls send them with the same request ids, so a retry keeps one save.
- * A placement that fails after its save landed is retried against that save.
+ * A placement that fails after its save landed waits for that save (`cohort-placement`, real here).
  * A refusal the network will not change never blocks the queue: a refused
  * placement leaves the save private, a refused save goes back to being an
  * ordinary draft. A queued draft is never adopted by a composer.
@@ -72,8 +72,10 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     if (net.refusePlace) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 404, message: 'Cohort not found' }); }
     net.placed.push([inspirationId, groupId, momentId]);
   },
+  takeOutOfCohort: async () => { if (!net.up || !net.placeUp) throw new TypeError('Failed to fetch'); },
 }));
 
+import { cohortPlacementsWaiting, flushCohortPlacements, takeSaveOutOfCohort } from '../src/lib/cohort-placement';
 import { Blob } from 'node:buffer';
 import { clearInspirationDrafts, loadInspirationDraft } from '../src/lib/inspiration-draft-store';
 import { enqueueWeekSaves, flushWeekOutbox, forgetWaitingSaves, refusedSave, reopenRefused, watchOutbox, weekOutboxWaiting } from '../src/lib/week-outbox';
@@ -107,17 +109,23 @@ it('keeps saves made offline and sends them, in order, once the network returns'
   expect(net.created).toHaveLength(2);
 });
 
-it('a placement that fails after the save landed is retried against that save, never a second save', async () => {
+/* REPLACES "it stays in this line and is retried against that save" (2026-12-29):
+   where a save stands in the cohort waits in one place, by save, so an older
+   "public" held here can never go after a later "private". */
+it('a placement that fails after the save landed waits for that save, never a second save; made private meanwhile, it never goes in', async () => {
   net.up = true; net.placeUp = false;
   await enqueueWeekSaves(scope, [{ text: 'In the cohort, 같이 보기', media: [] }], { groupId: 'cohort-1', momentId: null });
-  await expect(flushWeekOutbox(scope)).rejects.toThrow('Failed to fetch');
-  expect(net.created).toHaveLength(1);
-  expect(weekOutboxWaiting(scope)).toBe(1);
-  net.placeUp = true;
+  await enqueueWeekSaves(scope, [{ text: '마음이 바뀌었어요 changed my mind', media: [] }], { groupId: 'cohort-1', momentId: null });
   await flushWeekOutbox(scope);
-  expect(net.created).toHaveLength(1);
-  expect(net.placed).toEqual([[`save-${net.created[0]!.requestId.slice(0, 8)}`, 'cohort-1', null]]);
-  expect(weekOutboxWaiting(scope)).toBe(0);
+  expect(net.created).toHaveLength(2);
+  expect([weekOutboxWaiting(scope), cohortPlacementsWaiting(scope)]).toEqual([0, 2]);
+  const [first, second] = net.created.map((one) => `save-${one.requestId.slice(0, 8)}`);
+  await takeSaveOutOfCohort(scope, second!, 'cohort-1');
+  net.placeUp = true;
+  await flushWeekOutbox(scope); await flushCohortPlacements(scope);
+  expect(net.created).toHaveLength(2);
+  expect(net.placed).toEqual([[first, 'cohort-1', null]]);
+  expect(cohortPlacementsWaiting(scope)).toBe(0);
 });
 
 it('another profile on the same device sees none of it', async () => {

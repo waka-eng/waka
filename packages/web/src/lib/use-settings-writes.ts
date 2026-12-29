@@ -181,7 +181,7 @@ export function useSettingsWrites(input: SettingsWritesInput) {
     failed: nameTrouble !== null || localeTrouble !== null,
     /** What to say: a refusal first, since only that one waits for them. */
     said: nameTrouble === "refused" ? "profileSaveError" as const : localeTrouble === "refused" ? "worldPressAgain" as const
-      : nameTrouble || localeTrouble ? "worldSendsItself" as const : null,
+      : nameTrouble || localeTrouble ? "worldSendsWhileOpen" as const : null,
     onName,
     onLocale,
   };

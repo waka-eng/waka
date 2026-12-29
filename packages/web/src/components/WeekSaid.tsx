@@ -40,7 +40,7 @@
  * glasses on and the bubble holds the three lights; the words are for a
  * screen reader.
  */
-import { useAgainByItself, usePressGoes } from "../lib/again-by-itself";
+import { useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -153,11 +153,11 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
     } catch { if (live.current) setAsk("unavailable"); /* it was pressed, so it answers (2026-12-28): with no network the press did nothing at all */ }
   };
   /* An answer that did not get through is said and goes by itself (2026-12-29). */
-  const answered = usePressGoes();
+  const answered = usePressesGo();
   const answerWeek = (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => reading
-    ? answered.go(async () => { const next = await answerWeekReading(cohortId, reading.id, verdict, novelty); if (live.current) setReading(next); }) : undefined;
+    ? answered.go("week", async () => { const next = await answerWeekReading(cohortId, reading.id, verdict, novelty); if (live.current) setReading(next); }) : undefined;
   const answerTonight = (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => tonight
-    ? answered.go(async () => { const next = await answerTonightLine(cohortId, tonight.id, verdict, novelty); if (live.current) setTonight(next); }) : undefined;
+    ? answered.go("tonight", async () => { const next = await answerTonightLine(cohortId, tonight.id, verdict, novelty); if (live.current) setTonight(next); }) : undefined;
 
   /* What there is to say, in the order it is said: this evening's line, the
      week's reading, and the press that asks for a reading (none yet, or
@@ -184,9 +184,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
             )}
           </span>
         ) : line === "tonight" && tonight ? (
-          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} trouble={answered.said} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
+          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} trouble={answered.said("tonight")} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
         ) : reading ? (
-          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} trouble={answered.said} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
+          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} trouble={answered.said("week")} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
         ) : null}
       </div> : null}
       <span className="waka-ground-being"><Companion size={CREATURE_PRESENT} glasses={waiting} thinking={waiting} flareKey={arrived?.nth ?? 0} /></span>

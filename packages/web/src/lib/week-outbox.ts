@@ -32,7 +32,7 @@
  */
 import { createInspiration, fetchInspiration, fetchInspirationSaveRequest, type ApiInspiration, type CreateInspirationRequest } from "./api";
 import { ApiError } from "./api/http";
-import { placeInCohort } from "./api/cohorts";
+import { forgetCohortPlacements, placeSaveInCohort } from "./cohort-placement";
 import { DraftProblem } from "./draft-problem";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
 import { clearInspirationDrafts, loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
@@ -316,15 +316,14 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
     made = await within(signal, (own) => createInspiration(body, { ...owner, requestId: entry.requestId, signal: own }));
     id = made.id;
   }
-  /* Recorded before the placement, so a placement that fails is retried
-     against this save and never makes a second one. */
+  /* Recorded before the placement, so a placement that fails never makes a
+     second save. */
   if (!entry.inspirationId) { await mark({ inspirationId: id }); await settleFiles(scope, entry, id); }
   if (made) landed(made);
-  if (entry.placement) {
-    const place = entry.placement;
-    try { await within(signal, (own) => placeInCohort(id!, place.groupId, place.momentId, own)); }
-    catch (error) { if (!(error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status))) throw error; /* the save stays, private */ }
-  }
+  /* It waits with every other press about where a save stands, one for each
+     save: kept here too, this older one could go after a later "make it
+     private" (2026-12-29). Refused, the save stays, private. */
+  if (entry.placement) await placeSaveInCohort(scope, id, entry.placement.groupId, entry.placement.momentId);
 }
 
 /**
@@ -347,6 +346,7 @@ export async function reopenRefused(scope: ProfileStorageScope, requestId: strin
 
 /** The account is gone: so is everything of it that was waiting here. */
 export async function forgetWaitingSaves(scope: ProfileStorageScope): Promise<void> {
+  forgetCohortPlacements(scope);
   await change(scope, () => []);
   await clearInspirationDrafts(scope, { waitingToo: true });
 }

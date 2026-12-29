@@ -22,7 +22,7 @@
 import { useEffect } from "react";
 
 import { useAuth } from "../lib/auth-context";
-import { cohortPlacementsWaiting, flushCohortPlacements } from "../lib/cohort-placement";
+import { cohortPlacementsWaiting, flushCohortPlacements, watchPresses } from "../lib/cohort-placement";
 import { chatMessagesWaiting, flushChatMessages, watchChats } from "../lib/chat-outbox";
 import { flushNoteEdits, noteEditsWaiting, watchEdits } from "../lib/note-edit-drafts";
 import { flushWeekOutbox, outboxOwners, watchOutbox } from "../lib/week-outbox";
@@ -42,8 +42,8 @@ export function WeekOutboxFlush() {
       window.clearTimeout(timer);
       if (leaving.signal.aborted || document.visibilityState === "hidden") return;
       if (running) { asked = true; return; }
-      /* A save's "in the cohort too" that could not be sent yet
-         (`lib/cohort-placement`). */
+      /* Where a save stands in the cohort, a pod's yes or no and an answer
+         after meeting, pressed and not gone yet (`lib/cohort-placement`). */
       if (cohortPlacementsWaiting(scope)) void flushCohortPlacements(scope).catch(() => undefined);
       else if (!outboxOwners(scope).length && !chatMessagesWaiting(scope) && !noteEditsWaiting(accountId)) return;
       running = true; asked = false;
@@ -61,11 +61,14 @@ export function WeekOutboxFlush() {
     const stop = watchOutbox((news) => { if (news.kind === "added" && news.scope.accountId === accountId) now(); });
     const left = watchChats(now);
     /* The page it was saved on tries first; the clock takes it from there. */
-    const edited = watchEdits(() => { if (!running) { window.clearTimeout(timer); timer = window.setTimeout(() => { void send(); }, PAUSES_MS[0]); } });
+    const soon = () => { if (!running) { window.clearTimeout(timer); timer = window.setTimeout(() => { void send(); }, PAUSES_MS[0]); } };
+    const edited = watchEdits(soon);
+    /* Pressed for the first time since it last went: after that the clock has it. */
+    const presses = watchPresses((news) => { if (news.now === "kept") { pause = 0; soon(); } });
     window.addEventListener("online", now);
     document.addEventListener("visibilitychange", now);
     return () => {
-      leaving.abort(new Error("Outbox owner changed")); stop(); left(); edited(); window.clearTimeout(timer);
+      leaving.abort(new Error("Outbox owner changed")); stop(); left(); edited(); presses(); window.clearTimeout(timer);
       window.removeEventListener("online", now); document.removeEventListener("visibilitychange", now);
     };
   }, [accountId, profileId]);

@@ -601,6 +601,7 @@
   "worldSaveRejected": "Couldn’t save this. You can edit the words.",
   "worldSaveWaits": "It sends itself once you’re connected.",
   "worldSendsItself": "Not sent yet. It will send itself.",
+  "worldSendsWhileOpen": "Not sent yet. Leave this page open and it will send itself.",
   "worldReadsItself": "Not here yet. It will look again by itself.",
   "worldPressAgain": "That didn’t go through. Press it again.",
   "worldPrincipleChangedElsewhere": "It was changed on another device first. Saving puts these words in its place.",

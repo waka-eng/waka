@@ -42,7 +42,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   leaveCohort: async (id: string) => { if (net.eats) throw new TypeError('Failed to fetch'); net.left.push(id); },
   readPodStanding: async () => { net.asked.push('pod'); return net.pod; },
   sayYesToPod: async (_id: string, city: string | null) => { if (net.eats) throw new TypeError('Failed to fetch'); net.yes.push(city); net.pod = { ...net.pod, optedIn: true, city }; return net.pod; },
-  sayNoToPod: async () => { net.no += 1; },
+  sayNoToPod: async () => { if (net.eats) throw new TypeError('Failed to fetch'); net.no += 1; },
   setPodMet: async (_g: string, met: boolean, how?: 'in_person' | 'online') => { if (net.eats) throw new TypeError('Failed to fetch'); net.pod = { ...net.pod, pod: { ...net.pod.pod!, met, metHow: met ? how ?? null : null } }; return net.pod; },
   answerPodStep: async (_g: string, answer: 'done' | 'not_for_me') => {
     net.stepAnswers.push(answer);
@@ -339,7 +339,7 @@ it('the first few of what classmates saved, then the rest behind one press, with
 });
 
 it('with no talks set the page says so and gives the one thing to do; an ended talk with nothing in it does too', async () => {
-  await act(async () => root.render(<CohortPlace cohortId="c-1" moments={[]} timezone="Asia/Seoul" locale="ko-KR" onLeft={() => {}} />)); await settle();
+  await act(async () => root.render(<CohortPlace scope={{ accountId: 'a-1', profileId: 'p-a' }} cohortId="c-1" moments={[]} timezone="Asia/Seoul" locale="ko-KR" onLeft={() => {}} />)); await settle();
   expect(host.querySelector('[data-no-talks]')?.textContent).toBe('강연이 정해지면 여기에 보여요. 떠오르는 건 먼저 저장해 두세요.');
   expect(host.querySelector('[data-talks]')).toBeNull();
   await act(async () => root.unmount()); root = createRoot(host);
@@ -354,7 +354,7 @@ it('with no talks set the page says so and gives the one thing to do; an ended t
 it('the talks it may open on are all asked for at once, and the latest with something in it is still the one opened', async () => {
   vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-24T20:00:00+09:00'));
   let release!: () => void; net.hold = new Promise<void>((done) => { release = done; }); net.empty = ['m-2'];
-  await act(async () => root.render(<CohortPlace cohortId="c" moments={moments} timezone="Asia/Seoul" locale="en-US" onLeft={() => undefined} />)); await settle();
+  await act(async () => root.render(<CohortPlace scope={{ accountId: 'a-1', profileId: 'p-a' }} cohortId="c" moments={moments} timezone="Asia/Seoul" locale="en-US" onLeft={() => undefined} />)); await settle();
   expect(net.looked).toEqual(['m-2', 'm-1']);
   expect(host.textContent).not.toContain('small teams');
   await act(async () => { release(); }); await settle();
@@ -385,7 +385,7 @@ it('asks for all of it at once, and draws nothing under a part that is still bei
   vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-24T20:00:00+09:00'));
   let release!: () => void; net.meetHold = new Promise<void>((done) => { release = done; });
   net.meetings = [{ id: 'meet-1', with: { profileId: 'p-b', name: '학생 B', hue: 200 }, suggestedAt: '', mine: null, both: false }];
-  await act(async () => root.render(<CohortPlace cohortId="c-1" moments={moments} timezone="Asia/Seoul" locale="ko-KR" said={<p data-said />} onLeft={() => undefined} />));
+  await act(async () => root.render(<CohortPlace scope={{ accountId: 'a-1', profileId: 'p-a' }} cohortId="c-1" moments={moments} timezone="Asia/Seoul" locale="ko-KR" said={<p data-said />} onLeft={() => undefined} />));
   expect([...net.asked].sort()).toEqual(['meetings', 'people', 'pod']); expect(net.looked).toEqual(['m-2', 'm-1']);
   await settle();
   const parts = () => [...host.querySelectorAll('[data-said], [data-meetings], [data-opened], [data-talks], [data-people]')].map((el) => Object.keys((el as HTMLElement).dataset).find((name) => name !== 'moment'));
@@ -397,7 +397,7 @@ it('a hall that answers nothing does not keep the page back', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
     net.meetHold = new Promise<void>(() => undefined);
-    await act(async () => root.render(<CohortPlace cohortId="c-1" moments={moments} timezone="Asia/Seoul" locale="ko-KR" said={<p data-said />} onLeft={() => undefined} />)); await settle();
+    await act(async () => root.render(<CohortPlace scope={{ accountId: 'a-1', profileId: 'p-a' }} cohortId="c-1" moments={moments} timezone="Asia/Seoul" locale="ko-KR" said={<p data-said />} onLeft={() => undefined} />)); await settle();
     expect(rows()).toEqual([]);
     await act(async () => { vi.advanceTimersByTime(2_000); }); await settle();
     expect(rows()).toHaveLength(2); expect(host.querySelector('[data-act="leave"]')).not.toBeNull();
@@ -426,6 +426,47 @@ it('a yes to a pod, "we met", and an answer about a meeting wait and go by thems
   expect(texts('[data-press-waits]')).toEqual([WAITS, WAITS]);
   await comesBack();
   expect(net.answers).toEqual(['mt-1:keep_talking']); expect(net.yes).toEqual([null]); expect(texts('[data-press-waits]')).toEqual([]);
+});
+/* IT SAID IT WOULD SEND ITSELF, AND DID NOT (2026-12-29): the page alone held it, and held one. */
+const leaveAndComeBack = async () => { await act(async () => root.unmount()); root = createRoot(host); await open(); };
+it('made private with no network, then the page left: on coming back it still says it is public and waiting, and it goes', async () => {
+  await open(); await click(row('m-1')); net.eats = true;
+  await click(host.querySelector('[data-mine] [data-act="in-cohort"]'));
+  await leaveAndComeBack(); if (opened() !== 'm-1') await click(row('m-1'));
+  expect([texts('[data-mine] [data-act="in-cohort"]')[0], texts('[data-press-waits]')]).toEqual(['공개', [WAITS]]);
+  await comesBack();
+  expect(net.takenOut).toEqual(['s-mine']);
+  expect([texts('[data-mine] [data-act="in-cohort"]')[0], texts('[data-press-waits]')]).toEqual(['비공개', []]);
+});
+it('two saves pressed with no network each keep their own press and their own line', async () => {
+  localStorage.setItem('waka.profile:a-1:p-a:publicExplained', '1');
+  await open(); await click(row('m-1')); net.eats = true;
+  const acts = () => host.querySelectorAll('[data-mine] [data-act="in-cohort"]');
+  await click(acts()[0]!); await click(acts()[1]!);
+  expect(texts('[data-press-waits]')).toEqual([WAITS, WAITS]);
+  await comesBack();
+  expect([net.takenOut, net.placed]).toEqual([['s-mine'], ['s-time']]);
+  expect(texts('[data-mine] [data-act="in-cohort"]')).toEqual(['비공개', '공개']);
+});
+it('two meetings answered with no network each keep their answer; a pod\'s yes that waits can be taken back, and the last press is the one that goes, after the page was left', async () => {
+  net.meetings = ['mt-1', 'mt-2'].map((id) => ({ id, with: { profileId: `p-${id}`, name: `학생 ${id}`, hue: 200 }, suggestedAt: '2027-01-24T00:00:00Z', mine: null, both: false }));
+  await open(); net.eats = true;
+  await click(host.querySelector('[data-meeting="mt-1"] [data-act="keep-talking"]')); await click(host.querySelector('[data-meeting="mt-2"] [data-act="not-now"]'));
+  expect([...host.querySelectorAll('[data-meeting]')].map((el) => el.querySelector('[data-press-waits]')?.textContent)).toEqual([WAITS, WAITS]);
+  await click(host.querySelector('[data-act="pod-open"]')); await click(host.querySelector('[data-act="pod-yes"]'));
+  await leaveAndComeBack();
+  expect(host.querySelector('[data-pod-ask] [data-press-waits]')?.textContent).toBe(WAITS);
+  await click(host.querySelector('[data-act="pod-no"]'));
+  await comesBack();
+  expect(net.answers.sort()).toEqual(['mt-1:keep_talking', 'mt-2:not_now']);
+  expect([net.yes, net.no, texts('[data-press-waits]')]).toEqual([[], 1, []]);
+});
+it('"we met" is about today and is not kept: it says it goes while the page is open', async () => {
+  net.pod = { optedIn: true, city: null, pod: { line: null, members: [] } };
+  await open(); net.eats = true;
+  await click(host.querySelector('[data-how="online"]'));
+  expect(texts('[data-press-waits]')).toEqual(['아직 못 보냈어요. 이 화면을 열어 두면 알아서 보낼게요.']);
+  await comesBack(); expect(host.querySelector('[data-act="pod-met"][aria-pressed="true"]')).not.toBeNull();
 });
 it('a talk that could not be read is not called one nobody put anything in', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T20:05:00+09:00')); net.gone = true;

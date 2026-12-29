@@ -42,15 +42,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
-  answerMeeting, answerPodStep, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, sayNoToPod, sayYesToPod, setPodMet,
+  answerPodStep, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, setPodMet,
   type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave, type ApiMeeting, type ApiMeetingAnswer, type ApiPodStanding, type ApiWhoElsePerson,
 } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
-import { placeSaveInCohort, takeSaveOutOfCohort } from "../lib/cohort-placement";
+import { keepPress, keyOf, pressKept, useKeptPresses, useSendsKeptPresses, type KeptPress } from "../lib/cohort-placement";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linkWords } from "../lib/link-words";
 import { textLang } from "../lib/text-lang";
-import { useAgainByItself, usePressGoes } from "../lib/again-by-itself";
+import { useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { momentAt, talksBegun } from "../lib/week-moment";
 import { dayIn, timeIn } from "../lib/words";
@@ -80,18 +80,29 @@ function PressSaid({ said, locale }: { said: Parameters<typeof t>[1] | null; loc
   return said ? <p className="waka-cohort-saver" role="status" data-press-waits>{t(locale, said)}</p> : null;
 }
 
-function PodPart({ cohortId, locale, read }: { cohortId: string; locale: SupportedLocale; read: ApiPodStanding }) {
+/** Pressed here: kept on the device, then sent. What became of it comes back by `useKeptPresses`. */
+const press = (scope: ProfileStorageScope, one: KeptPress) => void keepPress(scope, one).catch(() => undefined);
+
+function PodPart({ scope, cohortId, locale, read }: { scope: ProfileStorageScope; cohortId: string; locale: SupportedLocale; read: ApiPodStanding }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [standing, setStanding] = useState(read);
-  const [city, setCity] = useState(read.city ?? "");
-  const [asking, setAsking] = useState(false);
-  const press = usePressGoes();
-  const yes = () => press.go(async () => setStanding(await sayYesToPod(cohortId, city.trim() || null)));
+  const mine = { what: "pod", groupId: cohortId, id: "" } as const, key = keyOf(mine), kept = pressKept(scope, key);
+  const [city, setCity] = useState((kept?.what === "pod" && kept.city) || (read.city ?? ""));
+  const [asking, setAsking] = useState(kept !== null);
+  const said = useKeptPresses(scope, (news) => {
+    if (news.now !== "landed" || news.press.what !== "pod" || keyOf(news.press) !== key) return;
+    if (news.press.in) setStanding(news.result as ApiPodStanding);
+    else { setStanding((now) => ({ ...now, optedIn: false, pod: null })); setAsking(false); }
+  });
+  const yes = () => press(scope, { ...mine, in: true, city: city.trim() || null });
   /* A no also takes them out of the pod they sit in: the yes was the consent. */
-  const no = () => press.go(async () => { await sayNoToPod(cohortId); setStanding((now) => ({ ...now, optedIn: false, pod: null })); setAsking(false); });
-  const step = (answer: "done" | "not_for_me") => press.go(async () => setStanding(await answerPodStep(cohortId, answer)));
-  const met = (now: boolean, how?: "in_person" | "online") => press.go(async () => setStanding(await setPodMet(cohortId, now, how)));
-  const trouble = <PressSaid said={press.said} locale={locale} />;
+  const no = () => press(scope, { ...mine, in: false });
+  /* What the pod did today, and with its step now: sent days later either would
+     be said of another day or another step, so these are not kept. */
+  const here = usePressesGo();
+  const step = (answer: "done" | "not_for_me") => here.go("step", async () => setStanding(await answerPodStep(cohortId, answer)));
+  const met = (now: boolean, how?: "in_person" | "online") => here.go("met", async () => setStanding(await setPodMet(cohortId, now, how)));
+  const trouble = <PressSaid said={said(key)} locale={locale} />;
   if (standing.pod) {
     return (
       <div className="waka-week-part" data-pod>
@@ -115,6 +126,7 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
               <button type="button" className="waka-back-act" data-act="pod-met" data-how="online" aria-pressed="false" onClick={() => void met(true, "online")}>{say("cohortPodMetOnline")}</button>
             </>)}
           </div>
+          <PressSaid said={here.said("met")} locale={locale} />
         </div>
         {standing.pod.step ? (
           <div className="waka-week-card" data-pod-step>
@@ -124,10 +136,11 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
               <button type="button" className="waka-back-act" data-act="step-done" aria-pressed={standing.pod.step.answer === "done"} onClick={() => void step("done")}>{say("cohortPodStepDone")}</button>
               <button type="button" className="waka-back-act" data-act="step-not-for-us" aria-pressed={standing.pod.step.answer === "not_for_me"} onClick={() => void step("not_for_me")}>{say("cohortPodStepNot")}</button>
             </div>
+            <PressSaid said={here.said("step")} locale={locale} />
           </div>
         ) : null}
         {trouble}
-        <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button>
+        <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={no}>{say("cohortPodNo")}</button>
       </div>
     );
   }
@@ -139,14 +152,16 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
       {standing.optedIn ? (
         <>
           <p className="waka-cohort-save-words" role="status" data-pod-waiting>{say("cohortPodWaiting")}</p>
-          <div className="waka-week-acts"><button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button></div>
+          <div className="waka-week-acts"><button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={no}>{say("cohortPodNo")}</button></div>
         </>
       ) : (
         <>
           <input className="field-input waka-week-city" value={city} maxLength={80} aria-label={say("cohortPodCity")} placeholder={say("cohortPodCity")} lang={textLang(city)}
             onChange={(event) => setCity(event.target.value)} />
           {/* the city is optional, so the keyboard stays down: the yes has the focus */}
-          <div className="waka-week-acts"><button type="button" autoFocus className="waka-back-act waka-week-yes" data-act="pod-yes" onClick={() => void yes()}>{say("cohortPodAsk")}</button></div>
+          <div className="waka-week-acts"><button type="button" autoFocus className="waka-back-act waka-week-yes" data-act="pod-yes" onClick={yes}>{say("cohortPodAsk")}</button>
+            {/* a yes still waiting can be taken back before it goes */}
+            {kept?.what === "pod" && kept.in ? <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={no}>{say("cohortPodNo")}</button> : null}</div>
         </>
       )}
       {trouble}
@@ -154,12 +169,18 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
   );
 }
 
-function MeetPart({ cohortId, locale, read }: { cohortId: string; locale: SupportedLocale; read: ApiMeeting[] }) {
+function MeetPart({ scope, cohortId, locale, read }: { scope: ProfileStorageScope; cohortId: string; locale: SupportedLocale; read: ApiMeeting[] }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [meetings, setMeetings] = useState(read);
-  const answering = usePressGoes();
+  const about = (id: string) => ({ what: "meeting", groupId: cohortId, id } as const);
+  /* Only the one answered is taken from the answer: two sent together can come back in either order. */
+  const said = useKeptPresses(scope, (news) => {
+    if (news.now !== "landed" || news.press.what !== "meeting") return;
+    const next = (news.result as ApiMeeting[]).find((one) => one.id === news.press.id);
+    if (next) setMeetings((now) => now.map((one) => (one.id === next.id ? next : one)));
+  });
   if (!meetings.length) return null;
-  const press = (meetingId: string, answer: ApiMeetingAnswer) => answering.go(async () => setMeetings(await answerMeeting(cohortId, meetingId, answer)));
+  const answer = (id: string, now: ApiMeetingAnswer) => press(scope, { ...about(id), answer: now });
   return (
     <div className="waka-week-part" data-meetings>
       <h3 className="waka-week-head">{say("cohortMeetLabel")}</h3>
@@ -171,14 +192,14 @@ function MeetPart({ cohortId, locale, read }: { cohortId: string; locale: Suppor
               <p className="waka-cohort-saver" role="status" data-both>{say("cohortMeetBoth")}</p>
             ) : (
               <div className="waka-week-acts">
-                <button type="button" className="waka-back-act" data-act="keep-talking" aria-pressed={meeting.mine === "keep_talking"} onClick={() => void press(meeting.id, "keep_talking")}>{say("cohortMeetKeep")}</button>
-                <button type="button" className="waka-back-act" data-act="not-now" aria-pressed={meeting.mine === "not_now"} onClick={() => void press(meeting.id, "not_now")}>{say("cohortMeetNotNow")}</button>
+                <button type="button" className="waka-back-act" data-act="keep-talking" aria-pressed={meeting.mine === "keep_talking"} onClick={() => answer(meeting.id, "keep_talking")}>{say("cohortMeetKeep")}</button>
+                <button type="button" className="waka-back-act" data-act="not-now" aria-pressed={meeting.mine === "not_now"} onClick={() => answer(meeting.id, "not_now")}>{say("cohortMeetNotNow")}</button>
               </div>
             )}
+            <PressSaid said={said(keyOf(about(meeting.id)))} locale={locale} />
           </li>
         ))}
       </ul>
-      <PressSaid said={answering.said} locale={locale} />
       {meetings.some((meeting) => !meeting.both) ? <p className="waka-cohort-saver" data-private>{say("cohortMeetPrivate")}</p> : null}
     </div>
   );
@@ -192,8 +213,8 @@ const MORE_AFTER = 3;
 const LAID_BY_MS = 2_000;
 
 export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, timezone, locale, onLeft }: {
-  /** Whose notes: a talk's own note stands inside its talk (2026-12-28). Absent, no note is drawn. */
-  scope?: ProfileStorageScope;
+  /** Whose page: their notes stand inside their talks (2026-12-28), and what they press is kept under it. */
+  scope: ProfileStorageScope;
   /** What WAKA says about the week (`WeekSaid`): after the talk on now and its note, else first. */
   said?: ReactNode;
   /** It is known what that is, so it will not grow any more. */
@@ -289,16 +310,18 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
     setOpened((current) => (current?.momentId === momentId ? seen : current));
   };
   /* What it says is what the server answered: a press that did not go through
-     changes nothing yet, says so under its own card, and goes by itself. */
-  const placing = usePressGoes();
-  const [pressedOn, setPressedOn] = useState<string | null>(null);
-  const setPublic = (inspirationId: string, momentId: string, to: boolean) => { setPressedOn(inspirationId); return placing.go(async () => {
-    if (!scope) return;
-    if (to) await placeSaveInCohort(scope, inspirationId, cohortId, momentId); else await takeSaveOutOfCohort(scope, inspirationId, cohortId);
-    const placed = to ? (await listCohortSaves(cohortId, momentId).catch(() => null))?.some((save) => save.inspirationId === inspirationId) ?? true : false;
-    setOut((was) => placed ? was.filter((id) => id !== inspirationId) : [...was, inspirationId]);
-    setInto((was) => placed ? [...was, inspirationId] : was.filter((id) => id !== inspirationId));
-  }); };
+     says so under its own card, and goes by itself from any page (kept on the
+     device, `cohort-placement`). Going in and not there yet is shown public
+     too, so it can be taken back; made private and not gone, it still IS. */
+  const about = (id: string) => ({ what: "save", groupId: cohortId, id } as const);
+  const placing = useKeptPresses(scope, ({ press: one, now }) => {
+    if (now !== "landed" || one.what !== "save" || one.groupId !== cohortId) return;
+    setOut((was) => one.in ? was.filter((id) => id !== one.id) : [...was, one.id]);
+    setInto((was) => one.in ? [...was, one.id] : was.filter((id) => id !== one.id));
+  });
+  useSendsKeptPresses(scope);
+  const goingIn = (id: string) => { const kept = pressKept(scope, keyOf(about(id))); return kept?.what === "save" && kept.in; };
+  const setPublic = (id: string, momentId: string, to: boolean) => press(scope, to ? { ...about(id), in: true, momentId } : { ...about(id), in: false });
   const leave = async () => {
     if (!leaving) { setLeaving(true); return; }
     /* Leaving is never sent again by itself: it is asked for again. */
@@ -343,10 +366,10 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
     const placed = seen.saves.filter((save) => save.mine);
     const wordless = (kind: ApiCohortSave["kind"]) => say(kind ? KINDS[kind] : "cohortOnlyTheTime");
     const mine: MineHere[] = [
-      ...(seen.after?.mine ?? []).map((mark): MineHere => ({ id: mark.inspirationId, text: mark.text, empty: wordless(placed.find((save) => save.inspirationId === mark.inspirationId)?.kind ?? null), quote: mark.quote, quoteKo: mark.quoteKo, alsoBy: mark.alsoBy, inCohort: !out.includes(mark.inspirationId) && (into.includes(mark.inspirationId) || placed.some((save) => save.inspirationId === mark.inspirationId)) })),
-      ...placed.filter((save) => !seen.after?.mine.some((mark) => mark.inspirationId === save.inspirationId)).map((save): MineHere => ({ id: save.inspirationId, text: save.text, empty: wordless(save.kind), alsoBy: [], inCohort: !out.includes(save.inspirationId) })),
+      ...(seen.after?.mine ?? []).map((mark): MineHere => ({ id: mark.inspirationId, text: mark.text, empty: wordless(placed.find((save) => save.inspirationId === mark.inspirationId)?.kind ?? null), quote: mark.quote, quoteKo: mark.quoteKo, alsoBy: mark.alsoBy, inCohort: goingIn(mark.inspirationId) || (!out.includes(mark.inspirationId) && (into.includes(mark.inspirationId) || placed.some((save) => save.inspirationId === mark.inspirationId))) })),
+      ...placed.filter((save) => !seen.after?.mine.some((mark) => mark.inspirationId === save.inspirationId)).map((save): MineHere => ({ id: save.inspirationId, text: save.text, empty: wordless(save.kind), alsoBy: [], inCohort: goingIn(save.inspirationId) || !out.includes(save.inspirationId) })),
     ].filter((one) => one.inCohort || out.includes(one.id) || one.quote || one.alsoBy.length || !lit.includes(one.id));
-    const note = scope && Date.parse(moment.startsAt) <= Date.now() ? (
+    const note = Date.parse(moment.startsAt) <= Date.now() ? (
       <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)}
         /* A LINE MADE PUBLIC SAYS SO (rehearsal, 2026-12-28): the choice goes back to Private for the next line,
            and nothing on the page said this one was public until the page was opened again. The talk is looked at
@@ -376,8 +399,8 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
                   </div>
                 ) : null}
                 <WhoElse people={one.alsoBy} locale={locale} />
-                {scope ? <PublicChoice on={one.inCohort} onChange={(to) => void setPublic(one.id, moment.id, to)} scope={scope} locale={locale} /> : null}
-                {pressedOn === one.id ? <PressSaid said={placing.said} locale={locale} /> : null}
+                <PublicChoice on={one.inCohort} onChange={(to) => setPublic(one.id, moment.id, to)} scope={scope} locale={locale} />
+                <PressSaid said={placing(keyOf(about(one.id)))} locale={locale} />
               </li>
             ))}
           </ul>
@@ -403,7 +426,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
   };
   const here = opened ? moments.find((moment) => moment.id === opened.momentId) ?? null : null;
   const rest = moments.filter((moment) => moment.id !== here?.id);
-  const meet = laid && me && !me.organizer && meetings.length ? <MeetPart key={back} cohortId={cohortId} locale={locale} read={meetings} /> : null;
+  const meet = laid && me && !me.organizer && meetings.length ? <MeetPart key={back} scope={scope} cohortId={cohortId} locale={locale} read={meetings} /> : null;
 
   return (
     <section className="waka-cohort-place" data-cohort-place>
@@ -434,7 +457,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
       ) : null}
       {!laid || moments.length ? null : <p className="waka-week-none" data-no-talks>{say("weekNoTalks")}</p>}
       {footLaid ? <div className="waka-cohort-foot">
-      {me && !me.organizer && pod ? <PodPart key={back} cohortId={cohortId} locale={locale} read={pod} /> : null}
+      {me && !me.organizer && pod ? <PodPart key={back} scope={scope} cohortId={cohortId} locale={locale} read={pod} /> : null}
       {people.length ? (
         <div className="waka-week-list" data-people>
           <button type="button" className="waka-cohort-moment" data-act="people" aria-expanded={everyone} onClick={() => setEveryone(!everyone)}>{say("cohortPeople")}</button>
