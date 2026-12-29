@@ -98,6 +98,15 @@ describe('content words two texts both hold', () => {
     expect(overlapSpans('우리는 그냥 지금 이런 것이 좋다', '지금 우리가 정말 그런 것을 한다')).toEqual({ a: [], b: [] });
     expect(overlapSpans('오늘은 너무 좋았다', '오늘도 너무 힘들었다')).toEqual({ a: [], b: [] });
   });
+  it('nothing for a verb that fits any two, the very same form too (2026-12-30)', () => {
+    const thin: Array<[string, string]> = [['만들던 걸 그냥 꺼냈다', '형이 만들던 배를 봤다'], ['친구에게 보여 줬다', '아무한테도 보여 주지 않았다'], ['종이로 만들었다', '밤에 만들었다'], ['내가 만든 의자', '누나가 만든 컵']];
+    for (const [a, b] of thin) { expect(overlapSpans(a, b), a).toEqual({ a: [], b: [] }); expect(litPair({ displayed: a }, { displayed: b }, null).from, a).toBeNull(); }
+    /* Named by the line it is still no reason, and never by itself; beside a word that says something, that word is lit. */
+    const [a, b] = ['만들던 우산을 접었다', '우산을 만들던 사람이 웃었다'];
+    expect(exact(a, litPair({ displayed: a }, { displayed: b }, '둘 다 만들던 중이에요.').own)).toEqual(['만들던 우산']);
+    expect(litPair({ displayed: thin[0]![0] }, { displayed: thin[0]![1] }, '만들던 게 둘이네요.', { own: '만들던', other: '만들던' }).from).toBeNull();
+    expect(exact(a, litPair({ displayed: a }, { displayed: b }, '우산이 둘이네요.', { own: '만들던 우산', other: '우산' }).own)).toEqual(['만들던 우산']);
+  });
   it('nothing for a word too short: one syllable, two letters', () => {
     expect(overlapSpans('말 한 마디', '말 두 마리')).toEqual({ a: [], b: [] });
     expect(overlapSpans('go to UX', 'UX or go')).toEqual({ a: [], b: [] });

@@ -5152,6 +5152,18 @@ follow. The mark says 내 영감 wherever it is drawn. The card a chat was begun
 is one of them, so it stays 내 메모. **Held by** `signup-way-on`, `chat-thinking-with-saves`.
 **Look next** at any mark with words beside it: the same mark, the same words.
 
+### Law 1, again: no reason, no light (2026-12-30)
+
+Two inspirations stood under a thought with one lit word in one of them, "만들던". The other, with
+nothing lit, was drawn whole and bright, so what shared nothing was the first thing read. Two faults
+in one light. **A word that fits any two things joins none of them**: 만들던, 보여, 해보고 are verbs of
+everybody's, and the list that says so for other forms (`shared-verbs`) let these past because it
+looked at stems it had built wrongly. They stay lit inside a phrase that says something, as in
+손으로 만든. **And light is only ever a reason**: every row under a thought rests at the quiet step, and
+nothing but a shared word is bright, so a row that shares nothing cannot win by being plain. **The
+class: brightness by default.** The two places inspirations are listed under a thought have it now.
+**Held by** `shared-words`, `lit-contrast`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

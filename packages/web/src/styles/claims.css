@@ -9644,11 +9644,13 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* A LIT WORD IS LIGHT (2026-12-28). The page is dark, so light ink is what it
    is anywhere; only in WAKA's pale bubble is it the dark ink. The other way
    round, the word that joins two saves was a gap in the card under an opened
-   one. The words beside it step back, on either ground (`lit-contrast`). */
+   one. The words beside it step back, on either ground (`lit-contrast`), and so
+   does a whole row in which nothing is lit (2026-12-30): it stood at full ink,
+   and so the one that shares nothing was the brightest on the page. */
 .waka-lit { background: none; color: var(--ink); text-shadow: var(--glow-lit); font: inherit; }
-.waka-linked-save .waka-list-lead:has(> .waka-lit) { color: var(--ink-soft); }
+.waka-linked-save .waka-list-lead { color: var(--ink-soft); }
 .jar-char-bubble .waka-lit { color: var(--waka-on-light); text-shadow: none; }
-.jar-char-bubble .jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
+.jar-char-bubble .jar-char-bubble-close-to-words { color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
    The first time a new wording of the top of mind is met, its bubble
    brightens and settles. Light is the only meaning channel: no badge, no
