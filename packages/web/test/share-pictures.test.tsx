@@ -87,7 +87,7 @@ async function arrive(address: string) {
 
 it('/share marks a picture with the account that is signed in', async () => {
   expect(await arrive('/share#text=a+line&in=arrival')).toMatchObject({ path: '/' });
-  expect(JSON.parse(sessionStorage.getItem(SHARED_KEY)!)).toMatchObject({ text: 'a line', pictures: 'arrival', account: 'account-1' });
+  expect(JSON.parse(sessionStorage.getItem(SHARED_KEY)!)[0]).toMatchObject({ text: 'a line', pictures: 'arrival', account: 'account-1' });
 });
 
 it('/share waits to know who is here before it decides whose a picture is', async () => {
@@ -101,7 +101,7 @@ it('signed out: the picture is deleted at once, its words stay, and sign-in asks
   who.session = { account: null, profile: null, isLoading: false, isAuthenticated: false };
   expect(await arrive('/share#text=a+line&in=arrival')).toEqual({ path: '/login', state: { from: '/', shareAgain: true } });
   expect(await waiting()).toEqual([]);
-  const kept = JSON.parse(sessionStorage.getItem(SHARED_KEY)!);
+  const kept = JSON.parse(sessionStorage.getItem(SHARED_KEY)!)[0];
   expect(kept.text).toBe('a line');
   expect(kept).not.toHaveProperty('pictures');
 });
@@ -111,11 +111,13 @@ it('shows the picture, saves nothing by itself, and keeps it with its words in o
   world = await mountWorld(FACTS); await settle();
   expect(drawn()).toBe(1);
   expect(bubble().textContent).toContain('a line with it');
-  expect(await waiting(), 'left on the device once shown').toEqual([]);
+  /* 2026-12-29: it left the device as it was drawn, and a reload lost it. */
+  expect(await waiting()).toMatchObject([{ id: 'arrival', held: VIEWER_ID }]);
   expect(created.calls).toEqual([]);
   await press('Just save it');
   expect(created.calls).toHaveLength(1);
   expect(created.calls[0]).toMatchObject({ text: 'a line with it', arrivedVia: 'share', attachments: [{ type: 'image', contentType: 'image/png' }] });
+  expect(await waiting(), 'saved, and still on the device').toEqual([]);
 });
 
 it('keeps a picture that came with no words', async () => {
@@ -195,4 +197,24 @@ it('signing out empties what waits', async () => {
   await shared([png('1.png')]);
   await clearUnsentDrafts({ accountId: 'account-1', profileId: VIEWER_ID });
   expect(await waiting()).toEqual([]);
+});
+
+/* WHAT WAS SHARED STAYS UNTIL IT IS SAVED OR PUT AWAY (2026-12-29). */
+it('a picture not yet answered is still there after a reload, and goes when it is put away', async () => {
+  await shared([png('1.png')], { text: 'a line with it' });
+  world = await mountWorld(FACTS); await settle(); expect(drawn()).toBe(1);
+  await act(async () => world!.unmount());
+  world = await mountWorld(FACTS); await settle();
+  expect(drawn()).toBe(1); expect(bubble().textContent).toContain('a line with it');
+  await press('Not this');
+  expect(await waiting()).toEqual([]); expect(world.container.querySelector('.waka-share-pictures')).toBeNull();
+});
+
+it('signing out takes the shares and their pictures, and the door is empty too', async () => {
+  await shared([png('1.png')], { text: 'private words' });
+  world = await mountWorld(FACTS); await settle(); expect(JSON.stringify({ ...localStorage })).toContain('private words');
+  sessionStorage.setItem(SHARED_KEY, JSON.stringify([{ title: '', text: 'at the door', url: '', via: 'share', at: Date.now() }]));
+  await clearUnsentDrafts({ accountId: 'account-1', profileId: VIEWER_ID });
+  expect(await waiting()).toEqual([]);
+  expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toMatch(/private words|at the door/);
 });

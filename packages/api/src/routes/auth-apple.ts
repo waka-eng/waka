@@ -38,6 +38,7 @@ import { profiles } from '../db/index.js';
 import { appleConfiguration, appleAccountEmail, appleDisplayName, appleLinkableEmail, AppleTokenError, APPLE_AUTHORIZE_URL, APPLE_NONCE_SHAPE,
   appleNonceClaim, issueAppleNonce, readAppleNonce, useAppleNonce, verifyAppleIdentityToken, type AppleIdentity } from '../lib/apple-sign-in.js';
 import { resolveProviderAccount, type ProviderIdentity, type ProviderResolution } from '../lib/provider-account.js';
+import { dropWaiting, PASSWORD_FIRST_PATH, waitInApp, waitInBrowser } from '../lib/password-first.js';
 import type { SignupGrant } from '../lib/signup-admission.js';
 import { getJwtSecret, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
@@ -121,6 +122,7 @@ appleAuthRoutes.get('/login', async (c) => {
   /* signed, bound to this state, and written nowhere until it is used */
   const nonce = issueAppleNonce('web', state);
   clearRoundTrip(c);
+  dropWaiting(c);
   /* a NEW account needs the same human check Google's does, bound to this round trip */
   await bindOAuthSignup(c, () => getDb(), 'apple', state, nonce);
   await bindAppleKeep(c, state);
@@ -242,6 +244,12 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
   } else {
     const resolved = await resolveProviderAccount(db, appleProviderIdentity(identity, { name, preferredLocale,
       admission: () => readOAuthSignupGrant(c, 'apple', state, nonce) }));
+    if (!resolved.ok && resolved.reason === 'password_first') {
+      /* one page asks for the password it was made with (`lib/password-first.ts`) */
+      clearRoundTrip(c);
+      await waitInBrowser(c, resolved.held, { returnTo });
+      return c.redirect(new URL(PASSWORD_FIRST_PATH, webOrigin()).toString(), 303);
+    }
     if (!resolved.ok) return failTo(resolved.reason);
     signedIn = resolved;
   }
@@ -350,6 +358,9 @@ appleAuthRoutes.post('/native', small, async (c) => {
     },
   }));
   if (!resolved.ok) {
+    /* the app holds the waiting state itself and finishes at `/auth/password-first` */
+    if (resolved.reason === 'password_first') return c.json({ error: 'You already have an account at this address, made with a password.',
+      code: 'password_first', waiting: await waitInApp(resolved.held, app), email: resolved.held.row.email }, 409);
     if (resolved.reason === 'account_conflict') return c.json({ error: 'This Apple ID cannot sign in to that account. Sign in another way.', code: 'account_conflict' }, 409);
     if (resolved.reason === 'upsert_failed') return failed('upsert_failed');
     return signupAdmissionResponse(c, new SignupAdmissionError(resolved.reason === 'signup_verification_required' ? 'signup_verify_required' : resolved.reason,

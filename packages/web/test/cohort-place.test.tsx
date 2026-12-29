@@ -406,3 +406,8 @@ it('CohortPeople keeps meeting answers and pod yes across navigation, lets a wai
   await comesBack();
   expect(host.querySelector('[data-act="pod-met"][aria-pressed="true"]')).not.toBeNull();
 });
+
+it('CohortTalk says when a talk was taken off the schedule while preserving its notes and saves', async () => {
+  await openTalk({ ...m1, removed: true });
+  expect(host.querySelector('.waka-cohort-when')?.textContent).toBe('일정에서 빠진 강연이에요.');
+});

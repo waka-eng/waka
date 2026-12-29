@@ -35,7 +35,7 @@ export function ConsoleTalks({
   const load = useCallback(
     async (signal?: AbortSignal) => {
       try {
-        const rows = await listCohortMoments(cohortId, signal);
+        const rows = (await listCohortMoments(cohortId, signal)).filter((moment) => !moment.removed);
         if (signal?.aborted) return;
         setTalks(rows);
         setUnread(false);

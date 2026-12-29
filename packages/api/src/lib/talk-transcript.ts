@@ -84,7 +84,7 @@ export function wordsIn(lines: readonly TimedLine[], span: { from: number; to: n
 /** The one transcript of a moment. It replaces what was there, sound or words, and every quote made from it. */
 export async function takeInTalkTranscript(db: Db, input: { groupId: string; momentId: string; startedAt: Date; lines: readonly TimedLine[]; now?: Date }): Promise<boolean> {
   const now = input.now ?? new Date();
-  const [moment] = await db.select({ id: groupMoments.id }).from(groupMoments).where(and(eq(groupMoments.id, input.momentId), eq(groupMoments.groupId, input.groupId)));
+  const [moment] = await db.select({ id: groupMoments.id }).from(groupMoments).where(and(eq(groupMoments.id, input.momentId), eq(groupMoments.groupId, input.groupId), isNull(groupMoments.removedAt)));
   if (!moment) return false;
   await db.transaction(async (tx) => {
     await takeDownTalkRecording(tx, input);

@@ -59,7 +59,7 @@ export function ConsoleHome({
       .then((found) => { if (!controller.signal.aborted) setRoster(found); })
       .catch(() => undefined);
     void listCohortMoments(cohortId, controller.signal)
-      .then((found) => { if (!controller.signal.aborted) setTalks(found); })
+      .then((found) => { if (!controller.signal.aborted) setTalks(found.filter((moment) => !moment.removed)); })
       .catch(() => undefined);
     void fetchCohortLists(cohortId, controller.signal)
       .then((found) => { if (!controller.signal.aborted) setLists(found); })

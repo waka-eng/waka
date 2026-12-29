@@ -17,16 +17,19 @@
  */
 import { randomBytes } from 'node:crypto';
 
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import {
+  broadcastLists,
   groupConsents,
   groupInspirations,
   groupMembers,
   groupMembershipEvents,
   groupMoments,
   groups,
+  talkRecordings,
   inspirations,
+  notes,
   type GroupMemberRole,
 } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -182,10 +185,18 @@ export async function readCohortRoster(db: Db, groupId: string) {
 
 export interface MomentInput { id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }
 
-export async function listMoments(db: Db, groupId: string) {
-  const rows = await db.select({ id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
-    .from(groupMoments).where(eq(groupMoments.groupId, groupId)).orderBy(asc(groupMoments.startsAt), asc(groupMoments.id));
-  return rows.map((row) => ({ ...row, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
+/**
+ * The schedule. `forProfile`: and, for them alone, a talk that was taken off
+ * it in which they have something written, so their note still opens where it
+ * always stood (2026-12-29: it was kept in the database and reachable from
+ * nowhere). Nobody else is told: not the organizer, who took it off.
+ */
+export async function listMoments(db: Db, groupId: string, forProfile?: string) {
+  const standing = isNull(groupMoments.removedAt);
+  const rows = await db.select({ removedAt: groupMoments.removedAt, id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
+    .from(groupMoments).where(and(eq(groupMoments.groupId, groupId), !forProfile ? standing : or(standing, exists(db.select({ id: notes.id }).from(notes)
+      .where(and(eq(notes.groupMomentId, groupMoments.id), eq(notes.profileId, forProfile), ne(notes.text, ''))))))).orderBy(asc(groupMoments.startsAt), asc(groupMoments.id));
+  return rows.map(({ removedAt, ...row }) => ({ ...row, ...(removedAt ? { removed: true as const } : {}), startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
 }
 
 /**
@@ -193,10 +204,18 @@ export async function listMoments(db: Db, groupId: string) {
  * and a moment left out is removed, unless saves sit under it. Then nothing
  * changes and the ids that hold saves are returned, so no student's save
  * silently loses its moment.
+ *
+ * A PRIVATE NOTE IS NOT A REASON TO REFUSE, AND NOT LOST EITHER (2026-12-29).
+ * Refusing would tell the organizer that somebody wrote something in a talk
+ * nobody made anything public in. So the talk leaves the schedule and its row
+ * stays, always, whether or not anybody wrote: nothing here asks.
  */
-export async function replaceMoments(db: Db, groupId: string, moments: MomentInput[]): Promise<{ ok: true } | { ok: false; reason: 'unknown_moment' | 'moment_has_saves'; ids: string[] }> {
+export async function replaceMoments(db: Db, groupId: string, asked: MomentInput[]): Promise<{ ok: true } | { ok: false; reason: 'unknown_moment' | 'moment_has_saves'; ids: string[] }> {
   return db.transaction(async (tx) => {
-    const existing = await tx.select({ id: groupMoments.id }).from(groupMoments).where(eq(groupMoments.groupId, groupId));
+    const every = await tx.select({ id: groupMoments.id, removedAt: groupMoments.removedAt }).from(groupMoments).where(eq(groupMoments.groupId, groupId)).for('update');
+    const existing = every.filter((row) => !row.removedAt), off = new Set(every.filter((row) => row.removedAt).map((row) => row.id));
+    /* a schedule read before the talk came off it, or its organizer's own note in one: it stays off */
+    const moments = asked.filter((m) => !m.id || !off.has(m.id));
     const known = new Set(existing.map((row) => row.id));
     const unknown = moments.filter((m) => m.id && !known.has(m.id)).map((m) => m.id!);
     if (unknown.length) return { ok: false as const, reason: 'unknown_moment' as const, ids: unknown };
@@ -206,7 +225,12 @@ export async function replaceMoments(db: Db, groupId: string, moments: MomentInp
       const held = await tx.selectDistinct({ id: groupInspirations.groupMomentId }).from(groupInspirations)
         .where(and(eq(groupInspirations.groupId, groupId), inArray(groupInspirations.groupMomentId, dropped)));
       if (held.length) return { ok: false as const, reason: 'moment_has_saves' as const, ids: held.map((row) => row.id!) };
-      await tx.delete(groupMoments).where(and(eq(groupMoments.groupId, groupId), inArray(groupMoments.id, dropped)));
+      /* its recording goes, as it went with the row, and any shared list linked to it detaches cleanly */
+      await tx.delete(talkRecordings).where(and(eq(talkRecordings.groupId, groupId), inArray(talkRecordings.groupMomentId, dropped)));
+      await tx.update(broadcastLists).set({ groupMomentId: null, updatedAt: new Date() })
+        .where(and(eq(broadcastLists.groupId, groupId), inArray(broadcastLists.groupMomentId, dropped)));
+      await tx.update(groupMoments).set({ removedAt: new Date(), transcriptStatus: 'none', updatedAt: new Date() })
+        .where(and(eq(groupMoments.groupId, groupId), inArray(groupMoments.id, dropped)));
     }
     for (const m of moments) {
       const values = { title: m.title, speaker: m.speaker ?? null, startsAt: new Date(m.startsAt), endsAt: new Date(m.endsAt), updatedAt: new Date() };
@@ -221,26 +245,31 @@ export async function replaceMoments(db: Db, groupId: string, moments: MomentInp
  * Put one of the caller's own saves in a cohort they belong to, optionally
  * under one of its moments. The three composite foreign keys refuse anything
  * else; this checks first only to answer 404 rather than 500.
+ *
+ * A TALK TAKEN OFF THE SCHEDULE IS NOT A REASON TO DROP A PRESS (2026-12-29).
+ * The phone pressed while it stood and could send only later: the save goes in
+ * under no talk. Another cohort's talk is still refused.
  */
 export async function placeInCohort(db: Db, input: { profileId: string; inspirationId: string; groupId: string; momentId?: string | null }): Promise<'ok' | 'not_found'> {
   const [own] = await db.select({ id: inspirations.id }).from(inspirations)
     .where(and(eq(inspirations.id, input.inspirationId), eq(inspirations.profileId, input.profileId))).limit(1);
   if (!own) return 'not_found';
-  if (input.momentId) {
-    const [moment] = await db.select({ id: groupMoments.id }).from(groupMoments)
-      .where(and(eq(groupMoments.id, input.momentId), eq(groupMoments.groupId, input.groupId))).limit(1);
-    if (!moment) return 'not_found';
-  }
   /* The placement and its line in the record are one act (`cohort-sharing-record.ts`).
      A save already in the cohort only moves under another talk: that is not a second putting-in. */
-  await db.transaction(async (tx) => {
-    const placed = await tx.insert(groupInspirations).values({ groupId: input.groupId, inspirationId: input.inspirationId, profileId: input.profileId, groupMomentId: input.momentId ?? null })
+  return db.transaction(async (tx) => {
+    /* held until this is done, so the talk cannot come off the schedule under it */
+    const [moment] = !input.momentId ? [] : await tx.select({ groupId: groupMoments.groupId, removedAt: groupMoments.removedAt }).from(groupMoments)
+      .where(eq(groupMoments.id, input.momentId)).for('share');
+    if (moment && moment.groupId !== input.groupId) return 'not_found';
+    const momentId = moment && !moment.removedAt ? input.momentId! : null, talkGone = Boolean(input.momentId) && !momentId;
+    const placed = await tx.insert(groupInspirations).values({ groupId: input.groupId, inspirationId: input.inspirationId, profileId: input.profileId, groupMomentId: momentId })
       .onConflictDoNothing().returning({ inspirationId: groupInspirations.inspirationId });
     if (placed.length) await recordPutIn(tx, { groupId: input.groupId, profileId: input.profileId, inspirationId: input.inspirationId });
-    else await tx.update(groupInspirations).set({ groupMomentId: input.momentId ?? null })
+    /* already in: it moves under the talk that was asked for, never out of the one it has for one that is gone */
+    else if (!talkGone) await tx.update(groupInspirations).set({ groupMomentId: momentId })
       .where(and(eq(groupInspirations.groupId, input.groupId), eq(groupInspirations.inspirationId, input.inspirationId), eq(groupInspirations.profileId, input.profileId)));
+    return 'ok';
   });
-  return 'ok';
 }
 
 /** Whether one of the person's own saves is in this cohort, and under which
@@ -334,7 +363,7 @@ async function hydrateAdminCohorts(
         endsAt: groupMoments.endsAt,
       })
       .from(groupMoments)
-      .where(inArray(groupMoments.groupId, ids))
+      .where(and(inArray(groupMoments.groupId, ids), isNull(groupMoments.removedAt)))
       .orderBy(asc(groupMoments.startsAt), asc(groupMoments.id)),
   ]);
 

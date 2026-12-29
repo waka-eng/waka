@@ -51,6 +51,8 @@ const OPEN: Record<string, string> = {
   'POST /api/auth/apple/finish': 'a sign-in door (off unless configured)',
   'POST /api/auth/apple/nonce': 'a sign-in door (off unless configured)',
   'POST /api/auth/apple/native': 'a sign-in door (off unless configured)',
+  'GET /api/auth/password-first': 'a sign-in door: answers only the browser that just proved the address, by its signed cookie',
+  'POST /api/auth/password-first': 'a sign-in door: the same',
   'GET /api/auth/first-visit': 'whether a first visit is offered here; a flag',
   'POST /api/auth/guest': 'begins a first visit (off unless configured)',
   'GET /api/public/profiles/:handle': 'a profile its owner made public',

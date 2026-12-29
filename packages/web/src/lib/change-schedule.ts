@@ -35,7 +35,7 @@ const toInput = (moment: ApiCohortMoment) => ({
 });
 
 export async function saveOneTalk(groupId: string, change: OneTalkChange): Promise<SaveOneTalkResult> {
-  const current = await listCohortMoments(groupId);
+  const current = (await listCohortMoments(groupId)).filter((moment) => !moment.removed);
   if (change.id && !current.some((moment) => moment.id === change.id)) {
     return { ok: false, reason: "gone" };
   }
@@ -47,7 +47,7 @@ export async function saveOneTalk(groupId: string, change: OneTalkChange): Promi
 }
 
 export async function removeOneTalk(groupId: string, momentId: string): Promise<RemoveOneTalkResult> {
-  const current = await listCohortMoments(groupId);
+  const current = (await listCohortMoments(groupId)).filter((moment) => !moment.removed);
   if (!current.some((moment) => moment.id === momentId)) {
     return { ok: false, reason: "gone" };
   }

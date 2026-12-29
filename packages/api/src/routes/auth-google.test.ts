@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, sessions } from "../db/index.js";
+import { accounts } from "../db/index.js";
 
 const mockState = vi.hoisted(() => ({
   db: undefined as any,
@@ -23,6 +23,8 @@ vi.mock("../lib/auth.js", () => ({
   buildSessionCookie: (token: string) =>
     `waka_session=${token}; Path=/; HttpOnly; SameSite=Lax`,
   signSessionToken: vi.fn(async () => "signed-session-token"),
+  getJwtSecret: () => "synthetic-secret-0123456789abcdef0123456789abcdef",
+  wantsSecureCookie: () => false,
 }));
 
 vi.mock("../lib/session.js", async (importOriginal) => ({
@@ -316,31 +318,22 @@ describe("Google OAuth callback email verification", () => {
  * the unproven credential is what goes.
  */
 describe("linking a Google identity to an account that had a password", () => {
-  it("drops the password, because nobody ever proved they owned that address", async () => {
+  /* It used to be dropped here, at once. That stands (`applyReproof`), but
+     most of these are the same person, so the page asks first
+     (`auth-password-first.db.test.ts`, on a real database). */
+  it("changes nothing and gives no session: the page asks for the password first", async () => {
     const db = linkableAccountDb("argon2-hash-of-something");
     mockState.db = db;
     mockGoogleToken({ email_verified: true });
 
-    await callbackRequest();
+    const response = await callbackRequest("/saves");
 
-    expect(
-      db.setCalls[0]!.values,
-      "the squatter can still sign in with the password they set",
-    ).toMatchObject({ googleSub: "google-sub-123", passwordHash: null });
-  });
-
-  it("revokes sessions, standing keys and pending sign-in codes together", async () => {
-    const db = linkableAccountDb("argon2-hash-of-something");
-    mockState.db = db;
-    mockGoogleToken({ email_verified: true });
-
-    await callbackRequest();
-
-    expect(db.transaction).toHaveBeenCalledOnce();
-    expect(db.deleteCalls.map((call: { table: unknown }) => call.table)).toEqual([sessions, cliLoginCodes, mobileLoginCodes, accountPasskeys]);
-    for (const table of [keeperKeys, agentKeys]) {
-      expect(db.setCalls.find((call: { table: unknown }) => call.table === table)?.values.revokedAt).toBeInstanceOf(Date);
-    }
+    expect(response.headers.get("location")).toBe("http://localhost:5173/login/password");
+    expect(db.setCalls).toEqual([]);
+    expect(db.deleteCalls).toEqual([]);
+    expect(mockState.createSessionRow).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).not.toContain("waka_session=signed");
+    expect(response.headers.get("set-cookie")).toMatch(/waka_password_first=[^;]+; Max-Age=600; Path=\/api\/auth; HttpOnly; SameSite=Lax/);
   });
 
   it("leaves a Google-only account alone, having no password to drop", async () => {

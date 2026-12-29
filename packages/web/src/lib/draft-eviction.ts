@@ -78,6 +78,7 @@ import { discardHeldAnswers } from './onboarding-answers';
 import { clearInspirationDrafts } from './inspiration-draft-store';
 import { forgetSearches } from './list-view-state';
 import { dropSharedPictures } from './shared-pictures';
+import { renewShares } from './shares-waiting';
 import { forgetAllBytes } from './staged-bytes';
 import { clearSentTalks } from './talk-notes';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
@@ -114,6 +115,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'noteEdit:': 'unsent stays', 'weekNote:': 'unsent stays', 'weekNoteMarks:': 'unsent stays',
   /* The cohort's name for them and its talks: read again when they are back. */
   weekSeat: 'goes', weekSeats: 'goes',
+  /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */
+  sharedIn: 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */
@@ -167,7 +170,8 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   let evicting: Promise<unknown>;
   /* and onboarding's answers held in memory before an account existed */
   discardHeldAnswers();
-  /* and a picture shared from the phone that home has not shown yet */
+  /* and a picture shared from the phone and not saved, and what still waits at the door */
+  renewShares([]);
   try { evicting = Promise.all([clearInspirationDrafts(scope), dropSharedPictures()]); }
   catch { return Promise.resolve(); }
 

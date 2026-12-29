@@ -13,6 +13,11 @@
  * Google or Apple sign in, or a first visit kept with either) keeps its
  * password: the person who set it is the person who reads the mail.
  *
+ * IT IS ASKED ABOUT FIRST (2026-12-29). Most people who press Google at an
+ * address with a password are the person who made it, and this took their
+ * seat without a word. `lib/password-first.ts` asks for the password, and
+ * this runs when they come in without it, which its page says beforehand.
+ *
  * ONE HELPER, used by Google's and Apple's link paths (and by any later way of
  * proving an address, such as an email link), in the caller's transaction,
  * under the account's row lock, before the caller mints the session it is

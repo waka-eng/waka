@@ -224,8 +224,8 @@ export function CohortTalk({
 
         <article className="waka-week-talk" data-moment={moment.id} data-opened>
           <p className="waka-cohort-when">
-            {when}
-            {moment.speaker ? ` · ${moment.speaker}` : ""}
+            {moment.removed ? say("weekTalkOff") : when}
+            {!moment.removed && moment.speaker ? ` · ${moment.speaker}` : ""}
           </p>
           <h1 className="waka-week-title" lang={textLang(moment.title)}>
             {moment.title}

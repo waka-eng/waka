@@ -117,7 +117,8 @@ export async function cohortSeats(scope: ProfileStorageScope): Promise<CohortSea
   const previous = seatsSeen(scope);
   const previousById = new Map(previous.map((seat) => [seat.id, seat]));
   try {
-    const list = await mine(scope.profileId);
+    const about = mine(scope.profileId);
+    const list = await about;
     if (!list.length) {
       forgetSeat(scope);
       return [];
@@ -135,6 +136,8 @@ export async function cohortSeats(scope: ProfileStorageScope): Promise<CohortSea
         };
       }),
     );
+    /* They left, or joined another, while this was on its way: it is no answer about now. */
+    if (asked.get(scope.profileId) !== about) return seatsSeen(scope);
     writeSeats(scope, resolved);
     return resolved;
   } catch (error) {

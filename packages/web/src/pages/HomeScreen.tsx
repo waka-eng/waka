@@ -6,7 +6,10 @@
  * INSIDE KAKAOTALK it opens itself in the phone's own browser, which knows
  * nobody: that visitor signs in once and lands back here. Their address goes
  * with them after the `#`, which no server sees and which is taken off at once,
- * so the password is all that is typed. It is given only to the opening itself,
+ * so the password is all that is typed, and the page says that is how they sign
+ * in: Google pressed there by habit asked them for the same password one page
+ * later (`pages/PasswordFirst.tsx`). An account with no password (Apple's) is
+ * sent there without a word of it. The address is given only to the opening itself,
  * never to an address that is copied; an address says only that email is the way
  * in (`?by=email`), so the fields stand open. (Typing it the same day is also when the
  * browser offers to keep it, and WAKA cannot reset one.)
@@ -38,9 +41,10 @@ export default function HomeScreen(): JSX.Element {
   const lang = locale === 'ko-KR' ? 'ko' : 'en';
   const home = <Link to="/" className="onb-quiet" data-act="home">{say('homeScreenBack')}</Link>;
   if (put) return <Door lang={lang} say={{ key: 'put', line: say('homeScreenDone') }} quiet={home} />;
+  const byPassword = account?.hasPassword !== false;
   if (way === 'elsewhere') return (
     <Door lang={lang} say={{ key: 'elsewhere', line: say('homeScreenElsewhere'), note: say('homeScreenElsewhereNote') }}
-      act={<OpenElsewhere locale={locale} main path={`${HERE}?by=email`} hash={account ? `#${new URLSearchParams({ email: account.email })}` : ''} />} quiet={home} />
+      act={<OpenElsewhere locale={locale} main path={byPassword ? `${HERE}?by=email` : HERE} hash={account && byPassword ? `#${new URLSearchParams({ email: account.email })}` : ''} />} quiet={home} />
   );
   if (way === 'ask') return (
     <Door lang={lang} say={{ key: 'ask', line: say('homeScreenGivesShare') }}

@@ -21,7 +21,7 @@ const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../lib/db.js', () => ({ getDb: () => state.db }));
 import { mintKeeperKey, type KeeperKeyAccess } from '../lib/keeper-key-auth.js';
 import { keeperKeyMayPass, requireAuth, type AuthEnv } from '../lib/middleware.js';
-import { SHARE_DOOR_MAX_BYTES, talkAt } from '../lib/share-door.js';
+import { SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, talkAt } from '../lib/share-door.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
 import { createInspirationsRoutes } from './inspirations.js';
 import { createKeeperKeyRoutes } from './keeper-keys.js';
@@ -146,6 +146,16 @@ it('refuses what is not a picture or words, and what is too big, and saves nothi
   const failed = await share(kim.key, JPEG());
   expect([failed.status, await failed.text()]).toEqual([502, '저장하지 못했어요. 다시 공유해 주세요.']);
   expect(await saves()).toHaveLength(0);
+});
+
+it('words longer than one save are said to be too long, in both languages, and nothing is saved', async () => {
+  const [kim, sam] = [await student(), await student('share', 'en-US')];
+  for (const [who, said] of [[kim, '한 번에 저장하기엔 글이 길어요. 둘로 나눠서 공유해 주세요.'], [sam, 'Those words are too long to save at once. Share them in two parts.']] as const) {
+    const answer = await share(who.key, '가'.repeat(SHARED_WORDS_MAX + 1));
+    expect([answer.status, await answer.text()]).toEqual([413, said]);
+  }
+  expect(await saves()).toHaveLength(0);
+  expect((await share(kim.key, ` ${'가'.repeat(SHARED_WORDS_MAX)}\n`)).status).toBe(201);
 });
 
 it('the share key opens nothing else', async () => {

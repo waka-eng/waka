@@ -1,25 +1,25 @@
 /**
  * PICTURES SHARED FROM THE PHONE, WAITING FOR HOME TO SHOW THEM.
  *
- * `public/share-worker.js` puts them down; home takes them up once and shows
- * them, and from then on they are held by the page alone, as shared words are.
- * So a picture is on the device, outside a draft or a save the person made,
- * only for the moment between the two.
+ * `public/share-worker.js` puts them down; home shows them and marks them as
+ * that person's, and they stay, as shared words do, until the share is saved
+ * or put away (`shares-waiting`; 2026-12-29). Before that home held them in the
+ * page alone, and a reload lost them.
  *
  * WHO THEY BELONG TO. The worker cannot know who is signed in, so `/share`
  * decides (`ShareArrival`): signed in, the share is marked with that account
  * and no other takes it; signed out, the pictures are deleted there and then.
  * Signing out empties this store too (`draft-eviction`).
  *
- * HOW LONG: a share's own ten minutes (`SHARED_MAX_AGE_MS`), long enough for a
- * tunnel between the press and the page, short enough that nothing is met
- * later as a surprise. The original is still in the person's gallery.
+ * HOW LONG, WHILE THEY ARE NOBODY'S: ten minutes (`SHARED_MAX_AGE_MS`), long
+ * enough for a tunnel between the press and the page. The worker counts and
+ * clears only those.
  */
 export const SHARED_MAX_AGE_MS = 10 * 60 * 1000;
 const SHARED_PICTURES_DATABASE = 'waka-shared-pictures';
 const SHARED_PICTURES_STORE = 'waiting';
 
-interface Arrival { id: string; at: number; pictures: File[] }
+interface Arrival { id: string; at: number; pictures: File[]; /** the profile whose home it reached */ held?: string }
 
 function change<T>(work: (store: IDBObjectStore, done: (value: T) => void) => void): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -37,16 +37,17 @@ function change<T>(work: (store: IDBObjectStore, done: (value: T) => void) => vo
 }
 const fresh = (at: unknown) => typeof at === 'number' && Date.now() - at <= SHARED_MAX_AGE_MS;
 
-/** Take up what waits under `id`: read and removed in one step. Null when it is gone or old. */
-export async function takeSharedPictures(id: string): Promise<File[] | null> {
+/** Read what waits under `id`, and mark it as theirs: it stays until it is let go. Null when it is gone, old or another person's. */
+export async function holdSharedPictures(id: string, profileId: string): Promise<File[] | null> {
   try {
     return await change<File[] | null>((store, done) => {
       done(null);
       const read = store.get(id);
       read.onsuccess = () => {
         const found = read.result as Arrival | undefined;
-        store.delete(id);
-        if (found && fresh(found.at) && Array.isArray(found.pictures) && found.pictures.length) done(found.pictures);
+        if (!found || (found.held ? found.held !== profileId : !fresh(found.at)) || !Array.isArray(found.pictures) || !found.pictures.length) return;
+        if (!found.held) store.put({ ...found, held: profileId });
+        done(found.pictures);
       };
     });
   } catch { return null; }
@@ -58,15 +59,21 @@ export async function dropSharedPictures(): Promise<void> {
   await change<void>((store) => { store.clear(); }).catch(() => undefined);
 }
 
-/** What was never picked up goes once it is old. */
-export async function dropOldSharedPictures(): Promise<void> {
+const dropWhere = async (goes: (row: Arrival) => boolean): Promise<void> => {
+  if (typeof indexedDB === 'undefined') return;
   await change<void>((store) => {
     const all = store.openCursor();
     all.onsuccess = () => {
       const row = all.result;
       if (!row) return;
-      if (!fresh((row.value as Arrival).at)) row.delete();
+      if (goes(row.value as Arrival)) row.delete();
       row.continue();
     };
   }).catch(() => undefined);
-}
+};
+/** One share's pictures wait no more: it was saved, or put away. */
+export const letSharedPicturesGo = (id: string): Promise<void> => dropWhere((row) => row.id === id);
+/** What never reached anybody goes once it is old. */
+export const dropOldSharedPictures = (): Promise<void> => dropWhere((row) => !row.held && !fresh(row.at));
+/** A picture of theirs that no waiting share names any more. */
+export const keepOnlySharedPictures = (profileId: string, ids: readonly string[]): Promise<void> => dropWhere((row) => row.held === profileId && !ids.includes(row.id));

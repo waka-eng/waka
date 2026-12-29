@@ -98,6 +98,20 @@ async function googleSignIn(browser: Browser, email: string, sub = `google-${ema
     aud: 'test-google-client', exp: Math.floor(Date.now() / 1000) + 60, sub, email, email_verified: true })}.signature` }), { status: 200 })));
   return browser.get(`/api/auth/google/callback?code=c&state=${oauthState}`);
 }
+/* REPLACES the bare Google sign-in where a planted password stands (2026-12-29):
+   the page asks for it first (`lib/password-first`), and the real owner, who
+   does not know it, comes in without. Nothing of the account may have changed
+   until then; everything these tests say goes, goes in the answer. */
+async function ownerIsAsked(browser: Browser, email: string) {
+  const back = await googleSignIn(browser, email);
+  expect([back.status, new URL(back.headers.get('Location')!).pathname]).toEqual([302, '/login/password']);
+  expect(await t.sql`SELECT password_hash IS NOT NULL AS password, email_verified_at, google_sub FROM accounts WHERE email=${email}`).toEqual([{ password: true, email_verified_at: null, google_sub: null }]);
+}
+const comesInWithout = (browser: Browser) => browser.post('/api/auth/password-first', { without: true });
+async function ownerComesIn(browser: Browser, email: string) {
+  await ownerIsAsked(browser, email);
+  expect((await comesInWithout(browser)).status).toBe(200);
+}
 
 describe('with the flag off, no guest is made, and nobody is locked out', () => {
   it('makes no guest, and every way back in still answers', async () => {
@@ -341,7 +355,7 @@ describe('keeping it', () => {
     await t.sql`INSERT INTO group_members(group_id, profile_id, role) VALUES (${group.id}, ${profile.id}, 'owner')`;
     await t.sql`INSERT INTO group_members(group_id, profile_id, role) VALUES (${group.id}, ${otherProfile.id}, 'member')`;
     await t.sql`INSERT INTO introduction_consents(profile_id, enabled) VALUES (${profile.id}, true)`;
-    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
+    await ownerComesIn(new Browser(), email);
     expect(await t.sql`SELECT profile_id FROM group_members WHERE group_id=${group.id}`).toEqual([{ profile_id: otherProfile.id }]);
     expect(await t.sql`SELECT role::text FROM group_members WHERE profile_id=${otherProfile.id}`).toEqual([{ role: 'owner' }]);
     expect(await t.sql`SELECT kind::text FROM group_membership_events WHERE profile_id=${profile.id}`).toEqual([{ kind: 'left' }]);
@@ -379,8 +393,9 @@ describe('keeping it', () => {
       const stale = await open(owned[0]!, partners[0]!, false);
       const fresh = await open(owned[0]!, partners[1]!, false);
       await t.sql`UPDATE introductions SET created_at = now() - interval '30 days' WHERE id = ${stale}`;
-      const [signIn, lapsed] = await Promise.allSettled([googleSignIn(new Browser(), email), lapseIntroductions(state.db as never)]);
-      expect(signIn.status === 'fulfilled' ? signIn.value.status : String(signIn.reason)).toBe(302);
+      const real = new Browser(); await ownerIsAsked(real, email);
+      const [signIn, lapsed] = await Promise.allSettled([comesInWithout(real), lapseIntroductions(state.db as never)]);
+      expect(signIn.status === 'fulfilled' ? signIn.value.status : String(signIn.reason)).toBe(200);
       expect(lapsed.status === 'fulfilled' ? lapsed.value : String(lapsed.reason)).toBeLessThanOrEqual(1);
       const rows = await t.sql`SELECT id, lapsed_at, declined_a_at, declined_b_at FROM introductions WHERE id IN (${stale}, ${fresh})`;
       const byId = new Map(rows.map((row) => [row.id, row]));
@@ -395,7 +410,7 @@ describe('keeping it', () => {
     const { email, owned, partners, open } = await plantedIntroductions();
     const shared = await open(owned[0]!, partners[0]!, true);
     await open(owned[0]!, partners[1]!, false);
-    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
+    await ownerComesIn(new Browser(), email);
     expect((await t.sql`SELECT ended_at FROM introductions WHERE id = ${shared}`)[0]!.ended_at).not.toBeNull();
     const passes = await t.sql`SELECT profile_id, payload->>'reason' AS reason FROM background_jobs WHERE type = 'match_introductions' ORDER BY profile_id`;
     expect(passes).toEqual([{ profile_id: partners[0], reason: `ended:${shared}` }]);
@@ -406,7 +421,7 @@ describe('keeping it', () => {
     const { browser, account } = await guest();
     expect((await keepByPassword(browser, email)).status).toBe(200);
     expect(await t.sql`SELECT email_verified_at FROM accounts WHERE id=${account.id}`).toEqual([{ email_verified_at: null }]);
-    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
+    await ownerComesIn(new Browser(), email);
     expect(await t.sql`SELECT password_hash, email_verified_at IS NOT NULL AS verified FROM accounts WHERE id=${account.id}`).toEqual([{ password_hash: null, verified: true }]);
     /* the session the planter held is gone with it */
     expect((await browser.get('/api/auth/me')).status).toBe(401);
@@ -665,7 +680,7 @@ describe('round two', () => {
     const sqlText = readFileSync(resolve(__dirname, '../../../../drizzle/migrations/0101_first_visit.sql'), 'utf8');
     await t.sql.unsafe(/UPDATE "accounts" SET "email_verified_at" = "created_at" WHERE "email_verified_at" IS NULL AND "google_sub" IS NOT NULL;/.exec(sqlText)![0]);
     expect(await t.sql`SELECT email_verified_at FROM accounts WHERE id=${old.id}`).toEqual([{ email_verified_at: null }]);
-    expect((await googleSignIn(new Browser(), email)).status).toBe(302);
+    await ownerComesIn(new Browser(), email);
     expect(await t.sql`SELECT password_hash FROM accounts WHERE id=${old.id}`).toEqual([{ password_hash: null }]);
   });
 

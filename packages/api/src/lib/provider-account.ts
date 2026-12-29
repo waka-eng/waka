@@ -9,9 +9,10 @@
  *   2. otherwise, an address the provider PROVED and that may link
  *      (`linkableEmail`: Google's verified address; Apple's verified address
  *      unless it is a private relay) finds an existing account: LINK it,
- *      under the account's row lock, through `applyReproof`. The address is
- *      proven now, so an unproven password on it goes with everything it
- *      could mint. An account already linked to another subject of the same
+ *      under the account's row lock. The address is proven now; when the
+ *      account has a password and its address never was, NOTHING changes and
+ *      the caller asks for that password first (`password_first`,
+ *      `lib/password-first.ts`). An account already linked to another subject of the same
  *      provider is refused (`account_conflict`), never overwritten.
  *   3. otherwise a NEW account, through signup admission, with the address
  *      the caller gives (`newEmail`). A losing race (23505) re-reads by the
@@ -66,7 +67,15 @@ export interface ProviderIdentity {
   admission: () => SignupGrant | null;
 }
 export type ProviderRefusal = 'account_conflict' | 'upsert_failed' | 'signup_verification_required' | SignupAdmissionError['code'];
-export type ProviderResolution = { ok: true; accountId: string; email: string; profileId: string; created: boolean } | { ok: false; reason: ProviderRefusal };
+/** The account at a proven address whose password nobody proved, as it was
+    read under its lock. Nothing was changed (`lib/password-first.ts`). */
+export interface HeldForPassword {
+  accountId: string;
+  row: { email: string; passwordHash: string; googleSub: string | null; appleSub: string | null; emailVerifiedAt: null; guestExpiresAt: null };
+  identity: Pick<ProviderIdentity, 'provider' | 'sub' | 'name' | 'avatarUrl'>;
+}
+export type ProviderResolution = { ok: true; accountId: string; email: string; profileId: string; created: boolean }
+  | { ok: false; reason: ProviderRefusal } | { ok: false; reason: 'password_first'; held: HeldForPassword };
 
 const subjectColumn = (provider: OAuthSignupFlow) => provider === 'google' ? accounts.googleSub : accounts.appleSub;
 const subjectField = (provider: OAuthSignupFlow) => provider === 'google' ? 'googleSub' as const : 'appleSub' as const;
@@ -86,7 +95,7 @@ function misreadName(stored: string | null, given: string): boolean {
  * person's: the provider's fills only an empty one. The insert is a repair
  * for an account that somehow lost its profile, serialized on the account.
  */
-async function resolveHumanProfile(db: Db, accountId: string, input: Pick<ProviderIdentity, 'name' | 'avatarUrl'>): Promise<string> {
+export async function resolveHumanProfile(db: Pick<Db, 'select' | 'update' | 'transaction'>, accountId: string, input: Pick<ProviderIdentity, 'name' | 'avatarUrl'>): Promise<string> {
   const [found] = await db.select({ id: profiles.id, name: profiles.name }).from(profiles)
     .where(and(eq(profiles.accountId, accountId), eq(profiles.type, 'human'))).limit(1);
   if (found) {
@@ -136,9 +145,17 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
       const linked = await db.transaction(async (tx) => {
         /* re-read under the lock so concurrent callbacks cannot act on a
            stale password or subject */
-        const [current] = await tx.select({ passwordHash: accounts.passwordHash, subject: column, emailVerifiedAt: accounts.emailVerifiedAt, guestExpiresAt: accounts.guestExpiresAt })
+        const [current] = await tx.select({ email: accounts.email, passwordHash: accounts.passwordHash, googleSub: accounts.googleSub, appleSub: accounts.appleSub,
+          subject: column, emailVerifiedAt: accounts.emailVerifiedAt, guestExpiresAt: accounts.guestExpiresAt })
           .from(accounts).where(eq(accounts.id, byEmail.id)).limit(1).for('update');
         if (!current || current.guestExpiresAt != null || (current.subject && current.subject !== identity.sub)) return false;
+        /* A PASSWORD NOBODY PROVED: most often the same student's, sometimes
+           a stranger's. Which one is asked before anything is touched. */
+        if (current.passwordHash && !current.emailVerifiedAt) {
+          const { email, passwordHash, googleSub, appleSub } = current;
+          return { accountId: byEmail.id, row: { email, passwordHash, googleSub, appleSub, emailVerifiedAt: null, guestExpiresAt: null },
+            identity: { provider: identity.provider, sub: identity.sub, name: identity.name, avatarUrl: identity.avatarUrl } } satisfies HeldForPassword;
+        }
         await applyReproof(tx, byEmail.id, current, new Date(), { [field]: identity.sub });
         return true;
       }).catch((error) => {
@@ -146,6 +163,7 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
         throw error;
       });
       if (!linked) return { ok: false, reason: 'account_conflict' };
+      if (linked !== true) return { ok: false, reason: 'password_first', held: linked };
       return { ok: true, accountId: byEmail.id, email: byEmail.email, profileId: await resolveHumanProfile(db, byEmail.id, identity), created: false };
     }
   }

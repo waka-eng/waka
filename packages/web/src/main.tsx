@@ -36,6 +36,7 @@ import { NotReached, RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
 import { AuthDone } from "./components/AuthDone";
 import { returnPageAttempt } from "./lib/auth-popup";
+import { PASSWORD_FIRST_PATH } from "./lib/password-first";
 import { SurfaceBoundary } from "./components/SurfaceBoundary";
 import { AuthProvider, rememberedProfileId, useAuth } from "./lib/auth-context";
 import { readHomeAhead } from "./lib/home-ahead";
@@ -124,6 +125,7 @@ const ListDetail = lazy(() => import("./pages/ListDetail"));
 const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const AdminHub = lazy(() => import("./pages/AdminHub"));
 const ShareSetup = lazy(() => import("./pages/ShareSetup"));
+const PasswordFirst = lazy(() => import("./pages/PasswordFirst"));
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
 const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
@@ -251,6 +253,7 @@ if (returnPageAttempt() !== null) {
               do not know anything is wrong. `SurfaceBoundary` says what
               broke and offers the way back. */}
           <Route path="/login" element={<SurfaceBoundary surface="the door"><LoginPage /></SurfaceBoundary>} />
+          <Route path={PASSWORD_FIRST_PATH} element={<SurfaceBoundary surface="the door"><Suspense fallback={<LoadingHome />}><PasswordFirst /></Suspense></SurfaceBoundary>} />
           <Route path={legalPaths.terms} element={<SurfaceBoundary surface="terms"><Suspense fallback={<LoadingHome />}><LegalDocument document="terms" /></Suspense></SurfaceBoundary>} />
           <Route path={legalPaths.privacy} element={<SurfaceBoundary surface="privacy"><Suspense fallback={<LoadingHome />}><LegalDocument document="privacy" /></Suspense></SurfaceBoundary>} />
           {/* What the phone's share sheet and the bookmarklet send. In front
