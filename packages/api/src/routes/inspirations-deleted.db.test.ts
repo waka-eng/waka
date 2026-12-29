@@ -224,3 +224,67 @@ it('restores above stored revisions larger than the clock and exports them witho
   expect(BigInt(after!.p)).toBeGreaterThan(BigInt(personal));
   expect(BigInt(after!.q)).toBeGreaterThan(BigInt(publicRevision));
 });
+
+/* Found in review (2026-12-29): a save the person had left out of WAKA's
+   memory came back from Trash in it, and was read again. */
+it('brings back a save left out of memory still left out, with nothing queued to read it', async () => {
+  const f = await fixture(), other = await fixture();
+  const [photo] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,enrichment_status) VALUES (${f.profileId},${f.id},'image','https://example.test/p','left/out','pending') RETURNING id`;
+  await t.sql`UPDATE inspirations SET memory_excluded_at='2026-10-01T00:00:00Z' WHERE id=${f.id}`;
+  await f.app.request(`/api/inspirations/${f.id}`, { method: 'DELETE' });
+  await other.app.request(`/api/inspirations/${other.id}`, { method: 'DELETE' });
+  await t.sql`DELETE FROM background_jobs`;
+  expect((await f.app.request(`/api/inspirations/deleted/${f.id}/restore`, { method: 'POST' })).status).toBe(200);
+  expect(new Date((await t.sql`SELECT memory_excluded_at AS at FROM inspirations WHERE id=${f.id}`)[0]!.at).toISOString()).toBe('2026-10-01T00:00:00.000Z');
+  expect(await t.sql`SELECT type::text FROM background_jobs`, 'nothing of it is read').toHaveLength(0);
+  /* another person's, which was never left out, is not marked by it */
+  await other.app.request(`/api/inspirations/deleted/${other.id}/restore`, { method: 'POST' });
+  expect((await t.sql`SELECT memory_excluded_at AS at FROM inspirations WHERE id=${other.id}`)[0]!.at).toBeNull();
+  expect((await t.sql`SELECT type::text FROM background_jobs WHERE profile_id=${other.profileId}`).map((row) => row.type)).toContain('derive_signals');
+  /* put back in memory by their own hand, it is read, the photo that never was included */
+  const [revision] = await t.sql`SELECT personal_revision::text AS r FROM inspiration_revisions WHERE inspiration_id=${f.id}`;
+  const { createInspirationRelevanceRoutes } = await import('./inspiration-relevance.js');
+  const relevance = new Hono<AuthEnv>(); relevance.route('/r', createInspirationRelevanceRoutes({ getDatabase: () => t.db as never, wake: async () => undefined, authMiddleware: async (c: { set: (key: 'session', value: never) => void }, next: () => Promise<void>) => {
+    c.set('session', { sessionId: randomUUID(), account: { id: randomUUID(), email: 'k@example.test' }, profile: { id: f.profileId, accountId: randomUUID(), type: 'human', name: 'Keeper', preferredLocale: 'en-US' } } as never); await next(); } } as never));
+  const back = await relevance.request(`/r/${f.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ choice: 'relevant', requestId: randomUUID(), reviewVersion: 0, sourceRevision: revision!.r }) });
+  expect(back.status).toBe(200);
+  expect((await t.sql`SELECT type::text, payload FROM background_jobs WHERE profile_id=${f.profileId}`).find((row) => row.type === 'enrich_attachment')?.payload).toMatchObject({ attachmentId: photo!.id });
+});
+it('brings back what the save knew about itself, and never its place in a cohort', async () => {
+  const f = await fixture();
+  const [work] = await t.sql`INSERT INTO experiences(profile_id,name) VALUES (${f.profileId},'The winter workshop') RETURNING id`;
+  await t.sql`UPDATE inspirations SET prompt='What would you make with a free month?', experience_id=${work!.id}, arrived_via='chat', review_after='2027-06-01T00:00:00Z', review_version=3, review_choice='relevant' WHERE id=${f.id}`;
+  await t.sql`UPDATE reflections SET created_at='2026-04-02T09:00:00Z' WHERE inspiration_id=${f.id}`;
+  const [note] = await t.sql`INSERT INTO notes(profile_id,text) VALUES (${f.profileId},'one\nSmall first moves') RETURNING id`;
+  await t.sql`INSERT INTO inspiration_note_origins(profile_id,inspiration_id,note_id,line_start,line_end,quote) VALUES (${f.profileId},${f.id},${note!.id},1,1,'start before you are ready')`;
+  const [chat] = await t.sql`INSERT INTO conversations(id,profile_id) VALUES (${randomUUID()},${f.profileId}) RETURNING id`;
+  const [message] = await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content) VALUES (${randomUUID()},${f.profileId},${chat!.id},1,'user','Small first moves') RETURNING id`;
+  await t.sql`INSERT INTO inspiration_conversation_origins(inspiration_id,profile_id,conversation_id,message_id,authorship) VALUES (${f.id},${f.profileId},${chat!.id},${message!.id},'user')`;
+  const [cohort] = await t.sql`INSERT INTO groups(name,join_code,kind) VALUES ('Winter','WINTER01','cohort') RETURNING id`;
+  await t.sql`INSERT INTO group_members(group_id,profile_id,role) VALUES (${cohort!.id},${f.profileId},'member')`;
+  await t.sql`INSERT INTO group_inspirations(group_id,inspiration_id,profile_id) VALUES (${cohort!.id},${f.id},${f.profileId})`;
+  const about = async () => (await t.sql`SELECT i.prompt, i.experience_id, i.arrived_via, i.review_after, i.review_version, i.review_choice, i.kind, i.source, i.visibility,
+      (SELECT created_at FROM reflections r WHERE r.inspiration_id=i.id) AS answered,
+      (SELECT row_to_json(n) FROM inspiration_note_origins n WHERE n.inspiration_id=i.id) AS note,
+      (SELECT row_to_json(c) FROM inspiration_conversation_origins c WHERE c.inspiration_id=i.id) AS chat FROM inspirations i WHERE i.id=${f.id}`)[0];
+  const before = JSON.parse(JSON.stringify(await about()));
+  await f.app.request(`/api/inspirations/${f.id}`, { method: 'DELETE' });
+  expect((await f.app.request(`/api/inspirations/deleted/${f.id}/restore`, { method: 'POST' })).status).toBe(200);
+  const after = JSON.parse(JSON.stringify(await about()));
+  for (const origin of ['note', 'chat']) for (const time of ['marked_at', 'created_at']) for (const row of [before, after]) if (row[origin]?.[time]) row[origin][time] = new Date(row[origin][time]).toISOString();
+  expect(after).toEqual(before);
+  expect(await t.sql`SELECT 1 FROM group_inspirations`, 'sharing is chosen again, never brought back').toHaveLength(0);
+
+  /* what it pointed at is gone by then: it comes back without it, and comes back */
+  await f.app.request(`/api/inspirations/${f.id}`, { method: 'DELETE' });
+  await t.sql`DELETE FROM notes`; await t.sql`UPDATE conversations SET deleted_at=now()`; await t.sql`DELETE FROM experiences`;
+  expect((await f.app.request(`/api/inspirations/deleted/${f.id}/restore`, { method: 'POST' })).status).toBe(200);
+  expect(await about()).toMatchObject({ prompt: 'What would you make with a free month?', experience_id: null, note: null, chat: { conversation_id: null, message_id: null, authorship: 'user' } });
+});
+it('restores a copy filed before any of that was carried', async () => {
+  const f = await fixture();
+  await t.sql`INSERT INTO deleted_inspirations(id,profile_id,text,source,visibility,reflections,kept_at) VALUES (${randomUUID()},${f.profileId},'An older copy','app','private','[{"question":"Why?","answer":"Because","skipped":false}]'::jsonb,'2026-11-01T00:00:00Z')`;
+  const [copy] = await t.sql`SELECT id FROM deleted_inspirations`;
+  expect((await f.app.request(`/api/inspirations/deleted/${copy!.id}/restore`, { method: 'POST' })).status).toBe(200);
+  expect(await t.sql`SELECT answer FROM reflections WHERE inspiration_id=${copy!.id}`).toEqual([{ answer: 'Because' }]);
+});

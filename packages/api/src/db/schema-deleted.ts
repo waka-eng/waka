@@ -15,6 +15,8 @@ export interface DeletedReflection {
   question: string;
   answer: string | null;
   skipped: boolean;
+  /** When it was answered; not on a copy older than 2026-12-29. */
+  answeredAt?: string;
 }
 
 /** What else comes back with the save, each only if what it points at is still there. */
