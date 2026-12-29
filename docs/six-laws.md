@@ -551,6 +551,20 @@ creature (2026-12-27, "one form") on a short wide window only.
 Held by `test/carry-to-save.test.ts`. **Where else to look:** any column that stacks the
 creature under words, seen at 390 high.
 
+### A name used twice, and what arrives by hand (2026-12-29)
+
+The small 비공개 / 공개 word took the class a public page already had, and its
+rules landed on the page: at a desk the whole page was 369px against the left
+edge with its sentence cut. Nobody looked at the page when the word shipped.
+And "drag and drop screenshots right into the Waka surface" (2026-12-27) was
+true of home and the notepad only: over a chat it did nothing, and over any
+other page the browser opened the picture in WAKA's place. Pasted words on home
+did nothing where dropped words opened the notepad.
+**The rule:** a class names one thing; what home takes by hand, a chat takes too,
+and a page with no place for it refuses it by the pointer itself.
+**Held by** `desk-walk`, `home-drop`, `chat-composer-attachments`.
+**Look next** at 내 영감: it refuses a picture today; it could save it.
+
 ## Law 4 — Don't print what the person can already see or already knows
 
 > *"remove things not 100% necessary"* (pointing at "Enter to keep")

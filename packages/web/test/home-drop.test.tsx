@@ -10,7 +10,8 @@
  *   - while it is held over the window home is marked (the light the sheet
  *     draws), and a drag that leaves the window, or ends, unmarks it and
  *     changes nothing else;
- *   - a pasted picture does the same as a dropped one;
+ *   - a pasted picture, and pasted words, do the same as dropped ones;
+ *   - a file over any other page is refused, never left to the browser;
  *   - a file that is not a picture goes through the note's file button's
  *     door: a PDF is taken, and what that button refuses is refused with
  *     its line, on its tile;
@@ -137,6 +138,36 @@ it('takes a pasted picture the same way, and leaves a paste into a field alone',
   expect(notepad(), 'the paste did not open the notepad').not.toBeNull();
   expect(world!.container.querySelector('.jar-inspiration-composer img, .jar-inspiration-composer .jar-tile'), 'the pasted picture is not on the page').toBeTruthy();
   expect(document.activeElement).toBe(words());
+});
+
+it('opens the notepad with pasted words, as it does with dropped ones, and leaves a paste into a field alone', async () => {
+  await home();
+  const paste = (target: EventTarget, text: string) => {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { files: [], getData: (type: string) => type === 'text/plain' ? text : '' } });
+    target.dispatchEvent(event);
+    return event;
+  };
+  let event!: Event;
+  await act(async () => { event = paste(document.body, 'A line I copied.'); });
+  expect(event.defaultPrevented).toBe(true);
+  await wait();
+  expect(words()!.value).toBe('A line I copied.');
+  await act(async () => { event = paste(words()!, 'more'); });
+  expect(event.defaultPrevented, 'home took a paste meant for the field').toBe(false);
+});
+
+it('refuses a file over a page that has no place for it, so the browser does not open it over WAKA', async () => {
+  await home();
+  await act(async () => { world!.container.querySelector<HTMLElement>('.waka-home-bar-saves')!.click(); });
+  await wait();
+  expect(world!.container.querySelector('.waka-days-card'), 'the list did not open').not.toBeNull();
+  let over!: Event, dropped!: Event;
+  await act(async () => { over = drag('dragover', { files: [shot()] }); dropped = drag('drop', { files: [shot()] }); });
+  expect([over.defaultPrevented, dropped.defaultPrevented]).toEqual([true, true]);
+  expect((over as DragEvent).dataTransfer!.dropEffect).toBe('none');
+  await wait(8);
+  expect(notepad(), 'a refused file opened the notepad').toBeNull();
 });
 
 it('takes a dropped PDF as the note\'s file button takes it, and refuses what that button refuses, in its words', async () => {

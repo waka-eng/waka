@@ -9314,23 +9314,26 @@ const RETRY_READ_LIMIT_MS = 20_000;
          for a line, the same checks and the same refusals on the same
          tiles); a file that is not a picture goes where the note's file
          button goes (`addArrivedFiles`);
-       - words or a link dragged in open the notepad with them, after
+       - words or a link dragged in, or pasted (2026-12-29: a pasted picture
+         was taken and pasted words did nothing), open the notepad with them, after
          whatever the draft already holds (as a share does).
      WHILE IT IS HELD OVER THE WINDOW ONLY LIGHT ANSWERS: the creature
      brightens and the pill, where the page will open, lights its edge. No
      box, no banner, no word. A drag that leaves the window, or ends
      anywhere else, puts everything back exactly.
      ONLY HOME AT REST. With the notepad open its own page takes the drop
-     (`InspirationComposer`); on a chat, a sheet or a saved note nothing
-     here listens. A drag begun inside this window (a link, selected words)
+     (`InspirationComposer`), and a chat puts it on the message being written
+     (`ConversationPanel`). Anywhere else a file is refused by the pointer
+     itself: left alone, the browser opened the picture in WAKA's place
+     (2026-12-29). A drag begun inside this window (a link, selected words)
      is not an arrival and is left alone. A phone has no drag and is not
      listened to. While a save is being prepared the drop is refused in the
      creature's words, never taken and lost. */
   const takesDrop = phase === 'ready' && homeChromeShown && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
   const [dropOver, setDropOver] = useState(false);
-  const arrivals = useRef({ takes: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  const arrivals = useRef({ takes: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
-    takes: takesDrop, busy: preparingInspiration,
+    takes: takesDrop, touch: touchOnly, busy: preparingInspiration,
     files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
     words: words => {
       const before = draftRef.current.trim();
@@ -9347,10 +9350,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const types = [...(event.dataTransfer?.types ?? [])];
       return types.includes('Files') || types.includes('text/plain') || types.includes('text/uri-list');
     };
+    /* A file nothing here takes: "not here", never the browser's own page. */
+    const refuse = (event: DragEvent) => {
+      if (arrivals.current.touch || !event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return;
+      event.preventDefault(); event.dataTransfer.dropEffect = 'none';
+    };
     const started = () => { own = true; };
     const ended = () => { own = false; setDropOver(false); };
     const over = (event: DragEvent) => {
-      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      if (own || event.defaultPrevented || !carries(event)) return;
+      if (!arrivals.current.takes) { refuse(event); return; }
       event.preventDefault();
       setDropOver(true);
     };
@@ -9359,7 +9368,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const left = (event: DragEvent) => { if (!event.relatedTarget) setDropOver(false); };
     const dropped = (event: DragEvent) => {
       setDropOver(false);
-      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      if (own || event.defaultPrevented || !carries(event)) return;
+      if (!arrivals.current.takes) { refuse(event); return; }
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
       const files = [...(event.dataTransfer?.files ?? [])];
@@ -9370,10 +9380,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const pasted = (event: ClipboardEvent) => {
       if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
       const files = [...(event.clipboardData?.files ?? [])];
-      if (!files.length) return;
+      const words = files.length ? '' : plainListText(event.clipboardData?.getData('text/plain') ?? '').trim();
+      if (!files.length && !words) return;
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
-      arrivals.current.files(files);
+      if (files.length) arrivals.current.files(files); else arrivals.current.words(words);
     };
     window.addEventListener('dragstart', started); window.addEventListener('dragend', ended);
     window.addEventListener('dragover', over); window.addEventListener('dragleave', left);
