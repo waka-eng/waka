@@ -128,7 +128,38 @@ export interface ApiAdminCohort {
   joinCode: string;
   people: number;
   seated: boolean;
+  runs: boolean;
   talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
+}
+
+export interface BroadcastToCohortsPayload {
+  requestId: string;
+  groupIds: string[];
+  title: string;
+  intro?: string | null;
+  groupMomentId?: string | null;
+  sourceKind?: ApiBroadcastSourceKind;
+  items: Array<{
+    kind: ApiBroadcastItemKind;
+    body: string;
+    secondaryText?: string | null;
+    attribution?: string | null;
+    url?: string | null;
+  }>;
+  publish: boolean;
+}
+
+export interface ApiBroadcastToCohortsResult {
+  requestId: string;
+  replayed: boolean;
+  people: number;
+  results: Array<{
+    groupId: string;
+    groupName: string;
+    listId: string;
+    status: ApiBroadcastStatus;
+    people: number;
+  }>;
 }
 
 /** GET /api/lists — published cohort lists readable by the signed-in human profile. */
@@ -231,6 +262,16 @@ export async function createAdminCohort(name: string, timezone: string): Promise
       "Failed to create program",
     )
   ).cohort;
+}
+
+export async function broadcastToAdminCohorts(
+  input: BroadcastToCohortsPayload,
+): Promise<ApiBroadcastToCohortsResult> {
+  return postJson<ApiBroadcastToCohortsResult>(
+    apiPath("/admin/cohorts/broadcast"),
+    input,
+    "Failed to share list",
+  );
 }
 
 export async function fetchAdminCohortLists(

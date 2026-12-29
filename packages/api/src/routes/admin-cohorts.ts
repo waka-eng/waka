@@ -20,6 +20,8 @@ import { requireAdminUser } from '../lib/admin-auth.js';
 import {
   adminHubAvailable,
   archiveBroadcastList,
+  broadcastToCohorts,
+  broadcastToCohortsSchema,
   createBroadcastList,
   createBroadcastListSchema,
   listAuthoredLists,
@@ -115,9 +117,36 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       joinCode: created.joinCode,
       people: 0,
       seated: true,
+      runs: true,
       talks: [],
     };
     return c.json({ cohort }, 201);
+  });
+
+  routes.post('/broadcast', async (c) => {
+    const body = await readBody(c, broadcastToCohortsSchema);
+    if (!body) return c.json({ error: 'Invalid broadcast request', code: 'invalid' }, 400);
+    const result = await broadcastToCohorts(getDatabase(), {
+      authorProfileId: c.get('session').profile.id,
+      requestId: body.requestId,
+      groupIds: body.groupIds,
+      title: body.title,
+      intro: body.intro ?? null,
+      groupMomentId: body.groupMomentId ?? null,
+      sourceKind: body.sourceKind,
+      items: body.items,
+      publish: body.publish,
+    });
+    if (!result.ok) {
+      if (result.reason === 'missing_cohorts') {
+        return c.json({ error: 'Cohort not found', code: 'missing_cohorts', missing: result.missing }, 404);
+      }
+      if (result.reason === 'invalid_moment') {
+        return c.json({ error: 'Invalid talk for this cohort', code: 'invalid_moment' }, 400);
+      }
+      return c.json({ error: 'This broadcast was already sent with different details', code: 'already_sent' }, 409);
+    }
+    return c.json(result.data, result.data.replayed ? 200 : 201);
   });
 
   routes.get('/:groupId/lists', async (c) => {

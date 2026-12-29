@@ -15,10 +15,10 @@
  *   4. ten screenshots import at once: choosing them is all, ten saves, a
  *      picture each (a save holds at most six; a screenshot is a thing that moved you);
  *   5. a save made with the network cut waits, says so on home, and arrives by
- *      itself when it returns, in the cohort because that was chosen for it;
- *      nothing else saved here is in the cohort;
- *   6. one saved without the choice is put in the cohort later, from where it
- *      is opened, and taken out again;
+ *      itself when it returns, staying private (nothing saved on home enters
+ *      the cohort automatically);
+ *   6. a line marked publicly during the talk enters the cohort, can be taken
+ *      out from the talk page, and put back in;
  *   7. text reflows at 200%: at half the width, no place scrolls sideways.
  *
  * Saves are made on home's one note screen (the week's own bar went on
@@ -46,6 +46,7 @@ const ORGANIZER_EMAIL = process.env.WAKA_E2E_ORGANIZER_EMAIL ?? "cohort-organize
 const ORGANIZER_PASSWORD = `organizer-${randomBytes(12).toString("hex")}`;
 const UNMARKED = `e2e-unmarked-${randomBytes(4).toString("hex")}`;
 const KEEP = `KEEP 작은 팀 ${randomBytes(3).toString("hex")}`;
+const SHARED = `SHARED 함께 보는 문장 ${randomBytes(3).toString("hex")}`;
 const OFFLINE = `offline 지하 강의실 ${randomBytes(3).toString("hex")}`;
 
 /* Home's bar and its note screen, as `saves-wait.ts` presses them. */
@@ -95,8 +96,9 @@ async function until<T>(read: () => Promise<T | null | undefined | false>, timeo
 async function main() {
   assert.ok(dbUrl, "set DB_CONNECTION_URL to the local stack's database");
   await health(baseUrl);
-  const sql = postgres(dbUrl, { max: 2 });
-  const made: Session[] = [];
+    const sql = postgres(dbUrl, { max: 2 });
+    const made: Session[] = [];
+    let createdCohortId: string | null = null;
   const browser = await launchChromium();
   try {
     step("an organizer makes a cohort with a talk on now; a student joins");
@@ -107,6 +109,7 @@ async function main() {
     const created = await call<{ cohort: { id: string; joinCode: string } }>(organizer, "POST", "/api/groups", { name: "Week e2e 기수", timezone: "Asia/Seoul" });
     assert.equal(created.status, 201, created.text);
     const { id: cohortId, joinCode } = created.json.cohort;
+    createdCohortId = cohortId;
     const now = Date.now();
     const schedule = await call<{ moments: Array<{ id: string; title: string }> }>(organizer, "PUT", `/api/groups/${cohortId}/moments`, {
       moments: [{ title: "지금 talk: Building small", speaker: null, startsAt: new Date(now - 10 * 60_000).toISOString(), endsAt: new Date(now + 50 * 60_000).toISOString() }],
@@ -187,12 +190,10 @@ async function main() {
     assert.deepEqual(ten.map((row) => row.pictures), Array(10).fill(1), "each screenshot is its own save");
     console.log(`    ten screenshots: ten saves, a picture each, all in ${Date.now() - pressed}ms`);
 
-    step("5. a save made with the network cut arrives by itself");
+    step("5. a save made with the network cut arrives by itself and stays private");
     await context.setOffline(true);
     await page.locator(HOME_FIELD).click();
     await page.locator(NOTE_FIELD).fill(OFFLINE);
-    await page.locator('[data-act="in-cohort"]').click();
-    await page.locator('[data-act="public-yes"]').click();
     await page.locator(SAVE).click();
     await page.locator(NOTE_FIELD).waitFor({ state: "detached" });
     await page.locator(WAITING).waitFor();
@@ -205,24 +206,47 @@ async function main() {
     await page.locator(WAITING).waitFor({ state: "detached" });
     const inCohort = async () => (await sql`SELECT i.id, i.text, g.group_moment_id AS talk FROM group_inspirations g JOIN inspirations i ON i.id = g.inspiration_id WHERE g.group_id = ${cohortId}`)
       .map((row) => [row.text, row.talk]);
-    await until(async () => (await inCohort()).length > 0, 15_000, "its place in the cohort");
-    assert.deepEqual(await inCohort(), [[OFFLINE, momentId]], "in the cohort, under the talk that was on, and nothing else is");
+    assert.deepEqual(await inCohort(), [], "home saves stay private unless placed explicitly");
 
-    step("6. one saved without the choice is put in the cohort later, and taken out again");
-    await page.goto(`${baseUrl}/?open=saves&note=${marked[0]!.id}`);
-    const choice = page.locator('.waka-over [data-act="in-cohort"]');
-    await choice.click();
-    await page.locator('.waka-over [data-act="in-cohort"][data-in]').waitFor();
-    assert.deepEqual((await inCohort()).map(([text]) => text).sort(), [KEEP, OFFLINE].sort());
-    await choice.click();
-    await page.locator('.waka-over [data-act="in-cohort"]:not([data-in])').waitFor();
-    assert.deepEqual(await inCohort(), [[OFFLINE, momentId]]);
-    console.log("    in with one press, out with the next");
+    step("6. a line marked publicly enters the cohort, comes out with one press, and goes back in");
+    await page.goto(`${baseUrl}/week`);
+    await page.locator("[data-now-talk]").click();
+    const liveNote = page.locator("[data-note] textarea");
+    await liveNote.waitFor();
+    const existing = await liveNote.inputValue();
+    await liveNote.fill(`${existing}\n${SHARED}`);
+    await liveNote.evaluate((area: HTMLTextAreaElement) => {
+      const at = area.value.lastIndexOf("\n") + 3;
+      area.setSelectionRange(at, at);
+    });
+    await page.locator('[data-note] [data-act="in-cohort"]').click();
+    const confirmPublic = page.locator('[data-act="public-yes"]');
+    await confirmPublic.waitFor();
+    await confirmPublic.click();
+    await page.locator('[data-act="mark"]').click();
+    await until(async () => (await inCohort()).length === 1, 15_000, "public mark in cohort");
+    assert.deepEqual(await inCohort(), [[SHARED, momentId]]);
+    const mineToggle = page.locator('[data-mine] [data-act="in-cohort"]').first();
+    await mineToggle.waitFor();
+    await mineToggle.click();
+    await page.locator('[data-mine] [data-act="in-cohort"]:not([data-in])').first().waitFor();
+    await until(async () => (await inCohort()).length === 0, 10_000, "removed from cohort");
+    assert.deepEqual(await inCohort(), []);
+    await page.locator('[data-mine] [data-act="in-cohort"]:not([data-in])').first().click();
+    await page.locator('[data-mine] [data-act="in-cohort"][data-in]').first().waitFor();
+    await until(async () => (await inCohort()).length === 1, 10_000, "re-added to cohort");
+    assert.deepEqual(await inCohort(), [[SHARED, momentId]]);
+    console.log("    in with a public mark, out with one press, back in with the next");
 
     step("7. text reflows at 200%: no place scrolls sideways at half the width");
     /* Against the screen, not the page's own idea of its width: a phone's
        page grows to fit what sticks out of it, and then agrees with itself. */
-    const places = { home: ["/", HOME_FIELD], "the week": ["/week", "[data-note] textarea"], "an opened inspiration": [`/?open=saves&note=${marked[0]!.id}`, ".waka-note-page"] } as const;
+    const places = {
+      home: ["/", HOME_FIELD],
+      "the week": ["/week", "[data-now-talk]"],
+      "the live talk": [`/together/c/${cohortId}/t/${momentId}`, "[data-note] textarea"],
+      "an opened inspiration": [`/?open=saves&note=${marked[0]!.id}`, ".waka-note-page"],
+    } as const;
     for (const width of [390, 195]) for (const [place, [path, there]] of Object.entries(places)) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 422 });
       await page.goto(`${baseUrl}${path}`);
@@ -235,7 +259,10 @@ async function main() {
     await context.close();
   } finally {
     await browser.close();
-    if (!keepData) for (const session of made) await deleteAccount(session).catch(() => undefined);
+    if (!keepData) {
+      if (createdCohortId) await sql`DELETE FROM groups WHERE id = ${createdCohortId}`.catch(() => undefined);
+      for (const session of made) await deleteAccount(session).catch(() => undefined);
+    }
     await sql.end();
   }
   console.log("week: every step passed");

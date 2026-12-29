@@ -39,6 +39,7 @@ import { smallerAnswers } from './lib/smaller-answers.js';
 import { recordOperationalFault } from './lib/operational-fault.js';
 
 import { adminBackgroundJobsRoutes } from "./routes/admin-background-jobs.js";
+import { createAdminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { createAdminCohortRoutes } from "./routes/admin-cohorts.js";
 import { createListRoutes } from "./routes/lists.js";
 import { attachmentsRoutes } from "./routes/attachments.js";
@@ -158,6 +159,7 @@ app.route("/api/public/profiles", publicProfileRoutes);
 // gate, requireAuth, and admin allowlist, so the namespace stays hidden by
 // default while still returning 401 for anonymous callers when enabled.
 app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
+app.route("/api/admin/analytics", createAdminAnalyticsRoutes());
 app.route("/api/admin/cohorts", createAdminCohortRoutes());
 app.route("/api/lists", createListRoutes());
 

@@ -186,7 +186,12 @@ const SECTIONS = {
   cohortWhoElseFirstShown: whole(t.whoElseFirstShown, { where: mine(t.whoElseFirstShown.profileId), by: [t.whoElseFirstShown.shownAt, t.whoElseFirstShown.groupId] }),
   weekReadings: whole(t.weekReadings, { where: mine(t.weekReadings.profileId), by: [t.weekReadings.writtenAt, t.weekReadings.id] }),
   tonightLines: whole(t.tonightLines, { where: mine(t.tonightLines.profileId), by: [t.tonightLines.writtenAt, t.tonightLines.id] }),
-  /* That somebody was suggested to them, and when. Not who. */
+  /* The team, bus and tours they said they are in, by the organizer's names for them. */
+  cohortGroupings: some(t.cohortGroupingMembers, { fields: { groupId: t.cohortGroupingMembers.groupId, kind: t.cohortGroupingMembers.kind, pickedAt: t.cohortGroupingMembers.createdAt,
+    label: sql<string>`(SELECT g.label FROM cohort_groupings g WHERE g.id = ${t.cohortGroupingMembers.groupingId})` },
+    where: mine(t.cohortGroupingMembers.profileId), by: [t.cohortGroupingMembers.createdAt, t.cohortGroupingMembers.groupingId] }),
+  /* That somebody was suggested to them, and when. Not who, and not the chance
+     to meet it was chosen for: that is where the other one will be too. */
   cohortMeetings: some(t.cohortMeetings, { fields: { groupId: t.cohortMeetings.groupId, suggestedAt: t.cohortMeetings.suggestedAt },
     where: (id) => or(eq(t.cohortMeetings.firstProfileId, id), eq(t.cohortMeetings.secondProfileId, id)), by: [t.cohortMeetings.suggestedAt, t.cohortMeetings.id] }),
   /* Their own answer after one. Not what the other said, nor whether both said yes. */
@@ -272,7 +277,7 @@ export const LEFT_OUT: Record<string, string> = {
   /* people who find each other: what stands between them, and what waits */
   peopleFound: "how many were asked and until when: their own side of it is in peopleFound", peopleChats: "the talk itself, no words but the topic, which is in peopleChats for whoever wrote it", peoplePairs: "that WAKA once brought two people up: about both, told to neither", peopleAsks: "WAKA's own questions, with no person in them", peopleLinks: "a hash of a key", peopleLinkTries: "a counter against misuse, by a hash", peopleTellings: "a notice waiting to be sent, no words",
   /* other people's, or everybody's */
-  groupMoments: "the program's own schedule", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
+  groupMoments: "the program's own schedule", cohortGroupings: "the program's own list of teams, buses and tours", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",
   broadcastItems: "authored list items belong to a shared list, not a profile", accountActivityDays: "daily aggregate activity date, no words",
 };
