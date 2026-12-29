@@ -57,14 +57,13 @@ export function PublicChoice({ on, onChange, scope, locale, disabled, cohortId, 
   const [asking, setAsking] = useState(false);
   const words = useId();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const explainKey = cohortId ? `publicExplained:${cohortId}` : "publicExplained";
   const askText = cohortName?.trim()
     ? formatMessage(locale, "publicAskNamed", { name: cohortName.trim() })
     : say("publicAsk");
   const press = () => {
     if (on) onChange(false);
     else if (asking) setAsking(false);
-    else if (readProfileText(scope, explainKey)) onChange(true);
+    else if (cohortId ? readProfileText(scope, `publicExplained:${cohortId}`) : readProfileText(scope, "publicExplained")) onChange(true);
     else setAsking(true);
   };
   return (
@@ -74,7 +73,20 @@ export function PublicChoice({ on, onChange, scope, locale, disabled, cohortId, 
       {asking && !on ? (
         <div className="waka-public-choice-ask" ref={intoView} role="group" aria-labelledby={words} data-public-ask>
           <p id={words} role="status">{askText}</p>
-          <button type="button" className="waka-public-choice-button" data-act="public-yes" disabled={disabled} onClick={() => { writeProfileText(scope, explainKey, "1"); setAsking(false); onChange(true); }}>{say("publicYes")}</button>
+          <button
+            type="button"
+            className="waka-public-choice-button"
+            data-act="public-yes"
+            disabled={disabled}
+            onClick={() => {
+              if (cohortId) writeProfileText(scope, `publicExplained:${cohortId}`, "1");
+              else writeProfileText(scope, "publicExplained", "1");
+              setAsking(false);
+              onChange(true);
+            }}
+          >
+            {say("publicYes")}
+          </button>
           <button type="button" className="waka-public-choice-button" data-act="public-no" onClick={() => setAsking(false)}>{say("publicNo")}</button>
         </div>
       ) : null}

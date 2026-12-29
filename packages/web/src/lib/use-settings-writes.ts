@@ -51,12 +51,16 @@ import type { SupportedLocale } from "./locales";
 type Trouble = "waits" | "refused" | null;
 
 export interface SettingsWritesInput {
+  /** The profile this name and language are of. What waits is theirs alone:
+      it is dropped here when another person is signed in on this page, and one
+      already on its way says whose it is, so the server refuses it. */
+  owner: string;
   accountName: string;
   /** The language the account holds now. */
   locale: SupportedLocale;
   /** Writes the name; resolves with the name the server confirmed. */
-  updateName: (name: string, preferredLocale: SupportedLocale) => Promise<string | undefined>;
-  updateLocale: (preferredLocale: SupportedLocale) => Promise<unknown>;
+  updateName: (name: string, preferredLocale: SupportedLocale, as: string) => Promise<string | undefined>;
+  updateLocale: (preferredLocale: SupportedLocale, as: string) => Promise<unknown>;
   /** How long the field must be still before its name is written. */
   settleMs: number;
 }
@@ -95,6 +99,16 @@ export function useSettingsWrites(input: SettingsWritesInput) {
     setConfirmed(null);
   }, [input.accountName]);
 
+  const owner = useRef(input.owner);
+  useEffect(() => {
+    if (owner.current === input.owner) return;
+    owner.current = input.owner;
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null; nameToken.current += 1; localeToken.current += 1;
+    owedName.current = null; owedLocale.current = null; lastSent.current = null; confirmedRef.current = null;
+    setTyped(null); setConfirmed(null); setNameTrouble(null); setLocaleTrouble(null); setNameBusy(false); setLocaleBusy(false);
+  }, [input.owner]);
+
   /** Run after every write already queued; never rejects the queue itself. */
   const enqueue = useCallback(<T,>(write: () => Promise<T>): Promise<T> => {
     const run = chain.current.then(write);
@@ -115,11 +129,11 @@ export function useSettingsWrites(input: SettingsWritesInput) {
 
   const sendName = useCallback((value: string): Promise<void> => {
       const trimmed = value.trim();
-      const mine = ++nameToken.current;
+      const mine = ++nameToken.current, as = live.current.owner;
       lastSent.current = trimmed;
       namePending.current += 1;
       setNameBusy(true);
-      return enqueue(() => live.current.updateName(trimmed, acceptedLocale.current))
+      return enqueue(() => live.current.updateName(trimmed, acceptedLocale.current, as))
         .then(
           (serverName) => {
             /* Only the NEWEST rename's landing settles what was sent; an older
@@ -151,10 +165,10 @@ export function useSettingsWrites(input: SettingsWritesInput) {
   useAgainByItself(nameTrouble === "waits", () => (owedName.current === null ? undefined : sendName(owedName.current)));
 
   const sendLocale = useCallback((next: SupportedLocale): Promise<void> => {
-    const mine = ++localeToken.current;
+    const mine = ++localeToken.current, as = live.current.owner;
     localePending.current += 1;
     setLocaleBusy(true);
-    return enqueue(() => live.current.updateLocale(next).then(
+    return enqueue(() => live.current.updateLocale(next, as).then(
       /* inside the task, so it happens before the queue moves on */
       (result) => { acceptedLocale.current = next; return result; },
     ))
@@ -181,7 +195,7 @@ export function useSettingsWrites(input: SettingsWritesInput) {
     failed: nameTrouble !== null || localeTrouble !== null,
     /** What to say: a refusal first, since only that one waits for them. */
     said: nameTrouble === "refused" ? "profileSaveError" as const : localeTrouble === "refused" ? "worldPressAgain" as const
-      : nameTrouble || localeTrouble ? "worldSendsItself" as const : null,
+      : nameTrouble || localeTrouble ? "worldSendsWhileOpen" as const : null,
     onName,
     onLocale,
   };

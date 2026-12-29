@@ -16,42 +16,34 @@
  * makes the field as tall as its words, so the page scrolls and the field
  * never does. While a line is being typed, the lit ones stay lit.
  *
- * Order is kept: every write of the note and every mark goes through one
- * chain, so an older write can never land after a newer one. A mark carries
- * the words the phone sees and its own id; it is queued on the phone first,
- * so a mark made in a dead hall is sent when the network returns, once. A
- * mark the server refuses (the note changed elsewhere, or longer than a
- * save) is said plainly and dropped.
+ * WHAT IS TYPED IS NEVER WIPED (2026-12-29). The phone's copy stands at once,
+ * and what is typed before the server has answered is put with what it
+ * answers. Sending is `lib/talk-notes`: one text, one line after another, from
+ * any page. This page draws it. A letter still being composed is never touched:
+ * lines from another device wait for it to end. A line longer than a save is
+ * said plainly and dropped; it is still in the note.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { ApiError } from "../lib/api/http";
 import { HomeActionIcon } from "./HomeActionIcon";
-import { markNoteLines, noteExportPath, readMomentNote, writeMomentNote, type ApiMomentNote } from "../lib/api/notes";
+import { noteExportPath, type ApiMomentNote } from "../lib/api/notes";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linesAt, litLines } from "../lib/note-lines";
-import { readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
+import { profileStorageKey, type ProfileStorageScope } from "../lib/profile-storage";
+import { heardFromTab, keepTalkMark, keepTalkText, NOTE_MAX_CHARS, openTalk, sendTalk, talkMarks, talkText, talkUnkept, watchTalkNotes } from "../lib/talk-notes";
 import { textLang } from "../lib/text-lang";
-import { useNetworkGone } from "../lib/use-network-gone";
 
 export const NOTE_SEND_PAUSE_MS = 800;
 /** How often a note that could not be sent is tried again while it is on screen. */
 export const NOTE_AGAIN_MS = 30_000;
 
-interface Unsent { text: string; unsent: boolean }
-interface QueuedMark { clientMarkId: string; text: string; lineStart: number; lineEnd: number; expected: string; inCohort: boolean; /** when it was pressed, not when the network let it go */ at?: string }
-
-/** A refusal that sending again will not change. */
-const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
 
-export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside, onlyWritten = false, onMarked, onLanded, onLit }: { /** A saved line reached the server: whether it was made public. */ onLanded?: (inCohort: boolean) => void; /** The saves whose lines are lit here now. */ onLit?: (ids: readonly string[]) => void; /** A line was saved: whatever was chosen for it was that line's. */ onMarked?: () => void; scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode;
+export function MomentNote({ scope, momentId, groupId, locale, focus = false, inCohort = false, beside, onlyWritten = false, onMarked, onLanded, onLit }: { /** A saved line reached the server: whether it was made public. */ onLanded?: (inCohort: boolean) => void; /** The saves whose lines are lit here now. */ onLit?: (ids: readonly string[]) => void; /** A line was saved: whatever was chosen for it was that line's. */ onMarked?: () => void; scope: ProfileStorageScope; momentId: string; /** whose talk it is */ groupId?: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode;
   /** A talk that is over (2026-12-28): its note stands only if something was
       written in it. An empty field under every past talk is a control with
       nothing to do; the talk on now always has its note. */ onlyWritten?: boolean }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const networkGone = useNetworkGone();
-  const name = `weekNote:${momentId}`;
   const [text, setText] = useState("");
   const [read, setRead] = useState(false);
   const [note, setNote] = useState<ApiMomentNote | null>(null);
@@ -65,82 +57,101 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
   const latest = useRef("");
   /* Read when a mark lands, which can be long after the press. */
   const landed = useRef(onLanded); landed.current = onLanded;
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
-  const marksName = `weekNoteMarks:${momentId}`;
-
-  const remember = (value: Unsent) => writeProfileText(scope, name, JSON.stringify(value));
-  const queued = (): QueuedMark[] => { try { return JSON.parse(readProfileText(scope, marksName) ?? "[]") as QueuedMark[]; } catch { return []; } };
-  const setQueued = (list: QueuedMark[]) => writeProfileText(scope, marksName, JSON.stringify(list));
-  /* One after another, in the order asked: the note's writes and its marks. */
-  const inOrder = <T,>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.current.then(work, work);
-    chain.current = next.catch(() => undefined);
-    return next;
+  const [stuck, setStuck] = useState<"worldComposerTooLong" | "worldNotSaved" | null>(null);
+  const composing = useRef(false), joined = useRef({ before: "", after: "" });
+  /** Where the caret goes once words were put in around it. */
+  const caret = useRef<[number, number] | null>(null);
+  const show = (value: string, moved = 0) => {
+    const area = field.current;
+    if (area && document.activeElement === area) caret.current = [area.selectionStart + moved, area.selectionEnd + moved];
+    latest.current = value; setText(value);
   };
+  /** The words the field itself holds. What came from elsewhere is drawn a
+      moment after it is known, and a letter typed in that moment is typed on these. */
+  const drawn = useRef("");
+  useLayoutEffect(() => { drawn.current = text; }, [text]);
+  useLayoutEffect(() => { if (caret.current) { field.current?.setSelectionRange(...caret.current); caret.current = null; } }, [text]);
+  const send = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = null; return sendTalk(scope, momentId).catch(() => undefined); };
 
-  const sendNow = async (value: string): Promise<ApiMomentNote | null> => {
-    try {
-      const sent = await writeMomentNote(momentId, value);
-      if (latest.current === value) remember({ text: value, unsent: false });
-      setNote(sent); setWaiting(false);
-      return sent;
-    } catch { setWaiting(true); return null; }
-  };
-  const send = (value: string) => inOrder(() => sendNow(value));
-
-  /* Send the marks waiting on the phone, oldest first, each after its own
-     words are on the server. Stops at the first that cannot go yet. */
-  const sendMarks = () => inOrder(async () => {
-    for (const mark of queued()) {
-      const current = await sendNow(mark.text);
-      if (!current) return;
-      try {
-        const saved = await markNoteLines(current.id, { lineStart: mark.lineStart, lineEnd: mark.lineEnd, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId, ...(mark.at ? { markedAt: mark.at } : {}) });
-        setNote((was) => (was ? { ...was, marks: [...was.marks.filter((m) => m.inspirationId !== saved.inspirationId), { inspirationId: saved.inspirationId, lineStart: mark.lineStart, lineEnd: mark.lineEnd, markedAt: new Date().toISOString() }] } : was));
-        setKept(mark.expected ? "lit" : "said");
-        landed.current?.(mark.inCohort);
-      } catch (error) {
-        if (!refused(error)) { setWaiting(true); return; }
-        setNotKept(true);
-      }
-      setQueued(queued().filter((m) => m.clientMarkId !== mark.clientMarkId));
-    }
-    setWaiting(false);
-  });
+  const sendSoon = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void send(), NOTE_SEND_PAUSE_MS); };
 
   useEffect(() => {
     let alive = true;
-    let local: Unsent | null = null;
-    try { local = JSON.parse(readProfileText(scope, name) ?? "null") as Unsent | null; } catch { local = null; }
-    void readMomentNote(momentId).then((server) => {
+    /* The phone's copy at once; the server's when it answers, unless something was typed. */
+    composing.current = false; joined.current = { before: "", after: "" };
+    const kept = talkText(scope, momentId)?.text ?? "";
+    latest.current = kept; setText(kept); setNote(null); setRead(Boolean(kept)); setKept(false); setNotKept(false);
+    const state = () => {
+      const row = talkText(scope, momentId), waits = Boolean(row?.unsent) || talkMarks(scope, momentId).length > 0;
+      setWaiting(waits && Boolean(row?.tried) && !row?.refused);
+      setStuck(waits && row?.refused ? (row.text.length > NOTE_MAX_CHARS ? "worldComposerTooLong" : "worldNotSaved") : null);
+    };
+    state();
+    const stop = watchTalkNotes((news) => {
+      if (news.momentId !== momentId || news.scope.profileId !== scope.profileId || news.scope.accountId !== scope.accountId) return;
+      if (news.kind === "note") setNote(news.note);
+      if (news.kind === "joined") {
+        if (composing.current) joined.current = { before: news.before + joined.current.before, after: joined.current.after + news.after };
+        else show(news.before + latest.current + news.after, news.before.length);
+      }
+      if (news.kind === "line") {
+        const { mark, saved } = news;
+        if (saved) setNote((was) => (was ? { ...was, marks: [...was.marks.filter((m) => m.inspirationId !== saved.inspirationId), { ...saved, markedAt: new Date().toISOString() }] } : was));
+        setKept(saved && mark.expected ? "lit" : "said");
+        landed.current?.(mark.inCohort);
+      }
+      if (news.kind === "line-refused") setNotKept(true);
+      if (news.kind === "rests") state();
+    });
+    void openTalk(scope, momentId).then((found) => {
       if (!alive) return;
-      const value = local?.unsent ? local.text : server?.text ?? local?.text ?? "";
-      latest.current = value; setText(value); setNote(server); setRead(true);
-      if (local?.unsent) void send(local.text);
-      if (queued().length) void sendMarks();
+      const row = talkText(scope, momentId);
+      if (found) setNote((was) => was ?? found);
+      if (!composing.current && row && row.text !== latest.current) show(row.text);
+      setRead(true);
       if (focus) field.current?.focus();
-    }).catch(() => { if (!alive) return; setRead(true); if (local) { latest.current = local.text; setText(local.text); setWaiting(local.unsent || queued().length > 0); } });
+    }).catch(() => { if (alive) setRead(true); });
     let trying: Promise<unknown> | null = null;
     const again = () => {
-      if (document.visibilityState === "hidden") return;
-      let stored: Unsent | null = null;
-      try { stored = JSON.parse(readProfileText(scope, name) ?? "null") as Unsent | null; } catch { stored = null; }
-      trying = Promise.all([stored?.unsent ? send(stored.text) : null, queued().length ? sendMarks() : null]).finally(() => { trying = null; });
+      /* PUT AWAY IN THE MIDDLE OF A WORD: what is on the screen goes now. */
+      const words = field.current?.value;
+      if (document.visibilityState === "hidden" && words !== undefined && words !== latest.current) change(words);
+      if (document.visibilityState === "hidden" && !timer.current) return;
+      trying = send().finally(() => { trying = null; });
+    };
+    /* The same talk in another tab: one note, so what was typed there stands here. */
+    const other = (event: StorageEvent) => {
+      if (event.key !== profileStorageKey(scope, `weekNote:${momentId}`) || composing.current) return;
+      const now = heardFromTab(scope, momentId, latest.current, event.newValue);
+      if (now && now.text !== latest.current) show(now.text);
+      if (now?.back) sendSoon();
     };
     /* When the network returns, when the page is shown again, and on a clock:
        a server in trouble never says it is better (2026-12-28). With nothing
        waiting each of these sends nothing. */
-    window.addEventListener("online", again); document.addEventListener("visibilitychange", again);
-    const clock = window.setInterval(() => { if (!trying) again(); }, NOTE_AGAIN_MS);
-    return () => { alive = false; window.clearInterval(clock); window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); if (timer.current) window.clearTimeout(timer.current); };
+    window.addEventListener("online", again); document.addEventListener("visibilitychange", again); window.addEventListener("storage", other);
+    const clock = window.setInterval(() => { if (!trying && document.visibilityState !== "hidden") again(); }, NOTE_AGAIN_MS);
+    return () => {
+      alive = false; stop(); window.clearInterval(clock); window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); window.removeEventListener("storage", other);
+      /* Left before the pause was over: it goes from wherever they went. */
+      if (timer.current) void send();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per talk and profile
-  }, [momentId, scope.profileId]);
+  }, [momentId, scope.accountId, scope.profileId]);
 
   const change = (value: string) => {
-    latest.current = value; setText(value); setKept(false); setNotKept(false);
-    remember({ text: value, unsent: true });
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void send(value), NOTE_SEND_PAUSE_MS);
+    const put = joined.current, had = put.before + drawn.current + put.after;
+    latest.current = value; drawn.current = value; setText(value); setKept(false); setNotKept(false);
+    const more = keepTalkText(scope, momentId, put.before + value + put.after, had);
+    if (more && composing.current) joined.current = { ...put, after: `${put.after}\n${more}` };
+    else if (more) show(`${value}\n${more}`);
+    sendSoon();
+  };
+  const composed = (value: string) => {
+    composing.current = false;
+    const { before, after } = joined.current;
+    if (!before && !after) return;
+    joined.current = { before: "", after: "" }; show(before + value + after, before.length);
   };
 
   /** Where the caret is: which line a save would take. */
@@ -156,13 +167,12 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     const words = area?.value ?? text;
     if (words !== text) change(words);
     const lines = linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0);
-    if (timer.current) window.clearTimeout(timer.current);
     const expected = words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim();
     setKept(false); setNotKept(false);
     /* On the phone first: a mark made with no network is sent when it returns. */
-    setQueued([...queued(), { clientMarkId: newId(), text: words, ...lines, expected, inCohort: inCohort && Boolean(expected), at: new Date().toISOString() }]);
+    keepTalkMark(scope, momentId, { clientMarkId: newId(), ...lines, expected, inCohort: inCohort && Boolean(expected), at: new Date().toISOString(), ...(groupId ? { groupId } : {}) });
     onMarked?.();
-    await sendMarks();
+    await send();
   };
 
   useEffect(() => {
@@ -204,6 +214,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
           <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
             aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => { setTouched(true); change(event.target.value); }} onSelect={place}
             onPointerDown={() => setTouched(true)}
+            onCompositionStart={() => { composing.current = true; }} onCompositionEnd={(event) => composed(event.currentTarget.value)}
             /* Pressed near the foot, what saves it comes up with it (2026-12-28). */
             onFocus={(event) => { setTouched(true); event.currentTarget.closest(".waka-moment-note-sheet")?.nextElementSibling?.scrollIntoView?.({ block: "nearest" }); }} />
         </div>
@@ -213,7 +224,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
         ) : null}
         {/* the choice is about the line being saved: beside a saved one it would say what that one is, wrongly */}
         {here.length && !done ? beside : null}
-        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
+        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id, scope.profileId)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
       </div>
       </div>
       {lit.size ? (
@@ -223,7 +234,8 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       ) : null}
       {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
       {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
-      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say(networkGone ? "weekWaiting" : "worldSendsItself")}</p> : null}
+      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say(talkUnkept(scope, momentId) ? "worldSendsWhileOpen" : "worldSendsItself")}</p> : null}
+      {stuck ? <p className="waka-moment-note-quiet" role="status" data-note-stuck>{say(stuck)}</p> : null}
     </section>
   );
 }

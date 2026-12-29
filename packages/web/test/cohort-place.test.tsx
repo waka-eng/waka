@@ -5,9 +5,9 @@
  *
  * Covers every control pressed:
  * - `CohortTalk`: classmates' saves, `What you saved` + speaker quote + `WhoElse`,
- *   toggling `PublicChoice` on/off (with network failure retry), `More` fold,
- *   empty vs unread distinction, visibility re-read, and live `[photo | mic]` bar
- *   vs past-talk `<` alone.
+ *   toggling `PublicChoice` on/off (with network failure retry + persistence),
+ *   `More` fold, empty vs unread distinction, visibility re-read, and live
+ *   `[photo | mic]` bar vs past-talk `<` alone.
  * - `CohortPeople`: everyone open by default (never counted), `Someone to meet`,
  *   `Put me in a pod` with plain explanation, pod step + met toggles, two-press
  *   `Leave`, organizer seeing neither Leave nor Pod nor Meetings, and offline retry.
@@ -122,6 +122,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     return net.pod;
   },
   sayNoToPod: async () => {
+    if (net.eats) throw new TypeError('Failed to fetch');
     net.no += 1;
   },
   setPodMet: async (_g: string, met: boolean, how?: 'in_person' | 'online') => {
@@ -138,7 +139,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   answerMeeting: async (_g: string, id: string, answer: 'keep_talking' | 'not_now') => {
     if (net.eats) throw new TypeError('Failed to fetch');
     net.answers.push(`${id}:${answer}`);
-    net.meetings = net.meetings.map((m) => (m.id === id ? { ...m, mine: answer } : m));
+    net.meetings = net.meetings.map((m) => (m.id === id && !m.both ? { ...m, mine: answer } : m));
     return net.meetings;
   },
 }));
@@ -217,7 +218,13 @@ const openPeople = async () => {
   await act(async () =>
     root.render(
       <MemoryRouter>
-        <CohortPeople cohortId="c-1" locale="ko-KR" onBack={() => undefined} onLeft={() => { left += 1; }} />
+        <CohortPeople
+          scope={{ accountId: 'a-1', profileId: 'p-a' }}
+          cohortId="c-1"
+          locale="ko-KR"
+          onBack={() => undefined}
+          onLeft={() => { left += 1; }}
+        />
       </MemoryRouter>,
     ),
   );
@@ -330,16 +337,26 @@ it('CohortPeople hides Leave, Pod, and Meetings from the organizer and shows app
   expect(host.querySelector('[data-act="pod-met"]')?.textContent).toBe('오늘 온라인으로 만났어요');
 });
 
-it('CohortTalk and CohortPeople show waiting presses when network drops and retry on online (except Leave)', async () => {
-  const WAITS = '아직 못 보냈어요. 알아서 다시 보낼게요.';
+const WAITS = '아직 못 보냈어요. 알아서 다시 보낼게요.';
+const comesBack = async () => {
+  net.eats = false;
+  await act(async () => { window.dispatchEvent(new Event('online')); });
+  await settle();
+};
+
+it('CohortTalk and CohortPeople show waiting presses when network drops, keep them across navigation, and retry on online (except Leave)', async () => {
   await openTalk(m1);
   net.eats = true;
   await click(host.querySelector('[data-mine] [data-act="in-cohort"]'));
   expect(texts('[data-press-waits]')).toEqual([WAITS]);
-  net.eats = false;
-  await act(async () => { window.dispatchEvent(new Event('online')); });
-  await settle();
+  // Leave and come back: still says public and waiting, then sends when online
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await openTalk(m1);
+  expect([texts('[data-mine] [data-act="in-cohort"]')[0], texts('[data-press-waits]')]).toEqual(['공개', [WAITS]]);
+  await comesBack();
   expect(net.takenOut).toEqual(['s-mine']);
+  expect([texts('[data-mine] [data-act="in-cohort"]')[0], texts('[data-press-waits]')]).toEqual(['비공개', []]);
 
   await act(async () => root.unmount());
   root = createRoot(host);
@@ -348,8 +365,44 @@ it('CohortTalk and CohortPeople show waiting presses when network drops and retr
   await click(host.querySelector('[data-act="leave"]'));
   await click(host.querySelector('[data-act="leave"]'));
   expect(texts('[data-press-waits]')).toEqual(['반영하지 못했어요. 다시 눌러 주세요.']);
-  net.eats = false;
-  await act(async () => { window.dispatchEvent(new Event('online')); });
-  await settle();
+  await comesBack();
   expect(net.left).toEqual([]);
+});
+
+it('CohortPeople keeps meeting answers and pod yes across navigation, lets a waiting pod yes be taken back, and keeps "we met" page-only', async () => {
+  net.meetings = ['mt-1', 'mt-2'].map((id) => ({
+    id,
+    with: { profileId: `p-${id}`, name: `학생 ${id}`, hue: 200 },
+    suggestedAt: '2027-01-24T00:00:00Z',
+    mine: null,
+    both: false,
+  }));
+  await openPeople();
+  net.eats = true;
+  await click(host.querySelector('[data-meeting="mt-1"] [data-act="keep-talking"]'));
+  await click(host.querySelector('[data-meeting="mt-2"] [data-act="not-now"]'));
+  expect([...host.querySelectorAll('[data-meeting]')].map((el) => el.querySelector('[data-press-waits]')?.textContent)).toEqual([WAITS, WAITS]);
+  await click(host.querySelector('[data-act="pod-open"]'));
+  await click(host.querySelector('[data-act="pod-yes"]'));
+
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await openPeople();
+  expect(host.querySelector('[data-pod-ask] [data-press-waits]')?.textContent).toBe(WAITS);
+  await click(host.querySelector('[data-act="pod-no"]'));
+  await comesBack();
+  expect(net.answers.sort()).toEqual(['mt-1:keep_talking', 'mt-2:not_now']);
+  expect([net.yes, net.no, texts('[data-press-waits]')]).toEqual([[], 1, []]);
+
+  // "We met today" is page-only
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  net.meetings = [];
+  net.pod = { optedIn: true, city: null, pod: { line: null, members: [] } };
+  await openPeople();
+  net.eats = true;
+  await click(host.querySelector('[data-how="online"]'));
+  expect(texts('[data-press-waits]')).toEqual(['아직 못 보냈어요. 이 화면을 열어 두면 알아서 보낼게요.']);
+  await comesBack();
+  expect(host.querySelector('[data-act="pod-met"][aria-pressed="true"]')).not.toBeNull();
 });

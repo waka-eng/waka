@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { useAgainByItself, usePressGoes } from "../lib/again-by-itself";
+import { useAgainByItself } from "../lib/again-by-itself";
 import {
   listCohortSaves,
   readCohortAfter,
@@ -23,7 +23,7 @@ import {
 } from "../lib/api/cohorts";
 import type { ApiReaderBroadcastListSummary } from "../lib/api/lists";
 import type { BarPress } from "../lib/bar-handoff";
-import { placeSaveInCohort, takeSaveOutOfCohort } from "../lib/cohort-placement";
+import { keepPress, keyOf, pressKept, useKeptPresses, useSendsKeptPresses } from "../lib/cohort-placement";
 import { dictationAvailable } from "../lib/use-dictation";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linkWords } from "../lib/link-words";
@@ -119,8 +119,17 @@ export function CohortTalk({
   const [out, setOut] = useState<readonly string[]>([]);
   const [into, setInto] = useState<readonly string[]>([]);
   const [all, setAll] = useState(false);
-  const placing = usePressGoes();
-  const [pressedOn, setPressedOn] = useState<string | null>(null);
+  const about = (id: string) => ({ what: "save", groupId: cohortId, id } as const);
+  const placing = useKeptPresses(scope, ({ press: one, now }) => {
+    if (now !== "landed" || one.what !== "save" || one.groupId !== cohortId) return;
+    setOut((was) => (one.in ? was.filter((id) => id !== one.id) : [...was, one.id]));
+    setInto((was) => (one.in ? [...was, one.id] : was.filter((id) => id !== one.id)));
+  });
+  useSendsKeptPresses(scope);
+  const goingIn = (id: string) => {
+    const kept = scope ? pressKept(scope, keyOf(about(id))) : null;
+    return kept?.what === "save" && kept.in;
+  };
 
   const look = useCallback(async (): Promise<SeenTalk> => {
     let unread = false;
@@ -175,17 +184,8 @@ export function CohortTalk({
   }, [onBack]);
 
   const setPublic = (inspirationId: string, to: boolean) => {
-    setPressedOn(inspirationId);
-    return placing.go(async () => {
-      if (!scope) return;
-      if (to) await placeSaveInCohort(scope, inspirationId, cohortId, moment.id);
-      else await takeSaveOutOfCohort(scope, inspirationId, cohortId);
-      const placed = to
-        ? (await listCohortSaves(cohortId, moment.id).catch(() => null))?.some((save) => save.inspirationId === inspirationId) ?? true
-        : false;
-      setOut((was) => (placed ? was.filter((id) => id !== inspirationId) : [...was, inspirationId]));
-      setInto((was) => (placed ? [...was, inspirationId] : was.filter((id) => id !== inspirationId)));
-    });
+    if (!scope) return;
+    void keepPress(scope, to ? { ...about(inspirationId), in: true, momentId: moment.id } : { ...about(inspirationId), in: false }).catch(() => undefined);
   };
 
   const others = seen.after ? seen.after.others : seen.saves.filter((save) => !save.mine);
@@ -199,7 +199,7 @@ export function CohortTalk({
       quote: mark.quote,
       quoteKo: mark.quoteKo,
       alsoBy: mark.alsoBy,
-      inCohort: !out.includes(mark.inspirationId) && (into.includes(mark.inspirationId) || placed.some((save) => save.inspirationId === mark.inspirationId)),
+      inCohort: goingIn(mark.inspirationId) || (!out.includes(mark.inspirationId) && (into.includes(mark.inspirationId) || placed.some((save) => save.inspirationId === mark.inspirationId))),
     })),
     ...placed
       .filter((save) => !seen.after?.mine.some((mark) => mark.inspirationId === save.inspirationId))
@@ -208,7 +208,7 @@ export function CohortTalk({
         text: save.text,
         empty: wordless(save.kind),
         alsoBy: [],
-        inCohort: !out.includes(save.inspirationId),
+        inCohort: goingIn(save.inspirationId) || !out.includes(save.inspirationId),
       })),
   ].filter((one) => one.inCohort || out.includes(one.id) || one.quote || one.alsoBy.length || !lit.includes(one.id));
 
@@ -237,6 +237,7 @@ export function CohortTalk({
                 key={moment.id}
                 scope={scope}
                 momentId={moment.id}
+                groupId={cohortId}
                 locale={locale}
                 focus={autoFocusNote}
                 inCohort={lineInCohort}
@@ -317,14 +318,14 @@ export function CohortTalk({
                       {scope ? (
                         <PublicChoice
                           on={one.inCohort}
-                          onChange={(to) => void setPublic(one.id, to)}
+                          onChange={(to) => setPublic(one.id, to)}
                           scope={scope}
                           locale={locale}
                           cohortId={cohortId}
                           cohortName={cohortName}
                         />
                       ) : null}
-                      {pressedOn === one.id ? <PressSaid said={placing.said} locale={locale} /> : null}
+                      <PressSaid said={placing(keyOf(about(one.id)))} locale={locale} />
                     </li>
                   ))}
                 </ul>

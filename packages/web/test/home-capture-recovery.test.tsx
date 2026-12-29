@@ -4,7 +4,8 @@
  * the viewer. `lib/inspiration-draft-store` only pauses settlement before
  * calling the real store, exposing asynchronous storage boundaries.
  * fake-indexeddb replaces `indexedDB`; `Blob` uses cloneable Node bytes.
- * `navigator.onLine` is set to say there is no network.
+ * `navigator.onLine` is set to say there is no network, and `matchMedia` to say
+ * there is a finger, for the one case typed on the way here.
  * `helpers/canvas-stub` and
  * `helpers/render-home` replace drawing/time, not saving or draft recovery. */
 import {act} from 'react';
@@ -338,4 +339,26 @@ it('the page going away while a save is handed to the line does not leave the sa
   world=await mountWorld(facts,{initialEntries:['/?compose=1']});
   await act(async()=>{await new Promise(done=>setTimeout(done,400));});
   expect(field()).toBeNull();expect(weekOutboxWaiting(scope)).toBe(1);
+});
+
+/* TYPED WHILE HOME WAS STILL COMING, OVER A DRAFT ALREADY THERE (2026-12-29): the letters were thrown away. */
+it('letters typed on the way from the cohort go on a line after the draft that was there',async()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query.includes('coarse'),media:query,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}));
+  await writeInspirationDraft(scope,{...newInspirationDraft('What was there.'),revision:1},0);
+  const {handToHome}=await import('../src/lib/bar-handoff');handToHome({kind:'write'});
+  (document.activeElement as HTMLInputElement).value='typed on the way';
+  world=await mountWorld(facts);
+  await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('What was there.\ntyped on the way');});
+});
+
+/* NOBODY SIGNS IN AS AN AGENT (2026-12-29): what waited for one was never sent. */
+it('an edit of an agent’s inspiration that was deleted elsewhere goes into that agent’s memory as a new one',async()=>{
+  const agent={accountId:scope.accountId,profileId:'an-agent'},drafts=await import('../src/lib/note-edit-drafts');
+  drafts.writeNoteEdit(agent,'gone','Before.','Written for the agent.',null);
+  expect(await drafts.saveEditAsNew(agent,'gone')).toBe(true);expect([weekOutboxWaiting(scope),weekOutboxWaiting(agent)]).toEqual([0,1]);
+  await enqueueWeekSaves({accountId:'someone-else',profileId:'theirs'},[{text:'Not ours.',media:[]}],null);
+  await sender();
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(agent)).toBe(0);});
+  expect(createInspiration).toHaveBeenCalledOnce();
+  expect(vi.mocked(createInspiration).mock.calls[0]).toMatchObject([{text:'Written for the agent.'},{profile:'an-agent'}]);
 });

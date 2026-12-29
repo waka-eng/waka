@@ -159,6 +159,11 @@ describe('what follows "Saved"', () => {
     expect(savedMoment({ phase: 'pending' }), 'lights before the check came back').toBeNull();
     expect(savedMoment({ phase: 'pending' }, false, true), 'a picture being read shows nothing').toEqual({ kind: 'looking', at: 'reading' });
     expect(savedMoment({ phase: 'pending', candidates: [] }), 'it said it was comparing with nothing to compare').toEqual({ kind: 'looking', at: 'thinking' });
+    /* Their second and third (2026-12-29): the ones before are looked at with it, whenever they were made. */
+    expect(savedMoment({ phase: 'pending', comparing: true })).toEqual({ kind: 'looking', at: 'comparing' });
+    expect(savedMoment({ phase: 'pending', candidates: [], comparing: true })).toEqual({ kind: 'looking', at: 'comparing' });
+    expect(savedMoment({ phase: 'pending', comparing: true }, false, true), 'a picture is read first').toEqual({ kind: 'looking', at: 'reading' });
+    expect(savedMoment({ phase: 'pending', comparing: true }, true), 'given up on, nothing was found').toBeNull();
     expect(savedMoment({ phase: 'pending' }, false, false, 5_000), 'silent while the check never came back').toEqual({ kind: 'looking', at: 'thinking' });
     expect(savedMoment({ phase: 'none' }, false, false, 5_000), 'nothing is being written').toBeNull();
     expect(savedMoment({ phase: 'pending', candidates: [] }, true), 'given up on, it was marked as said and the late thought lost').toBeNull();
@@ -221,7 +226,7 @@ it('answers a save with its one line and the way to the two of them, which stay 
   bare();
   expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'a label stood over it').not.toMatch(/close to|related|connected/i);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'said in time, it would be said again on the next visit').toEqual(['new-save']);
-  expect(acts(), 'more than one way on').toEqual(['See the one it connects to']);
+  expect(acts(), 'more than one way on').toEqual(['See the two together']);
   expect(vi.mocked(fetchCloseSaves), 'the bubble asked for a list of near saves').not.toHaveBeenCalled();
   await settle(500, 4); // five seconds on
   expect(bubble(), 'it went with the whispers, at four seconds').toBe(REACTION);
@@ -472,7 +477,7 @@ it('says of the first-of-its-kind save come back to one line in the promise\'s w
   await settle(50, 6);
   /* 2026-12-28: "this one" was nowhere on the screen; its own words say which. */
   expect(bubble()).toBe(`“${EARLIER.words}”\nSomething connects to this one now.`);
-  bare(); expect(acts()).toEqual(['See the one it connects to']);
+  bare(); expect(acts()).toEqual(['See the two together']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
   await openPage();
   expect(together()).toEqual(['kept', 'new-save']);
@@ -491,7 +496,7 @@ it('keeps the why as the one line when the promise kept has one, and says an ord
   await settle(50, 6);
   /* "Saved" over another save read as if that one had just been saved (2026-12-28). */
   expect(bubble()).toBe(`“${EARLIER.words}”\nThis one came to mind.`);
-  bare(); expect(acts()).toEqual(['See the one it connects to']);
+  bare(); expect(acts()).toEqual(['See the two together']);
 });
 
 /* WRITTEN AGAIN ON ANOTHER DAY: one sentence with the day, and the way to that
@@ -598,7 +603,7 @@ it('stops saying it is looking when the network goes, and is "Saved"', async () 
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(10, 1); await settle(100, 5);
-  expect(bubble()).toBe('Saved.\nLet me see what it connects to.');
+  expect(bubble()).toBe('Saved.\nLet me see if it connects to anything.');
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   try {
     await act(async () => { window.dispatchEvent(new Event('offline')); });
@@ -624,14 +629,14 @@ it('says what it is looking for over three lights while it goes through earlier 
   await settle(10, 1);
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'lights before anything to look through').toBeNull();
   await settle(100, 5); // the second look: there are saves to go through
-  expect(said()).toBe('Saved.\nLet me see what it connects to.');
+  expect(said()).toBe('Saved.\nLet me see if it connects to anything.');
   /* one sentence in one voice, heard as it is read; never a second, greyer line (2026-12-22, "so ugly") */
   expect(world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-body > *')).toHaveLength(2);
   /* 2026-12-29: heard through the one region that stands before the words do (`BubbleHeard`), not one born holding them */
   expect(world.container.querySelector('[data-heard][role="status"]')).not.toBeNull();
-  expect(heardFrom(world.container)).toBe('Saved. Let me see what it connects to.');
+  expect(heardFrom(world.container)).toBe('Saved. Let me see if it connects to anything.');
   await settle(100, 4);
-  expect(world.container.querySelector('[data-heard]')!.textContent, 'the region on home listens to a place the bubble is not in').toBe('Saved. Let me see what it connects to.');
+  expect(world.container.querySelector('[data-heard]')!.textContent, 'the region on home listens to a place the bubble is not in').toBe('Saved. Let me see if it connects to anything.');
   expect(world.container.querySelector('.jar-char-bubble [role="status"]'), 'said twice').toBeNull();
   expect(world.container.querySelectorAll('.jar-char-bubble-thinking .chat-thinking-dots i')).toHaveLength(3);
   expect(world.container.querySelector('.jar-char-bubble-thinking')?.getAttribute('aria-hidden')).toBe('true');
@@ -708,7 +713,7 @@ it('holds a screenshot on "Saved" while its line is coming, then says the line w
   expect(bubble(), 'the picture\'s raw words stood in for its reaction').toBe('Saved.\nLet me read it first.');
   await settle(500, 8); // about seven seconds on
   expect(bubble()).toBe(SHOT_REACTION);
-  expect(acts()).toEqual(['See the one it connects to']);
+  expect(acts()).toEqual(['See the two together']);
 });
 
 /* "none" means none is coming (its job ended without a line): it stops
@@ -768,7 +773,7 @@ it('shows a link that landed after they left, once, on the next visit home, as t
   expect(vi.mocked(markReactionSaid), 'said before it was seen').not.toHaveBeenCalled();
   await act(async () => dots()[1]!.click()); await settle();
   expect(bubble(), 'the late line was not said when it was pressed').toBe(LATE_LINE);
-  bare(); expect(acts(), 'there is no way to the earlier one').toEqual(['See the one it connects to']);
+  bare(); expect(acts(), 'there is no way to the earlier one').toEqual(['See the two together']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'it was not marked said').toEqual([LATE.inspirationId]);
   expect(vi.mocked(fetchSaveReaction), 'it asked again for a line it already had').not.toHaveBeenCalled();
   await settle(500, 120); // a minute on: nothing takes it away (it passed after twenty seconds until 2026-12-28)

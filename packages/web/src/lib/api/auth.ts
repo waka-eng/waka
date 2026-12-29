@@ -18,8 +18,7 @@ import {
   patchJson,
   postJson,
   type ApiFieldErrors,
-  type ApiProfileType,
-} from "./http";
+  type ApiProfileType, pressedAs } from "./http";
 import { apiFetch, nativeSession, revokeRetiredNativeSessions } from './transport';
 import { isMobileBuild, platformServices } from '../platform';
 
@@ -169,25 +168,24 @@ async function authenticate(path: string, input: SignupRequest | LoginRequest, m
 /**
  * POST /auth/logout
  *
- * Asks the server to clear the session cookie. We swallow non-2xx responses
- * here because client-side state (the in-memory viewer, localStorage cache)
- * MUST be cleared regardless of whether the network round-trip succeeds —
- * otherwise a flaky network leaves the UI showing a "logged in" state that
- * the server has already invalidated. The auth context handles that policy.
+ * Asks the server to end the session and clear its cookie, and says whether it
+ * did, or was reached and did not, or was not reached. Never throws: what is on the page and the device is cleared either way,
+ * and one that was not ended is owed (`sign-out-owed`). A session already dead
+ * is ended; a wifi's login page answering 200 for the server is not.
  */
-export async function logout(): Promise<void> {
+export async function logout(signal?: AbortSignal): Promise<"ended" | "refused" | "unheard"> {
   if (isMobileBuild) {
     await (await platformServices()).credentials.remove('auth.authorization');
     await nativeSession.clear();
     await revokeRetiredNativeSessions();
-    return;
+    return "ended";
   }
-  await apiFetch(apiPath("/auth/logout"), {
-    method: "POST",
-    credentials: "include",
-  }).catch(() => {
-    // Network failure: still proceed; the caller wipes local state anyway.
-  });
+  try {
+    const answer = await apiFetch(apiPath("/auth/logout"), { method: "POST", credentials: "include", signal });
+    if (answer.status === 401 || answer.status === 204) return "ended";
+    if (!answer.ok) return "refused";
+    return ((await answer.json()) as { ok?: unknown } | null)?.ok === true ? "ended" : "unheard";
+  } catch { return "unheard"; }
 }
 
 // ---------------------------------------------------------------------------
@@ -270,9 +268,10 @@ export interface UpdateAuthPreferencesRequest {
  */
 export async function updateAuthPreferences(
   input: UpdateAuthPreferencesRequest,
+  /** Whose it is: it may be sent again later. */ as?: string,
 ): Promise<ApiViewer> {
   return patchJson<ApiViewer>(
-    apiPath("/auth/me/preferences"),
+    apiPath(`/auth/me/preferences${pressedAs(as)}`),
     input,
     "Failed to update preferences",
   );
@@ -296,9 +295,10 @@ export interface UpdateAuthProfileRequest {
  */
 export async function updateAuthProfile(
   input: UpdateAuthProfileRequest,
+  /** Whose it is: it may be sent again later. */ as?: string,
 ): Promise<ApiViewer> {
   return patchJson<ApiViewer>(
-    apiPath("/auth/me/profile"),
+    apiPath(`/auth/me/profile${pressedAs(as)}`),
     input,
     "Failed to update profile",
   );

@@ -105,6 +105,8 @@ export const createInspirationSchema = z.object({
     .optional(),
   /** The door it came through (share sheet, import, AI chat); omitted when typed in WAKA. */
   arrivedVia: z.enum(inspirationArrivalValues).optional(),
+  /** Brought in with others behind it (`lib/brought-together.ts`): the last of them speaks for all. Only an import has it. */
+  oneOfMany: z.literal(true).optional(),
   /** Honored only for an agent session — see the provenance note in `inspirations.ts`. */
   source: z
     .enum(inspirationSourceValues, {
@@ -146,6 +148,7 @@ export const createInspirationSchema = z.object({
     if (input.fromList && (input.visibility === 'public' || input.reflections?.length)) {
       context.addIssue({ code: 'custom', path: ['fromList'], message: 'List saves start private.' });
     }
+    if (input.oneOfMany && input.arrivedVia !== 'import') context.addIssue({ code: 'custom', path: ['oneOfMany'], message: 'Only what is brought in comes with others' });
     if (!input.text && !input.attachments?.length) context.addIssue({ code: 'custom', path: ['text'], message: 'Add text or an attachment' });
     const keys = (input.attachments ?? []).map((item) => item.type === 'link' ? item.url : item.key);
     if (new Set(keys).size !== keys.length) context.addIssue({ code: 'custom', path: ['attachments'], message: 'An attachment is included twice' });

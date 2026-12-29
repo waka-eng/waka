@@ -4,6 +4,13 @@ CREATE TABLE "account_activity_days" (
 	CONSTRAINT "account_activity_days_pk" PRIMARY KEY("account_id","day")
 );
 --> statement-breakpoint
+CREATE TABLE "broadcast_item_dismissals" (
+	"profile_id" uuid NOT NULL,
+	"item_id" uuid NOT NULL,
+	"dismissed_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "broadcast_item_dismissals_pk" PRIMARY KEY("profile_id","item_id")
+);
+--> statement-breakpoint
 CREATE TABLE "broadcast_item_saves" (
 	"profile_id" uuid NOT NULL,
 	"item_id" uuid NOT NULL,
@@ -74,6 +81,8 @@ CREATE TABLE "broadcast_lists" (
 --> statement-breakpoint
 ALTER TABLE "inspirations" DROP CONSTRAINT "inspirations_arrived_via_check";--> statement-breakpoint
 ALTER TABLE "account_activity_days" ADD CONSTRAINT "account_activity_days_account_id_accounts_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."accounts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "broadcast_item_dismissals" ADD CONSTRAINT "broadcast_item_dismissals_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "broadcast_item_dismissals" ADD CONSTRAINT "broadcast_item_dismissals_item_id_broadcast_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "public"."broadcast_items"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "broadcast_item_saves" ADD CONSTRAINT "broadcast_item_saves_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "broadcast_item_saves" ADD CONSTRAINT "broadcast_item_saves_item_id_broadcast_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "public"."broadcast_items"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "broadcast_item_saves" ADD CONSTRAINT "broadcast_item_saves_inspiration_fk" FOREIGN KEY ("profile_id","inspiration_id") REFERENCES "public"."inspirations"("profile_id","id") ON DELETE SET NULL ("inspiration_id") ON UPDATE no action;--> statement-breakpoint
@@ -84,6 +93,7 @@ ALTER TABLE "broadcast_lists" ADD CONSTRAINT "broadcast_lists_group_id_groups_id
 ALTER TABLE "broadcast_lists" ADD CONSTRAINT "broadcast_lists_created_by_profile_id_profiles_id_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."profiles"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "broadcast_lists" ADD CONSTRAINT "broadcast_lists_moment_fk" FOREIGN KEY ("group_id","group_moment_id") REFERENCES "public"."group_moments"("group_id","id") ON DELETE SET NULL ("group_moment_id") ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "account_activity_days_day_idx" ON "account_activity_days" USING btree ("day");--> statement-breakpoint
+CREATE INDEX "broadcast_item_dismissals_item_idx" ON "broadcast_item_dismissals" USING btree ("item_id");--> statement-breakpoint
 CREATE INDEX "broadcast_item_saves_item_idx" ON "broadcast_item_saves" USING btree ("item_id");--> statement-breakpoint
 CREATE INDEX "broadcast_item_saves_profile_inspiration_idx" ON "broadcast_item_saves" USING btree ("profile_id","inspiration_id");--> statement-breakpoint
 CREATE INDEX "broadcast_items_list_position_idx" ON "broadcast_items" USING btree ("list_id","position");--> statement-breakpoint

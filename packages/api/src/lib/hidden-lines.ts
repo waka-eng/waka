@@ -10,8 +10,9 @@
  * when nobody has touched it and either
  *   it left another language's word in its sentence (`leavesForeignWord`), or
  *   it points at a thing it never named (`pointsAtNothing`), or
- *   it is the sentence of a pattern they said no to (`isTheSameSentence`;
- *   2026-12-28), until a yes to that pattern, or
+ *   it is a sentence they said no to or put right, of any kind (`said-no.ts`;
+ *   2026-12-29), until a yes to it. A line of the reading they put right
+ *   still stands: home crosses it out over their words. Or
  *   the same words already stood in a version written before the bar, unless
  *   the person's latest answer to those words is a yes.
  * By its words and not by its version's date: a run that writes nothing new
@@ -25,11 +26,11 @@ import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { LINE_BAR_SINCE, leavesForeignWord, pointsAtNothing } from './line-bar.js';
-import { answerLineKey, isTheSameSentence, loadPersonAnswers } from './person-answers.js';
-import { refusedStatements } from './signal-refusal.js';
+import { answerLineKey, loadPersonAnswers } from './person-answers.js';
+import { isRefused, saidNo } from './said-no.js';
 import { together } from './together.js';
 
-type Db = Pick<ReturnType<typeof getDb>, 'select'>;
+type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
 
 export interface LineForHiding { id: string; body: string; lockedAt: Date | null; pinnedAt: Date | null; dismissedAt: Date | null }
 
@@ -42,12 +43,13 @@ export async function hiddenLineIds(db: Db, profileId: string, rows: readonly Li
   const hidden = new Set(open.filter(row => leavesForeignWord(row.body) || pointsAtNothing(row.body)).map(row => row.id));
   /* Neither needs the other, so they are asked for together (`together.ts`). */
   const judged = now.getTime() >= LINE_BAR_SINCE.getTime() ? open.filter(row => !hidden.has(row.id)) : [];
-  const [refused, before] = await together(() => open.length ? refusedStatements(db, profileId) : [],
+  const [refused, before] = await together(() => open.length ? saidNo(db, profileId) : [],
     () => judged.length ? db.select({ body: topOfMindEntries.body }).from(topOfMindEntries)
       .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
       .where(and(eq(topOfMinds.profileId, profileId), lt(topOfMinds.createdAt, LINE_BAR_SINCE),
         inArray(topOfMindEntries.body, judged.map(row => row.body)))) : []);
-  if (refused.length) for (const row of open) if (isTheSameSentence(row.body, refused)) hidden.add(row.id);
+  const crossed = new Set(refused.filter(row => row.crossedOut).map(row => row.words));
+  if (refused.length) for (const row of open) if (!crossed.has(row.body) && isRefused(row.body, refused)) hidden.add(row.id);
   const unjudged = judged.filter(row => !hidden.has(row.id)), old = new Set(before.map(row => row.body));
   if (!old.size) return hidden;
   const agreed = new Set((await loadPersonAnswers(db, profileId, now, EVER)).affirmed.map(line => answerLineKey(line.body)));

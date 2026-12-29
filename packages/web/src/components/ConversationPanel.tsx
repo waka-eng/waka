@@ -105,13 +105,16 @@ import {useFieldGrows} from '../lib/use-field-grows';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
-import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,moveToNewChat,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {anotherAccountHere} from '../lib/whose-session';
+import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,moveToNewChat,type MovedToNewChat,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {holdChat} from '../lib/chat-outbox';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
 import {ChatBar} from './ChatBar';
 import {ListeningView} from './ListeningView';
 import {MessageAttachments} from './MessageAttachments';
+import {pastedFiles} from '../lib/pasted';
+import {holdBytes,letGoOfBytes} from '../lib/staged-bytes';
 import {discardMessageAttachment,fetchAttachmentUrl,uploadMessageAttachment} from '../lib/api/attachments';
 import {FILE_ACCEPT,FileRefused,MAX_MESSAGE_ATTACHMENTS,fileSizeWords,inspectAttachmentFile} from '../lib/api/file-accept';
 import {attachmentLabel} from '../lib/attachment-label';
@@ -364,7 +367,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
        forever the day the copy drifted.) */
     const pending=draftRef.current;
     if(pending?.pending&&next.messages.some(message=>message.id===pending.id)){
-      try{if(receipt.current){clearConversationDraft(receipt.current);clearDraftLineage(scope,receipt.current.key);}}catch{setStorageFailed(true);}
+      try{if(receipt.current){clearConversationDraft(receipt.current);clearDraftLineage(scope,receipt.current.key);}}catch{setStorageFailed(true);}letGoOfBytes(pending.attachments);
       receipt.current=undefined;draftRef.current=null;setDraft(null);setError(null);
       if(!id){const about=requestedOpener?.selection?.source??(pending.opening?.kind==='source'?pending.opening.source:undefined),said=requestedOpener?.selection?.text??openingViewRef.current?.ask;if(about){const line=about.kind==='top_of_mind_entry'||'hunch' in about&&about.hunch||pending.opening?.kind==='source'&&pending.opening.hunch;if(!line||said)noteChatOn(scope.profileId,line?said!:about.id,next.id);}onCreated?.(next);onChoose(next.id);}
       /* Answered in a chat WAKA opened on a principle: that is the chat to go on with. */
@@ -517,6 +520,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      loaded since (its own read answers the question): `setError` is given a
      function that keeps any error already standing. */
   const loadHistory=(owner=lifecycle.current)=>{void refreshList(owner).catch(()=>{if(mine(owner)&&generationRef.current===null&&!conversationRef.current)setError(current=>current??say('worldConversationUnreachable'));});};
+  /** This chat is gone, and what was in the field is in a new one: only what is
+      true of it is said, a photo that did not come among it. */
+  const wentToNewChat=({words,photos,left}:MovedToNewChat)=>{receipt.current=undefined;draftRef.current=null;setDraft(null);setMovedOn(true);
+    setError([...(words||photos?[say(photos?'worldConversationMovedAll':'worldConversationMovedOn')]:[]),...(left?[say('worldConversationPhotoLeft')]:[])].join(' '));};
   const refresh=async()=>{
     const owner=lifecycle.current;
     setLoading(true);setError(null);setUnsent(false);
@@ -538,7 +545,11 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     }catch(reason){
       /* Deleted somewhere else, it takes its unsent words with it, as it does here: left behind, they
          made the chat button open this chat that is gone, every time (2026-12-28). */
-      if(id&&mine(owner)&&reason instanceof ApiError&&(reason.status===404||reason.status===410))moveToNewChat(scope,id);
+      if(id&&mine(owner)&&reason instanceof ApiError&&(reason.status===404||reason.status===410)&&!await anotherAccountHere(scope.accountId)){
+        const moved=await moveToNewChat(scope,id);if(!mine(owner))return;
+        /* and it says where they went (2026-12-29); it said only that the chat could not be opened */
+        if(moved&&(moved.words||moved.photos||moved.left)){wentToNewChat(moved);return;}
+      }
       if(mine(owner)&&draftRef.current?.pending&&mayStillGo(reason))setWaits(offlineNow()?'network':'server');
       /* SAY WHICH THING COULD NOT BE REACHED (audit f2afcbe2, desk/93). A
          new chat has nothing to open, so "This conversation couldn't be
@@ -585,7 +596,14 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
        their own draft and both are still on disk; what went is the `<select>`
        that offered them to you by their first fifty characters, which is a
        revision list wearing a label. */
-    try{const saved=readConversationDrafts(scope,journal);if(saved[0]){receipt.current=saved[0];draftRef.current=saved[0].value;setDraft(saved[0].value);if(saved[0].value.pending)setWaits('server');}}catch{setStorageFailed(true);}
+    try{const saved=readConversationDrafts(scope,journal);let first=saved[0];
+      if(first?.value.photoLeft){
+        /* Said here once, where it can be added again; the mark goes with the saying. */
+        const {photoLeft:_said,...rest}=first.value;setAttachNote('worldConversationPhotoLeft');
+        if(rest.content.trim()||rest.attachments?.length)first=storeConversationDraft(scope,journal,rest,first);
+        else{clearConversationDraft(first);first=saved[1];}
+      }
+      if(first){receipt.current=first;draftRef.current=first.value;setDraft(first.value);if(first.value.pending)setWaits('server');}}catch{setStorageFailed(true);}
     try{const saved=JSON.parse(sessionStorage.getItem(scrollKey)??'null');if(saved&&Number.isFinite(saved.top)&&saved.top>=0&&typeof saved.nearBottom==='boolean'&&(saved.messageWindowStart===undefined||Number.isSafeInteger(saved.messageWindowStart)&&saved.messageWindowStart>=1&&saved.messageWindowStart<=200))restoredScroll.current={...saved,messageWindowStart:saved.messageWindowStart??1};}catch{/* Scrolling is recoverable without a stored position. */}
     void refresh();return()=>lifecycle.current.abort();
   },[scope.accountId,scope.profileId,id,initialPrincipleId,journal]);
@@ -744,8 +762,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         return;
       }
       /* THE CHAT WAS DELETED ELSEWHERE: the words are in a new one, one press away. */
-      if(id&&reason instanceof ApiError&&(reason.status===404||reason.status===410)&&moveToNewChat(scope,id)){
-        cancelReplyTiming(scope.profileId,id);receipt.current=undefined;draftRef.current=null;setDraft(null);setMovedOn(true);setError(say('worldConversationMovedOn'));return;
+      const moved=id&&reason instanceof ApiError&&(reason.status===404||reason.status===410)&&!await anotherAccountHere(scope.accountId)?await moveToNewChat(scope,id):null;
+      if(!mine(owner))return;
+      if(id&&moved&&(moved.words||moved.photos||moved.left)){
+        cancelReplyTiming(scope.profileId,id);wentToNewChat(moved);return;
       }
       /* THE CHAT WENT ON ELSEWHERE (2026-12-29): the same account said
          something in it on another device, so this send named an older chat
@@ -832,7 +852,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
          the row must not come back as one; it is discarded, as × would have
          discarded it, rather than left staged against this message's caps. */
       if(!mine(owner)||!wanted(item.key)){void discardMessageAttachment(row.id,{profile:scope.profileId}).catch(()=>undefined);return;}
-      localFiles.current.set(row.id,item.file);
+      localFiles.current.set(row.id,item.file);holdBytes(row.id,item.file);
       track(rows=>rows.filter(other=>other.key!==item.key));
       const current=draftRef.current;
       /* The message moved on while this was uploading (it was sent, or
@@ -874,7 +894,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      sweep clears week-old ones, so the chip goes either way and nothing is
      said about the miss. */
   const unattach=(attachmentId:string)=>{const current=draftRef.current;if(!current||current.pending)return;
-    keep({...current,updatedAt:Date.now(),attachments:(current.attachments??[]).filter(item=>item.id!==attachmentId)});
+    keep({...current,updatedAt:Date.now(),attachments:(current.attachments??[]).filter(item=>item.id!==attachmentId)});letGoOfBytes([{id:attachmentId}]);
     void discardMessageAttachment(attachmentId,{profile:scope.profileId}).catch(()=>undefined);};
 
   /* ═══ SPEAKING INTO THE FIELD ═════════════════════════════════════════
@@ -954,7 +974,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      the bar's own two presses; it did nothing, or the browser opened it. A
      drag begun on this page (one of its own pictures) is not an arrival. */
   const ownDrag=useRef(false);
-  const arrived=(event:SyntheticEvent,data:DataTransfer)=>{const files=[...data.files];if(!files.length||attachOff||ownDrag.current)return;event.preventDefault();
+  const arrived=(event:SyntheticEvent,files:File[])=>{if(!files.length||attachOff||ownDrag.current)return;event.preventDefault();
     for(const door of ['photo','file'] as const){const some=files.filter(file=>file.type.startsWith('image/')===(door==='photo'));if(some.length)void pick(some,door);}};
   const attachOff=!canCompose||busy||Boolean(draft?.pending)||vacant<=0,attachTitle=vacant<=0?say('worldAttachLimit'):undefined;
   const anyFile=useRef<HTMLInputElement>(null);
@@ -1089,7 +1109,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   return <main ref={root} className="chat-page" data-paper="1"
     onDragStart={()=>{ownDrag.current=true;}} onDragEnd={()=>{ownDrag.current=false;}}
     onDragOver={event=>{if(!attachOff&&!ownDrag.current&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}
-    onDrop={event=>arrived(event,event.dataTransfer)} onPaste={event=>arrived(event,event.clipboardData)}>
+    onDrop={event=>arrived(event,[...event.dataTransfer.files])} onPaste={event=>arrived(event,pastedFiles(event.clipboardData))}>
     {/* NO ROW ACROSS THE TOP AT ALL. `.chat-top` held "Your memory" and a
         `···` menu, and a comment arguing it was "not a second header" — which
         it was, on a product whose other screens have one bar and two corner
@@ -1153,7 +1173,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             only move left — and it used to be a button in a column down the
             side of the page. It belongs next to the sentence that says the
             conversation is gone. */}
-        {id&&!conversation&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
+        {id&&!conversation&&!movedOn&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
       {loading&&!subjectText?<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatLoading')}</span></div>:null}
       {focusFailed?<p className="chat-notice" role="alert">{say('worldPrincipleUnavailable')} <button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button></p>:null}
       <div className="jar-conversation-body chat-scroll" ref={body} onScroll={onScroll}>

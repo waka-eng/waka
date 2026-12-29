@@ -30,7 +30,7 @@ import type { HunchInput } from '../lib/model-provider.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { enqueueWeekReading } from '../lib/queue.js';
-import { writeWeekReading } from '../lib/week-reading.js';
+import { countWeekReadings, writeWeekReading } from '../lib/week-reading.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
 
 /* What the drain's writer answered, job by job. */
@@ -267,7 +267,10 @@ it('one answer per reading, on the server; knew / new only after True or Partly;
   const totals = await (await appFor(organizer).request(`/api/groups/${cohort.id}/reading-totals`)).json();
   /* Jimin kept eight; Ben one: only Jimin counts */
   /* 8 + 1 typed saves, Ben's 1, and a photo nobody could read: 11 saves, 10 read */
-  expect(totals).toEqual({ eveningsRead: 0, eveningsSaid: 0, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 0, minSaves: 8, students: 2, saves: 11, readSaves: 10, days: 1, keepers: 1, read: 1, answered: 1, true: 0, partly: 1, notTrue: 0, knew: 0, new: 1 });
+  expect(await countWeekReadings(t.db as never, cohort.id)).toMatchObject({ minSaves: 8, students: 2, saves: 11, readSaves: 10, days: 1, keepers: 1, read: 1, answered: 1, true: 0, partly: 1, notTrue: 0, knew: 0, new: 1 });
+  /* two students: no figure of theirs is told to the organizer (organizer-totals.db.test) */
+  expect(totals).toEqual({ minSaves: 8, students: 2, days: 1, ...Object.fromEntries(['saves', 'readSaves', 'keepers', 'read', 'answered', 'true', 'partly', 'notTrue', 'knew', 'new'].map((name) => [name, null])),
+    eveningsRead: null, eveningsSaid: null, eveningsTrue: null, eveningsPartly: null, eveningsNotTrue: null });
   expect(JSON.stringify(totals)).not.toContain('Jimin');
   expect((await appFor(jimin).request(`/api/groups/${cohort.id}/reading-totals`)).status).toBe(404);
 });

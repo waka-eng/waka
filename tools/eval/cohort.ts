@@ -95,8 +95,8 @@ const { createCohort, joinCohort, listMoments, placeInCohort, replaceMoments } =
 const { readWhoElse, WHO_ELSE_LIMIT } = await import('../../packages/api/src/lib/who-else.js');
 const { decidePodProposal, listPodProposals, proposePods, setPodOptIn } = await import('../../packages/api/src/lib/pods.js');
 const { readPodStep, writePodSteps } = await import('../../packages/api/src/lib/pod-steps.js');
-const { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } = await import('../../packages/api/src/lib/meetings.js');
-const { readWeekReading, readWeekReadingTotals, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
+const { answerMeeting, countMeetings, readMyMeetings, suggestMeetings } = await import('../../packages/api/src/lib/meetings.js');
+const { countWeekReadings, readWeekReading, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
 const { buildPersonaJudgeInput, runPersonaPipeline } = await import('./pipeline.js');
 const { createFakeEmbeddingClient, createFakeModelProvider, hashEmbedding, FAKE_EMBEDDING_MODEL } = await import('./fake-model.js');
 const { buildCohort, cohortMoments, COHORT_TIMEZONE, plantedOver, PRINCIPLE_TWINS, TWINS } = await import('./cohort-personas.js');
@@ -288,9 +288,9 @@ try {
       await answerMeeting(db, { groupId: cohort.id, meetingId: id, profileId: profileOf.get(who.id)!, answer: yes ? 'keep_talking' : 'not_now' });
     }
   }
-  const totals = await readMeetingTotals(db, cohort.id);
-  /* outcome 1's secondaries, as the organizer's console counts them */
-  const kept = await readWeekReadingTotals(db, cohort.id);
+  const totals = await countMeetings(db, cohort.id);
+  /* outcome 1's secondaries, before the console holds the small ones back */
+  const kept = await countWeekReadings(db, cohort.id);
   const metWithGroup = people.filter((p) => [...meetingPairs.values()].some(({ a, b }) => (a === p || b === p) && a.group === b.group)).length;
 
   /* Pods: the former over everyone's yes. */

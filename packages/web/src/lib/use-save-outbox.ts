@@ -2,10 +2,11 @@
  * server refused (`week-outbox`). Two facts, never how many. */
 import { useCallback, useSyncExternalStore } from "react";
 
+import { editToLookAt, watchEdits } from "./note-edit-drafts";
 import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 import { refusedSave, watchOutbox, weekOutboxWaiting } from "./week-outbox";
 
-export function useSaveOutbox(scope: ProfileStorageScope | null): { waiting: boolean; refused: string | null } {
+export function useSaveOutbox(scope: ProfileStorageScope | null): { waiting: boolean; /** All that waits was brought in just now. */ bringing: boolean; refused: string | null } {
   const accountId = scope?.accountId, profileId = scope?.profileId;
   const subscribe = useCallback((again: () => void) => {
     const name = accountId && profileId ? profileStorageKey({ accountId, profileId }, "weekOutbox") : null;
@@ -17,8 +18,22 @@ export function useSaveOutbox(scope: ProfileStorageScope | null): { waiting: boo
   const now = useSyncExternalStore(subscribe, () => {
     if (!accountId || !profileId) return ":";
     const owner = { accountId, profileId };
-    return `${weekOutboxWaiting(owner) ? "waiting" : ""}:${refusedSave(owner) ?? ""}`;
+    return `${weekOutboxWaiting(owner, true) ? "waiting" : weekOutboxWaiting(owner) ? "bringing" : ""}:${refusedSave(owner) ?? ""}`;
   });
   const at = now.indexOf(":");
-  return { waiting: at > 0, refused: now.slice(at + 1) || null };
+  return { waiting: at > 0, bringing: now.startsWith("bringing"), refused: now.slice(at + 1) || null };
+}
+
+/** An edit they saved that needs a look before it can be, and whose memory it
+    is in (`note-edit-drafts`): theirs, or an agent's of theirs. One, never how many. */
+export function useEditToLookAt(accountId: string | undefined): { profileId: string; id: string } | null {
+  const subscribe = useCallback((again: () => void) => {
+    const elsewhere = (event: StorageEvent) => { if (!event.key || event.key.includes(":noteEdit:")) again(); };
+    window.addEventListener("storage", elsewhere);
+    const stop = watchEdits(again);
+    return () => { stop(); window.removeEventListener("storage", elsewhere); };
+  }, []);
+  const now = useSyncExternalStore(subscribe, () => { const edit = accountId ? editToLookAt(accountId) : null; return edit ? `${edit.profileId}:${edit.id}` : ""; });
+  const at = now.indexOf(":");
+  return at < 0 ? null : { profileId: now.slice(0, at), id: now.slice(at + 1) };
 }

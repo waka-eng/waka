@@ -8,7 +8,7 @@
  *   `audience` is explicit and constrained by `(audience = 'cohort') = (group_id IS NOT NULL)`.
  *   Deleting the group cascades the list; deleting a talk moment nulls ONLY
  *   `group_moment_id` via column-list `ON DELETE SET NULL ("group_moment_id")`
- *   (hand-written in migration `0149_broadcast_lists.sql`, matching `0026`, `0035`,
+ *   (hand-written in migration `0150_broadcast_lists.sql`, matching `0026`, `0035`,
  *   `0070`, `0072`).
  * - A person's saved copy lives in Layer 1 `inspirations`. `broadcast_item_saves`
  *   only links `(profile_id, item_id)` to `(profile_id, inspiration_id)` using

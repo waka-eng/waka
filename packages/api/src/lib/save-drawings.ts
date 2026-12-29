@@ -12,6 +12,7 @@
  * Own human profile only. Every read here is by profile, so another person's
  * things can be neither offered to the writer nor shown.
  */
+import { saidNo, saysItAgain } from './said-no.js';
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { attachments, feedback, inspirations, principles, profiles, reflections, saveDrawings, topOfMindEntries, topOfMinds, type StoredDrawingSource } from '../db/index.js';
 import { liveLinesHome, OPENING_LINES } from './chat-openings.js';
@@ -148,8 +149,10 @@ export async function writeSaveDrawing(db: Db, provider: Pick<ModelProvider, 'dr
   if (await drawingsBegun(db, profileId) > SAVE_DRAWINGS_PER_DAY) return 'skipped';
   const loaded = await loadSaveDrawingInput(db, profileId, inspirationId);
   if (!loaded) return 'skipped';
-  const settled = await askForDrawing(provider.drawSave.bind(provider), loaded.input, loaded.context);
-  if (settled === 'failed') return 'failed';
+  const made = await askForDrawing(provider.drawSave.bind(provider), loaded.input, loaded.context);
+  if (made === 'failed') return 'failed';
+  /* Its sentence is WAKA's word on them too: not one they said no to or put right. */
+  const settled = made && !('refused' in made) && saysItAgain(made.sentence, await saidNo(db, profileId)) ? { refused: 'said_no' } : made;
   const drawn = settled && !('refused' in settled) ? settled : null, outcome = drawn ? 'drawn' as const : settled ? 'refused' as const : 'none' as const;
   const of = (kind: StoredDrawingSource['kind']) => drawn?.from.filter(row => row.kind === kind).map(row => row.id) ?? [];
   const shows = of('inspiration'), showsPrinciples = of('principle');

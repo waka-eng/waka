@@ -94,3 +94,8 @@ describe('what an organizer can read', () => {
     expect(Object.entries(ORGANIZER_ROUTES).filter(([route, kind]) => kind !== 'named' && READ_DOORS[route])).toEqual([]);
   });
 });
+
+it('what is counted before small numbers are held back is served by no route', () => {
+  for (const name of readdirSync(DIR).filter((file) => /\.ts$/.test(file) && !/\.test\.ts$/.test(file)))
+    expect(readFileSync(join(DIR, name), 'utf8'), name).not.toMatch(/\b(countMeetings|countWeekReadings)\b/);
+});

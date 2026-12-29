@@ -46,6 +46,7 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   names = []; locales = [];
   input = {
+    owner: "alice",
     accountName: "Alice",
     locale: "en-US",
     updateName: vi.fn(holding(() => names)),
@@ -85,7 +86,7 @@ it("sends the language wanted at the moment of sending, not when the name was ty
   await act(async () => hook.onLocale("ko-KR" as SupportedLocale));
   await type("Bob");
   locales[0]!.resolve(); await flush();
-  expect(names[0]!.args).toEqual(["Bob", "ko-KR"]);
+  expect(names[0]!.args).toEqual(["Bob", "ko-KR", "alice"]); /* REPLACES ["Bob", "ko-KR"]: it says whose it is (2026-12-29) */
 });
 
 it("writes the old name back when it is typed back while a rename is out", async () => {
@@ -99,7 +100,7 @@ it("does not send a refused language with the rename queued behind it", async ()
   await act(async () => hook.onLocale("ko-KR" as SupportedLocale));
   await type("Bob");
   locales[0]!.reject(); await flush();
-  expect(names[0]!.args, "the rename carried the language that was just refused").toEqual(["Bob", "en-US"]);
+  expect(names[0]!.args, "the rename carried the language that was just refused").toEqual(["Bob", "en-US", "alice"]); /* REPLACES ["Bob", "en-US"]: it says whose it is (2026-12-29) */
 });
 
 it("shows the name the server confirmed, before the session re-applies it", async () => {
@@ -149,7 +150,7 @@ it("does not carry a language queued behind the rename, which may yet be refused
   await type("Bob");
   await act(async () => hook.onLocale("ko-KR" as SupportedLocale));
   names[0]!.resolve(); await flush();
-  expect(names[1]!.args, "the rename carried a language not yet accepted").toEqual(["Bob", "en-US"]);
+  expect(names[1]!.args, "the rename carried a language not yet accepted").toEqual(["Bob", "en-US", "alice"]); /* REPLACES ["Bob", "en-US"]: it says whose it is (2026-12-29) */
   names[1]!.resolve(); await flush();
   locales[0]!.reject(); await flush();
   expect(input.updateName).toHaveBeenCalledTimes(2);
@@ -158,14 +159,31 @@ it("does not carry a language queued behind the rename, which may yet be refused
 it("a rename and a language the network ate go again by themselves; one the server refuses waits, and says which (2026-12-29)", async () => {
   const wait = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); await flush(); };
   await type("Bo"); names[0]!.reject(); await flush();
-  expect(hook.said).toBe("worldSendsItself"); expect(hook.name).toBe("Bo");
+  /* REPLACES worldSendsItself: only the open page holds it */ expect(hook.said).toBe("worldSendsWhileOpen"); expect(hook.name).toBe("Bo");
   await wait(4_100); expect(names.map(row => row.args[0])).toEqual(["Bo", "Bo"]);
   names[1]!.resolve("Bo"); await flush(); expect(hook.said).toBeNull(); await wait(60_000); expect(names).toHaveLength(2);
   await act(async () => hook.onLocale("ko-KR")); await flush(); locales[0]!.reject(new ApiError({ status: 502, message: "bad gateway" })); await flush();
-  expect(hook.said).toBe("worldSendsItself"); await wait(4_100); expect(locales.map(row => row.args[0])).toEqual(["ko-KR", "ko-KR"]);
+  /* REPLACES worldSendsItself: only the open page holds it */ expect(hook.said).toBe("worldSendsWhileOpen"); await wait(4_100); expect(locales.map(row => row.args[0])).toEqual(["ko-KR", "ko-KR"]);
   locales[1]!.reject(new ApiError({ status: 400, message: "no" })); await flush();
   expect(hook.said, "a language was called a name").toBe("worldPressAgain"); await wait(200_000); expect(locales).toHaveLength(2);
   /* Typed over while it waits: only the newer name goes. */
   await type("Bob"); names[2]!.reject(); await flush(); await type("Bobby"); await wait(130_000);
   expect(names.map(row => row.args[0])).toEqual(["Bo", "Bo", "Bob", "Bobby"]);
+});
+
+/* ═══ 2026-12-29: another person signs in while a name still waits. ═══ */
+it("a name that waits is its own person's: it says whose it is, and is not sent once somebody else is here", async () => {
+  await type("Alicia"); expect(names[0]!.args).toEqual(["Alicia", "en-US", "alice"]);
+  names[0]!.reject(new ApiError({ status: 0, message: "x" })); await flush();
+  expect(hook.said).toBe("worldSendsWhileOpen");
+  input = { ...input, owner: "bora", accountName: "Bora" }; await render();
+  expect([hook.name, hook.said]).toEqual(["Bora", null]);
+  await act(async () => { vi.advanceTimersByTime(600_000); }); await flush();
+  expect(names).toHaveLength(1);
+});
+it("a language still in the line behind a name goes as the one who chose it", async () => {
+  await type("Alicia"); await act(async () => hook.onLocale("ko-KR"));
+  input = { ...input, owner: "bora", accountName: "Bora" }; await render();
+  names[0]!.resolve("Alicia"); await flush();
+  expect(locales[0]!.args).toEqual(["ko-KR", "alice"]);
 });

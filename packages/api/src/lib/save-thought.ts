@@ -8,13 +8,13 @@
 import { lineBarIssue } from './line-bar.js';
 import { judgeSaveLink, linkTier } from './save-link.js';
 import type { SaveMaterial } from './save-material.js';
-import { AGO, plainEnough, TIME_APART, wordsFrom } from './save-reaction-gates.js';
+import { AGO, plainEnough, shortWordsFrom, TIME_APART, wordsFrom } from './save-reaction-gates.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 
 /** The stored line, as far as it still stands between these two saves. */
 export function linkStands(own: SaveMaterial, earlier: SaveMaterial, line: string, amongFirst = false): string | null {
-  const judged = judgeSaveLink({ to: earlier.id, line }, { ground: saveGround(own), voice: saveVoice(own), savedAt: own.createdAt, amongFirst,
-    candidates: [{ id: earlier.id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: true, sharesSignal: null }] });
+  const judged = judgeSaveLink({ to: earlier.id, line }, { ground: saveGround(own), voice: saveVoice(own), savedAt: own.createdAt, amongFirst, broughtIn: own.broughtIn,
+    candidates: [{ id: earlier.id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: true, sharesSignal: null, broughtIn: earlier.broughtIn }] });
   return 'refused' in judged ? null : judged.line;
 }
 
@@ -26,15 +26,15 @@ export function linkStands(own: SaveMaterial, earlier: SaveMaterial, line: strin
  * statement of what two saves have in common, so the link's own checks
  * refuse it. It stands here when it is plain, passes the bar every line is
  * held to (`line-bar.ts`) and comes from another sitting, or is one of their
- * first three (`FIRST_SAVES_TOGETHER`). It was held to
+ * first three (`FIRST_SAVES_TOGETHER`), or two brought in. It was held to
  * the reaction's gates when it was written, and a trigger removes it when
  * either save's words change.
  */
 function thoughtJoins(own: SaveMaterial, earlier: SaveMaterial, line: string, amongFirst: boolean): string | null {
-  if (linkTier({ savedAt: earlier.createdAt, sharesSignal: null }, own.createdAt, amongFirst) === null) return null;
+  if (linkTier({ savedAt: earlier.createdAt, sharesSignal: null }, own.createdAt, amongFirst || Boolean(own.broughtIn && earlier.broughtIn)) === null) return null;
   /* It names something of the earlier save, or says when it was saved in the
      words it was given: otherwise that save is not what it is about. */
-  if (!wordsFrom(line, saveGround(earlier)).length && !AGO.test(line)) return null;
+  if (!wordsFrom(line, saveGround(earlier)).length && !shortWordsFrom(line, saveGround(earlier), saveGround(own)).length && !AGO.test(line)) return null;
   return thoughtHolds([own, earlier], line);
 }
 export function thoughtHolds(saves: SaveMaterial[], line: string): string | null {

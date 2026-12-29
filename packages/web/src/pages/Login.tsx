@@ -135,6 +135,8 @@ const EMPTY_SIGNUP: SignupValues = {
 
 interface SignupFormProps {
   locale?: SupportedLocale;
+  /** The page says that nothing could be reached: it is not said here too. */
+  saidAbove?: boolean;
   /** the page around the form follows the choice — picking 한국어 must flip
       the whole surface, not just the fields inside the border */
   onLocaleChange?: (locale: SupportedLocale) => void;
@@ -174,6 +176,7 @@ function PasswordForm({
   onEmailTaken,
   onFailed,
   onSignedIn,
+  saidAbove = false,
 }: SignupFormProps&{admissionOff?:boolean}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
@@ -362,7 +365,7 @@ function PasswordForm({
         />
         <ShowPassword locale={locale} shown={shown} onFlip={() => setShown(was => !was)} typed={values.password !== ""} />
       </label>
-      <FieldTrouble form="signup" email={emailError} password={passwordError} said={formError} />
+      <FieldTrouble form="signup" email={emailError} password={passwordError} said={saidAbove && formError === t(locale, "loginNetworkError") ? null : formError} />
 
       {/* `btn-doorway`: the login page's own submit, and NOT `.profile-card`'s
           save or onboarding's. `.login-card` is shared by four screens, so
@@ -408,7 +411,7 @@ interface LoginValues {
 const EMPTY_LOGIN: LoginValues = { email: "", password: "" };
 
 /** `email`: an address already typed on the way here, so it is not asked twice. */
-export function LoginForm({ locale = readStoredLocale(), email: carried = "", onSubmitting, destination, onFailed, onSignedIn }: { locale?: SupportedLocale; email?: string; onSubmitting?: () => void; destination?: string; onFailed?: () => void; onSignedIn?: (viewer: ApiViewer) => void } = {}): JSX.Element {
+export function LoginForm({ locale = readStoredLocale(), email: carried = "", saidAbove = false, onSubmitting, destination, onFailed, onSignedIn }: { locale?: SupportedLocale; email?: string; /** The page says that nothing could be reached: it is not said here too. */ saidAbove?: boolean; onSubmitting?: () => void; destination?: string; onFailed?: () => void; onSignedIn?: (viewer: ApiViewer) => void } = {}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
@@ -565,7 +568,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
         />
         <ShowPassword locale={locale} shown={shown} onFlip={() => setShown(was => !was)} typed={values.password !== ""} />
       </label>
-      <FieldTrouble form="login" email={emailError} password={passwordError} said={formError} />
+      <FieldTrouble form="login" email={emailError} password={passwordError} said={saidAbove && formError === t(locale, "loginNetworkError") ? null : formError} />
 
       {/* `btn-doorway`: the login page's own submit, and NOT `.profile-card`'s
           save or onboarding's. `.login-card` is shared by four screens, so
@@ -680,6 +683,8 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
   /* Why the door is standing here, when the reason is "we could not ask":
      see `AuthContextValue.serverUnreachable`. It never decides access. */
   const { serverUnreachable } = useAuth();
+  /* or a press just met it: said in that one place, never under the way in too */
+  const [unreached, setUnreached] = useState(false);
   const wayBack = wayBackFrom((location.state as { from?: unknown } | null)?.from);
 
   /* The OAuth error code (if any) the API redirected back with; the hook
@@ -688,7 +693,8 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
      error outranks the standing condition (the server cannot be reached). */
   const oauthErrorCode = useReturnedError();
   const oauthErrorKey = appleErrorMessageKey(oauthErrorCode) ?? oauthErrorMessageKey(oauthErrorCode);
-  const note = oauthErrorKey ? t(locale, oauthErrorKey) : serverUnreachable ? t(locale, "loginNetworkError") : null;
+  const cannot = unreached || (serverUnreachable && !oauthErrorKey);
+  const note = cannot ? t(locale, "loginNetworkError") : oauthErrorKey ? t(locale, oauthErrorKey) : null;
 
   /* "Welcome back." only to a browser that has been signed in before; a
      first visit is greeted without the claim that it is a return. */
@@ -740,16 +746,17 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
             <OpenElsewhere locale={locale} path={`/login?${new URLSearchParams({ ...(mode === "signup" ? { signup: "1" } : {}), returnTo })}`} />
             {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be
                 at least as prominent as any other provider (`AppleSignIn.tsx`). */}
-            <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(oauthErrorCode)} />
-            {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} />}
+            <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(oauthErrorCode)} onUnreached={setUnreached} />
+            {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} onUnreached={setUnreached} />}
             <Unfolding open={open}>
               <div id="login-panel" role="group" aria-labelledby="login-title" key={`panel-${mode}`} className="onb-unfold-group">
                 {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first
                     visit's flags say (`DoorWaysBack`). */}
                 <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
-                {mode === "login" ? <LoginForm locale={locale} email={taken} /> : (
+                {mode === "login" ? <LoginForm locale={locale} email={taken} saidAbove={cannot} /> : (
                   <SignupForm
                     locale={locale}
+                    saidAbove={cannot}
                     onEmailTaken={({ email }) => setTaken(email)}
                     onLocaleChange={(next) => {
                       setLocale(next);

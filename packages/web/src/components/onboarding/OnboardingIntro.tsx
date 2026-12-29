@@ -39,12 +39,17 @@
  * plays once and holds; the button never waits for it. REPLACES the sentence
  * about what WAKA does.
  *
+ * AND THE PROMISE IS THE PICTURE OF THE MOMENT (2026-12-29). Three people told
+ * nothing could not say what WAKA is from here; one understood on the page where
+ * two of their own stand with a light between them. The light stands here too, so
+ * what is promised and what happens look alike.
+ *
  * Signed out (`welcome`), the quiet line under the pebble carries the only
  * way to sign in and the other language (it relabels everything, so it is
  * offered first). Signed in (the intro was not seen before the account), the
  * line is empty and the pebble says Start.
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import { supportedLocales, t, type SupportedLocale } from "../../lib/locales";
 import type { MessageKey } from "../../lib/i18n";
@@ -78,7 +83,10 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
           <div className="onb-shown" data-tells={tells ? "" : undefined}>
             <p id="onb-shown-of">{say("onboardingShownOf")}</p>
             <ul aria-labelledby="onb-shown-of">
-              {shown.map((one, at) => <li key={at}><SaveWords {...one} /></li>)}
+              {shown.map((one, at) => <Fragment key={at}>
+                {at ? <li className="waka-line-light" aria-hidden="true" /> : null}
+                <li><SaveWords {...one} /></li>
+              </Fragment>)}
             </ul>
           </div>
         } />

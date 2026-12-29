@@ -4,9 +4,9 @@
  * restore, the export, and the worker's daily run — asks here, against the
  * same `now` its route was given, so there is one lapse and not three.
  */
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, isNull, lt } from "drizzle-orm";
 
-import { DELETED_KEEP_DAYS, deletedInspirations } from "../db/index.js";
+import { conversationMessages, conversations, DELETED_KEEP_DAYS, deletedInspirations, experiences, inspirationConversationOrigins, inspirationNoteOrigins, notes, type DeletedCarried, type Inspiration } from "../db/index.js";
 import { sweepAttachmentObjects, type DeleteAttachmentObjects } from './attachment-sweep.js';
 import { unreferencedAttachmentKeys } from './conversation-attachments.js';
 import type { getDb } from "./db.js";
@@ -34,4 +34,53 @@ export async function sweepDeletedShelf(db: Pick<ReturnType<typeof getDb>, "dele
     .returning({ attachments: deletedInspirations.attachments });
   await sweep(await unreferencedAttachmentKeys(db, gone.flatMap(row => row.attachments.flatMap(item => item.s3Key ? [item.s3Key] : []))));
   return gone.length;
+}
+
+type Reader = Pick<ReturnType<typeof getDb>, "select">;
+type Copy = typeof deletedInspirations.$inferSelect;
+
+/**
+ * WHAT A SAVE KNEW ABOUT ITSELF, KEPT WITH THE COPY (2026-12-29). A restore
+ * brought back the words and lost the rest: that it was left out of memory,
+ * the question it answered, the stretch of work it was made in, how it came,
+ * their last answer to whether it is still them, the line of their own note it
+ * was marked in and the chat it was taken from. Read before the save goes.
+ */
+export async function carriedWith(tx: Reader, save: Inspiration): Promise<DeletedCarried> {
+  const [note] = await tx.select().from(inspirationNoteOrigins).where(and(eq(inspirationNoteOrigins.profileId, save.profileId), eq(inspirationNoteOrigins.inspirationId, save.id)));
+  const [chat] = await tx.select().from(inspirationConversationOrigins).where(and(eq(inspirationConversationOrigins.profileId, save.profileId), eq(inspirationConversationOrigins.inspirationId, save.id)));
+  return {
+    ...(save.experienceId ? { experienceId: save.experienceId } : {}),
+    ...(save.arrivedVia ? { arrivedVia: save.arrivedVia } : {}),
+    ...(save.reviewVersion || save.reviewAfter ? { review: { after: save.reviewAfter?.toISOString() ?? null, version: save.reviewVersion, choice: save.reviewChoice } } : {}),
+    ...(note ? { noteOrigin: { noteId: note.noteId, markedAt: note.markedAt.toISOString(), lineStart: note.lineStart, lineEnd: note.lineEnd, quote: note.quote, quoteKo: note.quoteKo, clientMarkId: note.clientMarkId } } : {}),
+    ...(chat ? { chatOrigin: { conversationId: chat.conversationId, messageId: chat.messageId, authorship: chat.authorship, createdAt: chat.createdAt.toISOString() } } : {}),
+  };
+}
+
+/** The save's own columns, as they were. A stretch of work deleted meanwhile is not named again. */
+export async function carriedBack(tx: Reader, copy: Copy) {
+  const { experienceId, arrivedVia, review } = copy.carried;
+  const [stands] = experienceId ? await tx.select({ id: experiences.id }).from(experiences).where(and(eq(experiences.profileId, copy.profileId), eq(experiences.id, experienceId))) : [];
+  return {
+    experienceId: stands?.id ?? null,
+    arrivedVia: arrivedVia ?? null,
+    ...(review ? { reviewAfter: review.after ? new Date(review.after) : null, reviewVersion: review.version, reviewChoice: review.choice } : {}),
+  };
+}
+
+/** Where it came from, once the save stands again: their note's line while the note is there, the chat while it is. */
+export async function originsBack(tx: Reader & Pick<ReturnType<typeof getDb>, "insert">, copy: Copy): Promise<void> {
+  const { noteOrigin, chatOrigin } = copy.carried, whose = { profileId: copy.profileId, inspirationId: copy.id };
+  if (noteOrigin) {
+    const [note] = await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.profileId, copy.profileId), eq(notes.id, noteOrigin.noteId))).for("share");
+    if (note) await tx.insert(inspirationNoteOrigins).values({ ...noteOrigin, ...whose, markedAt: new Date(noteOrigin.markedAt) }).onConflictDoNothing();
+  }
+  if (chatOrigin) {
+    const [message] = chatOrigin.messageId && chatOrigin.conversationId ? await tx.select({ id: conversationMessages.id }).from(conversationMessages)
+      .innerJoin(conversations, and(eq(conversations.profileId, conversationMessages.profileId), eq(conversations.id, conversationMessages.conversationId), isNull(conversations.deletedAt)))
+      .where(and(eq(conversationMessages.profileId, copy.profileId), eq(conversationMessages.conversationId, chatOrigin.conversationId), eq(conversationMessages.id, chatOrigin.messageId))) : [];
+    await tx.insert(inspirationConversationOrigins).values({ ...whose, authorship: chatOrigin.authorship, createdAt: new Date(chatOrigin.createdAt),
+      conversationId: message ? chatOrigin.conversationId : null, messageId: message ? chatOrigin.messageId : null }).onConflictDoNothing();
+  }
 }

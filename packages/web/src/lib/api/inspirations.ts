@@ -126,6 +126,8 @@ export interface CreateInspirationRequest {
   source?: ApiInspirationSource;
   /** The door it came through, when not typed in WAKA: counted weekly, never shown. */
   arrivedVia?: 'share' | 'import' | 'chat' | 'list';
+  /** Brought in with more behind it: the last of them asks for the one thought (`brought-together.ts` on the server). */
+  oneOfMany?: true;
   /**
    * Omitted means private. The server's column default decides what unset
    * means, so this stays optional rather than defaulting on the client —
@@ -330,9 +332,11 @@ export interface ApiDeletedInspiration {
   goneAt: string;
 }
 
-export async function listDeletedInspirations(options: ProfileScoped = {}, signal?: AbortSignal): Promise<ApiDeletedInspiration[]> {
-  const body = await getJson<{ deleted: ApiDeletedInspiration[] }>(apiPath(`/inspirations/deleted${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to load deleted inspirations", signal);
-  return body.deleted;
+/** A page of what is in Trash, newest first. `next`: where the one after it goes on from, when there is one. */
+export async function listDeletedInspirations(options: ProfileScoped & { after?: string } = {}, signal?: AbortSignal): Promise<ApiDeletedInspiration[] & { next?: string }> {
+  const query = new URLSearchParams({ ...(options.profile ? { profile: options.profile } : {}), ...(options.after ? { cursor: options.after } : {}) }).toString();
+  const body = await getJson<{ deleted: ApiDeletedInspiration[]; nextCursor?: string }>(apiPath(`/inspirations/deleted${query ? `?${query}` : ''}`), "Failed to load deleted inspirations", signal);
+  return Object.assign(body.deleted, body.nextCursor ? { next: body.nextCursor } : {});
 }
 
 /** Back under the same id and its original date; the reading runs again. */
@@ -361,7 +365,7 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     save (the one the line is about), so compare `link.save.id`.
     `own.words` is the new save as the server shows it: the string
     `link.save.ownLit` and each candidate's `ownLit` index. */
-export type SaveReaction = { phase: "pending"; /** Not within the time anyone waits: it is said another time they are home (2026-12-29). */ later?: true; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
+export type SaveReaction = { phase: "pending"; /** Not within the time anyone waits: it is said another time they are home (2026-12-29). */ later?: true; /** One of their first few: it is being looked at with the ones before (2026-12-29). Never which. */ comparing?: true; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
   | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
   | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
       /** The sentence they put right: `thought` or the link's `why` is then their own words. */ old?: string };

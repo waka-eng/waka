@@ -22,6 +22,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { setOffToSignIn, signOutOwed } from "../../lib/sign-out-owed";
 import { AppleSignInButton, appleErrorMessageKey, appleLoginUrl, appleNeedsVerification } from "../AppleSignIn";
 import { DoorWaysBack, usePasskeysHere } from "../DoorWaysBack";
 import { GoogleSignInButton, googleLoginUrl, oauthErrorMessageKey } from "../GoogleSignIn";
@@ -66,6 +67,7 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const navigate = useNavigate();
   const location = useLocation();
   const { serverUnreachable } = useAuth();
+  const [unreached, setUnreached] = useState(false);
   const code = useReturnedError();
   const passkeys = usePasskeysHere();
   /* inside another app Google refuses, so email is the way in (`OpenElsewhere`) */
@@ -109,22 +111,23 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const errorKey = cancelled ? "entryCancelledNote" : oauthLine(code);
   /* A picture shared while signed out was not kept (`ShareArrival`). */
   const shareAgain = (location.state as { shareAgain?: unknown } | null)?.shareAgain === true;
-  const note = errorKey ? t(locale, errorKey) : serverUnreachable ? t(locale, "loginNetworkError") : shareAgain ? t(locale, "loginShareAgain") : endedMidWords(location.state) ? t(locale, "loginWordsSafe") : null;
+  const cannot = unreached || (serverUnreachable && !errorKey);
+  const note = cannot ? t(locale, "loginNetworkError") : errorKey ? t(locale, errorKey) : shareAgain ? t(locale, "loginShareAgain") : endedMidWords(location.state) ? t(locale, "loginWordsSafe") : null;
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
         <Said sayKey={`signin-${code ?? ""}`} line={line} note={note} />
         <div className="onb-ways">
           <OpenElsewhere locale={locale} path={`/login?${new URLSearchParams({ returnTo })}`} />
-          <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
+          <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} onUnreached={setUnreached} />
           {/* ONE MAIN WAY, ONE QUIET DOOR TO THE REST (founder, 2026-12-06,
               of four ways in a column: "so many buttons. dont make it
               overwhelming"). Google (and Apple where it is offered) stand
               alone, lit; a passkey and email wait behind "Other ways". */}
-          {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />}
+          {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} onUnreached={setUnreached} />}
           <Unfolding open={open}>
             <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
-            <LoginForm locale={locale} email={byEmail ? carried : ""} />
+            <LoginForm locale={locale} email={byEmail ? carried : ""} saidAbove={cannot} />
           </Unfolding>
           <QuietLine>
             {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -192,7 +195,13 @@ export function RememberScreen({ locale, onBack }: {
 
   /* Google or Apple on the web: a popup, opened on the press itself. */
   const viaPopup = (url: (returnTo: string) => string) => () => {
-    freshAttempt();
+    freshAttempt(); setSignInError(null);
+    /* A sign-out this device still owes ends first: the account made in the
+       popup would otherwise be the one it ended (`sign-out-owed`). */
+    if (signOutOwed()) { void setOffToSignIn().then((may) => { if (may) inPopup(url); else setSignInError("loginNetworkError"); }); return; }
+    inPopup(url);
+  };
+  const inPopup = (url: (returnTo: string) => string) => {
     const attempt = crypto.randomUUID();
     const popup = openAuthPopup(url(authDoneDestination(attempt)), attempt);
     if (!popup) { setPopupCode(CLOSED); return; }

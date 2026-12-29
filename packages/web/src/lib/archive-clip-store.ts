@@ -1,5 +1,5 @@
 import type { ClipTarget } from './archive-recorder';
-import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
+import { accountStoragePrefix, profileStorageKey, type ProfileStorageScope } from './profile-storage';
 
 export interface StoredClip { id: string; target: ClipTarget; file: File; uploadedKey?: string }
 type Row = Omit<StoredClip, 'file'> & { owner: string; bytes: ArrayBuffer; name: string; type: string };
@@ -49,6 +49,14 @@ export function loadArchiveClips(scope: ProfileStorageScope): Promise<StoredClip
     request.onsuccess = () => done((request.result as Row[]).filter(row => row.owner === owned).map(row => ({
       id: row.id, target: row.target, uploadedKey: row.uploadedKey, file: new File([row.bytes], row.name, { type: row.type }),
     })));
+  });
+}
+/** The account is gone: its recordings too, its agents' among them. */
+export function forgetClipsOf(accountId: string): Promise<void> {
+  const mine = accountStoragePrefix(accountId);
+  return transaction('readwrite', store => {
+    const each = store.openCursor();
+    each.onsuccess = () => { const row = each.result; if (!row) return; if ((row.value as Row).owner.startsWith(mine)) row.delete(); row.continue(); };
   });
 }
 export function removeArchiveClip(scope: ProfileStorageScope, id: string): Promise<void> {

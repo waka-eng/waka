@@ -40,7 +40,7 @@
  */
 import { ASK } from './save-ask-budget.js';
 import { ECHO_MIN_AGE_DAYS } from './save-echoes.js';
-import { AGO, hangulShare, letters, lineIsKorean, plainEnough, saysWord, wordsFrom } from './save-reaction-gates.js';
+import { AGO, hangulShare, letters, lineIsKorean, plainEnough, saysWord, shortWordsFrom, wordsFrom } from './save-reaction-gates.js';
 
 /** How many links one reaction call may offer for code to choose from. */
 export const SAVE_LINKS_OFFERED = 2;
@@ -59,6 +59,11 @@ export const SAME_SITTING_MINUTES = ASK.burstMinutes;
  * other check stands: the line still has to hold words of both.
  */
 export const FIRST_SAVES_TOGETHER = 3;
+/* ═══ AND TWO THAT WERE BROUGHT IN (2026-12-29) ═══ Notes carried over from
+   another app arrive in one minute and were written over years. That minute is
+   when they came, not a sitting they were written in, so it is no bar between
+   two of them (`broughtIn` on both). Between one brought in and one written
+   here in the same half hour it still is: that may be the same thought. */
 
 const MS_PER_MINUTE = 60_000, MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
 
@@ -73,6 +78,8 @@ export interface SaveLinkCandidate {
       signals and none is shared. Null: not known yet (a save is usually read
       after its reaction). */
   sharesSignal: boolean | null;
+  /** It was brought in from somewhere else (`arrived_via`). */
+  broughtIn?: boolean;
 }
 
 export interface SaveLinkContext {
@@ -84,6 +91,8 @@ export interface SaveLinkContext {
   savedAt: Date;
   /** One of their first (`FIRST_SAVES_TOGETHER`): the sitting is no bar. */
   amongFirst?: boolean;
+  /** The new save was brought in too. */
+  broughtIn?: boolean;
   /** Every earlier save offered to the model. */
   candidates: readonly SaveLinkCandidate[];
 }
@@ -108,9 +117,9 @@ const concrete = (words: string[]) => words.filter(word => /[가-힣]/u.test(wor
 const clean = (value: string) => value.replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
 
 /** Where a candidate stands, or null for one from the same sitting. */
-export function linkTier(candidate: Pick<SaveLinkCandidate, 'savedAt' | 'sharesSignal'>, savedAt: Date, amongFirst = false): 0 | 1 | 2 | null {
+export function linkTier(candidate: Pick<SaveLinkCandidate, 'savedAt' | 'sharesSignal'>, savedAt: Date, notOneSitting = false): 0 | 1 | 2 | null {
   const apart = savedAt.getTime() - candidate.savedAt.getTime();
-  if (apart < SAME_SITTING_MINUTES * MS_PER_MINUTE) return amongFirst && apart >= 0 ? 2 : null;
+  if (apart < SAME_SITTING_MINUTES * MS_PER_MINUTE) return notOneSitting && apart >= 0 ? 2 : null;
   if (apart >= ECHO_MIN_AGE_DAYS * MS_PER_DAY || candidate.sharesSignal === false) return 0;
   return apart >= MS_PER_DAY ? 1 : 2;
 }
@@ -120,7 +129,7 @@ export function judgeSaveLink(offered: { to: string; line: string }, context: Sa
   const no = (refused: SaveLinkRefusal) => ({ refused });
   const candidate = context.candidates.find(row => row.id.toLowerCase() === offered.to.trim().toLowerCase());
   if (!candidate) return no('unknown_save');
-  const tier = linkTier(candidate, context.savedAt, context.amongFirst);
+  const tier = linkTier(candidate, context.savedAt, context.amongFirst || Boolean(context.broughtIn && candidate.broughtIn));
   if (tier === null) return no('same_sitting');
   const line = clean(offered.line);
   if (line.length < 4) return no('empty');
@@ -138,9 +147,9 @@ export function judgeSaveLink(offered: { to: string; line: string }, context: Sa
     if (share > 0.5 && !korean || share < 0.05 && korean) return no('wrong_language');
   } else if (context.preferredLocale && korean !== (context.preferredLocale === 'ko-KR')) return no('wrong_language');
   /* A detail from each, really there. */
-  const fromNew = concrete(wordsFrom(line, context.ground));
+  const fromNew = [...concrete(wordsFrom(line, context.ground)), ...shortWordsFrom(line, context.ground, candidate.ground)];
   if (!fromNew.length) return no('ungrounded_new');
-  const fromEarlier = concrete(wordsFrom(line, candidate.ground));
+  const fromEarlier = [...concrete(wordsFrom(line, candidate.ground)), ...shortWordsFrom(line, candidate.ground, context.ground)];
   const cited = candidate.near ? fromEarlier : fromEarlier.filter(word => !fromNew.includes(word));
   if (!cited.length) return no('ungrounded_earlier');
   return { to: candidate.id, line, tier, near: candidate.near };

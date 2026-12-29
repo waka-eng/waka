@@ -1,5 +1,5 @@
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
-import { mayGoYet, useAgainByItself, usePressGoes } from "../lib/again-by-itself";
+import { mayGoYet, useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import {askAhead} from '../lib/opening-ahead';
 import { sameWords } from '../lib/same-words';
 import {chatOnSubject} from '../lib/chat-subjects';
@@ -7,10 +7,11 @@ import { startJourney } from '../lib/journey-performance';
 import { AskWords, ReadingBubbleText, BubbleFoot, type BubbleRow } from '../components/ReadingBubbleText';
 import { PrincipleQuestion, type PrincipleOnward } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
+import { pastedFiles } from '../lib/pasted';
 import { takeHandedToHome } from '../lib/bar-handoff';
 import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/cohort-placement';
-import { enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
-import { useSaveOutbox } from '../lib/use-save-outbox';
+import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
+import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
 import { notifyBroadcastFeedChanged, useBroadcastFeed } from '../lib/use-together-door';
 import { momentAt } from '../lib/week-moment';
@@ -176,7 +177,7 @@ import { bakePalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import type { DrawnFrom } from '../components/ThoughtDrawing';
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
-import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
+import { canKeep, KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
@@ -288,11 +289,14 @@ import {
   ApiError,
   type ApiInspiration,
 } from "../lib/api";
-import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
+import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, siftNotes, type ImportDoor } from "../lib/day-one-import";
+import { pairLast, readBrought } from "../lib/many-notes";
+import { BringNotes, type NotesToBring } from "../components/BringNotes";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
 import { FirstAsk } from "../components/FirstAsk";
 import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
+import { useLeaving } from "../components/StillPublic";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
 import {
@@ -924,7 +928,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const pick = viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple ? null : viewNavigation.view?.principleId ?? null;
   /* Which of them stand in the person's cohort (phase 5). Read again when a
      sentence or what it wins over changes: a rewrite takes it out. */
-  const principleCohort = usePrincipleCohort(memoryProfileId, useMemo(() => principles.map(row => `${row.id}:${row.statementRevision ?? ""}:${row.chosenOver ?? ""}`).join("|"), [principles]), pick !== null);
+  const principleCohort = usePrincipleCohort(storageScope, useMemo(() => principles.map(row => `${row.id}:${row.statementRevision ?? ""}:${row.chosenOver ?? ""}`).join("|"), [principles]), pick !== null);
   /* `over`: what they say these words win over, typed by them or empty
      (principles-find-people, phase 4). Opened with their own earlier answer
      and never with anything WAKA wrote. */
@@ -1941,7 +1945,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      has nothing beside it and no dot, and stands until it is opened; whatever
      answers a save just made is said first. */
   const outbox = useSaveOutbox(storageScope);
-  const refused = atWall.kind === 'self' ? outbox.refused : null;
+  const refusedSave = atWall.kind === 'self' ? outbox.refused : null;
+  /* SO IS AN EDIT THAT WILL NOT GO BY ITSELF (2026-12-29): changed on another
+     device too, or refused. It was dropped from what waits with no word, and
+     signing out deleted it. It is opened where it is, with both versions in it. */
+  const editToSee = useEditToLookAt(storageScope?.accountId);
+  const refused = refusedSave ?? (atWall.kind === 'self' && editToSee ? `edit:${editToSee.id}` : null);
   const correcting = notQuite !== null || hunchStep !== null;
   /* ═══ WHAT WAKA SAID OF THE NEWEST SAVE IS A LINE OF ITS OWN (founder law:
      the world never moves unless the person moved it; found by walking a first
@@ -2881,6 +2890,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      the frames before the address changed (the router's change is a
      transition; the session's end is not). */
   const signOutAsHomeLeaves = useRef(false);
+  /* and something taken back that others still see is said first */
+  const leaving = useLeaving(storageScope, locale);
   const authAtLeave = useRef(auth); authAtLeave.current = auth;
   useEffect(() => () => { if (signOutAsHomeLeaves.current) void authAtLeave.current?.logout(); }, []);
 
@@ -3100,10 +3111,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      sends the language wanted at the moment of sending, so a name write
      queued behind a language change cannot put the old language back. */
   const settingsWrites = useSettingsWrites({
+    owner: auth?.profile?.id ?? '',
     accountName,
     locale,
-    updateName: (name, preferredLocale) => auth ? auth.updateProfile({ name, preferredLocale }).then(viewer => viewer.profile?.name) : Promise.resolve(undefined),
-    updateLocale: next => auth ? auth.updatePreferredLocale(next) : Promise.resolve(),
+    updateName: (name, preferredLocale, as) => auth ? auth.updateProfile({ name, preferredLocale }, as).then(viewer => viewer.profile?.name) : Promise.resolve(undefined),
+    updateLocale: (next, as) => auth ? auth.updatePreferredLocale(next, as) : Promise.resolve(),
     settleMs: NAME_SETTLE_MS,
   });
   /* TRASH AND BRINGING IN ARE PAGES OF SETTINGS (founder, 2026-12-28: "Some
@@ -6158,19 +6170,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
      fine. Both lines stay true to what happens: it goes by itself either way
      (`WeekOutboxFlush`), and the words follow the network while they stand. */
   const networkGone = useNetworkGone();
-  const waitLine = say(networkGone ? 'weekWaiting' : 'worldSendsItself');
-  const saysWaiting = charSay !== '' && [say('weekWaiting'), say('worldSendsItself')].includes(charSay);
+  const waitLine = say(networkGone ? 'weekWaiting' : outbox.bringing || (!outbox.waiting && charSay === say('worldImportBringing')) ? 'worldImportBringing' : 'worldSendsItself');
+  const saysWaiting = charSay !== '' && [say('weekWaiting'), say('worldSendsItself'), say('worldImportBringing')].includes(charSay);
   useEffect(() => { if (saysWaiting) setCharSayNow(waitLine); }, [saysWaiting, waitLine]);
   const arrived = useRef<(news: OutboxNews) => void>(() => {});
   arrived.current = news => {
     if (news.scope.accountId !== storageScope?.accountId || news.scope.profileId !== storageScope.profileId) return;
     const quiet = !mouthOpen && !reviewing && (!charSay || saysWaiting || [say('worldBubbleKept'), say('worldSavedAfterWait')].includes(charSay));
+    /* MANY BROUGHT IN ARE ONE ACT (2026-12-29): the rest are there without a
+       light or a word each, and the last rises and is spoken of for all. */
+    if (news.kind === 'landed' && news.among) { if (news.among === 'behind') landImported(news.made); else void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     if (news.kind === 'landed') { if (quiet && !kept.holds()) setCharSay(say('worldSavedAfterWait')); void riseAndLand(news.made, () => !readingMountedRef.current); return; }
-    if (news.kind === 'added') { if (quiet) setCharSay(waitLine); return; }
-    if (news.kind !== 'rested' || mouthOpen || reviewing) return;
+    if (news.kind === 'added') { if (quiet) setCharSay(storageScope && !networkGone && !weekOutboxWaiting(storageScope, true) ? say('worldImportBringing') : waitLine); return; }
+    if (news.kind !== 'rested' || news.among === 'behind' || mouthOpen || reviewing) return;
     const made = news.newest, detail = toInspirationDetail(made);
     importTimers.current.push(window.setTimeout(() => {
-      const line = { owner: `${news.scope.accountId}:${news.scope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments, came: true as const };
+      const line = { owner: `${news.scope.accountId}:${news.scope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments, ...(news.among ? {} : { came: true as const }) };
       /* Nobody pressed the line that stands away: this one is a dot behind it. */
       if (kept.holds() || !quiet) { kept.join(line); return; }
       kept.put(line); setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
@@ -6194,6 +6209,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
       draftRef.current = composerDraft.current.current.text;
       startNewInspiration();
     } catch { setMouthNote(say('worldDraftKeepFailed')); }
+  };
+  const openStuck = () => {
+    if (refusedSave) { void openRefused(refusedSave); return; }
+    if (!editToSee) return;
+    const { id, profileId } = editToSee, nav = viewNavigationRef.current;
+    nav.write({ ...EMPTY_VIEW, wallId: profileId === storageScope?.profileId ? null : profileId, open: 'saves', note: id });
   };
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
@@ -6246,6 +6267,38 @@ const RETRY_READ_LIMIT_MS = 20_000;
      request id per text, so Save pressed again after a lost answer is the
      same save. */
   const pastedSave = useRef<{ words: string; id: string } | null>(null);
+  /* ═══ MANY NOTES AT ONCE (2026-12-29, `BringNotes`) ═══ Three doors, one
+     page: a paste in Settings, a file, and a paste in the ordinary note. What
+     is chosen joins the line on this device in one write and home says the
+     rest, so Settings, or the note, is left as it goes. */
+  const [toBring, setToBring] = useState<(NotesToBring & { note?: { id: string; revision: number; text: string } }) | null>(null);
+  /* Settings opened on its bring page, or put away: the menu is begun again. */
+  const [menuRound, setMenuRound] = useState<{ n: number; startsAt?: 'bring' }>({ n: 0 });
+  const myName = auth?.profile?.name;
+  const bringNotes = async (texts: string[]) => {
+    if (!storageScope || !toBring) return;
+    await enqueueBrought(storageScope, pairLast(texts));
+    const note = toBring.note;
+    setToBring(null); answerImport('files');
+    if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
+    else setMenuRound(was => ({ n: was.n + 1 }));
+  };
+  const pickImports = (files: File[], door: ImportDoor) => {
+    if (door === 'photos') { startImport(files, door); return; }
+    void siftNotes(files, myName).then(({ rest, notes, others, nothing, ...how }) => {
+      if (!readingMountedRef.current) return;
+      if (rest.length) startImport(rest, door);
+      if (notes.length) setToBring({ notes, ...how });
+      if (others || nothing) {
+        /* each file is told for itself: an earlier one's end does not end this */
+        const said: MessageKey[] = [others ? 'bringOthers' : 'bringNothing'];
+        setImportNotice(said);
+        importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_NOTICE_MS));
+      }
+    });
+  };
+  /* The bar's photo button is not on the bring page; its two doors are. */
+  const importTrouble = useMemo(() => (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'), [importNotice]);
   const settingsDoors = {
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
@@ -6253,8 +6306,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     ...(auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin'), onCohortConsole: () => navigate('/cohort-console') } : {}),
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
-      /* The bar's photo button is not on that page; its two doors are. */
-      trouble: (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'),
+      trouble: importTrouble,
+      myName, onSeveral: setToBring,
       onPhotos: () => importPhotosRef.current?.click(),
       onFiles: () => importFilesRef.current?.click(),
       onWords: async (words: string) => {
@@ -6311,7 +6364,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (press.groupId) setNoteCohortId(press.groupId);
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
-    else handedRef.current.startNewInspiration(press.words);
+    else {
+      /* TYPED WHILE HOME WAS COMING, OVER WORDS ALREADY THERE (2026-12-29):
+         they go on the line after them. They were thrown away. */
+      const typed = press.words?.trim(), before = draftRef.current.trimEnd();
+      if (typed && before.trim()) { draftRef.current = `${before}\n${typed}`; setDraft(draftRef.current); }
+      handedRef.current.startNewInspiration(typed);
+    }
   }, [phase, composerDraft.ready]);
 
   /* ═══ THE SAVE RULE, SAID ONCE, AND NOW ACTUALLY ONCE ═════════════════
@@ -6363,6 +6422,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     files: inputMedia.length,
     letters: draft.trim().length,
   };
+  const [pastedBig, setPastedBig] = useState(false);
+  const pastedNotes = useMemo(() => {
+    if (!mouthOpen || !(pastedBig || draft.length > KEEP_WORDS_LIMIT)) return null;
+    const found = readBrought(draft, auth?.profile?.name);
+    return found.kind === 'many' ? found : null;
+  }, [mouthOpen, pastedBig, draft, auth?.profile?.name]);
+  useEffect(() => { if (!draft) setPastedBig(false); }, [draft]);
   const keepReadinessRef = useRef(keepReadiness); keepReadinessRef.current = keepReadiness;
   const whyNotKeeping = whyNotKept(keepReadiness);
   /* THE BAR'S OWN PREDICATE, FROM THE FILE THAT OWNS THE RULE. This was
@@ -6552,7 +6618,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (composerEpoch.current !== epoch) return;
         await leaveForTheLine(submittedReference, text, files.flatMap(item => item.uploaded ? [item.uploaded.key] : []));
       };
-      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope)))) {
+      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope, true)))) {
         try { await wait(); return; }
         catch (reason) { if (late) throw reason; /* this phone cannot hold the line: it is sent, and sent again, from this page */ }
       }
@@ -7189,7 +7255,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const saying = `${charSay}#${keptSaves}#${replyBeat}`;
     if (lineSince.current.said !== saying) lineSince.current = { said: saying, at: Date.now() };
     const saved = charSay === say('worldBubbleKept');
-    const stay = bubbleStayMs({ kept: saved, looking: saved && awaited, elapsedMs: Date.now() - lineSince.current.at });
+    /* Many brought in take longer than a line stands: it stays until they are in (and then goes, `saysWaiting`), or is the bar's to say. */
+    const stay = charSay === say('worldImportBringing') ? 30_000 : bubbleStayMs({ kept: saved, looking: saved && awaited, elapsedMs: Date.now() - lineSince.current.at });
     const id = window.setTimeout(() => { lineSince.current = { said: '', at: 0 }; replyLineRef.current = ''; setCharSay(""); }, stay);
     return () => window.clearTimeout(id);
   }, [charSay, awaited, keptSaves, replyBeat]);
@@ -7736,24 +7803,28 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [principlesStale, setPrinciplesStale] = useState(false);
   const rereadPrinciples = useCallback(() => reloadPrinciples().then(() => setPrinciplesStale(false), () => setPrinciplesStale(true)), [reloadPrinciples]);
   useAgainByItself(principlesStale, rereadPrinciples);
-  const principleGoes = usePressGoes(), principleWaits = useRef(false);
+  /* ONE FOR EACH PRINCIPLE (2026-12-29): an act on another took this one's place, and it never went. */
+  const principleGoes = usePressesGo(), principleWaits = useRef(new Set<string>());
   /* SAID WHERE IT WAS PRESSED. A principle's page has no creature on it, so
      what went wrong with an act there was said in a bubble nobody could see. */
-  const [pSays, setPSays] = useState<{ id: string; words: string } | null>(null);
+  const [pSays, setPSays] = useState<Readonly<Record<string, string>>>({});
+  const sayOfPrinciple = (id: string, words = '') => setPSays(was => ({ ...was, [id]: words }));
+  /** They went on to something else about this one: what they pressed before is not theirs any more. */
+  const forgetPrinciplePress = (id: string) => { principleGoes.forget(id); principleWaits.current.delete(id); sayOfPrinciple(id); };
   const actOnPrinciple = useCallback((id: string, work: () => Promise<unknown>, refused: string, wrote = false) => {
-    setPBusy(true); setPSays(null);
-    void principleGoes.go(async () => {
+    setPBusy(true); sayOfPrinciple(id);
+    void principleGoes.go(id, async () => {
       try { await work(); }
       catch (err) {
         const moved = (err as { status?: number })?.status === 409;
         if (moved) void rereadPrinciples();
-        principleWaits.current = mayGoYet(err);
-        const words = mayGoYet(err) ? say('worldSendsItself') : moved ? say('worldPrincipleChangedElsewhere') : wrote && (err as { status?: number })?.status === 400 ? say('worldPrincipleTooLong') : whyFailed(err, refused);
-        setPSays({ id, words }); setCharSay(words);
+        if (mayGoYet(err)) principleWaits.current.add(id); else principleWaits.current.delete(id);
+        const words = mayGoYet(err) ? say('worldSendsWhileOpen') : moved ? say('worldPrincipleChangedElsewhere') : wrote && (err as { status?: number })?.status === 400 ? say('worldPrincipleTooLong') : whyFailed(err, refused);
+        sayOfPrinciple(id, words); setCharSay(words);
         throw err;
       }
-      setPSays(null);
-      if (principleWaits.current) { principleWaits.current = false; setCharSay(''); }
+      sayOfPrinciple(id);
+      if (principleWaits.current.delete(id)) setCharSay('');
       await rereadPrinciples();
     }).finally(() => setPBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -8943,15 +9014,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
      a card used to leave the page for a second list of the same sentences
      on another ground (docs/six-laws.md). `above` and `below` are the cards
      beside it on the page, which is what the arrows move it past. */
-  const dropPDraft = () => { principleGoes.forget(); setPSays(null); if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
-  const writePDraft = (next: { id: string; text: string; over: string }) => { principleGoes.forget(); setPSays(null); setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
+  const dropPDraft = () => { if (pDraft) forgetPrinciplePress(pDraft.id); if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
+  const writePDraft = (next: { id: string; text: string; over: string }) => { forgetPrinciplePress(next.id); setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
   /** "<" and Escape while one is being edited: out of the edit, and with words typed it asks. */
   const leavePDraft = () => {
     if (pBusy) return;
     const was = principles.find(row => row.id === pDraft?.id);
     if (pDraft && was && (pDraft.text !== was.statement || pDraft.over !== (was.chosenOverByOwner ? was.chosenOver ?? "" : ""))) setPLeaving(true); else dropPDraft();
   };
-  const principleSaid = (pr: ApiPrinciple) => pSays?.id === pr.id ? <span className="jar-principle-ask" role="status" data-principle-said>{pSays.words}</span> : null;
+  const principleSaid = (pr: ApiPrinciple) => {
+    const out = principleCohort.said(pr.id), words = pSays[pr.id] || (out ? say(out) : "");
+    return words ? <span className="jar-principle-ask" role="status" data-principle-said>{words}</span> : null;
+  };
   const editPrinciple = (pr: ApiPrinciple) => pDraft?.id !== pr.id ? null : (
     <>
       <textarea
@@ -9059,7 +9133,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {pPutting !== pr.id && atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision ? (
         principleCohort.isIn(pr.id)
           ? <PublicWord on locale={locale} who={say("principlePublicWho")} data-principle-cohort="out" disabled={pBusy} onPress={() => {
-              actOnPrinciple(pr.id, () => principleCohort.takeOut(pr.id), say("worldNotSaved"));
+              /* Kept on the device, so nothing pressed next can lose it. A share of it still waiting is over. */
+              forgetPrinciplePress(pr.id);
+              void principleCohort.takeOut(pr.id).catch(() => undefined);
             }} />
           : <PublicWord on={false} locale={locale} data-principle-cohort="in" disabled={pBusy} onPress={() => { setPGoing(null); setPPutting(pr.id); }} />
       ) : null}
@@ -9118,7 +9194,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
         {principleSaid(pr)}
         <span className="jar-ask jar-principle-actions">
-          <button type="button" className="jar-principle-quiet" onClick={() => { principleGoes.forget(); setPSays(null); setPGoing(null); }}>{say("worldCancel")}</button>
+          <button type="button" className="jar-principle-quiet" onClick={() => { forgetPrinciplePress(pr.id); setPGoing(null); }}>{say("worldCancel")}</button>
           <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>{pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}</button>
         </span>
       </> : pPutting === pr.id ? <>
@@ -9127,7 +9203,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
         {principleSaid(pr)}
         <span className="jar-ask jar-principle-actions">
-          <button type="button" className="jar-principle-quiet" onClick={() => { principleGoes.forget(); setPSays(null); setPPutting(null); }}>{say("worldCancel")}</button>
+          <button type="button" className="jar-principle-quiet" onClick={() => { forgetPrinciplePress(pr.id); setPPutting(null); }}>{say("worldCancel")}</button>
           <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
             actOnPrinciple(pr.id, () => principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale).then(() => setPPutting(null)), say("worldNotSaved"));
           }}>{say("publicYes")}</button>
@@ -9455,7 +9531,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
         void inspirationSave.retry();
       }}>{say(noteBarSaveLabel)}</button>
   );
-  const noteBarState = (<>
+  /* ═══ SEVERAL NOTES PASTED INTO ONE (2026-12-29) ═══ A quiet way beside
+     Save, and only after a paste: never while somebody is writing a list. It is
+     also the way on for a paste longer than one inspiration holds. */
+  const apart = !noteBarSave || inputMedia.length || recording.phase !== 'idle' || atWall.kind !== 'self' || (whyNotKeeping && whyNotKeeping !== 'worldComposerTooLong') || !(pastedBig || whyNotKeeping) || !(pastedNotes?.notes.length) ? null
+    : <span className="waka-dock-state" data-said=""><button type="button" data-note-apart onClick={() => { void keepDraft(); const now = composerDraft.current.current; setToBring({ ...pastedNotes, note: { id: now.id, revision: now.revision, text: draftRef.current } }); }}>{say('bringApart')}</button></span>;
+  const noteBarState = apart && (!composerState || whyNotKeeping === 'worldComposerTooLong') ? apart : (<>
                 {/* (Dictation has no line here: while it listens the bar is
                     `ListeningView`, which says where the audio goes.) */}
                 {recording.phase !== 'idle' ? (
@@ -9574,7 +9655,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     };
     const pasted = (event: ClipboardEvent) => {
       if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
-      const files = [...(event.clipboardData?.files ?? [])];
+      const files = pastedFiles(event.clipboardData);
       const words = files.length ? '' : plainListText(event.clipboardData?.getData('text/plain') ?? '').trim();
       if (!files.length && !(words && arrivals.current.takesWords)) return;
       event.preventDefault();
@@ -9637,12 +9718,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 retryReadingLoadRef.current();
               } },
               ...(auth?.isAuthenticated ? [{ label: say("signOut"), onClick: () => {
-                void auth.logout().then(() => navigate("/login", { replace: true })).catch(() => undefined);
+                leaving.leave(() => { void auth.logout().then(() => navigate("/login", { replace: true })).catch(() => undefined); });
               } }] : []),
             ],
           } : null} />
         </div>
       ) : null}
+      {leaving.asking}
       {navigationProblem ? <div className="jar-navigation-notice" role="alert" data-jar-chrome="1">
         {/* A NOTICE IN THE MIDDLE OF THE SCREEN HAS TWO WAYS OUT: Home in its
             own row under the message, and Escape (the listener below). The
@@ -9654,7 +9736,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         {navigationProblem === 'retryable' ? <button type="button" onClick={() => viewNavigation.write(viewNavigation.view ?? { ...EMPTY_VIEW }, { replace: true, query: viewNavigation.query })}>{say('worldRoomHistoryRetry')}</button> : auth?.isAuthenticated ?
           <button type="button" onClick={() => {
             const from = viewNavigation.href;
-            void auth.logout().then(() => navigate('/login', { replace: true, state: { from } })).catch(() => setCharSay(say('profileSignOutError')));
+            leaving.leave(() => { void auth.logout().then(() => navigate('/login', { replace: true, state: { from } })).catch(() => setCharSay(say('profileSignOutError'))); });
           }}>{say('worldSwitchAccount')}</button> : null}
         <button type="button" onClick={() => viewNavigation.write({ ...EMPTY_VIEW }, { replace: true })}>{say('worldBackHome')}</button>
         </div>
@@ -10879,11 +10961,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   void addInspirationFiles([...event.dataTransfer.files]);
                 }}
                 onPaste={event => {
-                  if (!event.clipboardData.files.length) return;
+                  const files = pastedFiles(event.clipboardData);
+                  if (!files.length) return;
                   event.preventDefault();
                   setCharSay('');
                   setDrawerOpen(true);
-                  void addInspirationFiles([...event.clipboardData.files]);
+                  void addInspirationFiles(files);
                 }}
               />
 
@@ -11718,7 +11801,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                              the hunch and the forming pattern, which it never
                              stands in front of (`askToImport`); asked once,
                              and any answer gives the bubble back. */
-                          <ImportAsk locale={locale} onOpen={door => (door === 'photos' ? importPhotosRef : importFilesRef).current?.click()}
+                          <ImportAsk locale={locale} onPhotos={() => importPhotosRef.current?.click()} onWords={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'bring' }))}
                             onNotNow={() => answerImport('not_now')} />
                         ) : asksForFirst && !offline && storageScope ? (
                           <FirstAsk locale={locale} photos={importPhotosRef} onWrite={startNewInspiration} />
@@ -11774,7 +11857,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading"><BreathWords text={say('worldSaveRefused')} /></span>
                 <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => void openRefused(refused)}>{say('worldSaveRefusedOpen')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={openStuck}>{say('worldSaveRefusedOpen')}</button>
                 </span>
               </span>
             </div>
@@ -12121,7 +12204,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             mouthCaretRef.current = next.caret; draftRef.current = next.text; setDraft(next.text); setMouthNote('');
           }}
           save={inspirationSave} recording={recording} inputRef={mouthFieldRef}
-          onText={(text, caret) => { mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
+          onText={(text, caret) => { if (text.length - draftRef.current.length > 60) setPastedBig(true); mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
           onFiles={files => { void addInspirationFiles(files); }}
           /* A drop while a save is in flight is refused in words, on the
              note's own line, never taken and lost (founder, 2026-12-27). */
@@ -13427,8 +13510,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) }
             : standingAsAgent ? undefined
-            : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' }
-            : undefined}
+            : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : outbox.bringing ? 'worldImportBringing' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
              archive's, which leads with the same search. With the Actions
@@ -13444,10 +13526,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
           the bubble (see `importPhotosRef`). */}
-      {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={startImport} /> : null}
+      {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={pickImports} /> : null}
+      {toBring ? <BringNotes found={toBring} locale={locale} onSave={bringNotes} onBack={() => setToBring(null)} /> : null}
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
       <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp} />
-      {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
+      {phase==='ready'?<Menu key={menuRound.n} startsAt={menuRound.startsAt} locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
         /* Top-left entry point removed: all broadcasted list entry points live
            on the center character (thinking glasses) and Inspirations tabs. */
         /* NO ACTIONS MENU (2026-11-08). Founder: "i hate this. better
@@ -13480,7 +13563,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         account={auth?.account ? { name: auth.profile?.name, email: auth.account.email } : null}
         settings={settingsCard ? { ...settingsCard, ...settingsDoors } : null}
         /* To the sign-in door; the session ends as home leaves (`signOutAsHomeLeaves`). */
-        onSignOut={auth ? () => { signOutAsHomeLeaves.current = true; navigate("/login", { replace: true }); } : undefined}
+        onSignOut={auth ? () => leaving.leave(() => { signOutAsHomeLeaves.current = true; navigate("/login", { replace: true }); }) : undefined}
         /* AND HIDDEN WHILE A SAVED NOTE IS OPEN, which `mouthOpen` already
            does for a new one. Founder: "it should go to the same exact UI
            as when I'm creating a new inspiration." A note is a page you are

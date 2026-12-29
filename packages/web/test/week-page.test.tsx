@@ -74,7 +74,7 @@ vi.mock('../src/lib/api/lists', async (importOriginal) => ({
 vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/notes')>(),
   readMomentNote: async () => null,
-  writeMomentNote: async (_momentId: string, text: string) => ({ id: 'note-1', momentId: 'm-1', text, updatedAt: '', marks: [] }),
+  writeMomentNote: async (_momentId: string, { text }: { text: string }) => ({ id: 'note-1', momentId: 'm-1', text, updatedAt: '', marks: [] }),
 }));
 
 import { takeHandedToHome } from '../src/lib/bar-handoff';

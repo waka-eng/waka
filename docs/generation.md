@@ -1604,7 +1604,7 @@ no call when claimed: they ask the profile's job and settle.
 | No empty first reading | With no reading yet, a pass whose result shows no entry writes no version and returns `nothing_to_synthesize`. A live reading counts for the hunch (`hasLiveReading`) only while it shows a non-dismissed entry, so an empty or all-dismissed reading never switches the hunch off. |
 | Stale generation cannot replace newer material | A per-profile revision is captured before input reads and locked/rechecked at commit, alongside the artifact-family lock and worker claim. Concurrent source, statement or human edits make generation retry. |
 | Order-shuffled citations are not a change | The no-change comparison treats citations as a set. |
-| Rejected content does not return | A dismissed entry's exact words are removed from any proposal. A newly written entry that is a near-paraphrase of a line the person dismissed or judged `not_true` in the last 30 days is refused in code (`paraphrasesRefusedLine`) and repaired by the one retry; a line already published is refused only when it is the refused line itself. Corrections are shown to the writer as before and after pairs and outrank model phrasing. The same gate reads the sentences of the patterns they said no to (`refusedStatements`, 2026-12-28; no window, a yes lifts it), so one cannot come back as a line, while its inspirations stay choosable. A standing line that IS such a sentence, in the same words or another ending (`isTheSameSentence`), is no longer said anywhere from the moment of the no (`hidden-lines.ts`); its row is kept. |
+| Rejected content does not return | A dismissed entry's exact words are removed from any proposal. A newly written entry that is a near-paraphrase of a line the person dismissed or judged `not_true` in the last 30 days is refused in code (`paraphrasesRefusedLine`) and repaired by the one retry; a line already published is refused only when it is the refused line itself. Corrections are shown to the writer as before and after pairs and outrank model phrasing. The same gate reads everything else they said no to or put right: patterns, early guesses, thoughts about an inspiration, principles, and lines older than the window (`said-no.ts`, 2026-12-29; for good, a later yes lifts it, compared in code and never sent to a model), so none can come back as a line, while their inspirations stay choosable. The early guess, the thought after a save, "Is this you?", the patterns asked about and the sentence under a drawing ask the same list before they are written or shown. A standing line that IS such a sentence, in the same words or another ending (`isTheSameSentence`), is no longer said anywhere from the moment of the no (`hidden-lines.ts`); its row is kept. |
 
 Versions form a chain: the previous live artifact is marked superseded and
 points at its replacement. Nothing is mutated in place; history is walkable.
@@ -3000,7 +3000,7 @@ The authoritative values. Machine-checked against code — see
 | `SELECTION_CENTERING_MIN_POOL` | 8 | Fewest standing vectors for which the profile mean is subtracted; below it, score order |
 | `SELECTION_EVIDENCE_SATURATION` | 6 | Support saturates at this evidence count |
 | `SELECTION_RECENCY_HALF_LIFE_DAYS` | 30 | Selection recency half-life |
-| `SELECTION_CLOCK_SAVES` | 400 | How many of the person's newest saves set their own heat clock (`personalHalfLifeDays`: six of their usual gaps between saves, between 7 and 30 days); with it, the selection's recency term is the signal's heat on that clock (`signal-trajectory.ts`) |
+| `SELECTION_CLOCK_SAVES` | 400 | How many of the person's newest saves set their own heat clock, what was brought in from another app left out (`personalHalfLifeDays`: six of their usual gaps between saves, between 7 and 30 days); with it, the selection's recency term is the signal's heat on that clock (`signal-trajectory.ts`) |
 | `COMEBACK_MIN_DORMANT_DAYS` | 21 | Minimum gap for a return to count |
 | `COMEBACK_SATURATION_DAYS` | 90 | Gap length where the bonus saturates |
 | `COMEBACK_MAX_RETURN_AGE_DAYS` | 14 | A return older than this is just history |
@@ -3280,8 +3280,10 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |
-| `SAME_SITTING_MINUTES` | 30 | An earlier save this near in time is the same sitting and is never linked (the ask's burst window), except among their first `FIRST_SAVES_TOGETHER` |
+| `SAME_SITTING_MINUTES` | 30 | An earlier save this near in time is the same sitting and is never linked (the ask's burst window), except among their first `FIRST_SAVES_TOGETHER`, or when both were brought in from another app (they were written over years) |
 | `FIRST_SAVES_TOGETHER` | 3 | A person's first this many saves may be shown over one another however close in time: a first day is one sitting (2026-12-28) |
+| `BROUGHT_AT_ONCE` | 5 | Of many notes brought in at once, how many are read right away (`brought-together.ts`); all but the last ask for no thought and no guess |
+| `BROUGHT_EVERY_MINUTES` | 10 | After those, one is read this often, so what is written next still finds the hour's starts |
 | `PAIR_MIN_DAYS` | 3 | Days before a save's link may be asked back as a pair to find: a newer one was just shown (`save-pair.ts`, 2026-12-28) |
 | `PAIR_LINKS_READ` | 30 | Newest links that day's pair to find is picked from; no model is asked |
 | `PAIR_OTHERS_READ` | 60 | Newest earlier saves the pair's other card is picked from; with no fair one there is no game |

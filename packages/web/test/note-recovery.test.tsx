@@ -165,3 +165,23 @@ it('an edit too long to be one note says so, nothing is sent, and the page can b
   expect(page()).toBeNull();expect(vi.mocked(updateInspiration)).not.toHaveBeenCalled();
   expect(readNoteEdit(scope,'agent-note')?.text).toBe(long);
 });
+
+/* AN EDIT THAT WAITED, AND THEN MET ANOTHER ONE (2026-12-29): it stopped being
+   sent with no word, and signing out deleted it. */
+const waits=async(id='agent-note',profileId=S.agent)=>{const m=await import('../src/lib/note-edit-drafts');const own={accountId:'owner',profileId};
+  const row=writeNoteEdit(own,id,'Original saved text.','Written with no network.',null)!;m.sendNoteEditLater(own,id,row.revision);return m;};
+const answers=(status:number,code?:string)=>vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({error:'x',code}),{status,headers:{'content-type':'application/json'}})));
+it.each([[409,'changed_elsewhere'],[400,undefined]] as const)('answered %i while it waited: it is kept for a look through signing out, WAKA says so on home, and it opens on that note until it is saved',async(status,code)=>{
+  const {flushNoteEdits,noteEditsWaiting,editToLookAt}=await waits();writeNoteEdit(scope,'typed-only','a','half a thought',null);
+  answers(status,code);try{await flushNoteEdits('owner',new AbortController().signal);}finally{vi.unstubAllGlobals();}
+  expect(noteEditsWaiting('owner')).toBe(0);expect(editToLookAt('owner')).toEqual({profileId:S.agent,id:'agent-note'});
+  const {clearUnsentDrafts}=await import('../src/lib/draft-eviction');await clearUnsentDrafts(scope);
+  expect(readNoteEdit(scope,'agent-note')?.text).toBe('Written with no network.');expect(readNoteEdit(scope,'typed-only'),'words nobody saved still go').toBeNull();
+  if(status===409)S.text='From the other phone.';
+  world=await mountWorld(FACTS,{initialEntries:['/'],routerTools:<RouterProbe/>});await settle();
+  const said=world.container.querySelector('[data-refused]');expect(said?.querySelector('.jar-char-bubble-reading')?.textContent).toBe('One didn’t save,\nbut it’s all still here.');
+  await act(async()=>said!.querySelector<HTMLButtonElement>('button')!.click());await settle();
+  expect(new URLSearchParams(location.search).get('note')).toBe('agent-note');
+  expect(page()?.value).toBe(status===409?'Written with no network.\n\nFrom the other phone.':'Written with no network.');
+  await keep();await settle();expect(editToLookAt('owner')).toBeNull();expect(world.container.querySelector('[data-refused]')).toBeNull();
+});

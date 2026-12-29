@@ -1,4 +1,6 @@
 import {isConversationOpening,type ConversationOpening} from './conversation-opening';
+import {discardMessageAttachment,uploadMessageAttachment} from './api/attachments';
+import {bytesOf,holdBytes,letGoOfBytes} from './staged-bytes';
 import {profileStorageKey,type ProfileStorageScope} from './profile-storage';
 export interface ConversationDraft{opening?:ConversationOpening|null;id:string;writer:string;updatedAt:number;content:string;revision:number;pending:boolean;correctsMessageId?:string;conversationId?:string;
   /** Whose memory a NEW chat answers from, kept with the first message so a reload re-sends it the same way. */
@@ -6,7 +8,9 @@ export interface ConversationDraft{opening?:ConversationOpening|null;id:string;w
   /** Which agent `talkWith` names — kept with it, so a retried create asks
       for the same memory even if the agent shown has changed since. */
   agentId?:string;
-  attachments?:ConversationDraftAttachment[]}
+  attachments?:ConversationDraftAttachment[];
+  /** A photo or file of a chat deleted elsewhere did not come with it: said once, where this opens. */
+  photoLeft?:true}
 /* THE PHOTOS AND FILES ALREADY UPLOADED FOR THIS MESSAGE (2026-10-16).
  * Founder: chat attachments are kept "in the draft (persist with the draft
  * like talkWith/agentId) so a reload keeps them". Only what the server has
@@ -42,7 +46,7 @@ export function leftUnsent(scope:ProfileStorageScope,principleId?:string,now=Dat
     if(at<0||!(journal.startsWith('new:')||begun&&uuid(journal))||key.slice(at+7).includes(':'))continue;
     let value:ConversationDraft;try{value=JSON.parse(localStorage.getItem(key)!) as ConversationDraft;if(!valid(value))continue;}catch{continue;}
     const about=uuid(journal.slice(4))?journal.slice(4):value.opening?.kind==='source'&&value.opening.source.kind==='principle'?value.opening.source.id:undefined;
-    if(principleId&&about!==principleId||!value.content.trim()&&!value.attachments?.length||now-value.updatedAt>7*86_400_000||newest&&newest.value.updatedAt>=value.updatedAt)continue;
+    if(principleId&&about!==principleId||!value.content.trim()&&!value.attachments?.length&&!value.photoLeft||now-value.updatedAt>7*86_400_000||newest&&newest.value.updatedAt>=value.updatedAt)continue;
     newest={journal,value};
   }}catch{return null;}
   return newest;
@@ -67,15 +71,50 @@ export function clearConversationDraft(row:StoredConversationDraft){if(localStor
 /**
  * ITS CHAT WAS DELETED ON ANOTHER DEVICE (2026-12-29): the words written into
  * it go to a new chat, where they can be sent. They went with the chat, and a
- * message already sent into it was refused at every press. What was staged for
- * the old chat stays with it. True once they are written down.
+ * message already sent into it was refused at every press.
+ *
+ * ITS PHOTOS GO TOO, IF THIS PAGE STILL HOLDS THEM (`staged-bytes`). The
+ * server let go of the uploads with the chat, so they go up again for the new
+ * one. Until they have, and for good where the bytes are gone, the new chat's
+ * draft says one did not come (`photoLeft`), and that chat says it when it
+ * opens: true at every moment, whatever closes first. The words are written
+ * down before anything is waited for. Null when the device would not hold them.
  */
-export function moveToNewChat(scope:ProfileStorageScope,id:string):boolean{
+export interface MovedToNewChat{/** Words are in the new one. */words:boolean;/** Photos or files are there too. */photos:boolean;/** One did not come. */left:boolean}
+const UPLOAD_WAIT_MS=20_000;
+export async function moveToNewChat(scope:ProfileStorageScope,id:string):Promise<MovedToNewChat|null>{
+  const moved:MovedToNewChat={words:false,photos:false,left:false},rescues:Promise<void>[]=[],made=new Set<string>(),now=Date.now();
   try{
-    for(const {value} of readConversationDrafts(scope,id))if(value.content.trim())
-      storeConversationDraft(scope,'new:general',{id:crypto.randomUUID(),writer:value.writer,updatedAt:value.updatedAt,content:value.content,revision:0,pending:false});
-    dropConversationDrafts(scope,id);return true;
-  }catch{return false;}
+    readConversationDrafts(scope,id).forEach(({value},at)=>{
+      const photos=value.attachments??[],words=Boolean(value.content.trim());if(!words&&!photos.length&&!value.photoLeft)return;
+      const next:ConversationDraft={id:crypto.randomUUID(),writer:value.writer,updatedAt:now-at,content:value.content,revision:0,pending:false,...(photos.length||value.photoLeft?{photoLeft:true as const}:{})};
+      const row=storeConversationDraft(scope,'new:general',next);made.add(row.key);
+      if(words)moved.words=true;if(next.photoLeft)moved.left=true;
+      const here=photos.flatMap(item=>{const file=bytesOf(item.id);return file?[{item,file}]:[];});
+      if(here.length)rescues.push(stageAgain(scope,row,here,here.length===photos.length&&!value.photoLeft));
+    });
+    dropConversationDrafts(scope,id);
+  }catch{return null;}
+  if(rescues.length){
+    let late=0;await Promise.race([Promise.all(rescues),new Promise(done=>{late=window.setTimeout(done,UPLOAD_WAIT_MS);})]);window.clearTimeout(late);
+    try{const there=readConversationDrafts(scope,'new:general').filter(row=>made.has(row.key));
+      moved.photos=there.some(row=>row.value.attachments?.length);moved.left=there.some(row=>row.value.photoLeft);}catch{/* said as not come */}
+  }
+  return moved;
+}
+/** Up again, for the message in the new chat. A draft opened or written in since is not changed under them. */
+async function stageAgain(scope:ProfileStorageScope,row:StoredConversationDraft,here:Array<{item:ConversationDraftAttachment;file:File}>,whole:boolean):Promise<void>{
+  const conversationId=crypto.randomUUID();
+  const came=(await Promise.all(here.map(async({item,file})=>{try{
+    const made=await uploadMessageAttachment({profile:scope.profileId,conversationId,messageId:row.value.id,file,contentType:item.contentType??file.type,type:item.type,...(item.name?{name:item.name}:{})});
+    holdBytes(made.id,file);
+    return [{id:made.id,type:made.type,name:made.name,contentType:made.contentType,size:made.size} satisfies ConversationDraftAttachment];
+  }catch{return [];}finally{letGoOfBytes([item]);}}))).flat();
+  if(!came.length)return;
+  const {photoLeft:_left,...rest}=row.value,all=whole&&came.length===here.length;
+  try{if(localStorage.getItem(row.key)!==row.raw)throw new Error('The new chat went on without them');
+    storeConversationDraft(scope,'new:general',{...rest,conversationId,attachments:came,...(all?{}:{photoLeft:true as const})},row);}
+  catch{letGoOfBytes(came);for(const one of came)void discardMessageAttachment(one.id,{profile:scope.profileId}).catch(()=>undefined);}
 }
 /** A chat they deleted here takes its unsent words with it. */
 export function dropConversationDrafts(scope:ProfileStorageScope,id:string){
@@ -88,8 +127,11 @@ export function dropConversationDrafts(scope:ProfileStorageScope,id:string){
  * than a list we would have to keep somewhere. Scoped to `conversation:` under
  * this profile and then to keys that actually carry `:draft:`, so a neighbour
  * like `conversationScroll:` (where the person had got to in a thread, which a
- * returning owner expects to find) is not swept up with the unsent words. */
+ * returning owner expects to find) is not swept up with the unsent words.
+ * One PRESSED and not gone yet stays, as every other thing pressed does
+ * (2026-12-29): it says it will send itself, and it does when they are back. */
+const pressed=(raw:string|null)=>{try{return (JSON.parse(raw??'null') as {pending?:unknown}|null)?.pending===true;}catch{return false;}};
 export function clearAllConversationDrafts(scope:ProfileStorageScope){
   const base=profileStorageKey(scope,'conversation:');if(!base)return;
-  for(const key of Object.keys(localStorage))if(key.startsWith(base)&&key.slice(base.length).includes(':draft:'))localStorage.removeItem(key);
+  for(const key of Object.keys(localStorage))if(key.startsWith(base)&&key.slice(base.length).includes(':draft:')&&!pressed(localStorage.getItem(key)))localStorage.removeItem(key);
 }

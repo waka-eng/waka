@@ -6,7 +6,7 @@ import {theirWordsFor} from './person-answers.js';
 import {together} from './together.js';
 import {personalEntryReadable,personalEntrySupportCurrent} from './personal-output.js';
 
-type Reader=Pick<ReturnType<typeof getDb>,'select'>;
+type Reader = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
 export const CONVERSATION_READING_LIMITS={live:5,comparisonLive:3,priorArtifacts:3,historicalVersions:2,entryScan:14} as const;
 export function asksAboutThinkingChange(question:string):boolean {
   return /(?:what|how).{0,55}(?:changed|evolved)|(?:changed|evolved).{0,45}(?:think|thinking|mind|belief)|(?:earlier|previous|past|before).{0,35}(?:reading|thinking|belief)|compare.{0,45}(?:reading|then|before|past)|(?:생각|관점|원칙).{0,25}(?:달라|변화|바뀌)|(?:예전|이전|과거).{0,25}(?:생각|읽기|원칙)/iu.test(question);

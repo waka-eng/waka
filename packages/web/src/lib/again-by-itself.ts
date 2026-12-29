@@ -54,24 +54,41 @@ export const mayGoYet = (reason: unknown) => !(reason instanceof ApiError) || re
  * A PRESS THAT DID NOT GO THROUGH SAYS SO, AND GOES (2026-12-29). A yes, a
  * no, "we met", "make it private": each kept "the press stays available" when
  * the network ate it, which on the screen was a press that did nothing. The
- * last one pressed is sent again by itself while the page is open; one the
- * server refuses is not sent again and asks to be pressed. For presses that
- * say how a thing should BE, so sending one twice changes nothing.
+ * last one pressed is sent again by itself while the page is open, and it says
+ * exactly that; one the server refuses is not sent again and asks to be
+ * pressed. For presses that say how a thing should BE, so sending one twice
+ * changes nothing. What must go whatever they do next is kept on the device
+ * instead (`cohort-placement`).
+ *
+ * ONE FOR EACH THING (`about`). There was one in all, so a press on a second
+ * thing took the place of the first, which then never went.
  */
-export function usePressGoes() {
-  const [trouble, setTrouble] = useState<"waits" | "refused" | null>(null);
-  const owed = useRef<(() => Promise<unknown>) | null>(null);
-  const go = async (work: () => Promise<unknown>): Promise<void> => {
-    owed.current = work;
-    try { await work(); if (owed.current === work) { owed.current = null; setTrouble(null); } }
+export function usePressesGo() {
+  const [trouble, setTrouble] = useState<Readonly<Record<string, "waits" | "refused">>>({});
+  const owed = useRef(new Map<string, () => Promise<unknown>>()), waits = useRef(new Set<string>());
+  const say = (about: string, now: "waits" | "refused" | null) => {
+    if (now === "waits") waits.current.add(about); else waits.current.delete(about);
+    setTrouble((was) => { const { [about]: _, ...rest } = was; return now ? { ...rest, [about]: now } : rest; });
+  };
+  const go = async (about: string, work: () => Promise<unknown>): Promise<void> => {
+    owed.current.set(about, work);
+    const mine = () => owed.current.get(about) === work;
+    try { await work(); if (mine()) { owed.current.delete(about); say(about, null); } }
     catch (reason) {
-      if (owed.current !== work) return;
-      if (!mayGoYet(reason)) owed.current = null;
-      setTrouble(owed.current ? "waits" : "refused");
+      if (!mine()) return;
+      if (!mayGoYet(reason)) owed.current.delete(about);
+      say(about, mayGoYet(reason) ? "waits" : "refused");
     }
   };
-  useAgainByItself(trouble === "waits", () => (owed.current ? go(owed.current) : undefined));
-  /** They went on to another answer, or changed the words: the old press is not theirs any more. */
-  const forget = () => { owed.current = null; setTrouble(null); };
-  return { go, forget, said: trouble === "waits" ? "worldSendsItself" as const : trouble ? "worldPressAgain" as const : null };
+  useAgainByItself(Object.values(trouble).includes("waits"), () => Promise.all([...waits.current].map((about) => { const work = owed.current.get(about); return work ? go(about, work) : undefined; })));
+  /** They went on to another answer about this, or changed its words: that press is not theirs any more. */
+  const forget = (about: string) => { owed.current.delete(about); say(about, null); };
+  const said = (about: string) => (trouble[about] === "waits" ? "worldSendsWhileOpen" as const : trouble[about] ? "worldPressAgain" as const : null);
+  return { go, forget, said };
+}
+
+/** The same for a place that asks one thing. */
+export function usePressGoes() {
+  const { go, forget, said } = usePressesGo();
+  return { go: (work: () => Promise<unknown>) => go("", work), forget: () => forget(""), said: said("") };
 }

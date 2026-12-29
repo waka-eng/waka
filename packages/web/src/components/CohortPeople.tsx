@@ -9,16 +9,13 @@
  */
 import { useEffect, useState } from "react";
 
-import { useAgainByItself, usePressGoes } from "../lib/again-by-itself";
+import { useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import {
-  answerMeeting,
   answerPodStep,
   leaveCohort,
   listCohortPeople,
   readMyMeetings,
   readPodStanding,
-  sayNoToPod,
-  sayYesToPod,
   setPodMet,
   type ApiCohortPerson,
   type ApiMeeting,
@@ -26,7 +23,9 @@ import {
   type ApiPodStanding,
 } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
+import { keepPress, keyOf, pressKept, useKeptPresses, useSendsKeptPresses, type KeptPress } from "../lib/cohort-placement";
 import { t, type SupportedLocale } from "../lib/i18n";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 import { SurfaceHeader } from "./SurfaceHeader";
 
@@ -34,21 +33,30 @@ function PressSaid({ said, locale }: { said: Parameters<typeof t>[1] | null; loc
   return said ? <p className="waka-cohort-saver" role="status" data-press-waits>{t(locale, said)}</p> : null;
 }
 
-function PodPart({ cohortId, locale, read }: { cohortId: string; locale: SupportedLocale; read: ApiPodStanding }) {
+const press = (scope: ProfileStorageScope, one: KeptPress) => void keepPress(scope, one).catch(() => undefined);
+
+function PodPart({ scope, cohortId, locale, read }: { scope: ProfileStorageScope; cohortId: string; locale: SupportedLocale; read: ApiPodStanding }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [standing, setStanding] = useState(read);
-  const [city, setCity] = useState(read.city ?? "");
-  const [asking, setAsking] = useState(false);
-  const press = usePressGoes();
-  const yes = () => press.go(async () => setStanding(await sayYesToPod(cohortId, city.trim() || null)));
-  const no = () => press.go(async () => {
-    await sayNoToPod(cohortId);
-    setStanding((now) => ({ ...now, optedIn: false, pod: null }));
-    setAsking(false);
+  const mine = { what: "pod", groupId: cohortId, id: "" } as const;
+  const key = keyOf(mine);
+  const kept = pressKept(scope, key);
+  const [city, setCity] = useState((kept?.what === "pod" && kept.city) || (read.city ?? ""));
+  const [asking, setAsking] = useState(kept !== null);
+  const said = useKeptPresses(scope, (news) => {
+    if (news.now !== "landed" || news.press.what !== "pod" || keyOf(news.press) !== key) return;
+    if (news.press.in) setStanding(news.result as ApiPodStanding);
+    else {
+      setStanding((now) => ({ ...now, optedIn: false, pod: null }));
+      setAsking(false);
+    }
   });
-  const step = (answer: "done" | "not_for_me") => press.go(async () => setStanding(await answerPodStep(cohortId, answer)));
-  const met = (now: boolean, how?: "in_person" | "online") => press.go(async () => setStanding(await setPodMet(cohortId, now, how)));
-  const trouble = <PressSaid said={press.said} locale={locale} />;
+  const yes = () => press(scope, { ...mine, in: true, city: city.trim() || null });
+  const no = () => press(scope, { ...mine, in: false });
+  const here = usePressesGo();
+  const step = (answer: "done" | "not_for_me") => here.go("step", async () => setStanding(await answerPodStep(cohortId, answer, scope.profileId)));
+  const met = (now: boolean, how?: "in_person" | "online") => here.go("met", async () => setStanding(await setPodMet(cohortId, now, how, scope.profileId)));
+  const trouble = <PressSaid said={said(key)} locale={locale} />;
 
   if (standing.pod) {
     return (
@@ -79,6 +87,7 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
               </>
             )}
           </div>
+          <PressSaid said={here.said("met")} locale={locale} />
         </div>
         {standing.pod.step ? (
           <div className="waka-week-card" data-pod-step>
@@ -92,10 +101,11 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
                 {say("cohortPodStepNot")}
               </button>
             </div>
+            <PressSaid said={here.said("step")} locale={locale} />
           </div>
         ) : null}
         {trouble}
-        <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={() => void no()}>
+        <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={no}>
           {say("cohortPodNo")}
         </button>
       </div>
@@ -121,7 +131,7 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
         <>
           <p className="waka-cohort-save-words" role="status" data-pod-waiting>{say("cohortPodWaiting")}</p>
           <div className="waka-week-acts">
-            <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={() => void no()}>
+            <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={no}>
               {say("cohortPodNo")}
             </button>
           </div>
@@ -139,9 +149,14 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
             onChange={(event) => setCity(event.target.value)}
           />
           <div className="waka-week-acts">
-            <button type="button" autoFocus className="waka-back-act waka-week-yes" data-act="pod-yes" onClick={() => void yes()}>
+            <button type="button" autoFocus className="waka-back-act waka-week-yes" data-act="pod-yes" onClick={yes}>
               {say("cohortPodAsk")}
             </button>
+            {kept?.what === "pod" && kept.in ? (
+              <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={no}>
+                {say("cohortPodNo")}
+              </button>
+            ) : null}
           </div>
         </>
       )}
@@ -150,13 +165,17 @@ function PodPart({ cohortId, locale, read }: { cohortId: string; locale: Support
   );
 }
 
-function MeetPart({ cohortId, locale, read }: { cohortId: string; locale: SupportedLocale; read: ApiMeeting[] }) {
+function MeetPart({ scope, cohortId, locale, read }: { scope: ProfileStorageScope; cohortId: string; locale: SupportedLocale; read: ApiMeeting[] }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [meetings, setMeetings] = useState(read);
-  const answering = usePressGoes();
+  const about = (id: string) => ({ what: "meeting", groupId: cohortId, id } as const);
+  const said = useKeptPresses(scope, (news) => {
+    if (news.now !== "landed" || news.press.what !== "meeting") return;
+    const next = (news.result as ApiMeeting[]).find((one) => one.id === news.press.id);
+    if (next) setMeetings((now) => now.map((one) => (one.id === next.id ? next : one)));
+  });
   if (!meetings.length) return null;
-  const press = (meetingId: string, answer: ApiMeetingAnswer) =>
-    answering.go(async () => setMeetings(await answerMeeting(cohortId, meetingId, answer)));
+  const answer = (id: string, now: ApiMeetingAnswer) => press(scope, { ...about(id), answer: now });
   return (
     <div className="waka-week-part" data-meetings>
       <h2 className="waka-week-head">{say("cohortMeetLabel")}</h2>
@@ -170,29 +189,31 @@ function MeetPart({ cohortId, locale, read }: { cohortId: string; locale: Suppor
               <p className="waka-cohort-saver" role="status" data-both>{say("cohortMeetBoth")}</p>
             ) : (
               <div className="waka-week-acts">
-                <button type="button" className="waka-back-act" data-act="keep-talking" aria-pressed={meeting.mine === "keep_talking"} onClick={() => void press(meeting.id, "keep_talking")}>
+                <button type="button" className="waka-back-act" data-act="keep-talking" aria-pressed={meeting.mine === "keep_talking"} onClick={() => answer(meeting.id, "keep_talking")}>
                   {say("cohortMeetKeep")}
                 </button>
-                <button type="button" className="waka-back-act" data-act="not-now" aria-pressed={meeting.mine === "not_now"} onClick={() => void press(meeting.id, "not_now")}>
+                <button type="button" className="waka-back-act" data-act="not-now" aria-pressed={meeting.mine === "not_now"} onClick={() => answer(meeting.id, "not_now")}>
                   {say("cohortMeetNotNow")}
                 </button>
               </div>
             )}
+            <PressSaid said={said(keyOf(about(meeting.id)))} locale={locale} />
           </li>
         ))}
       </ul>
-      <PressSaid said={answering.said} locale={locale} />
       {meetings.some((meeting) => !meeting.both) ? <p className="waka-cohort-saver" data-private>{say("cohortMeetPrivate")}</p> : null}
     </div>
   );
 }
 
 export function CohortPeople({
+  scope,
   cohortId,
   locale,
   onBack,
   onLeft,
 }: {
+  scope: ProfileStorageScope;
   cohortId: string;
   locale: SupportedLocale;
   onBack: () => void;
@@ -206,6 +227,7 @@ export function CohortPeople({
   const [notLeft, setNotLeft] = useState(false);
   const [back, setBack] = useState(0);
 
+  useSendsKeptPresses(scope);
   useAgainByItself(!people.length, () => setBack((n) => n + 1));
 
   useEffect(() => {
@@ -248,8 +270,8 @@ export function CohortPeople({
         <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture={`/together/c/${cohortId}/people`} />
         <h1 className="waka-together-title">{say("cohortPeople")}</h1>
 
-        {me && !me.organizer && meetings.length ? <MeetPart key={`m-${back}`} cohortId={cohortId} locale={locale} read={meetings} /> : null}
-        {me && !me.organizer && pod ? <PodPart key={`p-${back}`} cohortId={cohortId} locale={locale} read={pod} /> : null}
+        {me && !me.organizer && meetings.length ? <MeetPart key={`m-${back}`} scope={scope} cohortId={cohortId} locale={locale} read={meetings} /> : null}
+        {me && !me.organizer && pod ? <PodPart key={`p-${back}`} scope={scope} cohortId={cohortId} locale={locale} read={pod} /> : null}
 
         {people.length ? (
           <div className="waka-week-part" data-people>

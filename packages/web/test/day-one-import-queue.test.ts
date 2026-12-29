@@ -16,7 +16,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/lib/api/http';
 import { createInspiration, presignAttachment, uploadToPresignedUrl } from '../src/lib/api';
-import { IMPORT_MAX_ITEMS, bringInImports } from '../src/lib/day-one-import';
+import { IMPORT_MAX_ITEMS, bringInImports, siftNotes } from '../src/lib/day-one-import';
 
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(),
   presignAttachment: vi.fn(async (input: { filename: string }) => ({ uploadUrl: `https://bucket.test/${input.filename}`, key: `uploads/${input.filename}`,
@@ -175,4 +175,29 @@ it('lets notes past the upload budget, since they upload nothing', async () => {
   const result = await run(notes, 'files');
   expect(result).toEqual({ landed: IMPORT_MAX_ITEMS + 5, leftOut: 0, capacity: false });
   expect(vi.mocked(presignAttachment)).not.toHaveBeenCalled();
+});
+
+/* ═══ OPENED HERE BEFORE ANYTHING IS SENT (2026-12-29) ═══ */
+const written = (name: string, text: string | Uint8Array, at = 0, type = 'text/plain') => new File([text as BlobPart], name, { type, lastModified: at });
+it('one note in one file goes on as it always did; two or more are shown together, oldest first', async () => {
+  const one = written('a.txt', '우산은 빌려줄 때 제일 우산 같다'), pdf = written('b.pdf', 'x', 0, 'application/pdf');
+  expect(await siftNotes([one, pdf])).toMatchObject({ rest: [one, pdf], notes: [] });
+  const later = written('c.md', '창가 자리는 비어 있다', 9, 'text/markdown'), sooner = written('d.txt', '국은 눈을 감고 간을 본다', 3);
+  expect(await siftNotes([later, pdf, sooner])).toMatchObject({ rest: [pdf], sure: true, notes: [{ text: '국은 눈을 감고 간을 본다' }, { text: '창가 자리는 비어 있다' }] });
+});
+it('a chat with somebody never goes on as a file either, in any of its shapes', async () => {
+  const phone = written('talk.txt', '2026년 3월 1일 오후 3:05, 한봄 : 국이 맑더라\n2026년 3월 1일 오후 3:06, 도윤 : 잠이 안 와');
+  const table = written('talk.csv', 'Date,User,Message\n2026-03-01 15:05:11,"한봄","국이 맑더라"\n2026-03-01 15:06:11,"도윤","잠이 안 와"', 0, 'text/csv');
+  const long = written('long.txt', `2026년 3월 1일 오후 3:05, 한봄 : 국이 맑더라\n${'2026년 3월 1일 오후 3:06, 도윤 : 잠이 안 와\n'.repeat(2_000)}`);
+  for (const file of [phone, table, long]) expect(await siftNotes([file], '한봄')).toMatchObject({ rest: [], notes: [], others: true });
+});
+it('a table that is not a chat, and a text too long to be one note, go on as files', async () => {
+  const table = written('marks.csv', 'week,book\n1,부엌', 0, 'text/csv'), essay = written('essay.txt', '창가 자리는 비어 있어도 누가 있는 것 같다. '.repeat(500));
+  expect(await siftNotes([table, essay])).toMatchObject({ rest: [table, essay], notes: [], others: false });
+});
+it('an old Korean text file is read as Korean', async () => {
+  /* "국은 간을 본다" twice over, as a Windows notepad once saved it (cp949). */
+  const line = [0xb1, 0xb9, 0xc0, 0xba, 0x20, 0xb0, 0xa3, 0xc0, 0xbb, 0x20, 0xba, 0xbb, 0xb4, 0xd9];
+  const found = await siftNotes([written('old.txt', new Uint8Array(line)), written('new.txt', '창가 자리는 비어 있다', 5)]);
+  expect(found.notes.map(note => note.text)).toEqual(['국은 간을 본다', '창가 자리는 비어 있다']);
 });

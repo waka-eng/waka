@@ -28,3 +28,10 @@ it('has an address copied in Safari, and a picture', async () => {
   holds({ 'image/png': new Blob([new Uint8Array([1])], { type: 'image/png' }) });
   expect((await readClipboard()).pictures.map((one) => one.type)).toEqual(['image/png']);
 });
+it('has the words of what was copied with a picture of them, and the picture of what was only a picture (2026-12-29)', async () => {
+  const shot = new Blob([new Uint8Array([1])], { type: 'image/png' });
+  holds({ 'text/plain': says('92'), 'text/html': says('<table><tr><td>92</td></tr></table>'), 'image/png': shot });
+  expect(await readClipboard()).toEqual({ pictures: [], words: '92' });
+  holds({ 'text/html': says('<img src="https://example.com/a.png" alt="빵집">'), 'image/png': shot });
+  expect((await readClipboard()).pictures).toHaveLength(1);
+});

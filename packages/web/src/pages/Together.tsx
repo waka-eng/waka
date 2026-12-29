@@ -182,6 +182,7 @@ export default function Together({
   if (view === "people") {
     return (
       <CohortPeople
+        scope={scope}
         cohortId={activeSeat.id}
         locale={locale}
         onBack={() => navigate(programPath)}

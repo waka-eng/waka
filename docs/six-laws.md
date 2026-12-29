@@ -4574,6 +4574,195 @@ opens a plain list of programs. During a live talk, words go into `MomentNote` (
 program page holds `<` alone. Global WAKA lists are removed from the product for now; `/admin`
 picks any cohort and publishes cohort-scoped lists one program at a time.
 
+### Law 1, again: "it will send itself" is a promise (2026-12-29)
+
+Found by a review; no founder words. The class: one sentence for two different
+things. A save was kept on the phone and did send itself. A press was held by
+the open page, in one place for all presses, under the same sentence. So "make
+it private", pressed with no network, was lost when the page was left, and the
+save stayed public for good; pressed on a second save, the first was forgotten
+and its line went with it. A principle taken out of the cohort was forgotten
+when another was edited. An answer about one meeting took the place of the
+answer about the last.
+
+Now what takes something back, or is about another person, is kept on the phone
+with the saves going in (`cohort-placement`): one line for each thing, the
+newest press on it is the one that lands, and until it has, the page says it is
+still public, on coming back too. Signing out leaves it; it goes when they are
+back, and the server refuses it under anybody else. Refused, it says to press
+again and is not dropped. What only the open page holds has its own place for
+each thing (`usePressesGo`) and says so: "이 화면을 열어 두면 알아서 보낼게요."
+
+**Held by** `cohort-placement`, `cohort-place`, `public-save`, `saves-go-again`,
+`week-outbox`, `week-said`, `home-navigation`, `cohorts.db`. **Look next** at any
+new use of `worldSendsItself`: is it on the phone, and does something on every
+page send it?
+
+### Law 10, again: a no is read everywhere it was not said (2026-12-29)
+
+Founder's boundary: a refused pattern must not return as a line on home. Found by reading every
+path that writes one. After "조금 달라요" the
+early guess, the thought after a save and "Is this you?" were only TOLD what had been put right, and
+could write it again; a no to one kind of line was not known to the others. One list now
+(`said-no.ts`), asked before anything is written or shown, in code: the same sentence or nearly it is
+let go, for the next draft of the same call, what stood before, or nothing. Held by `stays-refused`,
+`person-answers` 13.
+
+### Law 12, again: understood sooner (2026-12-29)
+
+Three people told nothing could not say what WAKA is; one understood on the page where two of their
+own stand with a light between them. Found by timing four first days: two that relate meet on the
+second save, one press after WAKA's line, which is as early as is true. What was wrong was around it.
+- The meeting was lost when WAKA's line named the earlier one by a word of one syllable (국, 눈): both
+  were said and neither could be opened. Counted now, when only that inspiration says it.
+- The first page told of two and did not look like it. The light stands between them there too.
+- The wait said "잠깐 생각해 볼게요" while the second was being looked at with the first. It says
+  what it is looking for, on the second and third only; finding nothing, it says so once, as before.
+- The row said "이어진 메모 보기" and opened both. It says two (Law 1).
+Tried and dropped: two lights inside WAKA (read as a mouth), the page opening by itself (the world
+moves), their words in the row (a saved card in the bubble). Held by `save-link`, `first-day`,
+`kept-bubble`, `onboarding-intro-skip`.
+
+### Law 12, again: years of notes, brought in with one press (2026-12-29)
+
+A new person's two saves rarely relate, and their years of notes to themselves sit in KakaoTalk and
+Apple Notes. One paste was one save, a whole chat export came in as one block with its dates and
+names, and **a chat with somebody else came in with everything they had said**.
+- **What is plainly several is shown as several** (`many-notes.ts`, rules in code, on the device). In
+  doubt it is one: a poem, a lyric, a letter, an essay and a recipe have blank lines too.
+- **Other people's words stay out.** Two names in a chat: nothing is offered and it says why. No
+  "which one are you?": the same page would then hold the other's half. One name that is not theirs is
+  asked about first, because a mother nobody answered is one name too.
+- **A light beside it says it comes in** (`BringNotes`). Six drawn at 390 and 1000: filled cards (a
+  card is a saved thing), hairlines with faded words (did not say they could be pressed), one at a
+  time (a press for every note), by month (most sources give no date), two columns (no order to read
+  in), and the light, kept. Passwords and numbers begin unlit. Never how many.
+- **Thirty in is one act**: one line while they come, one light, one thought. The two likeliest to
+  meet are sent last, so that thought is about a pair of their own.
+- Two brought in may meet although they came in one minute: they were not written in one sitting. One
+  brought in and one written here in the same half hour still may not.
+Held by `many-notes`, `day-one-import`, `day-one-import-queue`, `week-outbox`, `brought-together.db`,
+`save-link`. **Still open:** a day over each note is not kept as its date (`data-model.md`).
+
+## No word lost (2026-12-29)
+
+No founder words. An independent review read the day's releases for ways a person's words could go.
+
+**Law 1 and Law 2, a late answer acted on whatever was open.** A note can be left while its save is
+going, and the answer then closed the next note, stopped its letters being held on the device, or
+put its words in the first note's draft. **The class: what comes back after a wait belongs to what
+was sent. It may touch the page only if the page is still the one that sent it.** Every wait in
+`SavesOverlay` asks that now; whoever is open, an edit that was not saved is marked, and found.
+Held by `late-answers`.
+
+**Law 2, "saved" with nobody told it was not.** An edit saved with no network, then changed on
+another device, stopped waiting, said nothing, and went at sign-out. It is held as one that needs a
+look, sign-out leaves it, and home says so in the bubble that already spoke for a save that did not
+go; the press opens that note with both versions. REPLACES the silent end of `send`. An edit that
+becomes a new inspiration in a companion's own place is sent too: the outbox went out for the
+signed-in profile alone. Held by `note-recovery`, `home-capture-recovery`.
+
+**Law 1, "Your words are in a new one" with no words, and a photo gone.** A photo waiting in a chat
+deleted elsewhere goes to the new chat if this page still holds it; if not, the chat says it could
+not come. Opening such a chat says where the words went. In the pictures "New chat" also lay under
+"Past chats" once that line took two rows, and could not be pressed: the line stands under it.
+Held by `chat-composer-attachments`, `chat-outbox`; the two rows by the pictures only.
+
+**Law 2, words thrown away for a picture of them.** Word, Excel and PowerPoint copy both. Real words
+go in as words; a picture copied from a page, with its address or its name beside it, is still a
+picture. One rule for every field (`lib/pasted`). Held by `pasted`, `read-clipboard`, `compose-page`,
+`home-drop`.
+
+**Law 2, letters typed while home loads.** With unfinished words already there they were dropped;
+they go on a new line after them. Held by `keyboard-in-the-press`, `home-capture-recovery`.
+
+**Look next** at a file picked while its page is being replaced (it lands on the newer page), and at
+any screen that waits for an answer and can be left before it comes.
+
+### Law 1, again: what the page says is over must be over (2026-12-29)
+
+A reviewer read the parts nobody had. Six places said a thing was done, or
+said nothing, while something else was true.
+
+- **A talk's note.** A line saved with no signal waited with its own copy of
+  the whole note, and went last, over the newest words. Now one text is kept
+  and only that is sent (`lib/talk-notes`); a line waits as its own words and
+  is found again where it stands. A late answer never wipes what was typed. It
+  goes from any page, so it says "It will send itself" again.
+- **The server keeps whatever text arrives last.** Another device's lines are
+  read first and put with these. (Two devices within the same ten seconds:
+  closed by the next entry.)
+- **Sign out with no network** cleared the page and left the session good. It
+  is owed now (`lib/sign-out-owed`): ended before anybody is asked for, and it
+  never ends a new session or holds the door shut.
+- **What stays on the device** is one list (`ON_THIS_DEVICE`). A kind of key
+  nobody has decided on fails `device-keys.test.ts`.
+- **"Make it private" still waiting at sign-out** is tried once more, then said
+  in one sentence, with stay or go on. Nothing else that waits stands in the way.
+- **"Only the organizer sees this"** was said of a dead network. Who somebody is
+  may be said only from the server's own answer.
+
+Where to look next: any `catch` that sets a state about the PERSON (not a
+member, not found, signed out) without reading what the failure was; and
+anything sent later that carries a copy of more than it is about.
+
+## What is theirs (2026-12-29)
+
+No founder words. An independent review read the cohort evening, Trash and the export.
+
+**The boundary: "Nothing about a person reaches another person unless they chose to share that exact
+thing."** A pod's step is read by every podmate, and its writer was given the private answer under each
+inspiration, the words read in its picture, its transcript and its page. **The class: a sentence others
+read may be made only from what others are shown.** One function says what a cohort shows
+(`lib/cohort-shown`), the page and the writer both read it, and a word hidden in every private column is
+looked for in every answer. A private answer had also moved whose name was offered. Steps stored
+before are served to nobody. Held by `cohort-shown`, `cohort-shown-scope`.
+
+**Law 2, a choice forgotten.** Left out of memory, deleted and brought back, it was in memory again and
+read again. What comes back comes back as it was; only its place in a cohort is theirs to choose
+again. And a yes both had said, taken back, told the other: once both said it, it stands. Held by
+`inspirations-deleted`, `meetings`, `cohort-place`.
+
+**Law 2, "everything" that was not.** The export refused anyone past about 700, and left out what WAKA
+said and what they answered. It comes in parts now, and every table is in it or named with why not.
+Trash stopped at two hundred and did not say so: it goes on. Held by `export`, `profile-export`,
+`whole-export`, `settings-one-frame`.
+
+**Names or hues, never a count, for whoever organizes too.** "2 suggested, 1 answered" beside six names is
+about somebody. No figure about fewer than five, and figures that add up are shown together or not at
+all. Held by `organizer-totals`.
+
+**Look next** at any new table, model call or total: each now fails a test until somebody says whose it is
+and who reads it. And at `cohort-shown`'s list when an inspiration gets a new column.
+
+### Law 1, again: whose it is, and what it was begun from (2026-12-29)
+
+Everything the app sends later by itself is sent into a place that may have
+changed: another device wrote there, or another person signed in.
+
+- **A text says what it was begun from.** `PUT /notes/moment/:id` takes `was`.
+  Where the server holds another text it writes nothing and answers with what
+  it holds; the phone puts the two together and sends again. Two tabs the same:
+  a tab whose words were written over puts them back.
+- **What is sent says whose it is.** `?as=<profile id>` is one check in
+  `middleware.ts`, asked on every signed-in route. Another person's session
+  answers `another_account`, and what waited goes on waiting for its writer.
+- **"There is no such thing" is not "it was deleted".** To another person's
+  session everything of the first is 404. An edit became a new inspiration and
+  a message moved to a new chat on that word alone. The server is asked who is
+  here before anything is taken for deleted (`lib/whose-session`).
+- **A deleted account** left waiting recordings in the browser's database, and
+  its agents' drafts. Every database is in one list (`DEVICE_STORES`), read
+  against the source by `device-keys.test.ts`.
+- **Made private in one tab**, the other went on saying public. Every tab is
+  told what became of a press.
+- **Law 4:** the door said it could not connect, and the way in that was
+  pressed said it again under itself. One place says it.
+
+Where to look next: any write with no `was` where two devices can hold the same
+thing open (a principle's words has its revision; a name has nothing); and any
+404 that is read as "deleted".
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

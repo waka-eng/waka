@@ -70,7 +70,7 @@ import {
 } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { normalizeSupportedLocale } from '../lib/locales.js';
-import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { humanSessionsOnly, onlyWhoPressed, requireAuth, type AuthEnv } from '../lib/middleware.js';
 
 const NOT_AVAILABLE = { error: 'Cohorts are not available' } as const;
 const NOT_FOUND = { error: 'Cohort not found' } as const;
@@ -152,6 +152,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('*', async (c, next) => (isPreview(c) ? next() : auth(c, next)));
   routes.use('*', async (c, next) => (isPreview(c) ? next() : humanSessionsOnly(c, next)));
+  routes.use('*', async (c, next) => (isPreview(c) ? next() : onlyWhoPressed(c, next)));
   /* THE READ LEDGER ("what has to be true", 4): every answer of this router
      that holds another person is written down before it leaves, or it does
      not leave (`lib/read-ledger.ts`). */
@@ -683,6 +684,7 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
   routes.use('/:id/groups/*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('/:id/groups/*', deps.authMiddleware ?? requireAuth);
   routes.use('/:id/groups/*', humanSessionsOnly);
+  routes.use('/:id/groups/*', onlyWhoPressed);
   routes.use('/:id/who-else', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('/:id/who-else', deps.authMiddleware ?? requireAuth);
   routes.use('/:id/who-else', humanSessionsOnly);

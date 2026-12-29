@@ -45,6 +45,34 @@ describe('a link stands only when the line is held to both saves', () => {
     expect(refusal('The potter and her kiln.', [{ ...far, near: true }])).toBeNull();
   });
 
+  /* Found on a first day, 2026-12-29: "국 간을 볼 때도 ..." named the first inspiration
+     by its soup and its eyes, and the two could not be opened together. */
+  it('a word of one syllable is a word of the save, when only that save says it', () => {
+    const guitar = '기타는 불을 끄고 조율하면 더 잘 들린다';
+    const soup = earlier('soup', '국은 눈을 감고 간을 봐야 맛을 안다', minutesAgo(1));
+    const says = (line: string, candidate = soup, ground = guitar) => { const judged = judgeSaveLink({ to: candidate.id, line }, { ...context([candidate], ground), preferredLocale: 'ko-KR', amongFirst: true }); return 'refused' in judged ? judged.refused : null; };
+    expect(says('국도 기타도, 눈을 쉬게 하면 더 잘 느껴져요.')).toBeNull();
+    expect(says('기타는 불을 끄면 더 잘 들려요.'), 'of the new one alone').toBe('ungrounded_earlier');
+    expect(says('기타 소리를 이번에 할 수 있으면 좋겠어요.'), 'words that fit anything').toBe('ungrounded_earlier');
+    const snow = earlier('snow', '첫 눈 오는 날에는 일찍 나간다', minutesAgo(1));
+    expect(says('눈을 감으면 기타 소리가 잘 들려요.', snow, '기타는 눈 감고 조율하면 잘 들린다'), 'the same syllable in both may be two words').toBe('ungrounded_earlier');
+    const autumn = earlier('autumn', '가을 바다는 비어 있어서 좋다', minutesAgo(1));
+    expect(says('기타 소리가 멀리 가는 것 같아요.', autumn), 'a verb is not the start of a noun').toBe('ungrounded_earlier');
+  });
+
+  /* Notes carried over from another app come in one minute and were written over years. */
+  it('two that were brought in are not one sitting; one of them and one written here still are', () => {
+    const line = 'The potter at her kiln and the baker at the ovens both work while others sleep.';
+    const near = (candidate: boolean, own: boolean) => {
+      const judged = judgeSaveLink({ to: 'baker', line }, { ...context([{ ...baker, savedAt: minutesAgo(1), ...(candidate ? { broughtIn: true } : {}) }]), ...(own ? { broughtIn: true } : {}) });
+      return 'refused' in judged ? judged.refused : judged.tier;
+    };
+    expect(near(true, true)).toBe(2);
+    expect(near(true, false)).toBe('same_sitting');
+    expect(near(false, true)).toBe('same_sitting');
+    expect(near(false, false)).toBe('same_sitting');
+  });
+
   it('refuses a claim about time or cause, unless a save itself says the word', () => {
     for (const line of [
       'The potter came a day after the baker and the ovens.',

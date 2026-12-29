@@ -18,7 +18,7 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 
-import { placedReadings, placedWords, type PlacedReading } from './placed-words.js';
+import { noAnswerUnder, placedReadings, placedWords, type PlacedReading } from './placed-words.js';
 
 import type { getDb } from './db.js';
 
@@ -214,6 +214,7 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
     FROM candidates c
     JOIN inspiration_embeddings e ON e.inspiration_id = c.inspiration_id AND e.profile_id = c.profile_id
       AND e.input_scope = 'personal' AND e.model = (SELECT model FROM my_vector)
+    WHERE ${noAnswerUnder('c')}
     ORDER BY c.inspiration_id, e.updated_at DESC
   `) as unknown as Array<{ profile_id: string; inspiration_id: string; vector: number[] | null }>;
   const meaning = new Map<string, number>();

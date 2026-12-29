@@ -154,7 +154,7 @@ async function main() {
     assert.deepEqual(leaks, [], "an unmarked line reached another table");
     console.log(`    searched ${columns.length} columns outside notes: the unmarked line is in none`);
     const [noteId] = await sql`SELECT id FROM notes WHERE profile_id = ${student.profileId} AND group_moment_id = ${momentId}`;
-    assert.equal(await page.locator('[data-act="export"]').getAttribute("href"), `/api/notes/${noteId!.id}/export`);
+    assert.equal(await page.locator('[data-act="export"]').getAttribute("href"), `/api/notes/${noteId!.id}/export?as=${student.profileId}`);
     const exported = await fetch(`${baseUrl}/api/notes/${noteId!.id}/export`, { headers: { authorization: `Bearer ${student.token}` } });
     const markdown = await exported.text();
     assert.ok(exported.headers.get("content-type")?.includes("text/markdown") && markdown.startsWith("# 지금 talk: Building small") && markdown.includes(`> ${KEEP}`), "export is the note as Markdown, the marked line quoted");

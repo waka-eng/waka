@@ -8,11 +8,12 @@
  * tap during Korean composition keeps the syllable being typed. Writes go
  * in order (a slow older write never lands after a newer one); a mark made
  * with no network waits on the phone and is sent once when it returns; a
- * mark the server refuses is said plainly.
+ * mark the server refuses is said plainly. Since 2026-12-29: no older text
+ * lands after a newer one, and nothing typed is wiped by a late answer.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: the three note calls in
  * `lib/api/notes` answer from an in-memory server so "the network is cut"
- * and "this write is slow" can be said (`ApiError` from `lib/api/http` is
+ * and "this write is slow" can be said, `Date.now` once, for a minute passed (`ApiError` from `lib/api/http` is
  * the real class); `noteExportPath`, the line arithmetic and the phone's storage
  * are real. Words mix Korean and English.
  */
@@ -21,26 +22,28 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const server = vi.hoisted(() => ({ up: true, text: null as string | null, marks: [] as Array<[number, number]>, puts: 0,
-  ids: [] as string[], at: [] as Array<string | undefined>, refuse: 0, slow: null as null | Promise<void> }));
+  ids: [] as string[], at: [] as Array<string | undefined>, refuse: 0, slow: null as null | Promise<void>, reading: null as null | Promise<void>, sent: [] as string[] }));
 vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/notes')>(),
   readMomentNote: async () => {
+    if (server.reading) await server.reading;
     if (!server.up) throw new TypeError('Failed to fetch');
     return server.text === null ? null : { id: 'note-1', momentId: 'm-1', text: server.text, updatedAt: '', marks: [] };
   },
-  writeMomentNote: async (_momentId: string, text: string) => {
+  writeMomentNote: async (_momentId: string, { text, was }: { text: string; was: string }) => {
     if (!server.up) throw new TypeError('Failed to fetch');
     const slow = server.slow; server.slow = null;
     if (slow) await slow;
-    server.text = text; server.puts += 1;
+    if (server.text !== null && server.text !== text && server.text !== was) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 409, message: 'changed', code: 'changed_elsewhere', heldNote: { id: 'note-1', momentId: 'm-1', text: server.text, updatedAt: '', marks: [] } }); }
+    server.text = text; server.puts += 1; server.sent.push(text);
     return { id: 'note-1', momentId: 'm-1', text, updatedAt: '', marks: [] };
   },
-  markNoteLines: async (_id: string, mark: { lineStart: number; lineEnd: number; expected?: string; clientMarkId?: string; markedAt?: string }) => {
+  markNoteLines: async (_id: string, mark: { lineStart: number; lineEnd: number; expected?: string; clientMarkId?: string; markedAt?: string }, _as: string) => {
     if (!server.up) throw new TypeError('Failed to fetch');
     if (server.refuse) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: server.refuse, message: 'refused' }); }
     const onServer = (server.text ?? '').split('\n').slice(mark.lineStart, mark.lineEnd + 1).join('\n').trim();
-    if (mark.expected !== undefined && onServer !== mark.expected) throw new Error('the phone and the server disagree');
     if (mark.clientMarkId && server.ids.includes(mark.clientMarkId)) return { inspirationId: 'again', text: '' };
+    if (mark.expected !== undefined && onServer !== mark.expected) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 409, message: 'changed' }); }
     if (mark.clientMarkId) server.ids.push(mark.clientMarkId);
     server.at.push(mark.markedAt);
     server.marks.push([mark.lineStart, mark.lineEnd]);
@@ -48,6 +51,7 @@ vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   },
 }));
 
+import { flushTalkNotes } from '../src/lib/talk-notes';
 import { MomentNote, NOTE_AGAIN_MS, NOTE_SEND_PAUSE_MS } from '../src/components/MomentNote';
 
 const scope = { accountId: 'account-a', profileId: 'profile-a' };
@@ -55,12 +59,12 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
-  Object.assign(server, { up: true, text: null, marks: [], puts: 0 });
+  Object.assign(server, { up: true, text: null, marks: [], puts: 0, reading: null, sent: [], refuse: 0, slow: null, ids: [] });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-const settle = async () => { for (let i = 0; i < 10; i += 1) await act(async () => { await Promise.resolve(); }); };
+const settle = async () => { for (let i = 0; i < 40; i += 1) await act(async () => { await Promise.resolve(); }); };
 const open = async () => { await act(async () => root.render(<MomentNote scope={scope} momentId="m-1" locale="ko-KR" />)); await settle(); };
 const field = () => host.querySelector<HTMLTextAreaElement>('textarea')!;
 const type = async (value: string) => {
@@ -87,7 +91,7 @@ it('sends a beat after typing stops, marks the line under the caret, lights only
   expect(server.marks).toEqual([[1, 1]]);
   expect(host.querySelector('[data-kept]')?.textContent).toBe('저장했어요');
   expect([...host.querySelectorAll('[data-lit] li')].map((li) => li.textContent)).toEqual(['작은 팀이 big company보다 빨리 배운다']);
-  expect(host.querySelector<HTMLAnchorElement>('[data-act="export"]')!.getAttribute('href')).toBe('/api/notes/note-1/export');
+  expect(host.querySelector<HTMLAnchorElement>('[data-act="export"]')!.getAttribute('href')).toBe('/api/notes/note-1/export?as=profile-a'); /* REPLACES the link with no `as`: it says whose note it is (2026-12-29) */
   expect(host.querySelector<HTMLAnchorElement>('[data-act="export"]')!.hasAttribute('download')).toBe(true);
 });
 
@@ -189,7 +193,7 @@ it('a server in trouble is not called the network, and the note goes when it is 
     server.up = false;
     await act(async () => { const area = host.querySelector('textarea')!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, '기다리는 메모'); area.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => { await vi.advanceTimersByTimeAsync(NOTE_SEND_PAUSE_MS); });
-    expect(host.querySelector('[data-note-waiting]')?.textContent).toBe('아직 못 보냈어요. 알아서 다시 보낼게요.');
+    expect(host.querySelector('[data-note-waiting]')?.textContent).toBe('아직 못 보냈어요. 알아서 다시 보낼게요.' /* REPLACES '…이 화면을 열어 두면 알아서 보낼게요.': it goes from any page now (`WeekOutboxFlush`), and says so (2026-12-29) */);
     server.up = true;
     await act(async () => { await vi.advanceTimersByTimeAsync(NOTE_AGAIN_MS); });
     expect(server.text).toBe('기다리는 메모');
@@ -217,4 +221,151 @@ it('says a line has landed, and whether it was made public, only once the server
   await type('다른 줄 another line');
   await press('mark');
   expect(landed).toEqual([true, false]);
+});
+
+/* ═══ REVIEWED 2026-12-29: AN OLDER TEXT LANDED OVER A NEWER ONE, AND WHAT WAS
+   TYPED WHILE THE NOTE WAS BEING READ WAS WIPED. ═══ */
+const reopen = async () => { await act(async () => root.unmount()); root = createRoot(host); await open(); };
+const stored = (name: string) => JSON.parse(localStorage.getItem(`waka.profile:account-a:profile-a:${name}:m-1`) ?? 'null');
+const caretAtEnd = () => field().setSelectionRange(field().value.length, field().value.length);
+
+it('a line saved with no network, then more typed: the newest words are what the server ends with', async () => {
+  await open();
+  server.up = false;
+  await type('첫 줄 first'); caretAtEnd(); await press('mark');
+  await type('앞에 넣은 줄\n첫 줄 first\n둘째 줄 typed after');
+  server.up = true;
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.sent).toEqual(['앞에 넣은 줄\n첫 줄 first\n둘째 줄 typed after']);
+  /* and the line saved is the one it was saved for, where it stands now */
+  expect(server.marks).toEqual([[1, 1]]);
+  await reopen();
+  expect(field().value).toBe('앞에 넣은 줄\n첫 줄 first\n둘째 줄 typed after');
+});
+it('and after a reload with lines waiting, one of them kept by the build before this one', async () => {
+  localStorage.setItem('waka.profile:account-a:profile-a:weekNote:m-1', JSON.stringify({ text: 'A line\nB line\nC newest', unsent: true }));
+  localStorage.setItem('waka.profile:account-a:profile-a:weekNoteMarks:m-1', JSON.stringify([
+    { clientMarkId: 'k-1', text: 'A line', lineStart: 0, lineEnd: 0, expected: 'A line', inCohort: false },
+    { clientMarkId: 'k-2', text: 'A line\nB line', lineStart: 1, lineEnd: 1, expected: 'B line', inCohort: false }]));
+  await open();
+  expect(server.sent).toEqual(['A line\nB line\nC newest']);
+  expect(server.marks).toEqual([[0, 0], [1, 1]]);
+});
+it('a waiting line reworded since is saved as the words it was saved for', async () => {
+  await open(); server.up = false;
+  await type('처음 쓴 말 as first said'); caretAtEnd(); await press('mark');
+  await type('고친 말 reworded');
+  server.up = true;
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.text).toBe('고친 말 reworded');
+  const waits = JSON.parse(localStorage.getItem('waka.profile:account-a:profile-a:weekOutbox') ?? '[]');
+  expect(waits.map((row: { input: { text: string } }) => row.input.text)).toEqual(['처음 쓴 말 as first said']);
+  expect(stored('weekNoteMarks')).toBeNull();
+});
+it('what is typed while the note is read stays, with what the server held before it', async () => {
+  let go!: () => void; server.reading = new Promise((done) => { go = done; }); server.text = '노트북에서 쓴 줄';
+  await open(); await type('what the speaker just said');
+  await act(async () => { go(); }); await settle();
+  expect(field().value).toBe('노트북에서 쓴 줄\nwhat the speaker just said');
+  expect(server.text).toBe('노트북에서 쓴 줄\nwhat the speaker just said');
+});
+it('and stays when the read fails', async () => {
+  let go!: () => void; server.reading = new Promise((done) => { go = done; });
+  await open(); await type('지금 들은 말'); server.up = false;
+  await act(async () => { go(); }); await settle();
+  expect(field().value).toBe('지금 들은 말');
+  expect(host.querySelector('[data-note-waiting]')).not.toBeNull();
+});
+it('lines another device wrote while this one had no network are not written over', async () => {
+  server.text = '함께 아는 줄'; await open();
+  server.up = false; await type('함께 아는 줄\nphone line');
+  server.text = '함께 아는 줄\nlaptop line'; server.up = true;
+  const later = Date.now() + 60_000; vi.spyOn(Date, 'now').mockReturnValue(later);
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.text).toBe('함께 아는 줄\nphone line\nlaptop line');
+  expect(field().value).toBe(server.text);
+});
+it('an answer that was lost does not come back as another device\'s words', async () => {
+  await open(); await type('half a wo');
+  server.slow = Promise.reject(new TypeError('Failed to fetch')); server.slow.catch(() => undefined);
+  await press('mark'); server.text = 'half a wo'; /* it arrived; the answer did not */
+  await type('half a word');
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.text).toBe('half a word');
+});
+it('put away in the middle of a syllable, what is on the screen goes', async () => {
+  await open(); await type('빨리 배');
+  await act(async () => { field().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), '빨리 배운');
+  const shown = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle();
+  shown.mockRestore();
+  expect(server.text).toBe('빨리 배운');
+});
+it('another device\'s line waits for a syllable to end', async () => {
+  let go!: () => void; server.reading = new Promise((done) => { go = done; }); server.text = 'laptop line';
+  await open(); await type('빨리 배');
+  await act(async () => { field().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+  await act(async () => { go(); }); await settle();
+  expect(field().value).toBe('빨리 배');
+  await type('빨리 배운');
+  await act(async () => { field().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); }); await settle();
+  expect(field().value).toBe('laptop line\n빨리 배운');
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.text).toBe('laptop line\n빨리 배운');
+});
+it('one talk opened after another: each keeps its own words', async () => {
+  await open(); server.up = false; await type('첫 강연 words');
+  await act(async () => root.render(<MomentNote scope={scope} momentId="m-2" locale="ko-KR" />)); await settle();
+  expect(field().value).toBe('');
+  await type('둘째 강연 words');
+  expect(stored('weekNote').text).toBe('첫 강연 words');
+  expect(JSON.parse(localStorage.getItem('waka.profile:account-a:profile-a:weekNote:m-2')!).text).toBe('둘째 강연 words');
+});
+it('typed in another tab, it stands here, and this tab does not send its older words', async () => {
+  await open(); await type('탭 하나');
+  const key = 'waka.profile:account-a:profile-a:weekNote:m-1';
+  localStorage.setItem(key, JSON.stringify({ text: '탭 하나\nfrom the other tab', unsent: true }));
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) })); }); /* a browser says what was written, always */
+  expect(field().value).toBe('탭 하나\nfrom the other tab');
+  await press('mark');
+  expect(server.sent).toEqual(['탭 하나\nfrom the other tab']);
+});
+it('typed in another tab while a syllable is being composed here: both stand, there and here', async () => {
+  await open(); await type('탭 하나');
+  await act(async () => { field().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+  const key = 'waka.profile:account-a:profile-a:weekNote:m-1';
+  localStorage.setItem(key, JSON.stringify({ text: '탭 하나\nfrom the other tab', unsent: true }));
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) })); }); /* a browser says what was written, always */
+  await type('탭 하나 빨'); await type('탭 하나 빨리');
+  expect(field().value).toBe('탭 하나 빨리');
+  await act(async () => { field().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); }); await settle();
+  expect(field().value).toBe('탭 하나 빨리\nfrom the other tab');
+  await press('mark');
+  expect(server.text).toBe('탭 하나 빨리\nfrom the other tab');
+});
+it('typed in both tabs at the same instant: what the other tab wrote over is put back, and what it deleted is not', async () => {
+  await open(); await type('함께'); await type('함께\nmine 내 줄');
+  const key = 'waka.profile:account-a:profile-a:weekNote:m-1';
+  const from = async (before: string, now: string) => { const row = JSON.stringify({ text: now, unsent: true, over: before }); localStorage.setItem(key, row); await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: row })); }); };
+  await from('함께', '함께\ntheirs 저 줄'); /* it had not seen mine */
+  expect(field().value).toBe('함께\ntheirs 저 줄\nmine 내 줄'); expect(stored('weekNote').text).toBe(field().value);
+  await from('함께\ntheirs 저 줄\nmine 내 줄', '함께\ntheirs 저 줄'); /* it had, and took it out */
+  expect(field().value).toBe('함께\ntheirs 저 줄');
+});
+it('another device sends while this page is open and typing: its lines come in under these', async () => {
+  await open(); await type('처음 first'); await press('mark');
+  server.text = '처음 first\nlaptop line';
+  await type('처음 first\nphone line'); await press('mark');
+  expect(server.text).toBe('처음 first\nphone line\nlaptop line');
+  expect(field().value).toBe(server.text);
+});
+it('goes from any page once the talk is closed, and never as somebody else', async () => {
+  await open(); server.up = false; await type('닫고 나간 메모');
+  await act(async () => root.unmount()); root = createRoot(host); await settle();
+  server.up = true;
+  localStorage.setItem('waka.auth.viewer', JSON.stringify({ profile: { id: 'somebody-else' } }));
+  await flushTalkNotes(scope); expect(server.sent).toEqual([]);
+  localStorage.setItem('waka.auth.viewer', JSON.stringify({ profile: { id: 'profile-a' } }));
+  await flushTalkNotes(scope); expect(server.sent).toEqual(['닫고 나간 메모']);
 });

@@ -202,7 +202,8 @@ it('is answered once on the server, counted without a name, and goes when they l
   expect(answered).toMatchObject({ line: { verdict: 'partly', novelty: 'new' } });
   expect(await (await send(kim, 'PUT', `/groups/${group}/tonight/${line.id}/answer`, { verdict: 'not_true', novelty: 'new' })).json()).toMatchObject({ line: { verdict: 'not_true', novelty: null } });
   const totals = await (await send(owner, 'GET', `/groups/${group}/reading-totals`)).json();
-  expect(totals).toMatchObject({ eveningsRead: 1, eveningsSaid: 1, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 1 });
+  /* one student's evening is about one student: no number of it (organizer-totals.db.test proves the true ones) */
+  expect(totals).toMatchObject({ eveningsRead: null, eveningsSaid: null, eveningsTrue: null, eveningsPartly: null, eveningsNotTrue: null });
   expect(JSON.stringify(totals)).not.toMatch(/당도계|학생/);
   await t.sql`DELETE FROM group_members WHERE profile_id = ${kim.profileId}`;
   expect(await t.sql`SELECT 1 FROM tonight_lines`).toHaveLength(0);

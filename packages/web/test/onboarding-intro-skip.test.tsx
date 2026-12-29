@@ -42,6 +42,15 @@ it("passes on one press, with no Skip, no dots and no second page", async () => 
    one line". The hello is one sentence; see `first-run.test.tsx`.
    2026-12-28: over the bubble stands what the sentence was made from, an
    example (`.onb-shown`), and nothing else. */
+/* THE PROMISE IS THE PICTURE OF THE MOMENT (2026-12-29): two inspirations, a light
+   between them and what WAKA makes of them, as the page a line opens has them. */
+it("stands a light between the two, as their own two have it", async () => {
+  await act(async () => root.render(<OnboardingIntro locale="ko-KR" onDone={() => undefined} />));
+  const rows = [...host.querySelectorAll(".onb-shown > ul > li")];
+  expect(rows.map((row) => row.className)).toEqual(["", "waka-line-light", ""]);
+  expect(rows[1]!.getAttribute("aria-hidden"), "a light is read out as an empty item").toBe("true");
+});
+
 it("says one thing in one voice: the creature's bubble, one sentence", async () => {
   for (const locale of ["en-US", "ko-KR"] as const) {
     await act(async () => root.render(<OnboardingIntro locale={locale} onDone={() => undefined} />));

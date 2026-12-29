@@ -49,8 +49,9 @@ import {
   cohortPlacementsWaiting,
   flushCohortPlacements,
   forgetCohortPlacements,
-  placementWaits,
+  keyOf,
   placeSaveInCohort,
+  pressKept,
 } from "../src/lib/cohort-placement";
 import { writeProfileText } from "../src/lib/profile-storage";
 
@@ -84,8 +85,8 @@ describe("two-cohort placement queue", () => {
     await placeSaveInCohort(scope, "insp-1", "cohort-b", "moment-b");
 
     expect(cohortPlacementsWaiting(scope)).toBe(2);
-    expect(placementWaits(scope, "insp-1", "cohort-a")).toBe(true);
-    expect(placementWaits(scope, "insp-1", "cohort-b")).toBe(true);
+    expect(Boolean(pressKept(scope, keyOf({ what: "save", groupId: "cohort-a", id: "insp-1" })))).toBe(true);
+    expect(Boolean(pressKept(scope, keyOf({ what: "save", groupId: "cohort-b", id: "insp-1" })))).toBe(true);
 
     net.failPlace = false;
     await flushCohortPlacements(scope);
@@ -103,8 +104,8 @@ describe("two-cohort placement queue", () => {
     await placeSaveInCohort(scope, "insp-1", "cohort-b", null);
 
     forgetCohortPlacements(scope, "cohort-a");
-    expect(placementWaits(scope, "insp-1", "cohort-a")).toBe(false);
-    expect(placementWaits(scope, "insp-1", "cohort-b")).toBe(true);
+    expect(Boolean(pressKept(scope, keyOf({ what: "save", groupId: "cohort-a", id: "insp-1" })))).toBe(false);
+    expect(Boolean(pressKept(scope, keyOf({ what: "save", groupId: "cohort-b", id: "insp-1" })))).toBe(true);
   });
 });
 

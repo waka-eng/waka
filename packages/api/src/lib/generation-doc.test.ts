@@ -42,6 +42,7 @@ import * as lineLandingReport from './line-landing-report.js';
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as saveLink from "./save-link.js";
+import * as broughtTogether from "./brought-together.js";
 import * as talkRecordings from "./talk-recordings.js";
 import * as talkTranscript from "./talk-transcript.js";
 
@@ -105,6 +106,8 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "gemini.ts": gemini,
   // Whether a save links to an earlier one is decided by these, in code.
   "save-link.ts": saveLink,
+  // How fast many brought in at once are read.
+  "brought-together.ts": broughtTogether,
   // Which of those links is asked back as a pair to find, and from how many.
   "save-pair.ts": savePair,
   // What an opened inspiration's drawing may read, spend and say.

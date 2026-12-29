@@ -20,6 +20,7 @@
  * mount — so it stayed with the page. This file only says what a code MEANS.
  */
 
+import { setOffToSignIn, signOutOwed } from "../lib/sign-out-owed";
 import {SignupAdmission} from "./SignupAdmission";
 import { apiPath } from "../lib/api";
 import { readStoredLocale, t } from "../lib/locales";
@@ -103,6 +104,7 @@ export function GoogleSignInButton({
   needsVerification = false,
   className = "btn-google",
   onPress,
+  onUnreached,
   onNativeStarted,
   onNativeEnded,
 }: {
@@ -114,6 +116,10 @@ export function GoogleSignInButton({
   /** Replaces the web trip (the remember beat opens it in a popup instead).
       The installed app always uses its own sheet. */
   onPress?: () => void;
+  /** The page says that nothing could be reached, in its one place: true when
+      a press met that, false as the next one begins. Without it the button
+      says it under itself. */
+  onUnreached?: (now: boolean) => void;
   disabled?: boolean;
   locale?: SupportedLocale;
   returnTo?: string;
@@ -144,7 +150,10 @@ export function GoogleSignInButton({
     // history so the user can hit "Back" from Google's consent page and
     // land where they were. replace() would silently swallow that history
     // entry, which is hostile to users who change their mind.
-    window.location.assign(googleLoginUrl(returnTo, new URLSearchParams(window.location.search).get("mobile") === "1", locale));
+    const go = () => window.location.assign(googleLoginUrl(returnTo, new URLSearchParams(window.location.search).get("mobile") === "1", locale));
+    if (!signOutOwed()) { go(); return; }
+    setStarting(true); setError(null); onUnreached?.(false);
+    void setOffToSignIn().then((may) => { if (may) go(); else if (onUnreached) onUnreached(true); else setError(t(locale, 'loginNetworkError')); }).finally(() => setStarting(false));
   }
 
   return <>

@@ -1,12 +1,18 @@
 import { ApiError } from './api/http';
 import { updateInspiration } from './api/inspirations';
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
+import { anotherAccountHere } from './whose-session';
 import { enqueueWeekSaves, inspirationBody } from './week-outbox';
 
 export interface NoteEditDraft { base: string; text: string; revision: string;
   /** They saved it and it could not go: it is sent by itself (`flushNoteEdits`),
       to this profile's memory. Words nobody saved never are. */
-  send?: string }
+  send?: string;
+  /** They saved it and the server would not take it as it is (changed on
+      another device meanwhile, or refused): it waits here for a look, in this
+      profile's memory, until it is saved. Home points to it, and signing out
+      leaves it where it is (2026-12-29; it was let go of without a word). */
+  look?: string }
 
 function key(scope: ProfileStorageScope | null, id: string) {
   return profileStorageKey(scope, `noteEdit:${id}`);
@@ -26,25 +32,39 @@ export function readNoteEdit(scope: ProfileStorageScope | null, id: string): Not
 export function writeNoteEdit(scope: ProfileStorageScope | null, id: string, base: string, text: string, previous: string | null): NoteEditDraft | null {
   const name = key(scope, id);
   if (!name) return null;
-  if ((readNoteEdit(scope, id)?.revision ?? null) !== previous) throw new Error('Draft changed in another tab');
-  const row = { base, text, revision: crypto.randomUUID() };
+  const before = readNoteEdit(scope, id);
+  if ((before?.revision ?? null) !== previous) throw new Error('Draft changed in another tab');
+  /* Written on in, what they had saved is still not saved. */
+  const look = before?.look ?? before?.send;
+  const row = { base, text, revision: crypto.randomUUID(), ...(look ? { look } : {}) };
   localStorage.setItem(name, JSON.stringify(row));
+  if (look) tell();
   return row;
 }
 
 export function clearNoteEdit(scope: ProfileStorageScope | null, id: string, revision: string | null): void {
   const name = key(scope, id);
-  if (name && readNoteEdit(scope, id)?.revision === revision) localStorage.removeItem(name);
+  if (name && readNoteEdit(scope, id)?.revision === revision) { localStorage.removeItem(name); tell(); }
 }
 
 const watchers = new Set<() => void>();
+function tell(): void { for (const told of [...watchers]) told(); }
 export const watchEdits = (told: () => void): (() => void) => { watchers.add(told); return () => { watchers.delete(told); }; };
 
 /** Saved, and it could not go: the shell sends it with everything else that waits. */
 export function sendNoteEditLater(scope: ProfileStorageScope | null, id: string, revision: string | null): boolean {
   const name = key(scope, id), row = readNoteEdit(scope, id);
   if (!name || !scope || !row || row.revision !== revision) return false;
-  try { localStorage.setItem(name, JSON.stringify({ ...row, send: scope.profileId })); for (const told of watchers) told(); return true; } catch { return false; }
+  const { look: _look, ...rest } = row;
+  try { localStorage.setItem(name, JSON.stringify({ ...rest, send: scope.profileId })); tell(); return true; } catch { return false; }
+}
+
+/** Saved, and it will not go by itself: it is kept for a look. */
+export function editNeedsLook(scope: ProfileStorageScope | null, id: string, revision: string | null): boolean {
+  const name = key(scope, id), row = readNoteEdit(scope, id);
+  if (!name || !scope || !row || row.revision !== revision) return false;
+  const { send: _send, ...rest } = row;
+  try { localStorage.setItem(name, JSON.stringify({ ...rest, look: scope.profileId })); tell(); return true; } catch { return false; }
 }
 
 /** "Later" and "no answer" are worth sending again; anything else is an answer. */
@@ -70,33 +90,40 @@ export async function saveEditAsNew(owner: ProfileStorageScope | null, id: strin
   } catch { return false; }
 }
 
-function waitingEdits(accountId: string): Array<{ name: string; id: string; row: NoteEditDraft }> {
+function editsOf(accountId: string, which: 'send' | 'look'): Array<{ name: string; id: string; row: NoteEditDraft }> {
   const mine = `waka.profile:${encodeURIComponent(accountId)}:`, found: Array<{ name: string; id: string; row: NoteEditDraft }> = [];
   try {
     for (const name of Object.keys(localStorage)) {
       const at = name.indexOf(':noteEdit:');
       if (at < 0 || !name.startsWith(mine)) continue;
       const row = JSON.parse(localStorage.getItem(name) ?? 'null') as NoteEditDraft | null;
-      if (row?.send && typeof row.text === 'string' && typeof row.base === 'string') found.push({ name, id: name.slice(at + ':noteEdit:'.length), row });
+      if (row?.[which] && typeof row.text === 'string' && typeof row.base === 'string') found.push({ name, id: name.slice(at + ':noteEdit:'.length), row });
     }
   } catch { /* nothing readable waits */ }
   return found;
 }
-export const noteEditsWaiting = (accountId: string): number => waitingEdits(accountId).length;
+export const noteEditsWaiting = (accountId: string): number => editsOf(accountId, 'send').length;
+/** One saved edit that needs a look, and whose memory it is in; never how many. */
+export function editToLookAt(accountId: string): { profileId: string; id: string } | null {
+  const first = editsOf(accountId, 'look')[0];
+  return first ? { profileId: first.row.look!, id: first.id } : null;
+}
 
 /** Sends each edit that waits, over the words it began from and no others. A
-    refusal leaves the words on the device, to be met when the note opens. */
+    refusal keeps the words on the device, marked, and home points to them. */
 export async function flushNoteEdits(accountId: string, signal: AbortSignal): Promise<void> {
-  for (const { name, id, row } of waitingEdits(accountId)) {
+  for (const { name, id, row } of editsOf(accountId, 'send')) {
     if (signal.aborted) return;
     const still = () => { try { return (JSON.parse(localStorage.getItem(name) ?? 'null') as NoteEditDraft | null)?.revision === row.revision; } catch { return false; } };
     try {
       await updateInspiration(id, { text: row.text.trim(), was: row.base.trim() }, { profile: row.send! });
-      if (still()) localStorage.removeItem(name);
+      if (still()) { localStorage.removeItem(name); tell(); }
     } catch (error) {
       if (editMayStillGo(error)) return;
+      /* not theirs to see: it waits for its writer */
+      if (editedNoteGone(error) && await anotherAccountHere(accountId)) return;
       if (editedNoteGone(error) && await saveEditAsNew({ accountId, profileId: row.send! }, id)) continue;
-      if (still()) try { localStorage.setItem(name, JSON.stringify({ base: row.base, text: row.text, revision: row.revision })); } catch { /* it is tried again */ }
+      if (still()) editNeedsLook({ accountId, profileId: row.send! }, id, row.revision); /* where even that is refused, it is tried again */
     }
   }
 }

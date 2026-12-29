@@ -24,6 +24,7 @@ import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, 
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { t, type SupportedLocale } from '../lib/locales';
 import { aiChatText } from '../lib/ai-chat-share';
+import { pastedFiles } from '../lib/pasted';
 import { plainListText } from '../lib/pasted-list';
 import { HomeActionIcon } from './HomeActionIcon';
 
@@ -509,9 +510,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   };
 
   const paste = (event: ClipboardEvent<HTMLTextAreaElement>, block: EditableBlock) => {
-    if (event.clipboardData.files.length) {
+    const files = pastedFiles(event.clipboardData);
+    if (files.length) {
       event.preventDefault();
-      if (!props.readOnly) props.onFiles([...event.clipboardData.files]);
+      if (!props.readOnly) props.onFiles(files);
       return;
     }
     /* A LINK PASTED ON AN EMPTY LINE becomes its card at once, and the
