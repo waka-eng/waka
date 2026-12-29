@@ -7,7 +7,8 @@
 import { readGroupingTotals, replaceGroupings, type ApiGroupingKind, type ApiGroupingTotal } from "./api/cohorts";
 import { ApiError } from "./api/http";
 
-export const GROUPINGS_MAX = 100, GROUPING_LABEL_MAX = 60;
+const GROUPINGS_MAX = 100;
+export const GROUPING_LABEL_MAX = 60;
 type Refusal = "one-column" | "too-long" | "too-many" | "taken" | "gone" | "held";
 export type GroupingsChanged = { ok: true; groupings: ApiGroupingTotal[] } | { ok: false; reason: Refusal };
 

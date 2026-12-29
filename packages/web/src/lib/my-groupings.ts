@@ -25,7 +25,7 @@ const passedBefore = (scope: ProfileStorageScope, groupId: string): string[] => 
   catch { return []; }
 };
 
-export function nextQuestion(groupings: readonly ApiGrouping[], passed: readonly string[], moments: readonly ApiCohortMoment[], now: number): GroupingQuestion | null {
+function nextQuestion(groupings: readonly ApiGrouping[], passed: readonly string[], moments: readonly ApiCohortMoment[], now: number): GroupingQuestion | null {
   const on = unsaidNow(moments, now), here = groupings.filter((one) => on.some((moment) => moment.groupingId === one.id));
   const kindNow = GROUPING_ORDER.find((kind) => here.some((one) => one.kind === kind));
   const key = `now:${on.map((moment) => moment.id).sort()[0] ?? ""}`;
@@ -38,7 +38,7 @@ export function nextQuestion(groupings: readonly ApiGrouping[], passed: readonly
 }
 
 /** All of mine after a press: one team and one bus, any number of tours, and a second press takes it back. */
-export function afterPress(groupings: readonly ApiGrouping[], pressed: ApiGrouping): string[] {
+function afterPress(groupings: readonly ApiGrouping[], pressed: ApiGrouping): string[] {
   const rest = groupings.filter((one) => one.mine && one.id !== pressed.id && (pressed.kind === "tour" || one.kind !== pressed.kind)).map((one) => one.id);
   return pressed.mine ? rest : [...rest, pressed.id];
 }
