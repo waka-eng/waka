@@ -1,0 +1,566 @@
+[
+ {
+  "key": "seoi",
+  "who": "A dozen inspirations, five photos",
+  "name": "서이",
+  "locale": "ko-KR",
+  "pages": [
+   {
+    "page": {
+     "kind": "poster",
+     "title": "폐장 후",
+     "name": "서이",
+     "season": "winter",
+     "things": [
+      "마감 십 분 전 수영장",
+      "종강 날 빈 강의실"
+     ]
+    },
+    "from": [
+     "a3",
+     "a2",
+     "a6",
+     "a8"
+    ],
+    "photo": "pool"
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "불 하나 켜 둔 빨래방",
+     "line": "누가 온다는 거잖아. 그래서 들어감"
+    },
+    "from": [
+     "a4"
+    ],
+    "photo": "wash"
+   },
+   {
+    "page": {
+     "kind": "turn",
+     "then": "사람 많은 데는 좀 싫다",
+     "now": "사람 막 나간 데가 좋다"
+    },
+    "from": [
+     "a1",
+     "a6"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "want",
+     "thing": "밤 열한 시에 여는 꽃집"
+    },
+    "from": [
+     "a7"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "pair",
+     "one": "혼자 있고 싶어서 나왔다",
+     "other": "불 켜진 데가 있으면 꼭 들어가 본다"
+    },
+    "from": [
+     "a10",
+     "a11"
+    ],
+    "photo": null
+   }
+  ],
+  "spareTitles": [
+   "마감 손님",
+   "물이 나만 기다린 것 같다",
+   "누가 온다는 거잖아",
+   "혼자 있고 싶어서 나왔다"
+  ],
+  "leftOut": [
+   {
+    "part": "titles",
+    "text": "밤의 조각들",
+    "why": "anybody"
+   },
+   {
+    "part": "titles",
+    "text": "고독한 산책자",
+    "why": "kind_of_person"
+   },
+   {
+    "part": "things",
+    "text": "새벽 자판기",
+    "why": "not_theirs"
+   }
+  ],
+  "state": "ready"
+ },
+ {
+  "key": "woojin",
+  "who": "Writes down sounds",
+  "name": "우진",
+  "locale": "ko-KR",
+  "pages": [
+   {
+    "page": {
+     "kind": "poster",
+     "title": "악기 없음",
+     "name": "우진",
+     "season": "winter",
+     "things": [
+      "할머니 밥솥",
+      "벨 눌렀는데 아무도 안 내린 버스",
+      "전깃줄"
+     ]
+    },
+    "from": [
+     "b5",
+     "b4",
+     "b3",
+     "b6",
+     "b2"
+    ],
+    "photo": "cook"
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "공 하나 남은 체육관",
+     "line": "하나만 남으면 제일 크게 울린다"
+    },
+    "from": [
+     "b3"
+    ],
+    "photo": "gym"
+   },
+   {
+    "page": {
+     "kind": "turn",
+     "then": "기타 배워야지",
+     "now": "할머니 밥솥이 드럼보다 낫다"
+    },
+    "from": [
+     "b1",
+     "b4"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "want",
+     "thing": "악기 없는 곡"
+    },
+    "from": [
+     "b5"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "pair",
+     "one": "조용한 게 제일 좋다",
+     "other": "조용하면 뭐라도 튼다"
+    },
+    "from": [
+     "b7",
+     "b8"
+    ],
+    "photo": null
+   }
+  ],
+  "spareTitles": [
+   "바람 불면 전깃줄도 운다",
+   "악기 없는 곡 만들고 싶다",
+   "조용하면 뭐라도 튼다",
+   "조용한 게 제일 좋다"
+  ],
+  "leftOut": [
+   {
+    "part": "titles",
+    "text": "하차벨",
+    "why": "not_theirs"
+   }
+  ],
+  "state": "ready"
+ },
+ {
+  "key": "minjae",
+  "who": "Short lines and typos, no photo, no call made",
+  "name": "민재",
+  "locale": "ko-KR",
+  "pages": [
+   {
+    "page": {
+     "kind": "poster",
+     "title": "국밥은 혼자 먹어야됨",
+     "name": "민재",
+     "season": "winter",
+     "things": []
+    },
+    "from": [
+     "c3"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "어제 산 장갑 한짝 또 일어버림"
+    },
+    "from": [
+     "c7"
+    ],
+    "photo": null
+   }
+  ],
+  "spareTitles": [
+   "버스 맨뒷자리가 젤 따뜻하다"
+  ],
+  "leftOut": [],
+  "state": "few"
+ },
+ {
+  "key": "harin",
+  "who": "No photo; the call broke most rules",
+  "name": "하린",
+  "locale": "ko-KR",
+  "pages": [
+   {
+    "page": {
+     "kind": "poster",
+     "title": "의자 두 개",
+     "name": "하린",
+     "season": "winter",
+     "things": [
+      "연필 깎는 소리"
+     ]
+    },
+    "from": [
+     "d4",
+     "d3",
+     "d5"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "질문 하나"
+    },
+    "from": [
+     "d2"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "turn",
+     "then": "회의 때 말 안 하는 게 편하다",
+     "now": "질문 하나 하고 하루종일 기분 좋았음"
+    },
+    "from": [
+     "d1",
+     "d2"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "want",
+     "thing": "동네 책방"
+    },
+    "from": [
+     "d4"
+    ],
+    "photo": null
+   }
+  ],
+  "spareTitles": [
+   "동네 책방 열면 의자는 두 개만 둘래",
+   "연필 깎는 소리 좋아하는 사람 나 말고 또 있나"
+  ],
+  "leftOut": [
+   {
+    "part": "titles",
+    "text": "조용한 용기",
+    "why": "anybody"
+   },
+   {
+    "part": "titles",
+    "text": "오후 3시",
+    "why": "numeral"
+   },
+   {
+    "part": "titles",
+    "text": "책방 주인",
+    "why": "rests"
+   },
+   {
+    "part": "work",
+    "text": "질문을 하고 성장한 하루",
+    "why": "not_theirs"
+   },
+   {
+    "part": "things",
+    "text": "도서관 4층 창가 자리",
+    "why": "numeral"
+   }
+  ],
+  "state": "ready"
+ },
+ {
+  "key": "doyun",
+  "who": "One photo, two inspirations",
+  "name": "도윤",
+  "locale": "ko-KR",
+  "pages": [
+   {
+    "page": {
+     "kind": "poster",
+     "title": "학교 뒤 계단이 노을 제일 늦게 짐",
+     "name": "도윤",
+     "season": "winter",
+     "things": []
+    },
+    "from": [
+     "e1"
+    ],
+    "photo": "wires"
+   }
+  ],
+  "spareTitles": [],
+  "leftOut": [],
+  "state": "few"
+ },
+ {
+  "key": "jia",
+  "who": "Only links",
+  "name": "지아",
+  "locale": "ko-KR",
+  "pages": [],
+  "spareTitles": [],
+  "leftOut": [
+   {
+    "part": "titles",
+    "text": "작은 부엌",
+    "why": "rests"
+   }
+  ],
+  "state": "none"
+ },
+ {
+  "key": "yuna",
+  "who": "A chat, someone’s post, a friend by name",
+  "name": "유나",
+  "locale": "ko-KR",
+  "pages": [
+   {
+    "page": {
+     "kind": "poster",
+     "title": "다 풀어도 됨",
+     "name": "유나",
+     "season": "winter",
+     "things": [
+      "실 고르는 데만 두 시간"
+     ]
+    },
+    "from": [
+     "g4",
+     "g5"
+    ],
+    "photo": "desk"
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "뜨개질은 틀리면 다 풀어도 되는 게 좋다"
+    },
+    "from": [
+     "g4"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "want",
+     "thing": "내 이름표 달린 목도리"
+    },
+    "from": [
+     "g6"
+    ],
+    "photo": null
+   }
+  ],
+  "spareTitles": [
+   "언젠가 내 이름표 달린 목도리 팔고 싶다"
+  ],
+  "leftOut": [
+   {
+    "part": "titles",
+    "text": "서연이 목도리",
+    "why": "tender"
+   },
+   {
+    "part": "work",
+    "text": "서연이가 만든 목도리",
+    "why": "about_others"
+   },
+   {
+    "part": "things",
+    "text": "내일 봐",
+    "why": "not_theirs"
+   },
+   {
+    "part": "things",
+    "text": "빵집 차린 사람",
+    "why": "not_theirs"
+   }
+  ],
+  "state": "ready"
+ },
+ {
+  "key": "eunsu",
+  "who": "A hard winter, and ordinary days in it",
+  "name": "은수",
+  "locale": "ko-KR",
+  "pages": [
+   {
+    "page": {
+     "kind": "poster",
+     "title": "첫 식빵",
+     "name": "은수",
+     "season": "winter",
+     "things": [
+      "옆집 문고리"
+     ]
+    },
+    "from": [
+     "h3",
+     "h4"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "반죽은 재촉하면 티가 난다"
+    },
+    "from": [
+     "h5"
+    ],
+    "photo": null
+   }
+  ],
+  "spareTitles": [
+   "첫 식빵은 옆집 문고리에 걸어 둠",
+   "요즘 잠이 안 와서 새벽에 식빵 굽는다"
+  ],
+  "leftOut": [
+   {
+    "part": "titles",
+    "text": "초록 의자",
+    "why": "tender"
+   },
+   {
+    "part": "titles",
+    "text": "장례식 국수",
+    "why": "tender"
+   },
+   {
+    "part": "things",
+    "text": "병원 복도 의자",
+    "why": "tender"
+   },
+   {
+    "part": "turn",
+    "text": "장례식 끝나고 먹은 국수",
+    "why": "tender"
+   }
+  ],
+  "state": "few"
+ },
+ {
+  "key": "noa",
+  "who": "English, long lines",
+  "name": "Noa",
+  "locale": "en-US",
+  "pages": [
+   {
+    "page": {
+     "kind": "poster",
+     "title": "After closing",
+     "name": "Noa",
+     "season": "winter",
+     "things": [
+      "the florist",
+      "chairs on tables",
+      "the door open"
+     ]
+    },
+    "from": [
+     "i2",
+     "i3",
+     "i6"
+    ],
+    "photo": "vend"
+   },
+   {
+    "page": {
+     "kind": "work",
+     "name": "Best conversations happen",
+     "line": "while someone is putting chairs on tables"
+    },
+    "from": [
+     "i3"
+    ],
+    "photo": "gym"
+   },
+   {
+    "page": {
+     "kind": "turn",
+     "then": "I should learn to talk to people at parties",
+     "now": "the florist let me stay after closing and sweep"
+    },
+    "from": [
+     "i1",
+     "i2"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "want",
+     "thing": "a kitchen that opens when the others close"
+    },
+    "from": [
+     "i4"
+    ],
+    "photo": null
+   },
+   {
+    "page": {
+     "kind": "pair",
+     "one": "I came home early to be alone",
+     "other": "left the door open in case anyone came by"
+    },
+    "from": [
+     "i5",
+     "i6"
+    ],
+    "photo": null
+   }
+  ],
+  "spareTitles": [
+   "I came home early to be alone",
+   "left the door open in case anyone came by"
+  ],
+  "leftOut": [
+   {
+    "part": "titles",
+    "text": "Quiet nights",
+    "why": "anybody"
+   }
+  ],
+  "state": "ready"
+ }
+]
