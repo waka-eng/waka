@@ -493,7 +493,7 @@ describe("auth boundary", () => {
       await latestAuth.updatePreferredLocale("en-US");
     });
 
-    expect(updateAuthPreferences).toHaveBeenCalledWith({ preferredLocale: "en-US" }, undefined); /* REPLACES the call with one argument: the second is whose it is, and nobody is signed in here (2026-12-29) */
+    expect(updateAuthPreferences).toHaveBeenCalledWith({ preferredLocale: "en-US" }, "profile-fresh"); /* REPLACES the call with one argument: the second is whose it is (2026-12-29) */
     expect(latestAuth.profile?.preferredLocale).toBe("en-US");
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}")).toMatchObject({
       profile: { preferredLocale: "en-US" },

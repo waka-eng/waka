@@ -36,7 +36,8 @@ import { forgetTalks } from "./talk-notes";
 import { forgetCohortPlacements, placeSaveInCohort } from "./cohort-placement";
 import { DraftProblem } from "./draft-problem";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
-import { clearInspirationDrafts, loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
+import { forgetStoresOf } from "./device-stores";
+import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
 import { inspirationInputMedia } from "./inspiration-input";
 import { KEEP_FILE_LIMIT } from "./keep-ready";
@@ -352,7 +353,7 @@ export async function reopenRefused(scope: ProfileStorageScope, requestId: strin
 export async function forgetWaitingSaves(scope: ProfileStorageScope): Promise<void> {
   forgetCohortPlacements(scope);
   forgetTalks(scope);
-  await change(scope, () => []);
-  forgetDevice(scope.accountId);
-  await clearInspirationDrafts(scope, { waitingToo: true });
+  await change(scope, () => []).catch(() => undefined);
+  forgetDevice(scope);
+  await forgetStoresOf(scope.accountId);
 }
