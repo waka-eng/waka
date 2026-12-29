@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { dayKey } from './archive-days';
 import type { Entry } from './data';
 import { homeLines } from './home-lines';
 import { lineMark } from './line-mark';
-import { readBefore } from './lines-read';
+import { openingDay, readBefore, standsOn } from './lines-read';
 
 /**
  * ═══ A NEW LINE: HELD WHILE YOU LOOK, LIT ONCE WHEN YOU MEET IT ═══════════
@@ -52,11 +51,12 @@ const sameLines = (left: Entry[], right: Entry[]) => left.length === right.lengt
  * The first line and those behind it, of the reading to show. `away`: home's
  * bubble is not being looked at (something is open over it, or another section
  * is). `moving`: the person is in the middle of changing the reading themselves.
- * `scope`: whose, so a later day opens on a line they have not read (`lines-read`).
+ * `scope`: whose, so the first line stands its days, and a later one opens on a line they
+ * have not read (`lines-read`). `asked`: this reading is the one they asked to have read again.
  */
-export function useHeldReading(entries: readonly Entry[] | null, state: { away: boolean; moving: boolean; scope?: string | null }): Lines {
-  const scope = state.scope ?? null, day = dayKey(Date.now());
-  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined), [entries, scope, day]);
+export function useHeldReading(entries: readonly Entry[] | null, state: { away: boolean; moving: boolean; asked?: boolean; scope?: string | null }): Lines {
+  const scope = state.scope ?? null, day = openingDay(), asked = state.asked === true;
+  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined), [entries, scope, day, asked]);
   const shown = useRef(latest);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const leftWindow = useRef(false);

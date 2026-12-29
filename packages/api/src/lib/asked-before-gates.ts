@@ -18,12 +18,18 @@ import { saidHeavy } from './conversation-turn.js';
 import { leavesForeignWord, lineBarIssue, pointsAtNothing } from './line-bar.js';
 import { besideAddress, onlyAddress } from './quoted-save.js';
 import type { AskedAnswerResult } from './model-provider.js';
-import { ABOUT_THEM, FEELS, PRESCRIBES } from './save-drawing-gates.js';
 import { splitImageReading, type SaveMaterial } from './save-material.js';
 import { AGO, BANNED_WORDS, FORMAL_KO, hangulShare, letters, lineIsKorean, namesUnsaidTrait, plainEnough, saysSomethingOfItsOwn, saysWord, TIME_APART, wordsFrom } from './save-reaction-gates.js';
 import { SENSITIVE_TRAIT_TERMS } from './sensitive-inference.js';
-import { HARD_DAY } from './talk-drawing-worth.js';
 import { inventedSpecifics } from './wow-judge.js';
+
+/* A state of mind or a want, said only when their own words say it. */
+const FEELS = /\b(?:afraid|scared|fear|fears|lonely|loneliness|happy|happier|happiness|sad|angry|anxious|anxiety|proud|pride|guilt|guilty|ashamed|jealous|loves?|loved|hates?|hated|wants?|wanted|wish|wishes|wished|hopes?|hoped|miss|misses|missed|needs?|needed|cares?|cared|dreams?|dreamed|regrets?|regretted|worry|worries|worried|feels?|felt|tired|exhausted|excited|bored|calm)\b|(?:외로|불안|두려|무서|행복|슬프|슬퍼|슬픔|화가|화나|자랑스|죄책|부끄|질투|사랑|미워|싫어|싫은|원하|원했|바라는|바랐|그리워|그리운|후회|걱정|지쳤|지친|피곤|설레|지루|간절|꿈꾸)/giu;
+/* Telling them, or telling them who they are. */
+const PRESCRIBES = /\byou (?:should|must|need to|have to|ought)\b|\b(?:try|start|stop|remember|make sure|let yourself|give yourself|keep) (?:to |\w+ing\b)|\bdon'?t forget\b|해야 ?(?:해|돼|하|겠)|하세요|보세요|으세요|해 ?봐요|해 ?보면 좋|합시다|시작하면 돼/iu;
+const ABOUT_THEM = /\byou(?:'re| are)? (?:always|never|only ever|tend to|really|truly|clearly)\b|\bpeople like you\b|당신|(?:늘|항상|언제나|절대|한 번도) [^.?!]{0,16}(?:사람|편이|타입)/iu;
+/* Hard days are wider than the words `heavyTalk` steps aside for. Nobody's grief is brought back as a question. */
+const HARD_DAY = /\b(?:died|passed away|funeral|grie(?:f|ving)|panic attack|can(?:'|’)?t (?:cope|breathe|go on)|breaking down|sobbing|cried all|hospice|miscarr\w*|abus(?:e|ed|ive)|assault\w*|hopeless|worst (?:day|week))\b|돌아가셨|장례|세상을 떠|하늘나라|공황|숨이 안 쉬|숨을 못 쉬|무너질 것|무너졌|(?:계속|밤새|펑펑|엉엉) ?울|버틸 수가 없|못 버티|견딜 수가 없|너무 (?:힘들|괴로|외로)|유산했|최악|(?:다|완전|전부) ?망했|학대|폭행|맞고 ?(?:자랐|살)/iu;
 
 export const ASKED_SENTENCE_MAX_EN = 140;
 export const ASKED_SENTENCE_MAX_KO = 64;

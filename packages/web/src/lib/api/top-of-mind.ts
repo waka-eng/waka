@@ -14,6 +14,7 @@
 import type { ApiAttachmentSummary } from "./attachments";
 import type { LitSource, LitSpan } from "./inspirations";
 import {
+  ApiError,
   apiPath,
   getJson,
   patchJson,
@@ -159,17 +160,27 @@ export interface ApiTopOfMindVersion {
  * error: a profile with nothing to read has nothing on its board.
  */
 export async function fetchTopOfMind(
-  options: ProfileScoped = {},
+  options: ProfileScoped & {
+    /** The line that stands first on this device (`lines-read`), so it is sent
+        even when a newer reading no longer holds it. The server keeps nothing. */
+    stands?: string;
+  } = {},
   signal?: AbortSignal,
 ): Promise<ApiTopOfMind | null> {
-  const query = options.profile
-    ? `?profile=${encodeURIComponent(options.profile)}`
-    : "";
+  const query = new URLSearchParams();
+  if (options.profile) query.set("profile", options.profile);
+  if (options.stands) query.set("stands", options.stands);
+  const asked = query.toString();
   const body = await getJson<{ topOfMind: ApiTopOfMind | null }>(
-    apiPath(`/top-of-mind${query}`),
+    apiPath(`/top-of-mind${asked && `?${asked}`}`),
     "Failed to load your top of mind",
     signal,
-  );
+  ).catch((error: unknown) => {
+    /* A server from before `stands` refuses the whole question: ask as before. */
+    if (options.stands && error instanceof ApiError && error.status === 400) return { topOfMind: null, again: true };
+    throw error;
+  });
+  if ("again" in body) return fetchTopOfMind({ profile: options.profile }, signal);
   return body.topOfMind ?? null;
 }
 
@@ -188,6 +199,32 @@ export async function fetchTopOfMindVersion(artifactId: string, options: Profile
   const body = await getJson<{ topOfMind: ApiTopOfMind }>(
     apiPath(`/top-of-mind/versions/${encodeURIComponent(artifactId)}${query}`), "Failed to check this reading", signal);
   return body.topOfMind;
+}
+
+/** One thought of theirs, and what they saved between the one before it and this one. */
+export interface ApiPastThought {
+  id: string;
+  text: string;
+  /** When it was first said. */
+  at: string;
+  /** It is in the reading that stands now. */
+  live: boolean;
+  /** It came after the next one in the list: the two share something. */
+  follows: boolean;
+  /** Their own words over a line they put right. */
+  theirs?: true;
+  /** `talk`: the talk whose note it was marked in. */
+  movedBy: Array<ApiGroundSave & { talk?: string }>;
+  groundSaves: ApiGroundSave[];
+}
+
+/** How their thoughts changed, newest first, a page at a time; empty when there is only one. */
+export async function fetchPastThoughts(options: ProfileScoped & { before?: string } = {}): Promise<{ thoughts: ApiPastThought[]; next: string | null }> {
+  const query = new URLSearchParams();
+  if (options.profile) query.set("profile", options.profile);
+  if (options.before) query.set("before", options.before);
+  const asked = query.toString();
+  return getJson(apiPath(`/top-of-mind/past${asked && `?${asked}`}`), "Failed to read what was on your mind");
 }
 
 /**

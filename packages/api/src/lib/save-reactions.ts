@@ -478,7 +478,8 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
 /**
  * THEY SAID WHAT IS CLOSER (first-week audit, 2026-12-28). Kept beside the
  * line it answers, which must be one they were shown for this save: its stored
- * line, or the sentence under its drawing. Said again, the newest stands. It
+ * line, or the sentence that stood under its drawing (none is made since
+ * 2026-12-29; a page left open may still answer one). Said again, the newest stands. It
  * asks for nothing: the next reading is told (`loadSaveCorrections`).
  */
 export async function correctSaveReaction(db: Pick<ReturnType<typeof getDb>, 'update'>, profileId: string, inspirationId: string, input: { line: string; closer: string }): Promise<boolean> {

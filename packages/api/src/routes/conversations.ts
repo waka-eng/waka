@@ -13,8 +13,6 @@ import {resolveTargetProfile} from './inspirations-tenancy.js';
 import {profileQuerySchema} from './inspirations-validation.js';
 import {CONVERSATION_LIMITS,conversationCapabilities,conversationMemory,conversationRepliesEnabled,currentConversationReferences,readPerspectiveContext,type ConversationSource} from '../lib/conversation-context.js';
 import {CONVERSATION_STARTERS,conversationPreview} from '../lib/conversation-preview.js';
-import {drawingsOf,talkPictures} from '../lib/conversation-drawings.js';
-import {registerConversationDrawingRoutes} from './conversations-drawing.js';
 import {ConversationReplyError,conversationReplyWindow,projectConversationMessages,readConversationReference,readConversationReplyState,requestConversationReply,requestsFor,requestConversationReplyInTransaction,requestConversationOpenerInTransaction,stopConversationReply} from '../lib/conversation-replies.js';
 import {wakeCommittedBackgroundJobs,warmReplyWorker} from '../lib/queue.js';
 import {measurePerformanceStage} from '../lib/performance-stages.js';
@@ -96,12 +94,10 @@ async function readConversation(db:Reader,profileId:string,id:string,window?:Mes
     .orderBy(sql`CASE WHEN trim(${conversationMessages.content}) IN (${sql.join(CONVERSATION_STARTERS.map(value=>sql`${value}`),sql`, `)}) THEN 1 ELSE 0 END`,asc(conversationMessages.position)).limit(1):null;
   /* Whose memory it reads, worked out once and handed to the projection, and
      reported as it is now: an agent since removed reads as 'mine'. */
-  const [shown,[initialPrinciple],[initialInspiration],saved,topic,memory,opening,asked,media,drawings]=await together(()=>messages,()=>principle,()=>pinned,()=>savedFrom,()=>topicOf,()=>conversationMemory(db,profileId,row),()=>projectConversationOpening(db,profileId,row.opening,{oneSnapshot}),()=>row.revision>1?requestsFor(db,profileId,id):undefined,
-    ()=>readMessageAttachments(db,profileId,id),()=>row.revision>1?drawingsOf(db,profileId,id):undefined);
+  const [shown,[initialPrinciple],[initialInspiration],saved,topic,memory,opening,asked,media]=await together(()=>messages,()=>principle,()=>pinned,()=>savedFrom,()=>topicOf,()=>conversationMemory(db,profileId,row),()=>projectConversationOpening(db,profileId,row.opening,{oneSnapshot}),()=>row.revision>1?requestsFor(db,profileId,id):undefined,
+    ()=>readMessageAttachments(db,profileId,id));
   const told=await projectConversationMessages(db,profileId,id,shown,memory,asked,media);
-  /* The picture of a reply they asked to see, or the act that asks: read with the chat, so nothing arrives late when it is opened. */
-  const pictures=await talkPictures(db,profileId,{id,perspective:memory.perspective,revision:row.revision},told,drawings);
-  return {...row,opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration?namedPin(initialInspiration):null,messages:told.map(message=>({...message,...(pictures.has(message.id)?{picture:pictures.get(message.id)!}:{}),savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
+  return {...row,opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration?namedPin(initialInspiration):null,messages:told.map(message=>({...message,savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
   });
 }
 /** The save a chat stands under. Only a link, it is `called` what the link calls
@@ -481,6 +477,9 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
        its round Chat by this with nothing saved, and must not ask again. */
     return c.json({deleted:true,hasChat:await profileHasStandingChat(database(),profileId)});
   });
-  registerConversationDrawingRoutes(routes,database);
+  /* DRAWINGS ARE GONE (founder, 2026-12-29). A chat left open since before then may still ask to
+     see a reply as a picture, and knows this answer: there is none, and none is coming. */
+  routes.on(['GET','POST'],'/:id/messages/:messageId/drawing',c=>c.json({phase:'none' as const},200,{'Cache-Control':'private, no-store'}));
+  routes.post('/:id/messages/:messageId/drawing/seen',c=>c.json({seen:false},200));
   return routes;
 }

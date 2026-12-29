@@ -19,6 +19,7 @@
 import { fetchInspirationPage, type ApiInspirationPage } from './api/inspirations';
 import { fetchSignals, type ApiSignal } from './api/signals';
 import { fetchTopOfMind, type ApiTopOfMind } from './api/top-of-mind';
+import { standingId } from './lines-read';
 
 /** How many home asks for first; the page and the early ask must be one question. */
 export const HOME_FIRST_PAGE = 50;
@@ -33,7 +34,7 @@ const FRESH_MS = 10_000;
 /** Each names the profile, so what comes back is that profile's or nothing. */
 export function readHomeAhead(profileId: string): void {
   const parts: Held = {
-    reading: fetchTopOfMind({ profile: profileId }),
+    reading: fetchTopOfMind({ profile: profileId, stands: standingId(profileId) }),
     inspirations: fetchInspirationPage({ profile: profileId, limit: HOME_FIRST_PAGE, includeCategories: true }),
     patterns: fetchSignals({ profile: profileId, limit: HOME_PATTERNS, includeInspirationIds: true }),
   };

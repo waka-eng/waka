@@ -63,7 +63,7 @@ const HEAVY = /\b(?:kill(?:ing)? my ?self|suicid\w*|self[- ]?harm\w*|(?:hurt|cut
 export const heavyTalk = (input: Pick<ConversationReplyInput, 'history'>): boolean =>
   input.history.filter(row => row.role === 'user').slice(-4).some(row => HEAVY.test(row.content));
 
-/** Any of these words of theirs, however long ago in the talk: nothing playful is put beside it (`talk-drawing-worth.ts`). */
+/** Any of these words of theirs, however long ago in the talk: no old question is brought back over it (`asked-before-gates.ts`). */
 export const saidHeavy = (texts: readonly string[]): boolean => texts.some(text => HEAVY.test(text));
 
 /* "그려 줘", "draw it for me": asked of WAKA, about the talk. "강아지 그려 줘" names a thing to
@@ -97,7 +97,8 @@ export function turnLines(input: ConversationReplyInput): string[] {
   if (heavyTalk(input)) return ['THIS TURN: they wrote of dying or of hurting themselves. Set the job aside: no thought to argue with, no save, no lesson, no change of subject. In plain, warm words say you are glad they said it, take it seriously, and ask them to reach someone who can be with them now: a person they trust, or a crisis or emergency line where they live. In Korea that is 109, open day and night, or 119 if they are in danger now; name it when they write in Korean, and name no other number unless they say where they are. Say you are not able to be that. kind "reply", nextAsks [], citations [].'];
   const move = turnMove(latest.content), spoken = wakaSaid(input).length > 0, lines: string[] = [];
   if (move === 'ends') return ['THIS TURN: they are ending the talk. One short, warm sentence, with no new thought, task or question; followUpQuestion null, nextAsks [], citations [].'];
-  if (asksForPicture(latest.content) && spoken) return ['THIS TURN: they asked to see what you two are talking about as a picture. The app draws it under your reply when there is one to draw. In one or two sentences say how the things in this talk stand to each other: what pulls against what, what two of them share, what keeps going round, or what was passed over. Stand on the sources this talk already used. Never mention, promise, describe or refuse a picture. kind "reply", followUpQuestion null.'];
+  /* WAKA draws nothing (founder, 2026-12-29). Asked to, it says so once, and says the thing in words. */
+  if (asksForPicture(latest.content) && spoken) return ['THIS TURN: they asked to see what you two are talking about as a picture. You cannot draw: say so in a few plain words, then in one or two sentences say how the things in this talk stand to each other: what pulls against what, what two of them share, what keeps going round, or what was passed over. Stand on the sources this talk already used. Never promise or describe a picture. kind "reply", followUpQuestion null.'];
   const unsaid = input.sources.some(source => source.kind !== 'top_of_mind_entry' && !source.used);
   if (move === 'no' && spoken && !latest.correction) lines.push(`THIS TURN: they said no. Drop that idea and what it stood on; never defend it. One different thought, from ${latest.content.length > 12 ? 'what they said instead' : 'somewhere else'}${unsaid ? ' or a source not marked used' : ''}.`);
   else if (move === 'short' && (spoken || input.applicationOpening) && !latest.correction) lines.push(`THIS TURN: their message is brief, so the next thought is yours. Do not acknowledge or repeat it. Take it as given and go one step on${unsaid ? ', best with a source not marked used' : ''}: a thought to argue with, or a small thing to look at or try.`);

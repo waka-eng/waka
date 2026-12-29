@@ -5,10 +5,9 @@
  * when home opens on the words. Plain reads: nothing is written or made.
  * Null when it is gone, or was put right since: the words answer nothing then.
  */
-import { fetchSaveDrawing, fetchSaveReaction } from './api';
+import { fetchSaveReaction } from './api';
 
-export async function lineBeingAnswered({ of, id }: { of: 'save' | 'drawn' | 'pair'; id: string }, profile?: string): Promise<string | null> {
-  if (of === 'drawn') { const look = await fetchSaveDrawing(id); return look.phase === 'ready' ? look.drawing.sentence : null; }
+export async function lineBeingAnswered({ of, id }: { of: 'save' | 'pair'; id: string }, profile?: string): Promise<string | null> {
   const read = await fetchSaveReaction(id, { profile });
   if (read.phase !== 'ready' || read.old) return null;
   return (of === 'pair' ? null : read.thought) ?? read.link?.why ?? null;

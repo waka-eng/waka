@@ -155,25 +155,23 @@ it('takes what is newer about the same lines at once', async () => {
 /* A LATER DAY OPENS ON WHAT THEY HAVE NOT READ (2026-12-28), and the day it is read it stays. */
 function Reader({ entries }: { entries: Entry[] }) {
   const { first } = useHeldReading(entries, { away: false, moving: false, scope: 'profile-1' });
-  useLineRead('profile-1', first?.body ?? null, true);
+  useLineRead('profile-1', first?.body ?? null, true, first?.id);
   return <p>{first?.body}</p>;
 }
-it('opens a later day on the statement not read yet, and keeps it for that day', async () => {
-  const both = [OLD, NEW].map((row, sortOrder) => ({ ...row, pinned: false, sortOrder } as unknown as Entry));
+it('stands three days of opening, then a later day opens on the statement not read yet, and keeps it as long', async () => {
+  const both = [OLD, NEW].map((row, sortOrder) => ({ ...row, citedSignals: [], pinned: false, sortOrder } as unknown as Entry));
   const open = async () => { await act(async () => root.render(null)); await act(async () => root.render(<Reader entries={both} />)); await act(async () => { await vi.advanceTimersByTimeAsync(3_000); }); return line().textContent; };
-  vi.setSystemTime(new Date(2026, 5, 1, 21)); expect(await open()).toBe(OLD.body);
-  vi.setSystemTime(new Date(2026, 5, 1, 23)); expect(await open(), 'it moved within the day').toBe(OLD.body);
-  vi.setSystemTime(new Date(2026, 5, 2, 8)); expect(await open(), 'the next day was yesterday').toBe(NEW.body);
-  vi.setSystemTime(new Date(2026, 5, 2, 20)); expect(await open()).toBe(NEW.body);
-  vi.setSystemTime(new Date(2026, 5, 3, 8)); expect(await open(), 'with nothing unread, the reading as it is written').toBe(OLD.body);
-  expect(localStorage.getItem('waka:lines-read:profile-1')).not.toContain('places');
+  for (const [day, hour] of [[1, 21], [1, 23], [2, 8], [5, 20], [6, 1]] as const) { vi.setSystemTime(new Date(2026, 5, day, hour)); expect(await open(), `${day}, ${hour}:00`).toBe(OLD.body); }
+  for (const day of [6, 7, 9]) { vi.setSystemTime(new Date(2026, 5, day, 8)); expect(await open(), `${day}`).toBe(NEW.body); }
+  vi.setSystemTime(new Date(2026, 5, 10, 8)); expect(await open(), 'with nothing unread, the reading as it is written').toBe(OLD.body);
+  expect(JSON.stringify({ ...localStorage })).not.toContain('places');
 });
 
-/* NO DAY OPENS ON THE DAY BEFORE (2026-12-29). With no new inspiration home said one sentence every day. */
+/* NO SENTENCE FOR A MONTH (2026-12-29). With no new inspiration home said one sentence every day; now each has its three days. */
 const ALSO = [{ entryId: 'x1', text: 'You are after a table that keeps people late.' }, { principleId: 'x2', text: 'Finish one thing before you show the next.' }];
-const DAYS = [1, 2, 3, 4, 5, 6, 7].map(day => new Date(2026, 5, day, 8));
+const DAYS = Array.from({ length: 21 }, (_, at) => at + 1).map(day => new Date(2026, 5, day, 8));
 /** What each day opens on; everything standing behind it is read on that day too, and the app is opened twice. */
-async function week(entries: Entry[]) {
+async function weeks(entries: Entry[]) {
   const said: string[] = [];
   function Behind({ body }: { body: string }) { useLineRead('profile-1', body); return null; }
   for (const day of DAYS) for (const later of [0, 11]) {
@@ -185,18 +183,21 @@ async function week(entries: Entry[]) {
   }
   return said;
 }
+/** Each on three days running. */
+const three = (...lines: string[]) => lines.flatMap(one => [one, one, one]);
 const reading = (rows: Array<Partial<Entry>>) => rows.map((row, sortOrder) => ({ citedSignals: [], groundSaves: [], pinned: false, ...row, sortOrder }) as unknown as Entry);
 it('with one statement in the reading, the days open on what else still holds before any is said again', async () => {
-  const said = await week(reading([{ ...OLD, also: ALSO }]));
-  /* Its own stands behind from the second day on, so it was read the day before, every day. */
-  expect(said).toEqual([OLD.body, ALSO[0]!.text, ALSO[1]!.text, ALSO[0]!.text, ALSO[1]!.text, ALSO[0]!.text, ALSO[1]!.text]);
+  const said = await weeks(reading([{ ...OLD, also: ALSO }]));
+  /* Its own stands behind when it is not first, so it was read the day before, every day. */
+  const [a, b] = ALSO.map(row => row.text) as [string, string];
+  expect(said).toEqual(three(OLD.body, a, b, a, b, a, b));
 });
 it('with two statements and nothing else, they take turns though both are read every day', async () => {
-  const said = await week(reading([OLD, NEW]));
-  expect(said).toEqual([OLD.body, NEW.body, OLD.body, NEW.body, OLD.body, NEW.body, OLD.body]);
+  const said = await weeks(reading([OLD, NEW]));
+  expect(said).toEqual(three(OLD.body, NEW.body, OLD.body, NEW.body, OLD.body, NEW.body, OLD.body));
 });
 it('one they pinned opens every day', async () => {
-  expect(new Set(await week(reading([{ ...OLD, pinned: true, also: ALSO }, NEW])))).toEqual(new Set([OLD.body]));
+  expect(new Set(await weeks(reading([{ ...OLD, pinned: true, also: ALSO }, NEW])))).toEqual(new Set([OLD.body]));
 });
 it('an unread line of the reading comes before anything from beyond it, and a pattern under a question before an older line', () => {
   const read = new Map([[OLD.body, '2026-06-01 2026-06-01']]), of = (body: string) => read.get(body) ?? null;
@@ -210,7 +211,7 @@ it('an unread line of the reading comes before anything from beyond it, and a pa
 });
 /* WHAT THEY PUT RIGHT AND A LINE NOT READ YET, ON ONE DAY (2026-12-29): their words stand that day, over a pattern
    and an earlier line nobody has said anything of. They wrote them, so they are never unread; but a new reading can land over them before they stood. */
-it('their own words stand for a day before an unread line does, the next one if they left at once, and never keep a reading unread', async () => {
+it('their own words stand their three days before an unread line does, from the next day if they left at once, and never keep a reading unread', async () => {
   const words = 'I mind who is there more than the room.', right = { entryId: 'x0', text: words, old: 'You want a small room.' };
   const asks = { id: 'q', body: 'What if you sang to four people first?', states: { signalId: 's', text: 'I feel most at home in a room with few people.' } };
   const open = async (entries: Entry[], stays = 0) => { await act(async () => root.render(null)); await act(async () => root.render(<Reader entries={entries} />)); await act(async () => { await vi.advanceTimersByTimeAsync(stays); }); return line().textContent; };
@@ -223,10 +224,11 @@ it('their own words stand for a day before an unread line does, the next one if 
     expect(homeLines(entries, readBefore('profile-1', '2026-06-02')).first?.old).toBe(right.old);
     vi.setSystemTime(new Date(2026, 5, 3, 8));
     expect(await open(entries, 3_000), 'their words never had their day').toBe(words);
-    vi.setSystemTime(new Date(2026, 5, 4, 8));
+    for (const day of [4, 5]) { vi.setSystemTime(new Date(2026, 5, day, 8)); expect(await open(entries, 3_000)).toBe(words); }
+    vi.setSystemTime(new Date(2026, 5, 6, 8));
     expect([ALSO[0]!.text, asks.states.text], 'their own words were news to them').toContain(await open(entries));
   }
-  expect(homeLines(reading([{ ...asks, states: right, also: ALSO }]), readBefore('profile-1', '2026-06-03')).allRead, 'their own words kept the reading unread').toBe(true);
+  expect(homeLines(reading([{ ...asks, states: right, also: ALSO }]), readBefore('profile-1', '2026-06-06')).allRead, 'their own words kept the reading unread').toBe(true);
 });
 it('reads the days kept by the version before this one', async () => {
   localStorage.setItem('waka:lines-read:profile-1', JSON.stringify([[lineMark(OLD.body), '2026-05-20']]));

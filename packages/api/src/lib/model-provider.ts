@@ -25,11 +25,10 @@
  * model.
  */
 
-import type { DrawingArrangement, DrawingPlace, DrawingRelation, DrawingState, DrawingWay } from '../../../web/src/lib/drawing-spec.js';
 import type { ConversationPerspective, PrincipleType, TopOfMindEntryType } from "../db/index.js";
 import type { SupportedLocale } from "./locales.js";
 import {timeModelProvider} from './performance-stages.js';
-import {configuredGenerationProvider,configuredPictureProvider,type GenerationProvider} from './model-routing.js';
+import {configuredGenerationProvider,type GenerationProvider} from './model-routing.js';
 
 // ---------------------------------------------------------------------------
 // Layer 2 — signal candidate extraction
@@ -847,25 +846,6 @@ export interface ConversationOpenerInput {
 export interface NextQuestionsResult {asks:string[];answers?:Array<{answer:string;citations:Array<{saveNumber:number;quote:string}>}>}
 export interface ConversationOpenerResult {question:string;details:Array<{saveNumber:number;detail:string}>}
 
-/** What one drawing is written from (`save-drawings.ts`): the save, and the few things of theirs it may be woven with. */
-export interface SaveDrawingInput {
-  preferredLocale: 'en-US' | 'ko-KR';
-  material: string;
-  /** Set when it is drawn of a talk (`conversation-drawings.ts`): what WAKA just said. `material` is then what the person said. */
-  thought?: string;
-  known: Array<{ n: number; kind: 'inspiration' | 'line' | 'principle'; words: string }>;
-  /** Why a first answer was not used (`DrawingRefusal`). */
-  refused?: string;
-}
-/** A drawing as the model says it: parts and relations in words. `n` is a supplied number, `because` what makes the two meet. */
-export interface RawDrawing {
-  arrange: DrawingArrangement;
-  things: Array<{ id: string; words: string; n?: number; because?: { here: string; there: string; fits: number }; state?: DrawingState; at?: DrawingPlace; way?: DrawingWay }>;
-  links: Array<{ a: string; how: DrawingRelation; b: string }>;
-  lit: string; ends?: [string, string]; sides?: [string, string]; sentence: string; question: string;
-}
-export interface SaveDrawingResult { drawing: RawDrawing | null; /** It answered, in no shape that can be read. */ malformed?: true }
-
 /** What the one check of an old question reads (`asked-before.ts`): the line as it was asked, and what they saved since. */
 export interface AskedAnswerInput { preferredLocale: 'en-US' | 'ko-KR'; question: string; saved: string }
 /** Null: it does not answer. */
@@ -891,8 +871,6 @@ export interface ModelProvider {
   writePodStep?(input: PodStepInput): Promise<PodStepResult>;
   /** Optional so a provider without it leaves the bubble at "Saved". */
   reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
-  /** One opened save as a small drawing, in words only, or none (founder, 2026-12-28). Optional: without it there is no drawing. */
-  drawSave?(input: SaveDrawingInput): Promise<SaveDrawingResult>;
   /** Whether a new inspiration answers a question asked months ago, and the sentence that says so (2026-12-29). Optional: without it none is ever said. */
   answerAsked?(input: AskedAnswerInput): Promise<AskedAnswerResult>;
   /** Optional so a provider without it leaves a twin unchecked (shadow only). */
@@ -917,7 +895,6 @@ export interface ModelProvider {
 }
 
 let defaultProvider: ModelProvider | null = null;
-let pictureProvider: ModelProvider | null = null;
 
 /**
  * Resolved lazily and through a dynamic import so nothing that merely wants
@@ -926,12 +903,6 @@ let pictureProvider: ModelProvider | null = null;
  */
 export async function getDefaultModelProvider(): Promise<ModelProvider> {
   return defaultProvider ??= await createModelProvider(configuredGenerationProvider());
-}
-/** The provider an opened save is drawn by: the default one, unless `WAKA_PICTURE_PROVIDER` names another. */
-export async function getPictureModelProvider(): Promise<ModelProvider> {
-  const selected = configuredPictureProvider();
-  if (defaultProvider && (selected === configuredGenerationProvider() || !process.env.WAKA_PICTURE_PROVIDER?.trim())) return defaultProvider;
-  return selected === configuredGenerationProvider() ? getDefaultModelProvider() : pictureProvider ??= await createModelProvider(selected);
 }
 
 /* An explicit closed provider choice wins, and its key is mandatory.
@@ -961,5 +932,4 @@ async function createModelProvider(selected: GenerationProvider): Promise<ModelP
 
 export function setDefaultModelProviderForTests(provider: ModelProvider | null): void {
   defaultProvider = provider;
-  pictureProvider = null;
 }
