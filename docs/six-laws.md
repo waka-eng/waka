@@ -2546,6 +2546,21 @@ Held by `test/carry-to-save.test.ts` and `test/motion-tokens.test.ts`.
 **Where it is still broken:** settings still arrives in one frame, and a chat
 fades in rather than growing from the line that asked.
 
+### The keyboard's place is kept (2026-12-29)
+
+Closing any page (내 영감, the notepad, a chat, a line's page, Settings) left focus
+on nothing: the page gave it back while home could not take it yet. Settings
+never took focus at all, and Tab walked on into home's controls behind it. Escape
+while changing the name closed the whole of Settings. The creature took focus and
+nothing showed it. At sign-in, unfolding the email fields, or a wrong
+password, left the caret nowhere.
+**The rule:** what opened a page has focus again once it closes; Escape undoes
+the innermost thing; at a desk the caret is in the field just asked for, and on a
+phone the keyboard is never raised by it.
+**Held by** `desk-walk`, `home-navigation`, `settings-panel`, `signup-way-on`,
+`onboarding-regressions`. **Look next** at any control turned off while it waits:
+that drops its focus too.
+
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
 
 > *"all of it should say 'You're' in front. Make sure that like everything has

@@ -323,6 +323,7 @@ import "../styles/chat.css";
 import { PAGE_LEAVING_EVENT, veilElement, whenVeiled } from '../lib/veil';
 import { linkSite } from '../lib/compose-blocks';
 import { pinDocumentScroll } from '../lib/pin-document';
+import { useFocusComesBack } from '../lib/desk-focus';
 
 /**
  * How many dates the dial will list before it rolls up a grain — days to
@@ -9305,6 +9306,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.principleId || viewNavigation.view?.compose || walkingHome);
+  useFocusComesBack(backgroundHidden);
   /* ═══ DROP A SCREENSHOT ANYWHERE ON HOME, OR PASTE ONE (founder,
      2026-12-27: "I also want to build ability to just drag and drop
      screenshots right into the Waka surface") ═══════════════════════════

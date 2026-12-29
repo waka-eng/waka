@@ -22,7 +22,9 @@
  *
  * Nothing here counts pages: there are too few to count.
  */
-import { Children, Fragment, useEffect, useState, type ReactNode } from "react";
+import { Children, Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+
+import { caretAtADesk } from "../../lib/desk-focus";
 
 import { CreatureSlot } from "./CreatureStage";
 import { SayBubble } from "./SayBubble";
@@ -84,5 +86,8 @@ export function Fine({ children }: { children?: ReactNode }): JSX.Element {
 export function Unfolding({ open, children }: { open: boolean; children: ReactNode }): JSX.Element | null {
   const [ever, setEver] = useState(open);
   useEffect(() => { if (open) setEver(true); }, [open]);
-  return open || ever ? <div className="onb-unfold" hidden={!open}>{children}</div> : null;
+  /* At a desk the caret is in the first field; a phone's keyboard stays down. */
+  const fields = useRef<HTMLDivElement>(null), began = useRef(open);
+  useEffect(() => { if (open && !began.current) caretAtADesk(fields.current); began.current = open; }, [open, ever]);
+  return open || ever ? <div ref={fields} className="onb-unfold" hidden={!open}>{children}</div> : null;
 }

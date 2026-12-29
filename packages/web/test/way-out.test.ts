@@ -382,7 +382,7 @@ function hasWayOut(span: string): boolean {
        its "<" is always drawn and always calls the surface's `onBack`.
        `NotePage` is that header on a note, and `SettingsFrame` always draws
        it over a settings page (Trash opened from the saves, 2026-12-28). */
-    /<SurfaceHeader\b|<NotePage\b|<SettingsFrame\b/.test(span) ||
+    /<SurfaceHeader\b|<NotePage\b|<SettingsFrame\b|<SettingsPanel\b/.test(span) ||
     closedByAVisibleButton(span) ||
     WAY_OUT_CLASSES.test(span) ||
     WAY_OUT_WORDS.some((word) => span.includes(word))

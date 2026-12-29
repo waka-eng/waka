@@ -9,7 +9,9 @@
  * session. `helpers/render-home` and `helpers/canvas-stub` replace canvas/viewport/clock/randomness, but the real
  * world simulation and React Router history run. `helpers/note-top-row` replaces
  * nothing: it is a DOM query over the tree this suite rendered.
- * `helpers/note-actions` opens the rendered note menu. Appearance/SQL are not claimed. */
+ * `helpers/note-actions` opens the rendered note menu. Appearance/SQL are not claimed.
+ * One case stubs `matchMedia`, which says whether there is a mouse.
+ */
 import { t } from '../src/lib/i18n';
 import { act } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -1495,4 +1497,26 @@ it("offers no star and no walk right while there is no principle", async () => {
   expect(world.container.querySelector('.waka-principles-spark'), 'a star toward no principles').toBeNull();
   await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); }); await settle();
   expect(open(), '→ walked to an empty Principles').not.toBe('principles');
+});
+
+/* The desk's walk (2026-12-29): Tab from Settings went to home's controls
+   behind it, and closing it left focus nowhere. */
+it('takes focus into Settings, keeps Tab in it, and gives the cog its focus back', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: /pointer: fine/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
+  try {
+    world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
+    const cog = () => world!.container.querySelector<HTMLButtonElement>('button.waka-corner--settings')!;
+    cog().focus();
+    await act(async () => cog().click()); await settle();
+    const page = world.container.querySelector<HTMLElement>('.waka-account')!;
+    expect(page.contains(document.activeElement), 'focus stayed on home, behind the page').toBe(true);
+    const last = [...page.querySelectorAll<HTMLElement>('button, select')].at(-1)!;
+    last.focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    await act(async () => { last.dispatchEvent(tab); });
+    expect(tab.defaultPrevented && page.contains(document.activeElement) && document.activeElement !== last, 'Tab left the page').toBe(true);
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
+    expect(world.container.querySelector('.waka-account')).toBeNull();
+    expect(document.activeElement).toBe(cog());
+  } finally { vi.unstubAllGlobals(); }
 });
