@@ -199,6 +199,23 @@ it('a line lit in the note is not said again under it, unless there is something
   expect([...host.querySelectorAll('[data-mine] .waka-cohort-save-words')].map((one) => one.textContent)).toEqual([other]);
 });
 
+/* 2026-12-29: "이 줄 저장" stood under a line that was already saved. */
+it('a saved line is not offered again, nor who sees it, until the caret is on another one', async () => {
+  const saved = '제약은 모양이다', other = '저녁에 판단한다';
+  talk.note = { id: 'note-1', momentId: 'm-1', text: `${saved}\n${other}`, updatedAt: '', marks: [{ inspirationId: 's-1', lineStart: 0, lineEnd: 0, markedAt: '' }] };
+  await open();
+  const field = $<HTMLTextAreaElement>('[data-note] textarea')!, act_ = () => $<HTMLButtonElement>('[data-act="mark"]')!;
+  const caret = async (at: number) => { await act(async () => { field.focus(); field.setSelectionRange(at, at); document.dispatchEvent(new Event('selectionchange')); field.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true })); }); };
+  await caret(2);
+  expect([act_().textContent, act_().getAttribute('aria-disabled'), $('[data-act="in-cohort"]')]).toEqual(['저장했어요', 'true', null]);
+  await caret(saved.length + 3);
+  expect([act_().textContent, act_().getAttribute('aria-disabled')]).toEqual(['이 줄 저장', null]);
+  expect($('[data-act="in-cohort"]')).not.toBeNull();
+  /* changed, it is another line */
+  await write(`${saved}!\n${other}`); await caret(2);
+  expect(act_().textContent).toBe('이 줄 저장');
+});
+
 it('leaving the cohort is on this page: two presses, and the seat is forgotten', async () => {
   await open();
   expect(seatSeen(scope())?.id).toBe('cohort-1');
