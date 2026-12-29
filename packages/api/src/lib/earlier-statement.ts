@@ -148,9 +148,10 @@ export async function confirmedPrinciples(db: Db, profileId: string, standing: r
   return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED, [rows.find(row => row.id === stands)]);
 }
 
-/** The pattern that stands first on their device, when no question of the reading rests on it any more. */
-export async function standingSignal(db: Db, profileId: string, stands: string, like: string): Promise<{ id: string; statement: string } | null> {
-  const [row] = await db.select({ id: signals.id, statement: signals.statement }).from(signals)
-    .where(and(eq(signals.id, stands), eq(signals.profileId, profileId), personalSignalReadable(profileId))).limit(1);
-  return row && saysAsTheyDo(row.statement, like) ? row : null;
+/** The patterns that stand first on their device, or that a reaction keeps, when no question of the reading rests on them any more. */
+export async function standingSignals(db: Db, profileId: string, stands: readonly string[], like: string): Promise<Array<{ id: string; statement: string }>> {
+  if (!stands.length) return [];
+  const rows = await db.select({ id: signals.id, statement: signals.statement }).from(signals)
+    .where(and(inArray(signals.id, [...stands]), eq(signals.profileId, profileId), personalSignalReadable(profileId)));
+  return stands.flatMap(id => rows.find(row => row.id === id && saysAsTheyDo(row.statement, like)) ?? []);
 }
