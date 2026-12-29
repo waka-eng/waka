@@ -4306,6 +4306,33 @@ bytes, never a clock: `late-piece`, `asked-ahead`, `pages-ahead`,
 `words-before-light`, `waiting-stays`. **Look next** at both languages' words,
 which still travel together, and at any part home waits to hear back from.
 
+### Law 6, again: WAKA faces what it is attending to (2026-12-29)
+
+Founder: "keep auditing design and exploring broadly to design the most
+frictionless and beautiful and exciting and gamified experience possible."
+Asked of it: how does it feel that WAKA pays attention to me? It did, and could
+not be seen to. "저장했어요" was said over nothing; "이어지는 게 있는지 찾아볼게요" was
+said staring straight at the person; a yes to a principle went nowhere. The
+class: words saying WAKA is busy with something while its body says nothing.
+
+Two motions, each with one true cause. **What is saved goes to WAKA**
+(`give-to-waka`): their own words or picture travel into it in 0.4s, only once
+the server has them, and then it says so. **WAKA faces what it is attending
+to** (`SimApi.look`, `Companion look`): 내 영감 while it goes through them, what
+was just said in chat while it thinks, the star a yes went to, a picture held
+over home on a desk; and it turns back to them when it has something to say.
+Never at words still being written, because it does not have those.
+
+Chosen over eleven others, listed in `docs/goals/after-the-meeting.md`. Less
+motion asked for: nothing travels and a look is simply there. One thing found on
+the way: a save made WAKA hop when it landed AND when the words arrived; `born`
+is told when somebody else will answer.
+
+**Held by** `give-to-waka`, `waka-attends`, `companion-move`, `chat-from-line`,
+`principle-question`. **Look next** at a share taken in from another app, and at
+any new "I'm doing X" line: if X has a place on the screen, WAKA faces it; if it
+has none, leave it facing them.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
