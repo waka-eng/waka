@@ -246,7 +246,9 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           {signIn.hasPassword === false ? null : row("password", say("profileChangePassword"))}
           <PasskeyRows locale={locale} signIn={signIn} />
           {/* Shown where the feature is offered, and always while it is on. */}
-          {intro.people ? row("people", intro.people(locale)("title")) : intro.shown ? row("intro", say("settingsIntroductions"), { state: say(intro.state?.enabled ? "settingsOn" : "settingsOff") }) : null}
+          {intro.people ? row("people", intro.people(locale)("title")) : null}
+          {/* On from before: it can still be turned off. */}
+          {intro.people ? intro.state?.enabled ? row("intro", say("settingsIntroductions"), { state: say("settingsOn") }) : null : intro.shown ? row("intro", say("settingsIntroductions"), { state: say(intro.state?.enabled ? "settingsOn" : "settingsOff") }) : null}
         </SettingsGroup>
         {/* DELETE ACCOUNT AT THE VERY BOTTOM OF ACCOUNT, as iOS keeps it: never
             on the overview, one page and two presses away. */}

@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type Ref } from "react";
 
+import { CREATURE_PRESENT } from "../../character/sizes";
 import { useAgainByItself } from "../../lib/again-by-itself";
 import { ApiError } from "../../lib/api/http";
 import { fetchPeople, setFinding, type ApiPeopleFinding, type ApiPeopleStopped } from "../../lib/api/people";
@@ -99,7 +100,7 @@ export function PeopleLine({ locale, back, onDone, titleRef }: {
   return frame(<div className="waka-people" style={{ "--one": light.join(" ") } as CSSProperties}>
     <section className="waka-people-card" data-out={out ? "" : undefined} aria-label={say("seen")}>
       <p className="waka-people-seen">{out ? null : say("seen")}</p>
-      <span className="waka-people-one"><Companion size={84} lavender={light} pressable={false} label={colour.name} /></span>
+      <span className="waka-people-one"><Companion size={CREATURE_PRESENT} lavender={light} pressable={false} label={colour.name} /></span>
       {out ? <div role="status" className="waka-people-out"><p className="waka-people-says">{say("out")}</p><p className="waka-people-fine">{say("outFine")}</p></div> : <>
         <p className="waka-people-name">{colour.name}</p>
         {editing ? (

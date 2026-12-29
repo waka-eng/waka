@@ -17,6 +17,7 @@ import { takeDueTurns } from "../lib/people-answers.js";
 import { drawColour, WINDOW_DAYS } from "../lib/people-base.js";
 import { sweepPeople } from "../lib/people-found.js";
 import { assembleProfileExport } from "../lib/profile-export.js";
+import { createIntroductionRoutes } from "./introductions.js";
 import { dropFallenLines } from "../lib/people-lines.js";
 import { dealWithReport } from "../lib/people-reports.js";
 
@@ -55,6 +56,18 @@ describe("turning it on, and the one line", () => {
     expect(r.looks).toEqual([p.profileId]);
   });
 
+  it("shows how they will look: colours, and the name only to somebody who is in a program", async () => {
+    const p = await person("Haneul Seo", { locale: "en-US" }), r = as(p), first = (await r.state()).seenAs;
+    expect(first.name).toBeNull(); expect(first.colours[0]).toEqual({ key: "lilac", name: "Lilac", hue: 270, shade: null }); expect(new Set(first.colours.map((one: any) => one.hue)).size).toBe(6);
+    await cohort([p]); expect((await r.put("/finding", { on: false, revision: 0 })).json.seenAs.name).toBe("Haneul Seo");
+  });
+  it("home is told of the offer in the place of the older one, once, never to somebody stopped, and not a word while it is off", async () => {
+    const p = await person(), stopped = await person(); await mind(p); await mind(stopped); await t.sql`INSERT INTO people_stopped(profile_id) VALUES (${stopped.profileId})`;
+    const home = async (who: { profileId: string; accountId: string }, people: boolean) => (await createIntroductionRoutes({ getDatabase: () => t.db as never, available: () => true, people: () => people, authMiddleware: (async (c: any, next: any) => { c.set("session", { profile: { id: who.profileId, type: "human" }, account: { id: who.accountId } }); await next(); }) as never }).request("/")).json() as Promise<any>;
+    expect(await home(p, false)).toMatchObject({ offerConsent: true }); expect(await home(p, false)).not.toHaveProperty("people");
+    expect(await home(p, true)).toMatchObject({ offerConsent: false, people: { offer: true } }); expect((await home(stopped, true)).people).toEqual({ offer: false });
+    await as(p).put("/finding", { on: false, revision: 0 }); expect((await home(p, true)).people).toEqual({ offer: false });
+  });
   it("holds exactly what they approved, by revision, and one phone does not write over another", async () => {
     const p = await person(), r = as(p); await mind(p);
     expect((await r.on("the line I read")).json.finding).toMatchObject({ on: true, line: "the line I read", revision: 1 });

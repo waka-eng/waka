@@ -5,6 +5,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `fetch`, the one HTTP boundary, keeps one
  * person's answer as the server would, so the real page, client and words run.
+ * `matchMedia`, which this page does not have, says reduced motion.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

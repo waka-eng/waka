@@ -149,7 +149,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
 
   routes.get("/", async (c) => {
     const locale = await localeOf(db(), me(c));
-    return c.json({ ...await readFinding(db(), me(c)), found: await readFound(db(), me(c), locale), chats: await listChats(db(), me(c), locale, now()), lines: await ownLines(db(), me(c)) });
+    return c.json({ ...await readFinding(db(), me(c), locale), found: await readFound(db(), me(c), locale), chats: await listChats(db(), me(c), locale, now()), lines: await ownLines(db(), me(c)) });
   });
   routes.put("/finding", async (c) => {
     const input = await body(c, BODIES.finding);
@@ -158,7 +158,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     if (!done.ok) return refuse(c, done);
     /* Looking never fails the person's own press. */
     if (done.look) await requestLook(me(c)).catch(() => null);
-    return c.json(await readFinding(db(), me(c)));
+    return c.json(await readFinding(db(), me(c), await localeOf(db(), me(c))));
   });
   routes.post("/found/:id/answer", async (c) => {
     const handle = id(c), input = await body(c, BODIES.answerFound);

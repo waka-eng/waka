@@ -38,6 +38,8 @@ import {
   type FollowUp,
 } from "../lib/introductions.js";
 import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
+import { peopleAvailable } from "../lib/people-base.js";
+import { finderOffer } from "../lib/people-found.js";
 import { enqueueIntroductionMatch } from "../lib/queue.js";
 
 const consentSchema = z.object({ enabled: z.boolean() }).strict();
@@ -54,6 +56,8 @@ export interface IntroductionRouteDependencies {
   getDatabase?: typeof getDb;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
   available?: () => boolean;
+  /** Finding people is on: it asks in the place of the older offer. */
+  people?: () => boolean;
   requestMatch?: (followUp: FollowUp) => Promise<unknown>;
 }
 
@@ -61,6 +65,7 @@ export function createIntroductionRoutes(deps: IntroductionRouteDependencies = {
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
   const available = deps.available ?? (() => introductionsAvailable());
+  const people = deps.people ?? (() => peopleAvailable());
   const requestMatch = deps.requestMatch ?? ((followUp: FollowUp) => enqueueIntroductionMatch(followUp));
   routes.use("*", deps.authMiddleware ?? requireAuth);
   routes.use("*", humanSessionsOnly);
@@ -80,7 +85,12 @@ export function createIntroductionRoutes(deps: IntroductionRouteDependencies = {
   };
   const me = (c: { get: (key: "session") => AuthEnv["Variables"]["session"] }) => c.get("session").profile.id;
 
-  routes.get("/", async (c) => c.json(await readIntroductionState(getDatabase(), me(c), available())));
+  routes.get("/", async (c) => {
+    const state = await readIntroductionState(getDatabase(), me(c), available());
+    if (!people()) return c.json(state);
+    /* One question about other people, not two: the older offer gives way. */
+    return c.json({ ...state, offerConsent: false, people: { offer: await finderOffer(getDatabase(), me(c)) } });
+  });
 
   routes.post("/consent", async (c) => {
     const body = await readBody(c, consentSchema);

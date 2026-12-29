@@ -11,7 +11,7 @@ export interface ApiPeopleFinding {
   seenAs: { colours: ApiPeopleColour[]; name: string | null };
 }
 /** Somebody who may not use this any more reads that, whatever they asked for. */
-export interface ApiPeopleStopped { stopped: { text: string; writeTo: string } }
+export interface ApiPeopleStopped { stopped: { text: string; writeTo: string }; /** What a meeting left with them alone. */ lines: Array<{ id: string; text: string; at: string }> }
 
 /** The UTC minute at which it is 22:00 here. The time zone itself is not sent. */
 export const nightHere = (now = new Date()): number => (((22 * 60 + now.getTimezoneOffset()) % 1440) + 1440) % 1440;

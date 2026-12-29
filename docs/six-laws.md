@@ -5153,6 +5153,16 @@ person who reported them. **One rule, one place** (`people_apart` in the databas
 `people-apart.test` finds every place that puts one person before another and fails for one that
 does not ask. An organizer who tries to seat two such people reads the reason anybody would.
 
+### Law 1, before a yes: the thing itself (2026-12-29)
+
+Turning on finding people is one page, and the page
+is the card somebody else will see: a colour, one line, nothing else that they get. What is never
+shown stands under the one press. The offer at home turns nothing on, and is said once. Two
+promises were made smaller, because they were not true: "nobody learns of a no" became "your answer
+is shown to nobody", since a talk that never opens can be guessed at; and an older switch that was
+left on keeps its row, so taking a yes back never depends on what replaced it. **Look next** at any
+sentence that promises what somebody else can work out for themselves.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

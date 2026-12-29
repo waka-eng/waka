@@ -60,7 +60,17 @@ export interface FindingView {
   /** The thought it came from is not what is on their mind now: "보이는 줄도 바꿀까요?" */
   thoughtChanged: boolean;
 }
-export interface FindingState { finding: FindingView; /** Never asked yet, and somebody could be found: say it once. */ offer: boolean; /** What is on their mind now, to begin a line from. */ thoughts: Array<{ id: string; line: string }> }
+export interface FindingState { finding: FindingView; /** Never asked yet, and somebody could be found: say it once. */ offer: boolean; /** What is on their mind now, to begin a line from. */ thoughts: Array<{ id: string; line: string }>;
+  /** What stands beside the line for somebody else: a colour that changes from talk to talk, and for people in their program the name. */
+  seenAs: { colours: ColourView[]; name: string | null } }
+/** A few of the colours a talk may give, far apart on the wheel. */
+const SEEN_AS = ["lilac", "apricot", "sky", "mint", "rose", "lemon"] as const;
+/** Never asked yet, allowed here, and there is something to go by. */
+export async function finderOffer(db: Db, profileId: string): Promise<boolean> {
+  const [said] = [...await db.execute(sql`SELECT 1 FROM people_finding WHERE profile_id = ${profileId}::uuid UNION ALL SELECT 1 FROM people_stopped WHERE profile_id = ${profileId}::uuid LIMIT 1`)];
+  return !said && await meaningReady(db, profileId);
+}
+
 
 async function liveThoughts(db: Db, profileId: string): Promise<Array<{ id: string; line: string }>> {
   const hidden = new Set((await hiddenLiveLines(db, profileId)).map((row) => row.id));
@@ -68,14 +78,18 @@ async function liveThoughts(db: Db, profileId: string): Promise<Array<{ id: stri
     .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, "live"), sql`${topOfMindEntries.dismissedAt} IS NULL`)).orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id));
   return rows.filter((row) => !hidden.has(row.id)).map(({ id, line }) => ({ id, line }));
 }
-export async function readFinding(db: Db, profileId: string): Promise<FindingState> {
+/** The name people in their program read, which is the one on their profile; null for somebody in none. */
+const nameInProgram = async (db: Db, profileId: string): Promise<string | null> =>
+  all<{ name: string }>(await db.execute(sql`SELECT p.name FROM profiles p WHERE p.id = ${profileId}::uuid AND EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort' WHERE gm.profile_id = p.id)`))[0]?.name ?? null;
+export async function readFinding(db: Db, profileId: string, locale: PeopleLocale): Promise<FindingState> {
   const [row] = await db.select().from(peopleFinding).where(eq(peopleFinding.profileId, profileId));
   const thoughts = await liveThoughts(db, profileId);
   const standing = row?.line ? (await standingLines(db, [profileId])).get(profileId) ?? null : null;
   const from = row?.entryId ? (await db.select({ body: topOfMindEntries.body }).from(topOfMindEntries).where(eq(topOfMindEntries.id, row.entryId)))[0]?.body : undefined;
   return { finding: { on: row?.enabled ?? false, line: standing, revision: row?.lineRevision ?? 0, lineGone: Boolean(row && row.lineRevision > 0 && !standing && (row.line || row.lineFell)),
     thoughtChanged: Boolean(standing && from !== undefined && thoughts.length && !thoughts.some((thought) => thought.line === from)) },
-  offer: !row && await meaningReady(db, profileId), thoughts: thoughts.slice(0, 5) };
+  offer: !row && await meaningReady(db, profileId), thoughts: thoughts.slice(0, 5),
+  seenAs: { colours: SEEN_AS.map((key) => colourView(key, locale)), name: await nameInProgram(db, profileId) } };
 }
 export interface FindingChange { on: boolean; /** Absent: leave the line as it is. */ line?: string | null; /** The thought it was begun from. */ from?: string | null; revision: number; nightFrom: number | null }
 /** The thought under the line is one they refused, or its inspirations are gone. */
@@ -312,12 +326,13 @@ export async function clearPeople(db: Db): Promise<number> {
   const gone = all(await db.execute(sql`DELETE FROM people_found f WHERE f.closes_at < now() RETURNING f.id`)).length;
   await db.execute(sql`DELETE FROM people_link_tries WHERE hour < now() - interval '2 days'`);
   await db.execute(sql`DELETE FROM people_links WHERE expires_at < now()`);
+  /* A year after it was dealt with, or after it was made if nobody ever did. A stop or a block it led to stands on its own. */
+  await db.execute(sql`DELETE FROM people_reports WHERE coalesce(dealt_at, created_at) < ${sql.raw(`now() - interval '${DEALT_DAYS} days'`)}`);
   /* A talk that is over: its words after a week, itself once nobody has it on their list, or after a month. */
   const heldTo = sql.raw(`now() - interval '${HELD_DAYS} days'`);
   for (const table of ["people_messages", "people_asks"]) await db.execute(sql`DELETE FROM ${sql.raw(table)} w USING people_chats c WHERE c.id = w.chat_id AND c.ended_at < ${heldTo}`);
   await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < ${heldTo} AND NOT EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.left_at IS NULL) AND NOT ${REPORTED}`);
   await db.execute(sql`UPDATE people_reports SET copy = NULL, words = NULL WHERE dealt_at IS NULL AND copy IS NOT NULL AND created_at < ${sql.raw(`now() - interval '${REPORT_DAYS} days'`)}`);
-  await db.execute(sql`DELETE FROM people_reports WHERE dealt_at < ${sql.raw(`now() - interval '${DEALT_DAYS} days'`)}`);
   await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < now() - interval '30 days' AND NOT ${REPORTED}`);
   return gone;
 }
