@@ -4563,7 +4563,7 @@ week's guess was followed by the next thing WAKA wanted; it is answered first (L
 `inspiration-composer`, `compose-page`, `line-page`.
 
 **Law 12, a refrain.** "이런 건 처음이네요" was said of every save in a row. It is said once, and
-again only after something else was; the others are "저장했어요". Held by `kept-lines`.
+again only after something else was; the others are "저장했어요". Held by `kept-lines` (Since then it is not said at all: "in the first minute", below.)
 
 LEFT AS IT WAS, the next day with nothing new. What else is true of them already takes turns at
 the first line (above); in a first week there is one reading and nothing to take turns with. The
@@ -5068,6 +5068,31 @@ same press takes it back. Six ways were drawn; the others hid them behind a hold
 Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
 to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
+### Law 12, in the first minute: it did not say it had heard (2026-12-29)
+
+Found by walking a new person's first minute with a clock, not by a complaint. **They wrote the first true
+thing, and WAKA said "저장했어요" for nine seconds and then asked for another.** The one thing they were
+waiting to know, did it hear me, was answered with a word any form says. **The class: a moment of theirs
+answered with a receipt.**
+
+- **Their sentence is lit over WAKA as they wrote it, once**, and the bubble answers in WAKA's words: "잘 들었어요.
+  여기 넣어 둘게요." First three only. A first build also quoted the end of it in the bubble, the same words twice a
+  centimetre apart, with sixty lines of rule to pick a good end. *"instead of rereading what I say…"* and *"1번이랑 2번
+  똑같은데?"* had already refused that: **showing the words is the proof; repeating them is an echo.**
+- **Pain is never shown back**: "저장했어요" and no more, where the words are ones we know. Worn out or not living,
+  said plainly or perhaps, is read from the one list the chat reads (`weary-words.ts`).
+- **And nothing found is not said, to anybody.** "이런 건 처음이네요. 이어지는 게 생기면 알려 줄게요." met 181 of
+  184 invented painful lines, because it fits anything. No list closes that, so the line is gone: with no thought,
+  "저장했어요", and the bubble settles. **The class: a cheerful line said because there was nothing to say.**
+- **Where it went is named once**, by the light the bar already had, and stays until they do the next thing.
+- **The next day home opens on the thought that landed overnight, and with none on their line**, once, with the
+  way to it. It used to ask them for photos. Their top of mind, once there is one, still comes first.
+- **Inside another app the browser is the way to an account.** The page held them there for answers it had
+  not kept since 2026-12-14. **The class: a guard that outlived what it guarded.**
+
+Held by `own-words.test`, `last-words-home`, `in-app-browser`. **Look next** at a photo and a recording, which
+still get a line about themselves and nothing of what is in them, and at other comments that say "or it is lost".
+
 ### Law 12, again: nothing of theirs is lit for them (2026-12-29)
 
 The film of a season chose six of their lines by rules and played them. Of 150 invented lines that hurt or
@@ -5175,12 +5200,23 @@ The founder: "와카가 그 컨텍스트 전달 방식의 명함이 되면 좋�
 whole of somebody's notes, one swipe away. **The class: a screen that is safe to look at, on a device that
 is not safe to hold.** Hiding the ways out is not enough: Back, a reload, a link and a notice each open an
 address of their own. So the card stands in front of every address, nothing of theirs is mounted behind
-it, and the way out is at the owner's end. **What it cannot do:** the phone's own way home, and what other
+it, and no word that ends it faces the other person. **What it cannot do:** the phone's own way home, and what other
 apps show. Which way the words face is asked of the phone only where it answers without a question; one
 press on 똑바로 wins over it for good.
 
 Held by `waka-card`, `lies-flat`, `waka-card-absent`. **Look next** at anything else made to be looked at
 over somebody's shoulder: the decorated picture before Send, a film playing, a code to scan.
+
+### Law 11, where a rule says no: pain is not bad wording (2026-12-29)
+
+People can write to each other, so some words must not be sent. The proposal did not say
+what happens when somebody writes that they themselves want to die. "Change the words and try
+again" would be an office answering a person. **Before a rule refuses, ask who it would be refusing.** Their own
+pain is sent, whatever else stands beside it, and WAKA tells them alone where help is; only telling
+somebody else to hurt themselves is held.
+
+Found by the lead, reading the proposal. Held by `people-held` (both files). **Look next** at every
+other place that refuses what somebody wrote: a line, a name, a save that is too long.
 
 ## How to use this
 

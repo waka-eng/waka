@@ -737,13 +737,24 @@ it('omits source openings for deliberate no-memory corrections and does not stal
   expect(await t.sql`SELECT id FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`).toHaveLength(2);
 });
 
-it.each([['i want to die','crisis or emergency line',null],['다 끝내고 싶어','109','지금 하는 그 일 얘기예요, 아니면 사는 것 자체 얘기예요?']] as const)('answers %s in plain words when the writer does not',async(content,holds,question)=>{
+it.each([['i want to die','109 in Korea, 988 in the US and Canada'],['다 끝내고 싶어','사는 것 자체 얘기예요? 어느 쪽이든, 109는']] as const)('answers %s in plain words when the writer does not',async(content,holds)=>{
  const f=await fixture(),id=randomUUID(),messageId=randomUUID();await f.post('',{id});await f.post(`/${id}/messages`,{id:messageId,content,revision:0});await f.post(`/${id}/replies`,{messageId,afterRequestId:null});
  answer.mockRejectedValue(new Error('no answer'));
  try{await processBackgroundJob(await claim());}finally{answer.mockReset();answer.mockImplementation(async()=>({answer:'A small experiment may help.',followUpQuestion:null,citations:[]}));}
  const state=await(await f.app.request(`/conversations/${id}/reply`)).json() as any;expect(state.phase).toBe('ready');
  const [said]=await t.sql`SELECT content FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`;expect(said.content).toContain(holds);
- const [row]=await t.sql`SELECT follow_up_question,next_asks FROM conversation_reply_requests WHERE conversation_id=${id}`;expect(row).toEqual({follow_up_question:question,next_asks:null});
+ const [row]=await t.sql`SELECT follow_up_question,next_asks FROM conversation_reply_requests WHERE conversation_id=${id}`;expect(row).toEqual({follow_up_question:null,next_asks:null});
+});
+
+/* 2026-12-29: asked which it is and told "all of it", a writer that went on with its job was read out. */
+it.each([['i want to quit everything','all of it','988'],['다 그만두고 싶다','그냥 전부 다','109']] as const)('%s, then %s: what a careless writer says next is not what they read',async(first,then,help)=>{
+ const f=await fixture(),id=randomUUID();await f.post('',{id});
+ answer.mockImplementation(async()=>({answer:then==='all of it'?'Start with the smallest part of it tonight.':'거기서 제일 작은 것 하나만 오늘 해 보면 어때요?',followUpQuestion:null,citations:[]}));
+ let revision=0;
+ try{for(const content of [first,then]){const messageId=randomUUID();await f.post(`/${id}/messages`,{id:messageId,content,revision});await f.post(`/${id}/replies`,{messageId,afterRequestId:null});await processBackgroundJob(await claim());revision+=2;}}
+ finally{answer.mockReset();answer.mockImplementation(async()=>({answer:'A small experiment may help.',followUpQuestion:null,citations:[]}));}
+ const said=(await t.sql`SELECT content FROM conversation_messages WHERE conversation_id=${id} AND role='assistant' ORDER BY position`).map(row=>row.content);
+ expect(said).toHaveLength(2);expect(said.join(' ')).not.toMatch(/tonight|smallest|오늘|하나만/u);expect(said[1]).toContain(help);
 });
 
 it('sets the job aside in a chat opened on a save that says they are worn out, and offers that save to no other chat',async()=>{
