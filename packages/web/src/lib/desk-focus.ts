@@ -1,0 +1,63 @@
+/**
+ * WHERE THE KEYBOARD STANDS, AT A DESK (2026-12-29; docs/six-laws.md, Law 6).
+ *
+ * Every page that closed back to home left focus on the document: the page
+ * remembers what opened it and gives focus back as it goes, but home is still
+ * inert in that moment (or its bar is still fading in), and an inert element
+ * takes no focus. The next Tab then began the whole screen again.
+ */
+import { useEffect, useRef } from 'react';
+
+/** A mouse or a trackpad: putting the caret in a field raises no keyboard over the page. */
+const atADesk = (): boolean =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/** The caret goes to the first field asked for, only where no keyboard would rise. */
+export function caretAtADesk(within: ParentNode | null | undefined, field = 'input:not([type="hidden"])'): void {
+  if (atADesk()) within?.querySelector<HTMLElement>(field)?.focus({ preventScroll: true });
+}
+
+const TRIES = 24, BETWEEN_MS = 60;
+const nameOf = (node: HTMLElement) => node.getAttribute('aria-label') ?? node.textContent ?? '';
+
+/**
+ * Home remembers the last control of its own that held focus, and takes focus
+ * back to it once a page over it has gone. A control drawn again meanwhile is
+ * found by its class and its name, or, once it is clear that one is not coming
+ * (home is on another line now), by its place alone. Anything that has taken focus by then
+ * (a field, another page) keeps it. Only at a desk: a phone has no Tab, and a
+ * ring drawn round the door after typing would be a change nobody asked for.
+ */
+export function useFocusComesBack(away: boolean): void {
+  const last = useRef<{ node: HTMLElement; className: string; name: string } | null>(null);
+  const over = useRef(away);
+  over.current = away;
+  useEffect(() => {
+    const note = (event: FocusEvent) => {
+      const node = event.target;
+      if (over.current || !(node instanceof HTMLElement) || node.closest('[data-jar-surface]')) return;
+      last.current = { node, className: node.className, name: nameOf(node) };
+    };
+    document.addEventListener('focusin', note);
+    return () => document.removeEventListener('focusin', note);
+  }, []);
+  const was = useRef(away);
+  useEffect(() => {
+    const returned = was.current && !away;
+    was.current = away;
+    const from = last.current;
+    if (!returned || !from || !atADesk()) return;
+    let left = TRIES, timer = 0;
+    const back = () => {
+      const now = document.activeElement;
+      if (now && now !== document.body && !now.closest('[data-leaving]')) return;
+      const alike = [...document.querySelectorAll<HTMLElement>(from.node.tagName)].filter(other => other.className === from.className && !other.closest('[inert]'));
+      const node = from.node.isConnected ? from.node
+        : alike.find(other => nameOf(other) === from.name) ?? (left < TRIES / 2 ? alike[0] : undefined);
+      node?.focus({ preventScroll: true });
+      if (document.activeElement !== node && --left > 0) timer = window.setTimeout(back, BETWEEN_MS);
+    };
+    back();
+    return () => window.clearTimeout(timer);
+  }, [away]);
+}

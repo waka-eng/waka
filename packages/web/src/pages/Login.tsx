@@ -69,6 +69,7 @@ import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale
 import type { MessageKey, SupportedLocale } from "../lib/locales";
 import { resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
 import { insideKakaoTalk } from "../lib/in-app-browser";
+import { caretAtADesk } from "../lib/desk-focus";
 
 /**
  * THE ONE WAY BACK OUT OF THE DOOR, and why there is exactly one.
@@ -411,6 +412,14 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
    */
   const [wrongCredentials, setWrongCredentials] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  /* The fields were off while it asked, so focus fell to the page: at a desk
+     the caret goes back to the password, the one to type again. */
+  const again = useRef(false), form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (submitting || !again.current) return;
+    again.current = false;
+    caretAtADesk(form.current, 'input[name="password"]');
+  });
 
   function handleChange<K extends keyof LoginValues>(
     key: K,
@@ -466,6 +475,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
         } else if (err.status === 401) {
           setFormError(t(locale, "loginInvalidCredentials"));
           setWrongCredentials(true);
+          again.current = true;
         } else if (err.status === 404) {
           // Endpoint not yet wired on the backend (earlier sub-ACs). Surface
           // a useful, non-scary message rather than letting the raw "HTTP
@@ -496,7 +506,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
   const passwordError = fieldErrors.password?.[0];
 
   return (
-    <form className="login-form" onSubmit={handleSubmit} noValidate>
+    <form ref={form} className="login-form" onSubmit={handleSubmit} noValidate>
       <label className="field">
         <span className="field-label">{t(locale, "loginEmail")}</span>
         <input

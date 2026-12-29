@@ -357,3 +357,20 @@ it('an unnamed photo is called a photo on its chip, and sent with no name', asyn
   expect(vi.mocked(uploadMessageAttachment).mock.calls[1]![0]).not.toHaveProperty('name');
   expect(chips().map(chip=>chip.title)).toEqual(['Photo','File']);
 });
+
+it('puts a dropped or pasted picture on the message, by the bar\'s own presses, and leaves a drag of its own alone',async()=>{
+  await mount();await flush();
+  const page=host.querySelector('.chat-page')!;
+  const bring=async(kind:string,files:File[])=>{const event=new Event(kind,{bubbles:true,cancelable:true});
+    Object.defineProperty(event,kind==='paste'?'clipboardData':'dataTransfer',{value:{files,types:['Files']}});
+    await act(async()=>{(kind==='paste'?host.querySelector('textarea')!:page).dispatchEvent(event);});await flush();return event.defaultPrevented;};
+  expect(await bring('dragover',[png()])).toBe(true);
+  expect(await bring('drop',[png(),pdf()])).toBe(true);
+  expect(vi.mocked(uploadMessageAttachment).mock.calls.map(([input])=>input.type).sort()).toEqual(['file','image']);
+  expect(await bring('paste',[png('clip.png')])).toBe(true);
+  expect(chips()).toHaveLength(3);
+  expect(await bring('paste',[]),'pasted words were taken from the field').toBe(false);
+  await act(async()=>{page.dispatchEvent(new Event('dragstart',{bubbles:true}));});
+  expect(await bring('drop',[png()])).toBe(false);
+  expect(chips()).toHaveLength(3);
+});

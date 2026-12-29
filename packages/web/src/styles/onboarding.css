@@ -497,9 +497,6 @@ form > .onb-well-label { margin-bottom: var(--sp-22); }
 @media (min-width: 900px) {
   .onb-entry .onb-stage { max-width: 680px; }
   .onb .onb-entry-bubble { max-width: 480px; }
-  /* the page a stranger sees: its bubble and the list under the creature
-     share the wide bubble's measure (audit PUB-01, 2026-12-27) */
-  .onb .onb-entry-bubble.waka-public-bubble, .waka-public-reading { max-width: 480px; }
   /* WORDS TO READ TAKE THE READING COLUMN ON A DESK (audit JOIN-01,
      2026-12-27). The notice a student reads before saying yes was a 297px
      strip of grey at the top of a 1440 window with 500px of nothing under

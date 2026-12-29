@@ -24,7 +24,8 @@ it("centres the words of the bubble that only asks: its row cancels the bubble's
 it("gives the talk's note an edge, lit while it is written in, and stands its two acts side by side", () => {
   expect(rule(".waka-moment-note-paper")).toContain("box-shadow: var(--act-ring-rest)");
   expect(rule(".waka-moment-note-paper:focus-within")).toContain("box-shadow: var(--act-ring)");
-  expect(rule(".waka-moment-note-row > .waka-public")).not.toMatch(/margin-(left|inline):[^;]*auto/);
+  expect(rule(".waka-moment-note-row > .waka-public-choice")).toContain("margin-block: 0");
+  expect(rule(".waka-moment-note-row > .waka-public-choice")).not.toMatch(/margin-(left|inline):[^;]*auto/);
 });
 
 it("puts the way back at the column's start and the save at its end, and holds no circle unseen", () => {
@@ -38,4 +39,8 @@ it("lets the organizer's page scroll, and nothing on either page runs under the 
     expect(ground).toContain("linear-gradient(to top, var(--bg) calc(100% - var(--sp-40)), transparent)");
   /* the foot's ground is only drawn on a page that says it scrolls (`useHeldGround`) */
   expect(readFileSync(resolve(__dirname, "../src/pages/CohortConsole.tsx"), "utf8")).toContain("data-console data-held-scroller");
+});
+
+it("asks who sees a talk's line under its whole row, so its export mark is not pushed onto a line of its own", () => {
+  expect(css).toMatch(/@media \(min-width: 640px\) \{\s*\.waka-moment-note-row > \.waka-public-choice-ask \{ order: 1; \}/);
 });

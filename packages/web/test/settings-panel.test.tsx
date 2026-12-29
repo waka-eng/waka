@@ -308,3 +308,18 @@ it("changes the name in the title's own place", async () => {
   await act(async () => nameField().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   expect(nameField()).toBeNull();
 });
+
+it("puts the name's field away on Escape, and never the whole of Settings", async () => {
+  const outside = vi.fn();
+  window.addEventListener("keydown", outside);
+  await renderNaming({});
+  const composing = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true });
+  await act(async () => { nameField().dispatchEvent(composing); });
+  expect(nameField(), "Escape while composing put the field away").not.toBeNull();
+  outside.mockClear();
+  await act(async () => { nameField().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  expect(nameField()).toBeNull();
+  expect(outside, "Settings heard it too, and closed").not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(host.querySelector("[data-settings-name]"));
+  window.removeEventListener("keydown", outside);
+});

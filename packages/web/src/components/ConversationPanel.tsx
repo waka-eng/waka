@@ -84,7 +84,7 @@ import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming }
  * left; a reply that fails, stops or is rate-limited still prints a sentence
  * saying which. A quiet surface is not the same as a quiet failure.
  */
-import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState,type SyntheticEvent} from 'react';
 import {prepareConversationOpening,createConversation,openConversationWithQuestion,fetchConversation,listConversations,saveConversationMessage,type ApiConversation} from '../lib/api/conversations';
 import {profileStorageKey,type ProfileStorageScope} from '../lib/profile-storage';
 import {useConversationReply} from '../lib/use-conversation-reply';
@@ -903,7 +903,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         /* Only ever drawn while not listening: the bar gives way to
            ListeningView, whose Done ends it. */
         className="waka-dock-tool chat-dictate"
-        aria-label={say('worldComposerDictate')}
+        aria-label={say('worldComposerDictate')} title={say('worldComposerDictate')}
         disabled={busy||draft?.pending}
         onClick={()=>dictation.start()}>
         <HomeActionIcon kind="record"/></button>;
@@ -915,6 +915,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      phone's own chooser already offers its photos, its camera and its files
      from one press, so Photos and a "···" holding File were two controls for
      it. A photo picked there is still sent as a photo (`checkPick`). */
+  /* A PICTURE DROPPED OR PASTED ON A CHAT GOES ON THE MESSAGE (2026-12-29), by
+     the bar's own two presses; it did nothing, or the browser opened it. A
+     drag begun on this page (one of its own pictures) is not an arrival. */
+  const ownDrag=useRef(false);
+  const arrived=(event:SyntheticEvent,data:DataTransfer)=>{const files=[...data.files];if(!files.length||attachOff||ownDrag.current)return;event.preventDefault();
+    for(const door of ['photo','file'] as const){const some=files.filter(file=>file.type.startsWith('image/')===(door==='photo'));if(some.length)void pick(some,door);}};
   const attachOff=!canCompose||busy||Boolean(draft?.pending)||vacant<=0||storageFailed,attachTitle=vacant<=0?say('worldAttachLimit'):undefined;
   const anyFile=useRef<HTMLInputElement>(null);
   const tools=()=>mobile?<>
@@ -1045,7 +1051,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       .then(next=>{if(!mine(owner)||draftRef.current)return;onCreated?.(next);onChoose(next.id);},reason=>{if(mine(owner))setOpenerOff(reason instanceof ApiError&&reason.status!==409?'trouble':'quiet');})
       .finally(()=>{if(mine(owner))setOpenerAsking(false);});
   },[id,generationEnabled,loading,openingBusy,openingView,focusPrinciple,detached]);
-  return <main ref={root} className="chat-page" data-paper="1">
+  return <main ref={root} className="chat-page" data-paper="1"
+    onDragStart={()=>{ownDrag.current=true;}} onDragEnd={()=>{ownDrag.current=false;}}
+    onDragOver={event=>{if(!attachOff&&!ownDrag.current&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}
+    onDrop={event=>arrived(event,event.dataTransfer)} onPaste={event=>arrived(event,event.clipboardData)}>
     {/* NO ROW ACROSS THE TOP AT ALL. `.chat-top` held "Your memory" and a
         `···` menu, and a comment arguing it was "not a second header" — which
         it was, on a product whose other screens have one bar and two corner

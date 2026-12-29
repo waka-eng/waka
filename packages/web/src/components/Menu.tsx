@@ -30,6 +30,8 @@
  * A long switcher list is not the failure mode. A long home page is.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { DialogSurface } from "./DialogSurface";
+import { useFocusComesBack } from "../lib/desk-focus";
 
 import { SettingsPanel, type SettingsPanelProps } from "./SettingsPanel";
 import { t, type MessageKey, type SupportedLocale } from "../lib/locales";
@@ -218,6 +220,8 @@ export function Menu({ locale, items, current, left, actions, account, settings,
    * the same handler, and the full-screen scrim closes it too.
    */
   const settingsTrigger = useRef<HTMLButtonElement>(null);
+  /* The cog is not drawn while its page is up, so it is given focus once it is. */
+  useFocusComesBack(corner !== null);
   const settingsLeave = useRef<(() => Promise<boolean>) | null>(null);
   /* The settings panel's own "<" handler (up one level, or close at its
      root), so Escape does exactly what its "<" does (nav system R3). */
@@ -256,9 +260,12 @@ export function Menu({ locale, items, current, left, actions, account, settings,
    *
    * 2026-12-27 (desktop audit, SET-01): the card is a page now and the scrim
    * went with it (a page covers what there was to press). Its ways out are
-   * the "<" on the bar's line and this key. The effect keeps the key because
-   * the page is not a `DialogSurface`, so nothing else listens for Escape on
-   * its behalf.
+   * the "<" on the bar's line and this key.
+   *
+   * 2026-12-29: it is a `DialogSurface`, so focus arrives in it and Tab goes
+   * round inside it (Tab walked out into home's controls, behind the page,
+   * where nothing could be seen). The surface answers Escape; this effect is
+   * for an Escape pressed while nothing in the page holds focus.
    */
   useEffect(() => {
     if (!corner) return;
@@ -376,7 +383,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
           type="button"
           ref={settingsTrigger}
           className="waka-corner waka-corner--settings"
-          aria-label={t(locale, "worldSettingsOpen")}
+          aria-label={t(locale, "worldSettingsOpen")} title={t(locale, "worldSettingsOpen")}
           aria-expanded={account_open}
           onClick={() => { void changeCorner(corner === "settings" ? null : "settings"); }}
         >
@@ -442,7 +449,8 @@ export function Menu({ locale, items, current, left, actions, account, settings,
               semantics and the surface supplies the paint. The bare
               name-and-address check really IS a note, and keeps it. */}
           {settings ? (
-            <span className="waka-account" data-held-scroller="">
+            <DialogSurface className="waka-account" data-held-scroller="" aria-label={t(locale, "worldSettingsOpen")} focusFirst={false}
+              onClose={() => { if (settingsBack.current) settingsBack.current(); else close(); }}>
               {/* THE PANEL OWNS ITS ONE HEADER: Close at its root, Back on a
                   sub-page (one level up). Escape calls the same handler. */}
               <SettingsPanel {...settings} locale={locale}
@@ -451,7 +459,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
                 email={account?.email ?? null}
                 onSignOut={onSignOut ?? (() => undefined)}
                 onClose={close} />
-            </span>
+            </DialogSurface>
           ) : (
             /* THE BARE CARD STILL OFFERS THE WAY OUT when the page has one.
                A page without the full settings (your days) showed who you

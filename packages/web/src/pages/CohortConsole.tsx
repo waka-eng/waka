@@ -251,8 +251,10 @@ export default function CohortConsole() {
               onChange={(event) => edit(at, { speaker: event.target.value })} />
             <input className="field-input" type="datetime-local" value={talk.starts} aria-label={say("consoleStarts")} onChange={(event) => edit(at, { starts: event.target.value })} />
             <input className="field-input" type="datetime-local" value={talk.ends} aria-label={say("consoleEnds")} onChange={(event) => edit(at, { ends: event.target.value })} />
-            <button type="button" className="waka-console-button" data-act="remove-talk" onClick={() => setTalks((now) => now.filter((_, i) => i !== at))}>{say("consoleRemoveTalk")}</button>
-            {talk.id && cohortId ? <TalkRecording cohortId={cohortId} momentId={talk.id} there={Boolean(talk.recording)} starts={talk.starts} timezone={timezone} locale={locale} /> : null}
+            <div className="waka-console-row waka-console-talk-acts">
+              {talk.id && cohortId ? <TalkRecording cohortId={cohortId} momentId={talk.id} there={Boolean(talk.recording)} starts={talk.starts} timezone={timezone} locale={locale} /> : null}
+              <button type="button" className="waka-console-button" data-act="remove-talk" onClick={() => setTalks((now) => now.filter((_, i) => i !== at))}>{say("consoleRemoveTalk")}</button>
+            </div>
           </div>
         ))}
         <div className="waka-console-row">

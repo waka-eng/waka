@@ -601,7 +601,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
              its start, as it always was. */
           className={`waka-compose-field ${FIELD_CLASS[kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
           rows={1} value={block.value} readOnly={props.readOnly} spellCheck
-          aria-label={say('worldCaptureInspiration')}
+          aria-label={say('worldComposeBodyPlaceholder')} /* what the page says to eyes, said to ears */
           aria-placeholder={placeholder}
           data-tail={kind === 'tail' ? '' : undefined}
           onFocus={event => { assignRef(props.inputRef, event.currentTarget); }}

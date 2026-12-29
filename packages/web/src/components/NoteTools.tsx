@@ -162,10 +162,10 @@ export function NoteTools(props: {
      open with no way to remove it). */
   const menu = <MoreMenu label={props.moreLabel ?? "More"} disabled={props.saving}
     rows={[
-      ...(props.onNotQuite && props.notQuiteLabel ? [{ label: props.notQuiteLabel, icon: "bubble" as const, act: props.onNotQuite }] : []),
-      ...(props.onShare && props.shareLabel ? [{ label: props.shareLabel, icon: "share" as const, act: props.onShare }] : []),
-      ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, icon: "download" as const, act: props.onDownload }] : []),
-      { label: props.eraseLabel, icon: "erase" as const, act: props.onErase, disabled: props.eraseDisabled },
+      ...(props.onNotQuite && props.notQuiteLabel ? [{ label: props.notQuiteLabel, act: props.onNotQuite }] : []),
+      ...(props.onShare && props.shareLabel ? [{ label: props.shareLabel, act: props.onShare }] : []),
+      ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, act: props.onDownload }] : []),
+      { label: props.eraseLabel, act: props.onErase, disabled: props.eraseDisabled },
     ]} />;
   /* BACK THEN SAVE after the tools' rule, the save page's order; the ⋯ is
      the last of the tools. */
@@ -282,25 +282,25 @@ export function NoteTools(props: {
       {/* PHOTO AND FILE SIT ON THE BAR, NO ＋ MENU (founder, 2026-11-05) —
           the same two presses the notepad's note bar has, so the two note
           pages stay one page. */}
-      <button type="button" className="waka-dock-tool" aria-label={props.photoLabel}
+      <button type="button" className="waka-dock-tool" aria-label={props.photoLabel} title={props.photoLabel}
         disabled={busy || props.recording.phase !== "idle"} onClick={() => photoInput.current?.click()}><HomeActionIcon kind="photo" /></button>
       {/* THE VOICE AFTER THE PHOTO (2026-11-30), in the notepad's order:
           Photos first, the order a phone reaches for them. */}
       {props.dictate && props.recording.phase === "idle" ? (
         <button type="button" className="waka-dock-tool" data-listen-mic="" disabled={busy || props.recordDisabled || props.dictate.listening}
-          aria-label={props.recordLabel}
+          aria-label={props.recordLabel} title={props.recordLabel}
           onClick={props.dictate.start}><HomeActionIcon kind="record" /></button>
       ) : supportedRecordingType() ? (
         props.recording.phase === "idle" ? (
           <button type="button" className="waka-dock-tool" disabled={busy || props.recordDisabled}
-            aria-label={props.recordLabel}
+            aria-label={props.recordLabel} title={props.recordLabel}
             onClick={() => void props.recording.start()}><HomeActionIcon kind="record" /></button>
         ) : (
           /* The same Stop and clock the other states keep (above). */
           stopClock
         )
       ) : null}
-      <button type="button" className="waka-dock-tool" aria-label={props.fileLabel}
+      <button type="button" className="waka-dock-tool" aria-label={props.fileLabel} title={props.fileLabel}
         disabled={busy || props.recording.phase !== "idle"} onClick={() => fileInput.current?.click()}><HomeActionIcon kind="file" /></button>
       {/* THE ⋯ IS THE LAST TOOL, where the save page keeps its own ⋯ on a
           phone, so the bar reads the same: tools, a rule, Back, Save. */}
@@ -415,12 +415,12 @@ export function NoteTools(props: {
 function MoreMenu(props: {
   label: string;
   disabled?: boolean;
-  rows: Array<{ label: string; icon: "bubble" | "share" | "download" | "erase"; act: () => void; disabled?: boolean }>;
+  rows: Array<{ label: string; act: () => void; disabled?: boolean }>;
 }): JSX.Element {
   const menu = useDockMenu(props.disabled);
   return (
     <span ref={menu.wrap} className="jar-note-actions">
-      <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger" aria-label={props.label}
+      <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger" aria-label={props.label} title={props.label}
         disabled={props.disabled}>
         <HomeActionIcon kind="more" />
       </button>
@@ -430,12 +430,12 @@ function MoreMenu(props: {
            the right of the screen (`.waka-more-menu`). */
         <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={props.label}>
           {props.rows.map((row) => (
-            <button key={row.icon} type="button" role="menuitem" className="waka-add-row" aria-label={row.label} disabled={row.disabled}
+            <button key={row.label} type="button" role="menuitem" className="waka-add-row" aria-label={row.label} disabled={row.disabled}
               /* FOCUS GOES BACK TO ⋯ FIRST, then the row acts: Share opens
                  its sheet from there, and Delete takes the note (and the ⋯)
                  away, after which the archive puts focus on its Undo line. */
               onClick={() => { menu.close(true); row.act(); }}>
-              <HomeActionIcon kind={row.icon} /><span>{row.label}</span>
+              <span>{row.label}</span>
             </button>
           ))}
         </div>

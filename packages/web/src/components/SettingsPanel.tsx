@@ -173,7 +173,11 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         title={naming
           ? <input className="waka-settings-name" type="text" aria-label={say("profileNickname")} value={props.name} aria-busy={props.nameBusy} autoComplete="name" autoFocus
               onChange={(event) => props.onName(event.currentTarget.value)}
-              onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) setNaming(false); }} />
+              onKeyDown={(event) => { if (event.key !== "Enter" && event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                /* Escape puts the field away, never the whole of Settings. */
+                event.preventDefault(); event.stopPropagation(); setNaming(false);
+                panel.current?.querySelector<HTMLButtonElement>("[data-settings-name]")?.focus({ preventScroll: true });
+              }} />
           : props.name || say("worldSettingsOpen")}
         /* The name saves itself as it is typed; Done only puts the field away. */
         right={<button type="button" className="waka-over-clear waka-settings-edit" data-settings-name onClick={() => setNaming(was => !was)}>
