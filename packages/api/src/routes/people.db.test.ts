@@ -41,6 +41,7 @@ describe("turning it on, and the one line", () => {
     }
     expect((await out.post("/links/open", { token: "x" })).text).toBe("404 Not Found");
     expect((await t.sql`SELECT 1 FROM people_finding`).length).toBe(0);
+    expect(Object.keys(await assembleProfileExport(t.db as never, p.profileId)).filter((key) => key.startsWith("people")), "and their file says nothing of it").toEqual([]);
   });
 
   it("is offered once, to somebody who could be found, and shows the thoughts a line can begin from", async () => {
