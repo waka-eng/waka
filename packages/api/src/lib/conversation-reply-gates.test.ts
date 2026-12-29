@@ -179,6 +179,7 @@ describe('a reply in a language they do not write (2026-12-29)',()=>{
   });
   it('is left alone where somebody could want it',()=>{
     const fine=(input:ConversationReplyInput,reply=english)=>expect(judgeConversationReply(reply,input).problems).not.toContain('other_language');
+    for(const short of ['첫 마디','응'])fine({...ko,preferredLocale:'en-US',history:[{role:'user',content:short}]},korean);
     fine({...ko,history:[{role:'user',content:'이 문장 영어로 번역해 줘'}]});
     fine({...ko,history:[{role:'user',content:'Why do I keep liking the blank ones?'},{role:'assistant',content:'...'},{role:'user',content:'응'}]});
     fine({...ko,preferredLocale:'en-US'});

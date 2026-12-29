@@ -237,15 +237,17 @@ export function judgeConversationReply(result: ConversationReplyResult, input: C
 const NAMES_A_LANGUAGE = /번역|영작|(?:영|일본|중국|한국|프랑스|독일|스페인|러시아|외국)어|일어|translat|\b(?:english|korean|japanese|chinese|french|german|spanish|italian|russian|language)\b/iu;
 const OTHER_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thai}\p{Script=Devanagari}]/gu;
 type Tongue = 'ko' | 'latin' | 'other';
-function tongueOf(text: string): Tongue | null {
+/* A reply must be long enough to judge; THEIR words count from the first letter:
+   "첫 마디" from somebody whose WAKA is in English is still Korean. */
+function tongueOf(text: string, least: number): Tongue | null {
   const ko = text.match(HANGUL)?.length ?? 0, latin = text.match(/[\p{Script=Latin}]/gu)?.length ?? 0, other = text.match(OTHER_SCRIPT)?.length ?? 0;
-  if (ko + latin + other < 8) return null;
+  if (ko + latin + other < least) return null;
   return ko >= (ko + latin + other) * 0.3 ? 'ko' : other > latin ? 'other' : 'latin';
 }
 function inAnotherLanguage(text: string, input: ConversationReplyInput): boolean {
-  const theirs = input.history.filter(row => row.role === 'user').map(row => row.content), said = tongueOf(text.replace(QUOTED, ' '));
+  const theirs = input.history.filter(row => row.role === 'user').map(row => row.content), said = tongueOf(text.replace(QUOTED, ' '), 8);
   if (!said || theirs.some(words => NAMES_A_LANGUAGE.test(words))) return false;
-  return said !== (input.preferredLocale === 'ko-KR' ? 'ko' : 'latin') && !theirs.some(words => tongueOf(words) === said);
+  return said !== (input.preferredLocale === 'ko-KR' ? 'ko' : 'latin') && !theirs.some(words => tongueOf(words, 1) === said);
 }
 
 /** What the writer is told when asked once more. Plain sentences, one per rule broken. */
