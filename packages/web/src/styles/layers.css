@@ -73,8 +73,7 @@
  *             onboarding screens, loaded with that page), legal.css (13),
  *             material.css (the one material every surface wears, imported
  *             after all but onboarding.css, so at equal weight it wins on
- *             surfaces), drawing.css (an opened inspiration's drawing, loaded
- *             with it). (`door.css`, the sign-in door's own material, went
+ *             surfaces). (`door.css`, the sign-in door's own material, went
  *             on 2026-12-26: nothing had rendered `.waka-door` since sign-in
  *             and sign-up moved to the one skeleton in onboarding.css.)
  *   register  system.css:432 (1 rule, see below)

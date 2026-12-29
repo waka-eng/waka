@@ -146,16 +146,15 @@ describe("a new account's first read is watched for", () => {
     expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(reaction);
   });
 
-  /* One start left in the hour (2026-12-29): the drawing of an opened save and the search index stood level with, or before, the thought someone watches for. */
-  it("starts the thought about a save just made before a drawing, a search index or a derivation that was asked for first", async () => {
+  /* One start left in the hour (2026-12-29): the search index stood level with, or before, the thought someone watches for. */
+  it("starts the thought about a save just made before a search index or a derivation that was asked for first", async () => {
     const profileId = await seedProfile();
     for (const type of ["index_embedding", "derive_signals", "enrich_attachment"]) await seedJob(profileId, type, 50);
-    const drawing = await seedJob(profileId, "draw_save", 40), reaction = await seedJob(profileId, "react_to_save", 5);
+    const reaction = await seedJob(profileId, "react_to_save", 5);
     /* This kind was served a moment ago, which the fair turn would hold against it. */
     await t.sql`INSERT INTO background_jobs(profile_id,type,payload,status,started_at) VALUES (${profileId},'react_to_save','{}','succeeded',${secondsAgo(20)})`;
     expect((await postgresBackgroundJobStore.headOfQueue(NOW))?.jobId).toBe(reaction);
     expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(reaction);
-    expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(drawing);
   });
 
   /* Security audit (2026-12-10): a newcomer that never finishes onboarding
