@@ -171,8 +171,8 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
   being?: Being;
   /** An agent is the same creature in colder light (`coolRamp`). */
   cool?: boolean;
-  /** Another person, visiting through an introduction: lavender light (`lavenderRamp`). */
-  lavender?: boolean;
+  /** Another person, visiting through an introduction: lavender light (`lavenderRamp`), or the light of their own colour (`lib/people-colour`). */
+  lavender?: boolean | [number, number, number];
   /** And at a coarser resolution: the same `MACHINE_CELLS` step the world
       bakes an agent's body at, so the face beside a line is the face on the
       agent's wall. Founder, 2026-10-15: "bring the pixelated agent". */

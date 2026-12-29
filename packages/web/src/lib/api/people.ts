@@ -1,0 +1,21 @@
+/** Client for `/api/people`: mirrors `packages/api/src/routes/people.ts`. */
+import { apiPath, getJson, putJson } from "./http";
+
+/** A colour stands for somebody in one talk only. `hue` is degrees on the wheel. */
+export interface ApiPeopleColour { key: string; name: string; hue: number; shade: "pale" | "deep" | null }
+export interface ApiPeopleFinding {
+  finding: { on: boolean; line: string | null; revision: number; lineGone: boolean; thoughtChanged: boolean };
+  offer: boolean;
+  thoughts: Array<{ id: string; line: string }>;
+  /** How they look to somebody else: a few of the colours they may have, and the name people in their program read. */
+  seenAs: { colours: ApiPeopleColour[]; name: string | null };
+}
+/** Somebody who may not use this any more reads that, whatever they asked for. */
+export interface ApiPeopleStopped { stopped: { text: string; writeTo: string } }
+
+/** The UTC minute at which it is 22:00 here. The time zone itself is not sent. */
+export const nightHere = (now = new Date()): number => (((22 * 60 + now.getTimezoneOffset()) % 1440) + 1440) % 1440;
+
+export const fetchPeople = (signal?: AbortSignal): Promise<ApiPeopleFinding | ApiPeopleStopped> => getJson(apiPath("/people"), "People did not load", signal);
+export const setFinding = (change: { on: boolean; line?: string; from?: string | null; revision: number }): Promise<ApiPeopleFinding> =>
+  putJson(apiPath("/people/finding"), { ...change, night: nightHere() }, "That was not changed");

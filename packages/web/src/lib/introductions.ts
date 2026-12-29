@@ -18,6 +18,7 @@
  *   shared       both sent: the line between the creatures, Start a chat
  *   chat         the anonymous chat
  *   ended        "Nothing was shared."
+ *   people       WAKA's one offer to look for people (`people/PeopleDoor`)
  *
  * NOTHING ONE SIDED: the line is fetched only once the server says both said
  * hello (`ready`), and shown on home only once both approved (`shared`).
@@ -48,7 +49,7 @@ import {
   type ApiIntroductionState,
 } from "./api";
 
-export type IntroductionStage = "ask-consent" | "on" | "off" | "visit" | "waiting" | "ready" | "preview" | "sent" | "shared" | "chat" | "ended";
+export type IntroductionStage = "ask-consent" | "on" | "off" | "visit" | "waiting" | "ready" | "preview" | "sent" | "shared" | "chat" | "ended" | "people";
 
 /** Dispatched on `window` when introductions are turned on or off elsewhere (Settings). */
 export const INTRODUCTIONS_CHANGED = "waka:introductions-changed";
@@ -87,6 +88,8 @@ export interface Introductions {
   sendMessage(body: string): Promise<boolean>;
   endAndTurnOff(): void;
   done(): void;
+  /** WAKA's offer to look for people was answered. */
+  peopleAnswered(): void;
 }
 
 type Local = "on" | "off";
@@ -153,7 +156,7 @@ export function useIntroductions(profileId: string | null): Introductions {
     intro?.stage === "ready" ? (preview?.id === intro.id ? "preview" : "ready")
       : intro?.stage === "shared" ? (chatFor === intro.id ? "chat" : "shared")
         : intro ? intro.stage
-          : local ?? (shown?.offerConsent ? "ask-consent" : null);
+          : local ?? (shown?.offerConsent ? "ask-consent" : server?.people?.offer ? "people" : null);
 
   /* WAITING ON THE OTHER SIDE: read again every 45 seconds while visible. */
   const waitingOn = stage === "waiting" || stage === "sent" ? intro!.id : null;
@@ -273,6 +276,8 @@ export function useIntroductions(profileId: string | null): Introductions {
     setLocal(null);
   }, [run, intro, fence, pollAwhile]);
 
+  const peopleAnswered = useCallback(() => { fence(); setServer((s) => s && { ...s, people: { offer: false } }); }, [fence]);
+
   return {
     stage,
     id: intro?.id ?? null,
@@ -281,6 +286,6 @@ export function useIntroductions(profileId: string | null): Introductions {
     messages: stage === "chat" ? messages : [],
     sentLightOnly: stage === "sent" && sentLightOnly,
     busy, sendFailed,
-    turnOn, declineAsk, sayHello, openPreview, send, notNow, closePreview, startChat, closeChat, sendMessage, endAndTurnOff, done,
+    turnOn, declineAsk, sayHello, openPreview, send, notNow, closePreview, startChat, closeChat, sendMessage, endAndTurnOff, done, peopleAnswered,
   };
 }

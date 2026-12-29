@@ -3,6 +3,7 @@
  * own (`LatePiece`). A page imported straight into `Home.tsx` comes before the
  * first line again; `test/late-piece.test.tsx` holds that none is.
  */
+import { useEffect, useState } from 'react';
 import { latePiece } from './LatePiece';
 
 /** Writing comes first: it is the press that must never be late. Leaving one that never came is leaving
@@ -21,6 +22,20 @@ export const InspirationAttachments = latePiece(() => import('./InspirationAttac
 export const ShareSheet = latePiece(() => import('./ShareSheet').then(m => m.ShareSheet), { name: 'the share card', leave: p => p.onClose });
 export const PairShare = latePiece(() => import('./PairShare').then(m => m.PairShare), { name: 'the pair card', leave: p => p.onClose });
 export const PrincipleShare = latePiece(() => import('./PrincipleShare').then(m => m.PrincipleShare), { name: 'the principle card', leave: p => p.onClose });
+
+/** Somebody at the door, or WAKA's offer to look for somebody: brought only when the server says there is one.
+    Until it is here, and if it never comes, home says what it would have said. */
+const loadVisits = { visit: () => import('./IntroductionVisit'), people: () => import('./people/PeopleDoor') };
+type Visits = { [K in keyof typeof loadVisits]?: Awaited<ReturnType<(typeof loadVisits)[K]>> };
+export function useVisits(which: keyof typeof loadVisits | null): Visits {
+  const [here, setHere] = useState<Visits>({});
+  useEffect(() => {
+    let live = true;
+    if (which) void loadVisits[which]().then(piece => { if (live) setHere(was => ({ ...was, [which]: piece })); }, () => undefined);
+    return () => { live = false; };
+  }, [which]);
+  return here;
+}
 
 /** In the order they are asked for: what is pressed most, first. */
 const PIECES = [InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, ShareSheet, PairShare, PrincipleShare, PastThoughts];

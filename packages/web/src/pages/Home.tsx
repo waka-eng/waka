@@ -134,7 +134,7 @@ import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-prob
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
 import type { ReadWords } from '../components/InspirationComposer';
-import { ConversationPanel, ConversationsOverlay, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet } from '../components/home-pieces';
+import { useVisits, ConversationPanel, ConversationsOverlay, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet } from '../components/home-pieces';
 import { attachmentLabel } from '../lib/attachment-label';
 import { Menu } from '../components/Menu';
 import { usePageMenu } from '../lib/page-menu';
@@ -155,7 +155,6 @@ import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { loadInspirationDraft, settleInspirationMediaDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
-import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
@@ -1999,12 +1998,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const introSession = useOptionalAuth()?.profile;
   const intro = useIntroductions(atWall.kind === 'self' && hunchProfile && introSession?.type === 'human'
     && introSession.id === hunchProfile ? hunchProfile : null);
+  const { visit, people } = useVisits(intro.stage ? intro.stage === 'people' ? 'people' : 'visit' : null), atDoor = Boolean(intro.stage === 'people' ? people : intro.stage && visit);
   /* THE FIRST DOT IS THEIR TOP OF MIND, WITH NO EXCEPTION ONCE THERE IS ONE (founder,
      2026-12-29: "the first one should always say top of mind and then show the top
      of mind"). A sentence to answer and somebody at the door took its place as home
      opened; each has a dot behind it now. Before there is a reading they stand in
      its place, as before: there is nothing for them to displace. */
-  const hasLead = Boolean(lead), asksPrinciple = hasLead && askedPrinciple !== null, visits = hasLead && Boolean(intro.stage);
+  const hasLead = Boolean(lead), asksPrinciple = hasLead && askedPrinciple !== null, visits = hasLead && atDoor;
   /* ═══ A QUESTION OF MONTHS AGO, ANSWERED SINCE WITHOUT THEIR MEANING TO
      (2026-12-29) ═══ On a dot behind the first and never on it, for the day it
      is first said; then never again (`api/lib/asked-before.ts`). Their own home
@@ -5665,7 +5665,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      in the card. */
   const sittingAsks = asking && !(asksHere && offeredShare) && !mouthOpen && !harvestWhy && !turning;
   const sittingCard = sittingAsks && Boolean(harvestQueue[0] || (inspirationReviewQueue[0] && storageScope) || claimQueue[0]);
-  const introSays = Boolean(intro.stage) && (hasLead ? bubbleFree && companionPrompt === 'visit' : readingPlaceFree);
+  const introSays = atDoor && (hasLead ? bubbleFree && companionPrompt === 'visit' : readingPlaceFree);
   /* ═══ IT STAYS UNTIL IT IS SAVED OR PUT AWAY (2026-12-29) ═══ It was taken
      out of storage as it was drawn: a reload or a second share before a press,
      and it was gone. What waits is on the device, under this person
@@ -6338,7 +6338,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      rest, so Settings, or the note, is left as it goes. */
   const [toBring, setToBring] = useState<(NotesToBring & { note?: { id: string; revision: number; text: string } }) | null>(null);
   /* Settings opened on its bring page, or put away: the menu is begun again. */
-  const [menuRound, setMenuRound] = useState<{ n: number; startsAt?: 'bring' }>({ n: 0 });
+  const [menuRound, setMenuRound] = useState<{ n: number; startsAt?: 'bring' | 'people' }>({ n: 0 });
   const myName = auth?.profile?.name;
   const bringNotes = async (texts: string[]) => {
     if (!storageScope || !toBring) return;
@@ -11274,10 +11274,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               empty room is the one thing on an empty home that leads nowhere.
               The star, the drag right and the → key all wait for
               `holdsPrinciples`. */}
-          {introSays && homeChromeShown && atNowView && !backgroundHidden ? (
-            <IntroductionScene intro={intro} locale={locale} size={simApiRef.current?.creatureAt()?.size ?? 110} />
+          {introSays && visit && homeChromeShown && atNowView && !backgroundHidden ? (
+            <visit.IntroductionScene intro={intro} locale={locale} size={simApiRef.current?.creatureAt()?.size ?? 110} />
           ) : null}
-          {homeChromeShown && atWall.kind === 'self' && !offline && holdsPrinciples && !(introSays && introOnHome(intro.stage) && intro.stage !== 'ended') ? (
+          {homeChromeShown && atWall.kind === 'self' && !offline && holdsPrinciples && !(introSays && visit?.introOnHome(intro.stage) && intro.stage !== 'ended') ? (
             <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')} title={say('worldPrinciplesShortcut')}
               data-jar-chrome="1" data-jar-interactive="1" onClick={toPrinciples}>
               {/* A line about principles makes the asterisk flare. */}
@@ -11371,11 +11371,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <p className="waka-feel-says" role="status" lang={locale}>{feltSays?.body === feelable.body ? say(feltSays.key) : null}</p>
             </div>
           ) : null}
-          {introSays ? <IntroductionBubble intro={intro} locale={locale} /> : null}
+          {introSays && visit ? <visit.IntroductionBubble intro={intro} locale={locale} /> : null}
+          {introSays && people && intro.stage === 'people' ? <people.PeopleDoor locale={locale} onAnswered={intro.peopleAnswered} onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} /> : null}
           {/* The preview rises on Say hello; the chat opens on Start a chat.
               Each is the person's own press answered, over the visit. */}
-          <IntroductionPreview intro={intro} locale={locale} />
-          <IntroductionChat intro={intro} locale={locale} />
+          {visit ? <><visit.IntroductionPreview intro={intro} locale={locale} /><visit.IntroductionChat intro={intro} locale={locale} /></> : null}
           {principleAsks && askedPrinciple ? (
             /* "IS THIS YOU?", in the reading's place (see `principleAsks`). */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">

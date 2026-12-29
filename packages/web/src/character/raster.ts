@@ -207,12 +207,13 @@ export function coolRamp(ramp: Ramp, cool: boolean): Ramp {
  */
 const LAVENDER: [number, number, number] = [210, 204, 242];
 const LAVENDER_BODY = 0.55;
-export function lavenderRamp(ramp: Ramp, lavender: boolean): Ramp {
+export function lavenderRamp(ramp: Ramp, lavender: boolean | [number, number, number]): Ramp {
   if (!lavender) return ramp;
+  const light = lavender === true ? LAVENDER : lavender;
   return {
     ...ramp,
-    bodyLit: mix(ramp.bodyLit, LAVENDER, LAVENDER_BODY),
-    bodyShade: mix(ramp.bodyShade, LAVENDER, LAVENDER_BODY * 0.5),
+    bodyLit: mix(ramp.bodyLit, light, LAVENDER_BODY),
+    bodyShade: mix(ramp.bodyShade, light, LAVENDER_BODY * 0.5),
   };
 }
 

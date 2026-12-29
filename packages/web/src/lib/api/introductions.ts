@@ -22,6 +22,8 @@ export interface ApiIntroductionState {
   consent: { enabled: boolean; answered: boolean };
   offerConsent: boolean;
   introduction: ApiIntroduction | null;
+  /** Finding people takes the place of this (`WAKA_PEOPLE`): whether WAKA may offer it now. Absent while it is off. */
+  people?: { offer: boolean };
 }
 
 export interface ApiIntroductionMessage { id: string; mine: boolean; body: string; at: string }
