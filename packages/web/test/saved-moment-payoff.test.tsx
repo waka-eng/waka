@@ -10,13 +10,12 @@
  *
  * 2026-12-28: the week page's own version of the moment (`SavedMoment`, the
  * earlier saves passing under the lights) had no page left that drew it, and
- * went with its three cases; home's bubble carries them. What an opened save
- * waits in says what for, in home's words.
+ * went with its three cases; home's bubble carries them.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). The HTTP calls only, in `lib/api`: the
  * reaction read, the two reports (`markReactionSaid`, `markLinkOpened`) and
  * the reads an opened save makes; `lib/api/cohorts` answers that the person
- * is in no cohort. `lib/use-save-drawing` says a drawing is on its way or not.
+ * is in no cohort.
  * What is under test is what the component draws and which reports it sends. Words mix Korean and English.
  */
 import { act } from "react";
@@ -39,9 +38,6 @@ vi.mock("../src/lib/api/cohorts", async (importOriginal) => ({
   getWhoElse: async () => [],
 }));
 
-const DRAWING = vi.hoisted(() => ({ making: false }));
-vi.mock("../src/lib/use-save-drawing", () => ({ useSaveDrawing: () => ({ drawing: null, making: DRAWING.making, coming: DRAWING.making }) }));
-
 const FIRST = { id: "first", words: "작은 팀이 더 빨리 배운다, small teams", photoId: null, savedAt: new Date(Date.now() - 9 * 86_400_000).toISOString() };
 const WHY = "셋이서 만든 앱도 작은 팀도 그냥 물어보면 되는 크기예요.";
 const kept = (why: string | null): SaveReaction => ({ phase: "ready", outcome: why ? "link_with_why" : "link_only", link: { save: FIRST, why, keptPromise: true }, ask: null });
@@ -50,7 +46,7 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  vi.mocked(fetchSaveReaction).mockReset(); vi.mocked(markReactionSaid).mockClear(); DRAWING.making = false;
+  vi.mocked(fetchSaveReaction).mockReset(); vi.mocked(markReactionSaid).mockClear();
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const settle = async () => { for (let turn = 0; turn < 6; turn += 1) await act(async () => { await Promise.resolve(); }); };
@@ -67,15 +63,14 @@ it("an opened save shows the same link as any earlier save: the payoff is the mo
   expect(vi.mocked(markReactionSaid)).not.toHaveBeenCalled();
 });
 
-it.each([["ko-KR", "그림으로 그려 볼게요."], ["en-US", "Let me try drawing it."]] as const)("while its drawing is made, an opened save says what the lights are for, and not that it looks for another (%s)", async (locale, words) => {
-  DRAWING.making = true;
+/* REPLACES 2026-12-28 "while its drawing is made, an opened save says what the
+   lights are for": no drawing is made (founder, 2026-12-29), so with nothing
+   to say nothing stands there. */
+it.each(["ko-KR", "en-US"] as const)("with nothing to say, an opened save says nothing and waits for nothing (%s)", async (locale) => {
   vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: "none" });
-  await act(async () => root.render(<SaveBecame id="now" profileId="p1" locale={locale} onOpen={() => {}} pictures={{}} />));
+  await act(async () => root.render(<SaveBecame id="now" profileId="p1" locale={locale} onOpen={() => {}} onAsk={() => {}} />));
   await settle();
-  const waits = host.querySelector(".waka-saved-looking")!;
-  expect([waits.getAttribute("role"), waits.textContent]).toEqual(["status", words]);
-  expect(waits.querySelectorAll(".chat-thinking-dots i")).toHaveLength(3);
-  expect(waits.querySelector(".sr-only"), "the reason is for a screen reader only again").toBeNull();
+  expect(host.innerHTML).toBe("");
 });
 
 it("its next question is never its line said again", async () => {
@@ -83,9 +78,9 @@ it("its next question is never its line said again", async () => {
   for (const [asks, label] of [[["Why leave the party before the last song?", "Who would I stay for?"], "Who would I stay for?"], [["Leaving a party before the last song again?"], "Tell me more"]] as const) {
     vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: "ready", thought, asks: [...asks], ask: null });
     const pressed: (string | null)[] = [];
-    await act(async () => root.render(<SaveBecame key={label} id={label} profileId="p1" locale="en-US" onOpen={() => {}} pictures={{ ask: (_, question) => pressed.push(question) }} />));
+    await act(async () => root.render(<SaveBecame key={label} id={label} profileId="p1" locale="en-US" onOpen={() => {}} onAsk={(_, question) => pressed.push(question)} />));
     await settle();
-    const next = host.querySelector<HTMLButtonElement>(".waka-drawing-ask")!;
+    const next = host.querySelector<HTMLButtonElement>(".waka-became-ask")!;
     expect(next.textContent).toBe(label);
     act(() => next.click());
     /* a question they see is theirs; "Tell me more" says nothing for them (2026-12-28) */

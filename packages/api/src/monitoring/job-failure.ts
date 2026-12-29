@@ -19,7 +19,7 @@ const jobLabels = {
   match_introductions: 'Look for an introduction between two consenting people',
   react_to_save: 'Say one line back to a save',
   answer_asked: 'Check whether a new save answers a question asked before',
-  draw_save: 'Draw an opened save, or a reply they asked to see',
+  draw_save: 'Nothing: a drawing asked for before drawings were removed',
   write_week_reading: "Read a student's week back to them",
   write_tonight_line: "Say one line back about a student's day",
   quote_marks: "Find what a speaker was saying when a student marked a line",

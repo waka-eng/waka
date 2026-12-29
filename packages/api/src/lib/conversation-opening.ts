@@ -56,8 +56,8 @@ const catalogue=(lang:'en-US'|'ko-KR')=>({...(lang==='ko-KR'?ko:en),...RETIRED[l
    still opens on the save, without that line, instead of "unavailable"
    (code review round 3). */
 const reactionDigest=(line:string)=>conversationHash(['save_reaction',line]);
-/* A chat begun from the question under a drawing opens on the drawing's
-   sentence, bound the same way: gone or drawn again, it opens on the save. */
+/* Drawings are gone (2026-12-29). A chat begun from the question under one still
+   opens on that drawing's sentence, bound the same way; its row gone, on the save. */
 async function storedDrawingLine(db:Reader,profileId:string,inspirationId:string){
   const [row]=await db.select({line:saveDrawings.sentence}).from(saveDrawings).where(and(eq(saveDrawings.profileId,profileId),eq(saveDrawings.inspirationId,inspirationId))).limit(1);
   return row?.line??undefined;

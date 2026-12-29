@@ -81,7 +81,6 @@ import { registerRecallRoutes } from "./inspirations-recall.js";
 import { registerReflectionRoutes } from "./inspirations-reflections.js";
 import { registerReactionRoutes } from "./inspirations-reaction.js";
 import { registerPairRoutes } from "./inspirations-pair.js";
-import { registerDrawingRoutes } from "./inspirations-drawing.js";
 import { registerProcessingRoutes } from "./inspirations-processing.js";
 import { registerSaveRequestRoutes } from './inspirations-save-requests.js';
 import { registerDeletedRoutes } from './inspirations-deleted.js';
@@ -127,7 +126,10 @@ export function createInspirationsRoutes(
   registerEditingRoutes(routes, getDatabase, now);
   registerReflectionRoutes(routes, getDatabase);
   registerReactionRoutes(routes, getDatabase);
-  registerDrawingRoutes(routes, getDatabase);
+  /* DRAWINGS ARE GONE (founder, 2026-12-29). A page opened before then still asks for one and
+     knows this answer: there is none, and none is coming. It says nothing about the id. */
+  routes.on(["GET", "POST"], "/:id/drawing", (c) => c.json({ phase: "none" as const }, 200, { "Cache-Control": "private, no-store" }));
+  routes.post("/:id/drawing/seen", (c) => c.json({ seen: false }, 200));
   registerSaveRequestRoutes(routes, getDatabase);
 
   return routes;

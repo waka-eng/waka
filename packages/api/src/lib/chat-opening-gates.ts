@@ -43,7 +43,7 @@ function usableAsk(value: string, line: string, asks: readonly string[]): string
     if (asks.some(same) || replySentences(line).filter(sentence => /[?？]/u.test(sentence)).some(same)) return null;
     return ask;
 }
-/** The one question under a drawing (`save-drawing-gates.ts`), held to the same rules. */
+/** One next question on its own (`asked-before-gates.ts`), held to the same rules. */
 export const gateOneAsk = (raw: string, line: string): string | null => usableAsk(raw, line, []);
 /**
  * UNDER A REPLY, THE WAY ON (founder, 2026-12-28: "사용자가 더 좋은 질문과 생각과

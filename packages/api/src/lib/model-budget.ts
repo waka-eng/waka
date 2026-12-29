@@ -35,14 +35,12 @@ export const MODEL_BUDGET_WINDOW_MS = 60 * 60 * 1_000;
  * (`derive_signals`), what search reads (`index_embedding`, for it and for a pattern it
  * made or changed), the reading (`refresh_top_of_mind`, one waiting per profile) and,
  * after a new reading, the principles (`refresh_principles`). A picture, a link or a
- * recording adds the read of it; opening one that is not drawn yet adds `draw_save`; an
- * edit or a delete adds the support reviews. So sixty is about TEN inspirations an hour,
+ * recording adds the read of it; an edit or a delete adds the support reviews. So sixty is about TEN inspirations an hour,
  * not twenty: more than most people make, and fewer than someone emptying a camera roll,
  * whose last ones are then put off for up to an hour.
  *
  * WHAT WAITS LAST. When there is one start left, the queue's order gives it to a chat
- * reply, then to the thought about an inspiration just made, then to its drawing, and
- * only then to the rest (`rankedRunnableJobs`, queue.ts). A thought put off past the
+ * reply, then to the thought about an inspiration just made, and only then to the rest (`rankedRunnableJobs`, queue.ts). A thought put off past the
  * time anyone waits is said to be (`later`, `routes/inspirations-reaction.ts`): home
  * says it is saved, and brings the thought another time.
  *
