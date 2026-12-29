@@ -16,7 +16,13 @@
  *
  * WHAT IT DECIDES. A save judged yes is never brought up by WAKA of its own
  * accord. One not judged is, by the writers, who carry `TENDER_RULE`; never in
- * a game (`clearOfTender`). Where the person goes by choice, nothing changes.
+ * a game, which lays its cards by itself (`clearOfTender`). A line THEY press for
+ * a picture goes by the lists until it is judged. Where the person goes by
+ * choice, nothing changes.
+ *
+ * WHAT WAS SAVED BEFORE is judged by the reading, which reads it anyway: its
+ * first draft also says which of the ones nobody has judged are to be left
+ * alone (`keepTenderOf`). No call is made for it.
  */
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 
@@ -32,7 +38,7 @@ type Writer = Pick<Db, 'execute'>;
 
 /** Not judged yes, for a read of `inspirations` by any name it goes by there. */
 export const notTender = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${sql.identifier(as)}.tender IS NOT TRUE)`;
-/** Judged no, of the material as it is now. What a game or anything playful asks. */
+/** Judged no, of the material as it is now. What a game asks, and anything WAKA lays out by itself. */
 export const clearOfTender = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${sql.identifier(as)}.tender IS FALSE AND ${sql.identifier(as)}.tender_revision = (
   SELECT read_as.personal_revision FROM inspiration_revisions AS read_as WHERE read_as.inspiration_id = ${sql.identifier(as)}.id))`;
 /** No save of these ids (a uuid array, or anything `= ANY` takes) is judged yes. */

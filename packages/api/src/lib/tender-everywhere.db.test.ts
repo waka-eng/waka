@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ALL_LINES, LEFT_ALONE, ONLY_NAMES } from '../../test/fixtures/tender-lines.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { createConversationRoutes } from '../routes/conversations.js';
-import { createInspirationRelevanceRoutes } from '../routes/inspiration-relevance.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { readUnsaidInspirations } from './conversation-context.js';
 import { loadDistantPool, selectDistantGroups } from './distant-pairs.js';
@@ -38,7 +37,7 @@ async function person() {
     c.set('session', { sessionId: randomUUID(), account: { id: account!.id, email: 'everywhere@example.test' }, profile: { id: profileId, accountId: account!.id, type: 'human', name: 'Invented', preferredLocale: 'en-US' } });
     await next();
   }) as never };
-  app.route('/still', createInspirationRelevanceRoutes(deps)); app.route('/saves', createInspirationsRoutes(deps)); app.route('/chats', createConversationRoutes(deps));
+  app.route('/saves', createInspirationsRoutes(deps)); app.route('/chats', createConversationRoutes(deps));
   const save = async (text: string, days: number) => (await t.sql`INSERT INTO inspirations(profile_id,text,created_at,source) VALUES (${profileId},${text},${ago(days)}::timestamptz,'app') RETURNING id`)[0]!.id as string;
   const judge = async (id: string, read: boolean) => keepTender(t.db as never, { profileId, inspirationId: id, read, listed: false, whole: true,
     revision: (await t.sql`SELECT personal_revision::text AS r FROM inspiration_revisions WHERE inspiration_id=${id}`)[0]!.r as string });
@@ -53,7 +52,6 @@ const PLACES: Record<string, (p: Person, id: string, text: string) => Promise<bo
   'a line on home': async (p, id) => (await loadLiftable(t.db as never, p.profileId, [id])).has(id),
   'the early thought': async (p, id) => Boolean((await loadHunchInput(t.db as never, p.profileId))?.saves.some(row => row.id === id)),
   'put beside a far one': async (p, id) => (await loadDistantPool(t.db as never, p.profileId)).saves.some(row => row.id === id),
-  'asked if it still matters': async (p, id) => ((await (await p.app.request('/still?limit=5')).json()) as { items: { id: string }[] }).items.some(row => row.id === id),
   'offered in a chat': async (p, id) => (await readUnsaidInspirations(t.db as never, p.profileId, { before: NOW, not: [], limit: 9 })).some(row => row.id === id),
   'a card in find the pair': async (p, id) => {
     const { pair } = await (await p.app.request('/saves/pair-to-find')).json() as { pair: { own: { id: string }; pair: { save: { id: string } }; other: { id: string } } | null };
@@ -83,9 +81,9 @@ it('the 184 lines, in every place, not judged and judged', async () => {
   }
   console.info('[tender] of', ALL_LINES.length, 'lines, lifted', JSON.stringify(table));
   for (const [name, row] of Object.entries(table)) expect(row.heavyOn, name).toBe(0);
-  /* Nobody judged it yet: never a card, never a picture. */
+  /* Nobody judged it yet: never a card WAKA lays by itself. A row they press for a picture goes by the lists, as for everybody here today. */
   expect(table['a card in find the pair']!.off).toBe(0);
-  expect(table['held up in a picture']!.off).toBe(0);
+  expect(table['held up in a picture']!.off).toBeGreaterThan(0);
   /* What is none of the five is lifted as before: WAKA is not made quiet. */
   expect(table['a line on home']!.on).toBe(ALL_LINES.length - LEFT_ALONE.size);
   expect(ONLY_NAMES.every(line => !LEFT_ALONE.has(line))).toBe(true);
