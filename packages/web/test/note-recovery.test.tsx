@@ -142,3 +142,18 @@ it('the shell sends what waits, over the words it began from, and never words no
   expect(JSON.parse(String((sent.mock.calls[0] as unknown as [string,RequestInit])[1].body))).toEqual({text:'final',was:'base'});
   expect(readNoteEdit(scope,'agent-note')).toBeNull();expect(readNoteEdit(scope,'typed-only')?.text).toBe('half a thought');
 });
+
+it('the note was deleted on another device: the words written in it become a note of their own, once, and the page lets go',async()=>{
+  const {weekOutboxWaiting}=await import('../src/lib/week-outbox');
+  await boot();
+  vi.mocked(updateInspiration).mockRejectedValue(new ApiError({status:404,message:'x'}));
+  await edit('Written in a note that is gone.');
+  const {revision}=readNoteEdit(scope,'agent-note')!;
+  await keep();await settle();
+  expect(page()).toBeNull();
+  expect(world.container.textContent).toContain('Your words become a new one.');
+  expect(weekOutboxWaiting(scope)).toBe(1);
+  const line=Object.values({...localStorage}).find(raw=>raw.includes(revision))!;
+  expect(line,'the line does not hold them under the edit’s own id').toContain('Written in a note that is gone.');
+  expect(readNoteEdit(scope,'agent-note')).toBeNull();
+});

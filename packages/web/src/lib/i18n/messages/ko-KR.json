@@ -489,6 +489,7 @@
   "worldNoteOpening": "불러오는 중…",
   "worldNoteOpenFailed": "메모를 열지 못했어요.",
   "worldNoteGone": "그 메모는 이제 없어요.",
+  "worldNoteGoneKept": "다른 기기에서 지운 메모예요. 적은 글은 새 메모로 저장할게요.",
   "worldNoteNeedsSomething": "글을 적거나 사진을 추가해 주세요.",
   "worldNotSaved": "저장하지 못했어요.",
   "worldNotTrue": "아니에요",

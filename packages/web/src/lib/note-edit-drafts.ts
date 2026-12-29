@@ -1,6 +1,7 @@
 import { ApiError } from './api/http';
 import { updateInspiration } from './api/inspirations';
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
+import { enqueueWeekSaves, inspirationBody } from './week-outbox';
 
 export interface NoteEditDraft { base: string; text: string; revision: string;
   /** They saved it and it could not go: it is sent by itself (`flushNoteEdits`),
@@ -50,6 +51,25 @@ export function sendNoteEditLater(scope: ProfileStorageScope | null, id: string,
 export const editMayStillGo = (error: unknown): boolean => !(error instanceof ApiError)
   || error.status === 0 || error.status === 401 || error.status === 408 || error.status === 429 || error.status >= 500;
 
+/** The note is not there any more: deleted, here or on another device. */
+export const editedNoteGone = (error: unknown): boolean => error instanceof ApiError && (error.status === 404 || error.status === 410);
+
+/**
+ * WORDS WRITTEN IN A NOTE DELETED ON ANOTHER DEVICE (2026-12-29) had nowhere
+ * to go: every press was refused and the page could not be left. They become a
+ * note of their own, by the line every save goes in, under the edit's own id,
+ * so two tabs make one note. False where this device cannot hold the line.
+ */
+export async function saveEditAsNew(owner: ProfileStorageScope | null, id: string): Promise<boolean> {
+  const row = readNoteEdit(owner, id);
+  if (!owner || !row?.text.trim()) return false;
+  try {
+    await enqueueWeekSaves(owner, [{ text: row.text, media: [], sent: { requestId: row.revision, input: inspirationBody(row.text, []) } }], null);
+    clearNoteEdit(owner, id, row.revision);
+    return true;
+  } catch { return false; }
+}
+
 function waitingEdits(accountId: string): Array<{ name: string; id: string; row: NoteEditDraft }> {
   const mine = `waka.profile:${encodeURIComponent(accountId)}:`, found: Array<{ name: string; id: string; row: NoteEditDraft }> = [];
   try {
@@ -75,6 +95,7 @@ export async function flushNoteEdits(accountId: string, signal: AbortSignal): Pr
       if (still()) localStorage.removeItem(name);
     } catch (error) {
       if (editMayStillGo(error)) return;
+      if (editedNoteGone(error) && await saveEditAsNew({ accountId, profileId: row.send! }, id)) continue;
       if (still()) try { localStorage.setItem(name, JSON.stringify({ base: row.base, text: row.text, revision: row.revision })); } catch { /* it is tried again */ }
     }
   }

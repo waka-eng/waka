@@ -86,7 +86,7 @@ import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
 import { onlyLinks } from "../lib/inspiration-input";
 import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspiration-preview";
-import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, sendNoteEditLater } from "../lib/note-edit-drafts";
+import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, editedNoteGone, saveEditAsNew, sendNoteEditLater } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
 import { wordsCanStand } from "../lib/note-words";
@@ -470,7 +470,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      in this archive (deleted, another owner's, stale) dropped the person on
      the list without a word. One line now, where the list begins; it goes
      when a save is opened. */
-  const [noteGone, setNoteGone] = useState(false);
+  const [noteGone, setNoteGone] = useState<boolean | "kept">(false);
   const [shareOf, setShareOf] = useState<ShareTarget | null>(null);
   const mounted = useRef(true);
   /**
@@ -587,6 +587,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
       // The clip can land again once this profile restores its inspiration.
       .then(() => {
         finishInspirationDelete(scope, pending.row.id);
+        /* an edit still waiting for it goes with it, or it would come back as a new one */
+        try { clearNoteEdit(scope, pending.row.id, readNoteEdit(scope, pending.row.id)?.revision ?? null); } catch { /* storage refused */ }
         markDeleting(pending.row.id, profileId ?? null, false);
         onArchiveChanged?.(pending.row.id);
         refreshSearch();
@@ -670,8 +672,18 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     const waits = editMayStillGo(error) && sendNoteEditLater(scope, id, revision);
     if (!mounted.current) return;
     if (error instanceof ApiError && error.code === 'changed_elsewhere') { readAgain.current(id, draftNow.current); return; }
-    setSaveWaits(waits);
-    setSaveFailed(true);
+    const failed = () => { setSaveWaits(waits); setSaveFailed(true); };
+    if (editedNoteGone(error)) {
+      /* Deleted on another device: the words go on as a note of their own. */
+      void saveEditAsNew(scope, id).then((kept) => {
+        if (!mounted.current) return;
+        if (!kept) { failed(); return; }
+        setRows((all) => all.filter((row) => row.id !== id));
+        setOpen(null); setNoteGone("kept"); tellAddress.current?.("missing", id);
+      });
+      return;
+    }
+    failed();
   }, [scope]);
   const leaveNote = useCallback(async () => {
     const note = open;
@@ -1860,7 +1872,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   sheet said somewhere else in another shape; it is the
                   sheet's one trouble line now, at the top of the list the
                   save is back in. */}
-              {noteGone ? <p className="waka-over-status" role="alert">{say("worldNoteGone")}</p> : null}
+              {noteGone ? <p className="waka-over-status" role="alert">{say(noteGone === "kept" ? "worldNoteGoneKept" : "worldNoteGone")}</p> : null}
               {eraseFailed ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
 
               {listPhase === "loading" ? (
