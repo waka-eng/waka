@@ -61,7 +61,7 @@ describe("every speech bubble reads one shared spec", () => {
   it("declares the spec once, in system.css", () => {
     const system = read("system.css");
     const want: Record<string, string> = {
-      "--bubble-text": "17px",
+      "--bubble-text": "1.0625rem",
       "--bubble-lh": "1.4",
       "--bubble-ls": "-0.01em",
       "--bubble-label": "var(--t-ui)",

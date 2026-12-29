@@ -1,3 +1,4 @@
+import { textLang } from "../lib/text-lang";
 import { useEffect, useRef, useState } from 'react';
 import { fetchTopOfMind, updateTopOfMindEntry, type ApiTopOfMindEntry } from '../lib/api/top-of-mind';
 import { useOptionalAuth } from '../lib/auth-context';
@@ -61,7 +62,7 @@ export default function ReadingDetails({ text, locale, actions, onClose, onEditS
         this page: "sooo big and ugly"): no "Last updated", no locked hint,
         no sources; where a read came from is Why?'s chat. */}
     <div>
-      <textarea aria-label={t(locale, 'worldEditWording')} autoFocus value={words} maxLength={2000} disabled={busy} onChange={event => type(event.currentTarget.value)} />
+      <textarea aria-label={t(locale, 'worldEditWording')} autoFocus value={words} lang={textLang(words)} maxLength={2000} disabled={busy} onChange={event => type(event.currentTarget.value)} />
       <button disabled={busy} onClick={onClose}>{t(locale, 'worldCancel')}</button>
       <button disabled={busy || !words.trim()} onClick={() => void write()}>{t(locale, 'worldSave')}</button>
     </div>

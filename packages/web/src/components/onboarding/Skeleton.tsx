@@ -25,6 +25,7 @@
 import { Children, Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { caretAtADesk } from "../../lib/desk-focus";
+import { focusQuietly, pressedLately } from "../../lib/press-origin";
 
 import { CreatureSlot } from "./CreatureStage";
 import { SayBubble } from "./SayBubble";
@@ -44,12 +45,20 @@ export function Said({ over, line, lineLang, lineRole, note, sayKey, titleId, no
   titleId?: string;
   noteRole?: "status" | "alert";
 }): JSX.Element {
+  /* A STEP IS A NEW PAGE TO THE EAR (2026-12-29): the button that was pressed
+     went with the old one and focus with it, so a screen reader stood on
+     nothing and what the creature said next was never heard. Only after a
+     press, and only when focus is nowhere: a field keeps it. */
+  const says = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body && pressedLately() && says.current) focusQuietly(says.current);
+  }, [sayKey]);
   return (
     <div className="onb-entry-top">
       <div className="onb-entry-say">
         {over}
         <SayBubble say={sayKey} className="onb-entry-bubble">
-          <h1 id={titleId} lang={lineLang}>{lineRole ? <span role={lineRole}>{line}</span> : line}</h1>
+          <h1 ref={says} tabIndex={-1} id={titleId} lang={lineLang}>{lineRole ? <span role={lineRole}>{line}</span> : line}</h1>
           {note ? <p className="onb-say-note" role={noteRole}>{note}</p> : null}
         </SayBubble>
       </div>

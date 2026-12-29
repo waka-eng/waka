@@ -102,6 +102,6 @@ describe('a lit word is read on every ground it stands on', () => {
     const files = (at: string): string[] => readdirSync(resolve(__dirname, '../src', at), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(`${at}/${entry.name}`) : entry.name.endsWith('.tsx') ? [`${at}/${entry.name}`] : []);
     expect(files('.').filter(file => src(file).includes('waka-lit')).sort(), 'a new home for a lit word: measure it above').toEqual(['./components/GroundSaves.tsx', './components/LinkedSave.tsx']);
     expect(files('.').filter(file => /<SaveWords [^>]*(?:lit=|\{\.\.\.one\})/.test(src(file))).sort()).toEqual(['./components/LinePage.tsx', './components/onboarding/OnboardingIntro.tsx']);
-    for (const sheet of sheets) for (const [, body] of sheet.matchAll(/^@media[^{]*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/gm)) for (const [, set] of body!.matchAll(/\.waka-lit[^{]*\{([^}]*)\}/g)) expect(set).not.toMatch(/(?:^|;|\s)color:/);
+    for (const sheet of sheets) for (const [, body] of sheet.matchAll(/^@media(?! \(forced-colors)[^{]*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/gm)) for (const [, set] of body!.matchAll(/\.waka-lit[^{]*\{([^}]*)\}/g)) expect(set).not.toMatch(/(?:^|;|\s)color:/);
   });
 });

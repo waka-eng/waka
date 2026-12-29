@@ -178,7 +178,8 @@ it('finds every stylesheet rule that sizes a field above the floor in the restat
 it('lets --t-input and --t-lead never resolve under 16px', () => {
   const system = blank(read('system.css'));
   expect(system).toMatch(/--t-input:\s*max\(16px,/);
-  expect(system).toMatch(/--t-lead:\s*clamp\(16px,/);
+  /* 1rem is 16px at the browser's own size, and larger where a person asked for larger (2026-12-29) */
+  expect(system).toMatch(/--t-lead:\s*clamp\(1rem,/);
   expect(system).toMatch(/--t-writing:\s*var\(--t-input\)/);
 });
 

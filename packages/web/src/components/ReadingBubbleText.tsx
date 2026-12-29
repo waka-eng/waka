@@ -55,7 +55,7 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole }: {
   return <>
     {old ? <del className="waka-reading-old" lang={textLang(old)}>{old}</del> : null}
     <span className="waka-reading-preview">
-      <span ref={words} className="jar-char-bubble-reading" role={own ? 'button' : 'region'} aria-label={own ? `${text} ${own.label}` : t(locale, 'worldNowTitle')} data-more={moreBelow ? '' : undefined}
+      <span ref={words} className="jar-char-bubble-reading" role={own ? 'button' : undefined} aria-label={own ? `${text} ${own.label}` : undefined} lang={textLang(text)} data-more={moreBelow ? '' : undefined}
         data-opens={opens ? '' : undefined} tabIndex={own ? 0 : -1}
         onKeyDown={own ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); own.run(); } } : undefined}
         /* Words being selected are not a press. */

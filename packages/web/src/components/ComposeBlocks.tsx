@@ -17,6 +17,7 @@
  * arrive where they were put, the "/" menu opens under the line that asked
  * for it. Nothing else changes on screen (Law 6).
  */
+import { textLang } from "../lib/text-lang";
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, oneScheme, placedMediaIds, prunePlacements, slashAt, type Placement,
   type ComposeBlock, type EditableBlock } from '../lib/compose-blocks';
@@ -660,7 +661,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
              that type into it. A value written there is the whole text from
              its start, as it always was. */
           className={`waka-compose-field ${FIELD_CLASS[kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
-          dir="auto" rows={1} value={block.value} readOnly={props.readOnly} spellCheck
+          dir="auto" lang={textLang(block.value)} rows={1} value={block.value} readOnly={props.readOnly} spellCheck
           aria-label={say('worldComposeBodyPlaceholder')} /* what the page says to eyes, said to ears */
           aria-placeholder={placeholder}
           data-tail={kind === 'tail' ? '' : undefined}

@@ -40,7 +40,7 @@ it('requires search migration verification before automatic dev API deployment',
 });
 it('keeps the minimum editing size outside a phone-only media query',()=>{
   const world=read('../src/styles/home.css'),chrome=read('../src/styles/chrome.css'),system=read('../src/styles/system.css');
-  expect(system).toContain('--t-input: max(16px, var(--t-body))');
+  expect(system).toContain('--t-input: max(16px, 1rem, var(--t-body))');
   expect(world).toMatch(/\.jar-mouth-field,\s*\.jar-panel-edit,\s*\.jar-reflect-box\s*\{\s*font-size: var\(--t-input\);/);
   expect(chrome).toMatch(/body textarea\s*\{[^}]*font-size: var\(--t-input\);/);
   expect(chrome).toMatch(/\.jar-inspiration-composer \.jar-composer-text\s*\{[^}]*font-size: var\(--t-input\);/);

@@ -356,20 +356,24 @@
   /* A page with something to type: WAKA beside it, not over it, so the
      button under the fields is on the screen (it stood at 404 of 390). */
   .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); }
-  .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) .onb-entry-top { flex: 0 1 300px; padding-bottom: 0; }
+  .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) .onb-entry-top { flex: 0 1 300px; min-width: 140px; padding-bottom: 0; }
   .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) :is(.onb-ways, .onb-stage > form) { flex: 0 1 var(--onb-act); }
+  /* MEASURED at 844x390: once the quiet line could wrap, it no longer held the fields open, and they were 132 wide. */
+  .onb-entry:has(.onb-unfold:not([hidden])) .onb-ways { min-width: 228px; }
 }
 .onb-entry-top { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--sp-24); }
-.onb-entry-say { position: relative; align-self: stretch; flex: none; height: var(--onb-say-floor); }
-.onb .onb-entry-bubble { position: absolute; bottom: 0; left: 50%; translate: -50% 0; width: max-content; max-width: min(300px, 100%); }
+/* THE FLOOR IS THE LEAST THERE IS, NOT ALL THERE IS (2026-12-29). The bubble was
+   laid over a box of the floor's height, so at twice the text size its first
+   line stood above the top of the page, where nothing can scroll to. While it
+   fits, it stands where it did. */
+.onb-entry-say { position: relative; align-self: stretch; flex: none; min-height: var(--onb-say-floor); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.onb .onb-entry-bubble { position: relative; width: max-content; max-width: min(300px, 100%); }
 .onb .onb-say-note { margin: var(--sp-2) 0 0; color: #5b5549; }
 /* THE HELLO'S EXAMPLE (2026-12-28): two saves on the night, in plain words, and
    the sentence they made in the bubble under them; the light is a line page's
    (`.waka-lit`, claims.css). The bubble keeps its floor, so the creature stands
    where it does on every page; only where the words need more room than there
    is over it (a short phone, large text) does it stand lower. */
-.onb-entry-say:has(> .onb-shown) { height: auto; min-height: var(--onb-say-floor); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
-.onb .onb-shown + .onb-entry-bubble { position: relative; left: auto; translate: none; }
 .onb-shown { margin-bottom: var(--sp-32); text-align: center; }
 .onb-shown > p { margin: 0 0 var(--sp-12); color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.4; }
 .onb-shown > ul { display: grid; gap: var(--sp-10); margin: 0; padding: 0; list-style: none; }
@@ -392,8 +396,11 @@
 }
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; max-width: var(--onb-act); align-self: center; }
 /* THE QUIET LINE: one row of plain words, a dot between two. */
-.onb-foot-line { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: calc(-1 * var(--sp-4)); }
-.onb .onb-foot-line .onb-quiet { padding: 0 var(--sp-8); white-space: nowrap; }
+/* One row while it fits, out to the page's own edge; larger text takes a second (2026-12-29). */
+.onb-foot-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-height: 44px; margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-28)) 0; }
+/* As tall as its row to a finger: a reset meant for the pebbles had taken its
+   44 away, and the words were an 18px target (2026-12-29). `button` outranks it. */
+.onb .onb-foot-line .onb-quiet, .onb .onb-foot-line button.onb-quiet { min-height: 44px; max-width: 100%; box-sizing: border-box; padding: 0 var(--sp-8); }
 .onb-line-dot { color: rgba(239, 233, 222, 0.3); padding: 0 var(--sp-2); }
 /* THE FINE PRINT'S ROW, there on every page so the pebble stands still. */
 .onb-fine { display: flex; align-items: center; justify-content: center; min-height: 32px; margin-top: calc(-1 * var(--sp-8)); }
@@ -408,8 +415,11 @@
    the legal links as one line of fine print, set apart, both the same dim. */
 .onb .onb-ways .waka-legal-links { display: flex; justify-content: center; gap: 0; margin: 0; font-size: var(--t-meta); }
 .onb .onb-ways .waka-legal-links a,
-.onb .onb-ways .waka-legal-links a:visited { min-height: 32px; padding: 0 var(--sp-4); color: rgba(239, 233, 222, 0.4); text-decoration: none; }
-.onb .onb-ways .waka-legal-links a + a::before { content: "·"; margin-right: var(--sp-8); color: rgba(239, 233, 222, 0.28); }
+.onb .onb-ways .waka-legal-links a:visited { position: relative; min-height: 32px; padding: 0 var(--sp-4); color: rgba(239, 233, 222, 0.5); text-decoration: none; }
+/* 0.4 read 3.3 to 1 on the night; 0.5 is the first step that can be read (4.5, MEASURED 2026-12-29).
+   And 44 to a finger, downward, where nothing else is. */
+.onb .onb-ways .waka-legal-links a::after { content: ""; position: absolute; inset: 0 0 calc(-1 * var(--sp-12)); }
+.onb .onb-ways .waka-legal-links a + a::before { content: "·"; content: "·" / ""; margin-right: var(--sp-8); color: rgba(239, 233, 222, 0.28); }
 .onb .onb-ways .waka-legal-links a:focus-visible { color: var(--onb-ink); }
 @media (hover: hover) { .onb .onb-ways .waka-legal-links a:hover { color: var(--onb-ink); } }
 /* The fields unfold in place, in the same column. */
@@ -434,10 +444,16 @@
 .onb .onb-unfold .login-form > .field { position: relative; gap: 0; }
 .onb .onb-unfold .login-form > .field > .field-label {
   position: absolute; z-index: 1; top: 0; left: var(--sp-24); display: flex; align-items: center; height: 56px; margin: 0;
-  font-size: var(--t-input); pointer-events: none;
+  /* It shares the field with what is typed, so it grows only until it would stand on it. */
+  font-size: min(var(--t-input), 18px); pointer-events: none;
 }
 .onb .onb-unfold .login-form > .field > .field-input { height: 56px; padding: 0 var(--sp-24) 0 108px; border-radius: 999px; }
 /* the word that shows the password, inside its pebble at the end (`ShowPassword`) */
+/* MEASURED at 195 wide (390 zoomed to 200 percent): nothing was left to type in. */
+@media (max-width: 289px) {
+  .onb .onb-unfold .login-form > .field > .field-label { position: static; margin: 0 0 var(--sp-4) var(--sp-6); transform: none; }
+  .onb .onb-unfold .login-form > .field > .field-input { padding-left: var(--sp-20); }
+}
 .onb .onb-unfold .field-show {
   position: absolute; top: var(--sp-6); right: var(--sp-6); height: 44px; min-width: 44px; padding: 0 var(--sp-14); border: 0; border-radius: 999px;
   background: none; color: var(--onb-quiet-ink); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer;
@@ -447,7 +463,7 @@
 /* what is wrong stands in air already kept for it, so nothing moves */
 .onb .onb-unfold .login-form > .btn-primary { margin-top: var(--sp-22); }
 .onb .onb-unfold .login-form:has(> .field-error) > .btn-primary { margin-top: 0; }
-.onb .onb-unfold .field-error { color: var(--onb-ink); font-family: var(--waka-face); font-size: var(--t-ui); letter-spacing: 0; line-height: 18px; margin: calc(-1 * var(--sp-4)) 0; padding: 0; text-align: center; }
+.onb .onb-unfold .field-error { color: var(--onb-ink); font-family: var(--waka-face); font-size: var(--t-ui); letter-spacing: 0; line-height: 1.125rem; margin: calc(-1 * var(--sp-4)) 0; padding: 0; text-align: center; }
 /* ONE WAY IN AT A TIME (founder, 2026-12-28: "조잡하고 못생겼는데?"). Email
    opened UNDER Google and its line of explanation, so the page held two ways
    in at once. Choosing email puts the other ways away; the quiet line's first

@@ -36,6 +36,7 @@ import { archiveMonths, dayKey, lightLevel, monthKey, type ArchiveMonth } from "
 import { dateWords, dayWords, monthWords } from "../lib/words";
 import type { ApiAttachmentSummary } from "../lib/api";
 import { attachmentLabel } from "../lib/attachment-label";
+import { photoSpoken } from "./GroundSaves";
 import type { Inspiration } from "../lib/data";
 import type { SupportedLocale } from "../lib/locales";
 import { textLang } from "../lib/text-lang";
@@ -184,7 +185,7 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
             </span>
           </span>
         ))}
-        {!shown && !kept.length ? <span className="sr-only">{attachmentLabel(locale, "image")}</span> : null}
+        {!shown && !kept.length ? <span className="sr-only">{photoSpoken(locale, row.capturedMs)}</span> : null}
       </button>
     </li>
   );

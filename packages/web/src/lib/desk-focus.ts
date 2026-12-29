@@ -7,6 +7,7 @@
  * takes no focus. The next Tab then began the whole screen again.
  */
 import { useEffect, useRef } from 'react';
+import { focusQuietly, pressedControl } from './press-origin';
 
 /** A mouse or a trackpad: putting the caret in a field raises no keyboard over the page. */
 const atADesk = (): boolean =>
@@ -49,8 +50,13 @@ const nameOf = (node: HTMLElement) => node.getAttribute('aria-label') ?? node.te
  * back to it once a page over it has gone. A control drawn again meanwhile is
  * found by its class and its name, or, once it is clear that one is not coming
  * (home is on another line now), by its place alone. Anything that has taken focus by then
- * (a field, another page) keeps it. Only at a desk: a phone has no Tab, and a
- * ring drawn round the door after typing would be a change nobody asked for.
+ * (a field, another page) keeps it.
+ *
+ * A PHONE TOO, UNSEEN (2026-12-29). It was left out because a phone has no Tab
+ * and a ring round the door would be a change nobody asked for. But VoiceOver
+ * stands where focus is, and every page that closed left it at the top of the
+ * screen. An iPhone does not focus a button it taps, so the press is what is
+ * remembered; the focus is never drawn (`focusQuietly`), and never a field.
  */
 export function useFocusComesBack(away: boolean): void {
   const last = useRef<{ node: HTMLElement; className: string; name: string } | null>(null);
@@ -68,9 +74,12 @@ export function useFocusComesBack(away: boolean): void {
   const was = useRef(away);
   useEffect(() => {
     const returned = was.current && !away;
+    const pressed = away && !was.current && !atADesk() ? pressedControl() : null;
     was.current = away;
+    if (pressed && !pressed.closest('[data-jar-surface]')) last.current = { node: pressed, className: pressed.className, name: nameOf(pressed) };
     const from = last.current;
-    if (!returned || !from || !atADesk()) return;
+    const desk = atADesk();
+    if (!returned || !from || (!desk && !from.node.matches("button, a[href], [role='button']"))) return;
     let left = TRIES, timer = 0;
     const back = () => {
       const now = document.activeElement;
@@ -78,7 +87,7 @@ export function useFocusComesBack(away: boolean): void {
       const alike = [...document.querySelectorAll<HTMLElement>(from.node.tagName)].filter(other => other.className === from.className && !other.closest('[inert]'));
       const node = from.node.isConnected ? from.node
         : alike.find(other => nameOf(other) === from.name) ?? (left < TRIES / 2 ? alike[0] : undefined);
-      node?.focus({ preventScroll: true });
+      if (node) desk ? node.focus({ preventScroll: true }) : focusQuietly(node);
       if (document.activeElement !== node && --left > 0) timer = window.setTimeout(back, BETWEEN_MS);
     };
     back();
