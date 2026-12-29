@@ -5006,13 +5006,13 @@ says of itself. **Held by** `zip-words`.
 **Look next** at what each other row in Settings names, and whether that is what the
 other app gives.
 
-### Law 1, again: a round that paired only a few says so (2026-12-29)
+### Law 1, again: a round says why somebody may be left out (2026-12-29)
 
 Found on the console: when one or two pairs came out of a round, it said "New pairs
 suggested", as if the class had been matched, and the organizer could not know why
-most were not. It now says a few were paired and the reason: among those not paired
-before, few have made something public that they share. No number, because the server
-gives none under five people. **The class: a result told without its size or its
+most were not. It now says that some may be left out and the reason: only people who
+share something public and were not paired before are paired. No number, because the
+server gives none when fewer than five people are in the round or left out of it. **The class: a result told without its size or its
 cause.** **Held by** `cohort-console`.
 
 ### Law 5, inside the installed app (2026-12-29)
@@ -5066,6 +5066,36 @@ same press takes it back. Six ways were drawn; the others hid them behind a hold
 
 Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
 to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
+
+### Law 1, and the picture with their own words (2026-12-29)
+
+The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
+actual phases from their inspirations", and "WAKA arranges, I drag".
+
+Eight ways were drawn and tried on a white beach, a face in the middle, two words, a long line, English,
+three short inspirations and no photo at all. **What stands:** WAKA comes up inside their own photo holding
+one line of theirs, and the photo turns to night round its light. It can be sent as it comes; another line
+and another photo are one press each; WAKA is dragged. With no photo it is home, with up to three lines in
+WAKA's light. **What lost, and why:** shaking the phone (a permission asked first), picking two for WAKA to
+find a third (homework, and nothing to find among three), dragging a light about to find the words (the
+best to do, the worst to look at), WAKA bringing them one at a time (a wait, the second time), a friend
+choosing (nobody shy sends it), more lines on the photo (the eye goes to two places).
+
+**The class: a photo is not paper.** Words laid on a pale sky could not be read and looked like any other
+app's. However light a photo is, it comes down to the same dark and WAKA is the light in it.
+
+**Never:** a sentence cut short; somebody else's words without their name; words beside a link, which may be
+the page's; a line WAKA wrote; a picture that is itself a page or a chat. Held by `phrase-picture` and
+`picture-of-home`. **Look next** at a photo that is a chat whose words were not read: it is offered as a photo.
+
+**Nothing of pain on a sign (the same day).** WAKA's face does not change with what it holds, so "죽고 싶다"
+held up would be WAKA making light of it. An inspiration that speaks anywhere of wanting out, an illness, a
+loss, or somebody by name gives this picture no line, first or later, and not its photo either. With nothing
+left there is no button. The server reads all of the inspiration and says so when it is opened
+(`fit-to-show.ts`); unsaid is no. "배고파 죽겠다" and "웃겨 죽는 줄" stay. **What it cannot do:** it matches
+words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
+line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
+middle is plainly busier, as with a face low in the photo.
 
 ### Law 1, for whoever reads a report: what the page can tell is told (2026-12-29)
 
