@@ -1,12 +1,8 @@
 import { type Ramp } from "../lib/appearance";
-import { clamp } from "../lib/num";
 import {
   GRAIN_AMP,
   GRAIN_PX,
   GRAIN_TILE,
-  KEY_X,
-  KEY_Y,
-  NEB_PEAK,
   ditherAlpha,
   makeSprite,
   mix,
@@ -15,18 +11,16 @@ import {
   rgbCss,
 } from "./sprites";
 import { OWNER_BEING, type Being } from "../character/body";
-import { BODY_TIERS, COOL_BODY, coolRamp, rasterBody } from "../character/raster";
+import { bakeTiers, coolRamp, rasterBody } from "../character/raster";
 
-/** How many baked shapes a nebula chooses between, per tint pair. */
-export const NEB_VARIANTS = 2;
-/** The radius the nebula sprites are baked at; they are scaled at draw. */
-const NEB_PX = 150;
+/** The radius each layer of the creature's glow is baked at; it is scaled at draw. */
+const GLOW_PX = 82.5;
 
 /**
  * EVERY SPRITE THE WORLD OWNS, RASTERED ONCE.
  *
  * A `Palette` is the whole drawable inventory for one skin at one device pixel
- * ratio: the companion's aura, motes, nebulae, the seam, the grain, the
+ * ratio: the companion's aura, motes, the seam, the grain, the
  * vignette, and the companion's baked bodies. `buildPalette` makes one; the
  * frame loop only ever reads it.
  *
@@ -49,8 +43,6 @@ export interface Palette {
   mote: HTMLCanvasElement;
   /** The lit seam that travels across the companion as it turns. */
   seam: HTMLCanvasElement;
-  /** [variant] — a forming ambition's body, up in the sky. */
-  nebulae: HTMLCanvasElement[];
   /**
    * THE FILM GRAIN LIVES ON A DOM LAYER, NOT IN THE CANVAS.
    *
@@ -85,67 +77,6 @@ export interface Palette {
    * exist before the column is ever drawn.
    */
   beings: Map<string, BeingSprites>;
-}
-
-/** One being's whole appearance: four dim tiers of body, four aura layers. */
-
-/**
- * A NEBULA: light that has not condensed yet.
- *
- * Three or four overlapping soft blooms in one tint pair, additive and very
- * faint, with a cloudy rather than circular edge. Baked twice per tint so a
- * skyful of candidates does not read as a row of identical clouds — and baked
- * ONCE, like everything else here: the frame loop never makes a gradient.
- */
-function rasterNebula(ramp: Ramp, r: number, dpr: number, variant: number): HTMLCanvasElement {
-  const D = Math.max(8, Math.ceil(r * 2 * dpr));
-  const [c, g] = makeSprite(D);
-  if (!g) return c;
-  const R = r * dpr;
-  const cx = D / 2;
-  const cy = D / 2;
-  /* fixed lobes, mirrored for the second variant — deterministic, so the two
-     variants are stable across re-rasters (a DPR change). A candidate is the
-     same light as everything else, spread out and not yet condensed. */
-  const k0 = NEB_PEAK / 0.15;
-  const lobes: Array<[number, number, number, number]> = [
-    [0, 0, 0.92, 0.15 * k0],
-    [0.2, -0.16, 0.66, 0.12 * k0],
-    [-0.22, 0.14, 0.6, 0.1 * k0],
-    [0.1, 0.24, 0.5, 0.08 * k0],
-  ];
-  const flip = variant === 0 ? 1 : -1;
-  g.globalCompositeOperation = "lighter";
-  for (let i = 0; i < lobes.length; i++) {
-    const [ox, oy, k, peak0] = lobes[i];
-    const lx = cx + ox * R * flip;
-    const ly = cy + oy * R * flip;
-    const lr = R * k;
-    /* A cloud emits rather than reflects, so it gets no rim — but it is in
-       the same room as everything else, and the side facing the key is the
-       side that reads brighter. Agreement, not shading. */
-    const facing = (ox * flip * KEY_X + oy * flip * KEY_Y) * 0.5;
-    const peak = peak0 * (1 + clamp(facing, -0.3, 0.3));
-    const rgb = i % 2 === 0 ? ramp.live : ramp.liveBloom;
-    const grd = g.createRadialGradient(lx, ly, 0, lx, ly, lr);
-    for (let stop = 0; stop <= 8; stop++) {
-      const u = stop / 8;
-      grd.addColorStop(u, rgbCss(rgb, Number((peak * Math.pow(1 - u, 2.4)).toFixed(4))));
-    }
-    g.fillStyle = grd;
-    g.fillRect(0, 0, D, D);
-  }
-  /* and a soft mask so nothing ever reaches the sprite's edge */
-  g.globalCompositeOperation = "destination-in";
-  const mask = g.createRadialGradient(cx, cy, R * 0.18, cx, cy, R);
-  mask.addColorStop(0, "rgba(0,0,0,1)");
-  mask.addColorStop(0.7, "rgba(0,0,0,0.8)");
-  mask.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = mask;
-  g.fillRect(0, 0, D, D);
-  g.globalCompositeOperation = "source-over";
-  ditherAlpha(g, D);
-  return c;
 }
 
 /**
@@ -385,9 +316,7 @@ export function buildPalette(
   /* the same tile, as a pattern, for the one bake that genuinely has an
      opaque backdrop to blend against: the companion's own body */
   const bodyGrain = grainTile ? ctx.createPattern(grainTile, "repeat") : null;
-  const bodyTiers: HTMLCanvasElement[] = [];
-  for (let t = 0; t < BODY_TIERS; t++)
-    bodyTiers.push(rasterBody(dpr, t, bodyGrain, ramp, OWNER_BEING));
+  const bodyTiers = bakeTiers((tier) => rasterBody(dpr, tier, bodyGrain, ramp, OWNER_BEING));
   return {
     dpr,
     ramp,
@@ -396,15 +325,12 @@ export function buildPalette(
        every size and brightness, for the field painter. The painter and the
        balls are deleted, so the bake went with them. */
     auraLayers: [0, 1, 2, 3].map((i) =>
-      rasterBloom(mix(ramp.liveBloom, ramp.live, i * 0.18), NEB_PX * 0.55, dpr, 2 + i * 0.2),
+      rasterBloom(mix(ramp.liveBloom, ramp.live, i * 0.18), GLOW_PX, dpr, 2 + i * 0.2),
     ),
     mote: rasterDot(dpr, 16, 0.9, ramp.dust),
     seam: rasterSeam(dpr),
-    nebulae: (() => {
-      const out: HTMLCanvasElement[] = [];
-      for (let i = 0; i < NEB_VARIANTS; i++) out.push(rasterNebula(ramp, NEB_PX, dpr, i));
-      return out;
-    })(),
+    /* NO CLOUDS (2026-12-28): two of 900 by 900 pixels were baked and dithered
+       here on every opening of home, for a sky nothing draws any more. */
     /* nothing tainted has ever touched this canvas — it is generated noise —
        so reading it back is safe */
     /* the DOM film is its own bake, at device pixels (`rasterFilm`) */
@@ -438,7 +364,6 @@ export function buildPalette(
  */
 export interface BeingSprites {
   body: HTMLCanvasElement[];
-  aura: HTMLCanvasElement[];
 }
 /**
  * HOW COARSE A MACHINE'S FORM IS. Roughly how many cells the body is quantised
@@ -499,11 +424,10 @@ export function bakeBeing(
          nothing but a little anti-cloning texture */
     }
   }
-  const body: HTMLCanvasElement[] = [];
-  for (let t = 0; t < BODY_TIERS; t++) {
+  const body = bakeTiers((t) => {
     const tier = rasterBody(pal.dpr, t, grain, ramp, be);
-    body.push(machine ? pixelate(tier, MACHINE_CELLS) : tier);
-  }
+    return machine ? pixelate(tier, MACHINE_CELLS) : tier;
+  });
   if (grain) {
     try {
       grain.setTransform(new DOMMatrix());
@@ -511,19 +435,8 @@ export function bakeBeing(
       /* as above */
     }
   }
-  /* THE AURA'S LAW IS UNTOUCHABLE — four layers, the same radii, the same
-     alphas. Only its CORE temperature moves, and only for a being of colder
-     light, which is the same one channel the body already spent. */
-  const aura = [0, 1, 2, 3].map((i) => {
-    const warm = mix(pal.ramp.liveBloom, pal.ramp.live, i * 0.18);
-    return rasterBloom(
-      cool ? mix(warm, pal.ramp.fade, COOL_BODY) : warm,
-      NEB_PX * 0.55,
-      pal.dpr,
-      2 + i * 0.2,
-    );
-  });
-  const made = { body, aura };
+  /* Its glow is the world's own four layers (`Palette.auraLayers`), whoever it is. */
+  const made = { body };
   pal.beings.set(key, made);
   return made;
 }

@@ -29,21 +29,21 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Reading = { id: string; body: string; writtenAt: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
-const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, enough: true, asks: 0, answers: [] as Array<[string, string, string | null]> }));
+const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, enough: true, offers: 0, readHold: null as null | Promise<void>, asks: 0, answers: [] as Array<[string, string, string | null]> }));
 const written = (): Reading => ({ id: 'w-1', body: '이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요', writtenAt: '2027-01-25T12:00:00Z',
   saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다', talk: '작은 팀 small teams' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer', talk: null }],
   verdict: null, novelty: null, newer: false });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
   /* The queue's job: the reading lands on the first read after the ask. */
-  readWeekReading: async () => { if (server.queued) { server.queued = false; server.reading = written(); } return server.reading; },
+  readWeekReading: async () => { if (server.readHold) await server.readHold; if (server.queued) { server.queued = false; server.reading = written(); } return server.reading; },
   askWeekReading: async () => {
     server.asks += 1;
     if (server.outcome === 'offline') throw new TypeError('Failed to fetch');
     if (server.outcome === 'asked') server.queued = true;
     return { outcome: server.outcome, reading: server.reading };
   },
-  readWeekOffer: async () => server.enough,
+  readWeekOffer: async () => { server.offers += 1; return server.enough; },
   readTonightLine: async () => server.tonight,
   answerTonightLine: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
     server.answers.push([id, verdict, novelty]);
@@ -62,7 +62,7 @@ const scope = { accountId: 'account-a', profileId: 'profile-a' };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.enough = true; server.asks = 0; server.answers = [];
+  localStorage.clear(); server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.enough = true; server.asks = 0; server.answers = []; server.offers = 0; server.readHold = null;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -190,4 +190,13 @@ it('a press that reaches nobody says so, and can be pressed again', async () => 
   await press('read-week');
   expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요.');
   expect(host.querySelector('[data-act="read-week"]')).not.toBeNull();
+});
+
+/* A SLOW PHONE (2026-12-28): the second question waited for the first. */
+it('whether there is enough to read is asked with the reading, not after it, and it says when it knows', async () => {
+  let release!: () => void, knew = 0; server.readHold = new Promise<void>((done) => { release = done; });
+  await act(async () => root.render(<WeekSaid cohortId="c-1" profileId={scope.profileId} locale="ko-KR" onKnown={() => { knew += 1; }} />)); await settle();
+  expect(server.offers).toBe(1); expect(knew).toBe(0);
+  await act(async () => { release(); }); await settle();
+  expect(server.offers).toBe(1); expect(knew).toBe(1);
 });

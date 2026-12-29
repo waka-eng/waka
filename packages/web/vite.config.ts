@@ -12,6 +12,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+import { pagesAhead } from "./pages-ahead";
+
 // In `sst dev` the Hono Function is exposed via a Function URL whose value
 // is injected as VITE_API_URL by SST. Falling back to localhost keeps
 // `pnpm --filter @waka/web dev` usable in isolation.
@@ -27,7 +29,7 @@ export default defineConfig({
   // (`src/styles/fonts.css`), under one family name, so no font link is left
   // in `index.html`; this still strips any that returns, because a phone
   // build must not reach another host for a face.
-  plugins: [react(), ...(mobile ? [{
+  plugins: [react(), ...(mobile ? [] : [pagesAhead()]), ...(mobile ? [{
     name: 'waka-mobile-fonts', enforce: 'pre' as const,
     transformIndexHtml(html: string) {
       return html.replace(/<link\b[^>]*href="https:\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net)[^"]*"[^>]*>/gs, '')

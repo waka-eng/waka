@@ -59,13 +59,15 @@ const WEEK_READING_LOOKS = 20;
 /** The page waits this long to know what it has to say; a dead hall answers nothing. */
 const FIRST_LINE_WAIT_MS = 2_000;
 
-export function WeekSaid({ cohortId, profileId, locale, first = null, from = false, onFrom, onBack, onOpenSave }: { cohortId: string; profileId: string; locale: SupportedLocale;
+export function WeekSaid({ cohortId, profileId, locale, first = null, from = false, onFrom, onBack, onOpenSave, onKnown }: { cohortId: string; profileId: string; locale: SupportedLocale;
   /** The line that stood when a save was opened from it: Back shows that one again. */
   first?: string | null;
   /** The page of what that line came from is open; opened by `onFrom`, left by `onBack`. */
   from?: boolean; onFrom?: (line: string) => void; onBack?: () => void;
   /** A press on a save a line rests on opens it, as that card does everywhere else. */
-  onOpenSave?: (inspirationId: string, line: string) => void }) {
+  onOpenSave?: (inspirationId: string, line: string) => void;
+  /** It is known what there is to say, so what stands under it can be drawn. */
+  onKnown?: () => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [reading, setReading] = useState<ApiWeekReading | null>(null);
   const [tonight, setTonight] = useState<ApiTonightLine | null>(null);
@@ -86,10 +88,13 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
     const controller = new AbortController();
     const here = () => !controller.signal.aborted;
     const waited = setTimeout(() => setKnown(true), FIRST_LINE_WAIT_MS);
+    /* Asked with it and not after it: on a slow phone the second question was
+       half a second more of a creature with nothing to say. An offer that does
+       not answer leaves the press, which says the same when pressed. */
+    const offer = readWeekOffer(cohortId, controller.signal).catch(() => true);
     const week = readWeekReading(cohortId, controller.signal)
       .then(async (found) => {
-        /* An offer that does not answer leaves the press, which says the same when pressed. */
-        const enough = found ? true : await readWeekOffer(cohortId, controller.signal).catch(() => true);
+        const enough = found ? true : await offer;
         if (!here()) return;
         setReading(found); if (!enough) setAsk((now) => now === "idle" ? "too_few" : now);
       })
@@ -100,6 +105,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
     void Promise.all([week, evening]).then(() => { if (here()) setKnown(true); });
     return () => { clearTimeout(waited); controller.abort(); };
   }, [cohortId, profileId]);
+
+  const tell = useRef(onKnown); tell.current = onKnown;
+  useEffect(() => { if (known) tell.current?.(); }, [known]);
 
   const read = async () => {
     if (ask === "reading") return;

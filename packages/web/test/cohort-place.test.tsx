@@ -25,11 +25,11 @@ const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], plac
   stepAnswers: [] as string[],
   yes: [] as Array<string | null>, no: 0,
   meetings: [] as Array<{ id: string; with: { profileId: string; name: string; hue: number }; suggestedAt: string; mine: 'keep_talking' | 'not_now' | null; both: boolean }>,
-  answers: [] as string[], empty: [] as string[], looked: [] as string[], many: false, gone: false, hold: null as null | Promise<void> }));
+  answers: [] as string[], asked: [] as string[], meetHold: null as null | Promise<void>, empty: [] as string[], looked: [] as string[], many: false, gone: false, hold: null as null | Promise<void> }));
 const save = (id: string, text: string, name: string, mine = false, kind: 'image' | null = null) => ({ inspirationId: id, text, kind, saver: { profileId: `p-${name}`, name }, momentId: 'm-1', savedAt: '', mine });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
-  listCohortPeople: async () => net.gone ? Promise.reject(new TypeError('Failed to fetch')) : [
+  listCohortPeople: async () => (net.asked.push('people'), net.gone) ? Promise.reject(new TypeError('Failed to fetch')) : [
     { profileId: 'p-a', name: '지민 Jimin', hue: 10, organizer: net.organizer, me: true },
     { profileId: 'p-b', name: '학생 B', hue: 200, organizer: !net.organizer, me: false },
   ],
@@ -40,7 +40,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   placeInCohort: async (id: string) => { net.placed.push(id); },
   takeOutOfCohort: async (id: string) => { net.takenOut.push(id); },
   leaveCohort: async (id: string) => { net.left.push(id); },
-  readPodStanding: async () => net.pod,
+  readPodStanding: async () => { net.asked.push('pod'); return net.pod; },
   sayYesToPod: async (_id: string, city: string | null) => { net.yes.push(city); net.pod = { ...net.pod, optedIn: true, city }; return net.pod; },
   sayNoToPod: async () => { net.no += 1; },
   setPodMet: async (_g: string, met: boolean, how?: 'in_person' | 'online') => { net.pod = { ...net.pod, pod: { ...net.pod.pod!, met, metHow: met ? how ?? null : null } }; return net.pod; },
@@ -49,7 +49,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     net.pod = { ...net.pod, pod: { ...net.pod.pod!, step: { ...net.pod.pod!.step!, answer } } };
     return net.pod;
   },
-  readMyMeetings: async () => net.meetings,
+  readMyMeetings: async () => { net.asked.push('meetings'); if (net.meetHold) await net.meetHold; return net.meetings; },
   answerMeeting: async (_g: string, id: string, answer: 'keep_talking' | 'not_now') => {
     net.answers.push(`${id}:${answer}`);
     net.meetings = net.meetings.map((m) => (m.id === id ? { ...m, mine: answer } : m));
@@ -68,7 +68,7 @@ const moments = [
 let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { organizer: false, takenOut: [], placed: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], looked: [], many: false, hold: null }); left = 0;
+  Object.assign(net, { organizer: false, takenOut: [], placed: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], looked: [], many: false, hold: null, asked: [], meetHold: null }); left = 0;
   localStorage.clear();
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -376,4 +376,29 @@ it('opened with no network it fills in what never arrived once the network is ba
     await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
     expect(net.looked.length, 'a page that had arrived was asked for again').toBe(looked);
   } finally { net.gone = false; }
+});
+
+/* A SLOW PHONE (2026-12-28): the meeting, the talk and the pod each arrived
+   when it arrived and pushed what was being read nearly half a screen down. */
+it('asks for all of it at once, and draws nothing under a part that is still being asked for', async () => {
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-24T20:00:00+09:00'));
+  let release!: () => void; net.meetHold = new Promise<void>((done) => { release = done; });
+  net.meetings = [{ id: 'meet-1', with: { profileId: 'p-b', name: '학생 B', hue: 200 }, suggestedAt: '', mine: null, both: false }];
+  await act(async () => root.render(<CohortPlace cohortId="c-1" moments={moments} timezone="Asia/Seoul" locale="ko-KR" said={<p data-said />} onLeft={() => undefined} />));
+  expect([...net.asked].sort()).toEqual(['meetings', 'people', 'pod']); expect(net.looked).toEqual(['m-2', 'm-1']);
+  await settle();
+  const parts = () => [...host.querySelectorAll('[data-said], [data-meetings], [data-opened], [data-talks], [data-people]')].map((el) => Object.keys((el as HTMLElement).dataset).find((name) => name !== 'moment'));
+  expect(parts()).toEqual(['said']);
+  await act(async () => { release(); }); await settle();
+  expect(parts()).toEqual(['said', 'meetings', 'opened', 'talks', 'people']);
+});
+it('a hall that answers nothing does not keep the page back', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    net.meetHold = new Promise<void>(() => undefined);
+    await act(async () => root.render(<CohortPlace cohortId="c-1" moments={moments} timezone="Asia/Seoul" locale="ko-KR" said={<p data-said />} onLeft={() => undefined} />)); await settle();
+    expect(rows()).toEqual([]);
+    await act(async () => { vi.advanceTimersByTime(2_000); }); await settle();
+    expect(rows()).toHaveLength(2); expect(host.querySelector('[data-act="leave"]')).not.toBeNull();
+  } finally { vi.useRealTimers(); }
 });
