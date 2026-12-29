@@ -37,6 +37,7 @@ import { INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./in
 import { everIntroduced, lockPeople, meaningReady, POOL_LIMIT, readMaterialIndex, readNames, readThemeVectors, VECTORS_PER_PERSON, type ThemeEmbedder } from "./introductions.js";
 import { comeIn, openChat, turnAwayFound } from "./people-chats.js";
 import { all, DEALT_DAYS, drawColour, GONE, HELD_DAYS, holdChat, inOne, no, one, peopleAvailable, REPORT_DAYS, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
+import { checkWords, nameShown } from "./people-held.js";
 import { standingLines } from "./people-lines.js";
 import { tell } from "./people-tellings.js";
 import { colourView, plainWords, topicView, type ColourView, type PeopleLocale } from "./people-words.js";
@@ -80,9 +81,12 @@ export async function readFinding(db: Db, profileId: string): Promise<FindingSta
 export interface FindingChange { on: boolean; /** Absent: leave the line as it is. */ line?: string | null; /** The thought it was begun from. */ from?: string | null; revision: number; nightFrom: number | null }
 /** The thought under the line is one they refused, or its inspirations are gone. */
 class ThoughtFell extends Error {}
-export async function setFinding(db: Db, profileId: string, change: FindingChange): Promise<{ ok: true; look: boolean } | Refusal> {
+export async function setFinding(db: Db, profileId: string, change: FindingChange): Promise<{ ok: true; look: boolean; help: boolean } | Refusal> {
   const line = change.line === undefined || change.line === null ? change.line : plainWords(change.line, PEOPLE_LINE_MAX);
   if (change.line && !line) return no(400, "line_invalid");
+  /* Read by people who have never written to them. */
+  const said = line ? checkWords(line, false) : { ok: true as const, help: false };
+  if (!said.ok) return said;
   let entryId: string | null = null;
   if (line) {
     /* A line that says a thought of theirs is that thought's, whether or not the page said so. */
@@ -100,7 +104,7 @@ export async function setFinding(db: Db, profileId: string, change: FindingChang
     if (line && !(await standingLines(tx, [profileId])).has(profileId)) throw new ThoughtFell();
     /* Turned off: whatever was open is a no, which nobody is told. Talks they are in go on. */
     if (!change.on) await tx.execute(sql`UPDATE people_found_sides s SET answer = 'no', answered_at = now() FROM people_found f WHERE f.id = s.found_id AND s.profile_id = ${profileId}::uuid AND f.opened_at IS NULL AND s.answer IS DISTINCT FROM 'no'`);
-    return { ok: true as const, look: change.on && !row?.enabled };
+    return { ok: true as const, help: said.help, look: change.on && !row?.enabled };
   }).catch((error: unknown) => { if (error instanceof ThoughtFell) return no(400, "thought_not_found"); throw error; });
 }
 
@@ -138,8 +142,8 @@ async function foundView(db: Reader, side: Side, found: Found, locale: PeopleLoc
       FROM people_found_sides s JOIN profiles p ON p.id = s.profile_id WHERE s.found_id = ${found.id}::uuid AND s.id <> ${side.id}::uuid`));
     const line = other?.mayRead ? (await standingLines(db, [other.id])).get(other.id) ?? null : null;
     /* A name stands beside a line, and only while both are in the program: with the line gone, an account erased and a line taken away are one page. */
-    const named = other && line && await stillShare(db, found.programId, [side.profileId, other.id]) ? other.name.trim() : "";
-    view.person = { colour: colourView(side.facing!, locale), name: named || null, line };
+    const named = other && line && await stillShare(db, found.programId, [side.profileId, other.id]) ? nameShown(other.name) : null;
+    view.person = { colour: colourView(side.facing!, locale), name: named, line };
   }
   return view;
 }

@@ -9,6 +9,8 @@
  * A student who opens the link inside KakaoTalk, Instagram or Threads met
  * Google's pebble, lit, and pressing it ended on Google's refusal (2026-12-29).
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -23,6 +25,7 @@ import { AuthProvider } from '../src/lib/auth-context';
 import { CreatureStage } from '../src/components/onboarding/CreatureStage';
 import { RememberScreen } from '../src/components/onboarding/EntryScreens';
 import { inAppBrowser, insideAnApp, wayToARealBrowser } from '../src/lib/in-app-browser';
+import { leaveAtTheDoor } from '../src/lib/shares-waiting';
 import LoginPage from '../src/pages/Login';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,9 +48,9 @@ afterEach(() => {
   said.clear();
 });
 async function open(path: string, state?: object) {
-  await act(async () => root.render(<MemoryRouter initialEntries={[{ pathname: path, state }]}><AuthProvider><Routes>
+  await act(async () => root.render(<MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}><AuthProvider><Routes>
     <Route path="/login" element={<LoginPage />} />
-    <Route path="/remember" element={<CreatureStage><RememberScreen locale="ko-KR" onNotNow={() => {}} /></CreatureStage>} />
+    <Route path="/remember" element={<CreatureStage><RememberScreen locale="ko-KR" onBack={() => {}} /></CreatureStage>} />
   </Routes></AuthProvider></MemoryRouter>));
   await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
 }
@@ -106,13 +109,42 @@ it('on an iPhone where no app opens another, the address is copied in the press 
   expect(host.querySelector('.onb-address')?.textContent).toMatch(/\/login\?/);
 });
 
-it('before the first answers are kept, nothing leads out of the page that holds them', async () => {
-  say('userAgent', INSTAGRAM);
-  await open('/remember');
+/* REPLACES "before the first answers are kept, nothing leads out of the page that holds
+   them" (2026-12-29): nothing is answered before an account, so nothing is held. */
+it('where an account is made, the browser is the act and email the other way, and where they were going goes along', async () => {
+  say('userAgent', KAKAO); await open('/remember', { from: '/join/ABCD2345?a=1' });
+  const out = host.querySelector<HTMLAnchorElement>('.onb-peb--lit[data-act="open-elsewhere"]')!;
+  expect(out.textContent).toBe('브라우저에서 열기');
+  const there = new URL(new URL(out.href).searchParams.get('url')!);
+  expect(there.pathname).toBe('/login');
+  expect(Object.fromEntries(there.searchParams)).toEqual({ signup: '1', lang: 'ko-KR', returnTo: '/join/ABCD2345?a=1' });
   expect(google()).toBe(false);
+  expect(host.querySelector('.onb-unfold:not([hidden])')).toBeNull();
+  expect(host.textContent).toContain('이 앱 안에서는 Google 로그인이 안 돼요.');
+  await act(async () => [...host.querySelectorAll('button')].find(one => one.textContent === '이메일로 계속하기')!.click());
   expect(host.querySelector('.onb-unfold:not([hidden]) input[type="email"]')).not.toBeNull();
-  expect(host.querySelector('[data-in-app]')?.textContent).toContain('이메일로');
+  expect(host.querySelector('[data-act="open-elsewhere"]'), 'two acts beside the fields').toBeNull();
+  act(() => root.unmount()); root = createRoot(host);
+  /* where the app opens nothing, the button says what it does */
+  say('userAgent', INSTAGRAM); await open('/remember');
+  expect(host.querySelector('.onb-peb--lit[data-act="copy-address"]')?.textContent).toBe('주소 복사하기');
+});
+
+it('the address left with speaks the language chosen there and is the account page, with Google', async () => {
+  await open('/login?signup=1&lang=en-US&returnTo=%2Fjoin%2FABCD2345');
+  expect(google()).toBe(true);
+  expect(host.textContent).not.toMatch(/[가-힣]/);
+});
+
+it('with something shared waiting in this very tab, or an answer held, it still stays', async () => {
+  leaveAtTheDoor({ title: '', text: 'words from another page', url: '', via: 'share', at: Date.now() });
+  say('userAgent', KAKAO); await open('/remember');
   expect(host.querySelector('[data-act="copy-address"], [data-act="open-elsewhere"]')).toBeNull();
+  expect(host.querySelector('.onb-unfold:not([hidden]) input[type="email"]')).not.toBeNull();
+  sessionStorage.clear();
+  /* the proof that there is nothing else to lose: the held answers are emptied, and nothing adds one */
+  const held = readFileSync(resolve(__dirname, '../src/lib/onboarding-answers.ts'), 'utf8');
+  expect([...held.matchAll(/\banswers\s*(?:=(?!=)|\.(?:push|unshift|splice)|\[)[^;]*/g)].map(([said]) => said)).toEqual(['answers = []', 'answers = []']);
 });
 
 it('in a real browser nothing of this is there', async () => {
