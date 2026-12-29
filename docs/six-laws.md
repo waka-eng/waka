@@ -586,15 +586,16 @@ principle is words.
 ### One menu, one line, one label (2026-12-29)
 
 A line's ⋯ had a mark on each row and a principle's had none, for one menu: the
-words are enough, so neither has. A talk's two acts on the organizer's page
+words are enough, so neither has, and nor has the ⋯ of an opened inspiration or of a
+chat's row. A talk's two acts on the organizer's page
 stood one under the other; they share a line. A principle's choices began 14px
 left of its card on a short desk; they are as wide as the card. The question
 of who sees a talk's line stood between that line's acts; it stands under them
 all from 640px up. And the
 notepad said "영감 저장" to eyes and "메모 저장하기" to a screen reader; it says one.
 **Held by** `line-page`, `cohort-console`, `share-looks-on-the-edge`, `desk-walk`.
-**Look next** at the ⋯ of an opened inspiration and of a chat's row: both still
-have marks.
+**Look next** at the notepad's own overflow: its rows keep the marks because they are
+the bar's tools, folded away.
 
 ## Law 4 — Don't print what the person can already see or already knows
 

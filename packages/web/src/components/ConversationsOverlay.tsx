@@ -538,7 +538,7 @@ function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, on
           <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={say("worldMoreActions")}>
             <button type="button" role="menuitem" className="waka-add-row" data-row-delete=""
               onClick={() => { menu.close(false); onErase(item.current); }}>
-              <HomeActionIcon kind="erase" /><span>{say("worldDelete")}</span>
+              <span>{say("worldDelete")}</span>
             </button>
           </div>
         ) : null}

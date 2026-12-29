@@ -162,10 +162,10 @@ export function NoteTools(props: {
      open with no way to remove it). */
   const menu = <MoreMenu label={props.moreLabel ?? "More"} disabled={props.saving}
     rows={[
-      ...(props.onNotQuite && props.notQuiteLabel ? [{ label: props.notQuiteLabel, icon: "bubble" as const, act: props.onNotQuite }] : []),
-      ...(props.onShare && props.shareLabel ? [{ label: props.shareLabel, icon: "share" as const, act: props.onShare }] : []),
-      ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, icon: "download" as const, act: props.onDownload }] : []),
-      { label: props.eraseLabel, icon: "erase" as const, act: props.onErase, disabled: props.eraseDisabled },
+      ...(props.onNotQuite && props.notQuiteLabel ? [{ label: props.notQuiteLabel, act: props.onNotQuite }] : []),
+      ...(props.onShare && props.shareLabel ? [{ label: props.shareLabel, act: props.onShare }] : []),
+      ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, act: props.onDownload }] : []),
+      { label: props.eraseLabel, act: props.onErase, disabled: props.eraseDisabled },
     ]} />;
   /* BACK THEN SAVE after the tools' rule, the save page's order; the ⋯ is
      the last of the tools. */
@@ -415,7 +415,7 @@ export function NoteTools(props: {
 function MoreMenu(props: {
   label: string;
   disabled?: boolean;
-  rows: Array<{ label: string; icon: "bubble" | "share" | "download" | "erase"; act: () => void; disabled?: boolean }>;
+  rows: Array<{ label: string; act: () => void; disabled?: boolean }>;
 }): JSX.Element {
   const menu = useDockMenu(props.disabled);
   return (
@@ -430,12 +430,12 @@ function MoreMenu(props: {
            the right of the screen (`.waka-more-menu`). */
         <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={props.label}>
           {props.rows.map((row) => (
-            <button key={row.icon} type="button" role="menuitem" className="waka-add-row" aria-label={row.label} disabled={row.disabled}
+            <button key={row.label} type="button" role="menuitem" className="waka-add-row" aria-label={row.label} disabled={row.disabled}
               /* FOCUS GOES BACK TO ⋯ FIRST, then the row acts: Share opens
                  its sheet from there, and Delete takes the note (and the ⋯)
                  away, after which the archive puts focus on its Undo line. */
               onClick={() => { menu.close(true); row.act(); }}>
-              <HomeActionIcon kind={row.icon} /><span>{row.label}</span>
+              <span>{row.label}</span>
             </button>
           ))}
         </div>

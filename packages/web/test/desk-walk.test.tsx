@@ -135,3 +135,11 @@ it('says the notepad\'s field to a screen reader as it is said to eyes, in both 
   expect(source('components/InspirationComposer.tsx')).toMatch(/jar-inspiration-composer"[^>]*aria-label=\{say\('worldComposeBodyPlaceholder'\)\}/);
   expect(source('pages/Home.tsx')).toMatch(/aria-label=\{say\(standingAsAgent \? 'worldKeepPlaceholderAgent' : 'worldKeepPlaceholderMine'\)\}/);
 });
+
+it('draws every ⋯ menu of a thing alike: its words and no mark', () => {
+  for (const file of ['components/LineMore.tsx', 'components/NoteTools.tsx', 'components/ConversationsOverlay.tsx']) {
+    const rows = source(file).match(/<button[^]*?className="waka-add-row"[^]*?<\/button>/g) ?? [];
+    expect(rows.length, `${file} has no menu row to read`).toBeGreaterThan(0);
+    for (const row of rows) expect(row, `${file} draws a mark in its menu`).not.toContain('HomeActionIcon');
+  }
+});

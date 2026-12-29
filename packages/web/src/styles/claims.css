@@ -6435,13 +6435,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   cursor: pointer;
 }
 
-.waka-add-row svg {
-  flex: none;
-  width: 1.4em;
-  height: 1.4em;
-  color: var(--muted);
-}
-
 .waka-add-row:hover,
 .waka-add-row:focus-visible {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
