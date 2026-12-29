@@ -4,8 +4,8 @@
  * of them; PUT `/answer` is their press, and null takes it back.
  *
  * Their own session on their own profile only: for an agent, a key or a guest the door
- * is not there. Nobody else is ever told what they pressed, a program's organizer least
- * of all (`brought-back.db.test.ts` reads every door an organizer has).
+ * is not there. Nobody else is ever told what they pressed, those who run a program
+ * least of all (`brought-back.db.test.ts` reads every door they have).
  */
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';

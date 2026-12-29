@@ -182,6 +182,15 @@ describe('which wants stayed', () => {
     expect(back!.items.map(item => item.id)).not.toContain(paper);
     now = after(60); expect((await stands(who))?.kind, 'the program has no question left; a month with nothing saved has its own').toBe('alone');
   });
+  it('the one they picked on the last evening is held already, and is not one of the three', async () => {
+    const { who, wish, garage, paper } = await student(), other = await student();
+    now = seoul('2027-01-29', '20:00'); await answer(who, 'evening', garage, 'picked');
+    now = after(21); expect((await stands(who))!.items.map(item => item.id).sort()).toEqual([wish, paper].sort());
+    /* one in front of them already keeps its place */
+    expect((await stands(other.who))!.items.map(item => item.id)).toContain(other.garage); await send(other.who, 'shown', { kind: 'stayed', id: other.garage });
+    await t.sql`INSERT INTO brought_back (profile_id, group_id, inspiration_id, kind, answer, answered_at) VALUES (${other.who.profileId}, ${other.groupId}, ${other.garage}, 'evening', 'picked', now())`;
+    expect((await stands(other.who))!.items.map(item => item.id)).toContain(other.garage);
+  });
   it('one press each, the same three all along, and a press is changed and taken back the same visit', async () => {
     const { who } = await student(); now = after(21);
     const [a, b, c] = await three(who);
@@ -236,6 +245,11 @@ describe('anybody, in no program, who has saved nothing for a month', () => {
     await send(who, 'shown', { kind: 'alone', id: garage });
     now = after(32); expect(await stands(who), 'seen once and asked again the next day').toBeNull();
     now = after(62); expect(await stands(who), 'the same one asked twice').toBeNull();
+  });
+  it('not the one they picked in a program', async () => {
+    const { who, garage } = await alone(), wish = (await t.sql`SELECT id FROM inspirations WHERE profile_id = ${who.profileId} AND text = ${WISH}`)[0]!.id, groupId = await program(await person()); await join(groupId, who); programs = false;
+    await t.sql`INSERT INTO brought_back (profile_id, group_id, inspiration_id, kind, answer, shown_at, answered_at) VALUES (${who.profileId}, ${groupId}, ${wish}, 'evening', 'picked', ${after(-39).toISOString()}, ${after(-39).toISOString()})`;
+    expect((await stands(who))!.items.map(item => item.id)).toEqual([garage]);
   });
   it('nothing for somebody who saved this month, or never', async () => {
     const { who } = await alone(); await save(who, '좋아하는 의자를 하나 샀다 앉아 보니 좋다', after(-10));

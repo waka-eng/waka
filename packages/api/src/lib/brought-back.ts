@@ -77,6 +77,10 @@ export const goneQuiet = (profileId: string, id: SQL = sql`"inspirations"."id"`)
 export const answeredHere = (profileId: string): SQL => sql`EXISTS (SELECT 1 FROM brought_back back WHERE back.profile_id = ${profileId}::uuid
   AND back.inspiration_id = "inspirations"."id" AND back.answer IN ('did', 'still') AND back.answered_at > now() - interval '365 days')`;
 
+/** One they picked as what to do: WAKA holds it already, so it is not asked whether it still moves them. */
+const holds = async (db: Pick<Db, 'select'>, profileId: string): Promise<Set<string | null>> => new Set((await db.select({ id: broughtBack.inspirationId }).from(broughtBack)
+  .where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.answer, 'picked')))).map(row => row.id));
+
 export interface Program { groupId: string; first: Date; last: Date; /** Five in the morning after the last talk, where the program is. */ home: Date; zone: string }
 
 /** The program of theirs that ended last, as its schedule stands now. A talk that runs past midnight is still that evening's. */
@@ -179,7 +183,7 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
   const answers = new Map(mine.map(row => [row.inspirationId!, row.answer]));
   const had = answers.size ? await db.select({ id: inspirations.id, text: inspirations.text, createdAt: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...answers.keys()]), isNull(inspirations.memoryExcludedAt))).orderBy(asc(inspirations.createdAt)) : [];
-  const days = new Set(had.map(row => row.createdAt.toDateString())), rest = (await week()).filter(row => !answers.has(row.id));
+  const days = new Set(had.map(row => row.createdAt.toDateString())), held = await holds(db, profileId), rest = (await week()).filter(row => !answers.has(row.id) && !held.has(row.id));
   const items = [...had, ...rest.filter(row => !days.has(row.createdAt.toDateString())), ...rest.filter(row => days.has(row.createdAt.toDateString()))].slice(0, STAYED_MOST);
   return items.some(row => !answers.get(row.id)) ? { ...base, items: items.map(row => view(row, answers.get(row.id) ?? null)) } : null;
 }
@@ -191,7 +195,7 @@ async function alone(db: Reader, profileId: string, today: Date, now: Date): Pro
   const rows = await db.select().from(broughtBack).where(and(eq(broughtBack.profileId, profileId), inArray(broughtBack.kind, ['alone', 'stayed'])));
   const standing = rows.find(row => row.kind === 'alone' && row.shownAt >= today && !row.answer);
   if (!standing && rows.some(row => (row.answeredAt ?? row.shownAt) > monthAgo)) return null;
-  const asked = new Set(rows.map(row => row.inspirationId));
+  const asked = new Set([...rows.map(row => row.inspirationId), ...await holds(db, profileId)]);
   const own = (await ownWords(db, profileId, lt(inspirations.createdAt, monthAgo))).reverse();
   const item = standing ? own.find(row => row.id === standing.inspirationId) : own.filter(row => !asked.has(row.id)).sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)))[0];
   return item ? { kind: 'alone', groupId: null, items: [view(item)] } : null;

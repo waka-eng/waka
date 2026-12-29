@@ -54,6 +54,7 @@ const ORGANIZER_ROUTES: Record<string, Kind> = {
   'GET /:groupId/reading-totals': 'counts',
   'GET /:groupId/meeting-totals': 'counts',
   'GET /:groupId/outcomes': 'counts',
+  'GET /:groupId/month-on': 'counts',
   'POST /:groupId/meetings': 'writes',
   'GET /:groupId/pod-proposals': 'named',
   'POST /:groupId/pod-proposals': 'named',
