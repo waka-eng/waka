@@ -48,6 +48,7 @@ import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
 import { confirmedPrinciples, earlierStatements, putRight, standingSignal } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
+import { pastThoughts } from "../lib/past-thoughts.js";
 import { askForNewFromOld, newFromOldAvailable } from "../lib/new-from-old.js";
 import { loadPersonAnswers, theirWordsFor } from "../lib/person-answers.js";
 import { isRefused, saidNo } from "../lib/said-no.js";
@@ -90,6 +91,10 @@ const versionsQuerySchema = z
       .pipe(z.number().int().min(1).max(MAX_VERSION_LIMIT))
       .optional(),
   })
+  .strict();
+
+const pastQuerySchema = z
+  .object({ profile: z.string().uuid("profile must be a uuid").optional(), before: z.string().uuid().optional() })
   .strict();
 
 const scopeQuerySchema = z
@@ -645,6 +650,16 @@ export function createTopOfMindRoutes(
     return c.json({ topOfMind: topOfMind && theirOwn ? { ...topOfMind, ...(lineLandingAvailable() ? { lineReports: true } : {}),
       ...(newFromOldAvailable() ? { allReadReports: true } : {}),
       ...(looksBack ? { questionReports: true, asked } : {}) } : topOfMind }, 200);
+  });
+
+  /* How their thoughts changed (`lib/past-thoughts.ts`): a page of them, newest first. */
+  routes.get("/past", async (c) => {
+    const query = pastQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid past thoughts query", details: validationDetails(query.error) }, 400);
+    const db = getDatabase();
+    const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "read", loadProfile);
+    if (!scope.ok) return c.json(scope.body, scope.status);
+    return c.json(await pastThoughts(db, scope.profileId, query.data.before), 200);
   });
 
   routes.get("/versions", async (c) => {

@@ -77,6 +77,15 @@ function eachNew<Row>(rows: readonly Row[], words: (row: Row) => string, standin
   return chosen;
 }
 
+/** Each save a line was written from still stands under what it cites, and is as it was then. */
+export const groundStands = (profileId: string) => sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
+          THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
+        WHERE NOT EXISTS (SELECT 1 FROM top_of_mind_entry_signals cited JOIN signals ON signals.id = cited.signal_id
+          JOIN signal_evidence proof ON proof.signal_id = cited.signal_id AND proof.profile_id = ${profileId}::uuid AND proof.owner_profile_id = ${profileId}::uuid
+          JOIN inspiration_revisions material ON material.inspiration_id = proof.inspiration_id AND material.profile_id = proof.owner_profile_id
+          WHERE cited.entry_id = "top_of_mind_entries"."id" AND proof.inspiration_id::text = ground.save_id
+            AND (material.personal_revision = 1 OR material.updated_at <= "top_of_mind_entries"."created_at") AND ${evidenceSupportCurrent('proof')}))`;
+
 /** `standing`: every line of the reading in front of them, the ones that ask first. */
 export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), stands?: string): Promise<EarlierStatement[]> {
   const since = new Date(now.getTime() - EARLIER_DAYS * 86_400_000).toISOString();
@@ -98,14 +107,7 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
           AND coalesce(answer.target_revision, 1) = judged.body_revision AND judged.body = "top_of_mind_entries"."body"
         ORDER BY answer.created_at DESC, answer.id DESC LIMIT 1), true)`,
       personalEntrySupportCurrent(profileId),
-      /* Each save it was written from still stands under what it cites, and is as it was then. */
-      sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
-          THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
-        WHERE NOT EXISTS (SELECT 1 FROM top_of_mind_entry_signals cited JOIN signals ON signals.id = cited.signal_id
-          JOIN signal_evidence proof ON proof.signal_id = cited.signal_id AND proof.profile_id = ${profileId}::uuid AND proof.owner_profile_id = ${profileId}::uuid
-          JOIN inspiration_revisions material ON material.inspiration_id = proof.inspiration_id AND material.profile_id = proof.owner_profile_id
-          WHERE cited.entry_id = "top_of_mind_entries"."id" AND proof.inspiration_id::text = ground.save_id
-            AND (material.personal_revision = 1 OR material.updated_at <= "top_of_mind_entries"."created_at") AND ${evidenceSupportCurrent('proof')}))`))
+      groundStands(profileId)))
     .orderBy(desc(topOfMinds.version), asc(topOfMindEntries.sortOrder));
   /* Whichever reading its id is of, it is its words that stand. */
   const words = stands && (rows.find(row => row.id === stands)?.body ?? (await db.select({ body: topOfMindEntries.body }).from(topOfMindEntries)
