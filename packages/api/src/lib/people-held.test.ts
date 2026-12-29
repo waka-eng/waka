@@ -6,7 +6,7 @@
 import { expect, it, vi } from "vitest";
 
 import { checkWords, nameShown, readWords } from "./people-held.js";
-import { HELD_WORDS, NEEDS_HELP, type HeldList } from "./people-held-words.js";
+import { HELD_WORDS, NEEDS_HELP, SPELLINGS, type HeldList } from "./people-held-words.js";
 import { helpText, PEOPLE_HELD } from "./people-words.js";
 
 const LISTS = Object.entries(HELD_WORDS) as Array<[HeldList, (typeof HELD_WORDS)[HeldList]]>;
@@ -14,13 +14,19 @@ const sent = (words: string) => readWords(words).held === null;
 
 it("every list has at least as many ordinary look-alikes as words it stops, and none twice", () => {
   for (const [name, list] of [...LISTS, ["help", NEEDS_HELP] as const]) { expect(list.pass.length, name).toBeGreaterThanOrEqual(list.stop.length); expect(new Set([...list.stop, ...list.pass]).size, name).toBe(list.stop.length + list.pass.length); }
-  expect(LISTS.reduce((sum, [, list]) => sum + list.stop.length, 0), "small enough to read in one sitting").toBeLessThan(80);
+  expect(LISTS.reduce((sum, [, list]) => sum + list.stop.length, 0), "small enough to read in one sitting").toBeLessThan(100);
 });
 it.each(LISTS)("%s: each is held, alone and inside a sentence", (name, list) => {
   for (const word of list.stop) for (const words of [word, /[가-힣]/.test(word) ? `야 ${word}` : `Hey, ${word.toUpperCase()}!`]) expect(readWords(words), words).toEqual({ held: name, help: false });
 });
 it.each(LISTS)("%s: every look-alike is sent, alone and inside a sentence", (_name, list) => {
   for (const word of list.pass) for (const words of [word, `음 ${word} ㅋㅋ`, `well ${word} ok`]) expect(readWords(words).held, words).toBeNull();
+});
+it("the slur against disabled people is held when it is aimed at somebody, however it is spelled", () => {
+  for (const [word, ways] of SPELLINGS) for (const way of ways) expect(way.length, way).toBe(word.length);
+  for (const word of ["병신", "븅신", "빙신", "ㅂㅅ", "병 신", "병.신", "ㅂㅕㅇㅅㅣㄴ"]) for (const words of [word, `${word}ㅋㅋㅋ`, `야 ${word}아`, `진짜 ${word}!!`, `${word} 새끼`, `너 ${word}이냐?`, `너 완전 ${word} 같은 놈`, `니가 ${word}이지`]) expect(readWords(words).held, words).toBe("slurs");
+  for (const words of ["이 병신 같은 코드", "아 컴퓨터 병신이야 또 꺼졌어", "나 진짜 병신이야", "내가 병신이네 그걸 까먹고", "나 진짜 병신 같아", "나한테 병신이라고 했어", "걔가 나보고 병신이래", "2016년은 병신년이야", "병신년에 태어난 원숭이띠", "이청준의 병신과 머저리 읽어 봤어?", "공옥진의 병신춤 영상", "질병 신고는 어디에 해?", "간병 신청했어", "신나게 빙 돌자", "빙신나게 놀았다", "지금 ㅂㅅ 탔어", "ㄱㅂㅅ", "깜둥이라고 놀림받았어"]) expect(readWords(words), words).toEqual({ held: null, help: false });
+  expect(sent("넌 병신이야")).toBe(false); expect(sent("짱깨는 꺼져")).toBe(false); expect(sent("넌 병신이라고")).toBe(false);
 });
 it("where help is: for each of its phrases, and for no look-alike of one", () => {
   for (const word of NEEDS_HELP.stop) expect(readWords(`그게 ${word}`), word).toEqual({ held: null, help: true });
@@ -32,7 +38,7 @@ it("is read past capitals, dots, gaps, jamo typed apart and letters held down", 
   for (const words of ["나 이제 나가. 죽어라 뛰어야 돼", "I have to go. Die hard is on tonight", "let me go!\ndie Katze ist da"]) expect(sent(words), words).toBe(true);
 });
 it("ordinary swearing, films, food, games and work are sent", () => {
-  for (const words of ["아 씨발 진짜 짜증나", "이 병신 같은 코드", "fuck this shit", "오늘 분위기 죽인다", "배고파 죽겠다", "웃겨 죽는 줄", "죽 먹을래?", "감기라며, 찾아가서 죽 사다 줄게", "한강 간 할머니가 사진 보냈어", "이 가방 가죽 어때?", "나 가죽 어때?", "내 맘 충분히 알지", "여긴 짱 깨끗하다", "저쪽 바리스타가 추천했어", "시험 때문에 가서 죽어라 공부했어", "this deadline is killing me", "I'd kill for a coffee", "kill the process and restart", "Kiki and Spike went to Nigeria", "he skipped the grape you gave him", "내일 2.30에 봐", "node.js 써 봤어?", "3.5kg 빠졌어"])
+  for (const words of ["아 씨발 진짜 짜증나", "이 병신 같은 코드", "존나 웃기네 미친놈", "fuck this shit", "오늘 분위기 죽인다", "배고파 죽겠다", "웃겨 죽는 줄", "죽 먹을래?", "감기라며, 찾아가서 죽 사다 줄게", "한강 간 할머니가 사진 보냈어", "이 가방 가죽 어때?", "나 가죽 어때?", "내 맘 충분히 알지", "여긴 짱 깨끗하다", "저쪽 바리스타가 추천했어", "시험 때문에 가서 죽어라 공부했어", "this deadline is killing me", "I'd kill for a coffee", "kill the process and restart", "Kiki and Spike went to Nigeria", "he skipped the grape you gave him", "내일 2.30에 봐", "node.js 써 봤어?", "3.5kg 빠졌어"])
     expect(readWords(words, false), words).toEqual({ held: null, help: false });
 });
 it("somebody who writes that they want to die or are being hurt is always sent, and shown where help is", () => {

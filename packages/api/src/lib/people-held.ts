@@ -11,7 +11,7 @@
  */
 import { saidHeavy } from "./conversation-turn.js";
 import { no, type Refusal } from "./people-base.js";
-import { HELD_WORDS, NEEDS_HELP, type HeldList, type WordList } from "./people-held-words.js";
+import { HELD_WORDS, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
 
 /* ── reading past what is done to get round a list ─────────────────────── */
 
@@ -21,6 +21,9 @@ const FIRST = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ", VOWEL
 const inSet = (set: string, ch: string | undefined): boolean => ch !== undefined && ch !== " " && set.includes(ch);
 const syllable = (ch: string | undefined): boolean => ch !== undefined && ch >= "가" && ch <= "힣";
 const isOpen = (ch: string) => (ch.charCodeAt(0) - 0xac00) % 28 === 0;
+
+/** Another spelling of a listed word, as that word. The same length, so nothing after it moves. Jamo alone count only where no other stands beside them. */
+const spelled = (said: string) => SPELLINGS.reduce((text, [word, ways]) => text.replace(new RegExp(ways.map((way) => (/[ㄱ-ㅎ]/.test(way) ? `(?<![ㄱ-ㅊㅌㅍㅏ-ㅣ])${way}(?![ㄱ-ㅊㅌㅍㅏ-ㅛㅡ-ㅣ])` : way)).join("|"), "g"), word), said);
 
 /** Every letter plainly: small, whole syllables where jamo were typed apart, "|" where a sentence ended, a space for anything else. */
 function plainly(said: string): Read {
@@ -33,15 +36,17 @@ function plainly(said: string): Read {
     i = next;
   }
   const out: Read = { text: "", at: [] }, put = (ch: string, at: number) => { out.text += ch; for (let k = 0; k < ch.length; k += 1) out.at.push(at); };
+  put("|", 0);
   for (let i = 0; i < letters.length; i += 1) {
     const [ch, at] = letters[i]!, of = (n: number) => letters[i + n]?.[0];
     let whole: string | null = null, typed = false;
     if (inSet(FIRST, ch) && inSet(VOWELS, of(1))) { whole = String.fromCharCode(0xac00 + (FIRST.indexOf(ch) * 21 + VOWELS.indexOf(of(1)!)) * 28); typed = true; i += 1; }
     else if (syllable(ch)) whole = ch;
     /* A consonant left standing goes under the syllable before it, but not "ㅋㅋ" and not one that begins the next. */
-    if (whole && isOpen(whole) && inSet(LAST, of(1)) && !/[ㅋㅎ]/.test(of(1)!) && !inSet(VOWELS, of(2)) && (syllable(of(2)) || inSet(FIRST, of(2)) && inSet(VOWELS, of(3)) || typed && !inSet(FIRST, of(2)))) { whole = String.fromCharCode(whole.charCodeAt(0) + LAST.indexOf(of(1)!)); i += 1; }
+    if (whole && isOpen(whole) && inSet(LAST, of(1)) && !/[ㅋㅎ]/.test(of(1)!) && !inSet(VOWELS, of(2)) && (syllable(of(2)) || inSet(FIRST, of(2)) && inSet(VOWELS, of(3)) || typed && (!inSet(FIRST, of(2)) || /[ㅋㅎ]/.test(of(2)!)))) { whole = String.fromCharCode(whole.charCodeAt(0) + LAST.indexOf(of(1)!)); i += 1; }
     put(whole ?? (inSet(FIRST, ch) || inSet(VOWELS, ch) ? " " : ch), at);
   }
+  put("|", Math.max(0, said.length - 1));
   return out;
 }
 const without = (read: Read, drop: (i: number) => boolean): Read => { const keep = read.at.map((_, i) => i).filter((i) => !drop(i)); return { text: keep.map((i) => read.text[i]).join(""), at: keep.map((i) => read.at[i]!) }; };
@@ -64,7 +69,7 @@ interface Ready { ko: RegExp | null; en: RegExp | null }
 /** Longest first, and each found wherever it begins, also inside another. */
 function ready(phrases: readonly string[]): Ready {
   const longest = (list: string[]) => list.sort((a, b) => b.length - a.length).join("|");
-  const ko = phrases.filter(isKorean).map((one) => one.replace(/ /g, "")), en = phrases.filter((one) => !isKorean(one)).map((one) => (one.includes(" ") ? one.replace(/ /g, " ?") : `${one}s?`));
+  const ko = phrases.filter(isKorean).map((one) => one.replace(/ /g, "").replace(/\.$/, "\\|")), en = phrases.filter((one) => !isKorean(one)).map((one) => (one.includes(" ") ? one.replace(/ /g, " ?") : `${one}s?`));
   return { ko: ko.length ? new RegExp(`(?=(${longest(ko)}))`, "g") : null, en: en.length ? new RegExp(`(?<![a-z0-9])(?=((?:${longest(en)})(?![a-z0-9])))`, "g") : null };
 }
 interface Hit { from: number; to: number; before: string; after: string }
@@ -82,6 +87,8 @@ const LISTS = Object.entries(HELD_WORDS).map(([name, list]) => [name as HeldList
 
 /** Somebody else's words, told: "나가 죽어라고 했어", "he said I will kill you". And said to the writer: that is being hurt. */
 const TOLD_AFTER = /^(?:라고|라는|래|대|다고|거라고|야라고|고|는|이래|그래|이랬|그랬|하는|했)/, TOLD_BEFORE = /\b(?:said|says|saying|yelled|texted|wrote|(?:told|tells?|telling) (?:me|him|her|them|us|you)(?: to)?|(?:tells?|telling|told) people to) $/;
+/** A slur told, or said of oneself, is aimed at nobody here: "깜둥이라고 놀림받았어", "나 진짜 병신이야". */
+const CALLED = /^(?:이)?(?:라고(?:했|하|한|해|놀|불|부르|그|들|욕)|라는(?:말|소리|욕))|^(?:이)?래/, OF_ME = /\|(?:아|하)?(?:나|난|나는|내가|저|전|저는|제가)(?:진짜|완전|정말|그냥|너무|참)*$/;
 const TO_ME = /(?:나보고|저보고|나더러|저더러)[가-힣]{0,12}$|\b(?:told|tells?|telling|texted) me(?: to)? $/;
 /** Dying, asked of the other or held over them, is not the writer's own. */
 const OF_THEM = /죽고 ?싶(?:냐|니|나(?=[\s?!]|$)|어\s*\?|지\s*\?|게 ?(?:만들어|해) ?(?:줄|주))|\b(?:do |did |are )?(?:you|u)(?:'re|’re| are)?(?: really| gonna| going to| will)? (?:want to|wanna) die\b|\b(?:make|making) (?:you|u) (?:want to|wanna) die\b/giu;
@@ -91,7 +98,7 @@ const LINK = /\bhttps?:\/\/|\bwww\.\S|(?<![\p{L}\p{N}@.])[a-z0-9][a-z0-9-]*(?:\.
 export type HeldBy = HeldList | "link";
 /** `links`: whether this one may send a link here. */
 export function readWords(words: string, links = true): { held: HeldBy | null; help: boolean } {
-  const said = words.normalize("NFC"), read = plainly(said), ways = { ko: both(korean(read)), en: both(read).map(english) };
+  const said = words.normalize("NFC"), read = plainly(spelled(said)), ways = { ko: both(korean(read)), en: both(read).map(english) };
   let rest = said, by: HeldList | null = null, help = hitsOf(HELP, ways).length > 0;
   for (const [name, list] of LISTS) for (const hit of hitsOf(list, ways)) {
     /* What is told to the other is not read as the writer's own wish to die. */
@@ -100,6 +107,7 @@ export function readWords(words: string, links = true): { held: HeldBy | null; h
       if (TO_ME.test(hit.before)) { help = true; continue; }
       if (TOLD_AFTER.test(hit.after) || TOLD_BEFORE.test(hit.before)) continue;
     }
+    if (name === "slurs" && (CALLED.test(hit.after) || OF_ME.test(hit.before))) continue;
     by ??= name;
   }
   help ||= saidHeavy([rest.replace(OF_THEM, " ")]);

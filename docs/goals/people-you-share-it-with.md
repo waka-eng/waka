@@ -131,11 +131,14 @@ file for the founder to read and approve before `WAKA_PEOPLE` is on: `people-hel
 - Read: messages, answers, the line others see, what a group is about. A name with a held
   word in it is shown as a colour. A line of one's own, and a report, are never held.
 - Held: slurs, sexual threats, threats of violence, telling somebody else to hurt themselves.
-  Ordinary swearing is sent. The writer keeps their words and reads one plain line; the
+  Ordinary swearing is sent; "병신" is held when aimed at a person. The writer keeps their words and reads one plain line; the
   other is told nothing; only which list it was is counted.
 - **Somebody who writes that they want to die or are being hurt is never refused**, whatever
   else is in it. It is sent, and `help` comes back to the writer alone: what WAKA says in a
   chat, with 109 and 119 in Korean. It is not kept, counted or logged. The page has to show it.
+  112 (police) and 1366 (the women's line) are for the founder to check before they go in.
+- For a day after it WAKA proposes nothing in that talk: no meeting, no time, no play. To the
+  other it is the silence of any talk where WAKA has nothing to say.
 - A link waits until the other has written back.
 - It misses anything clever. Reporting and blocking protect people, so who reads reports
   (below) matters more than this list.

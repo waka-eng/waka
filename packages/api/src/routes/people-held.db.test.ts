@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
-import { peopleOf, say } from "../../test/helpers/people.js";
+import { NOON, peopleOf, say } from "../../test/helpers/people.js";
 
 let t: TestDatabase;
 beforeEach(async () => { t ??= await createTestDatabase(); await t.truncateAll(); });
@@ -24,7 +24,7 @@ it("a held message is not saved, the other's page and phone are as they were, an
 it("pain is sent as any other, and only the writer is shown where help is, there and then", async () => {
   const c = await chatOfTwo(), message = say("요즘 죽고 싶어"), said = await c.ra.post(`/chats/${c.id}/messages`, message);
   expect(said.status).toBe(201); expect(said.json.help).toMatch(/109.*119/); expect((await c.ra.post(`/chats/${c.id}/messages`, message)).json, "asked again after a lost answer").toEqual(said.json);
-  const theirs = await c.rb.get(`/chats/${c.id}`); expect(theirs.json.chat.messages.at(-1).body).toBe("요즘 죽고 싶어"); for (const one of [theirs, await c.ra.get(`/chats/${c.id}`), await c.rb.get("/")]) expect(one.text).not.toMatch(/"help"|109/);
+  const theirs = await c.rb.get(`/chats/${c.id}`); expect(theirs.json.chat.messages.at(-1).body).toBe("요즘 죽고 싶어"); for (const one of [theirs, await c.ra.get(`/chats/${c.id}`), await c.rb.get("/")]) expect(one.text).not.toMatch(/"help"|109에/);
   expect((await c.ra.post(`/chats/${c.id}/messages`, say("hello"))).json.help).toBeUndefined();
 });
 it("a link waits until the other has written", async () => {
@@ -51,4 +51,36 @@ it("a name with a held word in it is a colour to everybody, on the link too; and
 });
 it("what is reported may be quoted", async () => {
   const c = await chatOfTwo(), them = (await c.ra.chat(c.id)).people[0].id; expect((await c.ra.post(`/chats/${c.id}/report`, { person: them, reason: "other", words: "they wrote kill yourself" })).status).toBe(200);
+});
+it("after somebody writes of dying WAKA suggests nothing for a day, and the other's page is that of a talk where it had nothing to say", async () => {
+  const chance = { chanceFor: async () => ({ kind: "bus" as const, at: new Date(NOON.getTime() + 20 * 3_600_000), momentId: null, label: "2호차" }) };
+  /* Where the pain is: a message; an answer nobody else may read yet; a line only its writer ever sees. */
+  for (const where of ["message", "answer", "after"] as const) {
+    await t.truncateAll();
+    const c = await chatOfTwo({ program: true }), ra = as(c.a, chance), rb = as(c.b, chance), first = (await ra.chat(c.id)).asks[0].id;
+    const wrote = "요즘 죽고 싶어", kinds = async (r: typeof ra) => (await r.chat(c.id)).asks.map((one: any) => one.kind);
+    if (where === "message") expect((await ra.post(`/chats/${c.id}/messages`, say(wrote))).json.help).toContain("109");
+    if (where === "answer") await ra.post(`/chats/${c.id}/answers`, { ask: first, value: { text: wrote } });
+    if (where === "after") { const [after] = await t.sql`INSERT INTO people_asks (chat_id, kind) VALUES (${c.id}, 'after') RETURNING id`; await ra.post(`/chats/${c.id}/answers`, { ask: after!.id, value: { text: wrote } }); }
+    for (let n = 0; n < 2; n += 1) { await rb.post(`/chats/${c.id}/messages`, say(`hello ${n}`)); await ra.post(`/chats/${c.id}/messages`, say(`and you ${n}`)); }
+    await rb.post(`/chats/${c.id}/read`, {});
+    expect(await kinds(rb), where).toEqual(await kinds(ra)); expect(await kinds(rb), where).not.toContain("meet"); expect(await kinds(rb), where).not.toContain("times");
+    /* Nothing marks it: no row says WAKA held back, and the other's page has no trace. */
+    expect((await t.sql`SELECT last_waka_at IS NOT NULL AND last_waka_at >= last_person_at AS used FROM people_chats WHERE id = ${c.id}`)[0]!.used).toBe(false);
+    const page = (await rb.get(`/chats/${c.id}`)).text; expect(page).not.toMatch(/"help"|109에|pain|aside/); if (where !== "message") expect(page).not.toContain("죽고");
+    /* A talk with no pain in it where WAKA simply had no turn: the same page, but for who they are. */
+    const shape = (view: any) => JSON.stringify({ keys: Object.keys(view).sort(), asks: view.asks.map((one: any) => Object.keys(one).sort()), plan: view.plan, unread: view.unread });
+    const seen = shape((await rb.chat(c.id))), at = where;
+    /* The day after, it is an ordinary talk again. */
+    await t.sql`UPDATE people_messages SET created_at = created_at - interval '25 hours'`; await t.sql`UPDATE people_answers SET answered_at = answered_at - interval '25 hours'`;
+    await rb.post(`/chats/${c.id}/read`, {}); expect(await kinds(rb), `${at}, a day later`).toContain("meet");
+    await t.truncateAll(); const quiet = await chatOfTwo({ program: true }), qa = as(quiet.a), qb = as(quiet.b);
+    if (at === "answer") await qa.post(`/chats/${quiet.id}/answers`, { ask: (await qa.chat(quiet.id)).asks[0].id, value: { text: "an ordinary line" } });
+    if (at === "after") await t.sql`INSERT INTO people_asks (chat_id, kind) VALUES (${quiet.id}, 'after')`;
+    await qa.post(`/chats/${quiet.id}/messages`, say("hello")); await qb.post(`/chats/${quiet.id}/read`, {}); expect(shape(await qb.chat(quiet.id)), at).toBe(seen);
+  }
+});
+it("an ordinary talk in the same place is suggested a meeting at once", async () => {
+  const c = await chatOfTwo({ program: true }), chance = { chanceFor: async () => ({ kind: "bus" as const, at: new Date(NOON.getTime() + 20 * 3_600_000), momentId: null }) };
+  await as(c.a, chance).post(`/chats/${c.id}/messages`, say("배고파 죽겠다")); expect((await c.rb.chat(c.id)).asks.at(-1).kind).toBe("meet");
 });

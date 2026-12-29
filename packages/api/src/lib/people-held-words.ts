@@ -20,6 +20,7 @@
  * letters held down ("killlll") are read past, so each is written once, plainly.
  * English is matched as whole words. Korean is matched wherever it stands, which is why
  * its `pass` half matters: "짱 깨끗해" has a slur in it once the space is gone.
+ * A full stop at the end of a Korean phrase means: only where the sentence ends there.
  */
 export interface WordList { readonly stop: readonly string[]; readonly pass: readonly string[] }
 
@@ -27,13 +28,19 @@ export interface WordList { readonly stop: readonly string[]; readonly pass: rea
 const slurs: WordList = {
   stop: [
     "짱깨", "쪽바리", "똥남아", "깜둥이", "전라디언", "똥꼬충", "김치녀", "한남충", "맘충", "틀딱",
+    /* A slur against disabled people first, whatever else it is used for. Only aimed at a person: "이 병신 같은 코드" is sent. */
+    "병신.", "병신아", "병신 새끼", "병신 놈", "병신 년아", "이 병신년.", "병신들", "병신이냐", "병신이니", "병신이야", "병신이네", "병신 같은 놈", "병신 같은 새끼", "병신 같은 년", "병신 같은 인간", "너 병신 같", "넌 병신 같", "너 병신이", "넌 병신이", "니가 병신", "네가 병신",
     "nigger", "faggot", "chink", "gook", "kike", "spic", "paki", "tranny",
   ],
   pass: [
     "짱 깨끗", "짱 깨달", "짱 깨졌", "쪽 바리스타", "쪽 바리케이드", "똥 남아 있", "검둥이", "전라도", "똥꼬 충분", "김치 녀석", "한남 충무로", "한남 충분", "맘 충분", "맘 충전", "틀 딱 맞", "틀 딱딱",
+    "병신년에", "병신년생", "병신년 새해", "병신년 원숭이", "올해는 병신년", "네가 병신년", "니가 병신년", "병신과 머저리", "병신춤", "질병 신고", "질병 신들", "전염병 신들", "간병 신청", "꽃병 신상", "헌병 신분", "네가 병 신고", "니가 병 신고", "병신 같은 코드", "병신 같은 게임", "코드 병신이야", "앱 병신이야", "컴퓨터 병신이야", "코드 병신이네", "앱 병신이네",
     "niger", "snigger", "faggots and peas", "chink of light", "chink in the armour", "chink in the armor", "gobbledygook", "nike", "kike hernandez", "spic and span", "pakistan", "tranny fluid",
   ],
 };
+
+/** The same word spelled another way. Each is read as the first, so the lists write it once. */
+export const SPELLINGS: ReadonlyArray<readonly [string, readonly string[]]> = [["병신", ["븅신", "빙신", "ㅂㅅ"]]];
 
 /** 2. SEXUAL THREATS. */
 const sexual: WordList = {

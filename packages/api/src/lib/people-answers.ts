@@ -291,6 +291,7 @@ export async function takeTurn(tx: Tx, chatId: string, options: TurnOptions = {}
     const night = nightOf(member.nightFrom, one<{ locale: string }>(await tx.execute(sql`SELECT preferred_locale AS locale FROM profiles WHERE id = ${member.profileId}::uuid`))?.locale);
     if (night === null || isNight(night, now)) return null;
   }
+  if (await somebodyIsInPain(tx, chatId, now)) return null;
   if (chat.kind === "two" && members.length === 2 && await sharesProgram(tx, chat.programId, members)) {
     const suggested = one(await tx.execute(sql`SELECT 1 FROM people_asks WHERE chat_id = ${chatId}::uuid AND kind IN ('times', 'meet') AND created_at > now() - ${sql.raw(`interval '${MEET_EVERY_DAYS} days'`)} LIMIT 1`));
     if (!suggested) {
@@ -314,6 +315,23 @@ export async function takeDueTurns(db: Db, options: TurnOptions = {}): Promise<n
   for (const { id } of due) if (await inOne(db, async (tx) => (await holdChat(tx, id) ? takeTurn(tx, id, options) : null))) taken += 1;
   return taken;
 }
+/** How long WAKA proposes nothing after it: the rest of that day, wherever they are. */
+const STEPS_ASIDE_HOURS = 24;
+/**
+ * SOMEBODY HERE WROTE THAT THEY WANT TO DIE OR ARE BEING HURT, not long ago. Then WAKA has
+ * no turn, as it steps aside alone with somebody (`heavyTalk`). Read from the words
+ * themselves each time: there is no mark of it to find, in a row, an answer or a log, and
+ * the turn is not used up. To the others it is the silence of any talk in which WAKA has
+ * nothing to say, also when what was written is something only its writer can see.
+ */
+async function somebodyIsInPain(tx: Tx, chatId: string, now: Date): Promise<boolean> {
+  const said = await tx.select({ words: peopleMessages.body }).from(peopleMessages).where(and(eq(peopleMessages.chatId, chatId), sql`${peopleMessages.createdAt} > now() - ${sql.raw(`interval '${STEPS_ASIDE_HOURS} hours'`)}`));
+  const given = await tx.select({ value: peopleAnswers.value }).from(peopleAnswers).where(and(eq(peopleAnswers.chatId, chatId), sql`${peopleAnswers.answeredAt} > ${new Date(now.getTime() - STEPS_ASIDE_HOURS * 3_600_000).toISOString()}::timestamptz`));
+  /* What a meeting left with one of them, read by nobody else. */
+  const kept = await tx.select({ words: peopleOwnLines.body }).from(peopleOwnLines).innerJoin(peopleAsks, eq(peopleAsks.id, peopleOwnLines.askId)).where(and(eq(peopleAsks.chatId, chatId), sql`${peopleOwnLines.createdAt} > now() - ${sql.raw(`interval '${STEPS_ASIDE_HOURS} hours'`)}`));
+  return [...said, ...kept].map((row) => row.words).concat(given.flatMap((row) => row.value.text ?? [])).some((words) => readWords(words).help);
+}
+
 /** WHEN IT GOES QUIET, a model may one day find what two of them said that meets (docs/goals, "What WAKA says in it", 2). Off: nothing is read and nothing is asked. */
 const quietTurn = (): "quiet" | null => null;
 
