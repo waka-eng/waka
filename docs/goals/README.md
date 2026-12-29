@@ -30,6 +30,7 @@ Work happening now, or stopped mid-way with a recorded reason.
 
 | Goal | Status |
 | --- | --- |
+| [`end-the-geography-of-ambition.md`](end-the-geography-of-ambition.md) | **In progress** (2026-12-29): what the whole product is for: something to want, not forgetting it, and people who want it too. Settles which work comes first. |
 | [`after-the-reset.md`](after-the-reset.md) | **In progress** (2026-12-28): the ordered plan for the next round, from a live walk-through to the January 10 test. |
 | [`after-the-meeting.md`](after-the-meeting.md) | **In progress** (2026-12-28): what the two founders decided to build that day: two inspirations meeting on screen, a talk transcript for every student, lines that learn what lands, better chat. |
 | [`the-week-comes-home.md`](the-week-comes-home.md) | **In progress** (2026-12-23): A merged; B waiting on the founder's baseline run; rulings at their defaults. 150 SNUTI students save through one cohort in January, and the week is read back, pods formed and measured in Korea. Eight founder rulings open. |
