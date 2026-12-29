@@ -103,6 +103,18 @@ function tell(news: OutboxNews): void { for (const watcher of [...watching]) wat
 export function weekOutboxWaiting(scope: ProfileStorageScope): number {
   return read(scope).filter((row) => !row.refused).length;
 }
+/** Everyone on this account something waits for, them first: an agent's memory
+    has a line of its own, and nobody signs in as an agent to send it. */
+export function outboxOwners(first: ProfileStorageScope): ProfileStorageScope[] {
+  const mine = `waka.profile:${encodeURIComponent(first.accountId)}:`, end = ":weekOutbox", owners = [first];
+  try {
+    for (const name of Object.keys(localStorage)) {
+      const profileId = name.startsWith(mine) && name.endsWith(end) ? decodeURIComponent(name.slice(mine.length, -end.length)) : "";
+      if (profileId && profileId !== first.profileId) owners.push({ accountId: first.accountId, profileId });
+    }
+  } catch { /* nothing readable waits */ }
+  return owners.filter((owner) => weekOutboxWaiting(owner) > 0);
+}
 /** The oldest save the server refused, until it is opened. */
 export function refusedSave(scope: ProfileStorageScope): string | null {
   return read(scope).find((row) => row.refused)?.requestId ?? null;
