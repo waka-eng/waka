@@ -4997,6 +4997,16 @@ says "로그인이 풀렸어요" and the first screen is for strangers again. **
 opens on the first screen when its session ends, and at the other clocks that run from a
 beginning (a join link, a waiting password sign-up).
 
+### Law 1, for whoever reads a report: what the page can tell is told (2026-12-29)
+
+A report is read by two people, and one of them may be in it. **A page that shows somebody a report
+about themselves has told them who reported them, whatever it leaves out.** So a reader who is one
+of the two does not see that report, not even that it is there, and the other reader has it. For the
+same reason nobody is named on the page: it is decided on what was said. And a place to meet is
+named only where both are already going to be, read against the schedule each time it is shown, so
+it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
+`admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
