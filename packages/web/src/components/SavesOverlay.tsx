@@ -893,6 +893,12 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      after an await trips popup blockers, so the ⋯ offers it only when the
      inspiration holds one picture; each picture's whole view has its own. */
   const openPictures = open?.attachments.filter(item => item.type === "image") ?? [];
+  /* WHAT IT WAS KEPT FROM: a link's own card, under the words it prompted; over
+     them when they are only its address (2026-12-29: a bare address was the
+     first thing read, over the title that says what it is). By the words as
+     saved, so nothing changes place while they type. */
+  const cardFirst = Boolean(open && onlyLinks(stored?.text ?? open.preview, open.attachments));
+  const linkCards = open?.attachments.filter(item => item.type === "link").map(item => <AttachmentPreview key={item.id} item={item} locale={locale} quiet />);
   const downloadPicture = (note: Inspiration) => {
     const picture = note.attachments.find(each => each.type === "image");
     if (!picture) return;
@@ -1250,21 +1256,22 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /** A row press: the note opens here and now, and its address is pushed. */
   /* THE ROW A NOTE WAS OPENED FROM takes focus back when the note closes,
      at the scroll it was left at, rather than the card's first control. */
-  const cameFrom = useRef<string | null>(null);
-  const pressNote = useCallback((row: Inspiration) => {
+  const cameFrom = useRef<string | null>(memory.from ?? null);
+  const pressNote = useCallback((row: Inspiration, /** A save beside the open one: the list still returns to its own row. */ beside = false) => {
     carryToSave(row.id, () => {
       cameFrom.current = row.id;
+      if (!beside) { memory.from = row.id; memory.keep?.(); }
       setNoteGone(false);
       openNote(row);
       tellAddress.current?.("open", row.id);
     });
-  }, [openNote]);
+  }, [openNote, memory]);
   /* A save the open one is close to, opened in its place: from the list if it
      is there, else read by its id. A failed read stays on this note. */
   const toConnected = useCallback((id: string) => {
     const listed = rows.find(row => row.id === id) ?? search.rows.find(row => row.id === id);
-    if (listed) { pressNote(listed); return; }
-    void loadInspiration(id, profileId ?? undefined).then(detail => { if (mounted.current) pressNote(detail); }).catch(() => undefined);
+    if (listed) { pressNote(listed, true); return; }
+    void loadInspiration(id, profileId ?? undefined).then(detail => { if (mounted.current) pressNote(detail, true); }).catch(() => undefined);
   }, [rows, search.rows, pressNote, profileId]);
 
   // Deleted items and an explicitly scoped evidence list remain local views.
@@ -1370,11 +1377,11 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   }, [rows.length, shown.length, phase, archiveCursor, archiveMoreBusy, search.phase, search.cursor, search.moreBusy, query, category]);
 
   useLayoutEffect(() => {
-    if (open || !cameFrom.current) return;
+    if (open || noteAddress || !cameFrom.current) return;
     const row = listScroll.ref.current?.querySelector<HTMLElement>(`[data-save="${cameFrom.current}"]`);
     /* Gone (deleted from the note): nothing to come back to. */
-    if (!row) { if (phase === 'ready') cameFrom.current = null; return; }
-    cameFrom.current = null;
+    if (!row) { if (phase === 'ready') { cameFrom.current = null; memory.from = undefined; } return; }
+    cameFrom.current = null; memory.from = undefined; memory.keep?.();
     row.focus({ preventScroll: true });
     /* Back where it was, unless that is under the held top: then just far
        enough to be seen (the scroller's padding is the held top's height). */
@@ -1558,7 +1565,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
 
                DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
                to ask first, because it could not be taken back; it can now. */}
-            <article className="waka-over-one" data-note={open.id}>
+            <article className="waka-over-one" data-note={open.id} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
                   to the same exact UI as when I'm creating a new inspiration
@@ -1608,14 +1615,19 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                     with Fix. The server says who may edit (`canEdit`). A
                     picture with no readable words stands alone, and nothing is
                     said about it. */}
+                <div className="waka-note-two">
+                <div className="waka-note-seen">
                 {open.attachments.filter(item => item.type === "image").map(item => (
                   <Fragment key={item.id}>
                     <NotePicture id={item.id} label={shownAttachmentLabel(locale, item)} locale={locale} size={item.size} />
                     <SavedImageWords attachmentId={item.id} locale={locale} inline={item.words} />
                   </Fragment>
                 ))}
-                <InspirationAttachments items={open.attachments.filter(item => item.type !== "link" && item.type !== "image")} locale={locale} quiet />
+                </div>
+                <div className="waka-note-said">
+                <InspirationAttachments items={open.attachments.filter(item => item.type !== "link" && item.type !== "image")} locale={locale} quiet alone={loaded && !(stored?.text ?? "").trim() && open.attachments.length === 1} />
 
+                {cardFirst ? linkCards : null}
                 {/* THE WORDS ARE THE PAGE. No border, no fill, no label — the
                     same blank-page treatment the notepad gives a new one, so a
                     thing you wrote reads the same whether it is ten seconds or
@@ -1644,22 +1656,16 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing
                      attached and no words it cannot be saved, so Save stays dim
                      and this line says words or a photo will do. */
-                  placeholder={loaded && open.attachments.length === 0 ? say("worldNoteNeedsSomething") : undefined}
+                  /* AND A PICTURE'S EMPTY LINE IS THE NOTEPAD'S (2026-12-29): it was
+                     there and could be written on, and nothing showed it. */
+                  placeholder={!loaded ? undefined : open.attachments.length === 0 ? say("worldNoteNeedsSomething") : openPictures.length ? say("worldComposeLeadPlaceholder") : undefined}
                   aria-busy={!loaded && !stored?.failed}
                   aria-label={say("worldCaptureInspiration")}
                   /* Never written from the resting words: they are not the whole text. */
                   onChange={(event) => { if (resting) setWriting(open.id); else editOpenNote(event.target.value); }}
                 />}
 
-                {/* WHAT YOU KEPT IT FROM. A saved link reached this page as a
-                    note with the link nowhere on it — the row carried the
-                    attachment and the page drew only images and words, so a
-                    note about an essay had lost the essay (screenshot check,
-                    2026-10-16). The link's own card, the one the field panel
-                    already shows, sits under the words it prompted. */}
-                {open.attachments.filter((item) => item.type === "link").map((item) => (
-                  <AttachmentPreview key={item.id} item={item} locale={locale} quiet />
-                ))}
+                {cardFirst ? null : linkCards}
 
                 {/* WHAT IT BECAME: its line, the saves it is close to and the
                     readings it feeds (`SaveBecame`). Its saves open in place
@@ -1668,6 +1674,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                 {!stored?.failed ? <SaveBecame key={`became-${open.id}`} onSaid={wakaSaid} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
                   pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question, drawn) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question, drawn }) } : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
+                </div>
+                </div>
 
                 {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══
                     Founder: "states should show and disappear in the bottom

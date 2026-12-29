@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
 
 export type ListViewState = {
@@ -7,7 +7,9 @@ export type ListViewState = {
   scrollTop: number;
   searchPages?: number;
   archivePages?: number;
-  /** Called when what is looked for changes, so a reload can bring it back. */
+  /** The row a note was opened from: it takes focus back when that closes. */
+  from?: string;
+  /** Called when what is looked for changes, a row is opened or the page goes, so a reload can bring it back. */
   keep?: () => void;
 };
 
@@ -15,20 +17,26 @@ const createListViewState = (): ListViewState => ({ query: '', category: null, s
 
 /* A SEARCH OUTLIVES A RELOAD (2026-12-28), in this tab alone (`sessionStorage`):
    gone with the tab, after an hour (the list is not opened tomorrow on
-   yesterday's search), and on signing out (`draft-eviction`). */
+   yesterday's search), and on signing out (`draft-eviction`).
+   AND SO DOES THE PLACE IN IT (2026-12-29): how far down, how much of it had
+   been read, and the row an open note came from. A note reloaded and closed
+   landed at the top of a list left far below. */
 const SEARCHES = 'listSearch:', AN_HOUR = 3_600_000;
 const kept = (scope: ProfileStorageScope | null, list: string): ListViewState => {
   const key = profileStorageKey(scope, SEARCHES + list), view = createListViewState();
   if (!key) return view;
   const keep = () => { try {
-    if (view.query || view.category) sessionStorage.setItem(key, JSON.stringify({ query: view.query, category: view.category, at: Date.now() }));
+    if (view.query || view.category || view.scrollTop || view.from) sessionStorage.setItem(key, JSON.stringify({ query: view.query, category: view.category,
+      scrollTop: view.scrollTop, searchPages: view.searchPages, archivePages: view.archivePages, from: view.from, at: Date.now() }));
     else sessionStorage.removeItem(key);
   } catch { /* it lasts until the page is loaded again */ } };
   try {
-    const row = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { query?: unknown; category?: unknown; at?: unknown } | null;
+    const row = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { [name in keyof ListViewState | 'at']?: unknown } | null;
     if (typeof row?.at !== 'number' || Date.now() - row.at > AN_HOUR) return Object.assign(view, { keep });
     if (typeof row?.query === 'string') view.query = row.query;
     if (typeof row?.category === 'string') view.category = row.category;
+    if (typeof row?.from === 'string') view.from = row.from;
+    for (const name of ['scrollTop', 'searchPages', 'archivePages'] as const) if (typeof row?.[name] === 'number') view[name] = row[name];
   } catch { /* the whole list, then */ }
   return Object.assign(view, { keep });
 };
@@ -89,6 +97,11 @@ export function useListScroll(memory: ListViewState, ready: boolean, filterKey: 
   useLayoutEffect(() => {
     if (ready && ref.current) ref.current.scrollTop = memory.scrollTop;
   }, [memory, ready, filterKey]);
+  useEffect(() => {
+    const keep = () => memory.keep?.();
+    window.addEventListener('pagehide', keep);
+    return () => window.removeEventListener('pagehide', keep);
+  }, [memory]);
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     if (ready) memory.scrollTop = event.currentTarget.scrollTop;
   };

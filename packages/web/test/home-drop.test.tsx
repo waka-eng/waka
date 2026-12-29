@@ -12,6 +12,7 @@
  *     changes nothing else;
  *   - a pasted picture, and pasted words, do the same as dropped ones;
  *   - 내 영감 takes all three as home does, unless an inspiration is open;
+ *   - Principles takes a file as home does, and leaves words alone;
  *   - a file over any other page is refused, never left to the browser;
  *   - a file that is not a picture goes through the note's file button's
  *     door: a PDF is taken, and what that button refuses is refused with
@@ -210,10 +211,24 @@ it('starts nothing new over an inspiration that is open with its own field', asy
   expect(notepad(), 'a new page opened over the open inspiration').toBeNull();
 });
 
-it('refuses a file over a page that has no place for it, so the browser does not open it over WAKA', async () => {
+/* 2026-12-29: home and 내 영감 took a picture and Principles refused it. */
+it('takes a picture dropped on Principles, lit while it is held, and leaves words alone there', async () => {
   world = await mountWorld(facts, { initialEntries: ['/?open=principles'] });
   await wait();
-  expect(world.container.querySelector('.waka-over, .waka-held'), 'the page did not open').toBeTruthy();
+  await act(async () => { drag('dragover', { text: 'a line' }); drag('drop', { text: 'a line' }); pasteInto(document.body, 'a line'); });
+  await wait(8);
+  expect(notepad(), 'words let go on Principles became an inspiration').toBeNull();
+  await act(async () => { drag('dragover', { files: [shot()] }); });
+  expect(root().hasAttribute('data-dropping'), 'Principles is not lit while a picture is held over it').toBe(true);
+  await act(async () => { drag('drop', { files: [shot()] }); });
+  await wait();
+  expect(notepad()?.querySelector('img'), 'the picture is not on a new page').toBeTruthy();
+});
+
+it('refuses a file over a page that has no place for it, so the browser does not open it over WAKA', async () => {
+  world = await mountWorld(facts, { initialEntries: ['/?open=conversations'] });
+  await wait();
+  expect(world.container.querySelector('.waka-over'), 'the page did not open').toBeTruthy();
   let over!: Event, dropped!: Event;
   await act(async () => { over = drag('dragover', { files: [shot()] }); dropped = drag('drop', { files: [shot()] }); });
   expect([over.defaultPrevented, dropped.defaultPrevented]).toEqual([true, true]);
@@ -284,5 +299,5 @@ it('draws a picture on the note from the one left edge, in the note being writte
   const saved = body('.waka-note-picture .waka-note-picture-open');
   expect(saved, 'the opened save centres its picture again').toMatch(/margin: 0;/);
   expect(saved).toMatch(/border-radius: var\(--r-row\);/);
-  expect(css, 'the opened save lets a picture stand taller than the note did').toMatch(/\.waka-note-picture \.waka-note-picture-open \{ width: min\(100%, calc\(68dvh \* var\(--pic-ratio, 1\)\)\); \}/);
+  expect(css, 'the opened save lets a picture stand taller than the note did').toMatch(/\.waka-note-picture \.waka-note-picture-open \{ width: min\(100%, max\(68dvh \* var\(--pic-ratio, 1\), \(68dvh \* var\(--pic-ratio, 1\) - 94%\) \* 999\)\); \}/);
 });

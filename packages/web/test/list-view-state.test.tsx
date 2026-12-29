@@ -126,3 +126,19 @@ it('brings a search back after the page is loaded again, for that person alone, 
   await act(async () => { void clearUnsentDrafts({ accountId: 'account', profileId: 'noah' }); });
   expect(Object.keys(sessionStorage).filter(key => key.includes('listSearch'))).toEqual([]);
 });
+
+/* 2026-12-29: a note reloaded and closed landed at the top of a list left far below. */
+it('comes back to the place in the list, and the row, after the page is loaded again with a note open', async () => {
+  await show(); await scrollTo(350);
+  const row = host.querySelector<HTMLButtonElement>('.waka-list-row')!, id = row.closest('[data-save]')?.getAttribute('data-save') ?? row.dataset.save;
+  await act(async () => row.click());
+  await act(async () => root.unmount()); root = createRoot(host);
+  await show();
+  expect(surface().scrollTop).toBe(350);
+  expect(document.activeElement?.getAttribute('data-save')).toBe(id);
+  /* and from the list itself, as the page goes */
+  await scrollTo(120); await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+  await act(async () => root.unmount()); root = createRoot(host);
+  await show();
+  expect(surface().scrollTop).toBe(120);
+});
