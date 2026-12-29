@@ -95,6 +95,9 @@ export interface SurfaceBoundaryProps {
   /** The way back to what is still standing behind this (`LatePiece`). Without
       it the way out is a clean home, asked of the server. */
   onLeave?: () => void;
+  /** Asks for the file again, for a press of "Try again" with no network, where
+      a reload would leave the browser's own error page in place of WAKA. */
+  onAskAgain?: () => void;
 }
 
 interface SurfaceBoundaryState {
@@ -209,6 +212,7 @@ export class SurfaceBoundary extends Component<SurfaceBoundaryProps, SurfaceBoun
    * inputs.
    */
   private readonly retry = (): void => {
+    if (this.props.onAskAgain && navigator.onLine === false) { this.props.onAskAgain(); return; }
     window.location.reload();
   };
 

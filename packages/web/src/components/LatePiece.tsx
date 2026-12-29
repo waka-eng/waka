@@ -14,7 +14,8 @@
  *   with its way out in its place.
  * - NEVER CAME: what `SurfaceBoundary` does for any page: one reload where a
  *   reload can help (a deploy took the file away), its screen when it cannot,
- *   and never a reload with no network. "Close" there goes back to home, which
+ *   and never a reload with no network: "Try again" then asks for the file
+ *   again. "Close" there goes back to home, which
  *   is still standing behind it, never to the server.
  */
 import { useEffect, useState, type ComponentType, type JSX } from 'react';
@@ -50,17 +51,19 @@ export function latePiece<P extends object>(load: () => Promise<ComponentType<P>
   function Late(props: P): JSX.Element {
     const [, arrived] = useState(false);
     const [failed, setFailed] = useState<{ reason: unknown } | null>(null);
+    const [asked, askAgain] = useState(0);
     useEffect(() => {
       if (Here) return;
       let gone = false;
+      setFailed(null);
       bring().then(() => { if (!gone) arrived(true); }, reason => { if (!gone) setFailed({ reason }); });
       return () => { gone = true; };
-    }, []);
+    }, [asked]);
     if (Here) return <Here {...props} />;
     const onLeave = leave?.(props);
     const waiting = (
       <div className={place === 'page' ? 'waka-over waka-late' : 'waka-late'}>
-        {failed ? <SurfaceBoundary surface={name} onLeave={onLeave}><Failed reason={failed.reason} /></SurfaceBoundary> : <>
+        {failed ? <SurfaceBoundary surface={name} onLeave={onLeave} onAskAgain={() => askAgain(n => n + 1)}><Failed reason={failed.reason} /></SurfaceBoundary> : <>
           {onLeave ? <SurfaceHeader locale={readStoredLocale()} back={{ kind: 'close', onBack: onLeave }} /> : null}
           <span className="chat-thinking-dots" role="status" aria-label={t(readStoredLocale(), 'loading')}><i /><i /><i /></span>
         </>}

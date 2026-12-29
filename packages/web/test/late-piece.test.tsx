@@ -63,6 +63,13 @@ it('with no network it says so and stays, its way out is home as it stands, and 
   act(() => host.querySelector<HTMLButtonElement>('.waka-late button')!.click()); expect(back).toHaveBeenCalledTimes(1);
   online(true); await act(async () => window.dispatchEvent(new Event('online'))); expect(reload).toHaveBeenCalledTimes(1);
 });
+it('Try again with no network asks for the file, and never leaves for the browser’s own error page', async () => {
+  const List = piece(); online(false); act(() => root.render(<List word="here" onBack={back} />)); await act(async () => lose(GONE));
+  const again = () => act(() => host.querySelector<HTMLButtonElement>('[role="alert"] ~ button, .login-link')!.click());
+  again(); expect(host.querySelector('.chat-thinking-dots')).not.toBeNull(); expect(load).toHaveBeenCalledTimes(2);
+  await act(async () => lose(GONE)); expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  again(); await act(async () => keep(Real)); expect(host.querySelector('h1')?.textContent).toBe('here'); expect(reload).not.toHaveBeenCalled();
+});
 
 const read = (file: string) => readFileSync(resolve(__dirname, '../src', file), 'utf8');
 it('no page home opens is part of the file home is', () => {

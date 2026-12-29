@@ -1,7 +1,7 @@
 /**
  * EVERY PAGE HOME OPENS THAT IS NOT ON ITS FIRST SCREEN, each a file of its
  * own (`LatePiece`). A page imported straight into `Home.tsx` comes before the
- * first line again; `test/home-pieces.test.ts` holds that none is.
+ * first line again; `test/late-piece.test.tsx` holds that none is.
  */
 import { latePiece } from './LatePiece';
 
