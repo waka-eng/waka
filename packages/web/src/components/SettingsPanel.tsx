@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
@@ -586,6 +587,7 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
     void load();
     return () => { alive.current = false; };
   }, [load]);
+  useAgainByItself(error === "load", load);
 
   const disconnect = async (session: ApiSession) => {
     setBusy(session.id);
@@ -713,6 +715,7 @@ export function ConnectPanel({ locale, onClose, back = "close", titleRef }: {
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [attempt]);
+  useAgainByItself(failed, () => setAttempt(n => n + 1));
   return (
     <SettingsFrame locale={locale} back={{ kind: back, onBack: onClose }} titleRef={titleRef} title={say("settingsDeveloper")}>
         {/* NO HEADINGS (2026-12-26): a tool's name and whether it is

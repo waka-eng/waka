@@ -66,6 +66,7 @@ import type { SupportedLocale } from "./locales";
 import { isMobileBuild } from './platform';
 import { resetAnalyticsIdentity } from './analytics';
 import { reportSeasonZone } from './season-zone';
+import { useAgainByItself } from "./again-by-itself";
 import {ThumbnailProvider} from './thumbnail-reads';
 
 // ---------------------------------------------------------------------------
@@ -215,6 +216,22 @@ export interface AuthContextValue {
    * its words. Never the other way round.
    */
   serverUnreachable: boolean;
+  /**
+   * SOMEBODY IS KNOWN HERE, AND WE COULD NOT ASK WHO (2026-12-29).
+   *
+   * The same fact as above for a person who was signed in on this device when
+   * the page was opened, and it covers every way of not being told: no
+   * network, a wifi's login page, a server in trouble or too busy, or no
+   * answer at all. A 500 used to show them the first screen a stranger
+   * meets, and a dead network the sign-in door; neither came back by itself.
+   * `RequireAuth` draws one page for it that says so, and it is asked again
+   * by itself (`askAgain` is the same ask, pressed) until the server says who
+   * this is, or that it is nobody.
+   *
+   * Still never access: nothing of theirs is drawn while this is true.
+   */
+  unanswered: boolean;
+  askAgain: () => Promise<void>;
   /** The signed-in account, or null when anonymous. */
   account: ApiAccount | null;
   /** The profile this session acts as, or null when anonymous. */
@@ -279,6 +296,13 @@ export interface AuthProviderProps {
  *   3. While that round-trip is pending, `isLoading` is true so route
  *      guards can show a spinner instead of redirecting prematurely.
  */
+/** How long the first ask is waited for in silence. As long as any read. */
+const ANSWER_WAIT_MS = 20_000;
+/** No answer, or a server that could not give one. A 401 never gets here, and
+    an error of our own making is not evidence of either. */
+const couldNotAsk = (err: unknown): boolean =>
+  err instanceof ApiError && (err.status === 0 || err.status === 408 || err.status === 429 || err.status >= 500);
+
 export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   /* The cached viewer says whether a chat stood at the last visit, so home's
      round Chat is there at first paint and does not arrive a moment later. */
@@ -316,17 +340,18 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
    * through this so the two never drift.
    */
   const applyViewer = useCallback(
-    (next: ApiViewer | null, options?: { countAsAuthMutation?: boolean }): void => {
+    (next: ApiViewer | null, options?: { countAsAuthMutation?: boolean; keepHint?: boolean }): void => {
       if (options?.countAsAuthMutation !== false) {
         authMutationRef.current += 1;
       }
+      if (next) setUnanswered(false);
       setViewer(next);
       viewerRef.current = next;
       setInspirationSnapshotOwner(next?{accountId:next.account.id,profileId:next.profile.id}:null);
       /* What is cached is what is known now, not what the answer happened to
          carry: `/auth/me` and a sign-in say, and a chat begun or deleted since has
          been heard by `chat-stands`. */
-      writeCachedViewer(next ? { ...next, hasChat: typeof next.hasChat === "boolean" ? next.hasChat : chatStands(next.profile.id) } : null);
+      if (!options?.keepHint) writeCachedViewer(next ? { ...next, hasChat: typeof next.hasChat === "boolean" ? next.hasChat : chatStands(next.profile.id) } : null);
       if (!next) { forgetChatStands(); forgetChatSubjects(); }
       else if (typeof next.hasChat === "boolean") noteChatStands(next.profile.id, next.hasChat);
       if (next) {
@@ -338,6 +363,9 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
 
   /** See `AuthContextValue.serverUnreachable`. Says nothing about access. */
   const [serverUnreachable, setServerUnreachable] = useState(false);
+  /* Read once, as the page opened: whether somebody was signed in here. */
+  const [knownHere] = useState(() => viewer !== null);
+  const [unanswered, setUnanswered] = useState(false);
   useEffect(() => {
     if (!isMobileBuild) return;
     const expired = () => { applyViewer(null); setServerUnreachable(false); setIsLoading(false); };
@@ -373,11 +401,22 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   useEffect(() => {
     let cancelled = false;
     const initialAuthMutation = authMutationRef.current;
+    /* NOBODY IS LEFT WATCHING THREE LIGHTS (2026-12-29). The ask itself is
+       never cut off, and its answer is taken whenever it comes. */
+    const quiet = window.setTimeout(() => {
+      if (cancelled || !aliveRef.current || authMutationRef.current !== initialAuthMutation) return;
+      setServerUnreachable(true);
+      if (knownHere) setUnanswered(true);
+      applyViewer(null, { countAsAuthMutation: false, keepHint: true });
+      setIsLoading(false);
+    }, ANSWER_WAIT_MS);
     (async () => {
       try {
         const fresh = await fetchCurrentViewer();
         if (cancelled || !aliveRef.current) return;
+        window.clearTimeout(quiet);
         setServerUnreachable(false);
+        setUnanswered(false);
         if (authMutationRef.current === initialAuthMutation) {
           applyViewer(fresh, { countAsAuthMutation: false });
         }
@@ -386,7 +425,10 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
            `http.ts`, where every helper rethrows a dead fetch as
            `ApiError { status: 0 }`. A 401 is an answer and means signed out; a
            0 means the question was never asked. Only the second sets this. */
+        window.clearTimeout(quiet);
+        const noAnswer = couldNotAsk(err);
         if (!cancelled && aliveRef.current) {
+          if (knownHere && noAnswer && authMutationRef.current === initialAuthMutation) setUnanswered(true);
           /* AN UNKNOWN ERROR IS NOT EVIDENCE THE SERVER WAS UNREACHABLE.
              This defaulted to `true` for anything that was not an `ApiError`,
              which would have put "We couldn't reach the server" in front of a
@@ -405,9 +447,12 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
         // authenticated session. If the initial server validation fails
         // before we have a fresh `/auth/me`, drop the hint rather than
         // letting RequireAuth render protected routes from stale localStorage.
+        // What is dropped is who is shown; the hint on the device stays when
+        // nobody could be asked, or the next load would take them for a
+        // stranger (`unanswered`).
         if (cancelled || !aliveRef.current) return;
         if (authMutationRef.current === initialAuthMutation) {
-          applyViewer(null, { countAsAuthMutation: false });
+          applyViewer(null, { countAsAuthMutation: false, keepHint: noAnswer });
         }
       } finally {
         if (!cancelled && aliveRef.current) setIsLoading(false);
@@ -415,8 +460,23 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     })();
     return () => {
       cancelled = true;
+      window.clearTimeout(quiet);
     };
+  }, [applyViewer, knownHere]);
+
+  /* ASKED AGAIN BY ITSELF. An ask that is not answered changes nothing; one
+     overtaken by a sign-in is dropped. */
+  const askAgain = useCallback(async (): Promise<void> => {
+    const startedAt = authMutationRef.current;
+    try {
+      const fresh = await fetchCurrentViewer();
+      if (!aliveRef.current || startedAt !== authMutationRef.current) return;
+      setServerUnreachable(false);
+      setUnanswered(false);
+      applyViewer(fresh, { countAsAuthMutation: false });
+    } catch { /* still nobody to ask */ }
   }, [applyViewer]);
+  useAgainByItself(unanswered, askAgain);
 
   /* A CHAT BEGUN OR THE LAST ONE DELETED is kept for the next load too, so
      its first paint is right before the server has answered. */
@@ -565,6 +625,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       isLoading,
       isAuthenticated: viewer !== null,
       serverUnreachable,
+      unanswered,
+      askAgain,
       login,
       signup,
       logout,
@@ -578,6 +640,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       viewer,
       isLoading,
       serverUnreachable,
+      unanswered,
+      askAgain,
       login,
       signup,
       logout,

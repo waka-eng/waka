@@ -17,6 +17,7 @@
  * A tool is connected when a live key carries its name: the key made in
  * step 1 is named after the tool, so the card and the key agree.
  */
+import { useAgainByItself } from "../lib/again-by-itself";
 import { useCallback, useEffect, useState } from 'react';
 
 import { createProfileKey, fetchProfileKeys, revokeProfileKey, type ApiProfileKey } from '../lib/api/profile-keys';
@@ -49,6 +50,7 @@ export function ConnectTools({ locale, profile, connectedOnly = false }: {
     } catch { setFailed(true); }
   }, [profile]);
   useEffect(() => { void load(); }, [load]);
+  useAgainByItself(failed, load);
   if (failed) return <p className="waka-account-failed" role="alert">{say('profilePersonalMcpLoadError')}{' '}
     <button type="button" className="waka-over-clear" onClick={() => void load()}>{say('worldRetry')}</button></p>;
   if (!keys) return <SettingsWait words={say('worldInspirationsLoad')} />;

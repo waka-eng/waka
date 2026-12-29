@@ -1,4 +1,5 @@
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
+import { useAgainByItself } from "../lib/again-by-itself";
 import {askAhead} from '../lib/opening-ahead';
 import { sameWords } from '../lib/same-words';
 import {chatOnSubject} from '../lib/chat-subjects';
@@ -3635,6 +3636,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       retryReadingLoadRef.current = () => {};
     };
   }, []);
+  /* HOME COMES BACK BY ITSELF (2026-12-29). With the network gone for a
+     moment as it opened, it stood on "Try again" with the network back. The
+     failure stays up, unmoved, until there is a home to show. */
+  useAgainByItself(phase === "failed" || (phase === "ready" && !offline && (fieldFailed || readingLoadPhase === "failed")), () => {
+    if (phase === "failed" || fieldFailed) retryFieldRef.current?.();
+    if (phase === "failed") void readSkyRef.current().catch(() => undefined);
+    if (readingLoadPhase !== "ready") retryReadingLoadRef.current();
+  });
 
   /**
    * THE WORLD RE-READS ITSELF WHEN YOU COME BACK TO IT.

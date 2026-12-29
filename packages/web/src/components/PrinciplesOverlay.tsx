@@ -1,4 +1,5 @@
 /* The list shows the statements. A press opens one on its own page (`LinePage`), over this one. */
+import { useAgainByItself } from "../lib/again-by-itself";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { DialogSurface } from "./DialogSurface";
@@ -251,6 +252,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   useEffect(() => {
     void load();
   }, [load]);
+  useAgainByItself(phase === "failed", () => load(true));
   /* An act on an open card is home's (`latest`); what it did shows here. */
   useEffect(() => { if (latest) setRows(latest); }, [latest]);
 

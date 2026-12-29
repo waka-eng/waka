@@ -34,6 +34,7 @@ import { safeInAppPath } from "../lib/sign-in-destination";
 import { currentKeep } from "../lib/onboarding-answers";
 import { pendingShare } from "./ShareArrival";
 import { LoadingHome } from "./LoadingHome";
+import { readStoredLocale, t } from "../lib/locales";
 import { inACohort, seatSeen } from "../lib/cohort-membership";
 
 export interface RequireAuthProps {
@@ -49,7 +50,7 @@ export interface RequireAuthProps {
 }
 
 export function RequireAuth({ children, requireAdmin = false, cohortPlace = false }: RequireAuthProps): JSX.Element {
-  const { isAuthenticated, isLoading, account, profile, serverUnreachable } = useAuth();
+  const { isAuthenticated, isLoading, account, profile, serverUnreachable, unanswered, askAgain } = useAuth();
   const location = useLocation();
   /* The account this guard has seen CONFIRMED (`/auth/me` answered, not the
      cached hint). When it ends, the place it ended is that account's, so the
@@ -67,6 +68,11 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
     // pre-ready frame, so the way in never flashes.
     return <LoadingHome />;
   }
+
+  /* SOMEBODY WHO WAS SIGNED IN HERE, AND NOBODY TO ASK (2026-12-29). Neither
+     the first screen a stranger meets nor the sign-in door: they are not
+     asked to do again what they have done. */
+  if (!isAuthenticated && unanswered) return <NotReached askAgain={askAgain} />;
 
   if (!isAuthenticated) {
     // Preserve the attempted destination so the login page can send the
@@ -138,6 +144,15 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
 
   // A different identity receives fresh route state, caches and pending work.
   return <Fragment key={`${account?.id ?? ""}:${profile?.id ?? ""}`}>{children}</Fragment>;
+}
+
+/** Nobody could be asked who this is. It opens by itself; the press is for someone who would rather not wait. */
+export function NotReached({ askAgain }: { askAgain: () => Promise<void> }): JSX.Element {
+  const [asking, setAsking] = useState(false);
+  const locale = readStoredLocale();
+  return <LoadingHome problem={{ message: t(locale, "notReached"), detail: t(locale, "notReachedNote"), actions: [
+    { label: t(locale, "worldRetry"), busy: asking, onClick: () => { setAsking(true); void askAgain().finally(() => setAsking(false)); } },
+  ] }} />;
 }
 
 /** Not yet onboarded: a cohort member is let in, anyone else goes to onboarding. */

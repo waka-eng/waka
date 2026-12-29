@@ -28,6 +28,8 @@
   "firstVisitAppleEmailTaken": "이 이메일로 만든 계정이 이미 있어요. 그 계정으로 로그인해 주세요.",
   "signupAppleRelay": "Apple로 로그인할 때 만든 주소예요. ‘Apple로 계속하기’로 들어와 주세요.",
   "loginInvalidCredentials": "이메일 또는 비밀번호가 맞지 않아요.",
+  "notReached": "지금은 WAKA에 연결할 수 없어요.",
+  "notReachedNote": "연결되면 알아서 열게요. 저장한 건 그대로 있어요.",
   "loginNetworkError": "연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
   "loginShareAgain": "로그인하고 한 번 더 공유해 주세요.",
   "loginNoResetYet": "아직 비밀번호를 다시 설정할 수 없어요. 같은 이메일의 Google 계정이 있으면 이걸로 들어올 수 있어요.",

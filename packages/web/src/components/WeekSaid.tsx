@@ -40,6 +40,7 @@
  * glasses on and the bubble holds the three lights; the words are for a
  * screen reader.
  */
+import { useAgainByItself } from "../lib/again-by-itself";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -81,12 +82,16 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
      its first words were "read my week". Until it is known what there is to
      say, nothing is said, so the line is never swapped for another. */
   const [known, setKnown] = useState(false);
+  /* What there is to say could not be read: it is read again by itself, and
+     what stands in the bubble stays until it is (2026-12-29). */
+  const [unread, setUnread] = useState(false), [attempt, setAttempt] = useState(0);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     const here = () => !controller.signal.aborted;
+    setUnread(false);
     const waited = setTimeout(() => setKnown(true), FIRST_LINE_WAIT_MS);
     /* Asked with it and not after it: on a slow phone the second question was
        half a second more of a creature with nothing to say. An offer that does
@@ -98,13 +103,14 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
         if (!here()) return;
         setReading(found); if (!enough) setAsk((now) => now === "idle" ? "too_few" : now);
       })
-      .catch(() => { if (here()) setReading(null); });
+      .catch(() => { if (here()) setUnread(true); });
     const evening = readTonightLine(cohortId, controller.signal)
       .then((found) => { if (here()) setTonight(found); })
-      .catch(() => { if (here()) setTonight(null); });
+      .catch(() => { if (here()) setUnread(true); });
     void Promise.all([week, evening]).then(() => { if (here()) setKnown(true); });
     return () => { clearTimeout(waited); controller.abort(); };
-  }, [cohortId, profileId]);
+  }, [cohortId, profileId, attempt]);
+  useAgainByItself(unread && ask !== "reading", () => setAttempt((n) => n + 1));
 
   const tell = useRef(onKnown); tell.current = onKnown;
   useEffect(() => { if (known) tell.current?.(); }, [known]);

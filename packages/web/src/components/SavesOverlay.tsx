@@ -39,6 +39,7 @@
  * an ellipsis mid-word, and the full text is one press away on the item
  * itself — the grid is for finding the thing, not for reading it.
  */
+import { useAgainByItself } from "../lib/again-by-itself";
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
@@ -496,11 +497,11 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     };
   }, []);
 
-  const load = useCallback(async (refreshMatches = true) => {
+  const load = useCallback(async (refreshMatches = true, quiet = false) => {
     archiveRequest.current?.abort();
     const controller = new AbortController(); archiveRequest.current = controller;
     archivePaging.current = false; setArchiveMoreBusy(false); setArchiveMoreFailed(false);
-    setPhase("loading");
+    if (!quiet) setPhase("loading");
     try {
       const { field, reconciled } = await readAfterInspirationDeletes(scope, async () => {
         const first = await loadInspirations(profileId ?? undefined, { signal: controller.signal, page: { limit: 50 } });
@@ -545,6 +546,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   useEffect(() => {
     void load(false);
   }, [load]);
+  useAgainByItself(phase === "failed", () => load(true, true));
+  useAgainByItself(addressError, () => setAddressAttempt((value) => value + 1));
 
   const moreArchive = async () => {
     if (!archiveCursor || archivePaging.current || phase !== 'ready') return;
