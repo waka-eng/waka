@@ -7333,7 +7333,7 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 }
 /* Pressed, they open in the note at that letter. No word says so on screen;
    the button after them says it to a keyboard and a screen reader. */
-.waka-listening-words[data-mends] { cursor: text; -webkit-tap-highlight-color: transparent; }
+.waka-listening-words[data-mends] { cursor: text; }
 .waka-listening-words:has(+ .waka-listening-mend:focus-visible) { outline: 2px solid currentColor; outline-offset: var(--sp-4); border-radius: var(--r-thumb); }
 /* On the save page what is heard stands on the page's own left edge, so Done
    does not slide the words sideways as it hands them over. */
