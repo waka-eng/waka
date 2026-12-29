@@ -177,6 +177,7 @@
   "worldAttachmentNoLinkPreview": "No readable preview was available. The link is still here.",
   "worldAttachmentOpenFailed": "Couldn’t open this attachment.",
   "worldPictureWhole": "See the whole picture",
+  "worldPictureOnlyOriginal": "This photo can’t be shown here. The original is safe.",
   "worldPictureDownload": "Download original",
   "worldPictureDownloadFailed": "Couldn’t download the picture.",
   "worldAttachmentPageText": "Page text",

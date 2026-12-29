@@ -9,7 +9,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { type ApiAttachmentSummary } from '../lib/api';
-import {smallOf,useThumbnailStore} from '../lib/thumbnail-reads';
+import {ONLY_ORIGINAL,smallOf,useThumbnailStore} from '../lib/thumbnail-reads';
+import { HomeActionIcon } from './HomeActionIcon';
 import { WANTS_SMALL } from '../lib/api/attachments';
 import { inspirationPreview, linkCalls } from '../lib/inspiration-preview';
 import { textLang } from '../lib/text-lang';
@@ -57,7 +58,7 @@ export function SavedPhoto({ id: picture, className, small, instead: words }: { 
     {instead && landed !== id ? <span className="waka-photo-instead" lang={textLang(instead)}>{instead}</span> : null}
     {/* Never `lazy`: the store gives an address only to a tile in sight, and the words
         above it could hold the picture under the edge, so that it never came. */}
-    {url ? <img key={readable} crossOrigin={readable} src={readable?url.slice(0,-WANTS_SMALL.length):url} alt="" decoding="async"
+    {url === ONLY_ORIGINAL ? instead ? null : <HomeActionIcon kind="photo" className="waka-photo-mark" /> : url ? <img key={readable} crossOrigin={readable} src={readable?url.slice(0,-WANTS_SMALL.length):url} alt="" decoding="async"
       onLoad={event=>{setLanded(id);if(small)store?.loaded(id,event.currentTarget);}} onError={()=>{setLanded(null);store?.invalidate(id);}} /> : null}
   </span>;
 }

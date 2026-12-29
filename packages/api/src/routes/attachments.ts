@@ -70,6 +70,7 @@ import { resolveTargetProfile } from './inspirations-tenancy.js';
 import { createAttachmentTranscriptRoutes } from './attachment-transcripts.js';
 import { imageWordsState } from '../lib/image-words.js';
 import { attachmentAnalysisState, recoverAttachmentAnalysis } from '../lib/attachment-analysis-retry.js';
+import { isHeifType, seenPhoto } from '../lib/seen-photo.js';
 import { fetchLinkPreviewImage } from '../lib/signal-enrichment.js';
 
 // ---------------------------------------------------------------------------
@@ -527,12 +528,22 @@ attachmentsRoutes.get('/:attachmentId/url', async c => {
     return c.json({ attachmentId: row.id, url: row.url, expiresAt: null });
   }
   try {
-    const url = await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: getAttachmentsBucket(), Key: row.key, ...attachmentReadOverrides(row.contentType) }), { expiresIn: PRESIGN_TTL_SECONDS });
+    /* `heic`: an iPhone's own format, which one family of browsers draws. A
+       browser that cannot comes back with `as=jpeg` for the JPEG of it. */
+    const heic = row.kind === 'image' && isHeifType(row.contentType);
+    let object = { Key: row.key, ...attachmentReadOverrides(row.contentType) };
+    if (heic && c.req.query('as') === 'jpeg') {
+      const seen = await seenPhoto(db, getS3(), row.key);
+      if (seen === 'cannot') return c.json({ error: 'This photo has no other form', code: 'photo_only_original' }, 422);
+      if (seen === 'later') return c.json({ error: 'Could not open this attachment. Try again.', code: 'photo_not_yet' }, 503);
+      object = { Key: seen.key };
+    }
+    const url = await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: getAttachmentsBucket(), ...object }), { expiresIn: PRESIGN_TTL_SECONDS });
     /* `makeSmall`: this reader may store the small one this picture has not got. */
     const makeSmall = wantsSmall && row.kind === 'image' && row.conversationId === null && isRasterImageContentType(row.contentType ?? '')
       && (row.size === null || row.size >= SMALL_PICTURE_WORTH_IT) && row.profileId === session.profile.id
       && session.profile.type === 'human' && !session.keyScoped && !session.guest;
-    return c.json({ attachmentId: row.id, url, expiresAt: new Date(Date.now() + PRESIGN_TTL_SECONDS * 1000).toISOString(), ...(makeSmall ? { makeSmall } : {}) });
+    return c.json({ attachmentId: row.id, url, expiresAt: new Date(Date.now() + PRESIGN_TTL_SECONDS * 1000).toISOString(), ...(makeSmall ? { makeSmall } : {}), ...(heic ? { heic } : {}) });
   } catch { return c.json({ error: 'Could not open this attachment. Try again.' }, 503); }
 });
 

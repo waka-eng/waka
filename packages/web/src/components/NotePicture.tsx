@@ -23,6 +23,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 
+import { isOnlyOriginal } from '../lib/api';
 import { t, type SupportedLocale } from '../lib/locales';
 import { downloadOriginal, freshPictureUrl, noteStoreCors, storeAnswersCors } from '../lib/picture-download';
 import { NO_TRIM, readTrim, type Trim } from '../lib/picture-trim';
@@ -37,7 +38,7 @@ export function NotePicture({ id, label, locale, size }: { id: string; label: st
   /** Its stored size, so its place is held before it lands and nothing under it jumps. */
   size?: { width: number; height: number } }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [url, setUrl] = useState(''), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
+  const [url, setUrl] = useState(''), [failed, setFailed] = useState<false | 'opening' | 'showing'>(false), [retry, setRetry] = useState(0);
   /* READ WITH CORS FIRST, so the trim may look at the pixels; a store that
      will not answer a CORS read still shows the picture, whole. */
   const [cors, setCors] = useState(storeAnswersCors);
@@ -47,9 +48,11 @@ export function NotePicture({ id, label, locale, size }: { id: string; label: st
   useEffect(() => {
     const controller = new AbortController(); setUrl(''); setFailed(false); setShape(null); setCors(storeAnswersCors());
     void freshPictureUrl(id, controller.signal).then(value => { if (!controller.signal.aborted) setUrl(value); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+      .catch((error: unknown) => { if (!controller.signal.aborted) setFailed(isOnlyOriginal(error) ? 'showing' : 'opening'); });
     return () => controller.abort();
   }, [id, retry]);
+  /* It cannot be shown here and is safe all the same: said, with the original in reach. */
+  if (failed === 'showing') return <div className="waka-note-picture"><OnlyOriginal id={id} label={label} locale={locale} /></div>;
   if (failed) return <div className="waka-note-picture">
     <p role="alert" className="waka-note-picture-failed">{say('worldAttachmentOpenFailed')} <button type="button" onClick={() => setRetry(value => value + 1)}>{say('worldRoomHistoryRetry')}</button></p>
   </div>;
@@ -72,11 +75,17 @@ export function NotePicture({ id, label, locale, size }: { id: string; label: st
           noteStoreCors(cors);
           setShape({ width: image.naturalWidth || 1, height: image.naturalHeight || 1, trim: cors ? readTrim(image) : NO_TRIM });
         }}
-        onError={() => { if (cors) setCors(false); else setFailed(true); }} /> : null}
+        onError={() => { if (cors) setCors(false); else setFailed('opening'); }} /> : null}
     </button>
     {whole && url ? <PictureWhole id={id} url={url} cors={cors} label={label} locale={locale}
       onClose={() => { setWhole(false); opener.current?.focus({ preventScroll: true }); }} /> : null}
   </figure>;
+}
+
+function OnlyOriginal({ id, label, locale }: { id: string; label: string; locale: SupportedLocale }): JSX.Element {
+  const [lost, setLost] = useState(false);
+  return <p className="waka-note-picture-failed">{t(locale, lost ? 'worldPictureDownloadFailed' : 'worldPictureOnlyOriginal')} <button type="button"
+    onClick={() => { setLost(false); void downloadOriginal(id, label).then(ok => setLost(!ok)); }}>{t(locale, 'worldPictureDownload')}</button></p>;
 }
 
 const MAX_ZOOM = 4;
