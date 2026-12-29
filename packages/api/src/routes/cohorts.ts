@@ -26,7 +26,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
-import { accounts, profiles } from '../db/index.js';
+import { accounts, cohortGroupingKindValues, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
 import { readLedger } from '../lib/read-ledger.js';
@@ -40,6 +40,7 @@ import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/q
 import { quoteFromTranscript, takeInTalkTranscript, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
+import { listGroupings, readGroupingTotals, replaceGroupings, setOwnGroupings } from '../lib/cohort-groupings.js';
 import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodMet, setPodOptIn } from '../lib/pods.js';
 
 import {
@@ -80,6 +81,7 @@ const momentSchema = z.object({
   speaker: z.string().trim().max(200).nullable().optional(),
   startsAt: z.string().datetime({ offset: true }),
   endsAt: z.string().datetime({ offset: true }),
+  groupingId: uuid.nullable().optional(),
 }).strict().refine((m) => Date.parse(m.endsAt) > Date.parse(m.startsAt), 'A moment ends after it starts');
 /** `speakerSaidYes` is the organizer's word that the speaker agreed (ruling 7); without it there is no recording. */
 const recordingSchema = z.object({ startedAt: z.string().datetime(), seconds: z.number().int().min(1).max(TALK_MAX_SECONDS), speakerSaidYes: z.literal(true) }).strict();
@@ -89,6 +91,10 @@ const transcriptSchema = z.object({ startedAt: z.string().datetime(), speakerSai
   lines: z.array(z.object({ from: second, to: second, text: z.string().trim().min(1).max(TRANSCRIPT_LINE_MAX_CHARS) }).strict()).min(1).max(TRANSCRIPT_MAX_LINES) }).strict()
   .refine((body) => transcriptFits(body.lines));
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
+/** The week's teams, buses and tours: a kind and a label, and nowhere to put a name. No two of a kind are called the same. */
+const groupingsSchema = z.object({ groupings: z.array(z.object({ id: uuid.optional(), kind: z.enum(cohortGroupingKindValues), label: z.string().trim().min(1).max(60) }).strict()).max(100) }).strict()
+  .refine(({ groupings }) => new Set(groupings.map((one) => `${one.kind}:${one.label}`)).size === groupings.length && new Set(groupings.flatMap((one) => one.id ?? [])).size === groupings.filter((one) => one.id).length);
+const ownGroupingsSchema = z.object({ groupingIds: z.array(uuid).max(100) }).strict();
 /** The yes to sharing one principle: the revision of the sentence they were reading, and the wording they were shown. */
 const sharePrincipleSchema = z.object({ statementRevision: z.string().regex(/^[1-9][0-9]{0,18}$/),
   consentVersion: z.literal(PRINCIPLE_SHARE_CONSENT_VERSION), locale: z.enum(['en-US', 'ko-KR']) }).strict();
@@ -235,7 +241,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const body = await readBody(c, momentsSchema);
     if (!body) return c.json({ error: 'Invalid schedule' }, 400);
     const result = await replaceMoments(getDatabase(), membership.groupId, body.moments);
-    if (!result.ok) return c.json({ error: result.reason === 'moment_has_saves' ? 'These moments hold saves and stay' : 'Unknown moment', ids: result.ids }, 409);
+    if (!result.ok) return c.json({ error: { moment_has_saves: 'These moments hold saves and stay', unknown_moment: 'Unknown moment', unknown_grouping: 'Unknown team, bus or tour' }[result.reason], ids: result.ids }, 409);
     return c.json({ moments: await listMoments(getDatabase(), membership.groupId, me(c)) });
   });
 
@@ -449,6 +455,43 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const membership = await seat(c);
     return membership?.role === 'owner' ? membership : null;
   };
+
+  /* The week's teams, buses and tours (`lib/cohort-groupings.ts`). The list is
+     the organizer's; which of it a student is in is that student's own word,
+     read back to them and to nobody else. */
+  routes.get('/:groupId/groupings', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ groupings: await listGroupings(getDatabase(), membership.groupId, me(c)) });
+  });
+  routes.put('/:groupId/groupings/mine', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    if (membership.role === 'owner') return c.json({ error: 'The organizer is in none of these' }, 409);
+    const body = await readBody(c, ownGroupingsSchema);
+    if (!body) return c.json({ error: 'Invalid choice' }, 400);
+    const kept = await setOwnGroupings(getDatabase(), { groupId: membership.groupId, profileId: me(c), groupingIds: body.groupingIds });
+    if (kept !== 'ok') return c.json({ error: kept === 'one_of_a_kind' ? 'One team and one bus at most' : 'Unknown team, bus or tour', code: kept }, 409);
+    return c.json({ groupings: await listGroupings(getDatabase(), membership.groupId, me(c)) });
+  });
+  routes.put('/:groupId/groupings', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, groupingsSchema);
+    if (!body) return c.json({ error: 'Invalid list' }, 400);
+    const result = await replaceGroupings(getDatabase(), membership.groupId, body.groupings);
+    if (!result.ok) return c.json({ error: result.reason === 'grouping_has_moments' ? 'These have moments on the schedule and stay' : 'Unknown team, bus or tour', code: result.reason, ids: result.ids }, 409);
+    return c.json({ groupings: await readGroupingTotals(getDatabase(), membership.groupId) });
+  });
+  routes.get('/:groupId/grouping-totals', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ groupings: await readGroupingTotals(getDatabase(), membership.groupId) });
+  });
 
   routes.get('/:groupId/roster', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
