@@ -112,7 +112,7 @@ it('answers a pointer with light, only where there is one', () => {
   const at = css.indexOf('.waka-note-bar .waka-dock-tool:hover:not(:disabled)');
   expect(at, 'the bar\'s tools say nothing under a mouse').toBeGreaterThan(0);
   expect(css.lastIndexOf('@media (hover: hover) and (pointer: fine) {', at), 'a phone keeps a hover on its last tap').toBeGreaterThan(css.lastIndexOf('@layer', at));
-  for (const said of ['.waka-line-ask:hover', '.waka-pair-own--opens:hover', '.waka-voice .waka-voice-press:hover', '.waka-settings-picks:hover']) expect(css.slice(at - 200, at + 1600), said).toContain(said);
+  for (const said of ['.waka-line-ask:hover', '.waka-voice .waka-voice-press:hover', '.waka-settings-picks:hover']) expect(css.slice(at - 200, at + 1600), said).toContain(said);
   expect(css, 'Tab reaches the creature and nothing shows it').toMatch(/\.jar-char-press:focus-visible, \.waka-companion > \.waka-companion-press:focus-visible \{\s*box-shadow:/);
 });
 

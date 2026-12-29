@@ -196,9 +196,6 @@ import { NoticesOffer } from "../components/NoticesOffer";
 import { useNoticesOffer } from "../lib/notices";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
-import { InspirationReviewCard } from "../components/InspirationReviewCard";
-import { listInspirationReviews } from "../lib/api";
-import type { InspirationRelevance } from "../lib/api/inspiration-relevance";
 import { ClaimSlip } from "../components/ClaimSlip";
 import { HarvestReasons } from "../components/HarvestReasons";
 import { AgentPick } from "../components/AgentPick";
@@ -1838,7 +1835,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (no) readingOwnMoveAtRef.current = Date.now();
     setRefusedHere(was => { const others = was.profileId === profileId ? was.words.filter(row => row !== words) : [];
       return no ? { profileId, words: [...others, words] } : others.length === was.words.length ? was : { profileId, words: others }; }); }, []);
-  const [inspirationReviewQueue, setInspirationReviewQueue] = useState<InspirationRelevance[]>([]);
   const [reviewLoadFailed,setReviewLoadFailed]=useState(false);
   const [claimsWaiting, setClaimQueue] = useState<ApiClaim[]>([]);
   /* What home says as their top of mind is not also asked about behind it: the same sentence twice, one of them
@@ -1872,17 +1868,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [reviewing, setReviewing] = useState(false);
   const reviewingRef = useRef(false);
   reviewingRef.current = reviewing;
-  /* WHAT THE CREATURE SAYS BACK TO AN ANSWER, CARRIED TO THE NEXT CARD
-     (2026-12-27). It asked, so it answers the answer (founder, 2026-11-19);
-     with the sitting in its one bubble, that reply opens the next question
-     ("Good. I'll keep it close." and then what it asks next) and stays for
-     that card. After the last card it is the creature's own line. */
-  const [sittingReply, setSittingReply] = useState<{ line: string; after: string } | null>(null);
   otherLayerOpenRef.current = mouthOpen || reviewing || panelOpen || Boolean(viewNavigation.view?.open);
   /** A candidate that was swiped away and is being asked "why not". */
   const [harvestWhy, setHarvestWhy] = useState<{ candidate: ApiHarvestCandidate; busy: boolean; failed: boolean } | null>(null);
   /** What the invitation counts: your agent's picks and WAKA's readings, both swiped the same way. */
-  const toReview = harvestQueue.length + inspirationReviewQueue.length + claimQueue.length;
+  const toReview = harvestQueue.length + claimQueue.length;
   /* LEAVING A SITTING UNANSWERED: "Later", a press of the creature, Escape,
      the platform's back. Nothing is sent, so the card on screen stays due
      and comes back in a later sitting; it is never a Not really or a Yes.
@@ -2083,7 +2073,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const asksHere = companionPrompt === 'review' && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing;
   const askingBroadcast = companionPrompt === 'broadcast' && Boolean(leadSharedItem) && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing && !charSay;
   const asking = reviewing || asksHere;
-  useEffect(() => { if (!asking) setSittingReply(null); }, [asking]);
   const viewOpen = viewNavigation.view?.open ?? null;
   /* The rules (and the fourth case, offline: the link is dropped) live in
      `lib/open-claims-link.ts`. */
@@ -2344,23 +2333,23 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   useEffect(() => { if (standingAsAgent) setHarvestWhy(null); }, [standingAsAgent]);
   const loadClaims = useCallback(() => {
     const load = ++queueLoadRef.current;
-    if (standingAsAgent) { setClaimQueue([]); setHarvestQueue([]); setInspirationReviewQueue([]); setReviewLoadFailed(false); setQueueLoaded(true); return; }
+    if (standingAsAgent) { setClaimQueue([]); setHarvestQueue([]); setReviewLoadFailed(false); setQueueLoaded(true); return; }
     /* Whether the queue on screen is an answer or a load in flight — what an
        old `?open=claims` link waits on before deciding (see above). */
     setQueueLoaded(false);
     setReviewLoadFailed(false);
-    const originalReviews=storageScope?.profileId ? listInspirationReviews(storageScope.profileId) : Promise.resolve([]);
-    void Promise.allSettled([listHarvest(),listClaims({limit:REVIEW_CARD_LIMIT}),originalReviews]).then(([basket,asked,originals])=>{
+    void Promise.allSettled([listHarvest(),listClaims({limit:REVIEW_CARD_LIMIT})]).then(([basket,asked])=>{
       if(load!==queueLoadRef.current||standingAsAgentRef.current)return;
       /* Put off today: another may be asked in its place, and it comes back tomorrow. */
       const waits=<Row extends {id:string}>(rows:readonly Row[])=>notPutOff(storageScope?.profileId,rows);
-      const due=originals.status==='fulfilled'?waits(originals.value).slice(0,2):[];
-      // Reserve up to two slots so a backlog of proposals cannot starve originals.
-      const picks=basket.status==='fulfilled'?waits(basket.value).slice(0,REVIEW_CARD_LIMIT-due.length):[];
+      /* AN OLD INSPIRATION IS NEVER ONE OF THESE (2026-12-29). Home asked "does
+         this still matter to you?" of whatever was a month old: a death, an
+         illness, the worst night of a year. No list of words closes that. */
+      const picks=basket.status==='fulfilled'?waits(basket.value).slice(0,REVIEW_CARD_LIMIT):[];
       const claims=asked.status==='fulfilled'?waits(asked.value.claims):[];
-      setInspirationReviewQueue(due);setHarvestQueue(picks);
-      setClaimQueue(claims.slice(0,REVIEW_CARD_LIMIT-due.length-picks.length));
-      setReviewLoadFailed([basket,asked,originals].some(result=>result.status==='rejected'));
+      setHarvestQueue(picks);
+      setClaimQueue(claims.slice(0,REVIEW_CARD_LIMIT-picks.length));
+      setReviewLoadFailed([basket,asked].some(result=>result.status==='rejected'));
       setQueueLoaded(true);
     });
   }, [standingAsAgent,storageScope?.profileId]);
@@ -2372,7 +2361,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
        `correcting` above. */
     setClaimQueue([]);
     setHarvestQueue([]);
-    setInspirationReviewQueue([]);
     loadClaims();
     return () => { queueLoadRef.current++; };
   }, [phase, offline, loadClaims]);
@@ -3208,10 +3196,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* "Later", the quiet last answer in a sitting's bubble (2026-12-27). */
   const sittingLater = useMemo(() => ({ label: t(locale, 'worldReviewLater'), onLater: () => {
     /* The one on screen, in the order they are asked; it is not asked again today (`put-off`). */
-    const id = (harvestQueue[0] ?? inspirationReviewQueue[0] ?? claimQueueRef.current[0])?.id;
+    const id = (harvestQueue[0] ?? claimQueueRef.current[0])?.id;
     if (id) { putOff(storageScope?.profileId, id);
-      setHarvestQueue(rows => rows.filter(row => row.id !== id)); setInspirationReviewQueue(rows => rows.filter(row => row.id !== id)); setClaimQueue(rows => rows.filter(row => row.id !== id)); }
-    if (reviewing) leaveReview(); else creatureSpeaks('reading'); } }), [locale, leaveReview, reviewing, creatureSpeaks, harvestQueue, inspirationReviewQueue, storageScope?.profileId]);
+      setHarvestQueue(rows => rows.filter(row => row.id !== id)); setClaimQueue(rows => rows.filter(row => row.id !== id)); }
+    if (reviewing) leaveReview(); else creatureSpeaks('reading'); } }), [locale, leaveReview, reviewing, creatureSpeaks, harvestQueue, storageScope?.profileId]);
   /* ═══ THE ACTIVITY LINE IS SAID ONCE, IN ITS FINAL WORDS (founder law:
      "the world never moves unless the user moved it"; 2026-12-26) ═══ Its
      words come from a request. Until it answers nothing is drawn; the line wells
@@ -5664,7 +5652,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      thing that must still be said, that a pick could not be saved, is said
      in the card. */
   const sittingAsks = asking && !(asksHere && offeredShare) && !mouthOpen && !harvestWhy && !turning;
-  const sittingCard = sittingAsks && Boolean(harvestQueue[0] || (inspirationReviewQueue[0] && storageScope) || claimQueue[0]);
+  const sittingCard = sittingAsks && Boolean(harvestQueue[0] || claimQueue[0]);
   const introSays = Boolean(intro.stage) && (hasLead ? bubbleFree && companionPrompt === 'visit' : readingPlaceFree);
   /* ═══ IT STAYS UNTIL IT IS SAVED OR PUT AWAY (2026-12-29) ═══ It was taken
      out of storage as it was drawn: a reload or a second share before a press,
@@ -7276,10 +7264,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
      Keyed on the SAVE, not the string (code review, 2026-11-08): a second
      save while "Kept" stood said the same word, so its stay was measured
      from the first save and it left early. */
-  /** Bumped by each review reply, so a second identical reply gets its own stay. */
-  const [replyBeat, setReplyBeat] = useState(0);
-  /** The reply as it was said, so a later locale change cannot unmark it. */
-  const replyLineRef = useRef('');
   const lineSince = useRef<{ said: string; at: number }>({ said: '', at: 0 });
   /* ═══ IT REACTS TO WHAT YOU SAVED (founder, 2026-11-28: "when I save
      something this is so generic I think it should have like a reaction to
@@ -7318,14 +7302,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const awaited = Boolean(kept.looking && kept.looking.beat === kept.newest?.beat);
   useEffect(() => {
     if (!charSay) return undefined;
-    const saying = `${charSay}#${keptSaves}#${replyBeat}`;
+    const saying = `${charSay}#${keptSaves}`;
     if (lineSince.current.said !== saying) lineSince.current = { said: saying, at: Date.now() };
     const saved = charSay === say('worldBubbleKept');
     /* Many brought in take longer than a line stands: it stays until they are in (and then goes, `saysWaiting`), or is the bar's to say. */
     const stay = charSay === say('worldImportBringing') ? 30_000 : bubbleStayMs({ kept: saved, looking: saved && awaited, elapsedMs: Date.now() - lineSince.current.at });
-    const id = window.setTimeout(() => { lineSince.current = { said: '', at: 0 }; replyLineRef.current = ''; setCharSay(""); }, stay);
+    const id = window.setTimeout(() => { lineSince.current = { said: '', at: 0 }; setCharSay(""); }, stay);
     return () => window.clearTimeout(id);
-  }, [charSay, awaited, keptSaves, replyBeat]);
+  }, [charSay, awaited, keptSaves]);
   /* A new save may have its line land after the look gives up: once the
      bubble is free again, home asks for it, in this same visit. */
   useEffect(() => { if (kept.looking) lateAsked.current = false; }, [kept.looking?.beat]);
@@ -8215,10 +8199,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Escape') return;
       if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       if (isEditableTarget(event.target) || (event.target instanceof Element && event.target.closest('[aria-modal="true"]'))) return;
-      /* A tap on the review card lays a page over the review whose own Escape
-         puts it back onto the card (code review, 2026-11-12): while it is up,
-         Escape is not this listener's to end the sitting with. */
-      if (document.querySelector('.waka-review-reader')) return;
       /* `prov` too: the claim's roots open as a sheet OVER review, and its own
          Escape must close it rather than end the sitting under it. */
       const nothingOpen = !panelOpen && !mouthOpen && !savedNoteOpen && seek === null && !thingShare && !picturing && !prov;
@@ -11446,35 +11426,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               }}
             />
           ) : null}
-          {sittingAsks && !harvestQueue[0] && inspirationReviewQueue[0] && storageScope ? (
-            <InspirationReviewCard key={`${storageScope.profileId}:${inspirationReviewQueue[0].id}`}
-              item={inspirationReviewQueue[0]} profileId={storageScope.profileId} locale={locale} later={sittingLater}
-              before={sittingReply && sittingReply.after !== inspirationReviewQueue[0].id ? sittingReply.line : undefined}
-              onChanged={async choice=>{
-                verifyReadingRef.current(true);
-                /* Left out, it is not what a line may rest on. */
-                if(choice==='not_relevant')kept.changed(inspirationReviewQueue[0]!.id);
-                /* THE CREATURE ANSWERS THE ANSWER (founder, 2026-11-19): it
-                   asked, so it says something back before the next card. */
-                replyLineRef.current=say(choice==='relevant'?'worldReviewReplyKeep':'worldReviewReplyLetGo');
-                setCharSay(replyLineRef.current);setReplyBeat(n=>n+1);
-                setSittingReply({line:replyLineRef.current,after:inspirationReviewQueue[0]!.id});
-                if(choice!=='not_relevant')return;
-                const queueAtSend=queueLoadRef.current;
-                // Removing support can retire a signal already in this sitting.
-                // Refresh existing IDs only; never refill the five-card session.
-                try {
-                  const {claims}=await listClaims({limit:REVIEW_CARD_LIMIT});
-                  if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){
-                    setClaimQueue(queue=>queue.flatMap(row=>{const current=claims.find(fresh=>fresh.id===row.id);return current?[current]:[];}));
-                  }
-                } catch {
-                  if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){setClaimQueue([]);setReviewLoadFailed(true);}
-                }
-              }}
-              onDone={()=>{const id=inspirationReviewQueue[0]!.id;setSittingReply(reply=>reply&&reply.after!==id?null:reply);setInspirationReviewQueue(queue=>queue.filter(row=>row.id!==id));}} />
-          ) : null}
-          {sittingAsks && !harvestQueue[0] && !inspirationReviewQueue[0] && claimQueue[0] ? (
+          {sittingAsks && !harvestQueue[0] && claimQueue[0] ? (
             /* ═══ A READING, ASKED IN THE BUBBLE (founder, 2026-12-27: "why
                not centered", "i also think this design can be prettier") ═══
                The creature says its sentence about the person where it
@@ -11498,7 +11450,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
               labelNot={say(claimQueue[0].askedAgain ? 'worldNotAnymore' : 'worldNotTrue')}
               savingLabel={say('worldReviewAnswerSaving')}
               failureLabel={say('worldReviewAnswerFailed')}
-              before={sittingReply?.line}
               /* NO CHAT DOOR ON THE CARD. Founder, 2026-10-15: "remove chat
                  about it under the claim." The card asks one thing — still
                  true or not anymore — so `labelChat`/`onChat` are left off,
@@ -11538,7 +11489,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 /* By id and functionally: a refetch during the card's trip
                    must not be overwritten by the queue as it was before. */
                 const answered = claimQueue[0]?.id;
-                setSittingReply(null);
                 setClaimQueue((queue) => queue.filter((claim) => claim.id !== answered));
                 /* Of those it asks: one that home is saying waits, and is not asked now. */
                 if (!claimQueueRef.current.some((claim) => claim.id !== answered)) setCharSay(say(said === 'keep' ? 'worldSittingYes' : 'worldSittingNo'));
@@ -11555,7 +11505,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 <span className="jar-char-bubble-of jar-pick-source">
                   {formatMessage(locale, "worldClaimAskedAgain", { month: monthTag(Date.parse(claimQueue[0].askedAgain.lastAnsweredAt), locale) })}
                 </span>
-              ) : sittingReply ? null : <span className="jar-char-bubble-of">{say('worldPrincipleAsk')}</span>}
+              ) : <span className="jar-char-bubble-of">{say('worldPrincipleAsk')}</span>}
               <AskWords text={claimQueue[0].statement} locale={locale} from={pageFrom(claimLine(claimQueue[0]))} />
             </ClaimSlip>
           ) : null}
@@ -12163,11 +12113,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       return <BubbleFoot row={{ chat: true, disabled: talking, label: say(asks ? 'worldLineAnswer' : 'worldLineMore'), run: () => { fromKept.current = true; chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, ...(asks ? {} : { say: null }),
                         selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } }); } }} />;
                     })() : null
-                ) : charSay !== '' && charSay === replyLineRef.current ? (
-                  /* A REPLY TO YOUR ANSWER ENDS THERE: a chat opening on "I'll
-                     keep it close" would have nothing to be about (code
-                     review, 2026-11-19). */
-                  null
                 ) : null}
               </div>
             </div>
@@ -13653,8 +13598,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {toBring ? <BringNotes found={toBring} locale={locale} onSave={bringNotes} onBack={() => setToBring(null)} /> : null}
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
       <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp && !picturing} />
-      {picturing && phase === 'ready' && !backgroundHidden ? <HomePicture root={measured.root} sim={simApiRef} locale={locale} rows={inspirations ?? []} profile={memoryProfileId}
-        near={((lineBehind ?? lead)?.groundSaves ?? []).map(({ inspirationId: id, quote }) => ({ id, quote }))} onClose={() => setPicturing(false)} /> : null}
+      {picturing && phase === 'ready' && !backgroundHidden ? <HomePicture root={measured.root} sim={simApiRef} locale={locale} rows={inspirations ?? []} profile={memoryProfileId} onClose={() => setPicturing(false)} /> : null}
       {phase==='ready'?<Menu key={menuRound.n} startsAt={menuRound.startsAt} locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
         /* Top-left entry point removed: all broadcasted list entry points live
            on the center character (thinking glasses) and Inspirations tabs. */

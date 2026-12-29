@@ -390,6 +390,9 @@ it('retains a source opening through source deletion but never serves copied wor
   expect(opening.quote).toBe(words);expect(typeof opening.ask).toBe('string');
   const payload={id:f.id,inspirationId:source.id,opening:opening.binding,firstMessage:{id:randomUUID(),content:'My answer'}};
   expect((await f.send('',payload)).status).toBe(200);
+  /* Home asks this no more (2026-12-29); a chat begun on it still opens, whole. */
+  const kept=await(await f.app.request('/conversations/'+f.id)).json() as any;
+  expect(kept.conversation.opening).toMatchObject({available:true,quote:words,ask:opening.ask,binding:{question:'worldInspirationReviewQuestion'}});
   await t.sql`DELETE FROM inspirations WHERE id=${source.id}`;
   const current=await(await f.app.request('/conversations/'+f.id)).json() as any;expect(current.conversation.opening.available).toBe(false);
   expect(current.conversation.opening.quote).toBeUndefined();expect(current.conversation.initialInspiration).toBeNull();
