@@ -244,9 +244,14 @@ async function replyState(db:Reader,profileId:string,id:string){
     .where(and(eq(conversationMessages.profileId,profileId),eq(conversationMessages.conversationId,id)))
     .orderBy(desc(conversationMessages.position)).limit(2).as('recent_messages');
   const message=db.select({id:recent.id}).from(recent).where(eq(recent.role,'user')).orderBy(desc(recent.position)).limit(1).as('last_user');
+  /* NAMED WHOLE: a column put into `sql` in the fields of a one-table select
+     loses its table, so this read `r.user_message_id = r.id`, counted nothing,
+     and "Try again" stood over a message the server refused at every press
+     (2026-12-29). */
+  const answered=sql.raw('"last_user"."id"');
   const latest=db.select({id:conversationReplyRequests.id,jobId:conversationReplyRequests.jobId,status:conversationReplyRequests.status,failureCode:conversationReplyRequests.failureCode,
-    recentCount:sql<number>`(SELECT count(*)::int FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${id}::uuid AND r.user_message_id=${message.id} AND r.created_at>${boundary.toISOString()}::timestamptz)`.as('recent_count'),
-    recentOldest:sql<string|null>`(SELECT min(r.created_at)::text FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${id}::uuid AND r.user_message_id=${message.id} AND r.created_at>${boundary.toISOString()}::timestamptz)`.as('recent_oldest')})
+    recentCount:sql<number>`(SELECT count(*)::int FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${id}::uuid AND r.user_message_id=${answered} AND r.created_at>${boundary.toISOString()}::timestamptz)`.as('recent_count'),
+    tries:sql<number>`(SELECT count(*)::int FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${id}::uuid AND r.user_message_id=${answered} AND r.failure_code IS DISTINCT FROM 'budget')`.as('tries')})
     /* BEFORE THE PERSON HAS SAID ANYTHING, THE REQUEST IS THE OPENING QUESTION'S
        (it answers no message, so its message id is null). */
     .from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id),sql`(${conversationReplyRequests.userMessageId}=${message.id} OR (${message.id} IS NULL AND ${conversationReplyRequests.userMessageId} IS NULL))`))
@@ -254,7 +259,7 @@ async function replyState(db:Reader,profileId:string,id:string){
   const accountBudget=db.select({count:sql<number>`coalesce(sum(1 + CASE WHEN ${conversationReplyRequests.retrievalDispatchedAt} IS NOT NULL THEN 1 ELSE 0 END),0)::int`.as('call_count'),oldest:sql<string|null>`min(${conversationReplyRequests.dispatchedAt})::text`.as('oldest_dispatch')}).from(conversationReplyRequests)
     .innerJoin(profiles,eq(profiles.id,conversationReplyRequests.profileId)).where(and(eq(profiles.accountId,owner.accountId),gte(conversationReplyRequests.dispatchedAt,boundary))).as('account_budget');
   const [state]=await db.select({conversation:{id:conversations.id,revision:conversations.revision,deletedAt:conversations.deletedAt},messageId:message.id,
-    request:{id:latest.id,status:latest.status,failureCode:latest.failureCode,recentCount:latest.recentCount,recentOldest:latest.recentOldest},
+    request:{id:latest.id,status:latest.status,failureCode:latest.failureCode,recentCount:latest.recentCount,tries:latest.tries},
     budget:{count:accountBudget.count,oldest:accountBudget.oldest},
     job:{id:backgroundJobs.id,status:backgroundJobs.status,runAfter:backgroundJobs.runAfter,lockedAt:backgroundJobs.lockedAt,attempts:backgroundJobs.attempts,maxAttempts:backgroundJobs.maxAttempts}})
     .from(conversations).innerJoin(owner,eq(owner.id,conversations.profileId))
@@ -264,10 +269,11 @@ async function replyState(db:Reader,profileId:string,id:string){
   if(!state)throw new ConversationReplyError(404,'Conversation not found.');
   const {conversation,messageId}=state;if(conversation.deletedAt)throw new ConversationReplyError(410,'This conversation was deleted.');
   const row=state.request?.id?state.request:undefined,job=state.job?.id?state.job:undefined;
-  const messageRetryAfter=row&&row.recentCount>=CONVERSATION_LIMITS.attemptsPerMessage&&row.recentOldest?new Date(Date.parse(row.recentOldest)+HOUR).toISOString():null;
+  /* ASKED FOR ALL IT MAY BE THIS HOUR: nothing to press, and nothing promised,
+     since a refused reply does not come by itself. Only a full hour does. */
+  const spent=Boolean(row&&row.recentCount>=CONVERSATION_LIMITS.attemptsPerMessage);
   const budget=state.budget!;
-  const accountRetryAfter=budget.count>=CONVERSATION_LIMITS.modelCalls&&budget.oldest?new Date(Date.parse(budget.oldest)+HOUR).toISOString():null;
-  const retryAfter=[messageRetryAfter,accountRetryAfter].filter((value):value is string=>value!==null).sort().at(-1)??null;
+  const retryAfter=budget.count>=CONVERSATION_LIMITS.modelCalls&&budget.oldest?new Date(Date.parse(budget.oldest)+HOUR).toISOString():null;
   const judged=row?statusWithJob(row.status,job):'idle';
   /* AN OPENING QUESTION THAT DID NOT COME IS NOT A FAILED REPLY: nothing is
      said about it and nothing is offered; the person speaks first. */
@@ -277,7 +283,7 @@ async function replyState(db:Reader,profileId:string,id:string){
        the queue looks again within the hour. Lights alone said "in a moment". */
     held:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()-now.getTime()>HELD_MS,
     runAfter:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()>now.getTime()?job.runAfter.toISOString():null,
-    failureCode:opener?null:row?.failureCode??null,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
+    failureCode:opener?null:row?.failureCode??null,/* How often a reply to this message has been asked for, a full hour aside: once more by itself, then a press. */tries:opener?0:row?.tries??0,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&!spent&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
 }
 /** The single SELECT is the snapshot boundary. Splitting it into multiple reads
  * would require restoring an explicit repeatable-read transaction. */
