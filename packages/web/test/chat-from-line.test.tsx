@@ -102,7 +102,7 @@ describe('a chat act stands only under a thought, in the words of its next move 
     expect(acts.map(row=>row.textContent)).toEqual([ASKS[0]]);await act(async()=>acts[0]!.click());expect(press).toHaveBeenCalledTimes(1);
   });
   it('no bubble says the bare "Chat about this", and none says a stock invitation or a guess no save said',()=>{
-    const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/LinePage.tsx','../src/components/PrinciplesGround.tsx','../src/components/InspirationReviewCard.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
+    const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/LinePage.tsx','../src/components/PrinciplesGround.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
     for(const source of bubbles)expect(source).not.toContain("'worldTalkAboutThis'");
     expect(home).not.toContain('worldTalkAboutThis');expect(en).not.toHaveProperty('worldTalkAboutThis');
     /* NOR ONE QUESTION UNDER EVERY THOUGHT (founder, 2026-12-28: "이게 안 맞을때도

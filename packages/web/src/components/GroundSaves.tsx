@@ -20,20 +20,18 @@ export interface GroundSaveCard {
 /**
  * THE INSPIRATION A QUESTION IS ABOUT, SAID IN THE BUBBLE: its words in quieter
  * ink, or its picture, over the question and in no card (founder, 2026-12-28).
- * "Which one does it go with" (`PairToFind`) and "does this still matter"
- * (`InspirationReviewCard`), where a press reads the whole of it.
+ * "Which one does it go with" (`PairToFind`), of one they have just saved.
  *
  * REPLACES `GroundSaves`, the row of save cards that stood under a sentence:
  * what a line came from is its page (`LinePage`) and nowhere else.
  */
-export function OwnSave({ save, locale, leaving, onOpen }: { save: Pick<GroundSaveCard, 'words' | 'photoId' | 'savedAt'>; locale: SupportedLocale; leaving?: boolean; onOpen?: () => void }) {
+export function OwnSave({ save, locale, leaving }: { save: Pick<GroundSaveCard, 'words' | 'photoId' | 'savedAt'>; locale: SupportedLocale; leaving?: boolean }) {
   const { words, photoId } = save;
   const held = <>
-    {photoId ? <SavedPhoto id={photoId} className="waka-pair-own-photo" instead={words && onOpen ? undefined : words || t(locale, 'worldSavePreviewPhoto')} /> : null}
-    {words && (!photoId || onOpen) ? <span className="waka-pair-own-words" lang={textLang(words)}>{words}</span> : <span className="sr-only" lang={textLang(words)}>{words || photoSpoken(locale, save.savedAt)}</span>}
+    {photoId ? <SavedPhoto id={photoId} className="waka-pair-own-photo" instead={words || t(locale, 'worldSavePreviewPhoto')} /> : null}
+    {words && !photoId ? <span className="waka-pair-own-words" lang={textLang(words)}>{words}</span> : <span className="sr-only" lang={textLang(words)}>{words || photoSpoken(locale, save.savedAt)}</span>}
   </>;
-  return onOpen ? <button type="button" className="waka-pair-own waka-pair-own--opens" onClick={onOpen}>{held}</button>
-    : <span className="waka-pair-own" data-leaving={leaving ? '' : undefined}>{held}</span>;
+  return <span className="waka-pair-own" data-leaving={leaving ? '' : undefined}>{held}</span>;
 }
 
 /** A photo with no words of its own, for somebody who hears it: the day it was saved, where the day is known. */
