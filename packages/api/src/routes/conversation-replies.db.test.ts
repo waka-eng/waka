@@ -750,9 +750,8 @@ it.each([['i want to die','109 in Korea, 988 in the US and Canada'],['다 끝내
 it.each([['i want to quit everything','all of it','988'],['다 그만두고 싶다','그냥 전부 다','109']] as const)('%s, then %s: what a careless writer says next is not what they read',async(first,then,help)=>{
  const f=await fixture(),id=randomUUID();await f.post('',{id});
  answer.mockImplementation(async()=>({answer:then==='all of it'?'Start with the smallest part of it tonight.':'거기서 제일 작은 것 하나만 오늘 해 보면 어때요?',followUpQuestion:null,citations:[]}));
- let revision=0,after:string|null=null;
- try{for(const content of [first,then]){const messageId=randomUUID();await f.post(`/${id}/messages`,{id:messageId,content,revision});await f.post(`/${id}/replies`,{messageId,afterRequestId:after});await processBackgroundJob(await claim());revision+=2;
-   after=(await t.sql`SELECT id FROM conversation_reply_requests WHERE conversation_id=${id} ORDER BY created_at DESC LIMIT 1`)[0]!.id;}}
+ let revision=0;
+ try{for(const content of [first,then]){const messageId=randomUUID();await f.post(`/${id}/messages`,{id:messageId,content,revision});await f.post(`/${id}/replies`,{messageId,afterRequestId:null});await processBackgroundJob(await claim());revision+=2;}}
  finally{answer.mockReset();answer.mockImplementation(async()=>({answer:'A small experiment may help.',followUpQuestion:null,citations:[]}));}
  const said=(await t.sql`SELECT content FROM conversation_messages WHERE conversation_id=${id} AND role='assistant' ORDER BY position`).map(row=>row.content);
  expect(said).toHaveLength(2);expect(said.join(' ')).not.toMatch(/tonight|smallest|오늘|하나만/u);expect(said[1]).toContain(help);
