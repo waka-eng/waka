@@ -4788,6 +4788,22 @@ Where to look next: any write with no `was` where two devices can hold the same
 thing open (a principle's words has its revision; a name has nothing); and any
 404 that is read as "deleted".
 
+### Law 1, again: near is not alike (2026-12-29)
+
+No complaint; from two organizers' talk about how to find somebody's people.
+One rule said only those on the same bus, another said the bus is no reason.
+**The class: a fact about where somebody is must not pass for a fact about who
+they are.** What two people share decides who is suggested, at a floor no place
+can lift. Being about to be in one place only settles which of nearly equal
+ones comes first. A chance to meet is said only while it is true: ahead of now,
+on the schedule, both still in it, and no evening where the schedule fills it
+or the week is over. Held by `meeting-round`, `cohort-groupings.db`.
+
+**Look next** at whatever shows a match: the chance says where the other one
+will be, and nobody has been asked about that. And at a save made while two
+tours run at once: the clock alone still picks the talk (`save-talks`, the
+phone's own guess), and may now pick the wrong tour.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
