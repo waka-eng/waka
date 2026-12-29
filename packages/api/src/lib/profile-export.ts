@@ -232,6 +232,11 @@ const SECTIONS = {
     where: mine(t.groupReadLedger.readProfileId), by: [t.groupReadLedger.day, t.groupReadLedger.groupId, t.groupReadLedger.door, t.groupReadLedger.readerSeat], groupBy: [t.groupReadLedger.groupId, t.groupReadLedger.door, t.groupReadLedger.readerSeat, t.groupReadLedger.day] }),
   cohortReadsByMe: some(t.groupReadLedger, { fields: { groupId: t.groupReadLedger.groupId, door: t.groupReadLedger.door, day: t.groupReadLedger.day, people: sql<number>`count(*)::int` },
     where: mine(t.groupReadLedger.readerProfileId), by: [t.groupReadLedger.day, t.groupReadLedger.groupId, t.groupReadLedger.door], groupBy: [t.groupReadLedger.groupId, t.groupReadLedger.door, t.groupReadLedger.day] }),
+  broadcastListsAuthored: some(t.broadcastLists, { fields: { id: t.broadcastLists.id, groupId: t.broadcastLists.groupId, title: t.broadcastLists.title, intro: t.broadcastLists.intro, status: t.broadcastLists.status, createdAt: t.broadcastLists.createdAt, publishedAt: t.broadcastLists.publishedAt },
+    where: mine(t.broadcastLists.createdByProfileId), by: [t.broadcastLists.createdAt, t.broadcastLists.id] }),
+  broadcastItemSaves: whole(t.broadcastItemSaves, { where: mine(t.broadcastItemSaves.profileId), by: [t.broadcastItemSaves.savedAt, t.broadcastItemSaves.itemId] }),
+  broadcastItemDismissals: whole(t.broadcastItemDismissals, { where: mine(t.broadcastItemDismissals.profileId), by: [t.broadcastItemDismissals.dismissedAt, t.broadcastItemDismissals.itemId] }),
+  broadcastListReads: whole(t.broadcastListReads, { where: mine(t.broadcastListReads.profileId), by: [t.broadcastListReads.listId] }),
 };
 /** An introduction's own side depends on who is asking, so it is added when the section is read. */
 const OWN_SIDE = {
@@ -269,6 +274,7 @@ export const LEFT_OUT: Record<string, string> = {
   /* other people's, or everybody's */
   groupMoments: "the program's own schedule", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",
+  broadcastItems: "authored list items belong to a shared list, not a profile", accountActivityDays: "daily aggregate activity date, no words",
 };
 
 const PROFILE_FIELDS = { id: t.profiles.id, name: t.profiles.name, type: t.profiles.type, createdAt: t.profiles.createdAt, avatarUrl: t.profiles.avatarUrl, preferredLocale: t.profiles.preferredLocale, seasonZone: t.profiles.seasonZone,

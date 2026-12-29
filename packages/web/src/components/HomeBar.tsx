@@ -62,9 +62,9 @@ export function HomeBar(props: {
   locale: SupportedLocale;
   /** Absent on a wall nobody may write to (an agent's): the pill is not drawn. */
   save?: {
-    /** Opens the notepad with the caret ready. The words are this door and
-        never a field (2026-12-27). */
-    onWrite: () => void;
+    /** Opens the notepad with the caret ready. Omitted on a live talk page
+        where words go into the talk's note and the bar holds photo + mic. */
+    onWrite?: () => void;
     onPhotos: (files: File[]) => void;
     onSay: () => void;
     /** False when this browser can neither transcribe nor record. */
@@ -82,12 +82,12 @@ export function HomeBar(props: {
   onChat?: () => void;
   chatDisabled?: boolean;
   /** A line that must outlast the bubble (day one import: what did not come
-      in). It takes
-      the pull's place; a press puts it away. `waiting`: saves
-      on this device that have not reached the server: a still light, and why
-      unless the creature is saying it. It stands until they have, and has
-      nothing to press. */
-  notice?: { text: string; onDismiss?: () => void; waiting?: 'said' | 'light' };
+      in, or a dismissible new-list cue). It takes the pull's place; a press
+      puts it away (or opens the destination when `onOpen` is provided).
+      `waiting`: saves on this device that have not reached the server: a still
+      light, and why unless the creature is saying it. It stands until they
+      have, and has nothing to press. */
+  notice?: { text: string; onDismiss?: () => void; onOpen?: () => void; waiting?: 'said' | 'light' };
   /** The Saves circle: opens your saves. Absent at none or while unknown:
       the circle then keeps its place, unseen. */
   pull?: { onOpen: () => void };
@@ -120,10 +120,26 @@ export function HomeBar(props: {
           notice (founder: no count of saves while saving). */}
       {props.away ? null : props.notice ? (
         /* The words are a polite live region; the press over them is named
-           for what it does (final review, 2026-11-27). */
-        <div className="waka-home-bar-notice" aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
-          <span>{props.notice.waiting === 'light' ? <span className="sr-only">{props.notice.text}</span> : props.notice.text}</span>
-          {props.notice.onDismiss ? <button type="button" className="waka-home-bar-notice-close" aria-label={say('worldClose')} onClick={props.notice.onDismiss} /> : null}
+           for what it does (final review, 2026-11-27). When `onOpen` is set,
+           the words open the destination and a separate quiet × dismisses it. */
+        <div className={`waka-home-bar-notice${props.notice.onOpen ? ' waka-home-bar-notice--linked' : ''}`} aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
+          {props.notice.onOpen ? (
+            <>
+              <button type="button" className="waka-home-bar-notice-open" onClick={props.notice.onOpen}>
+                {props.notice.text}
+              </button>
+              {props.notice.onDismiss ? (
+                <button type="button" className="waka-home-bar-notice-dismiss" aria-label={say('worldClose')} onClick={props.notice.onDismiss}>
+                  ×
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <span>{props.notice.waiting === 'light' ? <span className="sr-only">{props.notice.text}</span> : props.notice.text}</span>
+              {props.notice.onDismiss ? <button type="button" className="waka-home-bar-notice-close" aria-label={say('worldClose')} onClick={props.notice.onDismiss} /> : null}
+            </>
+          )}
         </div>
       ) : null}
       <div className="waka-home-bar-row">
@@ -160,9 +176,11 @@ export function HomeBar(props: {
             {props.beckon?.to === 'save' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
             {/* A BUTTON, NEVER A FIELD (founder, 2026-12-27): the press opens
                 the notepad; nothing is typed here and the pill does not grow. */}
-            <button type="button" className="waka-home-bar-door waka-home-bar-field" aria-label={say('worldBarKeepThought')} onClick={save.onWrite}>
-              <span>{say('worldBarThoughtPrompt')}</span>
-            </button>
+            {save.onWrite ? (
+              <button type="button" className="waka-home-bar-door waka-home-bar-field" aria-label={say('worldBarKeepThought')} onClick={save.onWrite}>
+                <span>{say('worldBarThoughtPrompt')}</span>
+              </button>
+            ) : null}
             {/* THE PICKER OPENS INSIDE THE PRESS: a file input may only be
                 clicked from a person's own gesture. */}
             <button type="button" className={`waka-home-bar-door waka-home-bar-glyph${save.photoLit ? ' waka-home-bar-glyph--lit' : ''}`} aria-label={say('worldBarKeepScreenshot')} title={say('worldBarKeepScreenshot')} disabled={save.photoDisabled} onClick={() => photos.current?.click()}>

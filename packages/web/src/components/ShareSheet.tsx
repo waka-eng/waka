@@ -1,5 +1,6 @@
 /**
- * SHARE A SAVE OR YOUR TOP OF MIND AS AN IMAGE.
+ * SHARE A SAVE AS AN IMAGE. (What is on your mind is home itself, taken as a
+ * picture: `HomePicture`, 2026-12-29. It was a card here.)
  *
  * Founder, 2026-10-15: "an extremely streamlined, intuitive experience the
  * user would want to share something ... share an inspiration, share their
@@ -31,7 +32,7 @@
  * ── WHAT IT NEVER DOES ──────────────────────────────────────────────────
  *
  * It never writes to the server. Editing the words here changes the card
- * and nothing else — the save and the top of mind are exactly as they were.
+ * and nothing else — the save is exactly as it was.
  * It never produces a link: nothing of a person's is public unless they
  * made it so, and an image is the one thing that leaves without opening a
  * door behind it. And it never claims a share happened: a native sheet
@@ -45,7 +46,6 @@ import { SurfaceHeader } from "./SurfaceHeader";
 import { cardPhoto } from "../lib/card-photo";
 import { ArtifactLayoutError, renderShareCard, type PrincipleArtifactContent, type ShareCardLayout } from "../lib/principle-artifact";
 import { t, type SupportedLocale } from "../lib/locales";
-import { cardLocale } from "../lib/text-lang";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
 import { FACE } from "../lib/face";
 import type { ShareTarget } from "../lib/share-target";
@@ -160,10 +160,6 @@ export function ShareSheet({ target, locale, onClose }: {
     appearance: CARD_LOOK.appearance,
     format: CARD_LOOK.format,
     kind: target.kind,
-    /* The top of mind opens with the home bubble's own line. */
-    /* The card's own line speaks the language of its words, never the
-       menus' (founder, 2026-12-26, of an English line on a Korean card). */
-    ...(target.kind === "topOfMind" ? { frame: t(cardLocale(words, locale), "worldBubbleActMine") } : {}),
     ...(target.proof ? { proof: target.proof } : {}),
     /* `say` follows `locale`, which is the dependency. */
   }), [words, target.kind, target.proof, locale]);
@@ -265,8 +261,7 @@ export function ShareSheet({ target, locale, onClose }: {
   }, [words, editing, live, shownLayout, touchScale]);
 
   const ready = Boolean(preview && preview.key === contentKey && !renderError);
-  const filename = target.kind === "inspiration" ? "waka-inspiration.png" : "waka-top-of-mind.png";
-  const filenames = useMemo(() => ({ download: filename, share: filename }), [filename]);
+    const filenames = useMemo(() => ({ download: "waka-inspiration.png", share: "waka-inspiration.png" }), []);
   /* SHARE IS ALWAYS THERE. Founder, 2026-10-16: "a save button icon and a
      share button icon". Where the device has a share sheet, it opens it; a
      desktop browser has none, so there sharing means the image on the
@@ -274,7 +269,7 @@ export function ShareSheet({ target, locale, onClose }: {
      that, the saved file (`fallback: "copy"` in useShareImage). */
   const { busy, notice, setNotice, download, share } = useShareImage(ready ? preview?.blob ?? null : null, filenames, { fallback: "copy" });
 
-  const title = say(target.kind === "inspiration" ? "worldShareInspirationSheet" : "worldShareTopOfMindTitle");
+  const title = say("worldShareInspirationSheet");
   const alt = [target.proof, words].filter(Boolean).join("\n");
 
   /* THE WORDS, EDITABLE IN THE BUBBLE. A textarea laid exactly over the
@@ -283,8 +278,7 @@ export function ShareSheet({ target, locale, onClose }: {
      pressing the field; while it has focus it takes the bubble's colour, so
      you type into the bubble itself, and the card redraws a beat after each
      change. Escape leaves the words without closing the sheet. */
-  /* The renderer says which part of the bubble the words fill (under the
-     frame line on the top of mind, so the line stays while you type) and
+  /* The renderer says which part of the bubble the words fill (under a photo, when there is one) and
      the padding that lands each line where the drawn one is. */
   /* On a touch screen every length is `touchScale` times larger and the
      whole field is scaled back down from its top-left corner, so the text

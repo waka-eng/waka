@@ -76,12 +76,12 @@ says nothing about how good the lines are; January 10 does.
 | 10 minutes before | Save something on their own phone. If it is not kept in 5 seconds, use the fallback now. | Production alarms are all OK. |
 | The first talk | The join link on the screen is for the few who have not joined yet (50 new accounts an hour). Watch the roster, not the room's phones. | |
 | The last 5 minutes | Say "keep one thing". This is when everyone saves at once. | Watch Discord. |
-| Each evening | Start one round of meetings in the console. | Read the day's fault codes (below). |
+| Each evening | Open **만남** in the console, press **만남 제안하기**, and confirm once. | Read the day's fault codes (below). |
 
 ## After each talk: what the speaker was saying
 
-In the console, under the talk, open **이 강연의 녹음이나 받아쓴 글** (*Recording or
-transcript of this talk*). One field takes either. A transcript is quicker, keeps
+In the console, open **강연**, tap the talk, and scroll to **녹음 또는 받아쓴 글**
+(*Recording or transcript*). One field takes either. A transcript is quicker, keeps
 no sound, and costs nothing to match.
 
 1. Write down the time the recorder was started, to the second. Everything is

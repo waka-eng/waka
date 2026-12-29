@@ -30,6 +30,7 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
+import { listSaveRequestId, recordBroadcastItemSaveInTx } from "../lib/broadcast-lists.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
 import { readInItsTurn } from "../lib/brought-together.js";
@@ -142,9 +143,26 @@ export function registerCaptureRoutes(
     const session = c.get("session");
     if(parsed.data.fromConversation&&(session.keyScoped||session.profile.type!=='human'))return c.json({error:'Save conversation thoughts from your personal session.'},403);
     if(parsed.data.fromConversation&&!c.req.header('Idempotency-Key'))return c.json({error:'A save identity is required.'},400);
+    if (parsed.data.fromList) {
+      if (session.keyScoped || session.guest || session.profile.type !== "human") {
+        return c.json({ error: "Save list items from your personal session." }, 403);
+      }
+      const key = c.req.header("Idempotency-Key")?.trim().toLowerCase();
+      const expectedKey = listSaveRequestId(
+        parsed.data.fromList.itemId,
+        parsed.data.fromList.revision,
+        parsed.data.fromList.times,
+      );
+      if (!key || key !== expectedKey) {
+        return c.json({ error: "A matching save identity is required for a list item." }, 400);
+      }
+    }
     const db = getDatabase();
     const target = await resolveTargetProfile(db, session, query.data.profile, "capture");
     if (!target.ok) return c.json(target.body, target.status);
+    if (parsed.data.fromList && target.profileId !== session.profile.id) {
+      return c.json({ error: "Save list items to your own profile." }, 403);
+    }
 
     /* A citation without a decision is a claim with nothing deciding — the
        shape mismatch is refused, not guessed at. */
@@ -169,15 +187,18 @@ export function registerCaptureRoutes(
     const reflectionInputs = parsed.data.reflections ?? [];
     const citedPrincipleIds = [...new Set((parsed.data.citedPrincipleIds ?? []).map((id) => id.toLowerCase()))].sort();
 
+    const arrivedVia = parsed.data.fromList ? "list" : parsed.data.arrivedVia;
+
     const persistInspiration = () =>
       runInspirationSave(db, {
         profileId: target.profileId, requestId: parseInspirationSaveRequestId(c.req.header('Idempotency-Key')), operation: 'inspiration',
         attachmentKeys: (parsed.data.attachments ?? []).flatMap((input) => input.type === 'link' ? [] : [input.key]),
         material: { text: parsed.data.text, kind: parsed.data.kind ?? null, source, visibility: visibility ?? 'private',
           ...(parsed.data.fromConversation?{fromConversation:parsed.data.fromConversation}:{}),
+          ...(parsed.data.fromList ? { fromList: parsed.data.fromList } : {}),
           ...(parsed.data.attachments ? { attachments: parsed.data.attachments } : {}),
           experience: parsed.data.experience ?? null, citedPrincipleIds,
-          ...(parsed.data.arrivedVia ? { arrivedVia: parsed.data.arrivedVia } : {}),
+          ...(arrivedVia ? { arrivedVia } : {}),
           ...(parsed.data.oneOfMany ? { oneOfMany: true } : {}),
           reflections: reflectionInputs.map((reflection) => ({ question: reflection.question, answer: reflection.answer ?? null, skipped: reflection.skipped ?? false })) },
       }, async (tx) => {
@@ -216,7 +237,7 @@ export function registerCaptureRoutes(
              as WAKA's own words (security review, 2026-11-26). */
           ...(parsed.data.prompt && !standingKey(session) ? { prompt: parsed.data.prompt } : {}),
           source,
-          ...(parsed.data.arrivedVia ? { arrivedVia: parsed.data.arrivedVia } : {}),
+          ...(arrivedVia ? { arrivedVia } : {}),
           /* absent means private, and that is the column's own default rather
              than a value written here — one place decides what unset means */
           ...(visibility ? { visibility } : {}),
@@ -228,6 +249,16 @@ export function registerCaptureRoutes(
 
       if (!inserted) throw new Error("Failed to create inspiration");
       if(origin)await tx.insert(inspirationConversationOrigins).values({...origin,inspirationId:inserted.id});
+      if (parsed.data.fromList) {
+        await recordBroadcastItemSaveInTx(tx, {
+          profileId: target.profileId,
+          inspirationId: inserted.id,
+          itemId: parsed.data.fromList.itemId,
+          revision: parsed.data.fromList.revision,
+          cohortsOn: cohortsAvailable(),
+          now,
+        });
+      }
 
       const media = parsed.data.attachments?.length ? await prepareInspirationAttachments(parsed.data.attachments,
         { uploaderProfileId: session.profile.id, profileId: target.profileId, inspirationId: inserted.id }, attachmentHead) : [];

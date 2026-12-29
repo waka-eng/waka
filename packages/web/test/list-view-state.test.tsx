@@ -73,16 +73,15 @@ const surface = () => host.querySelector<HTMLDivElement>('.waka-over')!;
 async function scrollTo(top: number) { await act(async () => { surface().scrollTop = top; surface().dispatchEvent(new Event('scroll')); }); }
 async function category(name: string) { await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!.click()); await settleSearch(); }
 
-it('restores independent searches, filters and scroll across tabs, including after an async reload', async () => {
-  await show(); await search('idea'); await category('Work'); await scrollTo(420);
+it('restores independent searches and scroll across tabs, including after an async reload', async () => {
+  await show(); await search('Work'); await scrollTo(420);
   await show({ tab: 'chats' }); await search('walk'); await scrollTo(180);
   pending.hold = true; await show();
-  expect(host.querySelector('input')?.value).toBe('idea');
+  expect(host.querySelector('input')?.value).toBe('Work');
   expect(surface().scrollTop).toBe(420); // Cached results restore immediately during the refresh.
   expect(host.textContent).toContain('Work idea');
   await act(async () => { pending.hold = false; pending.release?.(); pending.searchRelease?.(); }); await settleSearch();
   expect(surface().scrollTop).toBe(420);
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Work');
   expect(host.textContent).toContain('Work idea'); expect(host.textContent).not.toContain('Life idea');
   await show({ tab: 'chats' });
   expect(host.querySelector('input')?.value).toBe('walk'); expect(surface().scrollTop).toBe(180);
@@ -101,24 +100,23 @@ it('keeps each profile independent and clears preferences when the account chang
   await show(); expect(host.querySelector('input')?.value ?? '', 'an empty search is the glyph, or an empty field').toBe('');
 });
 
-it('retains list position through an opened note and resets it when the filter changes', async () => {
+it('retains list position through an opened note and resets it when the search changes', async () => {
   await show(); await scrollTo(350);
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click());
   expect(closeNote).not.toBeNull(); await scrollTo(20);
   await act(async () => closeNote?.()); expect(surface().scrollTop).toBe(350);
-  await category('Life'); expect(surface().scrollTop).toBe(0);
+  await search('Life'); expect(surface().scrollTop).toBe(0);
 });
 
 /* An audit of a student's first week, 2026-12-28: a search was gone when the page was loaded again. */
 it('brings a search back after the page is loaded again, for that person alone, until it is cleared or they sign out', async () => {
   const reload = async (props: Parameters<typeof Lists>[0] = {}) => { await act(async () => root.unmount()); root = createRoot(host); await show(props); };
-  await show(); await search('idea'); await category('Work'); await show({ tab: 'chats' }); await search('walk');
+  await show(); await search('Work'); await show({ tab: 'chats' }); await search('walk');
   await reload();
-  expect(host.querySelector('input')?.value).toBe('idea');
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Work');
+  expect(host.querySelector('input')?.value).toBe('Work');
   await show({ tab: 'chats' }); expect(host.querySelector('input')?.value).toBe('walk');
   await reload({ account: 'other' }); expect(host.querySelector('input')?.value ?? '').toBe('');
-  await reload(); await category('All'); await search(''); await reload();
+  await reload(); await search(''); await reload();
   expect(host.querySelector('input')?.value ?? '').toBe('');
   await search('idea'); vi.setSystemTime(Date.now() + 2 * 3_600_000); await reload();
   expect(host.querySelector('input')?.value ?? '', 'the list opened later on an old search').toBe('');

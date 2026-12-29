@@ -1,6 +1,6 @@
 {
-  "id": "d5dc04a0-36f7-44b3-8987-b7b7badb72e0",
-  "prevId": "4d287e48-1aa9-46fe-80d4-1c1869e4bb52",
+  "id": "a7c61420-8016-43f0-be02-22fc1d8cbbdf",
+  "prevId": "0df06d51-bee8-4f23-b5e1-b5f7ea329002",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2750,7 +2750,7 @@
       "checkConstraints": {
         "inspirations_arrived_via_check": {
           "name": "inspirations_arrived_via_check",
-          "value": "\"inspirations\".\"arrived_via\" IS NULL OR \"inspirations\".\"arrived_via\" IN ('share', 'import', 'chat')"
+          "value": "\"inspirations\".\"arrived_via\" IS NULL OR \"inspirations\".\"arrived_via\" IN ('share', 'import', 'chat', 'list')"
         }
       },
       "isRLSEnabled": false
@@ -16565,6 +16565,779 @@
         "home_line_choices_shape": {
           "name": "home_line_choices_shape",
           "value": "CASE WHEN jsonb_typeof(\"home_line_choices\".\"candidates\") = 'array'\n    THEN \"home_line_choices\".\"shadow_pick\" >= 0 AND \"home_line_choices\".\"shadow_pick\" < jsonb_array_length(\"home_line_choices\".\"candidates\") ELSE false END AND \"home_line_choices\".\"reactions_read\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.account_activity_days": {
+      "name": "account_activity_days",
+      "schema": "",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "account_activity_days_day_idx": {
+          "name": "account_activity_days_day_idx",
+          "columns": [
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "account_activity_days_account_id_accounts_id_fk": {
+          "name": "account_activity_days_account_id_accounts_id_fk",
+          "tableFrom": "account_activity_days",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "account_activity_days_pk": {
+          "name": "account_activity_days_pk",
+          "columns": [
+            "account_id",
+            "day"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.broadcast_item_dismissals": {
+      "name": "broadcast_item_dismissals",
+      "schema": "",
+      "columns": {
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "broadcast_item_dismissals_item_idx": {
+          "name": "broadcast_item_dismissals_item_idx",
+          "columns": [
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "broadcast_item_dismissals_profile_id_profiles_id_fk": {
+          "name": "broadcast_item_dismissals_profile_id_profiles_id_fk",
+          "tableFrom": "broadcast_item_dismissals",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "broadcast_item_dismissals_item_id_broadcast_items_id_fk": {
+          "name": "broadcast_item_dismissals_item_id_broadcast_items_id_fk",
+          "tableFrom": "broadcast_item_dismissals",
+          "tableTo": "broadcast_items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "broadcast_item_dismissals_pk": {
+          "name": "broadcast_item_dismissals_pk",
+          "columns": [
+            "profile_id",
+            "item_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.broadcast_item_saves": {
+      "name": "broadcast_item_saves",
+      "schema": "",
+      "columns": {
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "inspiration_id": {
+          "name": "inspiration_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "item_revision": {
+          "name": "item_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "times": {
+          "name": "times",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "broadcast_item_saves_item_idx": {
+          "name": "broadcast_item_saves_item_idx",
+          "columns": [
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "broadcast_item_saves_profile_inspiration_idx": {
+          "name": "broadcast_item_saves_profile_inspiration_idx",
+          "columns": [
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "inspiration_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "broadcast_item_saves_profile_id_profiles_id_fk": {
+          "name": "broadcast_item_saves_profile_id_profiles_id_fk",
+          "tableFrom": "broadcast_item_saves",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "broadcast_item_saves_item_id_broadcast_items_id_fk": {
+          "name": "broadcast_item_saves_item_id_broadcast_items_id_fk",
+          "tableFrom": "broadcast_item_saves",
+          "tableTo": "broadcast_items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "broadcast_item_saves_inspiration_fk": {
+          "name": "broadcast_item_saves_inspiration_fk",
+          "tableFrom": "broadcast_item_saves",
+          "tableTo": "inspirations",
+          "columnsFrom": [
+            "profile_id",
+            "inspiration_id"
+          ],
+          "columnsTo": [
+            "profile_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "broadcast_item_saves_pk": {
+          "name": "broadcast_item_saves_pk",
+          "columns": [
+            "profile_id",
+            "item_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "broadcast_item_saves_item_revision_check": {
+          "name": "broadcast_item_saves_item_revision_check",
+          "value": "\"broadcast_item_saves\".\"item_revision\" >= 1"
+        },
+        "broadcast_item_saves_times_check": {
+          "name": "broadcast_item_saves_times_check",
+          "value": "\"broadcast_item_saves\".\"times\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.broadcast_items": {
+      "name": "broadcast_items",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "list_id": {
+          "name": "list_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'text'"
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "secondary_text": {
+          "name": "secondary_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attribution": {
+          "name": "attribution",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "broadcast_items_list_position_idx": {
+          "name": "broadcast_items_list_position_idx",
+          "columns": [
+            {
+              "expression": "list_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "broadcast_items_list_id_broadcast_lists_id_fk": {
+          "name": "broadcast_items_list_id_broadcast_lists_id_fk",
+          "tableFrom": "broadcast_items",
+          "tableTo": "broadcast_lists",
+          "columnsFrom": [
+            "list_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "broadcast_items_position_check": {
+          "name": "broadcast_items_position_check",
+          "value": "\"broadcast_items\".\"position\" >= 0"
+        },
+        "broadcast_items_kind_check": {
+          "name": "broadcast_items_kind_check",
+          "value": "\"broadcast_items\".\"kind\" IN ('text', 'link')"
+        },
+        "broadcast_items_body_check": {
+          "name": "broadcast_items_body_check",
+          "value": "length(btrim(\"broadcast_items\".\"body\")) BETWEEN 1 AND 2000"
+        },
+        "broadcast_items_secondary_text_check": {
+          "name": "broadcast_items_secondary_text_check",
+          "value": "\"broadcast_items\".\"secondary_text\" IS NULL OR length(btrim(\"broadcast_items\".\"secondary_text\")) BETWEEN 1 AND 2000"
+        },
+        "broadcast_items_attribution_check": {
+          "name": "broadcast_items_attribution_check",
+          "value": "\"broadcast_items\".\"attribution\" IS NULL OR length(btrim(\"broadcast_items\".\"attribution\")) BETWEEN 1 AND 160"
+        },
+        "broadcast_items_url_check": {
+          "name": "broadcast_items_url_check",
+          "value": "(\"broadcast_items\".\"kind\" = 'link' AND \"broadcast_items\".\"url\" IS NOT NULL AND \"broadcast_items\".\"url\" ~ '^https?://[^[:space:]]+$' AND length(\"broadcast_items\".\"url\") <= 2048) OR (\"broadcast_items\".\"kind\" = 'text' AND \"broadcast_items\".\"url\" IS NULL)"
+        },
+        "broadcast_items_revision_check": {
+          "name": "broadcast_items_revision_check",
+          "value": "\"broadcast_items\".\"revision\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.broadcast_list_reads": {
+      "name": "broadcast_list_reads",
+      "schema": "",
+      "columns": {
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "list_id": {
+          "name": "list_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first_opened_at": {
+          "name": "first_opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cue_dismissed_at": {
+          "name": "cue_dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "broadcast_list_reads_list_idx": {
+          "name": "broadcast_list_reads_list_idx",
+          "columns": [
+            {
+              "expression": "list_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "broadcast_list_reads_profile_id_profiles_id_fk": {
+          "name": "broadcast_list_reads_profile_id_profiles_id_fk",
+          "tableFrom": "broadcast_list_reads",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "broadcast_list_reads_list_id_broadcast_lists_id_fk": {
+          "name": "broadcast_list_reads_list_id_broadcast_lists_id_fk",
+          "tableFrom": "broadcast_list_reads",
+          "tableTo": "broadcast_lists",
+          "columnsFrom": [
+            "list_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "broadcast_list_reads_pk": {
+          "name": "broadcast_list_reads_pk",
+          "columns": [
+            "profile_id",
+            "list_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.broadcast_lists": {
+      "name": "broadcast_lists",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "audience": {
+          "name": "audience",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "group_moment_id": {
+          "name": "group_moment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_profile_id": {
+          "name": "created_by_profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intro": {
+          "name": "intro",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "source_kind": {
+          "name": "source_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'manual'"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "broadcast_lists_audience_status_idx": {
+          "name": "broadcast_lists_audience_status_idx",
+          "columns": [
+            {
+              "expression": "audience",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "published_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "broadcast_lists_group_status_idx": {
+          "name": "broadcast_lists_group_status_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "published_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "broadcast_lists_group_id_groups_id_fk": {
+          "name": "broadcast_lists_group_id_groups_id_fk",
+          "tableFrom": "broadcast_lists",
+          "tableTo": "groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "broadcast_lists_created_by_profile_id_profiles_id_fk": {
+          "name": "broadcast_lists_created_by_profile_id_profiles_id_fk",
+          "tableFrom": "broadcast_lists",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "created_by_profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "broadcast_lists_moment_fk": {
+          "name": "broadcast_lists_moment_fk",
+          "tableFrom": "broadcast_lists",
+          "tableTo": "group_moments",
+          "columnsFrom": [
+            "group_id",
+            "group_moment_id"
+          ],
+          "columnsTo": [
+            "group_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "broadcast_lists_audience_check": {
+          "name": "broadcast_lists_audience_check",
+          "value": "\"broadcast_lists\".\"audience\" IN ('everyone', 'cohort')"
+        },
+        "broadcast_lists_status_check": {
+          "name": "broadcast_lists_status_check",
+          "value": "\"broadcast_lists\".\"status\" IN ('draft', 'published', 'archived')"
+        },
+        "broadcast_lists_source_kind_check": {
+          "name": "broadcast_lists_source_kind_check",
+          "value": "\"broadcast_lists\".\"source_kind\" IN ('manual', 'tiro', 'captain', 'external')"
+        },
+        "broadcast_lists_audience_group_check": {
+          "name": "broadcast_lists_audience_group_check",
+          "value": "(\"broadcast_lists\".\"audience\" = 'cohort') = (\"broadcast_lists\".\"group_id\" IS NOT NULL)"
+        },
+        "broadcast_lists_moment_group_check": {
+          "name": "broadcast_lists_moment_group_check",
+          "value": "\"broadcast_lists\".\"group_moment_id\" IS NULL OR \"broadcast_lists\".\"group_id\" IS NOT NULL"
+        },
+        "broadcast_lists_title_check": {
+          "name": "broadcast_lists_title_check",
+          "value": "length(btrim(\"broadcast_lists\".\"title\")) BETWEEN 1 AND 160"
+        },
+        "broadcast_lists_intro_check": {
+          "name": "broadcast_lists_intro_check",
+          "value": "\"broadcast_lists\".\"intro\" IS NULL OR length(btrim(\"broadcast_lists\".\"intro\")) BETWEEN 1 AND 400"
+        },
+        "broadcast_lists_revision_check": {
+          "name": "broadcast_lists_revision_check",
+          "value": "\"broadcast_lists\".\"revision\" >= 1"
+        },
+        "broadcast_lists_status_times_check": {
+          "name": "broadcast_lists_status_times_check",
+          "value": "(\"broadcast_lists\".\"status\" = 'draft' AND \"broadcast_lists\".\"published_at\" IS NULL AND \"broadcast_lists\".\"archived_at\" IS NULL) OR (\"broadcast_lists\".\"status\" = 'published' AND \"broadcast_lists\".\"published_at\" IS NOT NULL AND \"broadcast_lists\".\"archived_at\" IS NULL) OR (\"broadcast_lists\".\"status\" = 'archived' AND \"broadcast_lists\".\"archived_at\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
