@@ -3,9 +3,9 @@
  *
  * "i dont want to kill those expectations and anticipation with nothing
  * found every time", and people should "want to save all their inspirations
- * in waka and nowhere else". A save that is the first of its kind is told
- * "Nothing like this yet. I'll keep it close." That is a promise, and it can
- * only be seen to be kept if the save remembers it was made: so the outcome
+ * in waka and nowhere else". When something connects at last to a save that had
+ * nothing like it, WAKA says so, and it can only if the save remembers: so the
+ * outcome
  * of each moment is stored for the save (`save_moments`, migration 0130).
  *
  * NOT ON THE LINE'S ROW. That line comes from the cheap check, with no
@@ -13,7 +13,8 @@
  * `save_reactions` (0128), a save whose call failed or whose line was
  * refused twice had no row to keep it on: it was told it would be kept
  * close and could never be come back to. The moment has its own row now,
- * and needs nothing from the line.
+ * and needs nothing from the line. (Until 2026-12-29 the person was told "nothing
+ * like this yet" as it was made. It is said to nobody now, and still known.)
  *
  * WHAT IS STORED: the outcome word, the id of the person's own earlier save
  * the moment showed, and when the screen reported it shown and pressed.
