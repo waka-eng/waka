@@ -21,13 +21,16 @@ nobody has to write the first line, stays in it, and gets them to meet.
    closeness. It reads only those who turned it on, and it is behind a flag the
    founder turns on (`WAKA_PEOPLE`).
 2. **Nothing private is shown.** Closeness is computed; words are not passed on. What
-   another person sees is a line the person saw first and approved, or nothing. No
+   another person sees is one line the person saw and approved WHEN THEY TURNED IT ON,
+   can change at any time, or nothing. WAKA may show that line when it finds someone, so
+   a yes is never blind. No
    saved thing, principle or chat with WAKA ever goes into a chat between people,
    unless its owner puts that exact thing there.
 3. **A one-sided yes is never shown.** Not now, silence and never looking are the
    same to everyone else.
-4. **A colour first, a name when they choose.** In a program of people who already
-   see each other's names, the name.
+4. **A colour first, a name when both choose.** The colour is drawn anew for each chat,
+   so nobody is recognised from one to another. In a program of people who already see
+   each other's names, the name.
 5. **WAKA is in the chat and says so.** Everyone is told before joining that WAKA
    reads this chat in order to help. What is said there does not become anybody's
    top of mind, signal or principle.
@@ -47,12 +50,15 @@ nobody has to write the first line, stays in it, and gets them to meet.
 | Group | three to twelve | WAKA gathers those who said yes; or the person starts one and sends its link |
 
 - **From two to a group starts a new chat.** What the two said to each other stays
-  between them; the new chat begins empty, and both must want it. A link never opens
+  between them; the new chat begins empty, and whoever makes it sends its link to the
+  other like to anyone (asking for both to want it would show one person's wish). A link never opens
   a talk of two.
 - **A group's link** is random, works for seven days, can be made anew or turned off
   by whoever started the group, and stops when the group is full. Before joining, a
   person sees what the group is about and who asked them, never the messages or the
-  members' names. Someone new reads from when they joined.
+  members' names. Someone new reads from when they joined, and the
+  answers to its first question once they have given their own; whoever answers it is
+  told so before they do. WAKA itself gathers three to five.
 
 ## What WAKA says in it
 
@@ -66,6 +72,16 @@ nobody has to write the first line, stays in it, and gets them to meet.
 
 Times, places and "same bus" are written by code. Only (2) may ask a model, inside the
 existing ceilings, and at most a few times a chat a day.
+
+One idea runs through all of it: **an answer is shown when both have given one** (the
+first question, times to meet, names, meeting again). So no press ever stands visibly
+unanswered. "답 대신 인사하기" is an answer too. One that is never met closes quietly.
+
+Leaving and blocking erase a talk of two for both. A report keeps a copy of what was
+reported for the person who reads it, until it is dealt with; people are told so.
+
+The pale bubble is always WAKA; people's words stand on the dark in their colour.
+In the list, people stand on top, and talks alone with WAKA stay as they are today.
 
 ## Order
 
@@ -94,5 +110,7 @@ and a person who never turned it on.
 
 ## Log
 
+- 2026-12-29: drawn (three ways for each moment, one story, a prototype for both sides);
+  five rules above changed by what the drawings showed. The terms say 18, not 19.
 - 2026-12-29: written. `introductions.ts` (one other person, no names, both approve
   one line, off) and `meetings.ts` (the week) exist and are built upon, not beside.
