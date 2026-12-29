@@ -59,6 +59,8 @@ it('says each new thing home says, once, in a region that was there before the w
   await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." />);
   await later(400);
   expect(spoken, 'coming back to home said the same line again').toHaveLength(1);
+  await later(9_000);
+  expect(stands.textContent, 'a second copy of the line was left to land on').toBe('');
   watch.disconnect();
 });
 

@@ -356,8 +356,10 @@
   /* A page with something to type: WAKA beside it, not over it, so the
      button under the fields is on the screen (it stood at 404 of 390). */
   .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); }
-  .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) .onb-entry-top { flex: 0 1 300px; padding-bottom: 0; }
+  .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) .onb-entry-top { flex: 0 1 300px; min-width: 140px; padding-bottom: 0; }
   .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) :is(.onb-ways, .onb-stage > form) { flex: 0 1 var(--onb-act); }
+  /* MEASURED at 844x390: once the quiet line could wrap, it no longer held the fields open, and they were 132 wide. */
+  .onb-entry:has(.onb-unfold:not([hidden])) .onb-ways { min-width: 228px; }
 }
 .onb-entry-top { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--sp-24); }
 /* THE FLOOR IS THE LEAST THERE IS, NOT ALL THERE IS (2026-12-29). The bubble was
