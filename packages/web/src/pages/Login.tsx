@@ -676,7 +676,9 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
   const [locale, setLocale] = useState<SupportedLocale>(() => {
     const hint = arrived.get("preferredLocale");
     if ((arrived.get("mobile") === "1" || arrived.get("signup") === "1") && isSupportedLocale(hint)) return hint;
-    return readStoredLocale();
+    /* the language chosen inside another app, before its browser was left (`RememberScreen`) */
+    const chosen = arrived.get("lang");
+    return isSupportedLocale(chosen) ? chosen : readStoredLocale();
   });
   useEffect(() => applyDocumentLocale(locale), [locale]);
   const navigate = useNavigate();
