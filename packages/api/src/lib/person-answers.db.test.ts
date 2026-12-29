@@ -542,3 +542,19 @@ it('12. a line written from the saves they went back to, then dismissed: the no 
     expect((await liveLead(other))!.body).toBe(FROM_BOTH);
   });
 });
+
+it('13. an early guess they put right, and a thought about an inspiration put right long ago under many others, do not come back as a line', async () => {
+  for (const kind of ['guess', 'thought'] as const) {
+    const me = await teacher();
+    if (kind === 'guess') await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids,status,correction) VALUES (${me.profileId},${HOME_LEAD},${[me.saves.rubric!, me.saves.home!]},'declined','It is what nobody says.')`;
+    else for (const [index, id] of Object.values(me.saves).entries()) await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to,closer,closer_to,closer_at)
+      VALUES (${me.profileId},${id},'A line about it.','{}','It is what nobody says.',${index ? `Another line altogether, number ${index}.` : HOME_LEAD},${new Date(now.getTime() - (index ? index * 60_000 : 60 * DAY)).toISOString()})`;
+    /* Refused, asked for its one repair, and then another line altogether. */
+    const provider = recordedProvider(me, input => input.revision ? 'Twenty-eight essays wait on a sentence dad would leave to the glass.' : HOME_AGAIN);
+    await quiet(async info => {
+      await refresh(me, provider);
+      expect(assessment(info).rejected, kind).toHaveProperty('checks_refused_line');
+    });
+    expect((await liveLead(me))?.body ?? null, `${kind}: it came back in other words`).not.toBe(HOME_AGAIN);
+  }
+});

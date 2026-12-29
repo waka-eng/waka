@@ -36,7 +36,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { readGenerationRevision, assertGenerationRevision } from "./generation-revision.js";
 import { personalEntryReadable, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { feedbackWordingCurrent } from './feedback-revisions.js';
-import { acceptedLeadHold, answerLineKey, isTheSameSentence, loadPersonAnswers, onlySaysTheirWords, paraphrasesRefusedLine, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, NO_ANSWERS, SELECTION_REFUSED_LINE_MULTIPLIER, withSaveCorrections, type AcceptedLeadHold, type PersonAnswers } from './person-answers.js';
+import { acceptedLeadHold, answerLineKey, loadPersonAnswers, onlySaysTheirWords, paraphrasesRefusedLine, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, NO_ANSWERS, SELECTION_REFUSED_LINE_MULTIPLIER, withSaveCorrections, type AcceptedLeadHold, type PersonAnswers } from './person-answers.js';
 import { assertSignalSupportSettled, loadSignalStatementRevisions } from './signal-support-state.js';
 import { BackgroundJobHeldError } from './background-job-hold.js';
 
@@ -57,7 +57,7 @@ import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-pol
 import { readableEmbeddingSpace } from './embedding-provider.js';
 import { loadSignalVectors } from './signal-vectors.js';
 import { hiddenLiveLines } from './hidden-lines.js';
-import { refusedStatements } from './signal-refusal.js';
+import { isRefused, saidNo, saysItAgain } from './said-no.js';
 import { beforeLineBar, leavesForeignWord, lineBarFeedback, lineBarIssue, pointsAtNothing } from './line-bar.js';
 import { loadGroundSaves } from './ground-saves.js';
 import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_HOLD_MAX_DAYS, COLLISION_RECENT_LEADS, COLLISION_RECENT_LEADS_NOTHING_NEW, COLLISION_SAVE_CHARS,
@@ -1636,7 +1636,7 @@ export async function refreshTopOfMindForProfile(
     const leadSavesStanding = new Set(leadGrounds.length ? (await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt)))).map(row => row.id) : []);
     return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding,
-      refusedSignals: await refusedStatements(tx, input.profileId),
+      refusedAnywhere: await saidNo(tx, input.profileId),
       leadHidden: leadBefore !== null && !isHumanTouched(leadBefore) && hiddenBefore.has(leadBefore.body),
       // When the standing reading was last written or rewritten (never a no-change pass).
       readingSince: boundary?.createdAt ?? null };
@@ -1646,7 +1646,7 @@ export async function refreshTopOfMindForProfile(
   if (snapshot === 'kept') return kept();
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding, leadHidden, readingSince, refusedSignals } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding, leadHidden, readingSince, refusedAnywhere } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1839,10 +1839,10 @@ export async function refreshTopOfMindForProfile(
          refused for a near-paraphrase; a line already published is refused
          only when it IS the refused line, so this gate, like the voice
          gates, never empties a standing reading over a resemblance. */
-      /* So is a pattern they said no to: its sentence does not come back as
-         a line (decided 2026-12-28). The inspirations under it may. */
-      if (publishedWording.has(publishedKey(entry)) ? refusedKeys.has(answerLineKey(entry.body)) || isTheSameSentence(entry.body, refusedSignals)
-        : paraphrasesRefusedLine(entry.body, [...answeredNo, ...refusedSignals])) {
+      /* So is whatever else they said no to or put right (`said-no.ts`): its
+         sentence does not come back as a line. The inspirations under it may. */
+      if (publishedWording.has(publishedKey(entry)) ? refusedKeys.has(answerLineKey(entry.body)) || isRefused(entry.body, refusedAnywhere)
+        : paraphrasesRefusedLine(entry.body, answeredNo) || saysItAgain(entry.body, refusedAnywhere)) {
         note('refused_line'); report?.('checks', 'refused_line', { entryIndex }); return false;
       }
       if (!publishedWording.has(publishedKey(entry)) && onlySaysTheirWords(entry.body, theirWords)) {
