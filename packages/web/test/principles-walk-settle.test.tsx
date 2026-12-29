@@ -4,7 +4,7 @@
  *
  * A press may have the page's creature mid-move (`Companion`) when the walk
  * home is asked for. The walking body is drawn at rest, so the page's lands
- * first (eased, `FLOURISH_SETTLE_MS` at most) on every path, and the walk
+ * first (eased, `GESTURE_EASE_MS` at most) on every path, and the walk
  * starts from there. Turned round before it lands, nothing is left waiting:
  * Home's crossing state is let go, so the back gesture comes back.
  *
@@ -25,7 +25,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { PrinciplesOverlay } from "../src/components/PrinciplesOverlay";
-import { FLOURISH_SETTLE_MS } from "../src/character/flourish";
+import { GESTURE_EASE_MS } from "../src/character/gesture";
 import { fetchPrincipleStatus, fetchPrinciples, fetchSignals, listClaims, type ApiPrinciple } from "../src/lib/api";
 
 vi.mock("../src/lib/api", async (original) => ({
@@ -104,7 +104,7 @@ it("lands the page's creature before the walk home starts", async () => {
   await act(async () => root.render(page({ going: "out", home: HOME }, crossed)));
   expect(walksDrawn).toBe(0);
   expect(crossed).not.toHaveBeenCalled();
-  runTo(clock + FLOURISH_SETTLE_MS + 32);
+  runTo(clock + GESTURE_EASE_MS + 32);
   expect(creature().style.transform).toBe("");
   expect(walksDrawn).toBe(1);
   expect(crossed).toHaveBeenCalledTimes(1);
@@ -118,11 +118,11 @@ it("closed and reopened before it lands: no walk, and the crossing is let go at 
   const out = { going: "out" as const, home: HOME };
   const back = { going: "in" as const, home: HOME };
   await act(async () => root.render(page(out, crossed)));
-  runTo(clock + FLOURISH_SETTLE_MS / 2);
+  runTo(clock + GESTURE_EASE_MS / 2);
   await act(async () => root.render(page(back, crossed)));
   /* each crossing let go by name: the close, then the reopen it never needed */
   expect(crossed.mock.calls).toEqual([[out], [back]]);
-  runTo(clock + FLOURISH_SETTLE_MS * 2);
+  runTo(clock + GESTURE_EASE_MS * 2);
   expect(walksDrawn).toBe(0);
   expect(crossed).toHaveBeenCalledTimes(2);
   expect(creature().style.transform).toBe("");
@@ -156,7 +156,7 @@ it("closed, reopened and closed again before it lands: the last close still walk
   await act(async () => setHeld(close));
   /* the reopen's release can never take this close with it */
   expect(held).toBe(close);
-  runTo(clock + FLOURISH_SETTLE_MS + 32);
+  runTo(clock + GESTURE_EASE_MS + 32);
   expect(walksDrawn).toBe(1);
   expect(held).toBeNull();
 });
@@ -198,7 +198,7 @@ it("lands the waiting ground's creature too, held where home had it, before the 
   const before = walksDrawn;
   await act(async () => root.render(page({ going: "out", home: HOME }, crossed)));
   expect(walksDrawn).toBe(before);
-  runTo(clock + FLOURISH_SETTLE_MS + 32);
+  runTo(clock + GESTURE_EASE_MS + 32);
   expect(being().style.transform).toBe("");
   expect(walksDrawn).toBe(before + 1);
 });

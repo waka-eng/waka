@@ -53,6 +53,7 @@ import { useOptionalAuth } from "../lib/auth-context";
 import { t, type SupportedLocale } from "../lib/locales";
 import { PRINCIPLE_OVER_MAX, principleGoesOn, principleSaidYes, principleSecondAnswer, principleVisitDone, principleWentOn } from "../lib/principle-question";
 import { textLang } from "../lib/text-lang";
+import { wakaFeels } from "../lib/waka-feels";
 import { keepTyped, readTyped } from "../lib/typed-answers";
 import { AskWords, BubbleFoot, type BubbleRow } from "./ReadingBubbleText";
 
@@ -131,6 +132,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
     send(async () => { await act(); principleVisitDone(profileId); await readAgain(); });
   };
   const yes = () => {
+    wakaFeels("yes");
     send(async () => {
       const verdict = await createFeedback({ targetType: "principle", targetId: row.id, value: "true",
       ...(row.statementRevision ? { targetRevision: row.statementRevision } : {}), ...(profile ? { profile } : {}) });
@@ -145,7 +147,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
     if (!said) return;
     send(async () => { await answerFeedbackNovelty(said, novelty); if (onward) { principleGoesOn(profileId); setWent(true); } else principleVisitDone(profileId); });
   };
-  const no = () => answer(() => disputePrinciple(row.id, row.statementRevision, profile));
+  const no = () => { wakaFeels("no"); answer(() => disputePrinciple(row.id, row.statementRevision, profile)); };
   const [over, setOver] = useState(left?.over ?? "");
   const write = (text: string, beside: string) => { clear(); setDraft(text); setOver(beside); keepTyped(scope, about, text !== row.statement || beside.trim() ? { text, over: beside } : null); };
   const putAway = () => { clear(); setDraft(null); setOver(""); keepTyped(scope, about, null); };

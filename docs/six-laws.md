@@ -5093,6 +5093,24 @@ answered with a receipt.**
 Held by `own-words.test`, `last-words-home`, `in-app-browser`. **Look next** at a photo and a recording, which
 still get a line about themselves and nothing of what is in them, and at other comments that say "or it is lost".
 
+### Law 12, again: nothing of theirs is lit for them (2026-12-29)
+
+The film of a season chose six of their lines by rules and played them. Of 150 invented lines that hurt or
+name a friend, 131 got through, most in words no list will ever hold. The class: **a rule deciding what of
+somebody's is fit to be seen.** Rules may leave out what is plainly dark; the person lights the rest, one
+press each, and nothing is lit when they come. Held by `season-film` and `season-film-page`. **Look next**
+at anything of theirs that is shown large, or offered for sending, before they touched it.
+
+### The world never moves, again: the film's own page (2026-12-29)
+
+Found by looking at two pictures of one page, playing and over: when the film ended, the words under it
+came in and the picture shrank to make way. The class: **a thing that arrives and takes its place from
+what was already being looked at.** Its place is kept from the start now, empty. On a phone on its side
+the words stand beside the film.
+
+Held by `season-film` and `season-film-page` for the words; the places by looking. **Look next** at any
+row that appears when something finishes: a saved line, an answer, a loaded photo.
+
 ### Law 3, at its gravest: it argued with "다 끝내고 싶어" (2026-12-30)
 
 **The class: a clever reply where only listening was wanted.** Words that may mean the exam and may mean
@@ -5144,6 +5162,38 @@ words, so a pain said in others gets through, and so does a photo whose words ha
 rows are pressed by them, and the line stands whole and large before Send, for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
 
+### Law 12, again: what stands for them is picked by them (2026-12-29)
+
+The founder: "자랑 가능이 젤 중요한듯". The film of their season first chose its lines by rule,
+and a review put 150 lines of pain or somebody's name to it: 131 went by. A speaker's words, an
+answer WAKA had worded and half of a pasted chat went by as theirs. **The class: a rule standing
+in for the person where others will see it.** Now nothing is chosen: they are given their own
+lines to pick from, and anything that may be somebody else's is not among them. Its first look,
+coloured papers and a serif, was refused ("이건 너무 그냥 딴판임.."). **Held by** `report-lines`,
+`reports.db`, `fit-to-show`. **Look next** at anywhere WAKA picks words of theirs for a picture.
+
+### "정말 귀엽고 쓰기 재밌고 쉬운 프로덕트를 만들고 싶어" (2026-12-29) · laws 4 and 5
+
+**WAKA was absent exactly when they gave it something.** A save dissolved into the body, a yes got a glow,
+a no got nothing, and a press got one of seventeen tricks drawn by lot. **The class: an answer that would
+have been the same whatever they had done.** Now the body answers the thing itself.
+
+- **What they give, it takes.** WAKA catches the note or the picture and eats it, and only once the server has
+  it. What was not saved is held out to them. It chews exactly as long as the reading takes.
+- **One feeling, one answer** (`wakaFeels`): 맞아요, 💓, 😳 and 🔥 are the same yes; 아니에요 and 🙅 the same no.
+- **Where it is pressed is where it gives.** Five quick ones roll it over. The seventeen tricks, asked for on
+  2026-11-20 so that no two presses were alike, went: chance is not an answer.
+- Nothing waits for a move, the next press ends one, and reduced motion holds one still pose.
+- **Easy is also easy to put right.** Since Save ends the talking and saves in one press, a misheard word is
+  pressed where it stands and the note opens there. The last words still come, and never over what they fixed.
+  Where the phone can only record, Save ends that and saves it too. Leaning in is one switch, `WAKA_LISTENS`.
+
+- **Words of pain are held, not eaten.** One rule (`isHard`): no jump, no swallow, no chewing, no light. The
+  three lights in the bubble went everywhere WAKA chews; its sentence says it is reading, and hugs its words.
+
+Held by `gesture.test`, `give-to-waka.test`, `waka-attends`, `line-reactions.test`. **Look next** at a chat,
+where what they send still goes to nobody's hands.
+
 ### 2026-12-29, "이 메모, 지금도 중요해요?" asked it of a death too (found by a reviewer)
 
 **Law 6, nothing moves unless they moved it, for their own words too.** By itself, a month after
@@ -5176,6 +5226,18 @@ somebody else to hurt themselves is held.
 
 Found by the lead, reading the proposal. Held by `people-held` (both files). **Look next** at every
 other place that refuses what somebody wrote: a line, a name, a save that is too long.
+
+The same evening, three more ways it could be told or lost. A third person in a group knows who said
+what, so nobody who is or was in the talk reads its report. When that leaves nobody, both are told
+that one waits which nobody here may read, and not whose. And **what is promised to go, goes with the
+switch off**: the daily clearing ran only while the feature was on, so a lost setting would have
+kept everybody's words. **Look next** at any other clearing that asks a feature flag first.
+
+And a stop has to hold everywhere: the program's own meeting round, its pods and the names under a
+save had never asked who was blocked or stopped, so WAKA could have handed somebody back to the
+person who reported them. **One rule, one place** (`people_apart` in the database), and
+`people-apart.test` finds every place that puts one person before another and fails for one that
+does not ask. An organizer who tries to seat two such people reads the reason anybody would.
 
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 

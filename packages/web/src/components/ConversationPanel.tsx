@@ -1519,7 +1519,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             Enter still sends; the send path, the chips and the retry are
             this panel's own, unchanged. On a phone the bar sits on the
             keyboard (the page follows the visual viewport, above). */}
-        {!canCompose||!dictation.active?null:<ListeningView creature={false} locale={locale} words={draft?.content??''}
+        {!canCompose||!dictation.active?null:<ListeningView locale={locale} words={draft?.content??''}
           onDone={()=>dictation.stop()} dictation={dictation}/>}
         {/* THE WAY OUT, IN THE MIDDLE OF THE BAR WHERE A HAND ALREADY IS: the
             same handler as Escape and the platform's back. The bar gives way
