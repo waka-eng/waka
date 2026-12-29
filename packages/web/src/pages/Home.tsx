@@ -14,6 +14,7 @@ import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, 
 import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
 import { BroughtBack } from '../components/BroughtBack';
+import { WhatStayed } from '../components/WhatStayed';
 import { WeekBack } from '../components/WeekBack';
 import { useBroughtBack, useBroughtShown } from '../lib/brought-back';
 import { notifyBroadcastFeedChanged, useBroadcastFeed } from '../lib/use-together-door';
@@ -2069,8 +2070,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      still opens the sitting. */
   /* Its page is over it, not instead of it: the question is still waiting there. */
   const asksHere = companionPrompt === 'review' && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing;
-  const askingBroadcast = companionPrompt === 'broadcast' && Boolean(leadSharedItem) && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing && !charSay;
-  const asking = reviewing || asksHere || companionPrompt === 'back' && atNowView;
+  /* The glasses, for a question that is not the review's card: a broadcast's, and one of their own brought back. */
+  const askingBroadcast = companionPrompt === 'back' && atNowView || companionPrompt === 'broadcast' && Boolean(leadSharedItem) && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing && !charSay;
+  const asking = reviewing || asksHere;
   useEffect(() => { if (!asking) setSittingReply(null); }, [asking]);
   const viewOpen = viewNavigation.view?.open ?? null;
   /* The rules (and the fourth case, offline: the link is dropped) live in
@@ -11882,6 +11884,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'back' && brought ? (
             brought.back.kind === 'week' ? <WeekBack brought={brought} profileId={storageScope?.profileId ?? ''} locale={locale} onOver={() => creatureSpeaks('reading')} />
+              : brought.back.kind === 'stayed' || brought.back.kind === 'alone' ? <WhatStayed brought={brought} locale={locale} onOver={() => creatureSpeaks('reading')} onNew={openMouth} onFelt={move => simApiRef.current?.flourish(move)} />
               : <BroughtBack brought={brought} locale={locale} onOver={() => creatureSpeaks('reading')} />
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'refused' && refused ? (

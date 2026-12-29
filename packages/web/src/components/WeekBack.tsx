@@ -43,10 +43,11 @@ export function WeekBack({ brought, profileId, locale, onOver }: { brought: Brou
     <span className="jar-char-bubble-body" aria-busy={asked === 'waits'}>
       {reading ? <WeekLine kind="week" said={{ ...reading, saves: [] }} locale={locale} trouble={answers.said('week')}
         onAnswer={(verdict, novelty) => void answers.go('week', async () => { const next = await answerWeekReading(groupId, reading.id, verdict, novelty, profileId); if (next && live.current) read(next); })} />
-        : asked === 'waits' ? <span className="jar-char-bubble-acts jar-pick-wait" role="status"><WorkingLights words={t(locale, 'backWeekReading')} /></span>
-          : <>
-            <span className="jar-char-bubble-reading" role="status"><BreathWords key={asked} text={t(locale, asked === 'late' ? 'backWeekLater' : 'backWeekHomeAsk')} /></span>
-            {asked === 'late' ? null : <span className="jar-char-bubble-acts">
+        : <>
+            <span className="jar-char-bubble-reading" role="status"><BreathWords key={asked === 'late' ? 'late' : 'ask'} text={t(locale, asked === 'late' ? 'backWeekLater' : 'backWeekHomeAsk')} /></span>
+            {/* The lights stand where the press was: nothing else moves. */}
+            {asked === 'waits' ? <span className="jar-char-bubble-acts jar-pick-wait" role="status"><WorkingLights words={t(locale, 'backWeekReading')} /></span> : null}
+            {asked !== 'no' ? null : <span className="jar-char-bubble-acts">
               <button type="button" className="jar-char-bubble-act" data-answer="read" onClick={() => void ask()}>{t(locale, 'backWeekHomeYes')}</button>
               <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet" data-answer="passed" onClick={() => { close(); onOver(); }}>{t(locale, 'backEveningNone')}</button>
             </span>}

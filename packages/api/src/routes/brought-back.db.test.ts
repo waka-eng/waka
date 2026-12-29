@@ -11,10 +11,15 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { readdirSync, readFileSync } from 'node:fs';
+import { join as path } from 'node:path';
+
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createBroughtBackRoutes } from './brought-back.js';
+import { createCohortRoutes } from './cohorts.js';
+import { createInspirationRelevanceRoutes } from './inspiration-relevance.js';
 
 let t: TestDatabase, seq = 0, now = new Date(), programs = true;
 /* The program: 25 to 29 January 2027 in Seoul, the last talk ending at six in the evening. */
@@ -166,6 +171,78 @@ describe('the first quiet days at home', () => {
   });
 });
 
+describe('which wants stayed', () => {
+  const three = async (who: Person) => (await stands(who))!.items;
+  it('three weeks on, three of the week, each from another day where there is one, and not before', async () => {
+    const { who, wish, garage, paper } = await student(), sign = await save(who, '세탁소 간판의 글씨가 하나 떨어져 있었다', seoul('2027-01-26'));
+    now = after(20.5); expect((await stands(who))?.kind).toBe('quiet');
+    now = after(21); const back = await stands(who);
+    expect(back).toMatchObject({ kind: 'stayed' });
+    expect(back!.items.map(item => item.id).sort()).toEqual([wish, garage, sign].sort());
+    expect(back!.items.map(item => item.id)).not.toContain(paper);
+    now = after(60); expect((await stands(who))?.kind, 'the program has no question left; a month with nothing saved has its own').toBe('alone');
+  });
+  it('one press each, the same three all along, and a press is changed and taken back the same visit', async () => {
+    const { who } = await student(); now = after(21);
+    const [a, b, c] = await three(who);
+    expect(await answer(who, 'stayed', a!.id, 'did')).toBe(200);
+    expect((await three(who)).map(item => item.id).sort()).toEqual([a!.id, b!.id, c!.id].sort());
+    expect(await answer(who, 'stayed', a!.id, 'gone_quiet')).toBe(200);
+    expect(await answer(who, 'stayed', a!.id, null)).toBe(200);
+    expect((await three(who)).find(item => item.id === a!.id)!.answer).toBeNull();
+    expect(await answer(who, 'stayed', a!.id, 'still')).toBe(200);
+    now = after(23); expect(await answer(who, 'stayed', a!.id, 'gone_quiet'), 'changed two days later').toBe(409);
+    for (const one of [b!, c!]) expect(await answer(who, 'stayed', one.id, 'gone_quiet')).toBe(200);
+    expect(await stands(who)).toBeNull();
+  });
+  it('seen and left, it stands for a week and is not asked again; somebody who opens WAKA on day fifty is asked then', async () => {
+    const { who } = await student(), late = await student();
+    now = after(21); const [first] = await three(who); await send(who, 'shown', { kind: 'stayed', id: first!.id });
+    now = after(27); expect((await stands(who))?.kind).toBe('stayed');
+    now = after(29); expect(await stands(who)).toBeNull();
+    now = after(50); expect((await stands(late.who))?.kind).toBe('stayed');
+  });
+  it('gone quiet: still saved and still read, raised by no question, until something newer touches it', async () => {
+    const { who, wish } = await student(); now = after(35);
+    const relevance = new Hono<AuthEnv>().route('/r', createInspirationRelevanceRoutes({ getDatabase: () => t.db as never, now: () => now, authMiddleware: async (c, next) => { c.set('session', who.session); await next(); } }));
+    const due = async () => ((await (await relevance.request('/r?limit=5')).json()) as { items: Array<{ id: string }> }).items.map(item => item.id);
+    expect(await due()).toContain(wish);
+    expect(await answer(who, 'stayed', wish, 'gone_quiet')).toBe(200);
+    expect(await due()).not.toContain(wish);
+    expect(await t.sql`SELECT text, memory_excluded_at FROM inspirations WHERE id = ${wish}`).toMatchObject([{ text: WISH, memory_excluded_at: null }]);
+    const newer = await save(who, '문구점 아저씨가 저녁마다 의자를 내놓는다', after(36));
+    expect(await due(), 'a newer one that has nothing to do with it').not.toContain(wish);
+    await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, connects_to) VALUES (${who.profileId}, ${newer}, '둘 다 저녁에 의자를 내놓는 얘기네요.', ${[wish]})`;
+    expect(await due()).toContain(wish);
+  });
+  it('one that still moves them is not asked about again by the other question', async () => {
+    const { who, wish, garage } = await student(); now = after(35);
+    const relevance = new Hono<AuthEnv>().route('/r', createInspirationRelevanceRoutes({ getDatabase: () => t.db as never, now: () => now, authMiddleware: async (c, next) => { c.set('session', who.session); await next(); } }));
+    await answer(who, 'stayed', wish, 'still');
+    const due = ((await (await relevance.request('/r?limit=5')).json()) as { items: Array<{ id: string }> }).items.map(item => item.id);
+    expect(due).toContain(garage); expect(due).not.toContain(wish);
+  });
+});
+
+describe('anybody, in no program, who has saved nothing for a month', () => {
+  const alone = async () => { const who = await person(); now = after(0); return { who, wish: await save(who, WISH, after(-40)), garage: await save(who, GARAGE, after(-45)) }; };
+  it('one of their own, that day, with the same three presses; the next not for another month', async () => {
+    const { who, wish, garage } = await alone(); programs = false;
+    expect(await stands(who)).toMatchObject({ kind: 'alone', groupId: null, items: [{ id: wish }] });
+    expect(await answer(who, 'alone', wish, 'still')).toBe(200);
+    expect(await stands(who)).toBeNull();
+    now = after(29); expect(await stands(who)).toBeNull();
+    now = after(31); expect(await stands(who)).toMatchObject({ kind: 'alone', items: [{ id: garage }] });
+    await send(who, 'shown', { kind: 'alone', id: garage });
+    now = after(32); expect(await stands(who), 'seen once and asked again the next day').toBeNull();
+    now = after(62); expect(await stands(who), 'the same one asked twice').toBeNull();
+  });
+  it('nothing for somebody who saved this month, or never', async () => {
+    const { who } = await alone(); await save(who, '좋아하는 의자를 하나 샀다 앉아 보니 좋다', after(-10));
+    expect(await stands(who)).toBeNull(); expect(await stands(await person())).toBeNull();
+  });
+});
+
 describe('whose it is', () => {
   it('nothing of a program while programs are off, and nothing for an agent or a stranger', async () => {
     const { who } = await student();
@@ -186,6 +263,42 @@ describe('whose it is', () => {
     }
     expect(await stands(owner)).toBeNull();
     expect(await rowsOf(who)).toMatchObject([{ kind: 'evening', answer: 'picked' }]);
+  });
+  it('no door an organizer or a classmate has says a word of it: not the answer, the inspiration or its words', async () => {
+    const { who, owner, groupId } = await student(), classmate = await person();
+    await join(groupId, classmate);
+    now = after(21);
+    const said = (await stands(who))!.items;
+    for (const [at, one] of said.entries()) await answer(who, 'stayed', one.id, (['did', 'still', 'gone_quiet'] as const)[at]!);
+    const [row] = await t.sql`SELECT id FROM brought_back WHERE profile_id = ${who.profileId} AND answer = 'gone_quiet'`;
+    const [moment] = await t.sql`SELECT id FROM group_moments WHERE group_id = ${groupId} LIMIT 1`;
+    let doors = 0;
+    for (const reader of [owner, classmate]) {
+      const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', reader.session); await next(); };
+      const routes = createCohortRoutes({ getDatabase: () => t.db as never, authMiddleware: auth, available: () => true, mayOrganize: () => true });
+      const app = new Hono<AuthEnv>().route('/api/groups', routes);
+      const paths = [...new Set(routes.routes.filter(route => route.method === 'GET' && !route.path.includes('*')).map(route => route.path))];
+      expect(paths.length).toBeGreaterThan(12);
+      for (const at of paths) {
+        const res = await app.request(`/api/groups${at.replace(/:(?:groupId|id)/u, groupId).replace(':momentId', moment!.id).replace(/:\w+/gu, groupId)}`), body = await res.text();
+        if (res.status === 200) doors += 1;
+        for (const word of [row!.id, ...said.flatMap(one => [one.id, one.words]), 'gone_quiet', 'goneQuiet', 'brought']) expect(body, `${at} says ${word}`).not.toContain(word);
+      }
+    }
+    expect(doors, 'every door was shut, so nothing was read').toBeGreaterThan(10);
+  });
+  it('only these files read the table, and all but the counting one by one person\'s id', () => {
+    const root = path(import.meta.dirname, '..'), reads: string[] = [];
+    const walk = (dir: string) => { for (const file of readdirSync(dir, { withFileTypes: true })) {
+      const at = path(dir, file.name);
+      if (file.isDirectory()) walk(at);
+      else if (/\.ts$/u.test(file.name) && !/\.test\.ts$/u.test(file.name) && /\bbrought_back\b|\bbroughtBack\b/u.test(readFileSync(at, 'utf8'))) reads.push(at.slice(root.length + 1));
+    } };
+    walk(root);
+    expect(reads.sort()).toEqual(['db/schema-brought-back.ts', 'lib/brought-back.ts', 'lib/profile-export.ts']);
+    /* every statement on it in the rules' own file names the person */
+    const own = readFileSync(path(root, 'lib/brought-back.ts'), 'utf8');
+    for (const found of own.matchAll(/(?:from|update)\(broughtBack\)|FROM brought_back/gu)) expect(own.slice(found.index, found.index + 420), own.slice(found.index, found.index + 80)).toMatch(/profileId, profileId\)|\.where\(mine\)|profile_id = \$\{profileId\}/u);
   });
   it('goes with the inspiration, and with the seat', async () => {
     const { who, groupId, wish, garage } = await student();

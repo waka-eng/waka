@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 
 import { inspirations, saveReactions, signalEvidence } from '../db/index.js';
+import { goneQuiet } from './brought-back.js';
 import { readReactionAsks } from './chat-openings.js';
 import type { getDb } from './db.js';
 import { asShown, firstPhotos, nearest, readSaveLink, type CloseSave, type ShownSaveLink } from './save-close.js';
@@ -71,7 +72,7 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   const rows = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), eq(inspirations.source, 'app'),
-      lt(inspirations.createdAt, before), ...(exclude.length ? [notInArray(saveReactions.inspirationId, [...exclude])] : [])))
+      lt(inspirations.createdAt, before), sql`NOT ${goneQuiet(profileId)}`, ...(exclude.length ? [notInArray(saveReactions.inspirationId, [...exclude])] : [])))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(PAIR_LINKS_READ);
   if (!rows.length) return null;
   const mine = await writtenByThem(db, profileId, rows.map(row => row.connectsTo[0]!));
@@ -90,10 +91,10 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   return other ? { own, pair: { save: link.save, why: link.why }, other, asks: await readReactionAsks(db, profileId, own.id, link.why) } : null;
 }
 
-/** Which of these the person saved: an agent's keep is never part of it. */
+/** Which of these the person saved: an agent's keep is never part of it, nor one they said has gone quiet. */
 async function writtenByThem(db: Db, profileId: string, ids: string[]): Promise<Set<string>> {
   const rows = await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)));
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt), sql`NOT ${goneQuiet(profileId)}`));
   return new Set(rows.map(row => row.id));
 }
 

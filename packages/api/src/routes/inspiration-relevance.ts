@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { attachments, inspirations, inspirationRevisions, signalEvidence, signalReviewEvidence, signals } from '../db/index.js';
+import { answeredHere, goneQuiet } from '../lib/brought-back.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { acquireSignalDerivationLock, reconcileSignalsAfterEvidenceLoss } from '../lib/signal-derivation.js';
@@ -13,6 +14,10 @@ import { requestSignalDerivation } from '../lib/inspiration-derivation-requests.
 
 /**
  * ═══ WHICH ONE IS ASKED ABOUT, AND WHEN AGAIN (2026-12-29) ═══════════════
+ *
+ * NOT WHAT THEY HAVE ANSWERED ELSEWHERE (2026-12-29): one they said has gone quiet is
+ * not raised until something newer touches it, and one that still moves them has been
+ * asked about (`lib/brought-back.ts`). They keep their place in the turn.
  *
  * NOT THE SAME ONE EVERY DAY. It was the one due longest, so one they passed
  * over stood there until it was answered. Those due take turns now: the day
@@ -82,7 +87,8 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
     if(!today.success)return c.json({error:'Invalid day'},400);
     const at=now(),start=today.data ? new Date(today.data) : new Date(Math.floor(at.getTime()/DAY)*DAY),profileId=c.get('session').profile.id;
     const turns=await database().execute<{id:string}>(sql`SELECT turn.id FROM (
-        SELECT ${inspirations.id} AS id, ${inspirations.memoryExcludedAt} IS NULL AND NOT coalesce(${answeredAt} >= ${start.toISOString()}::timestamptz,false) AS open,
+        SELECT ${inspirations.id} AS id, ${inspirations.memoryExcludedAt} IS NULL AND NOT coalesce(${answeredAt} >= ${start.toISOString()}::timestamptz,false)
+            AND NOT ${goneQuiet(profileId)} AND NOT ${answeredHere(profileId)} AS open,
           row_number() OVER (ORDER BY ${inspirations.createdAt},${inspirations.id})-1 AS place, count(*) OVER () AS many
         FROM ${inspirations} WHERE ${inspirations.profileId}=${profileId}::uuid AND (
           ${inspirations.memoryExcludedAt} IS NULL AND ${due} < ${new Date(start.getTime()+DAY).toISOString()}::timestamptz

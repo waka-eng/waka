@@ -100,6 +100,14 @@ it('never holds anybody else\'s save, and answers for the person\'s own profile 
   expect((await p.get(`?profile=${other.profileId}`)).status).toBe(404);
 });
 
+it('neither side is one they said has gone quiet', async () => {
+  for (const side of ['old', 'own'] as const) {
+    const p = await person(), g = await p.game(); expect(await p.pair()).not.toBeNull();
+    await t.sql`INSERT INTO brought_back (profile_id, inspiration_id, kind, answer, answered_at) VALUES (${p.profileId}, ${g[side]}, 'alone', 'gone_quiet', ${ago(1)}::timestamptz)`;
+    expect(await p.pair(), side).toBeNull();
+  }
+});
+
 it('leaves an agent out: its wall, its keeps, and its sessions', async () => {
   const p = await person(), agent = await p.profile('agent');
   const old = await p.save(OLD, 30, { profile: agent }), own = await p.save(OWN, 10, { profile: agent });

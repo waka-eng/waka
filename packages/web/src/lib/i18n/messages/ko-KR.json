@@ -1391,5 +1391,20 @@
   "backSent": "이제 혼자만 아는 얘기가 아니네요.",
   "backCopied": "복사했어요. 떠오르는 사람에게 붙여 넣어 보내면 돼요.",
   "backWeekHomeAsk": "그 주를 한 문장으로 정리해 볼까요?",
-  "backWeekHomeYes": "네, 볼래요"
+  "backWeekHomeYes": "네, 볼래요",
+  "stayedAsk": "그 주에 저장한 거예요. 지금은 어때요?",
+  "stayedNext": "이건 지금 어때요?",
+  "stayedLast": "마지막이에요. 이건요?",
+  "stayedAlone": "전에 저장한 거예요. 지금은 어때요?",
+  "stayedDid": "해 봤어요",
+  "stayedStill": "마음이 가요",
+  "stayedQuiet": "조용해졌어요",
+  "stayedDidSaid": "해 봤군요.",
+  "stayedStillSaid": "아직 여기 있네요.",
+  "stayedQuietSaid": "그럼 놓아둘게요. 메모는 그대로 있어요.",
+  "stayedLabel": "그 주에서 남은 것",
+  "stayedEnd": "몇 주가 지났는데, 이건 남았네요.",
+  "stayedNone": "그 주는 그 주로 충분했어요.\n요즘 눈이 가는 게 있으면, 거기서부터예요.",
+  "stayedDone": "오늘은 여기까지",
+  "stayedUndo": "방금 누른 것: {word}. 누르면 되돌려요."
 }

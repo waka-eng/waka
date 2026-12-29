@@ -1391,5 +1391,20 @@
   "backSent": "Now you’re not the only one who knows.",
   "backCopied": "Copied. Paste it to whoever comes to mind.",
   "backWeekHomeAsk": "Want to hear that week in one sentence?",
-  "backWeekHomeYes": "Yes, tell me"
+  "backWeekHomeYes": "Yes, tell me",
+  "stayedAsk": "You saved this that week. Does it still move you?",
+  "stayedNext": "And this one, now?",
+  "stayedLast": "Last one. How about this?",
+  "stayedAlone": "You saved this before. Does it still move you?",
+  "stayedDid": "Did something",
+  "stayedStill": "Still does",
+  "stayedQuiet": "Gone quiet",
+  "stayedDidSaid": "You did something with it.",
+  "stayedStillSaid": "Still here, then.",
+  "stayedQuietSaid": "I’ll let it rest. It stays saved.",
+  "stayedLabel": "What stayed from that week",
+  "stayedEnd": "Weeks later, this one is still here.",
+  "stayedNone": "That week was enough as it was.\nIf something catches your eye these days, start there.",
+  "stayedDone": "Done for today",
+  "stayedUndo": "You just pressed: {word}. Press to take it back."
 }

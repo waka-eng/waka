@@ -39,6 +39,8 @@
      `fonts.css` fits to Pretendard's metrics, then each platform's own
      Korean sans, for the moment before the files arrive. */
   --waka-face: "Pretendard Variable", Pretendard, "WAKA Fallback", "WAKA Fallback Noto", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  /* An emoji is the phone's own, and none of the faces above is asked for one. */
+  --emoji-face: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   /* Was Fraunces, for the dump-anything page's title and quotes
      (2026-11-30, the chosen mockups). Replaced 2026-12-27 ("i dont want
      first sentence to be big title like this"): the same one face. The
@@ -10109,4 +10111,28 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-bring > .waka-bring-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--bar-bottom); }
 .waka-bring-foot > span { margin-inline-start: auto; display: flex; align-items: center; gap: var(--sp-4); }
 .jar-inspiration-composer .waka-note-bar-state button[data-note-apart] { min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-8)); font-size: var(--t-ui); }
+}
+
+@layer chrome {
+/* ═══ DOES IT STILL MOVE YOU (`WhatStayed`, 2026-12-29) ═══ The faces under a
+   thought (`LineReactions`), in the bubble's own row: the same size of emoji, the
+   mark on a corner for what they pressed, the word under each. */
+.waka-emoji { font-family: var(--emoji-face); font-style: normal; font-weight: 400; line-height: 1; letter-spacing: 0; color: var(--jar-live); }
+.waka-stayed .jar-char-bubble-act { flex-direction: column; gap: var(--sp-6); min-height: 68px; padding-inline: var(--sp-2); white-space: nowrap; }
+.waka-stayed .jar-char-bubble-act > .waka-emoji { font-size: var(--sp-24); transition: transform 160ms var(--ease-settle); }
+.waka-stayed .jar-char-bubble-act:active > .waka-emoji { transform: scale(0.88); }
+.waka-felt { position: absolute; z-index: 1; top: -22px; inset-inline-end: -20px; display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44); padding: 0; border: 0; background: none; color: var(--jar-live); cursor: pointer; }
+.waka-felt > .waka-emoji { font-size: var(--sp-30); filter: drop-shadow(0 2px 5px color-mix(in srgb, black 45%, transparent)); }
+.waka-felt:focus-visible { outline: 2px solid currentColor !important; outline-offset: -3px; border-radius: var(--save-card-r); }
+/* Two lines of their words where the window is low (three elsewhere, as every quote in the
+   bubble has). MEASURED: with three and what WAKA said of the last one, the bubble was over
+   Settings at 320x568 and at 390x664. All of it is in Inspirations. */
+@media (max-height: 700px) { .jar-char-bubble[data-back] .waka-pair-own-words { -webkit-line-clamp: 2; line-clamp: 2; } }
+/* A question with their own words over it stands taller than a thought: at 320x568 its
+   right corner was under Settings, which took the press (the walk, 2026-12-29). This one
+   is on the left, where nothing is. */
+.jar-char-bubble[data-back] .waka-felt { inset-inline: -20px auto; }
+/* MEASURED at 320: the bubble starts and ends 16px from the edge, and at 390 35px. */
+@media (max-width: 359px) { .waka-felt { inset-inline-end: -12px; } .jar-char-bubble[data-back] .waka-felt { inset-inline: -12px auto; } }
+@media (prefers-reduced-motion: reduce) { .waka-stayed .waka-emoji { transition: none; } }
 }

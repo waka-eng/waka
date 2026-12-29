@@ -204,8 +204,7 @@ export class FlourishPlayer {
     return 0;
   }
 
-  private start(now: number): Flourish {
-    const kind = nextFlourish(this.last, this.random);
+  private start(now: number, kind: Flourish = nextFlourish(this.last, this.random)): Flourish {
     this.last = kind;
     const live = this.turning(now);
     const way = WHOLE_TURN[kind];
@@ -229,6 +228,12 @@ export class FlourishPlayer {
     this.advance(now);
     if (this.layers.length >= FLOURISH_LAYERS) { this.waiting = true; return null; }
     return this.start(now);
+  }
+
+  /** This very move, now: an answer to what they pressed is that answer or nothing. */
+  playThis(kind: Flourish, now: number): void {
+    this.advance(now);
+    if (this.layers.length < FLOURISH_LAYERS) this.start(now, kind);
   }
 
   /** Eases the body from wherever it is to rest, and drops every move; a
