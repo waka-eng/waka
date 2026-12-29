@@ -19,6 +19,7 @@
  *   top-of-mind.ts               top-of-mind.ts   /api/top-of-mind    (layer 3)
  *   feedback.ts                  feedback.ts      /api/feedback
  *   public-profiles.ts           public-profiles.ts  /api/public/profiles
+ *   lists.ts                     lists.ts         /api/lists
  *   http.ts                      —  the fetch wrapper they all share
  *
  * SIX ROWS CAME OUT OF THAT TABLE and are listed here rather than silently
@@ -103,6 +104,7 @@ export * from "./feedback";
 export * from "./hunch";
 export * from "./introductions";
 export * from "./public-profiles";
+export * from "./lists";
 
 export { listInspirationReviews } from './inspiration-relevance';
 

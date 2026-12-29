@@ -75,6 +75,20 @@ Korean word for a cohort.
 | One small challenge a week | `steps` | A step / 한 걸음 · Done / 했어요 · Not for me / 나랑은 안 맞아요 | one thing to do this week, from what you kept | planned |
 | Whether a reading told the person something new | `feedback.novelty` (`knew`, `new`), asked only after True or Partly | I knew this / 알고 있었어요 · I hadn't seen this / 몰랐어요 | was this new to you | planned |
 
+## Broadcast list vocabulary approved 2026-12-29 (goal `broadcast-lists`)
+
+Cohort-scoped shared lists published by an organizer or a WAKA admin, plus the multi-cohort `Together / 함께` door and per-subject program pages.
+
+| Concept | Data or API name | UI (en / ko) | Plain line | Status |
+| --- | --- | --- | --- | --- |
+| The program door on Home | `/together/c/:groupId` (1 program) or `/together` (2+ programs) | Program name (1) · Together / 함께 (2+) | opens your program directly, or lists your programs when in more than one | in progress |
+| A curated list of quotes or links published to a cohort | `broadcast_lists`, `/api/lists`, `/api/admin/cohorts`, `/api/groups/:groupId/lists` | Shared list / 공유 모음 | a list of lines or links you can save into your own WAKA (`목록` names the List reading view) | in progress |
+| One quote or link inside a published list | `broadcast_items` | Item / 항목 | one quote or link you can save privately | in progress |
+| A person's private save created from a list item | `broadcast_item_saves`, `inspirations.arrived_via = 'list'` | Saved / 저장했어요 · Add a line / 한마디 적기 | saved privately to your own WAKA | in progress |
+| Whether a person has opened a list or dismissed its Home cue | `broadcast_list_reads` | (warm light dot; no label) | clears the light dot once opened | in progress |
+| Taking a published list out of the active feed without touching saves (and restoring it) | `broadcast_lists.status = 'archived'` | Take down / 내리기 · Put back / 다시 올리기 | hides the list from readers until put back; saved items stay yours | in progress |
+| Daily account activity ledger for aggregate retention | `account_activity_days` | No public name | records active day per account for aggregate retention only | in progress |
+
 ## Personal capture vocabulary approved 2026 10 02
 
 The personal experience contract adds the following plain-language concepts.

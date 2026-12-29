@@ -64,6 +64,7 @@ env:
   WAKA_OPENROUTER_REQUIRE_ZDR: ${{ vars.WAKA_OPENROUTER_REQUIRE_ZDR_DEVELOPMENT }}
   WAKA_OPERATIONS_ALERT_TOPIC_ARN: ${{ vars.WAKA_OPERATIONS_ALERT_TOPIC_ARN_DEVELOPMENT }}
   WAKA_ALERT_SNS_TOPIC_ARN: ${{ vars.WAKA_ALERT_SNS_TOPIC_ARN_DEVELOPMENT }}
+  WAKA_ADMIN_HUB: ${{ vars.WAKA_ADMIN_HUB_DEVELOPMENT }}
   DEV_DOMAIN: dev.waka.im
   WAKA_CONVERSATION_REPLIES: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_conversation_replies == false && '0' || '1' }}
 
@@ -261,6 +262,7 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
+          WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_DEVELOPMENT }}
         run: pnpm sst deploy --stage "$SST_STAGE"
 
       - name: Verify idle queue polling is absent

@@ -114,14 +114,14 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'typedAnswer:': 'goes', 'principleArtifact:': 'goes', 'principleArtifactRecovery:': 'stays',
   'noteEdit:': 'unsent stays', 'weekNote:': 'unsent stays', 'weekNoteMarks:': 'unsent stays',
   /* The cohort's name for them and its talks: read again when they are back. */
-  weekSeat: 'goes',
+  weekSeat: 'goes', weekSeats: 'goes',
   /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */
   sharedIn: 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */
   'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
-  'import:asked': 'stays', publicExplained: 'stays', 'principles:met': 'stays', 'ground:lit': 'stays',
+  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays',
   /* Retired surfaces. */
   'reflectionDraft:': 'goes', 'reviewDialogue:': 'goes', 'reviewSelection:': 'goes',
 };

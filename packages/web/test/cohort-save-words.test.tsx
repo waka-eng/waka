@@ -17,7 +17,7 @@ import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
-import { SaveWords } from "../src/components/CohortPlace";
+import { SaveWords } from "../src/components/CohortTalk";
 
 const html = (text: string) => renderToStaticMarkup(<SaveWords text={text} empty="사진" />);
 
