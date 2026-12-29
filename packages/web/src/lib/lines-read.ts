@@ -31,9 +31,9 @@ import { LINE_MET_MS, whenInFront } from './line-met';
  */
 const KEPT = 60;
 /** How many days of opening WAKA the first line stands. */
-export const STANDS_DAYS = 3;
+const STANDS_DAYS = 3;
 /** The hour a day begins at, for what home says first. */
-export const DAY_BEGINS_HOUR = 4;
+const DAY_BEGINS_HOUR = 4;
 /** The day a moment belongs to, for what home says first. */
 export const openingDay = (ms = Date.now()): string => { const at = new Date(ms); at.setHours(at.getHours() - DAY_BEGINS_HOUR); return dayKey(at.getTime()); };
 const key = (scope: string, first = false) => `waka:lines-${first ? 'first' : 'read'}:${scope}`;

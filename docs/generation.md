@@ -946,6 +946,20 @@ newer ones stand before it, or no question rests on the pattern any more. Every 
 any earlier line, thirty days since it was last written included, and that it was named is stored nowhere. A second
 device has its own three days. No call is made and nothing is written sooner or oftener.
 
+### How their thoughts changed (`past-thoughts.ts`, `GET /api/top-of-mind/past`)
+
+The page one press from the line home says. No model call writes it or chooses from it. It is every line that was
+stated to them, near-same wordings as one, oldest at the top and what stands now at the foot.
+
+- **What moved a thought** is an inspiration stored as ground of the newer thought, not of the earlier one, and saved
+  between the two. Nothing qualifies: nothing stands between them. The talk is named only where the inspiration
+  was marked from that person's own talk note.
+- **Two thoughts are one that became the other** only where they share ground. Otherwise they stand apart.
+- **Never shown:** a line they refused, hid or put into their own words (their words are shown in its place), and one
+  whose inspiration is gone or left out of memory. A line from before `LINE_BAR_SINCE` shows only if they said yes to it.
+- Fewer than two thoughts: the answer is empty, and there is no way in and no page.
+- Home asks for the first `PAST_PAGE` once its own line has stood for a moment, so home's first load waits for nothing.
+
 **A new thought from old inspirations (2026-12-29). OFF unless `WAKA_NEW_FROM_OLD=1`.**
 A reading is written only when something changes, and one asked for with nothing new is only
 kept up (`maintain`): the choice of a pair is never made. That choice would find one: it
@@ -3006,6 +3020,7 @@ The authoritative values. Machine-checked against code — see
 | `TOP_OF_MIND_FOCUS_LIMIT` | 3 | Bounded recent-focus allowance before stable background |
 | `TOP_OF_MIND_FOCUS_DAYS` | 14 | Current-evidence window for that allowance |
 | `TOP_OF_MIND_EMERGING_MIN_EVIDENCE` | 2 | Independent units required for emerging focus on established profiles |
+| `PAST_PAGE` | 12 | Thoughts in one page of how their thoughts changed |
 | `STANDS_DAYS` (web) | 3 | Days of opening WAKA the first line stands before another takes its turn |
 | `DAY_BEGINS_HOUR` (web) | 4 | When a day begins for what home says first; an evening past midnight is one evening |
 | `TOP_OF_MIND_MIN_SHIFT_HOURS` | 24 | The board shifts at most once a day; an early automatic refresh sleeps until the floor opens |

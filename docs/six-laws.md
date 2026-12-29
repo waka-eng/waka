@@ -4800,6 +4800,19 @@ in the morning. Held by `first-line-stands`, `held-lead`, `earlier-statement.db`
 
 **Look next** at anything that ages from when it was made (the late thought about an inspiration, an old question).
 
+### Law 2, the other half: what goes must be somewhere (2026-12-29)
+
+> *"i also think its valuable to show uer how their top of mind evolved over time"*
+> *"since im sad to lsoe history like this too"*
+> *"seeing progress of it evolving via certain inspirations being saved"*
+
+**Fading never deletes, yet to them it had.** Every line was kept and none could be reached. **The class: kept
+where only the machine can see it.** What was on their mind before now has a page, one press from the line home
+says: a thought, what they saved after it, the thought it became. Only what is stored is said, so nothing stands
+between two thoughts when nothing was saved between them. Held by `past-thoughts.db`, `past-thoughts.test`.
+
+**Look next** at old wordings of a principle, and at questions that were answered.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

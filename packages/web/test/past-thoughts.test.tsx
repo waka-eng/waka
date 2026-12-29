@@ -11,7 +11,7 @@
  * reading), `lib/api` (the verbs a mounted home asks for on boot), `lib/api/top-of-mind`
  * (`fetchPastThoughts`, the page's one read, and `reportLineMet`), `lib/api/principles`,
  * `lib/auth-context` (a signed-in owner), `lib/platform`, `@capacitor/core` and
- * `@capacitor/app`, the canvas, and `components/ConversationPanel`, a stand-in that records
+ * `@capacitor/app`, the canvas (`helpers/canvas-stub`), and `components/ConversationPanel`, a stand-in that records
  * what home hands the chat. The page, the line's page and the navigation are the shipped ones.
  */
 import { act } from 'react';
