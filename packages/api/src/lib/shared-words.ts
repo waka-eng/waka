@@ -17,11 +17,15 @@
  *             thing normalised. Not found verbatim: no span, never a near one.
  *   line      the stored line that says why two saves connect
  *             (`save_reactions.line`, held to both saves by `judgeSaveLink`):
- *             the concrete words of that line that are in each save. Served
- *             only when it names something in BOTH.
+ *             what that line says between quotation marks, then its concrete
+ *             words, that are in each save. Served only when it names
+ *             something in BOTH. A small word (아직, "yet") is lit only when
+ *             the line is ABOUT it: quoted, or standing alone in it.
  *   overlap   made here, in code: content words the two displayed texts both
  *             hold. Korean by eojeol with a small list of particles taken
- *             off, English lowercased, both minus function words. At least
+ *             off, one verb under two endings (`shared-verbs.ts`), English
+ *             lowercased, both minus function words, minus words of any day,
+ *             and minus one spelling that is two words (사과, bank). At least
  *             two Hangul syllables or three Latin letters, at most
  *             `LIT_MAX_SPANS` spans a save, and nothing at all when the only
  *             words in common are ones that fit any two saves.
@@ -39,7 +43,8 @@
  * NO MODEL, NO VECTOR, NO QUERY: pure functions over strings the caller has
  * already read for the signed-in profile. Work is capped (`LIT_SCAN_CHARS`).
  */
-import { wordsFrom } from './save-reaction-gates.js';
+import { shortWordsFrom } from './save-reaction-gates.js';
+import { sameEnglish, sameVerb, verbLike } from './shared-verbs.js';
 
 export interface LitSpan { start: number; end: number; text: string }
 export type LitSource = 'quote' | 'line' | 'overlap';
@@ -116,6 +121,15 @@ export function quoteSpan(displayed: string, quote: string | null | undefined): 
   }
 }
 
+/** Words named by who wrote the line: verbatim, and beginning and ending where
+    words do (a Korean word may still carry its particle, which stays unlit). */
+export function standsSpan(displayed: string, words: string): LitSpan | null {
+  const found = quoteSpan(displayed, words);
+  if (!found || letter(displayed[found.start - 1])) return null;
+  const rest = /^[\p{L}\p{N}]*/u.exec(displayed.slice(found.end))![0];
+  return !rest || (HANGUL.test(found.text.at(-1)!) && KO_TAILS.includes(rest)) ? found : null;
+}
+
 /* ═══ WORDS ═════════════════════════════════════════════════════════════ */
 
 interface Token { start: number; end: number; raw: string; keys: string[] }
@@ -123,7 +137,7 @@ interface Token { start: number; end: number; raw: string; keys: string[] }
 /* Particles and endings a Korean noun may carry, longest first. Small on
    purpose: a tail not listed leaves the eojeol whole, which only ever costs
    a light. The plural is here so 창업자들을 and 창업자 meet. */
-const KO_TAILS = ['에서는', '에서도', '으로는', '으로도', '이라는', '이라고', '에게서', '한테서', '이라도', '까지', '부터', '처럼', '보다', '에게', '한테', '에서', '으로',
+const KO_TAILS = ['이에요', '예요', '이네요', '이었어요', '였어요', '이었다', '였다', '이지만', '이라서', '이고', '이죠', '마다', '밖에', '조차', '에서만', '께서', '에서는', '에서도', '으로는', '으로도', '이라는', '이라고', '에게서', '한테서', '이라도', '까지', '부터', '처럼', '보다', '에게', '한테', '에서', '으로',
   '이랑', '하고', '라는', '라고', '에는', '에도', '이나', '이란', '들', '은', '는', '이', '가', '을', '를', '의', '에', '도', '와', '과', '로', '만', '랑', '나', '란']
   .sort((a, b) => b.length - a.length);
 
@@ -133,7 +147,21 @@ const KO_FUNCTION = new Set(['이것', '그것', '저것', '이거', '그거', '
   '다른', '같은', '같이', '함께', '서로', '그냥', '진짜', '정말', '너무', '아주', '매우', '많이', '조금', '약간', '가장', '제일', '계속', '다시', '아직', '이미', '바로', '항상', '늘',
   '자주', '가끔', '그리고', '그래서', '그러나', '하지만', '그런데', '그러니까', '그래도', '또는', '혹은', '때문', '대한', '대해', '위해', '위한', '통해', '관한', '관해', '있다', '없다',
   '있는', '없는', '있어', '없어', '있었', '없었', '하는', '하던', '했던', '하다', '한다', '했다', '해서', '하고', '하면', '하지', '되는', '된다', '됐다', '같다', '이다', '아니',
-  '아니다', '그렇게', '이렇게', '저렇게', '어떻게', '얼마나', '사진', '이미지', '스크린샷', '링크', '저장', '하나', '정도', '경우', '부분', '때는', '것이', '것을', '것은', '거의']);
+  '아니다', '그렇게', '이렇게', '저렇게', '어떻게', '얼마나', '사진', '이미지', '스크린샷', '링크', '저장', '하나', '정도', '경우', '부분', '때는', '것이', '것을', '것은', '거의', '영감', '좋은', '멋진', '오래', '한참', '동안', '벌써', '이제', '먼저', '나중', '갑자기', '모르는']);
+/* An eojeol that only holds up another one, whatever its ending (있었다, 않는, 했더니). */
+const KO_HOLDS_UP = /^(?:있|없|않|싶|같|했|해|하[다고며면는던지기니려여자]|한다|되|된|됐|돼|이런|그런|저런|그러|이러|그렇|이렇|어떻|아니|아닌|둘)/u;
+/* Any day holds these: a line may name one, and two texts that only happen to
+   share one share nothing. */
+const ANY_DAY = new Set(['시간', '하루', '종일', '매일', '생각', '느낌', '기분', '이야기', '얘기', '이유', '처음', '마지막', '혼자', '누군가', '사람들',
+  'long', 'time', 'times', 'day', 'days', 'people', 'home', 'back', 'around', 'first', 'last', 'little', 'whole', 'work', 'person', 'place', 'life', 'word', 'words', 'keep', 'keeps', 'kept', 'nobody', 'everybody', 'once', 'before', 'without']);
+/* ONE SPELLING, TWO WORDS: an apple and an apology, a river's and a street's.
+   Code cannot tell which, so it is never the basis when it stands in both. */
+const TWO_WORDS = new Set(['사과', '다리', '의사', '수도', '기사', '부자', '연기', '시장', '인사', '경기', '고개', '장사', '전기', '감기', '이상', '정상', '사정', '가사', '사기', '지도', '방문', '주의',
+  '공기', '거리', '자리', '모자', '사이', '신부', '성인', '조리', '소화', '화장', '양식', '도장', '동기', '배우', '사고', '상사',
+  'bank', 'light', 'lights', 'left', 'right', 'match', 'spring', 'bark', 'rock', 'park', 'letter', 'ring', 'watch', 'bear', 'play', 'fair', 'kind', 'mean', 'means', 'well', 'fine', 'bat', 'seal', 'row', 'saw', 'wave',
+  'wind', 'tear', 'tears', 'lead', 'leaves', 'close', 'closed', 'present', 'point', 'order', 'plant', 'palm', 'pitch', 'date', 'current', 'second', 'minute', 'bow', 'fall', 'jam', 'nail', 'novel', 'pound', 'press', 'sink', 'sound', 'stick', 'tie', 'tip', 'trip', 'yard']);
+/* The small words a line can be about, and not only use. */
+const SMALL = new Set(['아직', '이미', '다시', '계속', '벌써', '이제', '항상', '자주', '가끔', '그냥', '먼저', '나중', '오래', '같이', '함께', '서로']);
 const EN_FUNCTION = new Set(['the', 'and', 'for', 'this', 'that', 'these', 'those', 'with', 'from', 'about', 'your', 'yours', 'they', 'them', 'their', 'there', 'here',
   'what', 'when', 'where', 'which', 'while', 'who', 'whom', 'whose', 'why', 'how', 'have', 'has', 'had', 'having', 'just', 'like', 'into', 'onto', 'some', 'any', 'more',
   'most', 'much', 'many', 'very', 'really', 'also', 'only', 'still', 'again', 'another', 'other', 'others', 'one', 'ones', 'two', 'its', 'it', 'you', 'are', 'was', 'were',
@@ -144,6 +172,16 @@ const EN_FUNCTION = new Set(['the', 'and', 'for', 'this', 'that', 'these', 'thos
   'via', 'yet', 'let', 'say', 'says', 'said', 'see', 'saw', 'seen', 'use', 'used', 'using', 'want', 'wants', 'need', 'needs', 'know', 'knows', 'think', 'thinks',
   'photo', 'picture', 'image', 'screenshot', 'post', 'link', 'page', 'video', 'text', 'saved', 'save', 'saves', 'note', 'notes', 'don', 'isn', 'aren', 'wasn', 'didn']);
 
+/* 책을, 비가, 눈은: one syllable and its particle, and one syllable is often two
+   words (an eye, and snow). Not 가을, 아이, 화가. */
+const ONE_AND_PARTICLE = (word: string) => word.length === 2 && !/^(?:가을|마을|노을|아이|나이|종이|놀이|먹이|길이|높이|깊이|넓이|오이|차이|휴가|요가|화가|주가)$/u.test(word)
+  && (/[을를에은는]$/u.test(word) || word.endsWith((word.charCodeAt(0) - 0xac00) % 28 > 0 ? '이' : '가'));
+
+/* 썼다 is wrote and used up; 타고 is riding and burning. A verb of one syllable
+   is no word two texts share by themselves; a line may still name it. */
+const PAST_ONE = Array.from({ length: (0xD7A4 - 0xAC00) / 28 }, (_, at) => String.fromCharCode(0xAC00 + at * 28 + 20)).join('');
+const ONE_VERB = new RegExp(`^(?:[${PAST_ONE}]|(?!바다|가게|사고|차고|창고|내면)[가-힣]다$|[쓰타치지두걸보가오먹듣묻들놓잡살알켜끄내주서사자차짓찾받맞넣웃울](?:고|면|던|며|니|니까|는데|지만|게|려고|면서|지|다가)$)`, 'u');
+
 /** What a word may be matched by. Korean: the eojeol, and the eojeol with
     one or two listed tails off, each still two syllables at least. English:
     the lowercased word, and without a possessive or a plural s. */
@@ -152,13 +190,13 @@ function keysOf(raw: string): string[] {
     const keys: string[] = [];
     let word = raw;
     for (let turn = 0; turn < 3; turn += 1) {
-      if (hangulCount(word) >= LIT_MIN_HANGUL && !KO_FUNCTION.has(word)) keys.push(word);
+      if (hangulCount(word) >= LIT_MIN_HANGUL && !KO_FUNCTION.has(word) && !ONE_AND_PARTICLE(word)) keys.push(word);
       const tail = KO_TAILS.find(one => word.length > one.length && word.endsWith(one));
       if (!tail) break;
       word = word.slice(0, -tail.length);
     }
     /* A function word under its particle (우리는, 그때의) is one all the way down. */
-    return KO_FUNCTION.has(word) || keys.some(key => KO_FUNCTION.has(key)) ? [] : keys;
+    return KO_HOLDS_UP.test(raw) || KO_FUNCTION.has(word) || keys.some(key => KO_FUNCTION.has(key)) ? [] : keys;
   }
   const word = raw.toLowerCase().replace(/['’]s$/u, '').replace(/['’]/gu, '');
   if (latinCount(word) < LIT_MIN_LATIN || EN_FUNCTION.has(word)) return [];
@@ -181,12 +219,26 @@ function tokens(displayed: string): Token[] {
   return out;
 }
 
+/** Without the particle both sides happen to carry, when it can be nothing
+    else (이름을; never 고양이, 마을): a particle is not where two meet. */
+function bare(key: string): string {
+  const closed = (key.charCodeAt(key.length - 2) - 0xac00) % 28 > 0;
+  const tail = /(?:에서|에게|한테|까지|부터|처럼|에는|에도|[을를는에은과와가])$/u.exec(key)?.[0];
+  if (!tail || key.length - tail.length < LIT_MIN_HANGUL || /(?:가을|마을|노을)$/u.test(key)) return key;
+  return (/^[을은과]$/u.test(tail) && !closed) || (/^[를는와가]$/u.test(tail) && closed) || (tail === '는' && verbLike(key.slice(0, -1))) ? key : key.slice(0, -tail.length);
+}
+
 /** The part of a token a key covers: a Korean key is the eojeol's start
     (its particle stays unlit), an English word is lit whole. */
 function coverOf(displayed: string, token: Token, key: string): LitSpan | null {
-  const end = HANGUL.test(token.raw) ? token.start + key.length : token.end;
+  const end = HANGUL.test(token.raw) ? token.start + bare(key).length : token.end;
   return cleanEdges(displayed, token.start, end) ? span(displayed, token.start, end) : null;
 }
+
+/** One verb under two endings, in one script. It is lit whole: where a verb's
+    ending begins is no place a reader sees. */
+const sameForm = (a: Token, b: Token, plainly = false) => HANGUL.test(a.raw) ? HANGUL.test(b.raw) && sameVerb(a.raw, b.raw) : !HANGUL.test(b.raw) && a.keys.some(one => b.keys.some(other => sameEnglish(one, other, plainly)));
+const wholeOf = (displayed: string, token: Token) => cleanEdges(displayed, token.start, token.end) ? span(displayed, token.start, token.end) : null;
 
 /** In reading order, with spans that only whitespace separates joined into
     one phrase, and at most `LIT_MAX_SPANS` of them. */
@@ -216,18 +268,23 @@ export function overlapSpans(a: string, b: string): { a: LitSpan[]; b: LitSpan[]
   if (!a || !b) return none;
   const left = tokens(a), right = tokens(b);
   const inRight = new Map<string, Token>();
-  for (const token of right) for (const key of token.keys) if (!inRight.has(key)) inRight.set(key, token);
+  const anyones = (token: Token) => ONE_VERB.test(token.raw) || token.keys.some(key => ANY_DAY.has(key) || TWO_WORDS.has(key));
+  for (const token of right) if (!anyones(token)) for (const key of token.keys) if (!inRight.has(key)) inRight.set(key, token);
   /* Each shared word once: its longest key, where it first stands in `a`. */
   const shared = new Map<string, { key: string; left: Token; right: Token }>();
   for (const token of left) {
+    if (anyones(token)) continue;
     const key = token.keys.find(one => inRight.has(one));
-    if (key && !shared.has(key)) shared.set(key, { key, left: token, right: inRight.get(key)! });
+    if (key) { if (!shared.has(key)) shared.set(key, { key, left: token, right: inRight.get(key)! }); continue; }
+    const same = token.keys.length ? right.find(other => other.keys.length && !anyones(other) && sameForm(token, other, true)) : undefined;
+    if (same && !shared.has(token.raw)) shared.set(token.raw, { key: token.raw, left: token, right: same });
   }
   const weight = (key: string) => hangulCount(key) * 2 + latinCount(key);
   const chosen = [...shared.values()].sort((x, y) => weight(y.key) - weight(x.key) || x.left.start - y.left.start).slice(0, LIT_MAX_SPANS * 2);
   const litA: LitSpan[] = [], litB: LitSpan[] = [];
   for (const one of chosen) {
-    const inA = coverOf(a, one.left, one.key), inB = coverOf(b, one.right, one.key);
+    const verb = !one.right.keys.includes(one.key);
+    const inA = verb ? wholeOf(a, one.left) : coverOf(a, one.left, one.key), inB = verb ? wholeOf(b, one.right) : coverOf(b, one.right, one.key);
     if (inA && inB && longEnough(inA.text) && longEnough(inB.text)) { litA.push(inA); litB.push(inB); }
   }
   if (!litA.length) return none;
@@ -236,46 +293,60 @@ export function overlapSpans(a: string, b: string): { a: LitSpan[]; b: LitSpan[]
 
 /* ═══ LINE: WHAT THE STORED WHY NAMES IN A SAVE ═════════════════════════ */
 
-const LINE_FILLER_KO = /^(?:있|없|같|하는|하던|했던|되는|그리고|모두|둘|함께|너무|정말|다른|이런|그런|어떤|이번|그때|여기|거기|서로|닮|비슷)/u;
+/** What the line says between quotation marks. A curly close inside an English
+    word is an apostrophe. */
+const SAID = /“([^”]+)”|"([^"]+)"|‘(.+?)’(?![A-Za-z])|(?<![\p{L}\p{N}])'([^']+)'(?![A-Za-z])/gu;
+/** What may follow a word that begins where it should: a particle, or nothing. */
+const letter = (char: string | undefined) => Boolean(char && /[\p{L}\p{N}]/u.test(char));
 
-/** The concrete words of `line` that stand in `displayed`, as spans of it.
-    The same test the link was held to (`wordsFrom`), on the text shown. */
-export function namedSpans(displayed: string, line: string): LitSpan[] {
-  if (!displayed || !line) return [];
-  const scan = displayed.slice(0, LIT_SCAN_CHARS);
-  const found: LitSpan[] = [];
-  for (const word of new Set(wordsFrom(line.slice(0, 400), scan))) {
-    if (HANGUL.test(word)) {
-      if (LINE_FILLER_KO.test(word)) continue;
-      /* The longest start of the line's word that the save holds, down to
-         two syllables: the line may carry a particle the save does not. */
-      for (let length = word.length; length >= LIT_MIN_HANGUL; length -= 1) {
-        const stem = word.slice(0, length);
-        if (hangulCount(stem) < LIT_MIN_HANGUL || KO_FUNCTION.has(stem)) break;
-        const at = wordStart(scan, stem);
-        if (at < 0) continue;
-        if (cleanEdges(displayed, at, at + stem.length)) found.push(span(displayed, at, at + stem.length));
-        break;
-      }
-      continue;
+/** Words really in `displayed`, from the start of a word. Latin ends where the word does. */
+function placed(displayed: string, words: string): LitSpan | null {
+  const needle = squeeze(words.replace(/[.,!?…]+$/u, '')).value, hay = displayed.slice(0, LIT_SCAN_CHARS);
+  if (!longEnough(needle)) return null;
+  const latin = !HANGUL.test(needle), looked = latin ? hay.toLowerCase() : hay, sought = latin ? needle.toLowerCase() : needle;
+  if (looked.length !== hay.length) return null;
+  for (let from = 0; ; ) {
+    const found = quoteSpan(looked.slice(from), sought);
+    if (!found) return null;
+    const start = from + found.start, end = from + found.end;
+    if (!letter(displayed[start - 1]) && !(latin && letter(displayed[end])) && cleanEdges(displayed, start, end)) {
+      /* 아직 begins 아직도; it does not begin a longer word. */
+      const rest = latin ? '' : /^[가-힣]*/u.exec(displayed.slice(end))![0];
+      if (!rest || KO_TAILS.includes(rest)) return span(displayed, start, end);
     }
-    const plain = word.toLowerCase().replace(/['’]s$/u, '');
-    if (EN_FUNCTION.has(plain) || latinCount(plain) < LIT_MIN_LATIN) continue;
-    const match = new RegExp(`(?<![\\p{L}\\p{N}])${plain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').exec(scan);
-    if (match && cleanEdges(displayed, match.index, match.index + match[0].length)) found.push(span(displayed, match.index, match.index + match[0].length));
+    from = start + 1;
   }
-  return settle(displayed, found);
 }
 
-/** Where `stem` begins a word of `text`, else where it stands at all. */
-function wordStart(text: string, stem: string): number {
-  for (let from = 0; ; ) {
-    const at = text.indexOf(stem, from);
-    if (at < 0) break;
-    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) return at;
-    from = at + 1;
+/** After a noun of one syllable. Never 은 or 는: 굽는 is a verb. */
+const SHORT_TAILS = /^(?:[을를이가에의로도만과와]|에서|으로|이랑|까지|부터|처럼|보다|이에요|예요)$/u;
+
+/** The words of `line` that stand in `displayed`, as spans of it: what it
+    quotes, the small word it is about, and its concrete words under their own
+    endings. `other` is the text beside it: a word of one syllable, or one
+    spelling that is two words, is told apart only by standing in one of them. */
+export function namedSpans(displayed: string, line: string, other = ''): LitSpan[] {
+  if (!displayed || !line) return [];
+  const said = line.slice(0, 400), found: LitSpan[] = [], held = tokens(displayed), beside = tokens(other);
+  const take = (one: LitSpan | null) => { if (one) found.push(one); };
+  for (const match of said.matchAll(SAID)) take(placed(displayed, match.slice(1).find(Boolean) ?? ''));
+  if (found.length) return settle(displayed, found);
+  for (const token of tokens(said)) {
+    const korean = HANGUL.test(token.raw), small = korean && [...SMALL].find(one => token.raw.startsWith(one));
+    if (small && (/^(?:이에요|예요|이네요|에서|을|를|이라는|이라고|이고)$/u.test(token.raw.slice(small.length)) || (token.raw === small && /^\s*(?:[,.!?…]|$)/u.test(said.slice(token.end))))) { take(placed(displayed, small)); continue; }
+    if (!token.keys.length || (!korean && latinCount(token.raw) < 4)) continue;
+    const inBoth = (key: string) => TWO_WORDS.has(key) && beside.some(one => one.keys.includes(key));
+    if (token.keys.some(inBoth) || (ONE_VERB.test(token.raw) && beside.some(one => one.raw === token.raw))) continue;
+    const same = held.find(one => one.keys.some(key => token.keys.includes(key)));
+    if (same) { take(coverOf(displayed, same, same.keys.find(key => token.keys.includes(key))!)); continue; }
+    const verb = held.find(one => one.keys.length && sameForm(token, one));
+    if (verb) take(wholeOf(displayed, verb));
   }
-  return text.indexOf(stem);
+  for (const short of new Set(shortWordsFrom(said, displayed, other))) {
+    const one = held.find(token => token.raw.startsWith(short) && (token.raw.length === 1 || SHORT_TAILS.test(token.raw.slice(1))));
+    if (one && cleanEdges(displayed, one.start, one.start + 1)) take(span(displayed, one.start, one.start + 1));
+  }
+  return settle(displayed, found);
 }
 
 /* ═══ A PAIR, AND A GROUP ═══════════════════════════════════════════════ */
@@ -294,9 +365,12 @@ export interface LitPair { own: LitSpan[]; earlier: LitSpan[]; from: LitSource |
  * What to light in a pair of saves: what the stored line names in both, else
  * the words they share, else nothing. Both sides or neither.
  */
-export function litPair(own: LitSide, earlier: LitSide, line?: string | null): LitPair {
+export function litPair(own: LitSide, earlier: LitSide, line?: string | null, named?: { own: string; other: string } | null): LitPair {
+  /* The words its writer said the line stands on (`line-words.ts`): both, or neither. */
+  const a = named && line ? standsSpan(own.displayed, named.own) : null, b = named && line ? standsSpan(earlier.displayed, named.other) : null;
+  if (a && b) return { own: [a], earlier: [b], from: 'quote' };
   if (line) {
-    const inOwn = namedSpans(own.displayed, line), inEarlier = namedSpans(earlier.displayed, line);
+    const inOwn = namedSpans(own.displayed, line, earlier.displayed), inEarlier = namedSpans(earlier.displayed, line, own.displayed);
     if (inOwn.length && inEarlier.length) return { own: inOwn, earlier: inEarlier, from: 'line' };
   }
   if (own.matchable !== false && earlier.matchable !== false) {

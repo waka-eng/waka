@@ -30,7 +30,7 @@ import type { ModelProvider } from './model-provider.js';
 import { filmOf } from './report-film.js';
 import { askOf, hardStretch, lineIssue, namesSomeone, otherTitles, ownPieces, photoIssue, readable, settleReport, titleIssue, untouchable, type ReportDraft, type ReportSave } from './report-pages.js';
 import { reportAvailable, reportWriterAvailable } from './report-writer-request.js';
-import { isSeasonZone, seasonOf } from './seasons.js';
+import { seasonOf } from './seasons.js';
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -77,7 +77,7 @@ async function material(db: Db, profileId: string, now: Date): Promise<Material>
     answers: answers.filter(one => one.id === row.id).map(one => one.answer),
     photos: photos.filter(one => one.of === row.id && isRasterImageContentType(one.type ?? '')).map(one => ({ id: one.id, reading: one.status === 'ready' ? one.reading : null })) })));
   const locale = isSupportedLocale(person?.locale) ? person.locale : 'en-US', zone = person?.zone;
-  const season = seasonStart(now), called: ReportSeason = isSeasonZone(zone) && zone !== 'none' ? seasonOf(now, zone) : 'lately';
+  const season = seasonStart(now), called: ReportSeason = zone === 'north' || zone === 'south' ? seasonOf(now, zone) : 'lately';
   const madeFrom = createHash('sha256').update(JSON.stringify([saves.map(save => [save.id, save.text, save.answers, save.photos]), locale, reportWriterAvailable()])).digest('hex');
   return { saves, name: person?.name.trim() ?? '', locale, season, called, madeFrom };
 }

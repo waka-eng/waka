@@ -4,10 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthenticatedSession } from "../lib/session.js";
 import {
   createFeedbackRoutes,
-  FeedbackTargetChangedError,
-  type FeedbackRecord,
   type FeedbackRouteDependencies,
 } from "./feedback.js";
+import { FeedbackTargetChangedError, type FeedbackRecord } from "../lib/feedback-write.js";
 
 const accountId = "00000000-0000-4000-8000-0000000000a1";
 const profileId = "00000000-0000-4000-8000-000000000001";

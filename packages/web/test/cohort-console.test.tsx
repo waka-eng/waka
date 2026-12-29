@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * THE ADMIN PROGRAM CONSOLE (`/cohort-console*`, redesigned 2026-12-29):
- * one short hub page per program (JoinLink + 6 doors) and one focused page
- * behind each door (Talks, Talk editor + recording, Shared lists, Who joined,
- * Meetings, Pods, Numbers), rendered through real React Router routes.
+ * one short hub page per program (JoinLink + 7 doors) and one focused page
+ * behind each door (Talks, Talk editor + recording, Teams buses
+ * and tours, Shared lists, Who joined, Meetings, Pods, Numbers), rendered through real React Router routes.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: in `lib/api/cohorts` and
  * `lib/api/lists` the cohort list, roster, schedule, pod review, meeting/reading
@@ -28,6 +28,7 @@ const net = vi.hoisted(() => ({
   proposed: 0,
   podReadCalls: 0,
   rounds: 0,
+  few: false,
   stepRuns: 0,
   stepFails: false,
   keepers: 3,
@@ -121,6 +122,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
       studentsWhoPlaced: 1,
     },
   }),
+  readGroupingTotals: async () => [], readGroupingDesk: async () => ({ groupings: [], open: false }),
   listCohortMoments: async () => net.moments,
   readPodReview: async () => {
     net.podReadCalls += 1;
@@ -168,6 +170,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   suggestMeetings: async () => {
     if (net.offline) throw new Error('offline');
     net.rounds += 1;
+    if (net.few) return { suggested: null, totals: {} };
     return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } };
   },
   proposePods: async () => {
@@ -209,6 +212,7 @@ beforeEach(() => {
     proposed: 0,
     podReadCalls: 0,
     rounds: 0,
+    few: false,
     stepRuns: 0,
     stepFails: false,
     keepers: 3,
@@ -273,7 +277,7 @@ it('handles 0, 1, and 2+ programs, redirects unowned deep links, and never calls
   await open('/cohort-console');
   expect($('[data-console-hub]')).not.toBeNull();
   expect($('[data-link-url]')?.textContent).toBe(`${window.location.origin}/join/ABCD2345`);
-  expect(host.querySelectorAll('[data-console-hub] > li')).toHaveLength(6);
+  expect(host.querySelectorAll('[data-console-hub] > li')).toHaveLength(7);
   expect(net.podReadCalls).toBe(0);
 
   // Copy link works and reports success / failure
@@ -371,6 +375,19 @@ it('Who joined shows single consent summary, flags older notice versions, and sh
   await open('/cohort-console/c/c-1/people');
   expect($('[data-nobody]')?.textContent).toContain('아직 아무도 참여하지 않았어요');
   expect($('[data-link]')).not.toBeNull();
+});
+
+/* With one or two pairs the console said only that there were new ones, as if
+   the class had been matched. The line says it was few, and why. */
+it('says when only a few were paired, and why, with no number', async () => {
+  net.few = true;
+  await open('/cohort-console/c/c-1/meetings');
+  await press('[data-act="suggest-meetings"]');
+  await press('[data-act="confirm-suggest-meetings"]');
+  const said = $('[data-meet-said]')?.textContent ?? '';
+  expect(said).toContain('몇 명만 새로 이어 줬어요.');
+  expect(said).toContain('공개한 메모가 통하는 사람이 아직 적어요.');
+  expect(said).not.toMatch(/\d/);
 });
 
 it('Meetings requires confirmation before suggesting, shows totals, nobody-new, and failure', async () => {

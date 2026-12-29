@@ -1,6 +1,6 @@
 {
-  "id": "222a9518-85df-4cab-9e82-65b59beca726",
-  "prevId": "ea5a882b-0068-4a04-8818-0924f4c88db0",
+  "id": "8d57b4c9-c463-482c-b0f5-2f0745d71410",
+  "prevId": "f77a8827-ffda-42a7-a30f-6866a2ad457c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -15635,6 +15635,248 @@
         "home_line_choices_shape": {
           "name": "home_line_choices_shape",
           "value": "CASE WHEN jsonb_typeof(\"home_line_choices\".\"candidates\") = 'array'\n    THEN \"home_line_choices\".\"shadow_pick\" >= 0 AND \"home_line_choices\".\"shadow_pick\" < jsonb_array_length(\"home_line_choices\".\"candidates\") ELSE false END AND \"home_line_choices\".\"reactions_read\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.account_reaction_limits": {
+      "name": "account_reaction_limits",
+      "schema": "",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "minute_started_at": {
+          "name": "minute_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "minute_count": {
+          "name": "minute_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "hour_started_at": {
+          "name": "hour_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "hour_count": {
+          "name": "hour_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "account_reaction_limits_account_id_accounts_id_fk": {
+          "name": "account_reaction_limits_account_id_accounts_id_fk",
+          "tableFrom": "account_reaction_limits",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.line_reactions": {
+      "name": "line_reactions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "top_of_mind_id": {
+          "name": "top_of_mind_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entry_id": {
+          "name": "entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body_revision": {
+          "name": "body_revision",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "feedback_id": {
+          "name": "feedback_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "days": {
+          "name": "days",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "line_reactions_person_idx": {
+          "name": "line_reactions_person_idx",
+          "columns": [
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "line_reactions_feedback_idx": {
+          "name": "line_reactions_feedback_idx",
+          "columns": [
+            {
+              "expression": "feedback_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "line_reactions_profile_id_profiles_id_fk": {
+          "name": "line_reactions_profile_id_profiles_id_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "line_reactions_feedback_id_feedback_id_fk": {
+          "name": "line_reactions_feedback_id_feedback_id_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "feedback",
+          "columnsFrom": [
+            "feedback_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "line_reactions_reading_fk": {
+          "name": "line_reactions_reading_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "top_of_minds",
+          "columnsFrom": [
+            "profile_id",
+            "top_of_mind_id"
+          ],
+          "columnsTo": [
+            "profile_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "line_reactions_entry_fk": {
+          "name": "line_reactions_entry_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "top_of_mind_entries",
+          "columnsFrom": [
+            "top_of_mind_id",
+            "entry_id"
+          ],
+          "columnsTo": [
+            "top_of_mind_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "line_reactions_entry_unique": {
+          "name": "line_reactions_entry_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "entry_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "line_reactions_kind_check": {
+          "name": "line_reactions_kind_check",
+          "value": "\"line_reactions\".\"kind\" IN ('moved', 'me', 'try', 'think', 'no')"
+        },
+        "line_reactions_days_check": {
+          "name": "line_reactions_days_check",
+          "value": "cardinality(\"line_reactions\".\"days\") <= 12"
         }
       },
       "isRLSEnabled": false

@@ -44,6 +44,7 @@ const WHOLE_MATERIAL: Record<string, string> = {
   'lib/principle-generation.ts': 'their own principles',
   'lib/principle-input.ts': 'their own principles',
   'lib/principle-quality.ts': 'the check of their own principles',
+  'lib/save-beside.ts': 'two saves of their own',
   'lib/save-close.ts': 'a line said to them',
   'lib/save-pair.ts': 'two saves of their own',
   'lib/save-reaction-material.ts': 'the line after their own save',

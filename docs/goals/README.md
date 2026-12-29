@@ -107,7 +107,7 @@ Ideas with a shape, no commitment.
 | --- | --- |
 | [`metabolism-game.md`](metabolism-game.md) | 2026-08-10 |
 | [`salience.md`](salience.md) | 2026-08-03 |
-| [`board-selection.md`](board-selection.md) | 2026-08-02 — the code exists, parked; see `scoring/board-selection.ts`. |
+| [`board-selection.md`](board-selection.md) | 2026-08-02 — the code for it left on 2026-12-29: the group wall it chose for is gone. |
 | [`wall-that-evolves.md`](wall-that-evolves.md) | 2026-08-02 |
 
 ## Not a goal

@@ -137,7 +137,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /* ═══ THE PASSWORD, ONCE MORE, BEFORE THE ONE ACT WITH NO UNDO (G17) ═══
-     A session lasts thirty days; an unlocked phone holds one. An account
+     A session lasts thirty days from its last use; an unlocked phone holds one. An account
      that signs in with a password gives it again here. Whether there is one
      is asked when Settings opens (`GET /auth/me`), and the server is still
      the judge: if it was needed and not sent, it says so and the field

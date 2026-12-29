@@ -59,7 +59,7 @@ export function ImportPickers(props: {
   return (
     <>
       <input ref={props.photos} type="file" hidden multiple accept={PHOTO_ACCEPT} data-import-door="photos" onChange={picked('photos')} />
-      <input ref={props.files} type="file" hidden multiple accept={FILE_ACCEPT} data-import-door="files" onChange={picked('files')} />
+      <input ref={props.files} type="file" hidden multiple accept={`${FILE_ACCEPT},.zip,application/zip,application/x-zip-compressed`} data-import-door="files" onChange={picked('files')} />
     </>
   );
 }

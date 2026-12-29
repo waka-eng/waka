@@ -72,7 +72,7 @@ const saysSomething = (text: string) => /[가-힣]{2}|[\p{Script=Han}\p{Script=H
 const ADDRESS = /\b(?:https?:\/\/|www\.)\S+/giu;
 const SECRET = /비밀\s?번호|비번|패스워드|인증\s?번호|계좌|주민\s?(?:등록)?\s?번호|여권\s?번호|카드\s?번호|와이파이|\bpass(?:word|wd|code)\b|\bpw\b|\botp\b|\bpin\b|\bcvc\b|\bwi-?fi\b|\bssn\b|\baccount number\b/iu;
 /** What people also send themselves and would not want read. Named wrongly, it costs one press. */
-function looksPrivate(text: string): boolean {
+export function looksPrivate(text: string): boolean {
   /* Part of a chat with somebody, copied into a note: their words, so not by default. */
   if (text.split('\n').some(line => ON_PHONE.test(line.trim()) || ON_COMPUTER.test(line.trim()))) return true;
   const words = text.replace(ADDRESS, ' ').replace(new RegExp(DAY, 'giu'), ' ');
@@ -260,6 +260,12 @@ function plainlySeveral(text: string): string[] | null {
   if (kinds.size > 2 && (kinds.has('link') || kinds.has('list'))) return apart;
   if (far.length > 2 && kinds.size > 1 && apart.filter(noted).length * 2 >= apart.length) return apart;
   return null;
+}
+
+/** Chats in these, and not all by one hand: one chat saved in parts, or two chats,
+    may each hold one name and still be two people's. */
+export function morePeople(texts: string[]): boolean {
+  return new Set(texts.flatMap(text => readChat(plain(text).trim())?.said.map(row => row.who) ?? [])).size > 1;
 }
 
 /** What is in this text. `myName`: what the person is called here, to know their own chat by. */

@@ -403,6 +403,21 @@
   .onb-entry:has(.onb-shown) .onb-ways { flex: 0 1 var(--onb-act); }
 }
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; max-width: var(--onb-act); align-self: center; }
+/* WHICH TEAM, TOUR OR BUS: a program may have forty, so they scroll in their own
+   box above the way past. On the bus, WAKA sits on its name. */
+.onb-ways > .waka-pick-list { justify-content: center; max-height: 30dvh; overflow-y: auto; overscroll-behavior: contain; }
+/* MEASURED at 320x568: twelve teams pushed "I don't know yet" out of the window. */
+@media (max-height: 620px) { .onb-entry:has(.onb-say-note) .onb-ways > .waka-pick-list { max-height: 112px; } }
+/* MEASURED at 844x390: the names were cut by the window's foot, and the bus lay
+   on the button. WAKA stands beside them there, as it does beside a form. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .onb-entry:has(.waka-pick-list, .onb-under) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
+  .onb-entry:has(.waka-pick-list, .onb-under) .onb-entry-top { flex: 0 0 320px; min-width: 0; padding-bottom: 0; }
+  .onb-entry:has(.waka-pick-list, .onb-under) .onb-ways { flex: 0 0 var(--onb-act); }
+  .onb-entry:has(.waka-pick-list) .onb-ways > .waka-pick-list { max-height: 60dvh; }
+}
+.onb-under { position: relative; height: 0; align-self: center; z-index: 0; }
+.waka-bus-seat { position: absolute; inset-block-start: calc(-1 * var(--sp-14)); inset-inline-start: 50%; transform: translateX(-50%); width: max-content; max-width: min(72vw, 260px); min-width: 148px; box-sizing: border-box; padding: var(--sp-20) var(--sp-20) var(--sp-10); border-radius: var(--sp-20); background: #2a2c34; color: var(--onb-ink); font-size: var(--t-body); line-height: 1.35; text-align: center; }
 /* THE QUIET LINE: one row of plain words, a dot between two. */
 /* One row while it fits, out to the page's own edge; larger text takes a second (2026-12-29). */
 .onb-foot-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-height: 44px; margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-28)) 0; }

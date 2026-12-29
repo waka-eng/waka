@@ -1,15 +1,14 @@
 /**
- * `/lists/:id` — One-by-one review page for a published broadcasted list
- * (goal `broadcast-lists`).
+ * `/lists/:id` — Scoped one-by-one review page for a single published
+ * broadcasted list (direct link, Archived card, or author preview).
  *
- * Reached straight from Home's center character (wearing thinking glasses)
- * or by tapping a card in Inspirations (`Shared` / `Archived`). Always opens
- * straight in One-by-one mode, starting on `?item=<id>` when specified.
+ * Unlike `/lists/waiting` (which walks across all waiting broadcasts), this
+ * route stays within the requested list and ends with "That's all of this one."
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { ListReader } from "../components/ListReader";
+import { ListReader, type BroadcastReviewCard } from "../components/ListReader";
 import { LoadingHome } from "../components/LoadingHome";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
@@ -17,6 +16,7 @@ import { fetchReadableList, markListOpened, type ApiReaderBroadcastListDetail } 
 import { useAuth } from "../lib/auth-context";
 import { readStoredLocale, t } from "../lib/i18n";
 import { forgetTogetherLists } from "../lib/use-together-door";
+import { listItemsWaiting } from "../lib/week-outbox";
 
 export default function ListDetail(): JSX.Element {
   const { id } = useParams<{ id: string }>();
@@ -82,6 +82,35 @@ export default function ListDetail(): JSX.Element {
     return () => window.removeEventListener("keydown", onEscape);
   }, [goBack]);
 
+  const viewingArchived = useMemo(() => {
+    if (!list || !initialItemId) return false;
+    const picked = list.items.find((item) => item.id === initialItemId);
+    return Boolean(picked && !picked.saved && picked.dismissedAt);
+  }, [list, initialItemId]);
+
+  const cards = useMemo<BroadcastReviewCard[]>(() => {
+    if (!list || !scope) return [];
+    const waiting = listItemsWaiting(scope);
+    return list.items
+      .filter((item) => {
+        if (item.saved || waiting.has(item.id)) return false;
+        return viewingArchived ? Boolean(item.dismissedAt) : !item.dismissedAt;
+      })
+      .map((item) => ({
+        id: item.id,
+        listId: list.id,
+        groupName: list.groupName || "",
+        kind: item.kind,
+        body: item.body,
+        secondaryText: item.secondaryText,
+        attribution: item.attribution,
+        url: item.url,
+        revision: item.revision,
+        saveTimes: item.saveTimes,
+        dismissedAt: item.dismissedAt,
+      }));
+  }, [list, scope, viewingArchived]);
+
   if (!scope || phase === "loading") return <LoadingHome />;
 
   if (phase === "unread") {
@@ -119,9 +148,11 @@ export default function ListDetail(): JSX.Element {
         <ListReader
           key={`${list.id}:${initialItemId ?? ""}`}
           scope={scope}
-          list={list}
+          cards={cards}
           locale={locale}
           initialItemId={initialItemId}
+          archivedOnly={viewingArchived}
+          endTitle={say("listScopedEndTitle")}
           onDone={goBack}
         />
       </div>

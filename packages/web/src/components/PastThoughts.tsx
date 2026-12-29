@@ -20,13 +20,15 @@ import { useLayoutEffect, useRef } from 'react';
 
 import type { ApiPastThought } from '../lib/api/top-of-mind';
 import type { Entry } from '../lib/data';
-import { t, type SupportedLocale } from '../lib/locales';
+import type { LineReactionKind } from '../lib/line-reactions';
+import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import type { Past } from '../lib/past-thoughts';
 import { eachOnce } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
 import { dateWords } from '../lib/words';
 import { ChatBar } from './ChatBar';
 import { DialogSurface } from './DialogSurface';
+import { Emoji, FELT } from './LineReactions';
 import { photoSpoken, SaveWords, type GroundSaveCard } from './GroundSaves';
 import { SavedPhoto } from './SavedPhoto';
 import { useNativeBack } from './SurfaceHeader';
@@ -34,11 +36,13 @@ import { useNativeBack } from './SurfaceHeader';
 /** This near the top, what came before is asked for. */
 const NEAR_TOP = 600;
 
-export function PastThoughts({ past, cards, locale, gesture = null, onOpen, onSave, onBack }: {
+export function PastThoughts({ past, cards, locale, gesture = null, feltAt, onOpen, onSave, onBack }: {
   past: Past;
   /** An inspiration as its card is drawn everywhere (`pageSaves`). */
   cards: (saves: Entry['groundSaves']) => GroundSaveCard[];
   locale: SupportedLocale; gesture?: string | null;
+  /** What they felt at a thought, as it stands now (`LineReactions`). */
+  feltAt: (thought: ApiPastThought) => LineReactionKind | null;
   onOpen: (thought: ApiPastThought) => void; onSave: (id: string) => void; onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -65,7 +69,7 @@ export function PastThoughts({ past, cards, locale, gesture = null, onOpen, onSa
         {state === 'failed' ? <p className="waka-past-says" role="status">{say(thoughts.length ? 'worldCouldntLoadRest' : 'worldDaysFail')}<button type="button" className="waka-line-aside" onClick={older}>{say('worldRetry')}</button></p>
           : state === 'reading' || !thoughts.length && state === 'none' ? <p className="waka-past-says" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></p> : null}
         <ol className="waka-past-all" ref={all}>{downward.map((one, at) => {
-          const moved = cards(one.movedBy).map((card, index) => ({ ...card, lit: undefined, talk: one.movedBy[index]!.talk })), now = at === downward.length - 1 && one.live;
+          const moved = cards(one.movedBy).map((card, index) => ({ ...card, lit: undefined, talk: one.movedBy[index]!.talk })), now = at === downward.length - 1 && one.live, felt = feltAt(one);
           return <li key={one.id} className="waka-past-one" data-apart={!one.follows && at > 0 ? '' : undefined} data-now={now ? '' : undefined}>
             {one.follows ? moved.length ? <>{stem(true)}<ul className="waka-past-moved" aria-label={say('pastBetween')}>{eachOnce(moved).map(save => <li key={save.id}>
               <button type="button" className="waka-line-from" data-ground-save={save.id} onClick={() => onSave(save.id)}>
@@ -74,7 +78,7 @@ export function PastThoughts({ past, cards, locale, gesture = null, onOpen, onSa
                 <span className="waka-line-day"><span>{save.talk ? <><span lang={textLang(save.talk)}>{save.talk}</span> · </> : null}{save.savedAt ? day(save.savedAt) : null}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg></span>
               </button></li>)}</ul>{stem()}</> : stem() : null}
             <button type="button" className="waka-past-thought" data-thought={one.id} onClick={() => onOpen(one)}>
-              <span className="waka-line-day">{now ? say('pastNow') : day(one.at)}</span>
+              <span className="waka-line-day">{now ? say('pastNow') : day(one.at)}{felt ? <Emoji kind={felt} label={formatMessage(locale, 'feelYours', { word: say(FELT[felt].word) })} /> : null}</span>
               <span className="waka-past-said" lang={textLang(one.text)}>{one.text}</span>
             </button>
           </li>;

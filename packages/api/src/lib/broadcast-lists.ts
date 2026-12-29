@@ -243,6 +243,8 @@ export interface ReaderBroadcastFeedItem {
   saveTimes: number;
   publishedAt: string;
   dismissedAt: string | null;
+  /** True when the calling profile authored this broadcast (never lights Home or enters sitting). */
+  own: boolean;
 }
 
 export interface ReaderBroadcastFeed {
@@ -621,7 +623,7 @@ export async function readListDetailForProfile(
             }
           : null,
         saveTimes: item.times ?? 0,
-        dismissedAt: item.dismissedAt ? item.dismissedAt.toISOString() : null,
+        dismissedAt: (item.dismissedAt ?? (!item.inspirationId ? item.savedAt : null))?.toISOString() ?? null,
       };
     }),
   };
@@ -647,6 +649,7 @@ export async function readBroadcastFeedForProfile(
       listId: broadcastLists.id,
       listTitle: broadcastLists.title,
       groupId: broadcastLists.groupId,
+      createdByProfileId: broadcastLists.createdByProfileId,
       position: broadcastItems.position,
       kind: broadcastItems.kind,
       body: broadcastItems.body,
@@ -657,6 +660,7 @@ export async function readBroadcastFeedForProfile(
       publishedAt: broadcastLists.publishedAt,
       inspirationId: broadcastItemSaves.inspirationId,
       times: broadcastItemSaves.times,
+      savedAt: broadcastItemSaves.savedAt,
       dismissedAt: broadcastItemDismissals.dismissedAt,
     })
     .from(broadcastItems)
@@ -678,21 +682,52 @@ export async function readBroadcastFeedForProfile(
         isNull(broadcastItems.removedAt),
       ),
     )
-    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastItems.position), asc(broadcastItems.id));
+    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
 
-  const shared: ReaderBroadcastFeedItem[] = [];
-  const archived: ReaderBroadcastFeedItem[] = [];
+  /* Collapse twin items from one multi-cohort send across different cohorts so a
+     person sitting in both cohorts sees each item once and deciding it clears both. */
+  type FeedRow = (typeof rows)[number];
+  const groupsOrdered: FeedRow[][] = [];
+  const twinBuckets = new Map<string, FeedRow[]>();
+  const occByGroupAndBase = new Map<string, number>();
+
   for (const row of rows) {
     if (!row.groupId || !row.publishedAt) continue;
-    /* Already promoted into a live saved inspiration — lives in Saved. */
-    if (row.inspirationId) continue;
-    const seat = seatByGroup.get(row.groupId);
-    if (!seat) continue;
-    const entry: ReaderBroadcastFeedItem = {
+    if (!seatByGroup.has(row.groupId)) continue;
+    if (!row.createdByProfileId) {
+      groupsOrdered.push([row]);
+      continue;
+    }
+    const baseKey = JSON.stringify([
+      row.createdByProfileId,
+      row.publishedAt.toISOString(),
+      row.kind,
+      row.body,
+      row.secondaryText ?? null,
+      row.attribution ?? null,
+      row.url ?? null,
+    ]);
+    const groupOccKey = `${row.groupId}\0${baseKey}`;
+    const occ = occByGroupAndBase.get(groupOccKey) ?? 0;
+    occByGroupAndBase.set(groupOccKey, occ + 1);
+    const twinKey = `${occ}\0${baseKey}`;
+    const existing = twinBuckets.get(twinKey);
+    if (existing) {
+      existing.push(row);
+    } else {
+      const bucket = [row];
+      twinBuckets.set(twinKey, bucket);
+      groupsOrdered.push(bucket);
+    }
+  }
+
+  const toFeedItem = (row: FeedRow, dismissedAt: Date | null): ReaderBroadcastFeedItem => {
+    const seat = seatByGroup.get(row.groupId!)!;
+    return {
       id: row.id,
       listId: row.listId,
       listTitle: row.listTitle,
-      groupId: row.groupId,
+      groupId: row.groupId!,
       groupName: seat.groupName,
       position: row.position,
       kind: row.kind,
@@ -702,11 +737,32 @@ export async function readBroadcastFeedForProfile(
       url: row.url,
       revision: row.revision,
       saveTimes: row.times ?? 0,
-      publishedAt: row.publishedAt.toISOString(),
-      dismissedAt: row.dismissedAt ? row.dismissedAt.toISOString() : null,
+      publishedAt: row.publishedAt!.toISOString(),
+      dismissedAt: dismissedAt ? dismissedAt.toISOString() : null,
+      own: row.createdByProfileId !== null && row.createdByProfileId === input.profileId,
     };
-    if (row.dismissedAt) archived.push(entry);
-    else shared.push(entry);
+  };
+
+  const shared: ReaderBroadcastFeedItem[] = [];
+  const archived: ReaderBroadcastFeedItem[] = [];
+  for (const bucket of groupsOrdered) {
+    /* Any live saved inspiration in the set means it already lives in Saved. */
+    if (bucket.some((row) => row.inspirationId !== null)) continue;
+
+    /* Any pass or previously-saved-and-deleted item puts the set in Archived, never back on Home. */
+    let archivedRep: { row: FeedRow; at: Date } | null = null;
+    for (const row of bucket) {
+      const at = row.dismissedAt ?? row.savedAt ?? null;
+      if (at && (!archivedRep || at.getTime() > archivedRep.at.getTime())) {
+        archivedRep = { row, at };
+      }
+    }
+    if (archivedRep) {
+      archived.push(toFeedItem(archivedRep.row, archivedRep.at));
+      continue;
+    }
+
+    shared.push(toFeedItem(bucket[0]!, null));
   }
   archived.sort((a, b) => Date.parse(b.dismissedAt ?? '') - Date.parse(a.dismissedAt ?? ''));
   return { shared, archived };
@@ -908,7 +964,7 @@ export interface ListReach {
 }
 
 /**
- * Counts how many current eligible students could open, opened (`opened ∪ saved`),
+ * Counts how many current eligible students could open, opened (`opened ∪ saved ∪ passed`),
  * and saved from each cohort broadcast list, applying `heldBack` with complement
  * suppression against every containing whole.
  *
@@ -1014,6 +1070,23 @@ export async function countListReach(
     iset.add(row.profileId);
     listItemMap.set(row.itemId, iset);
     savedByListItem.set(row.listId, listItemMap);
+  }
+
+  const dismissalRows = await db
+    .select({
+      listId: broadcastItems.listId,
+      profileId: broadcastItemDismissals.profileId,
+    })
+    .from(broadcastItemDismissals)
+    .innerJoin(broadcastItems, eq(broadcastItems.id, broadcastItemDismissals.itemId))
+    .where(inArray(broadcastItems.listId, uniqueIds));
+
+  for (const row of dismissalRows) {
+    const eligible = eligibleByList.get(row.listId);
+    if (!eligible?.has(row.profileId)) continue;
+    const oset = openedByList.get(row.listId) ?? new Set<string>();
+    oset.add(row.profileId);
+    openedByList.set(row.listId, oset);
   }
 
   for (const row of listRows) {

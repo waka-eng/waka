@@ -25,15 +25,16 @@
  */
 import { ApiError, createInspiration, presignAttachment, uploadToPresignedUrl, type ApiInspiration, type CreateInspirationRequest } from './api';
 import type { WaitingSave } from './week-outbox';
-import { inspectAttachmentFile } from './api/file-accept';
+import { attachmentFileContentType, inspectAttachmentFile } from './api/file-accept';
 import { cleanedForUpload } from './clean-upload';
 import { smallPicture } from './small-picture';
 import { aiChatText } from './ai-chat-share';
 import { inspirationLinks } from './inspiration-input';
 import { KEEP_FILE_LIMIT } from './keep-ready';
 import { inspectInspirationPhoto } from './inspiration-photo';
-import { MANY_NOTES_LIMIT, readBrought, type BroughtNote } from './many-notes';
+import { MANY_NOTES_LIMIT, looksPrivate, morePeople, readBrought, type BroughtNote } from './many-notes';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
+import { isZip, wordsInZip } from './zip-words';
 
 /** Which of the ask's two doors the files came through. */
 export type ImportDoor = 'photos' | 'files';
@@ -128,7 +129,9 @@ async function readyForImport(file: File, door: ImportDoor): Promise<Ready | nul
    with somebody else's words in it stays out, and the rest go on as before.
    Two or more files of one note each are shown the same way: thirty notes are
    one act of bringing in, with one thought after it and not thirty. */
-export interface SiftedFiles { rest: File[]; notes: BroughtNote[]; sure: boolean; notAll?: true; whole?: string; others: boolean; nothing: boolean }
+export interface SiftedFiles { rest: File[]; notes: BroughtNote[]; sure: boolean; notAll?: true; whole?: string; others: boolean; nothing: boolean;
+  /** A zip that could not be read (`lib/zip-words`). */ unread?: true;
+  /** Something in a zip was not words, and stayed out. */ wordsOnly?: true }
 async function wordsIn(file: File): Promise<string> {
   const bytes = await file.arrayBuffer(), head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
   if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
@@ -136,26 +139,48 @@ async function wordsIn(file: File): Promise<string> {
   /* An old Korean text file. */
   return text.includes('\uFFFD') ? new TextDecoder('euc-kr').decode(bytes) : text;
 }
+/** What a zip holds is chosen from like any other, but never goes on without
+    being shown: nothing in it was picked by name. And one chat with somebody
+    in it keeps all of it out, because a chat may be saved in parts. */
 export async function siftNotes(files: File[], myName?: string | null): Promise<SiftedFiles> {
   const rest: File[] = [], notes: BroughtNote[] = [], singles: Array<{ file: File; text: string }> = [];
-  let sure = true, notAll = false, others = false, nothing = false, whole: string | undefined;
-  for (const file of [...files].sort((a, b) => a.lastModified - b.lastModified)) {
-    const verdict = inspectAttachmentFile(file);
-    if (verdict.kind !== 'file' || !NOTE_TYPES.has(verdict.contentType) && verdict.contentType !== 'text/csv') { rest.push(file); continue; }
+  let sure = true, notAll = false, others = false, nothing = false, unread = false, wordsOnly = false, whole: string | undefined;
+  const opened: Array<{ file: File; zipped: boolean }> = [];
+  for (const file of files) {
+    if (!isZip(file)) { opened.push({ file, zipped: false }); continue; }
+    const inside = await wordsInZip(file).catch(() => null);
+    if (!inside) { unread = true; continue; }
+    if (!inside.texts.length) { nothing = true; continue; }
+    const texts = await Promise.all(inside.texts.map(wordsIn));
+    if (morePeople(texts) || texts.some(text => readBrought(text, myName).kind === 'others')) { others = true; continue; }
+    wordsOnly ||= inside.more;
+    opened.push(...inside.texts.map(text => ({ file: text, zipped: true })));
+  }
+  for (const { file, zipped } of opened.sort((a, b) => a.file.lastModified - b.file.lastModified)) {
+    const type = attachmentFileContentType(file);
+    if (!file.size || !type || !NOTE_TYPES.has(type) && type !== 'text/csv') { if (!zipped) rest.push(file); continue; }
     const text = await wordsIn(file).catch(() => ''), found = readBrought(text, myName);
     if (found.kind === 'others') others = true;
     else if (found.kind === 'many') {
       if (!found.notes.length) nothing = true;
       notes.push(...found.notes); sure &&= found.sure; notAll ||= Boolean(found.notAll);
-      if (!found.chat && files.length === 1) whole = text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
+      if (!found.chat && opened.length === 1) whole = text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
     } else {
-      const own = verdict.contentType === 'text/csv' ? null : await noteWords(file, verdict.contentType).catch(() => null);
-      if (own) { singles.push({ file, text: aiChatText(own) ?? own }); notes.push({ text: singles.at(-1)!.text }); } else rest.push(file);
+      const own = type === 'text/csv' ? null : await noteWords(file, type).catch(() => null);
+      if (own) {
+        const words = aiChatText(own) ?? own;
+        if (!zipped) singles.push({ file, text: words });
+        notes.push({ text: words, ...(looksPrivate(words) ? { aside: true as const } : {}) });
+      } else if (!zipped) rest.push(file);
+      else if (type === 'text/csv') wordsOnly = true; else if (text.trim()) notAll = true;
     }
   }
+  const zips = { ...(unread ? { unread: true as const } : {}), ...(wordsOnly ? { wordsOnly: true as const } : {}) };
   /* One note in one file is what it always was. */
-  if (notes.length === 1 && singles.length === 1) return { rest: files.filter(file => rest.includes(file) || file === singles[0]!.file), notes: [], sure: true, others, nothing };
-  return { rest: files.filter(file => rest.includes(file)), notes: notes.slice(-MANY_NOTES_LIMIT), sure, ...(notAll || notes.length > MANY_NOTES_LIMIT ? { notAll: true as const } : {}), ...(whole ? { whole } : {}), others, nothing };
+  if (notes.length === 1 && singles.length === 1) return { rest: files.filter(file => rest.includes(file) || file === singles[0]!.file), notes: [], sure: true, others, nothing, ...zips };
+  /* Words were there, and none of them could be shown: a very long one, or a table. */
+  if (!notes.length && !others && !nothing && opened.some(one => one.zipped)) zips.unread = true;
+  return { rest: files.filter(file => rest.includes(file)), notes: notes.slice(-MANY_NOTES_LIMIT), sure, ...(notAll || notes.length > MANY_NOTES_LIMIT ? { notAll: true as const } : {}), ...(whole ? { whole } : {}), others, nothing, ...zips };
 }
 
 /* ═══ WHICH FAILURES STOP, WHICH ARE TRIED AGAIN, WHICH ARE LEFT OUT ══════

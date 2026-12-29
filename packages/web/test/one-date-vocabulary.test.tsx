@@ -20,7 +20,7 @@ import { LinePage } from "../src/components/LinePage";
 import { principleSaves } from "../src/components/PrincipleEvidence";
 import { PrinciplesOverlay } from "../src/components/PrinciplesOverlay";
 import { ReviewEvidence } from "../src/components/ReviewEvidence";
-import { agoWords, dateWords, momentTag, monthTag, timeOf } from "../src/lib/words";
+import { agoWords, dateWords, monthTag, timeOf } from "../src/lib/words";
 import { fetchPrinciples } from "../src/lib/api/principles";
 import { listConversations } from "../src/lib/api/conversations";
 
@@ -44,8 +44,7 @@ const PLATFORM_DATE_CALLS = [
  * `lib/words.ts` says of itself that it is the one place the product's language
  * is decided, and a second holder makes that sentence false. The correct answer
  * to "my component needs a form that is not in there" is to put the form in
- * there, which is what `momentTag` is: `InspirationProcessingNotice` wanted a
- * short day-and-minute, so the module learned to say one.
+ * there.
  */
 const VOCABULARY = ["lib/words.ts"];
 
@@ -92,15 +91,14 @@ describe("one date vocabulary", () => {
   it("still holds the forms every corrected surface needs", () => {
     /* THE OTHER HALF OF A BAN. A gate that only forbids pushes people to
        hand-roll `getMonth()` and a template literal, which it cannot see. So
-       it is stated here that the module answers all four questions those nine
-       components were asking — month, date, clock, and day-with-minute — and
-       any fifth question is answered by adding a fifth function. */
+       it is stated here that the module answers the questions those nine
+       components were asking — month, date and clock — and any other is
+       answered by adding a function. */
     const ms = Date.UTC(2026, 9, 11, 14, 5);
     for (const locale of ["en-US", "ko-KR"] as const) {
       expect(monthTag(ms, locale)).toBeTruthy();
       expect(dateWords(ms, ms, locale)).toBeTruthy();
       expect(timeOf(ms, locale)).toBeTruthy();
-      expect(momentTag(ms, ms, locale)).toBeTruthy();
     }
   });
 });
