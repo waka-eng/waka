@@ -10,10 +10,6 @@ export interface InspirationRelevance {
   labelType: string | null;
 }
 export type RelevanceChoice = 'relevant' | 'not_relevant' | 'later';
-/** Those due take turns by the day, from the start of their own. */
-export async function listInspirationReviews(profile: string): Promise<InspirationRelevance[]> {
-  return (await getJson<{items:InspirationRelevance[]}>(apiPath(`/inspiration-relevance?${new URLSearchParams({ profile, limit: '2', today: new Date(new Date().setHours(0, 0, 0, 0)).toISOString() })}`),'Could not load inspiration reviews')).items;
-}
 export async function readInspirationRelevance(id: string, profile: string): Promise<InspirationRelevance> {
   return (await getJson<{item:InspirationRelevance}>(apiPath(`/inspiration-relevance/${encodeURIComponent(id)}?profile=${encodeURIComponent(profile)}`),'Could not load inspiration relevance')).item;
 }

@@ -491,7 +491,7 @@ describe("every surface has a way out you can see", () => {
     /* 2026-12-29: and the one on screen is put by for the day (`put-off`). */
     expect(code(home), "the questions lost \"Later\"").toMatch(
       /const sittingLater = useMemo\(\(\) => \(\{ label: t\(locale, 'worldReviewLater'\), onLater: \(\) => \{[\s\S]{0,600}?putOff\(storageScope\?\.profileId, id\);[\s\S]{0,600}?if \(reviewing\) leaveReview\(\); else creatureSpeaks\('reading'\); \} \}\)/);
-    expect(code(home).match(/later=\{sittingLater\}/g) ?? [], "a card of the sitting has no \"Later\"").toHaveLength(3);
+    expect(code(home).match(/later=\{sittingLater\}/g) ?? [], "a card of the sitting has no \"Later\"").toHaveLength(2);
     expect(code(home), "the creature is not the way out while it asks").toMatch(/reviewing && !harvestWhy \? \(\s*<button type="button" className="jar-char-press" aria-label=\{say\('worldReviewLeave'\)\}[\s\S]{0,160}onClick=\{leaveReview\}/);
     expect(code(home), "the platform's back does not leave the sitting").toMatch(/useNativeBack\(leaveReview, phase === 'ready' && sittingOnTop \?/);
     expect(code(home), "the corner X came back to the questions").not.toMatch(/kind: 'close', onBack: \(\) => setReviewing\(false\)/);

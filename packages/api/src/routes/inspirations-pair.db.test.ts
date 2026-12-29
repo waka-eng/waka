@@ -210,3 +210,9 @@ it('refuses a question it was not asked in full', async () => {
   for (const query of ['?day=yesterday', '?day=2026-02-30', '?day=2027-06-01', '?exclude=a,b', '?exclude=', `?exclude=${Array.from({ length: 61 }, () => randomUUID()).join(',')}`, '?profile=me', '?more=1'])
     expect((await p.get(query)).status, query).toBe(400);
 });
+
+it('is no game the day somebody wrote of not going on', async () => {
+  const p = await person(); await p.game(); expect(await p.pair()).not.toBeNull();
+  const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},'다 끝내고 싶어') RETURNING id`; expect(await p.pair()).toBeNull();
+  await t.sql`UPDATE inspirations SET created_at = now() - interval '25 hours' WHERE id=${row!.id}`; expect(await p.pair()).not.toBeNull();
+});

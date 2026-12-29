@@ -4,27 +4,28 @@
  * "when taking capture to share boradly, i want to help user 꾸며 their image
  * to insert actual phases from their inspirations", and "WAKA arranges, I drag".
  *
- * WAKA comes up inside a photo of theirs holding a line of theirs, and the
- * photo turns to night round its light. It is whole at once: they can send it
- * as it comes. Another line, another photo, or drag WAKA. With no photo it is
- * home, with up to three lines standing in WAKA's light; there one line can be
- * pressed, to change it or take it off.
+ * THEY CHOOSE, WAKA NEVER DOES: before a press on a line of theirs there is no
+ * picture here at all, only their lines in rows (`PhraseChoose`). The line they
+ * press comes up in WAKA's hands inside the photo it was saved with, and the photo
+ * turns to night round its light. With no photo it is home, with the line in WAKA's
+ * light, and two more if they press them. Another line, a photo of theirs, or drag.
  *
  * Chosen out of eight ways drawn and tried on a white beach, a face, two words,
  * a long line and no photo at all (docs/six-laws.md).
  *
  * What is on screen is the file. Nothing is sent anywhere until they send it.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type PointerEvent } from 'react';
 import { FACE } from '../lib/face';
 import { LEAST_WIDE, type HomePicture } from '../lib/home-picture';
 import { t, type SupportedLocale } from '../lib/locales';
 import { cardOf, heldBox, heldFirst, heldWithin, groundOf, measureWith, paintHome, paintPhoto, photoSheet, TALL, WIDE, type Card, type Ground as PhotoGround } from '../lib/phrase-paint';
-import { arrange, nearest, place, type Placed, type Scene } from '../lib/phrase-places';
-import { drawable, openPhoto, type OwnPhrase, type PhraseReader } from '../lib/phrase-reads';
+import { arrange, beside, nearest, place, type Placed, type Scene } from '../lib/phrase-places';
+import { drawable, openPhoto, type OwnPhoto, type OwnPhrase, type PhraseReader } from '../lib/phrase-reads';
+import { ChooseLine, ChoosePhoto } from './PhraseChoose';
 
 const MOST = 3, STEP = 8, SCALE = LEAST_WIDE / WIDE;
-const COMES_MS = 520, GOES_MS = 200, NIGHT_MS = 600, QUIET_MS = 160, LETTERS_BY_MS = 1200;
+const COMES_MS = 520, NIGHT_MS = 600, QUIET_MS = 160, LETTERS_BY_MS = 1200;
 const out = (u: number) => 1 - (1 - u) ** 3;
 /** Up, a little too far, and settled. */
 const springs = (u: number) => 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2;
@@ -46,24 +47,29 @@ function sceneOf({ area, bubble, being }: HomePicture): { H: number; scene: Scen
     clear: [{ x: b.x * k - 6, y: b.y * k - 14, x2: (b.x + b.w) * k + 6, y2: (b.y + b.h) * k + 14 }, { x: cx - r * 1.12, y: cy - r * 0.9, x2: cx + r * 1.12, y2: cy + r * 0.86 }] } };
 }
 
-export default function PhrasePicture({ photos, reader, home, locale, onMade }: {
-  /** Newest first, with the inspiration each came with. */
-  photos: readonly { id: string; from: string }[];
+export default function PhrasePicture({ reader, home, locale, onMade, onChoosing, leave }: {
   reader: PhraseReader;
   /** Home's own picture, for whoever has no photo. */
   home: () => Promise<HomePicture>;
   locale: SupportedLocale;
   /** The file on screen, or null while it changes. */
   onMade: (blob: Blob | null) => void;
+  /** They are at the rows, and no picture is on screen. */
+  onChoosing: (choosing: boolean) => void;
+  /** The way back, asked first: true when it only led from the rows to the picture that stood. */
+  leave: MutableRefObject<(() => boolean) | null>;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const canvas = useRef<HTMLCanvasElement>(null), live = useRef(true), done = useRef(onMade);
   done.current = onMade;
   const [made, setMade] = useState<Made | null>(null), [busy, setBusy] = useState(true), [picked, setPicked] = useState<string | null>(null), [failed, setFailed] = useState(false);
   const now = useRef<Made | null>(null);
-  /** Which photo stands; past the last one, home. A photo that never came is passed over. */
-  const at = useRef(0), lost = useRef(new Set<number>());
-  const [places, setPlaces] = useState(photos.length + 1);
+  const [step, setStep] = useState<'line' | 'photo' | null>('line');
+  /** The lines they pressed, and the photo behind them; `byHand` once they said which, or none. */
+  const chosen = useRef<OwnPhrase[]>([]), photo = useRef<OwnPhoto | null>(null), byHand = useRef(false);
+  /** The line the next press takes the place of; null for one more. */
+  const swaps = useRef<string | null>(null);
+  const [others, setOthers] = useState({ lines: false, photos: false });
   const measure = useMemo(() => measureWith(FACE), []);
 
   /* ── painting ── */
@@ -93,78 +99,74 @@ export default function PhrasePicture({ photos, reader, home, locale, onMade }: 
 
   /* ── what stands ── */
   const hold = useCallback((phrase: OwnPhrase, ground: PhotoGround, where?: { x: number; y: number }) => { const card = cardOf(phrase, measure), first = heldFirst(card, ground); return { phrase, card, ...(where ? heldWithin(card, where.x, where.y) : first) }; }, [measure]);
-  const open = useCallback(async (line: OwnPhrase | null) => {
+  /** What they chose, on what they chose. `lead`: the one WAKA holds on a photo. */
+  const open = useCallback(async (lead: OwnPhrase) => {
     setBusy(true); setPicked(null); setFailed(false); done.current(null);
     try {
-      for (;;) {
-        const index = at.current, photo = photos[index];
-        try {
-          const [ground, lines] = await Promise.all([photo
-            ? reader.fit(photo.from).then(fit => { if (!fit) throw new Error('Not one to hold up'); return openPhoto(photo.id); }).then((image): Ground => { const sheet = photoSheet(image, SCALE); return { kind: 'photo', sheet, ground: groundOf(sheet) }; })
-            : home().then(async (taken): Promise<Ground> => ({ kind: 'home', image: await drawable(taken.blob), ...sceneOf(taken) })), reader.ready(photo ? 2 : MOST + 1)]);
-          await letters(lines);
-          if (!live.current) return;
-          const lead = line ?? lines[0];
-          if (!lead) throw new Error('None of their words came');
-          const sheet = canvas.current!;
-          sheet.width = LEAST_WIDE; sheet.height = Math.round((ground.kind === 'photo' ? TALL : ground.H) * SCALE);
-          if (ground.kind === 'photo') {
-            moved.current = false;
-            show({ ground, held: hold(lead, ground.ground), placed: [] });
-            paint(0, 0);
-            await play(NIGHT_MS, u => paint(out(u), u * NIGHT_MS < 80 ? 0 : springs(Math.min(1, (u * NIGHT_MS - 80) / COMES_MS))));
-          } else {
-            const from = Math.max(0, lines.findIndex(({ id }) => id === lead.id));
-            const placed = arrange([...lines.slice(from), ...lines.slice(0, from)].slice(0, MOST), ground.scene, measure);
-            show({ ground, held: null, placed });
-            await play(NIGHT_MS, u => paint(1, out(u)));
-          }
-          paint();
-          file();
-          return;
-        } catch (error) {
-          if (!photo || !reader.found.length) throw error;
-          /* It did not come: the next one stands in its place. */
-          lost.current.add(index); setPlaces(count => count - 1);
-          at.current = nextPlace(index);
-        }
+      let ground: Ground | null = null;
+      if (photo.current) {
+        const opened = await openPhoto(photo.current.id).catch(error => { if (byHand.current) throw error; return null; });
+        if (opened) { const sheet = photoSheet(opened, SCALE); ground = { kind: 'photo', sheet, ground: groundOf(sheet) }; } else photo.current = null;
       }
-    } catch { if (live.current) setFailed(true); } finally { if (live.current) setBusy(false); }
-    function nextPlace(index: number) { let to = index; do to = (to + 1) % (photos.length + 1); while (lost.current.has(to)); return to; }
-  }, [photos, reader, home, measure, hold, show, paint, play, file]);
-  useEffect(() => { void open(null); }, [open]);
-
-  const otherPhoto = () => {
-    if (busy) return;
-    do at.current = (at.current + 1) % (photos.length + 1); while (lost.current.has(at.current));
-    void open(now.current?.held?.phrase ?? now.current?.placed[0] ?? null);
-  };
-  const otherWords = async () => {
-    const it = now.current;
-    if (busy || !it) return;
-    setBusy(true); done.current(null);
-    const standing = it.held ? [it.held.phrase.id] : it.placed.map(({ id }) => id), old = it.held?.phrase ?? it.placed.find(({ id }) => id === picked) ?? it.placed[0];
-    const from = reader.found.findIndex(({ id }) => id === old?.id);
-    const lines = await reader.ready(Math.max(from, ...standing.map(id => reader.found.findIndex(line => line.id === id))) + 3);
-    await letters(lines);
-    if (!live.current) return;
-    const next = [...lines.slice(from + 1), ...lines.slice(0, from + 1)].find(({ id }) => !standing.includes(id));
-    if (next && it.held && it.ground.kind === 'photo') {
-      /* It goes down with the old one and comes up with the new. */
-      await play(GOES_MS, u => paint(1, 1 - u * u));
+      if (!ground) { const taken = await home(); ground = { kind: 'home', image: await drawable(taken.blob), ...sceneOf(taken) }; }
+      await letters(chosen.current);
       if (!live.current) return;
-      show({ ...it, held: hold(next, it.ground.ground, moved.current ? it.held : undefined) });
+      const sheet = canvas.current!;
+      sheet.width = LEAST_WIDE; sheet.height = Math.round((ground.kind === 'photo' ? TALL : ground.H) * SCALE);
+      if (ground.kind === 'photo') {
+        moved.current = false;
+        show({ ground, held: hold(lead, ground.ground), placed: [] });
+        paint(0, 0);
+        await play(NIGHT_MS, u => paint(out(u), u * NIGHT_MS < 80 ? 0 : springs(Math.min(1, (u * NIGHT_MS - 80) / COMES_MS))));
+      } else {
+        show({ ground, held: null, placed: arrange(chosen.current, ground.scene, measure) });
+        await play(NIGHT_MS, u => paint(1, out(u)));
+      }
+      paint();
+      file();
+    } catch { if (live.current) setFailed(true); } finally { if (live.current) setBusy(false); }
+  }, [home, measure, hold, show, paint, play, file]);
+  const lead = () => chosen.current.find(({ id }) => id === (now.current?.held?.phrase.id ?? picked)) ?? chosen.current.at(-1);
+
+  /* ── the rows ── */
+  const node = useRef<HTMLDivElement>(null);
+  useEffect(() => { onChoosing(step !== null); if (step === null) node.current?.focus({ preventScroll: true }); }, [step, onChoosing]);
+  useEffect(() => {
+    leave.current = () => { if (step === null || !now.current) return false; setStep(null); return true; };
+    return () => { leave.current = null; };
+  }, [step, leave]);
+  useEffect(() => { void Promise.all([reader.ready(2), reader.photos(1)]).then(([lines, photos]) => { if (live.current) setOthers({ lines: lines.length > 1, photos: photos.length > 0 }); }); }, [reader]);
+  const choose = (which: 'line' | 'photo', swap: string | null = null) => { if (busy) return; swaps.current = swap; setStep(which); };
+  const pressLine = async (line: OwnPhrase) => {
+    const was = swaps.current, it = now.current;
+    chosen.current = was ? chosen.current.map(one => (one.id === was ? line : one)) : [...chosen.current, line].slice(-MOST);
+    setStep(null);
+    /* The photo it was saved with, until they say which. One more line stands on home. */
+    const before = photo.current;
+    if (!byHand.current && chosen.current.length === 1) photo.current = reader.photoOf(line.id);
+    if (!it || photo.current?.id !== before?.id || (it.ground.kind === 'photo') !== Boolean(photo.current)) { await open(line); return; }
+    setBusy(true); done.current(null);
+    await letters([line]);
+    if (!live.current) return;
+    if (it.held && it.ground.kind === 'photo') {
+      show({ ...it, held: hold(line, it.ground.ground, moved.current ? it.held : undefined) });
       await play(COMES_MS, u => paint(1, springs(u)));
-    } else if (next && it.ground.kind === 'home' && old) {
-      const { scene } = it.ground, was = old as Placed, others = it.placed.filter(({ id }) => id !== was.id), first = it.placed[0]?.id === was.id;
-      const stood = place(next, first, [was.x + was.w / 2 - scene.being.x, was.y + was.h / 2 - scene.being.y, was.side], scene, others, measure);
-      if (stood) { show({ ...it, placed: it.placed.map(one => (one.id === was.id ? stood : one)) }); if (picked) setPicked(next.id); }
+    } else if (it.ground.kind === 'home') {
+      /* What stands stays where it is; only where there is no place for the new one do they all move up for it. */
+      const { scene } = it.ground, old = it.placed.find(({ id }) => id === was), rest = it.placed.filter(({ id }) => id !== was);
+      const stood = old ? place(line, it.placed[0]?.id === old.id, [old.x + old.w / 2 - scene.being.x, old.y + old.h / 2 - scene.being.y, old.side], scene, rest, measure) : beside(line, scene, rest, measure);
+      const placed = !stood ? arrange([line, ...chosen.current.filter(({ id }) => id !== line.id)], scene, measure) : old ? it.placed.map(one => (one.id === old.id ? stood : one)) : [...rest, stood];
+      chosen.current = placed.map(({ id }) => chosen.current.find(one => one.id === id)!);
+      show({ ...it, placed }); setPicked(placed.length > 1 ? line.id : null);
     }
+    if (!live.current) return;
     paint(); file(); setBusy(false);
   };
+  const pressPhoto = (next: OwnPhoto | null) => { const line = lead(); byHand.current = true; photo.current = next; setStep(null); if (line) void open(line); };
   const takeOff = () => {
     const it = now.current;
     if (busy || !it || !picked || it.placed.length < 2) return;
+    chosen.current = chosen.current.filter(({ id }) => id !== picked);
     show({ ...it, placed: it.placed.filter(({ id }) => id !== picked) });
     setPicked(null); paint(); file();
   };
@@ -209,7 +211,11 @@ export default function PhrasePicture({ photos, reader, home, locale, onMade }: 
   const H = made?.ground.kind === 'home' ? made.ground.H : TALL;
   const handles = made?.held ? [{ id: made.held.phrase.id, text: made.held.phrase.text, box: heldBox(made.held.card, made.held.x, made.held.y) }] : (made?.placed ?? []).map(one => ({ id: one.id, text: one.text, box: { x: one.x - 8, y: one.y - 5, w: one.w + 16, h: one.h + 10 } }));
   const onHome = made?.ground.kind === 'home';
-  return <div className="waka-phrases" aria-busy={busy}>
+  /** The one a press on “other words” changes: the one in hand, the one pressed, or the only one. */
+  const swappable = made?.held?.phrase.id ?? picked ?? (made?.placed.length === 1 ? made.placed[0]!.id : null);
+  return <div ref={node} tabIndex={-1} className="waka-phrases" aria-busy={busy} data-choosing={step ? '' : undefined}>
+    {step === 'line' ? <ChooseLine reader={reader} without={chosen.current.map(({ id }) => id).filter(id => id !== swaps.current)} locale={locale} onPress={line => void pressLine(line)} /> : null}
+    {step === 'photo' ? <ChoosePhoto reader={reader} standing={photo.current !== null} locale={locale} onPress={pressPhoto} /> : null}
     <div className="waka-phrases-stage">
       <div className="waka-phrases-sheet" style={{ '--phrases-ratio': WIDE / H } as React.CSSProperties}>
         <canvas ref={canvas} role="img" aria-label={say('pictureWordsTitle')} />
@@ -222,9 +228,10 @@ export default function PhrasePicture({ photos, reader, home, locale, onMade }: 
     {failed ? <p className="waka-phrases-hint" role="alert">{say('worldShareRenderFailed')}</p>
       : <p id="waka-phrases-hint" className="waka-phrases-hint" data-done={touched || undefined}>{say('pictureWordsDrag')}</p>}
     <div className="waka-phrases-acts">
-      {failed ? <button type="button" onClick={() => { now.current = null; setMade(null); void open(null); }}>{say('worldRetry')}</button> : null}
-      {!failed && reader.found.length > handles.length && handles.length ? <button type="button" aria-disabled={busy || undefined} onClick={() => void otherWords()}>{say('pictureWordsOther')}</button> : null}
-      {!failed && places > 1 ? <button type="button" aria-disabled={busy || undefined} onClick={otherPhoto}>{say('pictureWordsPhoto')}</button> : null}
+      {failed ? <button type="button" onClick={() => { const line = lead(); if (line) void open(line); }}>{say('worldRetry')}</button> : null}
+      {!failed && swappable && others.lines ? <button type="button" aria-disabled={busy || undefined} onClick={() => choose('line', swappable)}>{say('pictureWordsOther')}</button> : null}
+      {!failed && onHome && !picked && others.lines && made.placed.length < MOST ? <button type="button" aria-disabled={busy || undefined} onClick={() => choose('line')}>{say('pictureWordsMore')}</button> : null}
+      {(made || failed) && others.photos ? <button type="button" aria-disabled={busy || undefined} onClick={() => choose('photo')}>{say('pictureWordsPhoto')}</button> : null}
       {onHome && picked && made.placed.length > 1 ? <button type="button" aria-disabled={busy || undefined} onClick={takeOff}>{say('pictureWordsOff')}</button> : null}
     </div>
   </div>;
