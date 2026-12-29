@@ -18,6 +18,7 @@
  */
 import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean, wordsFrom } from './save-reaction-gates.js';
 import { askedLast, heavyTalk, openingWords, turnMove, wakaSaid } from './conversation-turn.js';
+import { addressesIn, hideAddressStops, madeUpAddress, showAddressStops } from './made-up-address.js';
 import type { ConversationOpenerInput, ConversationOpenerResult, ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
 export const REPLY_LIMITS = {
@@ -33,8 +34,8 @@ export const REPLY_LIMITS = {
 } as const;
 export const OPENER_LIMITS = { words: 22, koreanCharacters: 64, detailMin: 2, detailMax: 60 } as const;
 
-export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | 'only_asks' | 'asks_again' | 'will_not_end' | 'same_opening' | EmptySentence;
-export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape';
+export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | 'only_asks' | 'asks_again' | 'will_not_end' | 'same_opening' | 'address' | EmptySentence;
+export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape' | 'address';
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const HANGUL = /[가-힣]/gu;
@@ -60,7 +61,7 @@ export function tidyReplyText(text: string, keepLines = false): string {
 }
 
 export function replySentences(text: string): string[] {
-  return text.split(/\n+/u).flatMap(line => line.match(/[^.!?。？！…]+(?:[.!?。？！…]+["”’」』)]*|$)/gu) ?? []).map(part => part.trim()).filter(part => /[\p{L}\p{N}]/u.test(part));
+  return hideAddressStops(text).split(/\n+/u).flatMap(line => line.match(/[^.!?。？！…]+(?:[.!?。？！…]+["”’」』)]*|$)/gu) ?? []).map(part => showAddressStops(part.trim())).filter(part => /[\p{L}\p{N}]/u.test(part));
 }
 export function replyLength(text: string): { sentences: number; words: number; hangul: number } {
   return { sentences: replySentences(text).length, words: (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) ?? []).length, hangul: (text.match(HANGUL) ?? []).length };
@@ -105,6 +106,8 @@ export function unsupportedQuotes(text: string, input: ConversationReplyInput): 
   }
   return missing;
 }
+/** An address in none of what it was shown and in nothing they wrote (`made-up-address.ts`). */
+const madeUp = (text: string, input: ConversationReplyInput) => madeUpAddress(text, groundsOf(input));
 const citationHolds = (citation: { sourceNumber: number; quote: string }, input: ConversationReplyInput) =>
   Number.isInteger(citation.sourceNumber) && Boolean(input.sources[citation.sourceNumber - 1]?.text.includes(citation.quote));
 
@@ -210,6 +213,7 @@ export function judgeConversationReply(result: ConversationReplyResult, input: C
   const problems: ReplyProblem[] = [], text = whole(reply);
   if (over(text, boundsFor(kind, detail))) problems.push('long');
   if (unsupportedQuotes(text, input).length) problems.push('quote');
+  if (madeUp(text, input)) problems.push('address');
   const held = reply.citations.filter(citation => citationHolds(citation, input));
   if (held.length !== reply.citations.length || new Set(reply.citations.map(row => row.sourceNumber)).size !== reply.citations.length) problems.push('citation');
   if (kind === 'reply' && turnMove(input.history.at(-1)?.content ?? '') !== 'ends' && !heavyTalk(input) && input.groundingExpected && input.sources.length > 0 && held.length === 0) problems.push('ungrounded');
@@ -229,6 +233,7 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
   const says: Record<ReplyProblem, string> = {
     long: detail ? 'It was too long even for a detailed answer. Cut it to the few sentences that matter.' : 'It was too long. At most three short sentences in all, about 60 English words or 120 Korean characters, the question included.',
     quote: 'It put quotation marks around words that are in none of the sources and in nothing the person wrote. Quote only exact words from a source or from them, or say it without quotation marks.',
+    address: 'It wrote a web or mail address that is in none of the sources and that the person did not send. Leave every address out unless they sent it, and do not point to a site you were not given.',
     citation: 'A citation named a source that is not there, named one twice, or its quote is not copied exactly from that source. Cite only exact words from the numbered source.',
     ungrounded: 'It did not rest on anything they saved. A source below is close to what they said: use one concrete detail from it and cite it, or connect two of them.',
     two_questions: 'It asked more than one question. Ask at most one, in followUpQuestion.',
@@ -260,7 +265,7 @@ export function settleConversationReply(result: ConversationReplyResult, input: 
   /* What gives them nothing goes first; a reply that is nothing else stands, over no reply at all. */
   const full = withoutEmpty(judged.reply, input);
   if (full.answer.trim()) ({ answer, followUpQuestion } = full);
-  const supported = (text: string) => unsupportedQuotes(text, input).length === 0;
+  const supported = (text: string) => unsupportedQuotes(text, input).length === 0 && !madeUp(text, input);
   if (!supported(answer)) answer = replySentences(answer).filter(supported).join(' ');
   if (followUpQuestion && !supported(followUpQuestion)) followUpQuestion = null;
   if (followUpQuestion && /[?？]/u.test(answer) && !detail) followUpQuestion = null;
@@ -282,7 +287,7 @@ export function settleConversationReply(result: ConversationReplyResult, input: 
 }
 
 /** What cutting in code mends, so nobody waits for the whole reply to be written again. */
-const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'citation', 'two_questions', 'praise', 'hands_back', 'shrugs', 'offers', 'echo', 'said_before', 'prescribes', 'asks_again', 'will_not_end', 'same_opening'];
+const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'address', 'citation', 'two_questions', 'praise', 'hands_back', 'shrugs', 'offers', 'echo', 'said_before', 'prescribes', 'asks_again', 'will_not_end', 'same_opening'];
 /**
  * The reply mended at once, or null when only writing it again would help
  * (founder, 2026-12-28: "답변 속도도 너무너무너무 느리고"). Null too when the
@@ -291,8 +296,8 @@ const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'citation', 'two_
 export function mendAtOnce(result: ConversationReplyResult, problems: readonly ReplyProblem[], input: ConversationReplyInput): ConversationReplyResult | null {
   if (!problems.length || problems.some(problem => !CUT_IN_CODE.includes(problem))) return null;
   const settled = settleConversationReply(result, input);
-  /* A goodbye cut to its first words is still a goodbye. */
-  const enough = turnMove(input.history.at(-1)?.content ?? '') === 'ends' ? 1 : tidyReplyText(result.answer).length / 2;
+  /* A goodbye cut to its first words is still a goodbye. An address is long and says nothing, so it is not counted as said. */
+  const enough = turnMove(input.history.at(-1)?.content ?? '') === 'ends' ? 1 : addressesIn(tidyReplyText(result.answer)).reduce((text, address) => text.replace(address, ''), tidyReplyText(result.answer)).length / 2;
   if (!settled || settled.answer.length < enough || hardProblems(judgeConversationReply(settled, input).problems).length) return null;
   return settled;
 }
@@ -320,6 +325,7 @@ export function gateConversationOpener(result: ConversationOpenerResult, input: 
   if (GENERIC_ASK.test(question) || /\btell me\b|말해 ?(?:줘|주세요|줄래요)/iu.test(question)) problems.push('generic');
   if (ABOUT_THE_APP.test(question)) problems.push('about_the_app');
   if (FORMAL_KO.test(question)) problems.push('formal');
+  if (madeUpAddress(question, [ground])) problems.push('address');
   /* A detail counts when it is in its save AND in the question, word for word. */
   const asked = fold(question), saveNumbers: number[] = [];
   for (const row of result.details ?? []) {
@@ -349,6 +355,7 @@ export function openerRepairLines(problems: readonly OpenerProblem[]): string[] 
     language: 'It was in the wrong language. Use the language the saves are written in.',
     formal: 'It used formal 합니다 endings. Use polite 해요 endings.',
     shape: 'It was not a usable question.',
+    address: 'It carried a web or mail address they never saved. Leave it out.',
   };
   return problems.map(problem => says[problem]);
 }

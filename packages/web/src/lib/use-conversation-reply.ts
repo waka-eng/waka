@@ -150,7 +150,8 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
       finally{window.clearTimeout(deadline);controller.signal.removeEventListener('abort',abort);}
     };void read();return()=>{controller.abort();window.clearTimeout(timer);};
   },[profileId,id,enabled,revision,serial,messageWindowStart]);
-  useEffect(()=>{const resume=()=>{if(!document.hidden)resumeRead();};window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);return()=>{window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume);};},[]);
+  /* A phone whose network comes back asks again by itself: two failed reads had stopped the watch until a press (2026-12-28). */
+  useEffect(()=>{const resume=()=>{if(!document.hidden)resumeRead();};window.addEventListener('focus',resume);window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);return()=>{window.removeEventListener('focus',resume);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);};},[]);
   const retry=async()=>{
     if(!id||!state||busy||mutation.current||!enabled||state.phase!=='failed'||!state.canRetry||!state.messageId||!state.requestId)return;
     const controller=new AbortController();mutation.current=controller;

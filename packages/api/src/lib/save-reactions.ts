@@ -242,7 +242,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
        names something of this save. */
     const issue = lineBarIssue(gated.line, [{ id: input.inspirationId, texts: [loaded.ground] }]);
     if (TIME_APART.test(gated.line) && !TIME_APART.test(loaded.ground)) return { refused: 'weak_line' };
-    return issue && ['surface', 'invitation', 'template', 'verdict', 'foreign_word'].includes(issue) ? { refused: 'weak_line' } : gated;
+    return issue && ['surface', 'invitation', 'template', 'verdict', 'foreign_word', 'made_up_address'].includes(issue) ? { refused: 'weak_line' } : gated;
   };
   const judgeOwnRules = (answer: Thought) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
   /* THE LINK IS CHOSEN IN CODE (`save-link.ts`): every one offered is held

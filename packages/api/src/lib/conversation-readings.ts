@@ -28,10 +28,12 @@ export async function readConversationReadings(db:Reader,profileId:string,questi
   const comparing=asksAboutThinkingChange(question);
   /* What home no longer says is not offered to a chat. A line named by id is
      still read above: a chat already begun on it keeps the words it began with. */
-  const [hiddenLines,standing]=await together(()=>hiddenLiveLines(db,profileId),()=>selection().where(and(visible,eq(topOfMinds.status,'live'))).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id)));
-  const hidden=new Set(hiddenLines.map(line=>line.id));
   /* Nor a line they put right: chat does not begin from a sentence they corrected. */
-  const theirs=await theirWordsFor(db,profileId,standing.filter(row=>!row.locked).map(row=>({body:row.text})));
+  const [hiddenLines,{standing,theirs}]=await together(()=>hiddenLiveLines(db,profileId),async()=>{
+    const standing=await selection().where(and(visible,eq(topOfMinds.status,'live'))).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id));
+    return {standing,theirs:await theirWordsFor(db,profileId,standing.filter(row=>!row.locked).map(row=>({body:row.text})))};
+  });
+  const hidden=new Set(hiddenLines.map(line=>line.id));
   const live=standing.filter(row=>!hidden.has(row.id)&&(row.locked||!theirs.has(row.text))).slice(0,comparing?CONVERSATION_READING_LIMITS.comparisonLive:CONVERSATION_READING_LIMITS.live);
   if(!comparing)return map(live);
   const prior=db.select({id:topOfMinds.id}).from(topOfMinds)

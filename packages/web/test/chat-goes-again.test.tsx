@@ -153,3 +153,21 @@ it('a page nobody is looking at sends nothing, and goes the moment it is shown',
   shown = 'visible'; way = 'ok'; await event('visibilitychange'); await tick(0);
   expect(written).toHaveLength(1);
 });
+
+/* Walked on a phone with its network pulled, 2026-12-28: "goes when connected", "could not check the reply" and two buttons, for one lost network. */
+it('offline with a reply watched as well: still one line and one press', async () => {
+  vi.mocked(listConversations).mockImplementation(async () => ({ profileId: scope.profileId, conversations: [], generationEnabled: true }));
+  const watched = { profileId: scope.profileId, conversationId: id, messageId: null, requestId: null, phase: 'idle' as const, revision: 0, failureCode: null, retryAfter: null, runAfter: null, canRetry: false, generationEnabled: true };
+  vi.mocked(fetchConversationReply).mockImplementation(async () => { if (way === 'offline') throw new ApiError({ status: 0, message: 'network unreachable' }); return watched as never; });
+  stored = { ...stored, generationEnabled: true };
+  await mount(); await tick(0); way = 'offline'; online = false;
+  await write('지하철에서 쓰는 말'); await send(); await act(async () => { window.dispatchEvent(new Event('focus')); }); await tick(4_000);
+  expect(line()).toBe(say('worldSaveWaits'));
+  for (const words of ['worldConversationReplyCheckFailed', 'worldConversationReplyCheckStopped'] as const) expect(host.textContent).not.toContain(say(words));
+  expect([...host.querySelectorAll('button')].map(button => button.textContent)).not.toContain(say('worldReadingCheckAgain'));
+  expect(again()).toHaveLength(1);
+});
+it('says where a long paste was cut, and only there', async () => {
+  await mount(); await write('가'.repeat(3_999)); expect(host.textContent).not.toContain(say('worldConversationFits'));
+  await write('가'.repeat(4_000)); expect(host.textContent).toContain(say('worldConversationFits'));
+});

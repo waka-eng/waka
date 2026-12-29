@@ -13,7 +13,7 @@ import {resolveTargetProfile} from './inspirations-tenancy.js';
 import {profileQuerySchema} from './inspirations-validation.js';
 import {CONVERSATION_LIMITS,conversationCapabilities,conversationMemory,conversationRepliesEnabled,currentConversationReferences,readPerspectiveContext,type ConversationSource} from '../lib/conversation-context.js';
 import {CONVERSATION_STARTERS,conversationPreview} from '../lib/conversation-preview.js';
-import {talkPictures} from '../lib/conversation-drawings.js';
+import {drawingsOf,talkPictures} from '../lib/conversation-drawings.js';
 import {registerConversationDrawingRoutes} from './conversations-drawing.js';
 import {ConversationReplyError,conversationReplyWindow,projectConversationMessages,readConversationReference,readConversationReplyState,requestConversationReply,requestsFor,requestConversationReplyInTransaction,requestConversationOpenerInTransaction,stopConversationReply} from '../lib/conversation-replies.js';
 import {wakeCommittedBackgroundJobs,warmReplyWorker} from '../lib/queue.js';
@@ -96,10 +96,11 @@ async function readConversation(db:Reader,profileId:string,id:string,window?:Mes
     .orderBy(sql`CASE WHEN trim(${conversationMessages.content}) IN (${sql.join(CONVERSATION_STARTERS.map(value=>sql`${value}`),sql`, `)}) THEN 1 ELSE 0 END`,asc(conversationMessages.position)).limit(1):null;
   /* Whose memory it reads, worked out once and handed to the projection, and
      reported as it is now: an agent since removed reads as 'mine'. */
-  const [shown,[initialPrinciple],[initialInspiration],saved,topic,memory,opening,asked]=await together(()=>messages,()=>principle,()=>pinned,()=>savedFrom,()=>topicOf,()=>conversationMemory(db,profileId,row),()=>projectConversationOpening(db,profileId,row.opening,{oneSnapshot}),()=>row.revision>1?requestsFor(db,profileId,id):undefined);
-  const told=await projectConversationMessages(db,profileId,id,shown,memory,asked);
+  const [shown,[initialPrinciple],[initialInspiration],saved,topic,memory,opening,asked,media,drawings]=await together(()=>messages,()=>principle,()=>pinned,()=>savedFrom,()=>topicOf,()=>conversationMemory(db,profileId,row),()=>projectConversationOpening(db,profileId,row.opening,{oneSnapshot}),()=>row.revision>1?requestsFor(db,profileId,id):undefined,
+    ()=>readMessageAttachments(db,profileId,id),()=>row.revision>1?drawingsOf(db,profileId,id):undefined);
+  const told=await projectConversationMessages(db,profileId,id,shown,memory,asked,media);
   /* The picture of a reply they asked to see, or the act that asks: read with the chat, so nothing arrives late when it is opened. */
-  const pictures=await talkPictures(db,profileId,{id,perspective:memory.perspective,revision:row.revision},told);
+  const pictures=await talkPictures(db,profileId,{id,perspective:memory.perspective,revision:row.revision},told,drawings);
   return {...row,opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration?namedPin(initialInspiration):null,messages:told.map(message=>({...message,...(pictures.has(message.id)?{picture:pictures.get(message.id)!}:{}),savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
   });
 }
@@ -155,12 +156,19 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
     return c.json({error:'The conversation could not be updated.'},500);
   });
   routes.use('*',async(c,next)=>{
-    const query=profileQuerySchema.extend({from:z.string().optional(),limit:z.string().optional(),after:z.string().optional(),q:z.string().max(200).optional()}).safeParse(c.req.query());if(!query.success)return c.json({error:'Invalid profile'},400);
+    const query=profileQuerySchema.extend({from:z.string().optional(),limit:z.string().optional(),after:z.string().optional(),before:z.string().optional(),q:z.string().max(200).optional()}).safeParse(c.req.query());if(!query.success)return c.json({error:'Invalid profile'},400);
     const target=await resolveTargetProfile(database(),c.get('session'),query.data.profile,c.req.method==='GET'?'read':'write');
     if(!target.ok)return c.json(target.body,target.status);c.set('conversationProfileId',target.profileId);await next();
   });
   routes.get('/',async c=>{
     const profileId=c.get('conversationProfileId');
+    /* A PAGE AT A TIME (2026-12-28): `limit` rows, then the ones after `before`,
+       the last chat already listed. It is looked up as this person's own, so
+       another's id lists nothing. A search is one page. */
+    const limit=Number(c.req.query('limit')??CONVERSATION_LIMITS.conversations),before=c.req.query('before');
+    if(!Number.isInteger(limit)||limit<1||limit>CONVERSATION_LIMITS.conversations||before!==undefined&&!uuid.safeParse(before).success)return c.json({error:'Invalid page'},400);
+    const after=before?sql`EXISTS(SELECT 1 FROM conversations last WHERE last.id=${before}::uuid AND last.profile_id=${profileId}::uuid
+      AND (${conversations.updatedAt}<last.updated_at OR ${conversations.updatedAt}=last.updated_at AND ${conversations.id}>last.id))`:undefined;
     /* THE PHRASE, THEN EVERY WORD OF IT ANYWHERE IN THE CHAT (2026-12-29): "가게 언제" missed
        "가게를 언제 열까요". Words and particles as for inspirations (`find-words.ts`). `strpos`
        reads no wildcards. The row shows the message that says the most of it. */
@@ -179,10 +187,10 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
       /* What is listed is what `profileHasStandingChat` answers for: one
          predicate, so home's Chat is never drawn onto an empty list. */
       :database().select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,preview:firstSaid(profileId)})
-        .from(conversations).where(listedConversation(profileId)).orderBy(desc(conversations.updatedAt),asc(conversations.id));
-    const [found]=await Promise.all([listed.limit(CONVERSATION_LIMITS.conversations),warmReplyWorker()]);
-    const rows=found.map(row=>{const {phrase,...rest}=row as typeof row&{phrase?:boolean};return phrase===false?{...rest,foundBy:'words' as const}:rest;});
-    return c.json({profileId,conversations:rows,...conversationCapabilities()});
+        .from(conversations).where(and(listedConversation(profileId),after)).orderBy(desc(conversations.updatedAt),asc(conversations.id));
+    const [found]=await Promise.all([listed.limit(limit+1),warmReplyWorker()]);
+    const rows=found.slice(0,limit).map(row=>{const {phrase,...rest}=row as typeof row&{phrase?:boolean};return phrase===false?{...rest,foundBy:'words' as const}:rest;});
+    return c.json({profileId,conversations:rows,more:found.length>limit,...conversationCapabilities()});
   });
   routes.post('/opening',async c=>{
     const input=z.union([openingSelectionSchema,z.object({binding:conversationOpeningSchema}).strict()]).safeParse(await c.req.json().catch(()=>null));
@@ -202,8 +210,11 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
     const timing=createConversationApiTiming('create',input.data.firstMessage?.requestReply===true&&conversationRepliesEnabled());
     timing.mark('transaction');try{
     const replayed=await database().transaction(async tx=>{try{
-      const [,[existing]]=await together(()=>tx.select({id:profiles.id}).from(profiles).where(eq(profiles.id,profileId)).for('update'),
-        ()=>tx.select().from(conversations).where(and(eq(conversations.profileId,profileId),eq(conversations.id,input.data.id))));
+      /* The lock, then all that a new chat stands on, in one journey. */
+      const [,[existing],[count],bound]=await together(()=>tx.select({id:profiles.id}).from(profiles).where(eq(profiles.id,profileId)).for('update'),
+        ()=>tx.select().from(conversations).where(and(eq(conversations.profileId,profileId),eq(conversations.id,input.data.id))),
+        ()=>tx.select({n:sql<number>`count(*)::int`}).from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt))),
+        ()=>input.data.opening?resolveConversationOpening(tx,profileId,input.data.opening,{display:false}):null);
       if(existing){
         if(existing.deletedAt)throw new ConversationError('This conversation was deleted.',410);
         /* A retry is the same create only if it asks for the same memory:
@@ -259,8 +270,6 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
         const again=waiting.find(row=>openingIdentity(row.opening)===openingIdentity(input.data.opening)&&row.initialPrincipleId===(input.data.principleId??null)&&row.initialInspirationId===(input.data.inspirationId??null));
         if(again){timing.observe({requestId:null,revision:again.revision,admission:'replay'});return windowedConversation(await readConversation(tx,profileId,again.id),window);}
       }
-      const [[count],bound]=await together(()=>tx.select({n:sql<number>`count(*)::int`}).from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt))),
-        ()=>input.data.opening?resolveConversationOpening(tx,profileId,input.data.opening,{display:false}):null);
       if(count.n>=CONVERSATION_LIMITS.conversations)throw new ConversationError('Conversation limit reached. Delete an old conversation first.',429,'conversation_limit_reached');
       if(input.data.principleId){const [source]=await tx.select({id:principles.id}).from(principles).where(and(eq(principles.profileId,profileId),eq(principles.id,input.data.principleId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS)));if(!source)throw new ConversationError('This principle is not available.',404);}
       if(input.data.inspirationId)await requireOwnedInspiration(tx,profileId,input.data.inspirationId);
@@ -274,19 +283,21 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
       /* WHAT IT STANDS ON, kept so the same line pressed again finds this chat. */
       const subject=bound?.available&&bound.binding.kind==='source'?bound.context[0]:undefined;
       const subjectHash=bound?.available&&bound.binding.kind==='source'&&bound.binding.hunch?openingSubjectHash('hunch','',bound.ask??''):subject?openingSubjectHash(subject.kind,subject.id,subject.text):input.data.inspirationId?openingSubjectHash('inspiration',input.data.inspirationId,''):null;
-      await tx.insert(conversations).values({id:input.data.id,profileId,initialPrincipleId:input.data.principleId??null,initialInspirationId:input.data.inspirationId??null,perspective,agentProfileId,opening:input.data.opening??null,subjectHash,revision:first?1:0});
+      const make=()=>tx.insert(conversations).values({id:input.data.id,profileId,initialPrincipleId:input.data.principleId??null,initialInspirationId:input.data.inspirationId??null,perspective,agentProfileId,opening:input.data.opening??null,subjectHash,revision:first?1:0});
+      let charged=false;
       if(first){
-        [,dropped]=await together(()=>tx.insert(conversationMessages).values({id:first.id,profileId,conversationId:input.data.id,position:1,role:'user',content:storedContent(first.content)}),
+        [,,dropped]=await together(make,()=>tx.insert(conversationMessages).values({id:first.id,profileId,conversationId:input.data.id,position:1,role:'user',content:storedContent(first.content)}),
           ()=>linkMessageAttachments(tx,{profileId,conversationId:input.data.id,messageId:first.id,attachmentIds:first.attachmentIds??[]}));
-        if(first.requestReply&&conversationRepliesEnabled())await requestConversationReplyInTransaction(tx,profileId,input.data.id,{messageId:first.id,afterRequestId:null},undefined,timing.observe);
+        if(first.requestReply&&conversationRepliesEnabled()){charged=true;await requestConversationReplyInTransaction(tx,profileId,input.data.id,{messageId:first.id,afterRequestId:null},c.get('session').account.id,timing.observe);}
       }
-      else if(input.data.requestOpener){const [made]=await tx.select().from(conversations).where(and(eq(conversations.profileId,profileId),eq(conversations.id,input.data.id)));if(made)asked=await requestConversationOpenerInTransaction(tx,profileId,made);
+      else await make();
+      if(!first&&input.data.requestOpener){const [made]=await tx.select().from(conversations).where(and(eq(conversations.profileId,profileId),eq(conversations.id,input.data.id)));if(made)asked=await requestConversationOpenerInTransaction(tx,profileId,made);
         /* Nothing to ask from (or replies are off): no chat is made, so
            opening and closing a line never fills the list with empty ones.
            The person speaks first, and the chat is made when they do. */
         if(!asked)throw new ConversationError('There is nothing to open this chat with yet.',409,'conversation_opener_unavailable');}
       if(window)messageWindowStart(first?1:0,window);
-      await chargeChatRequest(tx,c.get('session').account.id);
+      if(!charged)await chargeChatRequest(tx,c.get('session').account.id);
       return null;
     }finally{timing.bodyFinished();}});
     timing.mark('resolved');timing.mark('sweep');await sweep(dropped);
@@ -411,9 +422,10 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
       [,dropped]=await together(()=>tx.insert(conversationMessages).values({id:input.data.id,profileId,conversationId:id,position:current.revision+1,role:'user',content,correctsMessageId:input.data.correctsMessageId??null}),
         ()=>linkMessageAttachments(tx,{profileId,conversationId:id,messageId:input.data.id,attachmentIds:input.data.attachmentIds??[]}),
         ()=>tx.update(conversations).set({revision:current.revision+1,updatedAt:new Date()}).where(and(eq(conversations.profileId,profileId),eq(conversations.id,id))));
-      if(input.data.requestReply&&conversationRepliesEnabled())await requestConversationReplyInTransaction(tx,profileId,id,{messageId:input.data.id,afterRequestId:null},undefined,timing.observe);
       if(window)messageWindowStart(current.revision+1,window); // a window that cannot be answered is refused before anything is kept
-      await chargeChatRequest(tx,c.get('session').account.id);
+      /* Counted once, with the request it makes where it makes one. */
+      if(input.data.requestReply&&conversationRepliesEnabled())await requestConversationReplyInTransaction(tx,profileId,id,{messageId:input.data.id,afterRequestId:null},c.get('session').account.id,timing.observe);
+      else await chargeChatRequest(tx,c.get('session').account.id);
       return null;
     }finally{timing.bodyFinished();}});timing.mark('resolved');timing.mark('sweep');await sweep(dropped);
     const wake=input.data.requestReply===true&&conversationRepliesEnabled();if(wake)timing.mark('wake');
