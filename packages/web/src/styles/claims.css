@@ -5158,6 +5158,11 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-share-undrawn { display: grid; place-items: center; flex: 0 1 76px; min-width: 0; aspect-ratio: 1; border-radius: var(--sp-12); background: color-mix(in srgb, currentColor 8%, transparent); }
 .waka-share-undrawn > svg { width: 22px; height: 22px; }
 .waka-share-pictures:has(+ .jar-char-bubble-of) { --share-h: clamp(56px, 45dvh - 270px, 112px); }
+/* One more line under it, that another share waits, where there is room for
+   both. On a short screen the picture is what they need to see, and the next
+   one is asked about anyway. MEASURED at 390x844 and 390x664. */
+.waka-share-pictures:has(~ [data-more]) { --share-h: clamp(56px, 45dvh - 294px, 88px); }
+@media (max-height: 759px) { .waka-share-pictures ~ [data-more] { display: none; } }
 .waka-share-pictures + .waka-share-said { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ═══ `.jar-char-bubble-go` IS GONE, AND ITS JOB IS `-act`'s NOW ═════════
