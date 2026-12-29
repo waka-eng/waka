@@ -239,7 +239,7 @@ export async function createFeedbackForProfile(
   return result;
 }
 
-async function persistFeedback(tx: WakaTx, input: CreateFeedbackInput): Promise<FeedbackRecord | null> {
+export async function persistFeedback(tx: WakaTx, input: CreateFeedbackInput): Promise<FeedbackRecord | null> {
   // No model call spans this lock. A busy writer fails promptly instead of
   // allowing a verdict to settle on different words while waiting.
   await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
