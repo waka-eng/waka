@@ -35,6 +35,13 @@ or two sentences, each only when there is something true to say:
   they can see on it, never the inspirations under it, unless they put a phrase in.
 - Past reports stay and can be read again: what a person was in winter is the point.
 
+**What comes first** (the founder, the same evening: "이해하는것도 좋지만 결국엔 애들이
+만들어서 그걸 공유하고 자랑하고 싶어야해", "자랑 가능이 젤 중요한듯", "이쁘고 감각적인거"):
+1. they are proud to show it, 2. it is beautiful, 3. it helps them understand
+themselves. So it shows THEIR photos, phrases and taste, and makes them look
+interesting, not WAKA clever. What exposes them (where they pull two ways, what they
+have not said) stays on the private side.
+
 ## On demand
 
 - They press, it is written; no schedule, no reminder that one is due.
