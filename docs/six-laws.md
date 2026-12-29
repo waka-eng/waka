@@ -5131,6 +5131,16 @@ are asked as before. One left out earlier still has its way back on its own page
 on the question still opens. **Held by** `home-asks-of-no-old-one`, `inspiration-relevance.db`,
 `conversation-opening`. **Look next** at everything else home brings up from the past by itself.
 
+### Law 1, for whoever reads a report: what the page can tell is told (2026-12-29)
+
+A report is read by two people, and one of them may be in it. **A page that shows somebody a report
+about themselves has told them who reported them, whatever it leaves out.** So a reader who is one
+of the two does not see that report, not even that it is there, and the other reader has it. For the
+same reason nobody is named on the page: it is decided on what was said. And a place to meet is
+named only where both are already going to be, read against the schedule each time it is shown, so
+it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
+`admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

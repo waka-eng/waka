@@ -34,6 +34,8 @@
  * a talk. What is not mine, not there, left, or not for me is one 404.
  *
  * A LINK'S TOKEN TRAVELS IN A BODY, never in an address, so it is in no log.
+ * SOMEBODY WHO WAS STOPPED (`people-reports.ts`) reads `{ stopped: { text, writeTo } }`
+ * alone from every GET, and 403 `stopped` from every act.
  * `night` is the UTC minute at which it is 22:00 where they are, worked out on the
  * phone; the time zone itself is not asked for.
  */
@@ -48,7 +50,9 @@ import { answerValueSchema, dropOwnLine, giveAnswer, ownLines, sayOfPlan, type C
 import { peopleAvailable, type Refusal } from "../lib/people-base.js";
 import { beginGroup, changeLink, changeMine, countTry, joinByLink, leaveChat, LINK_TRIES_PER_HOUR, listChats, localeOf, markRead, openLink, readChat, sendMessage, turnAway } from "../lib/people-chats.js";
 import { answerFound, readFinding, readFound, reportFound, setFinding } from "../lib/people-found.js";
+import { readStopped } from "../lib/people-reports.js";
 import { forgetDevice, registerDevice } from "../lib/people-tellings.js";
+import { weekChance } from "../lib/people-week.js";
 import { peopleLocale } from "../lib/people-words.js";
 import { enqueueLookForPeople } from "../lib/queue.js";
 
@@ -94,7 +98,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
   const db = () => (deps.getDatabase ?? getDb)(), now = deps.now ?? (() => new Date());
   const available = deps.available ?? (() => peopleAvailable());
   const requestLook = deps.requestLook ?? ((profileId: string) => enqueueLookForPeople(profileId, "on"));
-  const turn = () => ({ now: now(), ...(deps.chanceFor ? { chanceFor: deps.chanceFor } : {}) });
+  const turn = () => ({ now: now(), chanceFor: deps.chanceFor ?? weekChance });
   const whoOpens = deps.whoOpens ?? (async (c: Context) => {
     const found = await cookieSession(c);
     return found && !found.session.guest ? { profileId: found.session.profile.id, human: found.session.profile.type === "human" && !found.session.keyScoped } : null;
@@ -104,6 +108,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
   };
   const invalid = (c: Context) => c.json({ error: "Invalid request", code: "invalid" }, 400);
   const refuse = (c: Context, refusal: Refusal) => c.json({ error: SAID[refusal.code] ?? "Invalid request", code: refusal.code }, refusal.status);
+  const refuseStopped = (c: Context, stopped: { text: string; writeTo: string }) => c.json({ error: stopped.text, code: "stopped", writeTo: stopped.writeTo }, 403);
   const UUID = z.string().uuid();
   const id = (c: Context): string | null => { const parsed = UUID.safeParse(c.req.param("id")); return parsed.success ? parsed.data : null; };
 
@@ -114,6 +119,8 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     if (!input) return invalid(c);
     const who = await whoOpens(c), source = who ? `profile:${who.profileId}` : requestSource(c)?.hash;
     if (who && !who.human) return c.json(LINK_CLOSED, 404);
+    const stopped = who && await readStopped(db(), who.profileId, () => localeOf(db(), who.profileId));
+    if (stopped) return refuseStopped(c, stopped);
     /* A stage that cannot tell one caller from another counts them all as one. */
     if (!(await countTry(db(), `open:${source ?? "unknown"}`, now(), who || source ? LINK_TRIES_PER_HOUR : LINK_TRIES_PER_HOUR * 20))) return c.json({ error: "Too many tries. Wait a little.", code: "slow_down" }, 429);
     const locale = who ? await localeOf(db(), who.profileId) : peopleLocale(c.req.header("Accept-Language"));
@@ -125,6 +132,12 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
   routes.use("*", async (c, next) => (available() ? next() : c.notFound()));
   routes.use("*", humanSessionsOnly);
   const me = (c: Context<AuthEnv>) => c.get("session").profile.id;
+  /* Somebody who was stopped reads that, at the page and at every act; nothing else is done or shown. */
+  routes.use("*", async (c, next) => {
+    const stopped = await readStopped(db(), me(c), () => localeOf(db(), me(c)));
+    if (!stopped) return next();
+    return c.req.method === "GET" ? c.json({ stopped }) : refuseStopped(c, stopped);
+  });
 
   routes.get("/", async (c) => {
     const locale = await localeOf(db(), me(c));
