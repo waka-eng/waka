@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+/**
+ * WAKA FOR SOMEBODY WHO DOES NOT SEE, PRESS OR MOVE AS MOST PEOPLE DO
+ * (2026-12-29; docs/six-laws.md, Law 5). Each case is one thing that was found
+ * broken, asked again: what home says is announced once when it changes, a page
+ * has a place for the ear when it opens and closes, words are read in the
+ * voice of their language, and text grows when a person asks for it.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing of WAKA's. A small page stands in
+ * for home, so the region and the focus are asked by themselves, and time is
+ * held. The stylesheets are read as text; how they look was walked in Chromium
+ * at 390, 844 and 1000 wide and at 130, 150 and 200 percent.
+ */
+import { act, useRef } from 'react';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BubbleHeard, heardFrom } from '../src/components/BubbleHeard';
+import { BreathWords } from '../src/components/BreathWords';
+import { DialogSurface } from '../src/components/DialogSurface';
+import { Said } from '../src/components/onboarding/Skeleton';
+import { textLang } from '../src/lib/text-lang';
+
+let host: HTMLDivElement, root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.useFakeTimers(); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); });
+const draw = (what: JSX.Element) => act(async () => root.render(what));
+const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+function Home({ says, label, going, here = true }: { says: string; label?: string; going?: string; here?: boolean }): JSX.Element {
+  const place = useRef<HTMLDivElement>(null);
+  return <><div ref={place}>
+    {going ? <div className="jar-char-bubble" {...{ inert: '' }}><span className="jar-char-bubble-reading">{going}</span></div> : null}
+    <div className="jar-char-bubble" key={says}>{label ? <span className="jar-char-bubble-of">{label}</span> : null}<span className="jar-char-bubble-reading"><BreathWords text={says} /></span></div>
+  </div><BubbleHeard within={place} here={here} /></>;
+}
+const region = () => host.querySelector<HTMLElement>('[data-heard]')!;
+
+it('says each new thing home says, once, in a region that was there before the words', async () => {
+  await draw(<Home says="저장했어요." />);
+  const stands = region();
+  expect(stands.getAttribute('role')).toBe('status');
+  expect(stands.textContent, 'born holding its words, so no reader would say them').toBe('');
+  await later(400);
+  expect(stands.textContent).toBe('저장했어요.');
+  const spoken: string[] = [];
+  const watch = new MutationObserver(() => spoken.push(stands.textContent!));
+  watch.observe(stands, { childList: true, characterData: true, subtree: true });
+  await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." going="저장했어요." />);
+  await later(400);
+  expect(region(), 'the region was drawn again').toBe(stands);
+  expect(stands.textContent, 'the bubble that is leaving was read, or the new one in pieces').toBe('Top of Mind\nYou keep the quiet ones, and then come back to them.');
+  expect([...stands.children].map(line => line.getAttribute('lang'))).toEqual(['en', 'en']);
+  await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." here={false} />);
+  await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." />);
+  await later(400);
+  expect(spoken, 'coming back to home said the same line again').toHaveLength(1);
+  await later(9_000);
+  expect(stands.textContent, 'a second copy of the line was left to land on').toBe('');
+  watch.disconnect();
+});
+
+it('says a line again when it was pressed for, and not when it only comes back', async () => {
+  await draw(<Home says="one" />); await later(400);
+  await draw(<Home says="two" />); await later(400);
+  await later(5000);
+  await draw(<Home says="one" />); await later(400);
+  expect(region().textContent).toBe('two');
+  await draw(<Home says="two" />); await later(400);
+  await act(async () => { document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  await draw(<Home says="one" />); await later(400);
+  expect(region().textContent).toBe('one');
+});
+
+it('reads a save in its own voice and the question about it in another', async () => {
+  await draw(<Home label="Third person this month to say it." says="이 메모, 지금도 중요해요?" />);
+  await later(400);
+  expect([...region().children].map(line => line.getAttribute('lang'))).toEqual(['en', 'ko']);
+});
+
+it('leaves out what is an alert already, and what is only drawn', () => {
+  host.innerHTML = '<div class="jar-char-bubble"><span class="jar-char-bubble-reading">Saved.</span><span class="jar-char-bubble-reading" aria-hidden="true">...</span><span class="jar-char-bubble-reading" role="alert">Not saved.</span></div>';
+  expect(heardFrom(host)).toBe('Saved.');
+});
+
+it('has no bubble on home that announces itself too', () => {
+  const src = resolve(__dirname, '../src');
+  const files = ['pages/Home.tsx', ...readdirSync(resolve(src, 'components')).filter(file => /^(PrincipleQuestion|PairToFind|IntroductionVisit|HomeScreenOffer|InspirationReviewCard|FirstAsk|ReadingBubbleText)\.tsx$/.test(file)).map(file => `components/${file}`)];
+  expect(files).toHaveLength(8);
+  for (const file of files) expect(readFileSync(resolve(src, file), 'utf8'), `${file}: heard twice`).not.toMatch(/jar-char-bubble-reading[^>]*role="status"/);
+});
+
+const press = (node: HTMLElement) => act(async () => { node.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+
+it('puts the ear on what the creature says when a step before home is pressed, and only then', async () => {
+  const Step = ({ at }: { at: string }) => <main><Said sayKey={at} line={at} /><button key={at}>go</button></main>;
+  await later(60_000);
+  await draw(<Step at="one" />);
+  expect(document.activeElement, 'a page nobody pressed for took focus').toBe(document.body);
+  const go = host.querySelector('button')!;
+  go.focus();
+  await press(go);
+  await draw(<Step at="two" />);
+  expect(document.activeElement).toBe(host.querySelector('h1'));
+  expect(document.activeElement?.textContent).toBe('two');
+});
+
+it('gives focus back to the tap that opened a page, on a phone that focuses nothing it taps', async () => {
+  const Page = ({ open }: { open: boolean }) => <><button className="opener">chat</button>{open ? <DialogSurface modal={false} aria-label="page" onClose={() => undefined}><input /></DialogSurface> : null}</>;
+  await draw(<Page open={false} />);
+  await press(host.querySelector<HTMLElement>('.opener')!);
+  expect(document.activeElement).toBe(document.body);
+  await draw(<Page open />);
+  await draw(<Page open={false} />);
+  expect(document.activeElement).toBe(host.querySelector('.opener'));
+  expect(host.querySelector('.opener')!.hasAttribute('data-focus-quiet'), 'a phone would draw it').toBe(true);
+});
+
+it('names the language words are read in, and never guesses', () => {
+  expect(textLang('The potter who keeps her cracked bowls')).toBe('en');
+  expect(textLang('café, 12월')).toBe('ko');
+  for (const unsure of ['12:40', '東京', 'これはペン', 'Привет', '', null]) expect(textLang(unsure), String(unsure)).toBeUndefined();
+});
+
+const system = readFileSync(resolve(__dirname, '../src/styles/system.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+it('sizes every step of its words by the reader\'s own text size', () => {
+  const steps = [...system.matchAll(/(--t-(?!display)[a-z-]+|--bubble-text):\s*([^;]+);/g)];
+  expect(steps.length).toBeGreaterThan(12);
+  /* `max(16px, 1rem, ...)`: a floor is not a size */
+  for (const [, name, value] of steps) expect(value!.replace(/max\(16px, /, 'max('), `${name} does not grow`).not.toMatch(/\dpx/);
+});

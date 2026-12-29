@@ -1,135 +1,242 @@
 // @vitest-environment jsdom
+
 /**
- * WAKA FOR SOMEBODY WHO DOES NOT SEE, PRESS OR MOVE AS MOST PEOPLE DO
- * (2026-12-29; docs/six-laws.md, Law 5). Each case is one thing that was found
- * broken, asked again: what home says is announced once when it changes, a page
- * has a place for the ear when it opens and closes, words are read in the
- * voice of their language, and text grows when a person asks for it.
+ * THE GROUND, WITHOUT A POINTER.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): nothing of WAKA's. A small page stands in
- * for home, so the region and the focus are asked by themselves, and time is
- * held. The stylesheets are read as text; how they look was walked in Chromium
- * at 390, 844 and 1000 wide and at 130, 150 and 200 percent.
+ * `docs/audits/by-keyboard-2026-08-26.md` found the chrome excellent — eight
+ * stops, every one named, every one visibly focused, the mouth fully usable
+ * with keys — and then found that a person who cannot use a pointer could put
+ * memories in and could not get a single one back out. An orb is painted
+ * pixels: no element, no `tabindex`, nothing for Tab to land on.
+ *
+ * The reach is the answer, and the shape of it was a decision rather than an
+ * oversight: roving focus IN the world rather than a list of saves beside it.
+ * One tab stop for the whole ground, `aria-activedescendant` naming the
+ * cursor, and the ordinary `select` on the way — so the orb lights, the
+ * companion leans and the panel opens exactly as a tap would.
+ *
+ * `e2e:by-keyboard` holds the same three facts against a real browser, which
+ * is the only place a Tab CYCLE is real. What is held here is the wiring the
+ * browser walk can only observe from outside: which memories the ground
+ * offers, in what order, and that a cursor moves along them.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6). Three seams.
+ *
+ *   `lib/data` — THE RIGHT SEAM. The page reaches the three layers through
+ *   `loadInspirations` / `loadSignals` / `loadTopOfMind`, which paginate and
+ *   translate on the way down. Mock `lib/api` instead and invented rows go
+ *   through translations written for real ones; the first mismatch throws
+ *   inside a loader, the page catches it and replaces the whole world with the
+ *   dev fixture, and every assertion below would pass against data no product
+ *   code produced. `withFixtureAlarm` in `helpers/render-home` is the net.
+ *
+ *   `lib/api` — the group reads only, which have no loader above them.
+ *
+ *   `lib/auth-context` — the session, stated rather than fetched. The reach
+ *   belongs to somebody standing in a world of their own.
+ *
+ *   `helpers/canvas-stub` and `helpers/render-home` — the canvas, the clock,
+ *   the frame loop and the viewport: the parts of a browser a test cannot
+ *   have for real. The simulation itself is NOT mocked. The same effects, the
+ *   same layout pass and the same activation rules run here as ship, which is
+ *   why `toField()` below stands in a real ground and `select` refuses an orb
+ *   that is not in it.
  */
-import { act, useRef } from 'react';
-import { readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { BubbleHeard, heardFrom } from '../src/components/BubbleHeard';
-import { BreathWords } from '../src/components/BreathWords';
-import { DialogSurface } from '../src/components/DialogSurface';
-import { Said } from '../src/components/onboarding/Skeleton';
-import { textLang } from '../src/lib/text-lang';
+import { act } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-let host: HTMLDivElement, root: Root;
-beforeEach(() => {
+import { installCanvasStub, setViewport } from "./helpers/canvas-stub";
+import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from "./helpers/render-home";
+
+/** Five memories, each with words of its own so an order can be read back. */
+const FACTS = {
+  inspirations: [
+    { id: "own-oldest", text: "the first thing I ever kept", daysAgo: 40 },
+    { id: "own-2", text: "a second thought", daysAgo: 30 },
+    { id: "own-3", text: "a third", daysAgo: 20 },
+    { id: "own-4", text: "a fourth", daysAgo: 10 },
+    { id: "own-newest", text: "what I kept this morning", daysAgo: 1 },
+  ],
+  groups: [],
+};
+
+vi.mock("../src/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/api")>();
+  return { ...actual, ...apiMockFrom(FACTS) };
+});
+
+vi.mock("../src/lib/data", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/data")>();
+  return { ...actual, ...dataMockFrom(FACTS) };
+});
+
+vi.mock("../src/lib/auth-context", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/auth-context")>();
+  const session = {
+    status: "authenticated",
+    account: { id: "account-1", email: "you@example.test" },
+    profile: { id: VIEWER_ID, name: "You", type: "human" },
+    profiles: [],
+    refresh: async () => undefined,
+    signOut: async () => undefined,
+  };
+  return { ...actual, useOptionalAuth: () => session, useAuth: () => session };
+});
+
+let layout: MountedWorld;
+
+beforeAll(() => {
+  installCanvasStub();
+  setViewport(1280, 900);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.useFakeTimers(); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); });
-const draw = (what: JSX.Element) => act(async () => root.render(what));
-const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-function Home({ says, label, going, here = true }: { says: string; label?: string; going?: string; here?: boolean }): JSX.Element {
-  const place = useRef<HTMLDivElement>(null);
-  return <><div ref={place}>
-    {going ? <div className="jar-char-bubble" {...{ inert: '' }}><span className="jar-char-bubble-reading">{going}</span></div> : null}
-    <div className="jar-char-bubble" key={says}>{label ? <span className="jar-char-bubble-of">{label}</span> : null}<span className="jar-char-bubble-reading"><BreathWords text={says} /></span></div>
-  </div><BubbleHeard within={place} here={here} /></>;
+beforeEach(async () => {
+  layout = await mountWorld(FACTS);
+  /* The reach belongs to the ground and exists nowhere else — standing at the
+     wall there is no field to move a cursor along. */
+  await layout.toField();
+});
+
+afterEach(() => {
+  layout?.unmount();
+});
+
+const reach = (): HTMLElement => {
+  const el = layout.container.querySelector<HTMLElement>(".jar-reach");
+  if (!el) throw new Error("the ground has no keyboard reach");
+  return el;
+};
+
+const options = (): HTMLElement[] => [...reach().querySelectorAll<HTMLElement>('[role="option"]')];
+
+async function press(key: string): Promise<void> {
+  await act(async () => {
+    reach().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+  await layout.step(2);
 }
-const region = () => host.querySelector<HTMLElement>('[data-heard]')!;
 
-it('says each new thing home says, once, in a region that was there before the words', async () => {
-  await draw(<Home says="저장했어요." />);
-  const stands = region();
-  expect(stands.getAttribute('role')).toBe('status');
-  expect(stands.textContent, 'born holding its words, so no reader would say them').toBe('');
-  await later(400);
-  expect(stands.textContent).toBe('저장했어요.');
-  const spoken: string[] = [];
-  const watch = new MutationObserver(() => spoken.push(stands.textContent!));
-  watch.observe(stands, { childList: true, characterData: true, subtree: true });
-  await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." going="저장했어요." />);
-  await later(400);
-  expect(region(), 'the region was drawn again').toBe(stands);
-  expect(stands.textContent, 'the bubble that is leaving was read, or the new one in pieces').toBe('Top of Mind\nYou keep the quiet ones, and then come back to them.');
-  expect([...stands.children].map(line => line.getAttribute('lang'))).toEqual(['en', 'en']);
-  await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." here={false} />);
-  await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." />);
-  await later(400);
-  expect(spoken, 'coming back to home said the same line again').toHaveLength(1);
-  await later(9_000);
-  expect(stands.textContent, 'a second copy of the line was left to land on').toBe('');
-  watch.disconnect();
-});
+describe("the ground answers to the keyboard", () => {
+  it("is one stop for the whole ground, named for a listener", () => {
+    const el = reach();
+    expect(el.getAttribute("role")).toBe("listbox");
+    expect(el.tabIndex).toBe(0);
+    /* Named, and named with the two keys that work — a listbox whose label is
+       "your memories" tells a reader what it is and not what to do with it. */
+    const label = el.getAttribute("aria-label") ?? "";
+    expect(label).not.toBe("");
+    /* left and right BY NAME: ↑/↓ belong to the world's own travel, and a
+       label that just said "arrows" would promise the two keys that must
+       pass through (founder, 2026-08-27, after every second ↑/↓ opened a
+       card) */
+    expect(label.toLowerCase()).toContain("left and right");
+    expect(label.toLowerCase()).toContain("enter");
+  });
 
-it('says a line again when it was pressed for, and not when it only comes back', async () => {
-  await draw(<Home says="one" />); await later(400);
-  await draw(<Home says="two" />); await later(400);
-  await later(5000);
-  await draw(<Home says="one" />); await later(400);
-  expect(region().textContent).toBe('two');
-  await draw(<Home says="two" />); await later(400);
-  await act(async () => { document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
-  await draw(<Home says="one" />); await later(400);
-  expect(region().textContent).toBe('one');
-});
+  it("offers every memory in the ground, newest first", () => {
+    /* Newest first is NOT the field's own order — the field lays memories down
+       oldest-first so its layout never moves. This is a reading order over the
+       same ground: somebody opening their archive starts at what they last
+       kept. */
+    expect(options().map((o) => o.textContent)).toEqual([
+      "what I kept this morning",
+      "a fourth",
+      "a third",
+      "a second thought",
+      "the first thing I ever kept",
+    ]);
+  });
 
-it('reads a save in its own voice and the question about it in another', async () => {
-  await draw(<Home label="Third person this month to say it." says="이 메모, 지금도 중요해요?" />);
-  await later(400);
-  expect([...region().children].map(line => line.getAttribute('lang'))).toEqual(['en', 'ko']);
-});
+  it("has no cursor until somebody asks for one", () => {
+    /* The world never moves unless the user moved it, and a cursor sitting on
+       a memory nobody chose is the world having an opinion on arrival. */
+    expect(reach().getAttribute("aria-activedescendant")).toBeNull();
+    expect(options().filter((o) => o.getAttribute("aria-selected") === "true")).toEqual([]);
+  });
 
-it('leaves out what is an alert already, and what is only drawn', () => {
-  host.innerHTML = '<div class="jar-char-bubble"><span class="jar-char-bubble-reading">Saved.</span><span class="jar-char-bubble-reading" aria-hidden="true">...</span><span class="jar-char-bubble-reading" role="alert">Not saved.</span></div>';
-  expect(heardFrom(host)).toBe('Saved.');
-});
+  it("starts at the newest and walks left into the past", async () => {
+    /* ‹ into the past, › toward now — the card's own caret directions.
+       Vertical arrows are deliberately not the reach's: they move the WORLD
+       between its sections, and a reach that swallowed them opened a card on
+       every second press of a person just travelling (founder, 2026-08-27). */
+    await press("ArrowLeft");
+    expect(reach().getAttribute("aria-activedescendant")).toBe("jar-reach-own-newest");
 
-it('has no bubble on home that announces itself too', () => {
-  const src = resolve(__dirname, '../src');
-  const files = ['pages/Home.tsx', ...readdirSync(resolve(src, 'components')).filter(file => /^(PrincipleQuestion|PairToFind|IntroductionVisit|HomeScreenOffer|InspirationReviewCard|FirstAsk|ReadingBubbleText)\.tsx$/.test(file)).map(file => `components/${file}`)];
-  expect(files).toHaveLength(8);
-  for (const file of files) expect(readFileSync(resolve(src, file), 'utf8'), `${file}: heard twice`).not.toMatch(/jar-char-bubble-reading[^>]*role="status"/);
-});
+    await press("ArrowLeft");
+    expect(reach().getAttribute("aria-activedescendant")).toBe("jar-reach-own-4");
 
-const press = (node: HTMLElement) => act(async () => { node.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    await press("ArrowRight");
+    expect(reach().getAttribute("aria-activedescendant")).toBe("jar-reach-own-newest");
+  });
 
-it('puts the ear on what the creature says when a step before home is pressed, and only then', async () => {
-  const Step = ({ at }: { at: string }) => <main><Said sayKey={at} line={at} /><button key={at}>go</button></main>;
-  await later(60_000);
-  await draw(<Step at="one" />);
-  expect(document.activeElement, 'a page nobody pressed for took focus').toBe(document.body);
-  const go = host.querySelector('button')!;
-  go.focus();
-  await press(go);
-  await draw(<Step at="two" />);
-  expect(document.activeElement).toBe(host.querySelector('h1'));
-  expect(document.activeElement?.textContent).toBe('two');
-});
+  it("leaves the world's own keys alone", async () => {
+    /* ↑/↓ pass through untouched: no cursor moves, nothing opens */
+    await press("ArrowDown");
+    await press("ArrowUp");
+    expect(reach().getAttribute("aria-activedescendant")).toBeNull();
+    expect(layout.container.querySelector(".jar-panel--in")).toBeNull();
+  });
 
-it('gives focus back to the tap that opened a page, on a phone that focuses nothing it taps', async () => {
-  const Page = ({ open }: { open: boolean }) => <><button className="opener">chat</button>{open ? <DialogSurface modal={false} aria-label="page" onClose={() => undefined}><input /></DialogSurface> : null}</>;
-  await draw(<Page open={false} />);
-  await press(host.querySelector<HTMLElement>('.opener')!);
-  expect(document.activeElement).toBe(document.body);
-  await draw(<Page open />);
-  await draw(<Page open={false} />);
-  expect(document.activeElement).toBe(host.querySelector('.opener'));
-  expect(host.querySelector('.opener')!.hasAttribute('data-focus-quiet'), 'a phone would draw it').toBe(true);
-});
+  it("cannot be walked off either end", async () => {
+    await press("End");
+    expect(reach().getAttribute("aria-activedescendant")).toBe("jar-reach-own-oldest");
+    await press("ArrowLeft");
+    expect(
+      reach().getAttribute("aria-activedescendant"),
+      "past the oldest memory there is nothing, and nothing is where it stays",
+    ).toBe("jar-reach-own-oldest");
 
-it('names the language words are read in, and never guesses', () => {
-  expect(textLang('The potter who keeps her cracked bowls')).toBe('en');
-  expect(textLang('café, 12월')).toBe('ko');
-  for (const unsure of ['12:40', '東京', 'これはペン', 'Привет', '', null]) expect(textLang(unsure), String(unsure)).toBeUndefined();
-});
+    await press("Home");
+    expect(reach().getAttribute("aria-activedescendant")).toBe("jar-reach-own-newest");
+    await press("ArrowRight");
+    expect(reach().getAttribute("aria-activedescendant")).toBe("jar-reach-own-newest");
+  });
 
-const system = readFileSync(resolve(__dirname, '../src/styles/system.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-it('sizes every step of its words by the reader\'s own text size', () => {
-  const steps = [...system.matchAll(/(--t-(?!display)[a-z-]+|--bubble-text):\s*([^;]+);/g)];
-  expect(steps.length).toBeGreaterThan(12);
-  /* `max(16px, 1rem, ...)`: a floor is not a size */
-  for (const [, name, value] of steps) expect(value!.replace(/max\(16px, /, 'max('), `${name} does not grow`).not.toMatch(/\dpx/);
+  it("marks exactly one memory as the one in hand", async () => {
+    await press("ArrowLeft");
+    await press("ArrowLeft");
+    const selected = options().filter((o) => o.getAttribute("aria-selected") === "true");
+    expect(selected).toHaveLength(1);
+    expect(selected[0]?.id).toBe("jar-reach-own-4");
+  });
+
+  it("opens the memory it is standing on, and closes it again", async () => {
+    await press("Enter");
+    /* The same verb the pointer has. `select` toggles, so the keyboard gets
+       the whole of it rather than a one-way version. */
+    expect(layout.container.querySelector(".jar-panel--in")).not.toBeNull();
+
+    await press("Enter");
+    /* `--out` rather than gone: the card fades, and the node it fades out of
+       is removed by a real 200ms timer that this harness's clock does not
+       drive — it advances frames, not `setTimeout`. Asserting on absence here
+       would be asserting on the harness. What the second Enter is responsible
+       for is the panel being on its way out, and that is in the class. */
+    expect(layout.container.querySelector(".jar-panel--in")).toBeNull();
+    expect(layout.container.querySelector(".jar-panel--out")).not.toBeNull();
+  });
+
+  it("lights and opens each memory as the cursor arrives on it", async () => {
+    /**
+     * SELECTION FOLLOWS THE CURSOR, and that is the design rather than a
+     * convenience. Light is this product's only meaning channel: a cursor
+     * that moved without lighting anything would leave a sighted person
+     * pressing arrows at a world that does not react, which is the quiet
+     * corner this whole family of work exists to close. So an arrow runs the
+     * same `select` a tap runs — the orb lights, the companion leans, the
+     * card opens beside it — and Enter is left as the toggle for the one in
+     * hand.
+     */
+    await press("End");
+    const oldest = layout.container.querySelector(".jar-panel--in");
+    expect(
+      oldest?.textContent ?? "",
+      "the oldest memory in the ground, read with one key and no pointer at all",
+    ).toContain("the first thing I ever kept");
+
+    await press("ArrowRight");
+    const nextUp = layout.container.querySelector(".jar-panel--in");
+    expect(nextUp?.textContent ?? "").toContain("a second thought");
+  });
 });
