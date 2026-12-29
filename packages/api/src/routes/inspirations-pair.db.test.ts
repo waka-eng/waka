@@ -229,3 +229,9 @@ it('is never made of one nobody has judged, one judged yes, or one whose words c
   await t.sql`UPDATE inspirations SET tender=true WHERE id=${g.other}`;
   await none(p);
 });
+
+it('is no game the day somebody wrote of not going on', async () => {
+  const p = await person(); await p.game(); expect(await p.pair()).not.toBeNull();
+  const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},'다 끝내고 싶어') RETURNING id`; expect(await p.pair()).toBeNull();
+  await t.sql`UPDATE inspirations SET created_at = now() - interval '25 hours' WHERE id=${row!.id}`; expect(await p.pair()).not.toBeNull();
+});

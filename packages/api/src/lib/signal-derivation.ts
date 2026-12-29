@@ -1,3 +1,4 @@
+import { weary, wearyAmong } from './weary-words.js';
 import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-discovery.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingRetrievalMinimum,embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
@@ -73,6 +74,7 @@ import {
   type ModelProvider,
   type RelatedInspirationContext,
   type SignalCandidate,
+  type SignalCandidateExtractionResult,
 } from "./model-provider.js";
 import { quoteForEvidence } from "./salience.js";
 import { loadSaveMaterials } from "./save-material.js";
@@ -363,10 +365,12 @@ export async function deriveSignalsForInspiration(
         embedding: inspirationEmbedding.embedding.embedding,
         model: inspirationEmbedding.embedding.model,
         policy: embeddingPolicy,
-      })
+      }).then(rows => rows.filter(row => weary(row.text) === null))
     : [];
 
-  const extraction = await provider.extractSignalCandidates({
+  /* A theme is something they come back to and may live by. "I want it all to stop" is not one (`weary-words.ts`). */
+  const worn = wearyAmong([inspiration.text, ...reflectionRows.map(row => row.answer), ...attachmentRows.map(row => row.kind === 'audio_transcription' ? row.text : null)]) !== null;
+  const extraction: SignalCandidateExtractionResult = worn ? { statements: [], category: null } : await provider.extractSignalCandidates({
     profileId,
     // Statements come back in the owner's language; the locale is the hint
     // that keeps a Korean archive from being distilled into English.

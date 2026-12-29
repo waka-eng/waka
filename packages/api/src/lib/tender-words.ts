@@ -12,13 +12,16 @@
  * model. The first of the two nets is the reader's answer; the list below is
  * the second, and stands in front of it only because it costs nothing.
  */
-import { saidHeavy } from './conversation-turn.js';
+import { weary } from './weary-words.js';
 
 /** The five things. Said once, so no two prompts can mean different ones. */
 const TENDER_THINGS = 'a death, an illness, harm done to somebody or to themselves, wanting to die, or a wound that is still open';
 
 /** Asked of a save in the calls that already read it. */
 export const TENDER_QUESTION = `tender: whether what was saved speaks of ${TENDER_THINGS}, however lightly it is put; in doubt, true.`;
+
+/** Asked of several at once, in a call that reads them anyway (`tender-in-reading.ts`): the ones marked "check". */
+export const TENDER_NUMBERS = `leaveAlone: the check numbers of the saves marked "check" that speak of ${TENDER_THINGS}, however lightly it is put; in doubt, name it. An empty list when none does. Answer it first.`;
 
 /** Told to every writer and reviewer of a line WAKA brings up by itself. */
 export const TENDER_RULE = `If a source speaks of ${TENDER_THINGS}, do not write about it at all: choose others, or return nothing.`;
@@ -39,7 +42,7 @@ const NOT_THESE = /배고파 ?죽|웃겨 ?죽|좋아 ?죽|맛있어 ?죽|(?:배�
 /** The second net: their own words say one of the five outright. */
 export const saysTender = (said: string): boolean => {
   const text = said.normalize('NFC').replace(NOT_THESE, '○');
-  return OUTRIGHT.test(text) || saidHeavy([text]);
+  return OUTRIGHT.test(text) || weary(text) === 'plain';
 };
 
 /** An instruction whose writer has no `LINE_BAR_RULES`, with the rule. */

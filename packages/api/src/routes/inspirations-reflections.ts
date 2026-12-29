@@ -103,7 +103,8 @@ export function registerReflectionRoutes(
       (current.phase === "failed" && !body.data.retry)) {
       return c.json(current, current.phase === "processing" ? 202 : 200);
     }
-    if (!await loadReflectionQuestionContext(db, target.profileId, idCheck.data)) return c.json({ phase: 'idle' as const }, 200);
+    /* Nothing is asked of some words (`reflection-question-context.ts`): no job that could only fail. */
+    if (!await loadReflectionQuestionContext(db, target.profileId, idCheck.data)) return c.json({ phase: "idle" as const }, 200);
     await enqueueQuestion(target.profileId, idCheck.data, body.data.afterReflectionId);
     return c.json({ phase: "processing" as const }, 202);
   });

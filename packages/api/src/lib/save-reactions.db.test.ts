@@ -22,6 +22,8 @@ import { loadSaveReactionInput, readSaveReaction, readUnsaidReactions, transient
 import { OpenRouterHttpError } from './openrouter-http.js';
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
 import { setAskHoldoutForTests } from './save-ask-budget.js';
+import { openerWork } from './conversation-replies.js';
+import { loadReflectionQuestionContext } from './reflection-question-context.js';
 import { enrichAttachment } from './signal-enrichment.js';
 import { seasonHandler } from '../routes/auth-me.js';
 import { prepareConversationOpening, projectConversationOpening, resolveConversationOpening } from './conversation-opening.js';
@@ -1371,5 +1373,28 @@ describe('a chat opened on the reaction', () => {
     expect(drifted, 'a rewritten line under the old proof').toMatchObject({ available: true, quote: 'A studio with one chair.' });
     expect(drifted).not.toHaveProperty('ask');
     expect(await prepareConversationOpening(t.db as never, p.profileId, { ...selection, source: { ...selection.source, question: 'worldInspirationReviewQuestion' } })).toBeNull();
+  });
+});
+
+describe('words that may mean they cannot go on (`weary-words.ts`)', () => {
+  it.each(['죽고 싶어', '다 끝내고 싶어'])('%s is saved, and nothing is written, looked for or asked', async words => {
+    const p = await person('ko-KR'); await save(p.profileId, '다 끝나면 바다 보러 가기', '2026-11-01T00:00:00Z');
+    const id = await p.saveWords(words);
+    /* At once: no light that says something is coming. */
+    expect(await p.served(id)).toEqual({ phase: 'none' });
+    await runReactions();
+    expect(react).not.toHaveBeenCalled(); expect(await p.served(id)).toEqual({ phase: 'none' });
+    /* It is theirs still, whole. */
+    expect((await t.sql`SELECT text FROM inspirations WHERE id=${id}`)[0]!.text).toBe(words);
+    await t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${p.profileId},${id},'무엇이 남았어요?','조금 쉬었어')`;
+    expect(await loadReflectionQuestionContext(t.db as never, p.profileId, id)).toBeNull();
+    const source = { kind: 'inspiration' as const, id, hash: 'h', text: words, truncated: false };
+    expect(openerWork(source as never, [source as never], Date.now(), 'ko-KR')).toBeNull();
+  });
+  it('is never stood beside a later save', async () => {
+    const p = await person('ko-KR'); const old = await save(p.profileId, '다 그만두고 싶다', new Date(Date.now() - 3 * 86_400_000).toISOString());
+    react.mockResolvedValue({ line: '바다는 핑계였고 사실은 걷고 싶었던 걸지도 몰라요.', anchor: '바다', connectsTo: [], ask: null } as never);
+    await p.saveWords('바다까지 걸어갔다 왔다'); await runReactions();
+    expect(react).toHaveBeenCalledOnce(); expect(JSON.stringify(react.mock.calls[0]![0])).not.toContain('그만두고'); expect(JSON.stringify(react.mock.calls[0]![0])).not.toContain(old);
   });
 });

@@ -10,7 +10,8 @@ import type {getDb} from './db.js';
 import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepliesEnabled,currentConversationReferences,currentConversationReferenceGroups,memoryProfiles,readPerspectiveContext,conversationPromptSources,type ConversationMemory} from './conversation-context.js';
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
-import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
+import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply} from './conversation-reply-gates.js';
+import {weary,wearyAmong} from './weary-words.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {gateNextAsks} from './chat-opening-gates.js';
 import {readStandingOpenings,readyAnswerFor} from './chat-openings.js';
@@ -194,6 +195,10 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
   if(elsewhere.length)context.inspirations=elsewhere;
   // Same total/per-source/per-kind budgets, with the bound opening first.
   const seen=new Set<string>(),kindCounts={principle:0,top_of_mind_entry:0,inspiration:0},kindRemaining={principle:8000,top_of_mind_entry:4000,inspiration:4000};let remaining=CONVERSATION_LIMITS.contextCharacters;
+  /* A save that says they may not want to live is thought about in no chat but the one opened on it (`weary-words.ts`). */
+  const stands=(row:ConversationSource)=>row.kind==='inspiration'&&(row.id===conversation.initialInspirationId||openingSources.some(source=>source.kind===row.kind&&source.id===row.id));
+  context.inspirations=context.inspirations.filter(row=>stands(row)||!weary(row.text));
+  const opened=owner.profileType==='agent'?null:wearyAmong([...openingSources,...context.inspirations].filter(stands).map(row=>row.text));
   const selected=opening?.available?[...openingSources,...context.principles,...context.reading,...context.inspirations].flatMap(source=>{
     const key=source.kind+':'+source.id,cap={principle:10,top_of_mind_entry:5,inspiration:6}[source.kind];
     if(seen.has(key)||kindCounts[source.kind]>=cap||remaining<=0||kindRemaining[source.kind]<=0)return [];
@@ -226,13 +231,13 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     sources.findIndex(source=>source.kind==='inspiration'&&source.id===conversation.initialInspirationId),
   ].find(index=>index>=0)??-1;
   const applicationOpening=opening?{provenance:'application' as const,available:opening.available,...(opening.available?opening.binding.kind==='source'?{why:opening.binding.why,...((opening.binding.question||opening.binding.reaction||opening.binding.hunch)&&opening.ask?{text:opening.ask}:{}),sourceNumbers:openingSources.map(row=>sources.findIndex(source=>source.kind===row.kind&&source.id===row.id)+1).filter(number=>number>0)}:{text:opening.ask,...(opening.binding.kind==='activity'?{observedAt:opening.binding.asOf}:{})}:{})}:undefined;
-  const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),history,sources:conversationPromptSources(sources,anchor.createdAt).map((source,index)=>used.has(sources[index]!.kind+':'+sources[index]!.id)?{...source,used:true as const}:source),
+  const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),...(opened?{opened}:{}),history,sources:conversationPromptSources(sources,anchor.createdAt).map((source,index)=>used.has(sources[index]!.kind+':'+sources[index]!.id)?{...source,used:true as const}:source),
     /* HELD TO ITS SAVES when code knows they are close: the chat was opened
        from a line, a principle or a save, or the search found a save near
        the message. Otherwise a reply may stand on the message alone. Once
        they are past their first message and the search ran and found nothing
        near a full one, they have moved on, and the opening no longer holds it. */
-    ...(sources.length&&move!=='ends'&&!heavyTalk({history})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
+    ...(sources.length&&move!=='ends'&&!heavyTalk({history,...(opened?{opened}:{})})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
   return {input,searchQuery,memoryHash,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(policies?{embeddingPolicies:policies}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
 }
 /** A reply the queue put off for longer than any retry of its own waits. */
@@ -496,10 +501,14 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
  */
 async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolean,requestId:string):Promise<ConversationReplyResult>{
   let offered:string[]|undefined;
-  const reply=await writeHeldReply(input,repairAllowed,requestId,asks=>{offered=asks??offered;});
+  let reply:ConversationReplyResult;
+  try{reply=await writeHeldReply(input,repairAllowed,requestId,asks=>{offered=asks??offered;});}
+  /* The one turn that may not end in "try again": code says the plain thing itself. */
+  catch(error){const plain=setAside(null,input);if(!plain)throw error;console.info('[conversation-gate]',JSON.stringify({requestId,first:['unanswered'],second:null,repaired:false}));return plain;}
+  const aside=setAside(reply,input);if(aside)return aside;
   const said=input.history.filter(row=>row.role==='user').map(row=>row.content);
   /* They said goodbye: nothing is put in front of them. */
-  if(turnMove(said.at(-1)??'')==='ends'||heavyTalk(input))return {...reply,nextAsks:[]};
+  if(turnMove(said.at(-1)??'')==='ends')return {...reply,nextAsks:[]};
   /* A QUESTION IS NOT HANDED BACK: they asked, so the way on is theirs too. */
   const theirs=turnMove(said.at(-1)??'')==='asks'&&reply.followUpQuestion?gateNextAsks(offered,{...reply,followUpQuestion:null},said):[];
   if(theirs.length)return {...reply,followUpQuestion:null,nextAsks:theirs};
@@ -544,7 +553,9 @@ const reference=({kind,id,hash}:ConversationSource)=>({kind,id,hash});
  * hash that says neither has changed. Shared by the press (below) and by the
  * next questions written ahead (`chat-openings.ts`, `asks`). */
 export function openerWork(pinned:ConversationSource,found:ConversationSource[],at:number,locale:string|null|undefined,asks?:true,thought?:string){
-  const saves=found.filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index)
+  /* No clever question over words like these (`weary-words.ts`), and none that rests on them. */
+  if(weary(pinned.text))return null;
+  const saves=found.filter((row,index,all)=>row.text.trim()&&!weary(row.text)&&all.findIndex(other=>other.id===row.id)===index)
     /* What is WRITTEN AHEAD rests on the two saves its row goes with, so deleting either takes every word with it. */
     .slice(0,asks?2:OPENER_SAVES);
   if(!saves.length)return null;

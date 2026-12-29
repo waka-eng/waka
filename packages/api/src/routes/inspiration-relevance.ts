@@ -1,45 +1,25 @@
 /** User-initiated checks of originals. No model call, timer, or auto-deletion. */
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { attachments, inspirations, inspirationRevisions } from '../db/index.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { acquireSignalDerivationLock } from '../lib/signal-derivation.js';
-import { loadLiftable, notTender } from '../lib/tender.js';
 import { withdrawFromSignals } from '../lib/withdraw-from-signals.js';
 import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { requestSignalDerivation } from '../lib/inspiration-derivation-requests.js';
 
 /**
- * ═══ WHICH ONE IS ASKED ABOUT, AND WHEN AGAIN (2026-12-29) ═══════════════
- *
- * NOT THE SAME ONE EVERY DAY. It was the one due longest, so one they passed
- * over stood there until it was answered. Those due take turns now: the day
- * says where the turn starts, so the next day starts at the next one. Within a
- * day nothing moves. An inspiration that falls due during the day has been due
- * since its morning, and one answered today keeps its place in the turn (and is
- * not offered), so an answer brings up the one behind it and no other.
- *
- * A YES HOLDS FOR A YEAR. "Yes, still" is an answer, and asked again in a month
- * it was as if it had not been given; with hundreds saved, monthly asking has no
- * end either. What someone cares about does change, by seasons of a life and not
- * by months, so it is not "never". Until then nothing is locked: the inspiration's
- * own page takes it out of what WAKA reads whenever they like.
- *
- * `review_after` STILL STORES WHAT IT DID (thirty days on from a yes, seven from
- * a later), and `due` below reads the year from it. So a yes given before this
- * day holds as long as one given after it, with no column and no backfill.
+ * NOBODY IS ASKED ABOUT AN OLD ONE (2026-12-29). `GET /` chose what home asked
+ * "does this still matter to you?" about, by its age alone: so also a death, an
+ * illness, abuse, "I want to die". No list of words closes that, so nothing is
+ * chosen. It answers an empty list because a page already open still asks it.
+ * Reading one, and leaving it out or taking it back, stay: they went there.
  */
 export const INSPIRATION_REVIEW_DAYS = 30;
 export const INSPIRATION_REVIEW_LATER_DAYS = 7;
-export const INSPIRATION_REVIEW_YES_DAYS = 365;
 const DAY = 86_400_000;
-const days = (count: number) => sql`${count} * interval '24 hours'`;
-/** When it was last answered: null when it never was. */
-const answeredAt = sql`(${inspirations.reviewAfter} - CASE WHEN ${inspirations.reviewChoice} = 'later' THEN ${days(INSPIRATION_REVIEW_LATER_DAYS)} ELSE ${days(INSPIRATION_REVIEW_DAYS)} END)`;
-const due = sql`coalesce(${answeredAt} + CASE WHEN ${inspirations.reviewChoice} = 'later' THEN ${days(INSPIRATION_REVIEW_LATER_DAYS)} ELSE ${days(INSPIRATION_REVIEW_YES_DAYS)} END,
-  ${inspirations.createdAt} + ${days(INSPIRATION_REVIEW_DAYS)})`;
 const choiceSchema = z.object({
   requestId: z.string().uuid(),
   sourceRevision: z.string().regex(/^[1-9]\d{0,18}$/),
@@ -74,26 +54,7 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
       return c.json({error:'Review belongs to your personal profile.'},403);
     await next();
   });
-  routes.get('/',async c => {
-    const limit=z.coerce.number().int().min(1).max(5).safeParse(c.req.query('limit') ?? 2);
-    if(!limit.success)return c.json({error:'Invalid review limit'},400);
-    /* The start of their own day, from their clock; without it, the day in UTC. */
-    const today=z.string().datetime().optional().safeParse(c.req.query('today'));
-    if(!today.success)return c.json({error:'Invalid day'},400);
-    const at=now(),start=today.data ? new Date(today.data) : new Date(Math.floor(at.getTime()/DAY)*DAY),profileId=c.get('session').profile.id;
-    const turns=await database().execute<{id:string}>(sql`SELECT turn.id FROM (
-        SELECT ${inspirations.id} AS id, ${inspirations.memoryExcludedAt} IS NULL AND ${notTender()} AND NOT coalesce(${answeredAt} >= ${start.toISOString()}::timestamptz,false) AS open,
-          row_number() OVER (ORDER BY ${inspirations.createdAt},${inspirations.id})-1 AS place, count(*) OVER () AS many
-        FROM ${inspirations} WHERE ${inspirations.profileId}=${profileId}::uuid AND (
-          ${inspirations.memoryExcludedAt} IS NULL AND ${due} < ${new Date(start.getTime()+DAY).toISOString()}::timestamptz
-          OR ${answeredAt} >= ${start.toISOString()}::timestamptz AND ${inspirations.createdAt} + ${days(INSPIRATION_REVIEW_DAYS)} < ${new Date(start.getTime()+DAY).toISOString()}::timestamptz)
-      ) turn WHERE turn.open ORDER BY mod(turn.place-mod(${Math.round(start.getTime()/DAY)}::bigint,turn.many)+turn.many,turn.many) LIMIT ${limit.data*3}`);
-    /* One nobody has judged yet is held to our own lists. */
-    const lifted=await loadLiftable(database(),profileId,turns.map(row=>row.id)),order=turns.map(row=>row.id).filter(id=>lifted.has(id)).slice(0,limit.data);
-    const items=order.length ? (await database().select(selection).from(inspirations).innerJoin(inspirationRevisions,revisionJoin)
-      .where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,order)))).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id)) : [];
-    return c.json({items});
-  });
+  routes.get('/',c => c.json({items:[]}));
   routes.get('/:id',async c => {
     const id=z.string().uuid().safeParse(c.req.param('id'));if(!id.success)return c.json({error:'Invalid inspiration'},400);
     const [item]=await database().select(selection).from(inspirations).innerJoin(inspirationRevisions,revisionJoin)
