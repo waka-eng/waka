@@ -19,7 +19,7 @@ const ENDS = new RegExp(`^(?:${LEAD}[\\s,.!~]*){0,3}(?:(?:`
 /* "아니 근데 진짜 …" starts a story; it is not a no. */
 const NO = /^(?:음+|아+|흠+|well|hmm+|um+)?[\s,.]*(?:아니(?!면|\s*(?:근데|진짜|왜|뭐|그냥|어떻게|어제|오늘))(?:야|요|에요|라고|라니까|거든|지|네|다)?|아뇨|노+|ㄴㄴ|틀렸|그(?:건|게|거|런 건|런 거) 아(?:니(?:야|고|지|거든|에요|라)?|닌데|냐)|그런 뜻 아|별로(?:야|인데|다)?(?! 안)|no(?! idea| clue| one| more)|nope|nah|not (?:really|true|quite)|wrong|i (?:don(?:'|’)?t (?:think so|agree)|disagree))(?=[\s,.!~?…]|ㅋ|ㅎ|ㅠ|$)/iu;
 /* Read on a short message only, and no word in it repeats inside the repeat: a long "응응응…" costs nothing. */
-const NOD = /^[\s,.!~…ㅋㅎㅠㅜ]*(?:(?:응|어|네|넵|예|웅|음|흠|아|오|헐|와|ㅇㅇ|ㅇㅋ|ㄹㅇ|맞아|맞네|맞는 ?말|그런가|그렇네|그렇지|그러네|그러게|그럴 ?수도|그럴지도|글쎄|몰라|모르겠어|모르겠다|잘 ?모르겠어|좋아|좋네|좋다|신기하네|진짜|인정|아마|y(?:es|eah|ep|up)|ok(?:ay)?|true|sure|right|maybe|huh|hmm?m?|lol|haha|idk|i don(?:'|’)?t know|no idea|not sure|love (?:that|it)|fair(?: enough)?|i guess|kind of|interesting|cool|nice|wow|oh)(?:요|다)?[\s,.!~…ㅋㅎㅠㅜ]*)*$/iu;
+const NOD = /^[\s,.!~…ㅋㅎㅠㅜ]*(?:(?:응|어|네|넵|예|웅|음|흠|아|오|헐|와|ㅇㅇ|ㅇㅋ|ㄹㅇ|맞아|맞네|맞는 ?말|그런가|그렇네|그렇지|그러네|그러게|그럴 ?수도|그럴지도|글쎄|몰라|모르겠어|모르겠다|잘 ?모르겠어|좋아|좋네|좋다|신기하네|진짜|인정|아마|y(?:es|eah|ep|up)|ok(?:ay)?|true|sure|right|maybe|huh|hmm?m?|lol|haha|idk|i don(?:'|’)?t know|no idea|not sure|love (?:that|it)|fair(?: enough)?|i guess|kind of|interesting|cool|nice|wo+w|oh)(?:요|다)?[\s,.!~…ㅋㅎㅠㅜ]*)*$/iu;
 const ASKS_KO = /^왜요?$|(?:^|\s)(?:뭐(?=\s*\S)|뭘|뭔|왜|어떻게|언제|어디|누구|누가|얼마|몇|어느|무슨|어떤)[^.!]*(?:지|까|야|냐|어|아|해|돼|나|가|요)$|(?:까|을까|ㄹ까|까요|나요|냐)$/u;
 const ASKS_EN = /^(?:what|which|how|why|where|when|who|should|could|can|do|does|did|is|are|would|will)\b/iu;
 /** As many letters as this, or fewer, and it is a few words rather than a thought. */

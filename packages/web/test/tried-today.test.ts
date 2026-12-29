@@ -14,6 +14,8 @@ it('knows the talk by what the row says for them, in both languages, whatever el
 it.each([
   [['응'], null], [['좋아', '화분에 물 주기'], '화분에 물 주기'], [['그건 뭐야?', '저녁에 폰 끄기'], '저녁에 폰 끄기'],
   [['아니 별로야', '엄마한테 전화할래'], '엄마한테 전화할래'], [['고마워 잘게'], null], [[], null],
+  /* never said back on home as a thing to do, whatever was chosen before it */
+  [['다 끝내고 싶어'], null], [['화분에 물 주기', '사실 살기 싫어'], null],
 ])('%s: %s', (after, said) => { expect(whatTheyChose([TRY_ASKS[0]!, ...after])).toEqual({ said }); });
 
 it('one that asks, moved them, and is no longer in the reading is the next of those behind, and never first', () => {

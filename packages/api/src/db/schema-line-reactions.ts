@@ -43,7 +43,7 @@ export const lineReactions = pgTable('line_reactions', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   onceALine: unique('line_reactions_entry_unique').on(table.entryId),
-  onceAPattern: unique('line_reactions_signal_unique').on(table.signalId),
+  onceASignal: unique('line_reactions_signal_unique').on(table.signalId),
   onceAGuess: unique('line_reactions_hunch_unique').on(table.hunchId),
   ofOne: check('line_reactions_of_one_check', sql`num_nonnulls(${table.entryId}, ${table.signalId}, ${table.hunchId}) = 1 AND (${table.entryId} IS NULL) = (${table.topOfMindId} IS NULL)`),
   known: check('line_reactions_kind_check', sql`${table.kind} IN ('moved', 'me', 'try', 'think', 'no')`),

@@ -91,9 +91,9 @@ async function thoughtOf(tx: Tx, profileId: string, id: string): Promise<{ of: '
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
     .where(and(eq(topOfMindEntries.id, id), eq(topOfMinds.profileId, profileId))).limit(1);
   if (line) return { of: 'line', ...line, saveIds: [] };
-  const [pattern] = await tx.select({ id: signals.id, body: signals.statement, revision: signals.statementRevision }).from(signals)
+  const [signal] = await tx.select({ id: signals.id, body: signals.statement, revision: signals.statementRevision }).from(signals)
     .where(and(eq(signals.id, id), eq(signals.profileId, profileId))).limit(1);
-  if (pattern) return { of: 'pattern', ...pattern, readingId: null, saveIds: [] };
+  if (signal) return { of: 'pattern', ...signal, readingId: null, saveIds: [] };
   /* One they answered is no guess any more. */
   const [guess] = await tx.select({ id: hunches.id, body: hunches.body, saveIds: hunches.inspirationIds }).from(hunches)
     .where(and(eq(hunches.id, id), eq(hunches.profileId, profileId), inArray(hunches.status, ['pending', 'replaced']))).limit(1);

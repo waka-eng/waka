@@ -5242,7 +5242,8 @@ them to choose. Pressed, it began a second talk that knew nothing of the first; 
 **The class: a control that starts something, and goes on offering to start it.** An offer that was taken says what
 came of it and leads there. The row says "오늘은 “화분에 물 주기”", in the words they said it in, and opens that talk; with
 nothing chosen yet it goes on with it. It is today's one thing, so tomorrow it is gone, and the 🔥 on the thought is
-not. No words are claimed for them: a nod, a question or a no is not a choice. It is read from the talk itself, so
+not. No words are claimed for them: a nod, a question or a no is not a choice, and a talk that turned to something hard is
+led back to and never quoted as a thing to do. It is read from the talk itself, so
 another phone says the same. The row is one line however long they said it: the thought does not move up for it. Two such talks also stood under one name in 지난 대화, our own sentence; each is called by
 what they said now. **Held by** `line-reactions-home`, `tried-today`, `line-reactions.db`. **Look next** at every
 row that begins a chat: does it know the one it began?

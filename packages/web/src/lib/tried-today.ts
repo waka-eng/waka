@@ -1,3 +1,4 @@
+import { isHard } from './hard-words';
 import { turnMove, isNod } from './turn-move';
 
 /**
@@ -10,7 +11,8 @@ import { turnMove, isNod } from './turn-move';
  * same every time (`TRY_ASKS`), and what they chose is in their own words: the first thing
  * they said after it that is neither a nod, a no, a question nor a goodbye. With nothing
  * like that yet there is still the one talk to go on with, and no words of theirs are
- * claimed for it. Asked by the server and by the page, so a talk just left and the same
+ * claimed for it. If the talk turned to something hard, none of it is said back on home as
+ * a thing to do: the row leads to the talk and no more (`hard-words`). Asked by the server and by the page, so a talk just left and the same
  * talk read on another phone say one thing.
  */
 /** What the row sends for them, in each language, and every wording it has had. ONLY GROWS: a chat is known by it for good. */
@@ -25,6 +27,7 @@ const MOST = 120;
 export function whatTheyChose(said: readonly string[]): { said: string | null } | null {
   const [asked, ...after] = said.map(one => one.replace(/\s+/gu, ' ').trim());
   if (!asked || !TRY_ASKS.includes(asked)) return null;
+  if (after.some(isHard)) return { said: null };
   const chose = after.find(one => one && !isNod(one) && !['no', 'asks', 'ends'].includes(turnMove(one)));
   return { said: chose ? chose.slice(0, MOST) : null };
 }
