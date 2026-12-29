@@ -62,7 +62,9 @@ export function ThoughtDrawing({ spec, from, sentence, question, first, onSeen, 
   return (
     <figure className="waka-drawing" data-draws={draws ? (seen ? '' : 'waits') : undefined} lang={textLang(sentence)}>
       <div className="waka-drawing-space" ref={box}>
-        <div className="waka-drawing-field" role="group" aria-label={said} style={{ width: px(drawing.width), height: px(drawing.height) }}>
+        <div className="waka-drawing-field" role="group" aria-label={said} style={{ width: px(drawing.width), height: px(drawing.height),
+          /* it is never laid out under 300 wide; on a phone narrower than that it is the same drawing, smaller (2026-12-29) */
+          ...(width < drawing.width ? { zoom: width / drawing.width } : {}) }}>
           <svg aria-hidden="true" focusable="false" viewBox={`0 0 ${drawing.width} ${drawing.height}`} width={drawing.width} height={drawing.height}>
             {drawing.rings.map((ring, at) => <circle key={at} className="waka-drawing-ring" data-lit={ring.lit || undefined} data-dotted={ring.dotted || undefined} cx={ring.x} cy={ring.y} r={ring.r} style={after(ring.step)} />)}
             {drawing.lines.map((line, at) => <path key={at} className="waka-drawing-line" d={line.d} pathLength={line.dotted ? undefined : 1} data-lit={line.lit || undefined} data-dotted={line.dotted || undefined} data-quiet={line.quiet || undefined} style={after(line.step, -0.4)} />)}

@@ -3,7 +3,9 @@
    stands is decided in `lib/drawing-layout.ts`, never here: a size or a
    padding set in this file would undo its check that nothing overlaps. */
 @layer chrome {
-.waka-drawing { margin: 0; display: grid; justify-items: center; gap: var(--sp-22); color: var(--moon-ink); container-type: inline-size; }
+/* Its column is the page's, never the drawing's own first width: at 320 that
+   held it 342 wide for good, cut at the window's edge with its sentence (2026-12-29). */
+.waka-drawing { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-22); color: var(--moon-ink); container-type: inline-size; }
 .waka-drawing-space { width: 100%; }
 .waka-drawing-field { position: relative; margin-inline: auto; }
 .waka-drawing-field > svg { position: absolute; inset: 0; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
