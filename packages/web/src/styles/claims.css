@@ -8963,6 +8963,14 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @media (max-width: 374px) {
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; }
 }
+/* HOW LONG IT HAS BEEN RECORDING WAS CUT TO "0" (found in a real WebKit,
+   2026-12-29). Where a phone has no dictation, or refuses it (Siri off), the
+   recorder is the microphone, and Done, Cancel and Save left "0:12" 12px.
+   MEASURED at 390: the clock needs 31px. More cannot be pressed while it
+   records, so it gives the clock its 44px; Done stays under the thumb. */
+@media (max-width: 440px) {
+  .jar-seek.jar-inspiration-composer .waka-note-bar:has(.waka-dock-cancel) .waka-compose-more.waka-compose-more { display: none; }
+}
 
 @media (hover: none) {
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
