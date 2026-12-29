@@ -21,13 +21,14 @@ import type { AttachmentHead } from '../lib/inspiration-attachments.js';
 import { requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { pictureWithoutMetadata } from '../lib/picture-metadata.js';
-import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, sharedPictureKey, talkAt, type PutPicture } from '../lib/share-door.js';
+import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, talkAt, type PutPicture } from '../lib/share-door.js';
 import { createInspirationsRoutes } from './inspirations.js';
 
 const SAID = {
   saved: { en: 'Saved. Only you can see it.', ko: '저장했어요. 나만 볼 수 있어요.' },
   inCohort: { en: 'Saved as public. The people in your program and those who run it can see it.', ko: '공개로 저장했어요. 같은 프로그램 사람들과 운영진이 봐요.' },
   tooBig: { en: 'That is too big to send. Make it smaller and share it again.', ko: '너무 커서 보내지 못했어요. 크기를 줄여서 다시 공유해 주세요.' },
+  tooLong: { en: 'Those words are too long to save at once. Share them in two parts.', ko: '한 번에 저장하기엔 글이 길어요. 둘로 나눠서 공유해 주세요.' },
   unreadable: { en: 'Only a picture, a link or words can be sent from here.', ko: '여기서는 사진, 링크, 글만 보낼 수 있어요.' },
   busy: { en: 'Too many pictures this hour. Try again later.', ko: '한 시간에 보낼 수 있는 사진을 다 보냈어요. 나중에 다시 해 주세요.' },
   notSaved: { en: 'That was not saved. Share it again.', ko: '저장하지 못했어요. 다시 공유해 주세요.' },
@@ -79,6 +80,8 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
     const picture = readPictureKind(bytes);
     const words = picture ? null : readSharedWords(bytes);
     if (!picture && !words) return say(c, 'unreadable', 415);
+    /* They were words, and it said only words can be sent (2026-12-29). */
+    if (words && words.length > SHARED_WORDS_MAX) return say(c, 'tooLong', 413);
 
     let id = await sameShareAlready(db, profileId, picture ? { bytes } : { text: words! }, now);
     const again = Boolean(id);
