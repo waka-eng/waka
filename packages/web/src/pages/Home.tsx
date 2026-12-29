@@ -9464,7 +9464,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      anywhere else, puts everything back exactly.
      HOME AT REST, AND THE LIST OF WHAT WAS SAVED (2026-12-29: 내 영감 refused
      the very thing it is made of): the list gives way to the notepad, as its
-     own "save" does. With the notepad open its own page takes the drop
+     own "save" does. AND PRINCIPLES (2026-12-29), for a file: that page has its
+     own way to a new inspiration, and a picture can be nothing else there. Words
+     let go on it might be meant for a principle, so they are left alone. With the notepad open its own page takes the drop
      (`InspirationComposer`), an opened inspiration's page takes it for that
      one, and a chat puts it on the message being written
      (`ConversationPanel`). Anywhere else a file is refused by the pointer
@@ -9474,11 +9476,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
      listened to. While a save is being prepared the drop is refused in the
      creature's words, never taken and lost. */
   const atTheList = viewNavigation.view?.open === 'saves' && !viewNavigation.view.note && !savedNoteOpen && conversationProfile?.type === 'human';
-  const takesDrop = phase === 'ready' && (homeChromeShown || atTheList) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
+  const atPrinciples = viewNavigation.view?.open === 'principles' && !lineAsked && !openPrinciple && atWall.kind !== 'agent';
+  const takesDrop = phase === 'ready' && (homeChromeShown || atTheList || atPrinciples) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
   const [dropOver, setDropOver] = useState(false);
-  const arrivals = useRef({ takes: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  const arrivals = useRef({ takes: false, takesWords: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
-    takes: takesDrop, touch: touchOnly, busy: preparingInspiration,
+    takes: takesDrop, takesWords: takesDrop && !atPrinciples, touch: touchOnly, busy: preparingInspiration,
     files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
     words: words => {
       const before = draftRef.current.trim();
@@ -9487,7 +9490,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       startNewInspiration();
     },
     /* said by the creature, so where the creature is */
-    refuse: () => { if (atTheList) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
+    refuse: () => { if (atTheList || atPrinciples) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
   useEffect(() => { if (!takesDrop) { attention.current.held = null; setDropOver(false); } }, [takesDrop]);
   /* Going through the rest of theirs, while the server says it is. (Eyes down
@@ -9503,6 +9506,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     };
     /* Words let go in a field (the list's search) are that field's. */
     const intoField = (event: DragEvent) => isEditableTarget(event.target) && ![...(event.dataTransfer?.types ?? [])].includes('Files');
+    const takes = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ? arrivals.current.takes : arrivals.current.takesWords;
     /* A file nothing here takes: "not here", never the browser's own page. */
     const refuse = (event: DragEvent) => {
       if (arrivals.current.touch || !event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return;
@@ -9512,7 +9516,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const ended = () => { own = false; setDropOver(false); };
     const over = (event: DragEvent) => {
       if (own || event.defaultPrevented || !carries(event) || intoField(event)) return;
-      if (!arrivals.current.takes) { refuse(event); return; }
+      if (!takes(event)) { refuse(event); return; }
       event.preventDefault();
       setDropOver(true); attention.current.held = { x: event.clientX, y: event.clientY }; attend();
     };
@@ -9522,7 +9526,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const dropped = (event: DragEvent) => {
       attention.current.held = null; setDropOver(false); attend();
       if (own || event.defaultPrevented || !carries(event) || intoField(event)) return;
-      if (!arrivals.current.takes) { refuse(event); return; }
+      if (!takes(event)) { refuse(event); return; }
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
       const files = [...(event.dataTransfer?.files ?? [])];
@@ -9534,7 +9538,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
       const files = [...(event.clipboardData?.files ?? [])];
       const words = files.length ? '' : plainListText(event.clipboardData?.getData('text/plain') ?? '').trim();
-      if (!files.length && !words) return;
+      if (!files.length && !(words && arrivals.current.takesWords)) return;
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
       if (files.length) arrivals.current.files(files); else arrivals.current.words(words);

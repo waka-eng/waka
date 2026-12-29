@@ -19,20 +19,23 @@ import { useImageWords, type FixOutcome } from '../lib/use-image-words';
 
 export interface ReadWords { status: ImageWordsStatus; text?: string }
 
-export function ReadWordsQuote({ words, locale, onFix, disabled }: {
+export function ReadWordsQuote({ words, locale, onFix, disabled, kind = 'read', startsOpen = false }: {
+  /** Read off a picture, or heard in a recording. */ kind?: 'read' | 'heard'; startsOpen?: boolean;
   words: ReadWords; locale: SupportedLocale;
   /** Absent: Fix is not offered (another account's view, a read-only session). */
   onFix?: (text: string) => Promise<FixOutcome>;
   disabled: boolean;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const label = say(kind === 'heard' ? 'worldTranscript' : 'worldReadWordsLabel');
   const [fixing, setFixing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const [open, setOpen] = useState(false);
+  /* Until it is pressed it stands as the page says: whether these are all there is may be learned after them. */
+  const [asked, setOpen] = useState<boolean | null>(null), open = asked ?? startsOpen;
   /* Opened at the foot of a phone, the words were under the bar. */
-  const shown = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (open) shown.current?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }); }, [open]);
+  const shown = useRef<HTMLDivElement>(null), pressed = useRef(false);
+  useEffect(() => { if (open && pressed.current) shown.current?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }); }, [open]);
   /* ═══ A PICTURE WHOSE WORDS COULD NOT BE READ SAYS NOTHING ABOUT IT
      (founder, 2026-11-12: of "I couldn't make out the words. Which line
      stuck?" under a photo saved with no words, "don't write this thing") ═══
@@ -47,20 +50,20 @@ export function ReadWordsQuote({ words, locale, onFix, disabled }: {
     if (outcome === 'saved') setFixing(null);
     else setNote(say(outcome === 'changed' ? 'worldReadWordsChanged' : 'worldReadWordsFixFailed'));
   };
-  const field = fixing !== null ? <textarea className="waka-note-read-fix" aria-label={say('worldReadWordsLabel')} value={fixing} autoFocus
+  const field = fixing !== null ? <textarea className="waka-note-read-fix" aria-label={label} value={fixing} autoFocus
     disabled={busy} onChange={event => setFixing(event.target.value)} /> : null;
   const act = onFix ? (fixing === null
     ? <button type="button" className="waka-note-read-act" disabled={disabled} onClick={() => { setNote(''); setFixing(words.text ?? ''); }}>{say('worldReadWordsFix')}</button>
     : <button type="button" className="waka-note-read-act" disabled={disabled || busy || !fixing.trim()} onClick={() => { void send(); }}>{say('worldReadWordsFixDone')}</button>) : null;
-  if (words.status === 'reading') return <div className="waka-note-read"><p className="waka-note-read-quiet" role="status">{say('worldReadWordsReading')}</p></div>;
+  if (words.status === 'reading') return <div className="waka-note-read"><p className="waka-note-read-quiet" role="status">{say(kind === 'heard' ? 'worldTranscriptTranscribing' : 'worldReadWordsReading')}</p></div>;
   /* ═══ FOLDED (founder, 2026-12-28, of a screenshot with all its words
      again under it: "so messy design … so messy and long") ═══ The picture
      is what was saved and it already says them. One quiet row opens the
      words, to read large or to correct. */
   return <div ref={shown} className="waka-note-read">
     <button type="button" className="waka-note-read-label" aria-expanded={open} disabled={busy}
-      onClick={() => { if (open) { setFixing(null); setNote(''); } setOpen(!open); }}>
-      <span>{say('worldReadWordsLabel')}</span>
+      onClick={() => { if (open) { setFixing(null); setNote(''); } pressed.current = true; setOpen(!open); }}>
+      <span>{label}</span>
       <svg width="12" height="7" viewBox="0 0 12 7" fill="none" aria-hidden="true"><path d="M1 1l5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open ? <>

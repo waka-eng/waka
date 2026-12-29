@@ -142,6 +142,12 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     timer.current = window.setTimeout(() => void send(value), NOTE_SEND_PAUSE_MS);
   };
 
+  /** Where the caret is: which line a save would take. */
+  const [at, setAt] = useState({ lineStart: 0, lineEnd: 0 });
+  const place = () => { const area = field.current; if (!area) return; const next = linesAt(area.value, area.selectionStart, area.selectionEnd);
+    setAt((was) => (was.lineStart === next.lineStart && was.lineEnd === next.lineEnd ? was : next)); };
+  useEffect(place, [text, read]);
+
   const mark = async () => {
     const area = field.current;
     /* The field, not the last change event: a tap while Korean is still
@@ -163,6 +169,12 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
   const lines = text.split("\n");
   const lit = note ? litLines(note.text, note.marks, text) : new Set<number>();
 
+  /* A SAVED LINE IS NOT OFFERED AGAIN (2026-12-29): with the caret on one, or on
+     nothing but saved ones, the act says it is done. A line with nothing on it is
+     the moment, as an empty note is. */
+  const here = lines.map((line, n) => ({ line, n })).filter(({ line, n }) => n >= at.lineStart && n <= at.lineEnd && line.trim());
+  const done = here.length > 0 && here.every(({ n }) => lit.has(n));
+
   /* Said once: what is lit here is not repeated under the note. */
   const litIds = note ? note.marks.filter((one) => lines.some((line, at) => lit.has(at) && line === note.text.split("\n")[one.lineStart])).map((one) => one.inspirationId).join(" ") : "";
   useEffect(() => { onLit?.(litIds ? litIds.split(" ") : []); }, [litIds]); // eslint-disable-line react-hooks/exhaustive-deps -- when the lit lines change
@@ -178,13 +190,14 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
             {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
           </div>
           <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
-            aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)}
+            aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)} onSelect={place}
             /* Pressed near the foot, what saves it comes up with it (2026-12-28). */
             onFocus={(event) => event.currentTarget.closest(".waka-moment-note-sheet")?.nextElementSibling?.scrollIntoView?.({ block: "nearest" })} />
         </div>
       <div className="waka-moment-note-row">
-        <button type="button" className="waka-moment-note-act" data-act="mark" onMouseDown={(event) => event.preventDefault()} onClick={() => void mark()}>{say(text.trim() ? "weekMark" : "weekMarkMoment")}</button>
-        {text.trim() ? beside : null}
+        <button type="button" className="waka-moment-note-act" data-act="mark" aria-disabled={done || undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (!done) void mark(); }}>{say(done ? "weekMarked" : here.length ? "weekMark" : "weekMarkMoment")}</button>
+        {/* the choice is about the line being saved: beside a saved one it would say what that one is, wrongly */}
+        {here.length && !done ? beside : null}
         {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
       </div>
       </div>

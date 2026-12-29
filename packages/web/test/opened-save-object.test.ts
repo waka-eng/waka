@@ -45,7 +45,7 @@ describe('an opened save', () => {
     /* declared once, before the phone's column rule, so that rule still wins */
     expect(css.split('.waka-over--note .waka-note-picture {').length - 1).toBe(1);
     expect(css.indexOf('.waka-over--note .waka-note-picture {')).toBeLessThan(css.indexOf('.waka-over--note :is(.waka-note-page, .waka-note-loading'));
-    expect(css).toMatch(/@media \(min-height: 560px\) \{\s*\.waka-note-picture \.waka-note-picture-open \{ width: min\(100%, calc\(68dvh \* var\(--pic-ratio, 1\)\)\); \}/);
+    expect(css).toMatch(/@media \(min-height: 560px\) \{\s*\.waka-note-picture \.waka-note-picture-open \{ width: min\(100%, max\(68dvh \* var\(--pic-ratio, 1\), \(68dvh \* var\(--pic-ratio, 1\) - 94%\) \* 999\)\); \}/);
     expect(body('.waka-over--note .waka-over-one > .waka-note-row::before')).toMatch(/background: linear-gradient\(to bottom, transparent, var\(--bg\)/);
   });
 
