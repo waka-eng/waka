@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * WHAT THIS MOCKS, AND WHY (gate G6)
- * `lib/api`'s `fetchCurrentViewer` and `fetchAppleWays`, so the door stands
- * signed out with no server; `navigator.userAgent`, `navigator.standalone` and
+ * `lib/api`'s `fetchCurrentViewer`, `fetchAppleWays` and `login`, so the door
+ * stands signed out with no server and refuses what is typed; `navigator.userAgent`, `navigator.standalone` and
  * `navigator.clipboard`, because which app a page stands in is read from the
  * first two and an address is copied through the third.
  *
@@ -16,7 +16,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/api', async (original) => {
   const real = await original<typeof import('../src/lib/api')>();
-  return { ...real, fetchCurrentViewer: vi.fn(async () => { throw new real.ApiError({ status: 401, message: 'signed out' }); }), fetchAppleWays: vi.fn(async () => null) };
+  return { ...real, fetchCurrentViewer: vi.fn(async () => { throw new real.ApiError({ status: 401, message: 'signed out' }); }), fetchAppleWays: vi.fn(async () => null),
+    login: vi.fn(async () => { throw new real.ApiError({ status: 401, message: 'no' }); }) };
 });
 import { AuthProvider } from '../src/lib/auth-context';
 import { CreatureStage } from '../src/components/onboarding/CreatureStage';
@@ -118,4 +119,23 @@ it('in a real browser nothing of this is there', async () => {
   await open('/login');
   expect(google()).toBe(true);
   expect(host.querySelector('[data-in-app]')).toBeNull();
+});
+
+it('a password that is wrong points at Google only where Google is', async () => {
+  const typed = async (name: string, value: string) => act(async () => {
+    const field = host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value); field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  for (const agent of [KAKAO, `${IPHONE} Version/18.5 Mobile/15E148 Safari/604.1`]) {
+    say('userAgent', agent);
+    await open('/login');
+    if (!host.querySelector('.onb-unfold:not([hidden]) input')) await act(async () => [...host.querySelectorAll('button')].find(one => one.textContent === '다른 방법')!.click());
+    await typed('email', 'someone@example.test'); await typed('password', 'forgotten1');
+    await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+    const way = host.querySelector('.login-recover')?.textContent ?? '';
+    expect(way.includes('브라우저에서 열어'), agent).toBe(!google());
+    expect(way, agent).toContain('Google');
+    act(() => root.unmount()); root = createRoot(host);
+  }
 });

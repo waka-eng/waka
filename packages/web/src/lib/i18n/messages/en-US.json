@@ -31,6 +31,7 @@
   "loginNetworkError": "Couldn’t connect. Check your connection and try again.",
   "loginShareAgain": "Sign in, then share it once more.",
   "loginNoResetYet": "WAKA can’t reset passwords yet. If this is also your Google address, this opens the same account.",
+  "loginNoResetInApp": "WAKA can’t reset passwords yet. If this is also your Google address, open this page in your browser and sign in with Google.",
   "loginPassword": "Password",
   "loginPasswordMin": "Password must be at least {count} characters",
   "loginPasswordRequired": "Password is required",

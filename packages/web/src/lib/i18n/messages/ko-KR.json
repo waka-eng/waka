@@ -31,6 +31,7 @@
   "loginNetworkError": "연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
   "loginShareAgain": "로그인하고 한 번 더 공유해 주세요.",
   "loginNoResetYet": "아직 비밀번호를 다시 설정할 수 없어요. 같은 이메일의 Google 계정이 있으면 이걸로 들어올 수 있어요.",
+  "loginNoResetInApp": "아직 비밀번호를 다시 설정할 수 없어요. 같은 이메일의 Google 계정이 있으면, 브라우저에서 열어 Google로 들어올 수 있어요.",
   "loginPassword": "비밀번호",
   "loginPasswordMin": "비밀번호는 {count}자 이상 입력해 주세요.",
   "loginPasswordRequired": "비밀번호를 입력해 주세요.",

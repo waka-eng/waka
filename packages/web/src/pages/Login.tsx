@@ -595,8 +595,10 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", on
 
           Only under the credentials failure. A network error or an
           unavailable endpoint is not a person who has forgotten
-          something, and offering them a way back in would be noise. */}
-      {wrongCredentials ? <p className="login-recover">{t(locale, "loginNoResetYet")}</p> : null}
+          something, and offering them a way back in would be noise.
+          Inside KakaoTalk or Instagram Google's button is not here to point
+          at (`OpenElsewhere`), so there it says to open a browser first. */}
+      {wrongCredentials ? <p className="login-recover">{t(locale, insideAnApp() ? "loginNoResetInApp" : "loginNoResetYet")}</p> : null}
     </form>
   );
 }
