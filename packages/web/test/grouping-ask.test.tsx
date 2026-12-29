@@ -51,7 +51,7 @@ it('after joining: one press each, said back, and WAKA gets on the bus with them
   await press('[data-start="asks"]');
   expect(host.querySelector('h1')?.textContent).toBe('어느 조예요?');
   /* what for, and who sees it */
-  for (const words of ['만나볼 사람', '어느 투어에서 저장했는지', '나와 WAKA만', '몇 명인지만']) expect(host.textContent).toContain(words);
+  for (const words of ['만나볼 사람', '어느 투어에서 저장했는지', '아무에게도 안 보여 줘요', '거기서 공개한 걸 본 사람은 짐작할 수 있어요', '몇 명인지만']) expect(host.textContent).toContain(words);
   await press('[data-pick="t3"]');
   expect(host.querySelector('h1')?.textContent).toBe('3조! 어느 투어를 가요?');
   await press('[data-pick="v2"]'); await press('[data-pick="b2"]');
