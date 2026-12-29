@@ -2156,6 +2156,21 @@ the words already in the chat, with no model:
   to take it seriously and point to a person or a crisis line. In Korean it
   names 109, the national line open day and night, and 119 for danger now;
   elsewhere it names no number unless they say where they are.
+- **Worn out, or not living** (`lib/weary-words.ts`, 2026-12-30). `plain` is the
+  line above. `unsure` ("다 끝내고 싶어") sets the job aside too, stays with what
+  they said and asks one question: this thing, or being alive at all. A thing
+  named and the talk goes on; anything else is plain. The list misses much that
+  is said sideways, so the writer may answer `kind: "care"` on its own ear, and
+  the gates step aside as they do for the list. In code (`setAside`): 109 in a
+  Korean reply, the question while it is unsure, nothing offered or cited, and
+  plain words of WAKA's own if the writer does not answer. Pills or a cut that
+  may be minutes old put 119 (elsewhere, the local emergency number) first. A
+  chat opened on such a save counts it as said (`opened`), and no other chat is
+  offered it.
+- **Saved instead of said:** `loadSaveMaterials` leaves such a save out, so no
+  writer reads it; the after-save read answers `none` at once; no theme, no
+  opening question and no follow-up is made of it, and home offers no game for a
+  day. The save itself is kept and shown.
 
 The gates read across turns too: a reply that only asks, a second question in a
 row when they asked nothing, the opening line said again, the same idea after a

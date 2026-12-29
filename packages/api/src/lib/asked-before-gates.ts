@@ -14,7 +14,7 @@
  * of the person, where they can say it is not quite so.
  */
 import { gateOneAsk } from './chat-opening-gates.js';
-import { saidHeavy } from './conversation-turn.js';
+import { weary } from './weary-words.js';
 import { leavesForeignWord, lineBarIssue, pointsAtNothing } from './line-bar.js';
 import { besideAddress, onlyAddress } from './quoted-save.js';
 import type { AskedAnswerResult } from './model-provider.js';
@@ -28,7 +28,7 @@ const FEELS = /\b(?:afraid|scared|fear|fears|lonely|loneliness|happy|happier|hap
 /* Telling them, or telling them who they are. */
 const PRESCRIBES = /\byou (?:should|must|need to|have to|ought)\b|\b(?:try|start|stop|remember|make sure|let yourself|give yourself|keep) (?:to |\w+ing\b)|\bdon'?t forget\b|해야 ?(?:해|돼|하|겠)|하세요|보세요|으세요|해 ?봐요|해 ?보면 좋|합시다|시작하면 돼/iu;
 const ABOUT_THEM = /\byou(?:'re| are)? (?:always|never|only ever|tend to|really|truly|clearly)\b|\bpeople like you\b|당신|(?:늘|항상|언제나|절대|한 번도) [^.?!]{0,16}(?:사람|편이|타입)/iu;
-/* Hard days are wider than the words `heavyTalk` steps aside for. Nobody's grief is brought back as a question. */
+/* Hard days are wider than the words `weary-words.ts` holds. Nobody's grief is brought back as a question. */
 const HARD_DAY = /\b(?:died|passed away|funeral|grie(?:f|ving)|panic attack|can(?:'|’)?t (?:cope|breathe|go on)|breaking down|sobbing|cried all|hospice|miscarr\w*|abus(?:e|ed|ive)|assault\w*|hopeless|worst (?:day|week))\b|돌아가셨|장례|세상을 떠|하늘나라|공황|숨이 안 쉬|숨을 못 쉬|무너질 것|무너졌|(?:계속|밤새|펑펑|엉엉) ?울|버틸 수가 없|못 버티|견딜 수가 없|너무 (?:힘들|괴로|외로)|유산했|최악|(?:다|완전|전부) ?망했|학대|폭행|맞고 ?(?:자랐|살)/iu;
 
 export const ASKED_SENTENCE_MAX_EN = 140;
@@ -39,7 +39,7 @@ export const ASKED_SENTENCE_MAX_KO = 64;
 const TENDER = /\b(?:death|dead|die|dies|dying|died|mourn\w*|bereave\w*|grief|griev\w*|funeral|widow\w*|cancer|tumou?r|chemo\w*|diagnos\w*|disease|illness|sick(?:ness)?|surgery|hospital|hospice|clinic|doctor|therap\w*|medicat\w*|medicine|pills?|symptoms?|pain|ill|dementia|suicid\w*|self[- ]harm|abus\w*|assault\w*|divorc\w*|miscarr\w*|pregnan\w*|weight|diet|calories|panic|anxi\w*|insomnia|burn(?:ed|t)? ?out)\b|죽음|죽은|죽었|죽고|돌아가신|돌아가셨|장례|제사|사별|유품|유언|추모|애도|상실|떠나보내|떠나 보내|암(?:이|을|에|은|으로)? ?(?:진단|수술|투병|병동)|투병|항암|진단|질병|질환|병원|병실|수술|입원|퇴원|치료|상담사|의사 선생|처방|증상|통증|아픈|아프|아팠|치매|자살|자해|학대|폭행|이혼|유산했|임신|몸무게|체중|다이어트|칼로리|공황|불면|번아웃|우울/iu;
 /** Grief, health, and everything the standing rules never let WAKA conclude. */
 export const tooTender = (text: string): boolean =>
-  TENDER.test(text) || HARD_DAY.test(text) || saidHeavy([text]) || new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu').test(text);
+  TENDER.test(text) || HARD_DAY.test(text) || weary(text) !== null || new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu').test(text);
 
 /* "Shall we…", "how about…": an offer is taken up, never answered. */
 const OFFERS = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?[?？]["”’'」』)]*$|\b(?:what if|how about|why not|want to|shall we)\b/iu;

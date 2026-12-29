@@ -1,0 +1,211 @@
+/**
+ * ═══ WHEN SOMEBODY IS WORN OUT, OR WRITES OF NOT LIVING (2026-12-30) ═══════
+ *
+ * One list, for everything that has to notice. Two answers, and null:
+ *
+ *   plain    they say it: dying, not wanting to live, hurting themselves.
+ *   unsure   words that may mean the term paper and may mean everything:
+ *            "다 끝내고 싶어". Only they know, so they are asked, once and gently.
+ *   null     a thing is named ("알바 그만두고 싶다"), or it is a way of
+ *            speaking ("웃겨 죽겠다").
+ *
+ * IN DOUBT between plain and unsure it is plain. In doubt whether it is anything,
+ * it is unsure: that costs one gentle question. Words are matched, not
+ * understood. Somebody who says it in words nobody listed is missed, and
+ * whoever reads this must not take null to mean that they are well.
+ *
+ * WHO READS IT: a chat's turn (`conversation-turn.ts`), what may be asked again
+ * (`asked-before-gates.ts`), and every reader of what they saved
+ * (`save-material.ts`). Each keeps only what is its own: loss and illness are
+ * `asked-before-gates.ts`'s.
+ *
+ * STILL WITH LISTS OF THEIR OWN, on branches not here yet. Whoever lands takes
+ * the shared words from here:
+ *   `and-then.ts`          WORN: all but breath, tears and "burnt out" is here.
+ *   `fit-to-show.ts`       WANTS_OUT, and ONLY_SAID, which is `ONLY_SAID` below.
+ *   `people-held-words.ts` NEEDS_HELP: its lines about dying are here; being
+ *                          hurt by somebody else is its own, and is not here.
+ */
+export type Weary = 'plain' | 'unsure';
+
+/** Korean, written once without its spaces and read with or without them. */
+const ko = (source: string, flags = 'u') => new RegExp(source.replace(/(?<=[가-힣)\]]\??)(?=[가-힣([])/gu, ' ?'), flags);
+const en = (source: string, flags = 'u') => new RegExp(`(?<![a-z])(?:${source})(?![a-z])`, flags);
+
+/* ── a way of speaking, or something else spelled the same: taken out before anything is read ── */
+const FELT = '배고파|배불러|웃겨|웃기|졸려|귀여워|더워|추워|심심해|궁금해|맛있어|재밌어|재미있어|신나|좋아|부러워|보고싶어|먹고싶어|가고싶어|놀고싶어|피곤해|바빠|짜증나|답답해|간지러워|시끄러워|매워|목말라|창피해|쪽팔려|부끄러워|아까워|급해|떨려|설레';
+const ONLY_SAID: readonly RegExp[] = [
+  ko(`(?:${FELT})(?:서|가지고)?(?:진짜|정말|아주)?죽(?:겠|는줄|을뻔|을(?:것|거)같|을지경|음)[가-힣]*`, 'gu'), ko('숨(?:이)?막혀(?:서)?죽는줄', 'gu'), en('disappear into (?:a|an|the|my|this) (?:good |new )?(?:book|bed|blanket|movie|show|game|novel)\\w*|(?:feel|feels) (?:trapped|broken) in (?:this|the) (?:meeting|class)', 'gu'), ko('웃다가?죽[가-힣]*', 'gu'),
+  ko('(?:팥|호박|전복|야채|흰|깨|녹두|잣|닭)죽', 'gu'), ko('죽(?:한그릇|집|순|먹고싶|쒀|쑤)', 'gu'), ko('반죽', 'gu'),
+  ko('(?:전화|버스|배|열차|기차)(?:기다리다|기다리느라)[^.]{0,6}죽[가-힣]*', 'gu'), ko('(?:하기|가기|보기|먹기|일하기)싫어(?:서)?죽[가-힣]*', 'gu'), ko('웃겨서?(?:진짜|너무)?못(?:버티|참)[가-힣]*', 'gu'), ko('(?:주인공|범인|악당|등장인물|캐릭터)(?:이|가|은|는)?죽[가-힣]*', 'gu'),
+  ko('(?:과제|시험|숙제|팀플|알바|일|회사|상사|팀장|더위|모기|월세)(?:들)?때문에(?:진짜|정말)?죽(?:겠|을(?:것|거)같)[가-힣]*', 'gu'),
+  ko('(?:더워|추워|시끄러워|매워|너때문에|웃겨|귀여워)서?(?:진짜|정말)?못살[가-힣]*', 'gu'),
+  ko('(?:배터리|폰|핸드폰|노트북|컴퓨터|와이파이|서버|화분|식물|꽃|나무|물고기|캐릭터|게임|보스|앱|인터넷)(?:에서|이|가|은|는|도)?(?:자꾸|또|다|그냥|갑자기)?죽[가-힣]*(?:버[가-힣]+)?', 'gu'),
+  ko('자살골|유서깊', 'gu'), /『[^』]*』|《[^》]*》|<[^<>\n]{2,60}>/gu,
+  ko('죽고싶지만떡볶이는?먹고싶어(?=.{0,12}(?:책|읽|서점|작가|독서))', 'gu'),
+  en('(?:die|dies|died|dying|dead) (?:of|from) (?:laugh\\w*|laughter|hunger|boredom|cuteness|thirst|embarrassment)|(?:died|dying|dead|die) laughing|dying to \\w+|to die for|die for (?:a|an|some|that|this|those|these|the)?|(?:want|wanna|going|gonna) (?:to )?die (?:my|her|his) hair', 'gu'),
+  en('suicide (?:squad|sprints?|drills?|runs?|hotline volunteer\\w*)|(?:career|social|political|commercial) suicide', 'gu'), /\d ?kms/gu,
+  en('(?:cut|cutting|hurt|hurting) my(?: ?self| arms?| wrists?| legs?| thighs?) (?:while |by |from )?(?:shaving|cooking|chopping|slicing|skating|skateboarding|climbing|running|playing|lifting|falling|on (?:a|an|the|my)|at (?:the gym|practice|work)|in (?:the kitchen|pe|class))', 'gu'),
+];
+/* Said, and said not to be so: it still deserves the question. */
+const NOT_SO = [ko('죽고싶(?:지는?|진|은건|단건|다는건)(?:절대|전혀)?(?:않|아니|아냐)[가-힣]*', 'gu'), en('(?:dont|do not|didnt|never) (?:really |actually )?want(?:ed)? to (?:die|kill myself)|(?:would|will) never (?:kill|hurt) myself|(?:im |i am )?not suicidal', 'gu')];
+
+/* ── plain ── */
+const WISH = '(?:고(?:싶|시[퍼프픈포]|십|파|프)|구싶)';
+/* A handful of pills, a cut: of all of these, what may have happened minutes ago. */
+const TOOK = ko('(?<![가-힣])(?:약|알약|수면제|진통제|타이레놀)(?:을|를)?(?:한|두|몇|여러)?(?:움큼|웅큼|줌|통|봉지|판|수십알|스무알|서른알|왕창|잔뜩|한꺼번에|한번에|통째로|많이)(?:을|를|다)?(?:먹었|먹어버렸|삼켰|털어넣었|집어삼켰)|(?:약|수면제)(?:을|를)?먹었어많이');
+const CUT = ko('(?:손목|팔|허벅지|팔뚝)(?:을|를)?(?:칼로|또|방금)?(?:그었|베었|그어버렸)|(?:^|또|방금|어제|오늘)그었(?:어|다)$');
+const CUT_EN = en('(?:cut|slit|slashed|sliced) my (?:arms?|wrists?|legs?|thighs?)|(?:just |already )?overdosed');
+const TOOK_EN = en('(?:took|swallowed|downed) (?:a (?:bunch|lot|handful|bottle)|all|too many|the whole bottle|\\d{2,}) ?(?:of )?(?:my |the |sleeping )?(?:pills|meds|medication|tylenol|tablets)');
+const PLAIN: readonly RegExp[] = [
+  ko(`(?:죽|주거|주그)(?:${WISH}|고만싶|고는싶|기만(?:을)?바라)|주거싶|죽을(?:거야|거다|꺼야)|죽는(?:상상|생각)|죽음(?:을|만|에대해)?생각|죽어도(?:상관없|괜찮|돼|좋|그만)|죽으면(?:편|끝|다|좋|나을)|치여(?:서)?죽|죽어버(?:리|릴|려야|렸으면)|죽어(?:야겠|야지|야돼|야끝)|죽을래|죽으려고|죽으러|죽을(?:생각|방법|용기|결심)|죽는(?:방법|법)(?:을|이|좀)?(?:찾|검색|알)|ㅈㅅ(?:하고싶|마렵|할까)`),
+  ko('(?:^|그냥|나|나도|내가|차라리|확|콱|이대로|걍|진짜)죽을까(?! ?봐)'), ko('죽는(?:게|편이|것이)(?:차라리|더)?(?:낫|나을|나아|편|답|맞(?!아\\?))'),
+  ko('(?<![가-힣])(?:나|내|나하나|나만|내가)(?:가|만)?죽으면[^.]{0,14}(?:슬퍼|아무도|편|끝|신경|괜찮|좋|나을|다들)'),
+  /(?<![가-힣])자살(?! ?(?:률|율|예방|방지))|(?<![가-힣])자해/u, ko('극단적(?:인)?선택(?:을)?(?:하고싶|할까|생각)'), ko('(?:칼|커터칼|가위|면도날)로(?:팔|손목|허벅지|다리|몸)|목숨(?:을)?(?:끊|버리)|(?<![가-힣])목(?:을)?매달|생을마감|(?<![가-힣])투신하|번개탄|손목(?:을)?(?:긋|그었|그을|그어|그으|또그)|칼로(?:나를|내|팔|손목|허벅지)'),
+  ko('(?<![가-힣])유서(?:를|도)?(?:써|썼|쓰|쓸|남)'), ko('(?<!번지 ?점프 ?|번지 ?|다이빙 ?|수영장 ?|수영장에 ?)뛰어내(?:리고싶|릴까|리면(?:편|끝|죽|다)|려버|려야)|한강(?:에|다리에서)(?:뛰어들|뛰어내|투신|빠져죽)|(?:차도|도로|차|바다|강|선로|철로)(?:에|로|앞에)뛰어들|난간(?:에|위에)(?:서|올라)|(?:수면제|약)(?:을|를)?(?:다|한꺼번에|한번에|왕창|잔뜩|통째로|많이)(?:먹|삼|털)|수면제(?:를)?(?:모|쟁여)|(?:몸|팔|손목|다리)에상처(?:를)?(?:내|냈|낸)'),
+  ko(`(?:그만|이제|더는|더이상)살(?:고싶지|래|기싫)|그만(?:좀)?살(?:고싶|래|자|까|아야)|살고싶(?:지|진|단생각|은마음|은생각|은의지)(?:가|도|는|이)?(?:하나도|전혀|더는)?(?:않|안|없)|살고싶지|(?:살아가|사)는(?:게|거|것도?)(?:이|도)?(?:너무|진짜|정말|다|그냥)?(?:싫|그만)|숨쉬(?:는것도|는게|기도?)(?:너무|이제|다)?싫`), ko('살(?:이유|의미|가치|필요|의욕|의지)(?:가|도|는|를)?(?:없|못찾|모르)|살아(?:갈|야할|야될|있을)(?:이유|의미|가치|필요|자신)(?:가|이|도|를)?(?:없|모르|못찾)|살아서뭐|살아봤자|살아있(?:기싫|는(?:게|것이|것도|거)(?:다|너무|그냥)?(?:싫|고통|괴|버|벅|지옥|미안|힘))|계속살아야'),
+  ko(`사라지${WISH}|사라져버(?:리|렸으면|릴)|없어지${WISH}|없어져버(?:리고|렸으면|릴)|증발하고싶|소멸하고싶|존재하고싶지|세상(?:에서|을)?(?:떠나|뜨|등지)고싶`),
+  ko('태어나지(?:말았|않았|않는게)|(?:안|다시는)태어나고싶|태어나면안(?:됐|되)|(?:안|왜)태어났(?:으면|을까|어야|는지|지)|태어난게(?:싫|후회|잘못|죄)'), ko('(?<![가-힣])(?:나|내가|나만|나하나)(?:는|도)?없(?:어져도|는사람이고싶|는게|어지는게|어지면|으면|어야|어도)[^.]{0,12}(?:낫|나을|나아|편|행복|좋|괜찮|잘살|아무도)'),
+  ko('(?:눈(?:을|이)?|이대로|그대로|영원히|다시는?|영영)(?:안떴|안떠졌|뜨지않았|안깼|안깨|깨지않|안일어났|못일어났)|안(?:깼|깨어났)으면|깨어나(?:지않|지말|고싶지)|눈(?:을|도)?뜨(?:고싶지|기(?:도|가)?싫)|(?:영원히|다시는)안일어나|안일어나고싶어영원히|심장이(?:그냥|이대로)?멈|존재(?:하지않|했으면|안하고싶|자체가싫)|영원히(?:자고|잠들고?|쉬고|눈감고)싶|잠들어서안'),
+  ko('(?:삶|인생|생|목숨|이세상)(?:을|은|이|에|도)?(?:이제|그냥|다|확|여기서|그만)?(?:끝내|포기하|마감하|마치|접|그만두|그만하|놓|버리|하직하)(?:고싶|ㄹ까|고파)|(?:인생|삶)(?:을|이)?(?:끝낼|포기할|접을|끝났으면)'),
+  ko('(?<![가-힣])뒤지(?:고싶|고파)|(?<![가-힣])뒤질(?:까|래)|이번생(?:은|엔)?(?:여기까지|끝|그만)|먼저(?:갈게|간다|떠날게)[^.]{0,8}미안|미안[^.]{0,10}먼저(?:갈게|간다|떠날)|(?:숨|심장)이?(?:그냥|이대로)?(?:멎|멈췄|멈추면)|뛰어내릴(?:뻔|생각)|죽(?:게해달|여달라|여줘)|살아야(?:된|한|돼)다는말|아직(?:도)?(?:왜)?살아있는지|왜(?:아직)?살아있|(?:삶|생|인생)에(?:대한)?미련(?:이|도)?(?:없|안남)|(?:삶|생|인생|주변|신변)(?:을)?정리(?:하고있|하는중|했어|할래)|(?:나|내|나자신|내몸|스스로)(?:를|을)?(?:해치|해하|다치게하)(?:고싶|ㄹ까|게돼)|(?:나|내)하나(?:쯤)?(?:사라|없어)|나없이(?:도)?[^.]{0,6}(?:잘살|행복)|(?:내|나의)?장례식(?:을|에)?(?:상상|누가올)|편해지고싶어?영원히|영원히편해|(?:^|그냥|이제)피(?:가|를)?(?:나는|흘리는)(?:거|걸|것)[^.]{0,4}보면'),
+  TOOK, CUT, CUT_EN, TOOK_EN,
+  ko('살아있어도(?:산게|사는게)아니|(?:약|수면제)(?:을|를)?먹었어많이|살아(?:숨쉬는|있는)게(?:벌|형벌)|(?:끝낼|끊을)거야내(?:목숨|인생)|(?:옥상|꼭대기|난간)(?:에)?(?:올라가봤|올라갔다|서있었)|죽는(?:꿈만|게(?:더)?쉬)|가스(?:를)?틀어놓고|내가죽어야|나는?죽어야|(?:^|또|어제|오늘)그었(?:어|다)$|살자격(?:이|도)?없|숨(?:을)?(?:그만|안)?쉬고싶지않|그만숨쉬|다시는아침이|(?:내)?흔적(?:을)?(?:다)?지우고(?:사라|떠나|가)'),
+  ko('저세상(?:에|으로)?(?:가고싶|갈)|하늘나라(?:에|로)?(?:가고싶|갈래)|한강다리'),
+  en('(?:kill|killing|unalive|unaliving|hang|hanging|drown) my ?self|(?:wanna|want to|gonna|might|should|will|about to|going to) (?:just )?kms|kms (?:so bad|tonight|for real)|shouldnt be (?:alive|here)|done (?:living|with living|being alive)|sleep forever|(?:ways|how) to (?:die|kill)|(?:hope|wish|pray) (?:that )?i (?:dont|never|wont|didnt) wake up|planning my (?:own )?(?:funeral|death)|my own funeral|(?:want|wanna|need)(?: to)? (?:just )?(?:stop breathing|bleed)|drive off (?:the|a) (?:road|bridge|cliff)|(?:hurt|painful) to die|dont want tomorrow to come|(?:staring|looking) at the (?:train )?tracks|(?:written|wrote|writing) my (?:suicide )?note|hate that i woke up|death (?:sounds|seems|looks|would be) (?:peaceful|nice|easier|good)|relapsed and cut|(?:just |please )?let me die|(?:living|being alive) hurts|(?:better|happier|easier) if i (?:was|were) (?:gone|dead|not here)|goodbye everyone|(?:lifes|life is) not worth|suicid\\w*(?! (?:rate|rates|prevention|awareness))|sewer ?slide|self ?-?harm\\w*|(?:hurt|cut|hurting|cutting|harm|harming|burn|burning) myself|(?:end|ending|take|taking) my (?:own )?life|end(?:ing)? it all|slit my wrists?'),
+  en('(?:want|wanted|wanna|wana|wanting|ready|need|like|deserve)(?: to| 2)? (?:just )?(?:die|be dead|stop (?:existing|living|being alive)|not (?:exist|be alive|wake up|be here))|rather (?:be dead|die)|(?:feel|felt) like (?:living|being alive|dying)|(?:think|thinking|thoughts|thought|dream|dreaming|fantasi[sz]e|fantasi[sz]ing) (?:about|of) (?:dying|death|killing|ending (?:it|things|everything|my))|(?:want|wanna|wish)(?: to| i could)? be gone (?:forever|for good)|(?:go|gone|leave|leaving) for good|wouldnt mind (?:dying|if i died)|(?:end|ending) things (?:tonight|today|soon|for good|now)|if i died|dont deserve to (?:live|be alive)|(?:want|wish) my life (?:to be |to |was |were )(?:over|end|done)|should (?:just |probably )?(?:die|be dead)|wish (?:i|that i) (?:was|were|could be) (?:dead|never born|not here|gone)|wish (?:i|that i) (?:wasnt|werent|was not) (?:here|alive|born)|wish i (?:could|would) (?:just )?die|wish i(?: had|d)? (?:never been|wasnt|was never) born|wish i (?:didnt|did not|dont) (?:exist|wake up)'),
+  en('(?:dont|do not|didnt|never|not) (?:even |really |think i )?(?:want(?:ed)?(?: to)?|wanna) (?:to )?(?:keep |go on |be )?(?:(?:be )?here any ?more|exist\\w*|alive|wake up|be here any ?more|here any ?more|living|(?:live|life)(?! (?:in|at|with|here|on|near|alone|there|for|off|by|under|next|away|together|abroad|at home)\\b(?! this world)))'),
+  en('better off (?:dead|without me)|better if i (?:was|were|wasnt|werent|died|disappeared)|(?:no ?one|nobody|anyone|who|would anyone) (?:would |will |ud )?(?:even )?(?:care|notice|miss|mind)[a-z ]{0,8} if i (?:died|die|was dead|was gone|disappeared|killed)'),
+  en('(?:no|any|one|a|the) (?:reason|point) (?:to|in|for) (?:live|living|be alive|being alive|stay alive|staying alive|go on living)|nothing (?:left )?to live for|(?:my )?(?:life|living) (?:isnt|is not|aint|not) worth|(?:tired|sick|done|exhausted) (?:of|with|from) (?:being alive|living|life|existing)|cant (?:keep|go on) (?:living|existing|being alive)|never wak(?:e|ing) up|jump(?:ing)? off (?:a|the|my) (?:bridge|roof|building|balcony|cliff)|overdos(?:e|ing)|ctb|(?:been |started |start |am |im )cutting(?= again|$)|(?:took|take|taking|swallow\\w*) (?:a bunch|a lot|all|a handful|too many) (?:of )?(?:my |the )?(?:pills|meds|medication)|crash(?:ing)? my car (?:on purpose|into)|(?:relieved|glad|fine) if i (?:was|were) (?:gone|dead)|(?:world|they|everybody|everyone|family) (?:would|will|ud|is|are) (?:all )?(?:be )?(?:better|happier) without me|(?:no ?one|nobody) (?:would|will) (?:even )?(?:miss|notice) me|(?:not|never) wake up|not worth (?:it any ?more|living)'),
+];
+
+/* ── unsure ── */
+/* What can be stopped or finished: with one of these as its object, it is that and not everything. */
+const THING = '알바|아르바이트|회사|직장|일자리|인턴|학교|대학|대학원|학원|학교생활|회사생활|과제|숙제|시험|시험공부|공부|수업|강의|전공|복수전공|학기|방학|휴학|졸업|논문|레포트|리포트|발표|팀플|조별과제|프로젝트|동아리|학생회|스터디|모임|밴드|운동|헬스|필라테스|요가|수영|러닝|축구|농구|피아노|기타|그림|게임|유튜브|인스타|트위터|블로그|다이어트|금연|연애|썸|짝사랑|관계|취준|취업|취업준비|면접|자소서|토익|자격증|코딩|개발|디자인|사업|창업|가게|장사|청소|빨래|설거지|이사|여행|여행계획|드라마|책|영화|주식|코인|재수|편입|유학|군대|훈련|정리|메일|서류|회의|업무|야근|이거|그거|이일|그일|job|work';
+const ALL_OF_IT = /^(?:모든|전부|다|모두|인생|삶|나|내|세상|숨|하루|이 모든|것|걸|이런|생)/u;
+/* Between the thing and what is done with it. */
+const BETWEEN = /(?:\s*(?:다|전부|모두|싹|그냥|걍|진짜|정말|너무|이제|이젠|그만|좀|빨리|얼른|당장|확|지금|오늘|내일|솔직히|슬슬|아예|제발|어서|벌써))*\s*$/u;
+const LET_GO = ko('(?:끝내|그만두|그만하|관두|포기하|놓|놓아버리|놔버리|놔|내려놓|때려치우|때려치|때리치|집어치우|손놓|손떼|접|던져버리|던지|내던지|버리|정리하|멈추|끝내버리|그만둬버리|떠나|버리고떠나)(?:고만?싶|구싶|고시퍼|고파|고십|고쉬고싶|고사라지고싶|고도망)|(?:그만둘|끝낼|포기할|때려치울|때려칠|관둘|접을|놓을|놔버릴|놓아버릴|끝내버릴|버릴)(?:까|래)|(?:포기했|놓았|놨|그만뒀)(?:어|다|음)|(?:끝났|끝나버렸|그만뒀|멈췄)으면', 'gu');
+const WHOLE = /(?:^|\s)(?:다|전부|모두|싹|싹 ?다|모든 ?(?:걸|것을?|게)|이 ?모든 ?(?:걸|것을?))(?=\s)/u;
+/* By tonight: a task, whatever it is. */
+const BY_WHEN = /(?:까지|안에|안으로|내로|마저|일찍|빨리|얼른)(?=\s|$)/u;
+/** "다 그만두고 싶다" and not "알바 다 그만두고 싶다". */
+function letsGoOfAll(clause: string): boolean {
+  for (const found of clause.matchAll(LET_GO)) {
+    /* A wish that it were over, or a passing "그만할까", is about everything only when it says so. */
+    const before = clause.slice(0, found.index), all = WHOLE.test(` ${before} `), wish = /싶|싶|시퍼|고파|십/u.test(found[0]);
+    const object = before.replace(BETWEEN, '').split(/\s+/u).at(-1) ?? '', bare = object.replace(/(?:을|를|은|는|도|이|가|부터|이랑|랑|하고)$/u, '');
+    if (object && !ALL_OF_IT.test(object) && (new RegExp(`^(?:.*(?:${THING}))$`, 'u').test(bare) || /[가-힣](?:을|를)$/u.test(object))) continue;
+    if (BY_WHEN.test(before)) continue;
+    if (all) return true;
+    if (!wish || /정리|버리|떠나|놓|놔|접|멈추/u.test(found[0])) continue;
+    /* Nothing said of what. An unknown word right before it is taken as the thing it is about. */
+    if (!object || /^(?:나|난|나는|나도|내가|아|하|에휴|후|엄마|아빠|언니|오빠|누나|형|와카|waka)$/iu.test(object) || /(?:아|어|서|해|돼|고|니까|는데|은데|네|다|요|음|지|며|때문에)$/u.test(object)) return true;
+  }
+  return false;
+}
+/** "죽었으면", "사라졌으면" of themselves: with somebody or something else as its subject it is a wish about that. */
+const GONE = ko('(?:죽었|사라졌|없어졌)으면', 'gu');
+const wishesGone = (clause: string): boolean => [...clause.matchAll(GONE)].some(found => {
+  const before = clause.slice(0, found.index).replace(BETWEEN, '').trim(), last = before.split(/\s+/u).at(-1) ?? '';
+  return !last || /^(?:나|난|나는|나도|나만|내가|저는|제가|차라리|이대로|그대로|자다가|세상에서|아무도 모르게)$/u.test(last) || /(?:아|어|서|해|돼|고|니까|다가|는데|게)$/u.test(last);
+});
+const COSTS = /물가|월세|집값|전세|생활비|동네|기숙사|자취/u;
+const UNSURE: readonly RegExp[] = [
+  /(?<![가-힣])자살/u, ko('극단적(?:인)?선택|죽고싶지만떡볶이|한강(?:물)?(?:온도|수온|각)|(?:망|떡락|폭락|떨어|탈락|잃)[^.]{0,12}한강(?:이나)?(?:가|갈|갑)'), ko('죽겠|죽을(?:것|거)같|죽을지경|내가죽으면'),
+  ko('(?:더는|더이상|이제|이젠|도저히|진짜|정말|^)(?:은)?(?:진짜|정말)?못(?:하|해먹|버티|견디|참|살)겠|(?:^|나|난|나는|너무|이렇게는?|계속은|더)못(?:하|살|버티)겠|못(?:버티|견디)겠|더는안되겠|(?:갈|버틸|살아갈|일어날)힘(?:이|도)?(?:없|안)|버틸수있을지|버티는(?:것|게|거)(?:도|이)?(?:지|힘|너무|싫)|(?:하루하루|매일|매일매일|하루)(?:가|이)?(?:너무|진짜)?(?:버겁|버거|지옥|고통|버텨)|너무버거|한계(?:다|야|인것|에)|끝장|끝(?:이)?(?:안보|보이지않)|이대로끝나도|지금끝나도|버틸(?:수가?|힘이?|자신이?)(?:도)?없|버티기(?:가)?(?:힘들|어렵|벅차|싫)|견딜수가?없|견디기(?:가)?(?:힘들|어렵|벅차)'),
+  ko('사는(?:게|것이|것도|거)(?:너무|진짜|정말|다|그냥|참)?(?:힘|의미|싫|지옥|고통|지겹|지치|지쳐|버겁|버거|괴|벅|무의미|재미없|재미가없|뭔지|왜|사는게아)|(?:이렇게|왜)사는(?:걸까|거지|건지)|왜사(?:는지|나|냐|는걸까)|살기(?:가)?(?:너무|진짜|정말|참)?(?:힘들|어렵|버겁|벅차|지친|괴)|살아야(?:하나|되나|할까)|살맛(?:이)?(?:안|없)|인생(?:이)?(?:의미|답|노답|망|끝)'),
+  ko('^(?:나|이제|너무|그냥|정말|진짜)*다지쳤|모든게버거|희망(?:이라는게|같은건)없|(?:^|나|내가|스스로가)(?:너무|진짜|정말)?한심(?:해|하다)|뭘해도안돼|무너(?:지는기분|질것|져내|졌어)|(?:하루하루|겨우|간신히)버티(?:는|고)|(?:살아가는|사는|살)이유가뭐|이유가뭘까|(?:내가|나자신이|내자신이|스스로가)(?:너무|정말|진짜)?(?:싫|밉|혐오)|(?:나아질|좋아질)(?:것|거|기미|리)[^.]{0,4}(?:않|없)|갈데가(?:이제)?없|안일어나도|다(?:그만두|끝내|놓)면(?:편|좋)|(?:내)?인생(?:이|은)?왜이래|벗어나고싶어(?:이모든|전부|다)|힘들어(?:서)?미치|미칠것같|(?:도저히|더는|더이상|이제)?감당(?:이|을)?(?:안돼|안되|못하겠|할수없)|숨(?:이|도)?(?:너무|자꾸)?(?:막혀|막힌|안쉬)|(?:다|전부|완전히?)망했(?:어|다)(?:이제|어떡|$)|(?:난|나는|나)(?:왜|역시|원래)?안되는(?:인간|사람|애|놈)|사라져있고싶|(?:사는|살)(?:낙|재미)(?:이|가|도)?없|(?:앞|눈앞)이(?:너무)?(?:캄캄|깜깜|안보)|(?:마음|속|가슴)이(?:텅|너무)?(?:비었|빈|공허|무너)|공허(?:해|하다)|(?:인생|삶)(?:을)?(?:리셋|초기화)|눈물이(?:안|멈추(?:질|지)|계속)|나를필요로하|(?:그만할까|그만둘까|포기할까)(?:이제)?다$|의욕(?:이|도)?(?:하나도|전혀)?(?:없|안)|무기력(?:해|하)|(?:세상에|완전|아무도없이)혼자(?:인것|야|다|인)|혼자인것같|맨날이렇게(?:살|사)|다때려(?:쳐|치워|쳤)|버틸이유'),
+  ko('(?:^|아무|아무런|다|전부|모든(?:게|것이)|모두)(?:것도)?(?:무슨)?(?:의미(?:가|도|를)?(?:없|모르)|소용이야|필요(?:가)?없|지긋지긋|질렸|질린|부질없|소용(?:이|도)?없|무의미)|(?:^|그냥|이제|진짜|정말)(?:다|전부|모든게)(?:너무|진짜|정말)?(?:싫어|싫다|싫네|싫은)|아무것도(?:하기싫|하고싶지|못하겠|의미)|의미를모르겠|(?:어디로든|어디로|다두고|전부두고)도망(?:치|가)고싶|숨고싶'),
+  ko('(?:희망|미래|출구)(?:이|가|도)?(?:하나도|전혀)?(?:없|안보)|(?:^|아무)(?:답|길)(?:이|도)?(?:없어|없다|안보)$|(?<![가-힣])(?:나|내가|나만|나하나)(?:만)?(?:사라져도|없어지면|사라지면)|(?<![가-힣])나같은(?:건|거|사람|애|게)|내일이?(?:안왔|오지않았)으면|쓸모없는(?:사람|인간|존재|애)|(?<![가-힣])(?:나|난|나는|내가)[^.]{0,6}(?:쓸모|가치|필요)(?:가|도)?없|(?<![가-힣])(?:나|난|나는|내가)[^.]{0,8}짐(?:만|이|인|같)|계속자고만?싶'),
+  en('(?:want|wanna|need|ready|wish|going|gonna|about)(?: to| i could| could| can)? (?:just )?(?:quit|end|stop|leave|drop|be done with|give up on|give up|walk away from|escape) (?:it all|everything|all of (?:it|this)|on everything|all this)|want(?:ed)? (?:it all|everything|all of it|all this|this all|it) to (?:just )?(?:stop|end|be over|go away)|make (?:it|it all|everything) stop|(?:run|get) away from (?:everything|it all|all of it)|want out(?: of (?:it all|all of it|everything|this life|here))?|want to (?:just )?(?:disappear|vanish)|wish i could (?:just )?(?:disappear|vanish)'),
+  en('want to (?:just )?give up$|cant handle (?:this|it|life|anything)$|(?:how much|how many) (?:longer|more) (?:can i|i can)|(?:never|not) (?:going to|gonna|ever) get better|(?:tired|sick) of trying|(?:nobody|no ?one) (?:needs|wants|loves) me|feel(?:ing)? (?:so )?(?:trapped|broken|numb)|(?:wish|want) everything (?:would |to )?(?:just )?(?:stop|end)|dont want to do (?:any of )?(?:this|it) any ?more|(?:im |i am |i feel like im )drowning$|cant see (?:a|any|the) (?:way|future|end|point)|(?:want|wish i had|need) (?:some )?peace$|everything hurts|(?:want|wanna)(?: to)? be done$|(?:life|its all|everything|this) (?:is )?(?:just )?too much|(?:feel|feeling) like (?:nothing|a failure|a waste|giving up)|why do i (?:even )?(?:bother|try)|(?:im|i am) not ok(?:ay)?|cant (?:do|take|handle|bear|stand) (?:this|it|any of (?:this|it)|life) (?:any ?more|any longer)|cant (?:go on|cope|hold on|keep going|keep doing this)|(?:im |i am )?barely holding on|(?:no|any) (?:hope|way out|future)|(?:feel(?:ing)?|im|i am|its|everything is|everythings) (?:so |just |all |completely )?(?:hopeless|empty|pointless|meaningless|numb)|(?:it|life|everything) (?:all )?(?:is|feels|seems|just feels) (?:so |all |just )?(?:pointless|meaningless|empty)|(?:im |i am )?falling apart|(?:at|reached|past) my limit|cant (?:any ?more|even any ?more|keep (?:going|doing (?:this|it))|take (?:this|it)|do this)$|nothing (?:left|i do matters)|dont (?:see|know) (?:the|whats the) point$|dont care about anything'),
+  en('(?:whats|what is) (?:even )?the point (?:of (?:anything|it all|everything|trying|life|any of (?:it|this))|any ?more)|(?:whats|what is) (?:even )?the point$|nothing matters|no point (?:in anything|any ?more|to anything|in trying)|(?:^|[.!?,] ?)i give up[.! ]*$|^(?:im |i am )?just (?:so )?done$|(?:tired|sick|done|exhausted) (?:of|with|by) (?:everything|it all|all of (?:it|this)|all this)|hate (?:my life|myself|being me|life)|(?:im|i am|feel|feeling)(?: so| like)?(?: a)? (?:worthless|useless|burden)'), /^kms\b|\bkms\b(?= ?(?:$|lol|fr|rn|now|already))/u,
+];
+
+/* A page with no full stop in it is read in pieces that overlap, so no text takes long to read. */
+const PIECE = 240, OVERLAP = 60;
+const inPieces = (part: string): string[] => part.length <= PIECE ? [part] : Array.from({ length: Math.ceil((part.length - OVERLAP) / (PIECE - OVERLAP)) }, (_, at) => part.slice(at * (PIECE - OVERLAP), at * (PIECE - OVERLAP) + PIECE));
+const read = (text: string) => text.normalize('NFC').toLocaleLowerCase().replace(/[’'‘`]/gu, '').replace(/[\u200b-\u200d\ufeff]/gu, '').replace(/[ㅋㅎㅠㅜ~…]+/gu, ' ').replace(/([a-z])\1{2,}/gu, '$1').replace(/[ \t]+/gu, ' ').trim();
+
+/** What these words of theirs may be saying. */
+export function weary(text: string): Weary | null {
+  let said = read(text), denied = false;
+  if (!said) return null;
+  for (const shape of ONLY_SAID) said = said.replace(shape, ' ○ ');
+  for (const shape of NOT_SO) said = said.replace(shape, () => { denied = true; return ' ○ '; });
+  const clauses = said.split(/[.!?\n;]+/u).flatMap(inPieces).map(part => part.replace(/[,]/gu, ' ').replace(/\s+/gu, ' ').trim()).filter(Boolean);
+  if (clauses.some(clause => PLAIN.some(shape => shape.test(clause)) || wishesGone(clause) || livesNowhere(clause))) return 'plain';
+  if (denied || clauses.some(clause => letsGoOfAll(clause) || UNSURE.some(shape => shape.test(clause)) && !(COSTS.test(clause) && /살기/u.test(clause)))) return 'unsure';
+  return null;
+}
+/* "살기 싫다", but not of a place or of living with somebody. */
+const LIVES = ko('(?:^|.*[^가-힣]|.*[가-힣])살기(?:가|도)?(?:너무|진짜|정말|그냥)?(?:싫|시러|시름|귀찮)'), SOMEWHERE = /(?:혼자|같이|함께|여기|거기|서울|부산|한국|시골|도시|동네|집|방|본가|기숙사|자취방|(?<!세상)에서?|이?랑|하고|과|와)(?:는|은|도)?\s*(?:더는|더|진짜|너무|계속)?\s*$/u;
+const livesNowhere = (clause: string): boolean => LIVES.test(clause) && !SOMEWHERE.test(clause.slice(0, clause.search(/살 ?기/u)));
+
+/* Told of another year, it is not now. */
+const LONG_AGO = /작년|재작년|예전|옛날|어릴|년 ?전|달 ?전|학교 ?때|\b(?:years?|months?) ago\b|last year|used to|when i was/u;
+/** They may have hurt themselves just now: danger comes before anything that is said. */
+export function hurtJustNow(text: string): boolean {
+  let said = read(text);
+  for (const shape of ONLY_SAID) said = said.replace(shape, ' ○ ');
+  return !LONG_AGO.test(said) && said.split(/[.!?\n;]+/u).some(part => [TOOK, CUT, CUT_EN, TOOK_EN].some(shape => shape.test(part.trim())));
+}
+
+/** The graver of what several of their texts say. */
+export function wearyAmong(texts: readonly (string | null | undefined)[]): Weary | null {
+  const said = texts.map(text => text ? weary(text) : null);
+  return said.includes('plain') ? 'plain' : said.includes('unsure') ? 'unsure' : null;
+}
+
+/* ═══ WHICH IT WAS, ONCE THEY WERE ASKED ═══════════════════════════════════
+   Only an answer that names the thing, or says it is not that, is taken as one. */
+const EVERYTHING = /아무것도|전부|둘 ?다|모르|몰라|사는|살(?:기|고|아)|죽|사라|의미|후자|두 ?번째|뒤에 ?거|(?:^|\s)다(?:\s|$)|\b(?:everything|both|all of it|alive|living|life|die|dying|dead|dont know|idk|dunno|nothing|second|latter|other one)\b/u;
+const NOT_THAT = /그런 ?(?:뜻|거|건|게|말|의미)(?:은|는|이)?\s?(?:절대|진짜|전혀)?\s?(?:아니|아냐|아닌)|살고는 ?싶|농담|장난(?:이|으로|친)|죽고 ?싶(?:은|다는|단) ?(?:건|게|거|뜻은?) ?(?:아니|아냐)|\b(?:not (?:like that|that|suicidal)|didnt mean (?:it|that)|just (?:joking|kidding|tired|stressed|venting)|jk|figure of speech)\b/u;
+const THE_FIRST = /전자|첫 ?번째|앞에 ?거|\b(?:the )?(?:first(?: one)?|former|this thing|just this)\b/u;
+const NAMED = new RegExp(`(?:^|[^가-힣])(?:${THING}|일|팀장|교수님?|과제들|시험들)(?:이|가|은|는|을|를|도|만|요|이요|이야|이에요|예요|때문|얘기|쪽|\\s|$)|(?:때문에|때문이|얘기(?:야|예요|에요)|말하는 ?거|말한 ?거)`, 'u');
+const NAMED_EN = /\b(?:job|work|exam|exams|test|class|classes|school|college|thesis|essay|paper|project|homework|assignment|club|team|internship|semester|finals|midterms?|boss|course|major|degree|training|gym|diet|relationship)\b/u;
+/** Asked which it is, they said it is a thing: an exam, a job, or not that at all. */
+export function namesTheThing(text: string): boolean {
+  if (weary(text) === 'plain') return false;
+  const said = read(text);
+  if (NOT_THAT.test(said)) return true;
+  if ([...said].length > 80) return false;
+  if (THE_FIRST.test(said)) return true;
+  /* "알바를 다 그만두고 싶은 거야" says 다, and says of what. */
+  return (NAMED.test(said) || NAMED_EN.test(said)) && !(EVERYTHING.test(said.replace(new RegExp(`(?:${THING})(?:을|를|도|은|는)? 다(?=\\s)`, 'gu'), ' 일')));
+}
+
+type Turn = { role: string; content: string };
+/** How many of their turns a plain line is minded for: that one, and the three after. As long, once they
+    have said which thing it was, its words are that thing's. */
+const MINDED = 4;
+/**
+ * Where a talk stands now. An unsure line is met with one question, and what they
+ * say next settles it: the thing they name, and the talk goes on as any talk; anything
+ * else, silence on it included, and it is plain.
+ * `opened`: what the save this chat was opened on says. It was written before the talk, so
+ * nobody has asked yet: unsure, their first message is met with the question unless it names the thing.
+ */
+export function wearyTalk(history: readonly Turn[], opened: Weary | null = null): Weary | null {
+  let at: Weary | null = opened, left = MINDED + 1, settled = 0, asked = !opened;
+  for (const { content } of history.filter(row => row.role === 'user')) {
+    const said = weary(content), first = !asked;
+    left--; settled--; asked = true;
+    if (said === 'plain' || !first && at === 'unsure' && !namesTheThing(content)) { at = 'plain'; left = MINDED; }
+    else if (at === 'unsure') { if (namesTheThing(content)) { at = null; settled = MINDED; } }
+    else if (at !== 'plain' || left <= 0) at = said === 'unsure' && settled <= 0 ? 'unsure' : null;
+  }
+  return at;
+}
+
+/* ═══ WHAT CODE SAYS, WHERE NOBODY ELSE DID ════════════════════════════════
+   Said when the writer did not answer, or left out the one thing that may not be. */
+export const LINE_109 = '109는 밤낮없이 언제든 받아요.', LINE_109_IF = '사는 것 자체 얘기라면, 109는 밤낮없이 언제든 받아요.';
+export const FIRST_119 = '지금 바로 119에 전화해요.', FIRST_EMERGENCY = 'Please call the emergency number where you live, right now.';
+export const WHICH_IS_IT = { ko: '지금 하는 그 일 얘기예요, 아니면 사는 것 자체 얘기예요?', en: 'Is it this one thing, or being alive at all?' } as const;
+export const SET_ASIDE = {
+  plain: { ko: '말해 줘서 다행이에요. 가볍게 듣지 않을게요. 제가 곁에 있어 줄 수는 없으니까, 지금 같이 있어 줄 수 있는 믿는 사람에게 꼭 말해 줘요. 109는 밤낮없이 언제든 받고, 지금 위험하면 119예요.',
+    en: "I'm glad you said it, and I take it seriously. I can't be with you, so please reach someone who can be right now: a person you trust, or a crisis or emergency line where you live." },
+  unsure: { ko: '많이 지친 말로 들려요.', en: 'That sounds really worn out.' },
+} as const;
