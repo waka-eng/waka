@@ -17,6 +17,7 @@
  * only offered where it works (`canShare`).
  */
 import { useCallback, useMemo, useState } from "react";
+import { isMobileBuild, platformServices } from "./platform";
 
 /**
  * A file saved through a throwaway link: the one copy of this, for the share
@@ -54,8 +55,8 @@ export function useShareImage(blob: Blob | null, names: { download: string; shar
 
   const { file, canShare } = useMemo(() => {
     const made = blob && typeof File === "function" ? new File([blob], names.share, { type: "image/png" }) : null;
-    let shareable = false;
-    try {
+    let shareable = isMobileBuild && Boolean(made);
+    if (!isMobileBuild) try {
       shareable = Boolean(made && typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [made] }));
     } catch {
       /* Saving the image stays available. */
@@ -98,16 +99,18 @@ export function useShareImage(blob: Blob | null, names: { download: string; shar
     try {
       /* Files only. No title, no text, no URL: what leaves is the picture
          the person is looking at, and nothing they did not see. */
-      await navigator.share({ files: [file] });
-      setNotice("shared");
+      if (isMobileBuild) { if (await (await platformServices()).handFile(file, names.share) === "handed") setNotice("shared"); }
+      else { await navigator.share({ files: [file] }); setNotice("shared"); }
     } catch (error) {
-      if ((error as { name?: string }).name !== "AbortError") setNotice("unavailable");
+      if ((error as { name?: string }).name !== "AbortError") setNotice(isMobileBuild ? "downloadFailed" : "unavailable");
     } finally {
       setBusy(false);
     }
-  }, [blob, file, canShare, busy, copyFallback, copy]);
+  }, [blob, file, canShare, busy, copyFallback, copy, names.share]);
 
-  return { busy, notice, setNotice, canShare, canCopy, download, copy, share };
+  /* THE APP HAS ONE WAY OUT: a web view downloads nothing and said it had
+     (2026-12-29). The phone's sheet saves too, so there it is only Share. */
+  return { busy, notice, setNotice, canShare, canCopy, canDownload: !isMobileBuild, download, copy, share };
 }
 
 /** The catalogue line for a notice, the same on every share surface. */

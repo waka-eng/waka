@@ -122,6 +122,28 @@ permission prompts and denial recovery still require a physical iPhone.
 The official Keyboard 8.0.6 plugin (MIT) resizes the native WebView when typing;
 Android uses `adjustResize`. This keeps sign-in controls above the keyboard.
 
+## Being told things on the phone
+
+`@capacitor/push-notifications` 8.1.4 (MIT, 123 kB unpacked) asks the phone and
+gives its token: Apple's own on an iPhone, Google's (FCM) on Android. So the
+server needs both senders. `packages/web/src/lib/notices.ts` holds the rules:
+asked once, from a press, and only when there is somebody to hear from.
+
+A build asks nobody by default. Set `WAKA_PUSH_READY=ios,android` (or one of
+them) when building, once the server can really send. Android also needs its
+Firebase project's `android/app/google-services.json`; without it registering
+closes the app, so the build refuses. An iPhone build needs Push Notifications
+switched on for the app's identifier; `aps-environment` is in the entitlements.
+
+What the sender must send: `chatId` (a UUID) as custom data at the top level of
+Apple's payload, or in FCM's `data`, beside a visible notification. Nothing else
+is read. Android's channel is `people`, which the manifest names as the default.
+
+## Handing files over
+
+`@capacitor/share` 8.0.4 (MIT, 41 kB) opens the phone's own sheet for a picture
+of home, a drawn card and the export. A web view has no download.
+
 ## Public link associations
 
 Native configurations declare stage-specific consumer HTTPS paths; API/OAuth

@@ -204,9 +204,6 @@ export async function conversationMemory(db:Reader,profileId:string,conversation
  * `profileId` is that account's person; otherwise null. The one ownership
  * rule for a chat's agent: checked when the chat is started, and again every
  * time it is read. */
-export async function accountAgent(db:Reader,profileId:string,agentId:string):Promise<string|null>{
-  return (await ownedAgent(db,profileId,agentId,false))?.id??null;
-}
 async function ownedAgent(db:Reader,profileId:string,agentId:string,withPolicy:boolean){
   /* One self-join: policy rides the existing owned-agent query. */
   const person=alias(profiles,'person');

@@ -42,7 +42,7 @@ cpSync(dist, staging, { recursive: true });
 const licenses = [
   ['@capacitor/core', 'mobile'], ['@capacitor/ios', 'mobile'], ['@capacitor/android', 'mobile'],
   ['@capacitor/app', 'mobile'], ['@capacitor/browser', 'mobile'], ['@capacitor/filesystem', 'mobile'],
-  ['@capacitor/keyboard', 'mobile'],
+  ['@capacitor/keyboard', 'mobile'], ['@capacitor/haptics', 'mobile'], ['@capacitor/share', 'mobile'], ['@capacitor/push-notifications', 'mobile'],
   ['pretendard', 'web'],
 ];
 mkdirSync(resolve(staging, 'licenses'), { recursive: true });

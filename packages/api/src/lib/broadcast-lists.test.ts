@@ -11,6 +11,8 @@ import { describe, expect, it } from 'vitest';
 import {
   adminHubAvailable,
   broadcastItemInputSchema,
+  broadcastListIdFor,
+  broadcastToCohortsSchema,
   createBroadcastListSchema,
   listSaveRequestId,
   updateBroadcastListSchema,
@@ -95,5 +97,35 @@ describe('broadcast-list schemas and gates', () => {
         url: 'https://example.com',
       }).success,
     ).toBe(false);
+  });
+
+  it('derives deterministic UUIDv5 list ids for broadcastToCohorts and validates its strict schema', () => {
+    const author = '11111111-2222-4333-8444-555555555555';
+    const req = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const g1 = '10000000-0000-4000-8000-000000000001';
+    const g2 = '10000000-0000-4000-8000-000000000002';
+
+    const id1 = broadcastListIdFor(author, req, g1);
+    expect(id1).toBe(broadcastListIdFor(author.toUpperCase(), req.toUpperCase(), g1.toUpperCase()));
+    expect(id1).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(new Set([id1, broadcastListIdFor(author, req, g2), broadcastListIdFor(g2, req, g1)]).size).toBe(3);
+
+    const valid = {
+      requestId: req,
+      groupIds: [g1, g2],
+      title: 'Shared lines',
+      items: [{ kind: 'text', body: 'One line.' }],
+      publish: true,
+    };
+    expect(broadcastToCohortsSchema.safeParse(valid).success).toBe(true);
+    // Rejects talk attached to 2+ programs
+    expect(broadcastToCohortsSchema.safeParse({ ...valid, groupMomentId: author }).success).toBe(false);
+    // Allows talk attached to exactly 1 program
+    expect(broadcastToCohortsSchema.safeParse({ ...valid, groupIds: [g1], groupMomentId: author }).success).toBe(true);
+    // Rejects duplicate groupIds, empty items, item id, or unknown audience
+    expect(broadcastToCohortsSchema.safeParse({ ...valid, groupIds: [g1, g1] }).success).toBe(false);
+    expect(broadcastToCohortsSchema.safeParse({ ...valid, items: [] }).success).toBe(false);
+    expect(broadcastToCohortsSchema.safeParse({ ...valid, items: [{ id: author, kind: 'text', body: 'x' }] }).success).toBe(false);
+    expect(broadcastToCohortsSchema.safeParse({ ...valid, audience: 'everyone' }).success).toBe(false);
   });
 });

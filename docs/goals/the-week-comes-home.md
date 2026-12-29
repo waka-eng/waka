@@ -1659,3 +1659,66 @@ notice changed.
 **Not known:** no real Tiro file has been tried; no live model has put a passage into Korean. A free Tiro note past its limit is masked, and its Markdown does not say so: that text would be quoted as it is. The notes API gives a hundred paragraphs at a time; a file holding only the first page places only the marks in it. A name said aloud stays in the words.
 
 **Check on a phone (dev, cohort switch on):** in the console open a talk, choose a `.txt` with `00:10 안녕하세요` in it, tick the yes, send. As a student with a mark ten seconds in, open the talk: the words are beside the mark. Take it down: they are gone.
+
+### 2026-12-29 — Phase 9: who is near, the matching half
+
+**The question.** The organizers agreed to build the matching now and to decide later how a match is shown. One wanted team, bus and tour as a filter first, since people otherwise meet only late at night. The other wanted them as extra weight and never a limit, since in the evening anybody can talk to anybody.
+
+**The rule that joins them.** What two people share decides who is a candidate. Being about to be in the same small place decides which good candidate comes first. Every pair carries its nearest real chance to talk. Nobody is matched for the bus alone.
+
+**Built, server only, behind `WAKA_COHORTS` (off).** Migration 0152, additive.
+- The organizer's list of teams, buses and tours, and whose a moment is when it is not everybody's. A bus ride is one moment for each bus.
+- A student picks their own from that list: one team, one bus, any number of tours. No list of names is uploaded. The organizer reads totals under the floor.
+- `lib/meeting-round.ts`, a pure function. A round uses it once the organizer has a list; with none it is the rule it was, held beside a copy of that rule.
+- The chance is kept beside the meeting as a reference: a moment, or an evening's time. It is served to nobody and is not in the export, because it says where the other person will be.
+
+**Measured** (`pnpm eval:meeting-round`, free, offline, invented students; the pull is the product's own function). 150 students, teams of eight, four buses, five tours, five days, a round at half past twelve each day, twelve invented weeks. One in ten saves once; the most save forty times.
+
+| | Today's rule | Only who shares a place | Near (built) |
+|---|---|---|---|
+| With a suggestion, an average round, of those with a save by then | 98.1% | 97.3% | **99.6%** |
+| At least one in the week, of all 150 | 97.6% | 97.5% | 97.7% |
+| Average pull | 3.46 | 3.20 | 3.32 |
+| Pairs who do share an interest | 52.7% | 49.0% | 51.1% |
+| In one small place later that day | 39.0% | 52.1% | **53.3%** |
+| Any chance to talk later that day | 100% | 100% | 100% |
+| Two of one team (chance is about 4.7%) | 4.5% | 6.2% | **1.2%** |
+| Students with under two in the week | 8.1 | 8.5 | 7.4 |
+| Most rounds anybody sat out with a save there | 2 | 3 | **1** |
+
+The hard filter wins no line: it gives up more of what people share and puts no more of them in one place. The fewest anybody had is none, under every rule: somebody whose one save comes after the last round, or who shares nothing rare.
+
+**The weight**, six weeks each. A quarter keeps 96% of today's pull. Past it, what is shared starts to pay for the place.
+
+| Weight | 0 | 0.1 | **0.25** | 0.5 | 1 | 3 |
+|---|---|---|---|---|---|---|
+| Average pull | 3.36 | 3.37 | **3.31** | 3.24 | 3.01 | 2.67 |
+| Share an interest | 51.8% | 51.6% | **52.6%** | 49.7% | 45.6% | 40.1% |
+| One small place that day | 36.5% | 42.1% | **53.3%** | 63.7% | 77.0% | 91.5% |
+
+**One's own team.** Counted like any other place, 6.4% of pairs are teammates; counted for nothing, 3.7%; taken off by the same quarter, 1.0%, for 0.02 of pull. They sit together all week, so it is taken off. A strong enough pull still suggests a teammate.
+
+**Tried and dropped.** Letting whoever had the fewest choose first cost a tenth of the pull and reached almost nobody more: who is missing is missing because they have not saved. Strongest first, then a place found for whoever is still alone, reaches more and costs little.
+
+**Five students, one day** (January 10; forty invented days, a round every ninety minutes):
+
+| | Today's rule | Only who shares a place | Near |
+|---|---|---|---|
+| With a suggestion, an average round, of those with a save by then | 38.4% | 38.4% | 39.1% |
+| At least one in the day | 87.5% | 87.5% | 88.0% |
+| Average pull | 1.51 | 1.51 | 1.48 |
+| Two of one team (chance is 40%) | 40.7% | 40.7% | 39.4% |
+
+Five people on one bus have ten pairs and most share nothing rare, so the 95% is not there to be had, and near is the same as today's. January 10 can test whether a suggestion feels right, not this rule.
+
+**A guide, not proof.** The students are dice and everybody in them has picked their team, bus and tours. What a pair does with a chance is not in it.
+
+**For the founder, before a round reads this with real students.** The notice (`cohort-notice.ts`, `2026-12-29-draft-3`) does not cover it. "What is kept" lists "what you save in WAKA during this program (words, links, screenshots, recordings), when you saved it, when you opened a shared list, and which lines you saved from it": no team, bus or tour, and nowhere that WAKA suggests who to meet. It also closes the list of what organizers see (the Korean ends in 만 봐요, only), and how many picked each team is not on that list: "totals for the whole program" is the nearest. Not changed here.
+
+### 2026-12-29: the two screens for teams, buses and tours
+
+- **Organizer** (`/cohort-console/c/:id/groupings`, a door beside the talks): a column of names pasted from a spreadsheet is the list in one press, a repeated name once. A block of several columns is refused, because the column beside is most often the students. A name opens to rename or remove; what on the schedule is in the way is named and opens. Whom a talk is for is chosen in the talk.
+- **Student**: asked after joining and on the program's page, one question at a time, one press each, only what the program has. "아직 몰라요" is remembered on the device and sent to nobody; another device asks once more. What it is for and who sees it stands with the first question. One row on the program's page says what they picked and changes it.
+- **Two tours at once**: a save is their own tour's, or nobody's. While one is on and they have said none, the program's page asks which.
+- **Held by code until the notice covers it**: the server adds no team, bus or tour while the notice in force does not name them (`COHORT_NOTICE_COVERS_GROUPINGS`, none today), and the organizer's page says so in one line, with no field. The constant is set in the commit that changes the notice; a test fails when it is set and the text does not name all three in both languages.
+- **What the asking line says of who can know**: the answer is shown to nobody, but it can be guessed. A suggestion serves a name alone, no reason and no place, yet it leans to people of one bus; and a save made public during their own tour stands under that tour. The line says both. If a suggestion is ever shown with its place, the line changes with it.

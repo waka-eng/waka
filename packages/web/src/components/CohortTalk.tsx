@@ -30,7 +30,7 @@ import { linkWords } from "../lib/link-words";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 import { supportedRecordingType } from "../lib/use-audio-recording";
-import { momentNow } from "../lib/week-moment";
+import { isOn } from "../lib/week-moment";
 import { dateWords, dayIn, timeIn } from "../lib/words";
 import { HomeBar } from "./HomeBar";
 import { MomentNote } from "./MomentNote";
@@ -109,7 +109,7 @@ export function CohortTalk({
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const now = Date.now();
-  const isLive = momentNow([moment], now) !== null;
+  const isLive = isOn(moment, now);
   const started = Date.parse(moment.startsAt) <= now;
   const when = `${dayIn(Date.parse(moment.startsAt), timezone, locale)} ${timeIn(Date.parse(moment.startsAt), timezone, locale)}`;
 

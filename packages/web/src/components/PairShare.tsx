@@ -64,7 +64,7 @@ export function PairShare({ saves, locale, onClose }: { saves: readonly [CloseSa
     return () => { open = false; window.clearTimeout(wait); stop.abort(); if (url) URL.revokeObjectURL(url); };
   }, [asks, attempt]);
 
-  const { busy, notice, download, share } = useShareImage(card?.blob ?? null, NAMES, { fallback: 'copy' });
+  const { busy, notice, canDownload, download, share } = useShareImage(card?.blob ?? null, NAMES, { fallback: 'copy' });
   const title = say('pairAskFriend');
   return <>
     <button className="jar-review-backdrop" type="button" tabIndex={-1} aria-hidden="true" onClick={onClose} />
@@ -83,7 +83,7 @@ export function PairShare({ saves, locale, onClose }: { saves: readonly [CloseSa
       <footer>
         <span className="jar-share-actions">
           <button type="button" className="jar-share-word" aria-label={say('worldShareSheet')} disabled={!card || busy} onClick={() => void share()}>{say('worldShare')}</button>
-          <button type="button" className="jar-share-word jar-share-word--quiet" disabled={!card || busy} onClick={download}>{say('worldShareDownload')}</button>
+          {canDownload ? <button type="button" className="jar-share-word jar-share-word--quiet" disabled={!card || busy} onClick={download}>{say('worldShareDownload')}</button> : null}
         </span>
         {notice ? <p role="status" className="jar-share-quiet">{say(SHARE_NOTICE_KEY[notice])}</p> : null}
       </footer>

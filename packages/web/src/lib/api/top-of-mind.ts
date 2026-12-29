@@ -11,13 +11,17 @@
  * about them changed in the move; they had simply never been filed.
  */
 
+import type { LineReaction, LineReactionKind } from "../line-reactions";
 import type { ApiAttachmentSummary } from "./attachments";
 import type { LitSource, LitSpan } from "./inspirations";
 import {
+  ApiError,
   apiPath,
+  deleteJson,
   getJson,
   patchJson,
   postJson,
+  putJson,
   type ProfileScoped,
 } from "./http";
 
@@ -59,7 +63,7 @@ export interface ApiGroundSave {
 /** What is said first on home in place of a line that asks, with its own saves:
     a pattern it rests on, a line of an earlier reading that still holds, or a
     principle they said yes to. Exactly one of the ids is set. */
-export interface ApiStates { signalId?: string; entryId?: string; principleId?: string; text: string; /** `text` is their words, put where this was. */ old?: string; groundSaves?: ApiGroundSave[] }
+export interface ApiStates { signalId?: string; entryId?: string; principleId?: string; text: string; /** `text` is their words, put where this was. */ old?: string; groundSaves?: ApiGroundSave[]; /** What they felt at it. */ reaction?: LineReaction }
 
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:
@@ -94,6 +98,8 @@ export interface ApiTopOfMindEntry {
   states?: ApiStates | null;
   /** On the first entry: what else can be said first once what states was read on an earlier day; absent on an older server. */
   also?: ApiStates[];
+  /** What they felt at it (`line-reactions`). */
+  reaction?: LineReaction;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -159,17 +165,27 @@ export interface ApiTopOfMindVersion {
  * error: a profile with nothing to read has nothing on its board.
  */
 export async function fetchTopOfMind(
-  options: ProfileScoped = {},
+  options: ProfileScoped & {
+    /** The line that stands first on this device (`lines-read`), so it is sent
+        even when a newer reading no longer holds it. The server keeps nothing. */
+    stands?: string;
+  } = {},
   signal?: AbortSignal,
 ): Promise<ApiTopOfMind | null> {
-  const query = options.profile
-    ? `?profile=${encodeURIComponent(options.profile)}`
-    : "";
+  const query = new URLSearchParams();
+  if (options.profile) query.set("profile", options.profile);
+  if (options.stands) query.set("stands", options.stands);
+  const asked = query.toString();
   const body = await getJson<{ topOfMind: ApiTopOfMind | null }>(
-    apiPath(`/top-of-mind${query}`),
+    apiPath(`/top-of-mind${asked && `?${asked}`}`),
     "Failed to load your top of mind",
     signal,
-  );
+  ).catch((error: unknown) => {
+    /* A server from before `stands` refuses the whole question: ask as before. */
+    if (options.stands && error instanceof ApiError && error.status === 400) return { topOfMind: null, again: true };
+    throw error;
+  });
+  if ("again" in body) return fetchTopOfMind({ profile: options.profile }, signal);
   return body.topOfMind ?? null;
 }
 
@@ -188,6 +204,34 @@ export async function fetchTopOfMindVersion(artifactId: string, options: Profile
   const body = await getJson<{ topOfMind: ApiTopOfMind }>(
     apiPath(`/top-of-mind/versions/${encodeURIComponent(artifactId)}${query}`), "Failed to check this reading", signal);
   return body.topOfMind;
+}
+
+/** One thought of theirs, and what they saved between the one before it and this one. */
+export interface ApiPastThought {
+  id: string;
+  text: string;
+  /** When it was first said. */
+  at: string;
+  /** It is in the reading that stands now. */
+  live: boolean;
+  /** It came after the next one in the list: the two share something. */
+  follows: boolean;
+  /** Their own words over a line they put right. */
+  theirs?: true;
+  /** What they felt at it, as it stands now. */
+  reaction?: LineReactionKind;
+  /** `talk`: the talk whose note it was marked in. */
+  movedBy: Array<ApiGroundSave & { talk?: string }>;
+  groundSaves: ApiGroundSave[];
+}
+
+/** How their thoughts changed, newest first, a page at a time; empty when there is only one. */
+export async function fetchPastThoughts(options: ProfileScoped & { before?: string } = {}): Promise<{ thoughts: ApiPastThought[]; next: string | null }> {
+  const query = new URLSearchParams();
+  if (options.profile) query.set("profile", options.profile);
+  if (options.before) query.set("before", options.before);
+  const asked = query.toString();
+  return getJson(apiPath(`/top-of-mind/past${asked && `?${asked}`}`), "Failed to read what was on your mind");
 }
 
 /**
@@ -301,6 +345,18 @@ export async function releaseTopOfMindEntry(
  */
 export async function reportLineMet(entryId: string, act: "seen" | "opened"): Promise<void> {
   await postJson(apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/met`), { act }, "Failed to note this line");
+}
+
+/** What they felt at a line, given or changed; null takes it back. `line`: the words in front of them.
+    `days`: the days it already stood first here. */
+export async function reactToLine(entryId: string, line: string, kind: LineReactionKind | null, days?: readonly string[]): Promise<LineReaction | null> {
+  const at = apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction`), failed = "Failed to keep that";
+  return (kind ? await putJson<{ reaction: LineReaction | null }>(at, { kind, line, ...(days?.length ? { days } : {}) }, failed)
+    : await deleteJson<{ reaction: LineReaction | null }>(at, { line }, failed)).reaction;
+}
+/** A line a reaction keeps, or brought back, stood first on this day of theirs. */
+export async function reportReactionDay(entryId: string, day: string): Promise<void> {
+  await postJson(apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction/day`), { day }, "Failed to note this day");
 }
 
 /** Home said what answered an old question: it is not said again after today. */

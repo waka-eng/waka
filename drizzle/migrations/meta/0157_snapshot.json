@@ -1,6 +1,6 @@
 {
   "id": "8305b6ce-7788-437e-865a-1dc84b5d23b9",
-  "prevId": "0df06d51-bee8-4f23-b5e1-b5f7ea329002",
+  "prevId": "f77a8827-ffda-42a7-a30f-6866a2ad457c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11775,6 +11775,227 @@
       },
       "isRLSEnabled": false
     },
+    "public.cohort_grouping_members": {
+      "name": "cohort_grouping_members",
+      "schema": "",
+      "columns": {
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grouping_id": {
+          "name": "grouping_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cohort_grouping_members_one_team_one_bus": {
+          "name": "cohort_grouping_members_one_team_one_bus",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"cohort_grouping_members\".\"kind\" <> 'tour'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cohort_grouping_members_person_idx": {
+          "name": "cohort_grouping_members_person_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cohort_grouping_members_grouping_fk": {
+          "name": "cohort_grouping_members_grouping_fk",
+          "tableFrom": "cohort_grouping_members",
+          "tableTo": "cohort_groupings",
+          "columnsFrom": [
+            "group_id",
+            "grouping_id",
+            "kind"
+          ],
+          "columnsTo": [
+            "group_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "cohort_grouping_members_member_fk": {
+          "name": "cohort_grouping_members_member_fk",
+          "tableFrom": "cohort_grouping_members",
+          "tableTo": "group_members",
+          "columnsFrom": [
+            "group_id",
+            "profile_id"
+          ],
+          "columnsTo": [
+            "group_id",
+            "profile_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "cohort_grouping_members_pk": {
+          "name": "cohort_grouping_members_pk",
+          "columns": [
+            "grouping_id",
+            "profile_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.cohort_groupings": {
+      "name": "cohort_groupings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "cohort_groupings_group_id_groups_id_fk": {
+          "name": "cohort_groupings_group_id_groups_id_fk",
+          "tableFrom": "cohort_groupings",
+          "tableTo": "groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "cohort_groupings_group_id_id_unique": {
+          "name": "cohort_groupings_group_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "group_id",
+            "id"
+          ]
+        },
+        "cohort_groupings_group_id_id_kind_unique": {
+          "name": "cohort_groupings_group_id_id_kind_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "group_id",
+            "id",
+            "kind"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "cohort_groupings_kind_check": {
+          "name": "cohort_groupings_kind_check",
+          "value": "\"cohort_groupings\".\"kind\" IN ('team', 'bus', 'tour')"
+        },
+        "cohort_groupings_label_check": {
+          "name": "cohort_groupings_label_check",
+          "value": "length(btrim(\"cohort_groupings\".\"label\")) BETWEEN 1 AND 60"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.group_consents": {
       "name": "group_consents",
       "schema": "",
@@ -12091,6 +12312,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "grouping_id": {
+          "name": "grouping_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -12141,6 +12368,21 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "group_moments_grouping_fk": {
+          "name": "group_moments_grouping_fk",
+          "tableFrom": "group_moments",
+          "tableTo": "cohort_groupings",
+          "columnsFrom": [
+            "group_id",
+            "grouping_id"
+          ],
+          "columnsTo": [
+            "group_id",
+            "id"
+          ],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -14543,6 +14785,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "chance_moment_id": {
+          "name": "chance_moment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "chance_evening_at": {
+          "name": "chance_evening_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -14603,6 +14857,21 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "cohort_meetings_chance_moment_fk": {
+          "name": "cohort_meetings_chance_moment_fk",
+          "tableFrom": "cohort_meetings",
+          "tableTo": "group_moments",
+          "columnsFrom": [
+            "group_id",
+            "chance_moment_id"
+          ],
+          "columnsTo": [
+            "group_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "cohort_meetings_first_member_fk": {
           "name": "cohort_meetings_first_member_fk",
           "tableFrom": "cohort_meetings",
@@ -14648,6 +14917,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "cohort_meetings_chance_check": {
+          "name": "cohort_meetings_chance_check",
+          "value": "\"cohort_meetings\".\"chance_moment_id\" IS NULL OR \"cohort_meetings\".\"chance_evening_at\" IS NULL"
+        },
         "cohort_meetings_ordered_check": {
           "name": "cohort_meetings_ordered_check",
           "value": "\"cohort_meetings\".\"first_profile_id\" < \"cohort_meetings\".\"second_profile_id\""
@@ -14958,6 +15231,248 @@
         "home_line_choices_shape": {
           "name": "home_line_choices_shape",
           "value": "CASE WHEN jsonb_typeof(\"home_line_choices\".\"candidates\") = 'array'\n    THEN \"home_line_choices\".\"shadow_pick\" >= 0 AND \"home_line_choices\".\"shadow_pick\" < jsonb_array_length(\"home_line_choices\".\"candidates\") ELSE false END AND \"home_line_choices\".\"reactions_read\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.account_reaction_limits": {
+      "name": "account_reaction_limits",
+      "schema": "",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "minute_started_at": {
+          "name": "minute_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "minute_count": {
+          "name": "minute_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "hour_started_at": {
+          "name": "hour_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "hour_count": {
+          "name": "hour_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "account_reaction_limits_account_id_accounts_id_fk": {
+          "name": "account_reaction_limits_account_id_accounts_id_fk",
+          "tableFrom": "account_reaction_limits",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.line_reactions": {
+      "name": "line_reactions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "top_of_mind_id": {
+          "name": "top_of_mind_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entry_id": {
+          "name": "entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body_revision": {
+          "name": "body_revision",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "feedback_id": {
+          "name": "feedback_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "days": {
+          "name": "days",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "line_reactions_person_idx": {
+          "name": "line_reactions_person_idx",
+          "columns": [
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "line_reactions_feedback_idx": {
+          "name": "line_reactions_feedback_idx",
+          "columns": [
+            {
+              "expression": "feedback_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "line_reactions_profile_id_profiles_id_fk": {
+          "name": "line_reactions_profile_id_profiles_id_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "line_reactions_feedback_id_feedback_id_fk": {
+          "name": "line_reactions_feedback_id_feedback_id_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "feedback",
+          "columnsFrom": [
+            "feedback_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "line_reactions_reading_fk": {
+          "name": "line_reactions_reading_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "top_of_minds",
+          "columnsFrom": [
+            "profile_id",
+            "top_of_mind_id"
+          ],
+          "columnsTo": [
+            "profile_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "line_reactions_entry_fk": {
+          "name": "line_reactions_entry_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "top_of_mind_entries",
+          "columnsFrom": [
+            "top_of_mind_id",
+            "entry_id"
+          ],
+          "columnsTo": [
+            "top_of_mind_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "line_reactions_entry_unique": {
+          "name": "line_reactions_entry_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "entry_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "line_reactions_kind_check": {
+          "name": "line_reactions_kind_check",
+          "value": "\"line_reactions\".\"kind\" IN ('moved', 'me', 'try', 'think', 'no')"
+        },
+        "line_reactions_days_check": {
+          "name": "line_reactions_days_check",
+          "value": "cardinality(\"line_reactions\".\"days\") <= 12"
         }
       },
       "isRLSEnabled": false

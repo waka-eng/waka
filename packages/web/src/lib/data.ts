@@ -43,6 +43,7 @@
  *     type.
  */
 
+import { standingId } from './lines-read';
 import { HOME_FIRST_PAGE, HOME_PATTERNS, takeAhead } from './home-ahead';
 import {
   fetchInspiration,
@@ -66,6 +67,7 @@ import {
   type ApiTopOfMindEntryType,
 } from "./api";
 
+import type { LineReaction } from './line-reactions';
 import { inspirationPreview } from './inspiration-preview';
 import {fetchInspirationSnapshot} from './api/inspirations';
 import {ApiError} from './api';
@@ -261,6 +263,8 @@ export interface Entry {
   states?: ApiStates | null;
   /** On the first line: what else can be said first on a later day (`home-lines`). */
   also?: ApiStates[];
+  /** What they felt at this line (`line-reactions`). */
+  reaction?: LineReaction | null;
   /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
       then that of the pattern, the line of an earlier reading or the principle. */
   from?: 'signal' | 'earlier' | 'principle' | 'nothing';
@@ -377,6 +381,7 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
     createdMs: ms(row.createdAt),
     ...(row.states !== undefined ? { states: row.states } : {}),
     ...(Array.isArray(row.also) ? { also: row.also } : {}),
+    ...(row.reaction ? { reaction: row.reaction } : {}),
   };
 }
 
@@ -514,7 +519,7 @@ export async function loadSignals(profile?: string,includeInspirationIds=false,/
 /** HEADQUARTERS. Null is a real state, not an error: a profile with nothing
     synthesized yet has nothing to stand on, and the layout says so in words. */
 export async function loadTopOfMind(profile?: string, signal?: AbortSignal): Promise<TopOfMind | null> {
-  const row = await takeAhead('reading', profile, () => fetchTopOfMind({ profile }, signal));
+  const row = await takeAhead('reading', profile, () => fetchTopOfMind({ profile, stands: standingId(profile) }, signal));
   signal?.throwIfAborted();
   return row ? toTopOfMind(row) : null;
 }

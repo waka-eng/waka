@@ -2,7 +2,7 @@
  * Drizzle ORM schema — a cohort's moments, its members' consent, and the
  * saves its members put in it (goal `the-week-comes-home`, task group C).
  *
- * A cohort is a `groups` row with `kind = 'cohort'`. Three tables hang off it:
+ * A cohort is a `groups` row with `kind = 'cohort'`. These tables hang off it:
  *
  *   `group_moments`      the week's schedule: a talk, visit or coffee chat,
  *                        with its time window.
@@ -11,6 +11,9 @@
  *   `group_inspirations` one row per save its owner put in the cohort. This
  *                        is the ONLY way a cohort sees an inspiration; the
  *                        room-era `inspirations.visibility` is not read.
+ *   `cohort_groupings`, `cohort_grouping_members`
+ *                        the teams, buses and tours the organizer set up, and
+ *                        which of them each student says they are in.
  *
  * TENANCY IS THE DATABASE'S JOB. A `group_inspirations` row carries three
  * composite foreign keys, so Postgres refuses it unless:
@@ -23,12 +26,59 @@
  *     (`(group_id, group_moment_id) → group_moments (group_id, id)`).
  */
 import { sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, index, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, foreignKey, index, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 import { groupMembers, groups } from './schema-groups';
 import { inspirations } from './schema-inspirations';
 import { principles } from './schema-principles';
 import { profiles } from './schema-profiles';
+
+export const cohortGroupingKindValues = ['team', 'bus', 'tour'] as const;
+export type CohortGroupingKind = (typeof cohortGroupingKindValues)[number];
+
+/** One team, bus or tour of the week, set up by the organizer (goal `the-week-comes-home`, Phase 9). */
+export const cohortGroupings = pgTable('cohort_groupings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<CohortGroupingKind>().notNull(),
+  label: text('label').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  /** What a moment and a membership point at, so neither can name another cohort's grouping or call a team a tour. */
+  groupIdUnique: unique('cohort_groupings_group_id_id_unique').on(table.groupId, table.id),
+  groupIdKindUnique: unique('cohort_groupings_group_id_id_kind_unique').on(table.groupId, table.id, table.kind),
+  kindCheck: check('cohort_groupings_kind_check', sql`${table.kind} IN ('team', 'bus', 'tour')`),
+  labelCheck: check('cohort_groupings_label_check', sql`length(btrim(${table.label})) BETWEEN 1 AND 60`),
+}));
+
+export type CohortGrouping = typeof cohortGroupings.$inferSelect;
+
+/**
+ * What a student says they are in. THEIR OWN WORD, never a list somebody
+ * uploaded, and nobody else is served it: the organizer reads totals held to
+ * the small-number floor (`lib/cohort-groupings.ts`).
+ *
+ * The database holds that a person is a member of the cohort (and the row goes
+ * with the seat), that the grouping is that cohort's and of that kind, and that
+ * nobody is in two teams or two buses. `kind` is here for that last one.
+ */
+export const cohortGroupingMembers = pgTable('cohort_grouping_members', {
+  groupId: uuid('group_id').notNull(),
+  profileId: uuid('profile_id').notNull(),
+  groupingId: uuid('grouping_id').notNull(),
+  kind: text('kind').$type<CohortGroupingKind>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ name: 'cohort_grouping_members_pk', columns: [table.groupingId, table.profileId] }),
+  groupingFk: foreignKey({ columns: [table.groupId, table.groupingId, table.kind], foreignColumns: [cohortGroupings.groupId, cohortGroupings.id, cohortGroupings.kind],
+    name: 'cohort_grouping_members_grouping_fk' }).onDelete('cascade'),
+  memberFk: foreignKey({ columns: [table.groupId, table.profileId], foreignColumns: [groupMembers.groupId, groupMembers.profileId],
+    name: 'cohort_grouping_members_member_fk' }).onDelete('cascade'),
+  oneOfAKind: uniqueIndex('cohort_grouping_members_one_team_one_bus').on(table.groupId, table.profileId, table.kind).where(sql`${table.kind} <> 'tour'`),
+  personIdx: index('cohort_grouping_members_person_idx').on(table.groupId, table.profileId),
+}));
+
+export type CohortGroupingMember = typeof cohortGroupingMembers.$inferSelect;
 
 export const groupMomentTranscriptStatusValues = ['none', 'pending', 'done', 'failed'] as const;
 export type GroupMomentTranscriptStatus = (typeof groupMomentTranscriptStatusValues)[number];
@@ -47,10 +97,13 @@ export const groupMoments = pgTable('group_moments', {
       is found by its talk (`lib/cohorts.ts`, `listMoments`). To everybody else,
       the organizer too, the talk is gone, and nothing says why it was kept. */
   removedAt: timestamp('removed_at', { withTimezone: true }),
+  /** Whose moment it is when it is not everybody's: one tour, one bus's ride, one team's hour. Null: everybody's. */
+  groupingId: uuid('grouping_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   groupIdUnique: unique('group_moments_group_id_id_unique').on(table.groupId, table.id),
+  groupingFk: foreignKey({ columns: [table.groupId, table.groupingId], foreignColumns: [cohortGroupings.groupId, cohortGroupings.id], name: 'group_moments_grouping_fk' }),
   groupStartsIdx: index('group_moments_group_starts_idx').on(table.groupId, table.startsAt),
   window: check('group_moments_window', sql`${table.endsAt} > ${table.startsAt}`),
   title: check('group_moments_title', sql`length(btrim(${table.title})) BETWEEN 1 AND 200`),

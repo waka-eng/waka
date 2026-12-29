@@ -17,7 +17,6 @@ import {
   requestVoid,
   type ProfileScoped,
 } from "./http";
-import type { DrawingSource, DrawingSpec } from '../drawing-spec';
 import type { ApiAttachment, ApiAttachmentSummary } from "./attachments";
 import type { ApiInspirationProcessingReceipt } from './inspiration-processing';
 import type { ApiInspirationSaveReceipt, InspirationSaveOptions } from './inspiration-save-requests';
@@ -411,6 +410,15 @@ export type CloseSavesBeside = { saves: CloseSave[]; own?: OwnShown };
 export async function fetchCloseSaves(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<CloseSave[]> {
   return (await getJson<{ saves: CloseSave[] }>(apiPath(`/inspirations/${encodeURIComponent(id)}/close${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what this is close to", signal)).saves ?? [];
 }
+/** GET /inspirations/:id/beside: the others WAKA has already written about
+    together with this one, one after another. `id` is whose line it is;
+    `save.ownLit` indexes `own.words`. A server from before it answers 404. */
+export type Beside = { id: string; save: CloseSave; why: string; asks: string[] | null };
+export type BesideOwn = { own: OwnShown | null; beside: Beside[] };
+export async function fetchBeside(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<BesideOwn> {
+  const found = await getJson<BesideOwn>(apiPath(`/inspirations/${encodeURIComponent(id)}/beside${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what stands beside this", signal);
+  return { own: found.own ?? null, beside: found.beside ?? [] };
+}
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
 export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
@@ -446,23 +454,6 @@ export async function correctSaveReaction(id: string, line: string, closer: stri
     written since is then not marked as said. */
 export async function markReactionSaid(id: string, shown: string | null, options: ProfileScoped = {}): Promise<void> {
   await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/said${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { shown }, "Failed to mark the reaction said");
-}
-/** WHAT WAKA DREW OF IT (founder, 2026-12-28): a spec in words our own layout
-    turns into a drawing. `drawing`: being made now. `none`: there is none.
-    `first`: this person has not seen it draw itself yet. A line's `opens` is
-    false once home no longer says it in those words. */
-export type SaveDrawing = { spec: DrawingSpec; sentence: string; question: string; first: boolean; from: Array<{ thing: string; kind: DrawingSource; id: string; opens: boolean }> };
-export type SaveDrawingLook = { phase: "ready"; drawing: SaveDrawing } | { phase: "drawing" | "none" };
-/** It was opened: asks for the drawing, once however often it is opened. */
-export async function openSaveDrawing(id: string, signal?: AbortSignal): Promise<SaveDrawingLook> {
-  return postJson<SaveDrawingLook>(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing`), {}, "Failed to read the drawing", signal);
-}
-/** Looks again while it is being made; asks for nothing. */
-export async function fetchSaveDrawing(id: string, signal?: AbortSignal): Promise<SaveDrawingLook> {
-  return getJson<SaveDrawingLook>(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing`), "Failed to read the drawing", signal);
-}
-export async function markDrawingSeen(id: string): Promise<void> {
-  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing/seen`), {}, "Failed to mark the drawing seen");
 }
 /** The person pressed the earlier save the moment showed: counted, so
     whether that moment is worth following is measured (founder, 2026-12-26). */

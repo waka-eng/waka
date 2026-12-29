@@ -25,6 +25,7 @@
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <!-- WAKA's ground and its own icon, until the page draws. -->
+        <item name="windowSplashScreenBackground">#06080d</item>
     </style>
 </resources>

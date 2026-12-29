@@ -4,8 +4,9 @@
  * One short page per subject (Law 5), strictly admin-only:
  *   - `/cohort-console`          — 0 programs -> Make a program; 1 -> redirect to hub; 2+ -> program list
  *   - `/cohort-console/new`      — Make a program
- *   - `/cohort-console/c/:id`    — Program hub (join link + 6 doors; never calls `readPodReview`)
+ *   - `/cohort-console/c/:id`    — Program hub (join link + 7 doors; never calls `readPodReview`)
  *   - `…/talks`, `…/talks/new`, `…/talks/:momentId` — Read-first schedule + single talk editor & recording
+ *   - `…/groupings`              — Teams, buses and tours: names pasted in, how many picked each
  *   - `…/lists`                  — Shared lists (`BroadcastComposer` with shared `cohort:<id>` draft)
  *   - `…/people`                 — Who joined (single consent summary + pod state)
  *   - `…/meetings`               — Evening 1:1 round with plain explanation & 2-press confirm
@@ -17,6 +18,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 
 import { BroadcastComposer } from "../components/BroadcastComposer";
 import { ConsoleFrame } from "../components/console/ConsoleFrame";
+import { ConsoleGroupings } from "../components/console/ConsoleGroupings";
 import { ConsoleHome } from "../components/console/ConsoleHome";
 import { ConsoleMeetings } from "../components/console/ConsoleMeetings";
 import { ConsoleNumbers } from "../components/console/ConsoleNumbers";
@@ -48,6 +50,7 @@ import {
 import { useAuth } from "../lib/auth-context";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { formatMessage, readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 
 export type ConsoleView =
@@ -57,6 +60,7 @@ export type ConsoleView =
   | "talks"
   | "talk-new"
   | "talk"
+  | "groupings"
   | "lists"
   | "people"
   | "meetings"
@@ -77,6 +81,7 @@ function ConsoleListsPage({
   cohortId,
   programName,
   otherPrograms,
+  draftScope,
   locale,
   onBack,
   onCopiedTo,
@@ -84,6 +89,7 @@ function ConsoleListsPage({
   cohortId: string;
   programName: string;
   otherPrograms: OwnedProgram[];
+  draftScope: ProfileStorageScope | null;
   locale: SupportedLocale;
   onBack: () => void;
   onCopiedTo: (targetId: string, targetName: string) => void;
@@ -158,6 +164,7 @@ function ConsoleListsPage({
           peopleCount={roster?.counts.students}
           hideHeading
           storageId={`cohort:${cohortId}`}
+          draftScope={draftScope}
           moments={moments.map((talk) => ({ id: talk.id, title: talk.title }))}
           copyTargets={otherPrograms.map((item) => ({ id: item.id, name: item.name }))}
           onCopyToCohort={otherPrograms.length ? handleCopyToCohort : undefined}
@@ -406,12 +413,24 @@ export default function CohortConsole({ view = "index" }: { view?: ConsoleView }
     );
   }
 
+  if (view === "groupings") {
+    return (
+      <ConsoleGroupings
+        cohortId={active.id}
+        programName={active.name}
+        locale={locale}
+        onBack={() => navigate(hubPath)}
+      />
+    );
+  }
+
   if (view === "lists") {
     return (
       <ConsoleListsPage
         cohortId={active.id}
         programName={active.name}
         otherPrograms={otherPrograms}
+        draftScope={scope}
         locale={locale}
         onBack={() => navigate(hubPath)}
         onCopiedTo={(targetId, targetName) =>

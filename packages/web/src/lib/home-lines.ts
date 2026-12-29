@@ -22,10 +22,24 @@
  * read, then the one read longest ago. The day decides, and nothing within it. What they
  * put right counts as read from the start, and stands first for one day all the same: a
  * reading written on their answer can land over it before it ever stood.
+ *
+ * BUT NOT BEFORE IT WAS ENJOYED (founder, 2026-12-29: "i really liked these but they're
+ * gone already omg why switched so fast?"). The line that stands first stands three days
+ * of being opened (`STANDS_DAYS`), over a newer reading and over the turns above. What
+ * would have stood is the first dot behind it, so home still has something new each day.
+ * It goes sooner only by their own act: a no, a line taken away, a reading asked for
+ * again, or a save under it that is gone. Then the server no longer sends it.
+ *
+ * OR AS THEY FELT AT IT (`line-reactions`; `placeFor`). One that moved them stands longer,
+ * on every device, and first of all. One they are thinking over gives its place at once,
+ * is not behind another either, and comes back for one day once nothing stands and
+ * nothing is unread.
  */
 import type { ApiStates } from './api/top-of-mind';
 import type { Entry } from './data';
 import { asksOrOffers } from './line-asks';
+import { askBeyond } from './same-thought';
+import { placeFor } from './line-reactions';
 import { sameWords } from './same-words';
 import { standsFirstOver, statedFor } from './stated-for';
 
@@ -33,6 +47,8 @@ import { standsFirstOver, statedFor } from './stated-for';
 const BEHIND = 2;
 /** The id of the first line when nothing can be stated; it has no page and no words of its own here. */
 const NOTHING_STATED = 'nothing-stated';
+/** They felt something at it, so they read it, on whichever device: before any day this one knows. */
+const READ = '0';
 
 /** What stands in for a line that asks: the server's choice, or this page's own with an older server. */
 function insteadOf(entry: Entry, bodies: readonly string[]): Entry | null {
@@ -48,16 +64,18 @@ function said(entry: Entry, chosen: ApiStates): Entry | null {
   const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId;
   if (!id || asksOrOffers(chosen.text)) return null;
   return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
-    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, asks: [], chatId: null };
+    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, reaction: chosen.reaction, asks: [], chatId: null };
 }
 
 /** `first`: their top of mind, which never asks; null only with no line at all.
     `read`: when each was last read on an earlier day (`lines-read`). One that was gives
     its place to one that was not, or was longer ago, and stands behind it; one they
     pinned gives its place to nothing. A question they pinned is the first of those behind.
-    `behind`: the others, in the reading's own order.
+    `stands`: whether a line is the one that stands first now (`standsOn`); one they pinned still goes before it.
+    `day`: today, as home counts it, for what a reaction makes of a line's place.
+    `behind`: the others, in the reading's own order, after one not read yet that waits for its turn.
     `allRead`: whatever of this reading can stand first was read on an earlier day. */
-export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null): { first: Entry | null; behind: Entry[]; allRead?: boolean } {
+export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null, stands?: (row: Entry) => boolean, day?: string): { first: Entry | null; behind: Entry[]; allRead?: boolean } {
   const order = [...(entries ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder);
   if (!order.length) return { first: null, behind: [] };
   const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body)), says = stated.map(row => row.body);
@@ -67,11 +85,22 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const can = [...stated, ...right, ...instead, ...also]
     .filter((row, at, all) => all.findIndex(one => sameWords(one.body, row.body)) === at);
   /* Their own words are no news to them, and still have a day of standing here before they wait their turn. */
-  const when = new Map(can.map(row => { const on = read?.(row.body) ?? ''; return [row, row.old && on.endsWith(' ') ? '' : on]; }));
-  const first: Entry = (stated[0]?.pinned ? stated[0] : [...can].sort((a, b) => when.get(a)! < when.get(b)! ? -1 : when.get(a)! > when.get(b)! ? 1 : 0)[0])
-    ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null };
-  const behind: Entry[] = [], most = first.from ? BEHIND + 1 : BEHIND;
-  for (const row of order) if (row !== first && behind.length < most && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
+  const when = new Map(can.map(row => { const on = read?.(row.body) ?? ''; return [row, row.old && on.endsWith(' ') ? '' : on || (row.reaction ? READ : '')]; }));
+  const places = new Map(day ? order.concat(can).map(row => [row, placeFor(row.reaction, day)]) : []), rests = (row: Entry) => places.get(row) === 'rests';
+  const turns = [...can].sort((a, b) => Number(rests(a)) - Number(rests(b)) || (when.get(a)! < when.get(b)! ? -1 : when.get(a)! > when.get(b)! ? 1 : 0));
+  const kept = can.filter(row => places.get(row) === 'stays').sort((a, b) => Date.parse(b.reaction!.at) - Date.parse(a.reaction!.at));
+  const back = can.find(row => places.get(row) === 'back'), today = back && back.reaction!.days.includes(day!) ? back : undefined;
+  /* A reaction has said how long: this device's own count does not begin again after it. */
+  const counted = (row: Entry) => !day || row.reaction?.kind !== 'moved' && row.reaction?.kind !== 'think';
+  const stood = stands && (kept[0] ?? today ?? can.find(row => counted(row) && stands(row)));
+  const returns = !stood && back && turns[0] && when.get(turns[0]) !== '' ? back : undefined;
+  const first: Entry = (stated[0]?.pinned ? stated[0] : stood ?? returns ?? turns[0])
+    ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null, reaction: undefined };
+  /* A newer reading can say the line that stands again in other words: that is not something new behind it. */
+  const again = (row: Entry) => first === stood && row.body !== first.body && askBeyond(first.body, [row.body]) === null;
+  const next = first === stood ? turns.find(row => row !== first && when.get(row) === '' && !rests(row) && !again(row)) : undefined;
+  const behind: Entry[] = [], most = first.from || next?.from ? BEHIND + 1 : BEHIND;
+  for (const row of next ? [next, ...order] : order) if (row !== first && !rests(row) && behind.length < most && !(first.from && again(row)) && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
   const own = [...stated, ...instead];
   return { first, behind, allRead: Boolean(read) && own.length > 0 && !stated[0]?.pinned && own.every(row => read!(row.body) !== null) };
 }

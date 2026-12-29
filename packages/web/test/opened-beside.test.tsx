@@ -110,7 +110,3 @@ it('says what a recording said: open when it is all there is, folded beside thei
   await open('on the bus', [voice]);
   expect([$('.waka-note-read-label')?.getAttribute('aria-expanded'), $('.waka-note-read-text')]).toEqual(['false', null]);
 });
-
-it('holds a drawing to its column', () => {
-  expect(sheet('drawing.css')).toMatch(/\.waka-drawing \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
-});

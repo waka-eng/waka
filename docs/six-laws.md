@@ -70,6 +70,16 @@ saves those words (keyed by the message, never twice), the mark lights and
 stays lit, and the message stays in the chat. This closes the item the
 one-box piece logged as open under this law.
 
+2026-12-29, broadcasted inspirations ("All caught up." said while more waited):
+tapping Home's broadcast bubble opened only the single newest list, and deciding
+the last card of a list skipped any earlier undecided cards — so the end screen
+said "All caught up." while other broadcasts or earlier cards in the same list
+were still waiting. **Closed here:** Home's bubble and Shared cards now open
+`/lists/waiting`, one queue across all waiting broadcasts; deciding the final
+card wraps to the first undecided card; `/lists/waiting` checks once more before
+saying "All caught up."; and scoped views (`/lists/:id` direct links and
+Archived cards) end with "That's all of this one." instead.
+
 2026-12-26, *"one box, save by default; a question mark or an open chat sends
 to chat"*, after *"Audit e2e experience against ... How easy it is to save
 and chat"*: home had one place to type a thought and a different door, with
@@ -3545,7 +3555,7 @@ before saying anything: what their saves put on each side comes first. Held by
 **Where else:** the questions answered ahead under a line may no longer say the
 line, or each other, again. The one opening question is unchanged.
 
-**2026-12-28, of what WAKA does with a saved inspiration:** "Claude does a
+*(Removed 2026-12-29: "nothing is drawn", below.)* **2026-12-28, of what WAKA does with a saved inspiration:** "Claude does a
 really good job of like using visuals to really like help me think better ...
 visualize that inspiration in a way I can like understand it further." And:
 "that same visual should also like bring in things they saved before, their
@@ -3578,7 +3588,7 @@ against a live model. Held by `drawing-layout.test.ts`,
 `save-drawing.test.tsx`, `save-drawing-gates.test.ts` and
 `save-drawings.db.test.ts`.
 
-**2026-12-28, the same, of what WAKA says in a chat:** "help me visualize my
+*(Removed 2026-12-29, the same.)* **2026-12-28, the same, of what WAKA says in a chat:** "help me visualize my
 thoughts, ask the next questions better", "generated upon demand". *Law 12 (and
 Law 5: the opened inspiration's drawing, not a second kind).* When a reply is
 about how things stand to each other, one act stands under it, "See it as a
@@ -3702,7 +3712,7 @@ words broke letter by letter, and sign-in's second line was cut. Upright and sho
 page's field to write in is on its first screen. Held by `same-words`,
 `saves-rows`, `settings-one-frame` and `save-close.db`.
 
-**2026-12-28, one figure, one light, three words (law 4, everything earns its
+*(Removed 2026-12-29, the same.)* **2026-12-28, one figure, one light, three words (law 4, everything earns its
 place).** Founder, of the drawings in an opened inspiration and in a chat: "I
 feel like Waka's drawing can be even more simplified and simple beautiful." It
 drew all that was named: up to seven things in three kinds of box, trays and
@@ -4858,6 +4868,182 @@ picture stand in the field, so no press can put those away; words left unsent in
 another chat stay there; and the next new chat begins on a line again. **Held by**
 `chat-back-to-past-chats`, `chat-from-line`. **Look next** at the day's sitting and
 at home's bubble: each can be passed, neither says how to have it quiet.
+
+### Law 1, again: a light is a claim, so it is never made falsely (2026-12-29)
+
+Found by drawing two of their own side by side: "둘 다 ‘아직’에서 멈췄어요" stood
+under two inspirations that both say 아직, and nothing was lit. 아직 was on the
+list of words any two share, and a verb under two endings was two words. Counting
+thirty invented pairs found worse: eight of twenty Korean pairs lit something
+false (있었다 in both, an apple and an apology, 사이 in 사이다).
+
+The class: what is lit says "this is where they meet". Held by: a small word is
+lit only when the line is about it (quoted, or standing alone in it); a verb is
+one word under its endings (`shared-verbs.ts`); one spelling that is two words, a
+word of any day and a particle never are. Thirty pairs, none lit falsely
+(`test/fixtures/shared-words-pairs.ts`): a new false light is added there first.
+
+And "다른 메모 옆에 놓기" (the founder): one stays, another they are already
+written about with comes beside it. WHICH LEADS: this one, and the next question
+is the first thing behind the ⋯. Law 12: another of their own is brought in one
+press, and a question asks them to go on. When there is no other, the question is
+the row, so going through them ends in it. One row, never two (Law 4). The one
+that stays is never drawn again and never pushed under the fold (Law 6): beside a
+photo at 320 it was, so on a short phone the photo, not their words, gives way.
+
+### Law 1, again: near is not alike (2026-12-29)
+
+No complaint; from two organizers' talk about how to find somebody's people.
+One rule said only those on the same bus, another said the bus is no reason.
+**The class: a fact about where somebody is must not pass for a fact about who
+they are.** What two people share decides who is suggested, at a floor no place
+can lift. Being about to be in one place only settles which of nearly equal
+ones comes first. A chance to meet is said only while it is true: ahead of now,
+on the schedule, both still in it, and no evening where the schedule fills it
+or the week is over. Held by `meeting-round`, `cohort-groupings.db`.
+
+**Look next** at whatever shows a match: the chance says where the other one
+will be, and nobody has been asked about that.
+
+### Law 1, for a clock: the first in the list is not an answer (2026-12-29)
+
+Found by building it. With two tours on at once, three clocks each took one by
+its place in the schedule: the web's, the share button's and the week's reading.
+A save made at one was filed under the other, and nobody was told. **The class:
+where two things could be true, picking one is making it up.** Their own word
+settles it; without it there is none, and WAKA asks while the tour is on, once.
+The same hour given to two talks for everybody is nobody's either. Held by
+`moment-clock`, `week-moment`, `cohort-groupings.db`, `grouping-ask`.
+
+**Look next** at every `find` over the schedule, and at a save already filed:
+saying the tour later corrects what the week reads, not a save made public
+under no talk meanwhile.
+
+### Law 2, again: the line went before it was enjoyed (2026-12-29)
+
+> *"i really liked these but they're gone already omg why switched so fast?"*
+
+**The world moved and they had not moved it.** The clock ran from when a line was WRITTEN, not from when it was
+met; any answer about anything asked for a new reading; and the turns that ended "the same sentence for a
+month" gave a line one day. **The class: a clock that counts from the machine's act and not from theirs.** The
+first line now stands three days of being opened, the newer one waits a dot behind, and a day begins at four
+in the morning. Held by `first-line-stands`, `held-lead`, `earlier-statement.db`.
+
+**Look next** at anything that ages from when it was made (the late thought about an inspiration, an old question).
+
+### Law 2, the other half: what goes must be somewhere (2026-12-29)
+
+> *"i also think its valuable to show uer how their top of mind evolved over time"*
+> *"since im sad to lsoe history like this too"*
+> *"seeing progress of it evolving via certain inspirations being saved"*
+
+**Fading never deletes, yet to them it had.** Every line was kept and none could be reached. **The class: kept
+where only the machine can see it.** What was on their mind before now has a page, one press from the line home
+says: a thought, what they saved after it, the thought it became. Only what is stored is said, so nothing stands
+between two thoughts when nothing was saved between them. Held by `past-thoughts.db`, `past-thoughts.test`.
+
+**Look next** at old wordings of a principle, and at questions that were answered.
+
+### Law 4, again: nothing is drawn (2026-12-29)
+
+Founder, of the figures of words and lines on an opened inspiration and under a
+chat reply: "also too many things dont generate a good image to view sinpirations
+so lets just remove that functionality?" *Law 4, everything earns its place, and Law
+12: it gave less to think with than the sentence it stood over.* REPLACES the three
+entries of 2026-12-28 on drawings ("visualize that inspiration", "help me visualize my
+thoughts", "one figure, one light, three words") and "그림으로 그려 볼게요." of the same day.
+
+**The class: a second telling of one thing, put in front of the first, that most of the
+time cannot be made well.** It cost a wait on every opening, held the close inspirations
+back, and moved what they were reading. An opened inspiration now shows WAKA's thought,
+the question under it and the close ones together, at once, where they stood when there
+was no drawing; with nothing to say it says nothing and waits for nothing. A reply ends in
+its next questions. Asked "그려 줘", WAKA says it cannot and says it in words.
+**What stays:** what was drawn, in the export and in erasure; a chat begun on a drawing;
+their own photos, link previews and small pictures, which were never this.
+Held by `became-beside-words`, `saved-moment-payoff`, `drawings-gone.db` and
+`conversation-asks-for-picture`.
+
+**Look next** at anything else that stands in place of a sentence, or that a page waits
+for before it says what it already knows.
+
+### Law 1, again: the file a phone really hands over (2026-12-29)
+
+Found by reading what KakaoTalk exports: a chat that holds photos comes out as a
+.zip, and "파일 고르기" said "나와의 채팅" and would not take it. A file of a kind
+nothing takes ended the press in silence too.
+
+**The class: a door that names a thing and refuses the shape it comes in.** The words
+in a zip are now taken out on the device and shown before Save, as a plain file's are.
+Photos in it stay out and the page says so. A chat with somebody else in it stays out,
+also when it is split so that each part holds one of them alone. A zip that is locked,
+holds a zip, has a name that climbs out of its folder, or unpacks past what one file
+may be is turned away in one sentence, by what comes out of it and never by what it
+says of itself. **Held by** `zip-words`.
+
+**Look next** at what each other row in Settings names, and whether that is what the
+other app gives.
+
+### Law 1, again: a round that paired only a few says so (2026-12-29)
+
+Found on the console: when one or two pairs came out of a round, it said "New pairs
+suggested", as if the class had been matched, and the organizer could not know why
+most were not. It now says a few were paired and the reason: among those not paired
+before, few have made something public that they share. No number, because the server
+gives none under five people. **The class: a result told without its size or its
+cause.** **Held by** `cohort-console`.
+
+### Law 5, inside the installed app (2026-12-29)
+
+Found by asking, of every place the web asks its browser for something, what answers it inside the app.
+Some did not answer and said nothing: a download went nowhere, "take a photo" opened the files on
+Android, an invitation opened the browser where nobody was signed in, a signed-in person in a tunnel
+met the door, a white page came first. The class: **a press whose other half is the browser's**. What
+leaves the app now goes by the phone's own sheet, and a door the app does not have is not drawn.
+
+The phone's question about notifications is asked once in a life, so it waits for something to be
+about: somebody to hear from. WAKA says in one line what will be told, the press brings the question,
+any no is the last, and Settings keeps the way.
+
+Held by `app-hands-over`, `app-opened-offline`, `native-navigation`, `notices`, `native-notices` and the
+mobile workspace's `shell`. **Look next** at anything new that calls `window.open`, `download`, `navigator.share`
+or `location.origin`; and at sharing INTO WAKA from another app, which the installed app cannot do yet.
+
+### Law 6, on staying signed in: thirty days of what (2026-12-29)
+
+They did nothing, and were put out. A session ended thirty days after signing in, however often WAKA was opened. A student who
+joined on January's first evening and came every day met the first screen a stranger meets in
+February. **The class: a clock that runs from when something began, over a person who is using
+it.** Now thirty days from the last use, 180 at the longest, moved at most once a day on the
+first thing WAKA asks when it opens; the cookie and the row move together, and signing out, a new
+password and deleting the account end one that was moved as they always did. What was given an
+end of its own keeps it: a connected tool, a first visit. When it does end, the sign-in page
+says "로그인이 풀렸어요" and the first screen is for strangers again. **Held by**
+`stay-signed-in.db`, `session-ended-says-so`. **Look next** at the app on a phone, which still
+opens on the first screen when its session ends, and at the other clocks that run from a
+beginning (a join link, a waiting password sign-up).
+
+### Law 12, again: an answer can be one press (2026-12-29)
+
+> *"user should be able to react to these top of minds"*
+> *"i want them to be able to react via emoji somehow"*
+> *"so reacting is so easy"*
+
+**WAKA said something about them every day, and to answer they had to open a page and find words.** Everything
+between "that is so me" and a sentence typed in a chat was lost. **The class: a statement whose only answers
+cost more than what they feel.** Five emoji stand under WAKA where there was only dark, one press each, and the
+same press takes it back. Six ways were drawn; the others hid them behind a hold, a mark or a menu.
+
+- **Each one changes something, and WAKA says what in the same breath.** 💓 stays days longer, 😳 is a yes the
+  next writer reads, 🔥 turns the row into one small thing to do, 🤔 goes and comes back once, 🙅 is never said
+  again. One that would do nothing is not offered. A promise that could not be kept was reworded: "the next
+  thought goes on from here" became "I'll look at this when I write the next one".
+- **No second rule.** The yes and the no are the ones there were, so everything that reads them already knows.
+- **Taking it back takes all of it back**, on every device. The line does not move until they leave.
+- No counts, no history of presses, nothing asked why.
+
+Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
+to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
 ## How to use this
 

@@ -62,6 +62,16 @@ export const READ_DOORS: Record<string, string> = {
   'GET /:id/who-else': 'who_else',
 };
 
+/**
+ * Admin cohort doors whose answer may hold another person (`routes/admin-cohorts.ts`).
+ * Kept separate from `READ_DOORS` so `read-ledger-scope.test.ts` verifies both routers
+ * explicitly against their own declared routes.
+ */
+export const ADMIN_READ_DOORS: Record<string, string> = {
+  'GET /:groupId/members': 'admin_members',
+  'POST /:groupId/members': 'admin_members',
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Every person an answer holds, other than the one who asked: each `profileId` in it, however deep. */
@@ -120,7 +130,12 @@ const REFUSED = { error: 'Not available right now' } as const;
  * `readerOf` gives the profile that asked, or null when nobody is signed in
  * (the join preview), in which case an answer may hold no person at all.
  */
-export function readLedger(deps: { getDatabase: () => Executor; readerOf: (c: Context) => string | null }): MiddlewareHandler {
+export function readLedger(deps: {
+  getDatabase: () => Executor;
+  readerOf: (c: Context) => string | null;
+  doors?: Record<string, string>;
+}): MiddlewareHandler {
+  const doors = deps.doors ?? READ_DOORS;
   return async (c, next) => {
     await next();
     const response = c.res;
@@ -133,7 +148,7 @@ export function readLedger(deps: { getDatabase: () => Executor; readerOf: (c: Co
     /* after `next()` the request's route index stands at the handler that answered, not at this middleware */
     const route = routePath(c), base = baseRoutePath(c);
     const declared = base !== '/' && route.startsWith(base) ? route.slice(base.length) || '/' : route;
-    const door = READ_DOORS[`${c.req.method} ${declared}`];
+    const door = doors[`${c.req.method} ${declared}`];
     const groupId = c.req.param('groupId');
     try {
       if (!reader || !door) throw new Error(`read ledger: ${c.req.method} ${declared} names a person and is not a listed door`);

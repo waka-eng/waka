@@ -28,7 +28,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-import { READ_DOORS } from './read-ledger.js';
+import { ADMIN_READ_DOORS, READ_DOORS } from './read-ledger.js';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 function files(dir: string): string[] {
@@ -55,10 +55,25 @@ const NO_OTHER_PERSON = [
   'GET /:groupId/tonight', 'PUT /:groupId/tonight/:lineId/answer',
   'POST /:groupId/pod-steps', 'GET /:groupId/reading-totals', 'GET /:groupId/meeting-totals', 'GET /:groupId/outcomes', 'POST /:groupId/meetings',
   'GET /:id/groups/:groupId', 'PUT /:id/groups/:groupId', 'DELETE /:id/groups/:groupId',
+  /* the week's teams, buses and tours: the list, one's own choice from it, and totals under the floor */
+  'GET /:groupId/groupings', 'PUT /:groupId/groupings', 'PUT /:groupId/groupings/mine', 'GET /:groupId/grouping-totals',
   /* putting one's own principle in the cohort and taking it out answer with a yes or a no and nobody (principles-find-people, phase 5) */
   'PUT /:groupId/principles/:principleId', 'DELETE /:groupId/principles/:principleId',
   /* cohort shared-list authoring: counts-only (heldBack floor) or writes, never any person's id or words (goal broadcast-lists, phase 2) */
   'GET /:groupId/lists', 'POST /:groupId/lists', 'PUT /:groupId/lists/:listId', 'POST /:groupId/lists/:listId/publish', 'POST /:groupId/lists/:listId/archive',
+];
+
+/** Every admin-cohort route whose answer holds counts or writes only, never another person's id or name. */
+const ADMIN_NO_OTHER_PERSON = [
+  'GET /',
+  'POST /',
+  'POST /broadcast',
+  'DELETE /:groupId/members/:profileId',
+  'GET /:groupId/lists',
+  'POST /:groupId/lists',
+  'PUT /:groupId/lists/:listId',
+  'POST /:groupId/lists/:listId/publish',
+  'POST /:groupId/lists/:listId/archive',
 ];
 
 it('only the listed files name the ledger, and no route file does', () => {
@@ -90,5 +105,17 @@ it('the door stands in front of every cohort route: mounted on every path of the
   expect(underSave).toEqual(['/:id/who-else']);
   for (const path of underSave) expect(placement).toContain(`routes.use('${path}', readLedger(`);
   /* and nothing else in the API mounts or writes it */
-  expect(naming(/\breadLedger\s*\(|\bnoteReads\s*\(/)).toEqual(['lib/read-ledger.ts', 'routes/cohorts.ts']);
+  expect(naming(/\breadLedger\s*\(|\bnoteReads\s*\(/)).toEqual(['lib/read-ledger.ts', 'routes/admin-cohorts.ts', 'routes/cohorts.ts']);
+});
+
+it('every admin-cohort route is listed as naming another person or not, and stands behind readLedger', () => {
+  const source = readFileSync(join(SRC, 'routes/admin-cohorts.ts'), 'utf8');
+  const declared = [...source.matchAll(/routes\.(get|put|post|delete|patch)\('([^']+)'/g)].map(
+    (match) => `${match[1]!.toUpperCase()} ${match[2]}`,
+  );
+  expect([...declared].sort()).toEqual([...Object.keys(ADMIN_READ_DOORS), ...ADMIN_NO_OTHER_PERSON].sort());
+  expect(Object.keys(ADMIN_READ_DOORS).filter((route) => ADMIN_NO_OTHER_PERSON.includes(route))).toEqual([]);
+  const mounted = source.indexOf('readLedger({');
+  expect(mounted).toBeGreaterThan(source.indexOf("routes.use('*', adminAuthorization)"));
+  expect(mounted).toBeLessThan(source.search(/routes\.(get|put|post|delete|patch)\('/));
 });

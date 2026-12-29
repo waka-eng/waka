@@ -48,7 +48,9 @@ import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput, SaveReactionResult } from './model-provider.js';
 import { together } from './together.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
-import { saveExcerpt, saveGround, saveVoice, saysNothing } from './save-reaction-material.js';
+import { keptLineWords, readLineWords, storeLineWords } from './line-words.js';
+import { lineWordsAvailable } from './line-words-flag.js';
+import { saveExcerpt, saveGround, saveVoice, saysNothing, shownExcerpt, SHOWN_SAVE_CHARS } from './save-reaction-material.js';
 import { saidNo, saysItAgain } from './said-no.js';
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
@@ -222,12 +224,13 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const [loaded, no] = await together(() => loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes), () => saidNo(db, input.profileId));
   if (!loaded) return 'skipped';
   let result: SaveReactionResult;
+  const asked = lineWordsAvailable() ? { ...loaded.input, namesWords: true as const } : loaded.input;
   /* A dropped connection or a provider's 429/5xx is asked once more, at
      once: the line is the moment right after a save, and without this a
      network blip loses it for good. A timeout is not asked again (the
      person has already waited, and the paid work may have run). */
   for (let attempt = 1; ; attempt += 1) {
-    try { result = await provider.reactToSave(loaded.input); break; }
+    try { result = await provider.reactToSave(asked); break; }
     catch (error) {
       if (attempt === 1 && transientReactionFailure(error)) continue;
       console.warn('[save-reaction] no line; the bubble keeps "Saved"', { reason: error instanceof Error ? error.name : 'unknown', attempts: attempt });
@@ -265,7 +268,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const settle = (answer: typeof result) => {
     const judged = [answer, ...(answer.others ?? [])].map(draft => {
       const passed = judge(draft);
-      return { anchor: draft.anchor, asks: draft.next ?? [], gated: !('refused' in passed) && draft.belowBar ? { refused: 'below_bar' as const } : passed };
+      return { anchor: draft.anchor, asks: draft.next ?? [], on: draft.on, gated: !('refused' in passed) && draft.belowBar ? { refused: 'below_bar' as const } : passed };
     });
     const passed = judged.filter(draft => !('refused' in draft.gated));
     const shown = passed.find(({ gated }) => !('refused' in gated) && isShown(own, gated.connectsTo.map(id => loaded.materials.get(id)!), gated.line, amongFirst));
@@ -277,7 +280,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     if (link) return { ...missed, gated: 'refused' in missed.gated ? missed.gated : { refused: 'not_shown' as const }, link };
     return { ...(passed[0] ?? missed), link };
   };
-  let { link, gated, anchor, asks } = settle(result);
+  let { link, gated, anchor, asks, on } = settle(result);
   /* A REFUSED LINE IS ASKED FOR ONCE MORE, told which check it failed
      (founder, 2026-12-15: replies "often" missing). One refusal used to cost
      the save its line for good, and the checks are strict on purpose; the
@@ -290,10 +293,10 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   if ('refused' in gated && !link && gated.refused !== 'below_bar' && gated.refused !== 'said_no') {
     console.warn('[save-reaction] refused; asking once more', { reason: gated.refused });
     try {
-      const second = await provider.reactToSave({ ...loaded.input, refused: gated.refused });
+      const second = await provider.reactToSave({ ...asked, refused: gated.refused });
       const settled = settle(second);
       if (!('refused' in settled.gated) || settled.link) result = second;
-      ({ link, gated, anchor, asks } = settled);
+      ({ link, gated, anchor, asks, on } = settled);
     } catch (error) {
       console.warn('[save-reaction] no second line', { reason: error instanceof Error ? error.name : 'unknown' });
     }
@@ -328,6 +331,10 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
      line and the one save it is about, else the thought about this save
      alone. The read judges it again (`readSaveLink`, `standingThought`). */
   const line = link && !thoughtJoins ? link.line : thought!.line, cites = link && !thoughtJoins ? [link.to] : thought!.connectsTo;
+  /* The words its writer said it stands on, if they really stand in both. */
+  const other = cites[0] ? loaded.materials.get(cites[0]) : undefined;
+  const offeredOn = link && !thoughtJoins ? result.links?.find(row => row.to.trim().toLowerCase() === link!.to.toLowerCase())?.on : on;
+  const standsOn = asked !== loaded.input && other ? keptLineWords(offeredOn, shownExcerpt(own, SHOWN_SAVE_CHARS), shownExcerpt(other, SHOWN_SAVE_CHARS)) : null;
   /* What they might ask next, only under the thought it was written after. */
   const next = thought && line === thought.line ? gateOpeningAsks(asks, line) : null;
   return whenFree(() => db.transaction(async (tx) => {
@@ -353,7 +360,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
     const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line, connectsTo: cites,
-        question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance })
+        question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance, ...(standsOn ? { moment: storeLineWords(standsOn) } : {}) })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     if (written.length && next) await tx.insert(chatOpenings).values({ profileId: input.profileId, subjectHash: openingSubjectHash('inspiration', input.inspirationId, ''), line, asks: next, inspirationId: input.inspirationId, otherInspirationId: cites[0] ?? null })
       .onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: { line, asks: next, answers: null, otherInspirationId: cites[0] ?? null } });
@@ -399,13 +406,14 @@ async function readAskHistory(db: Reader, profileId: string, inspirationId: stri
 }
 
 export async function readSaveReaction(db: Reader, profileId: string, inspirationId: string) {
-  const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), question: saveReactions.question,
+  const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), moment: saveReactions.moment, question: saveReactions.question,
     closer: saveReactions.closer, closerTo: saveReactions.closerTo,
     options: saveReactions.options, answeredAt: saveReactions.answeredAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
   if (!row) return null;
-  const { question, options, answeredAt, held, closer, closerTo, ...rest } = row;
-  return { ...rest, ...(closer && closerTo ? { closer, closerTo } : {}), connectsTo: row.connectsTo.filter(id => held.includes(id)), ask: openAsk({ question, options, answeredAt }) };
+  const { question, options, answeredAt, held, closer, closerTo, moment, ...rest } = row;
+  const standsOn = lineWordsAvailable() ? readLineWords(moment) : null;
+  return { ...rest, ...(standsOn ? { standsOn } : {}), ...(closer && closerTo ? { closer, closerTo } : {}), connectsTo: row.connectsTo.filter(id => held.includes(id)), ask: openAsk({ question, options, answeredAt }) };
 }
 
 /**
@@ -447,7 +455,7 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
   const [said] = await db.select({ newest: sql<string | null>`max(${saveReactions.createdAt})::text`, last: sql<string | null>`max(${saveReactions.shownAt})::text` })
     .from(saveReactions).where(and(mine, isNotNull(saveReactions.shownAt)));
   const later = Boolean(today && (!said?.last || new Date(said.last) < today));
-  const rows = await db.select({ savedAt: inspirations.createdAt, inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), text: inspirations.text,
+  const rows = await db.select({ savedAt: inspirations.createdAt, inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), moment: saveReactions.moment, text: inspirations.text,
     question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
@@ -460,16 +468,18 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
      asks stood in front of every older statement for up to a week. It keeps its
      place only when there is no statement to open on. Today's own go first. */
   const asks = (row: { line: string; savedAt: Date }) => Number(later && row.savedAt < today! && asksOrOffers(row.line));
-  return rows.sort((a, b) => asks(a) - asks(b)).slice(0, EARLIER_LINES_TRIED).map(({ question, options, answeredAt, held, savedAt, ...rest }) => {
+  return rows.sort((a, b) => asks(a) - asks(b)).slice(0, EARLIER_LINES_TRIED).map(({ question, options, answeredAt, held, savedAt, moment, ...rest }) => {
     const before = later && savedAt < today!;
-    return { ...rest, connectsTo: rest.connectsTo.filter(id => held.includes(id)), ask: before ? null : openAsk({ question, options, answeredAt }), before };
+    const standsOn = lineWordsAvailable() ? readLineWords(moment) : null;
+    return { ...rest, ...(standsOn ? { standsOn } : {}), connectsTo: rest.connectsTo.filter(id => held.includes(id)), ask: before ? null : openAsk({ question, options, answeredAt }), before };
   });
 }
 
 /**
  * THEY SAID WHAT IS CLOSER (first-week audit, 2026-12-28). Kept beside the
  * line it answers, which must be one they were shown for this save: its stored
- * line, or the sentence under its drawing. Said again, the newest stands. It
+ * line, or the sentence that stood under its drawing (none is made since
+ * 2026-12-29; a page left open may still answer one). Said again, the newest stands. It
  * asks for nothing: the next reading is told (`loadSaveCorrections`).
  */
 export async function correctSaveReaction(db: Pick<ReturnType<typeof getDb>, 'update'>, profileId: string, inspirationId: string, input: { line: string; closer: string }): Promise<boolean> {

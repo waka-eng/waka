@@ -45,6 +45,10 @@
  * its line cited, then the nearest by meaning. Empty when there are none. With
  * them, `own.words` and each save's `lit` / `ownLit`, as above.
  *
+ * GET /api/inspirations/:id/beside — the others WAKA has already written a
+ * line about together with this one, each with that line, what is lit in both
+ * and the next questions stored for it (`save-beside.ts`). Empty when none.
+ *
  * GET /api/inspirations/:id/themes — what the save became: the live signals
  * that cite it as evidence, active first. An opened save shows its line, the
  * saves it connected with and these, so a save is never only its own words
@@ -63,6 +67,7 @@ import { correctSaveReaction, markReactionAnswered, markReactionSaid, pickedAnsw
 import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
 import { saidNo } from "../lib/said-no.js";
+import { readBeside } from "../lib/save-beside.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
@@ -260,6 +265,18 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     if (!target.ok) return c.json(target.body, target.status);
     const close = await readCloseSaves(db, target.profileId, idCheck.data.toLowerCase());
     return c.json({ saves: close.saves, ...(close.own ? { own: close.own } : {}) }, 200);
+  });
+
+  routes.get("/:id/beside", async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const idCheck = uuidSchema.safeParse(c.req.param("id"));
+    if (!idCheck.success) return c.json({ error: "Invalid inspiration id" }, 400);
+    const query = profileQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const db = getDatabase();
+    const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "read");
+    if (!target.ok) return c.json(target.body, target.status);
+    return c.json(await readBeside(db, target.profileId, idCheck.data.toLowerCase()), 200);
   });
 
   /* At most this many themes: an opened note says what it feeds, it does
