@@ -72,58 +72,27 @@ one call, off). `docs/generation.md` has the numbers.
 
 ## The film
 
-Chosen 2026-12-30 (the founder's round on the look): under eight seconds, their lines going
-by like the credits, then WAKA breathes on the glass and writes what has not happened yet.
-The server gives it as words, with no model (`film` in `/api/report`; `report-film.ts`,
-`report-phrases.ts`):
-
-- **Up to six lines**, those with no heading first, then places, then things said, each short
-  to long. A line is called a place or a saying only when it can hardly be anything else.
-- **The last scene** is one want of theirs, word for word: a verb that makes, learns or tries
-  something, beside a thing worth making or a word for some day; not a chore, not dark, not
-  about somebody, not since done. What they handed WAKA to hold will come first, once that is
-  here. With none it is null and the screen asks for one: nothing stands in for it.
-- **How often it is wrong**, on invented lines labelled by hand before the rules saw them.
-  Headings: 0 wrong of 81, then 1 of 75 (mended); about half of the lines that
-  should have one were left without. Wants: 12
-  wrong of 40 that were no such want, then 16 of 38 harder ones; mended both times; then 1 of
-  40, with 9 of 27 real ones missed. One person wrote the rules and the lines, so real ones
-  will do worse. A name with nothing after it ("민수가") is not seen as one: the person sees
-  every line before it is posted.
-
-**What may stand.** Every line is cut word for word from what they typed or answered; only
-the title is WAKA's, and it rests on two inspirations and takes a word from one. When no
-title stands, a phrase of theirs is the title. A title is good when nobody else could
-have it: "폐장 후", "악기 없음", "의자 두 개", "After closing". It is refused when anybody
-could ("밤의 조각들"), when it is a kind of person ("고독한 산책자"), a picture they never
-drew ("버려진 유원지"), or advice. Ten of each, with why, are in `report-pages.test.ts`.
-
-**Never on a page:** loss, health, what the law calls sensitive, or anything cut from an
-inspiration that speaks of them (`tooTender`); another person by name (code knows the
-common shapes, the writer marks the rest, the person reads it before posting).
-**A photo is offered** only when its stored description calls it a photograph, with
-nobody in it, few words, and it did not come in from another app. A screenshot or a
-post is theirs to choose and never chosen for them.
-
-## The film
-
 A film of about eight seconds at `/season-film`: their own lines go by like credits, then WAKA breathes on
 the glass and writes the one thing still to come. What they watch and what they post are one
 drawing (`web/src/film/draw.ts`), made from a clock.
 
+- **Nothing plays before they picked.** A reviewer wrote 150 lines that hurt or name a friend, and 131
+  of them reached the film: no list holds all the words for that. So their lines stand in the dark, none
+  lit; the ones they press light up and go by, then one is picked or written for the last scene. One
+  question at a time on one list. A circle on every line, and both questions on one page, were
+  drawn and lost: two things to press in a row, and the same lines twice.
+- **Somebody named in a picked line** is asked about once, before it plays, from the words
+  themselves (`web/src/lib/names-someone.ts`). A bare first name is not seen by that rule.
+- **The server is only asked for lines** and told nothing. What is picked stays on that device, each
+  pick with its inspiration: gone there, gone here, as soon as the page is opened.
 - **Made on the phone** by its own video encoder (`film/make-film.ts`) and put in an mp4 by a
   small writer of ours (`film/mp4.ts`); no package. It is begun when they have watched it,
   because an iPhone opens its share sheet only inside a press. Nothing leaves the phone until
   they post. Where a phone cannot make one, the last picture is what goes.
-- **The lines and the last scene come from the server** (`ReportFilm`), by rules. A line it is
-  not sure of has no heading. With no plain want WAKA asks for one line and never guesses;
-  what they write or leave out stays on that phone. The want comes whole; they can put it in fewer words.
 - **They ask for it** from the top of the saved list. Home offers it once, on the evening the
-  last talk ended, and not after a hard month: then the page says "옆에 있을게요. 보고 싶을
-  때 봐요." and plays only at a press.
+  last talk ended, and never after a hard month: then the page says "옆에 있을게요. 보고 싶을
+  때 봐요." first.
 - "쿠키 영상" was left out: not everybody of forty-five knows it. It says "끝나고 나오는 장면".
-- Nobody else is in it: the last scene is changed by writing it, never picked from the lines
-  the server kept out. A bare first name is not seen by the rules; they can read every line.
 - With less motion asked for, the last picture stands with its lines under it. A screen
   reader has the words in order.
 
@@ -132,9 +101,8 @@ and no server; it makes the file and says how long it took, how large it is and 
 share sheet opened, to be copied and sent by hand.
 
 **What keeps it out of production.** The two pages are left out of a build that does not say
-`VITE_SEASON_FILM=1` and `VITE_FILM_TRY=1` (`film-try-absent.test` builds it and looks). The
-report's addresses answer 404 on any stage but dev (`api/src/lib/reports-open.ts`); no variable
-opens them, only a change to that file, made together with the policy.
+`VITE_SEASON_FILM=1` and `VITE_FILM_TRY=1` (`film-try-absent.test` builds it and looks), and the
+server answers 404 without `WAKA_REPORT=1`. Then there is no way in, and nothing is said of it.
 
 ## Order
 

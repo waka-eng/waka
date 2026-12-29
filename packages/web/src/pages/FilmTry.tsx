@@ -14,30 +14,32 @@
 import { useEffect, useRef, useState } from "react";
 
 import { BackChevron } from "../components/BackChevron";
+import { FilmStage, type FilmTold } from "../components/FilmStage";
 import { LoadingHome } from "../components/LoadingHome";
-import type { ReportShown } from "../lib/report-parts";
-import { FilmStage, type FilmTold } from "./SeasonFilm";
+import { useNativeBack } from "../components/SurfaceHeader";
+import type { FilmScript } from "../film/script";
 import pool from "../film/try/pool.jpg";
 import vend from "../film/try/vend.jpg";
 import wash from "../film/try/wash.jpg";
 
 /** Drawn by us, and nobody's. */
-const PICTURES = { pool, wash, vend };
-const PERSON: ReportShown = { state: "ready", pages: [], titles: [], missing: null, more: false, quiet: false, film: { season: "winter", scene: "밤 열한 시에 여는 꽃집", credits: [
-  { words: "종강 날 빈 강의실", kind: "place", photo: null }, { words: "마감 십 분 전 수영장", kind: "place", photo: "pool" }, { words: "불 하나 켜 둔 빨래방", kind: "place", photo: "wash" },
-  { words: "사람 막 나간 데가 좋다", kind: "said", photo: null }, { words: "눈 오는데 자판기만 켜져 있다", kind: "said", photo: "vend" },
-] } };
+const PICTURES = [pool, wash, vend];
+/** Kept as one thing, so the film does not begin again each time this page is drawn. */
+const SCRIPT: FilmScript = { opens: "서이의 겨울", label: "서이의 겨울, 끝나고 나오는 장면", scene: "밤 열한 시에 여는 꽃집", rows: [
+  { heading: "나온 곳", words: "종강 날 빈 강의실" }, { heading: null, words: "마감 십 분 전 수영장" }, { heading: null, words: "불 하나 켜 둔 빨래방" },
+  { heading: "나온 말", words: "사람 막 나간 데가 좋다" }, { heading: null, words: "눈 오는데 자판기만 켜져 있다" },
+] };
 
-async function pictures(): Promise<Map<string, HTMLCanvasElement>> {
-  const come = await Promise.all(Object.entries(PICTURES).map(async ([id, src]) => {
+async function pictures(): Promise<HTMLCanvasElement[]> {
+  const come = await Promise.all(PICTURES.map(async src => {
     const image = new Image(), sheet = document.createElement("canvas");
     image.src = src;
     try { await image.decode(); } catch { return []; }
     sheet.width = image.naturalWidth; sheet.height = image.naturalHeight;
     sheet.getContext("2d")?.drawImage(image, 0, 0);
-    return [[id, sheet] as const];
+    return [sheet];
   }));
-  return new Map(come.flat());
+  return come.flat();
 }
 
 const WHAT = { film: "영상이 만들어졌어요", picture: "영상은 안 되고 사진으로 나왔어요", nothing: "아무것도 못 만들었어요" } as const;
@@ -53,10 +55,11 @@ const linesOf = ({ made, sent, kept }: Heard, seen: number): string[] => [
 ];
 
 export default function FilmTry(): JSX.Element {
-  const [photos, setPhotos] = useState<Map<string, HTMLCanvasElement> | null>(null), [open, setOpen] = useState(false), [copied, setCopied] = useState<boolean | null>(null);
+  const [photos, setPhotos] = useState<HTMLCanvasElement[] | null>(null), [open, setOpen] = useState(false), [copied, setCopied] = useState<boolean | null>(null);
   const [heard, setHeard] = useState<Heard>({ made: null, sent: null, kept: null });
   const words = useRef<HTMLParagraphElement>(null);
   useEffect(() => { void pictures().then(setPhotos); }, []);
+  useNativeBack(() => setOpen(before => !before), "film-try");
   const hear = (what: FilmTold) => {
     setCopied(null);
     if ("made" in what) { setHeard({ made: what, sent: null, kept: null }); return; }
@@ -65,14 +68,14 @@ export default function FilmTry(): JSX.Element {
     setOpen(true);
   };
   if (!photos) return <LoadingHome />;
-  const lines = linesOf(heard, photos.size);
+  const lines = linesOf(heard, photos.length);
   const copy = async () => {
     try { await navigator.clipboard.writeText(lines.join("\n")); setCopied(true); }
     catch { setCopied(false); if (words.current) window.getSelection()?.selectAllChildren(words.current); }
   };
   return <>
     {/* It stays as it is under the answer: the file it made is not made again. */}
-    <div hidden={open}><FilmStage report={PERSON} photos={photos} name="서이" locale="ko-KR" scope={null} onLeave={() => setOpen(true)} told={hear} /></div>
+    <div hidden={open}><FilmStage script={SCRIPT} pictures={photos} locale="ko-KR" onLeave={() => setOpen(true)} told={hear} /></div>
     {open ? <main className="waka-film waka-film--lines" lang="ko">
       <div className="waka-film-column">
         <h1>이 폰에서 해 본 결과</h1>

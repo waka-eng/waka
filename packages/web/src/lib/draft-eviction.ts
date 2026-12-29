@@ -117,8 +117,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'broadcastDraft:': 'goes',
   /* The cohort's name for them and its talks: read again when they are back. */
   weekSeat: 'goes', weekSeats: 'goes',
-  /* The line they wrote for the end of their film, and what they left out of it; and which program's evening was answered. */
-  filmChoices: 'goes', 'filmAnswered:': 'stays',
+  /* The lines they picked for their film, and the one they wrote; and which program's evening was answered. */
+  filmPicks: 'goes', 'filmAnswered:': 'stays',
   /* That they were asked their team, tour or bus, and passed. */
   'groupingsAsked:': 'stays',
   /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */

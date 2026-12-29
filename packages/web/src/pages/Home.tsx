@@ -13664,7 +13664,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {toBring ? <BringNotes found={toBring} locale={locale} onSave={bringNotes} onBack={() => setToBring(null)} /> : null}
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
       <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp && !picturing} />
-      {picturing && phase === 'ready' && !backgroundHidden ? <HomePicture root={measured.root} sim={simApiRef} locale={locale} onClose={() => setPicturing(false)} /> : null}
+      {picturing && phase === 'ready' && !backgroundHidden ? <HomePicture root={measured.root} sim={simApiRef} locale={locale} rows={inspirations ?? []} profile={memoryProfileId}
+        near={((lineBehind ?? lead)?.groundSaves ?? []).map(({ inspirationId: id, quote }) => ({ id, quote }))} onClose={() => setPicturing(false)} /> : null}
       {phase==='ready'?<Menu key={menuRound.n} startsAt={menuRound.startsAt} locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
         /* Top-left entry point removed: all broadcasted list entry points live
            on the center character (thinking glasses) and Inspirations tabs. */

@@ -80,6 +80,8 @@ export interface ApiInspirationSummary {
 /** One capture, opened: the full text and everything hanging off it. */
 export interface ApiInspiration {
   materialRevision?:string;
+  /** Whether WAKA may hold it up in a picture others see (`fit-to-show.ts`). Absent, it may not. */
+  fitToShow?: boolean;
   conversationOrigin?:{conversationId:string|null;messageId:string|null;authorship:'user'|'adopted'}|null;
   saveRequest?: ApiInspirationSaveReceipt;
   processing?: ApiInspirationProcessingReceipt;

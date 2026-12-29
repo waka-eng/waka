@@ -1,8 +1,5 @@
-/** The report about them (`packages/api/src/routes/reports.ts`): their own lines and photos, for their own eyes. */
-import type { ReportShown } from "../report-parts";
-import { apiPath, getJson, postJson } from "./http";
+/** Their own lines, for the film they pick them for (`packages/api/src/routes/reports.ts`). Asking stores nothing. */
+import type { FilmLines } from "../report-parts";
+import { apiPath, getJson } from "./http";
 
-/** What stands. Makes nothing. */
-export const readReport = (signal?: AbortSignal) => getJson<ReportShown>(apiPath("/report"), "The report was not read", signal);
-/** They asked: the one that stands, or a new one when they have saved something since. */
-export const askForReport = () => postJson<ReportShown>(apiPath("/report"), {}, "The report was not made");
+export const readFilmLines = (signal?: AbortSignal) => getJson<FilmLines>(apiPath("/report/lines"), "The lines were not read", signal);

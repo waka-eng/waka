@@ -22,7 +22,7 @@ const TRY = ["이 폰에서 해 본 결과", "season-film/try", "FilmTry", "asse
 const found = (all: string, words: readonly string[]) => words.filter(word => all.includes(word));
 
 it("production has neither page, whether nothing is said of them or they are said to be empty", async () => {
-  for (const says of [{}, { VITE_SEASON_FILM: "", VITE_FILM_TRY: "" }]) {
+  for (const says of [{}, { VITE_SEASON_FILM: "", VITE_FILM_TRY: "" }, { VITE_SEASON_FILM: "0", VITE_FILM_TRY: "0" }]) {
     const all = await files(says);
     expect(all.length).toBeGreaterThan(1_000_000);
     expect(found(all, [...TRY, ...FILM])).toEqual([]);

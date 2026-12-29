@@ -2,8 +2,7 @@
  * THE FILM OF THEIR SEASON: whether it is open, when WAKA may bring it up by
  * itself, and what they did to it on this device.
  *
- * CLOSED UNTIL `VITE_SEASON_FILM=1` at build. The privacy policy has to say first
- * that WAKA keeps reports (docs/goals/a-report-about-me.md, step 5).
+ * CLOSED UNTIL `VITE_SEASON_FILM=1` at build and `WAKA_REPORT=1` on the server.
  *
  * ON DEMAND, AND ONCE BY ITSELF: the evening the last talk of a program they were
  * in has ended. Never in a hard stretch (`quiet`), and never again after an answer.
@@ -11,7 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { CohortSeat } from "./cohort-membership";
-import type { FilmChoices } from "../film/script";
+import { NOTHING_PICKED, type FilmPicks, type Picked } from "../film/pick";
 import { readProfileText, writeProfileText, type ProfileStorageScope } from "./profile-storage";
 
 /** The page itself is left out of a build where this is not said (`main.tsx`, `vite.config.ts`). */
@@ -31,14 +30,14 @@ export function justEnded(seats: readonly CohortSeat[], now: number): string | n
 
 /** Who was already answered, so the list asks once a visit. */
 const there = new Map<string, Promise<boolean>>();
-/** Whether the server has reports at all. Where it has none its address is not there, and then neither is a way to it. Not known yet, or no answer: not shown. */
+/** Whether the server has the film's lines at all. Where it has none its address is not there, and then neither is a way to it. Not known yet, or no answer: not shown. */
 export function useFilmIsThere(asks: boolean, profileId: string | undefined): boolean {
   const [known, setKnown] = useState(false);
   useEffect(() => {
     setKnown(false);
     if (!asks || !profileId) return undefined;
     let here = true;
-    const answer = there.get(profileId) ?? import("./api/report").then(({ readReport }) => readReport()).then(() => true, (error: { status?: number }) => { if (error?.status !== 404) there.delete(profileId); return false; });
+    const answer = there.get(profileId) ?? import("./api/report").then(({ readFilmLines }) => readFilmLines()).then(() => true, (error: { status?: number }) => { if (error?.status !== 404) there.delete(profileId); return false; });
     there.set(profileId, answer);
     void answer.then(yes => { if (here) setKnown(yes); });
     return () => { here = false; };
@@ -54,7 +53,7 @@ export function useSeasonFilmOffer(scope: ProfileStorageScope | null, seats: rea
     setReady(null);
     if (!ended || !accountId || !profileId || readProfileText({ accountId, profileId }, `filmAnswered:${ended}`)) return undefined;
     const off = new AbortController();
-    void import("./api/report").then(({ readReport }) => readReport(off.signal)).then(report => { if (!off.signal.aborted && !report.quiet) setReady(ended); }, () => undefined);
+    void import("./api/report").then(({ readFilmLines }) => readFilmLines(off.signal)).then(report => { if (!off.signal.aborted && !report.quiet) setReady(ended); }, () => undefined);
     return () => off.abort();
   }, [ended, accountId, profileId]);
   const answered = useCallback(() => {
@@ -64,15 +63,12 @@ export function useSeasonFilmOffer(scope: ProfileStorageScope | null, seats: rea
   return { offered: ready !== null && ready === ended, answered };
 }
 
-/* ON THIS DEVICE AND NOT WITH THE REPORT. Every line in the report's tables rests on
-   an inspiration and goes with it, by the database's own hand (0158); a line they
-   typed rests on none, and what they left out would be a second copy of words that
-   must go when the inspiration does. What is lost with the device is one short line,
-   asked for again, so the page says nothing of it. */
-export function readFilmChoices(scope: ProfileStorageScope | null): FilmChoices {
+/* What they picked, each with the inspiration it is from: `standing` drops one whose inspiration is gone, as soon as the lines are read. */
+const isPick = (one: unknown): one is Picked => typeof (one as Picked | null)?.from === "string" && typeof (one as Picked).words === "string";
+export function readFilmPicks(scope: ProfileStorageScope | null): FilmPicks {
   try {
-    const kept = JSON.parse(readProfileText(scope, "filmChoices")) as Partial<FilmChoices> | null;
-    return { lines: Object.fromEntries(Object.entries(kept?.lines ?? {}).filter(([, on]) => typeof on === "boolean")), scene: typeof kept?.scene === "string" ? kept.scene : null };
-  } catch { return { lines: {}, scene: null }; }
+    const kept = JSON.parse(readProfileText(scope, "filmPicks")) as Partial<FilmPicks> | null, last = kept?.last;
+    return { goBy: Array.isArray(kept?.goBy) ? kept.goBy.filter(isPick) : [], last: isPick(last) || last?.from === null && typeof last.words === "string" ? last : null };
+  } catch { return NOTHING_PICKED; }
 }
-export const keepFilmChoices = (scope: ProfileStorageScope | null, choices: FilmChoices): void => writeProfileText(scope, "filmChoices", JSON.stringify(choices));
+export const keepFilmPicks = (scope: ProfileStorageScope | null, picks: FilmPicks): void => writeProfileText(scope, "filmPicks", JSON.stringify(picks));

@@ -6,41 +6,47 @@ import { describe, expect, it } from "vitest";
 
 import { broken } from "../src/film/draw";
 import { writeMp4 } from "../src/film/mp4";
-import { filmInWords, filmPhotos, filmScript, NO_CHOICES } from "../src/film/script";
+import { filmScript, GO_BY_MOST, naming, NOTHING_PICKED, photosOf, pressed, standing, without, type FilmPicks } from "../src/film/pick";
+import { filmInWords } from "../src/film/script";
 import { justEnded } from "../src/lib/season-film";
-import type { FilmCredit, ReportShown } from "../src/lib/report-parts";
+import type { FilmLine } from "../src/lib/report-parts";
 
-const credit = (words: string, kind: FilmCredit["kind"], photo: string | null = null): FilmCredit => ({ words, kind, photo });
-const seoi = (film: Partial<ReportShown["film"]> = {}): ReportShown => ({ state: "ready", pages: [], missing: null, more: false, quiet: false,
-  titles: [{ words: "지우가 준 귤", ask: "someone" }, { words: "폐장 후", ask: null }],
-  film: { season: "winter", scene: "밤 열한 시에 여는 꽃집", credits: [credit("폐장 후", null), credit("빈 강의실", "place"), credit("마감 십 분 전 수영장", "place", "pool"), credit("사람 막 나간 데가 좋다", "said")], ...film } });
-const scriptOf = (report: ReportShown, choices = NO_CHOICES) => filmScript(report, choices, "서이", "ko-KR");
+const line = (from: string, words: string, kind: FilmLine["kind"] = null, photo: string | null = null): FilmLine => ({ from, words, kind, photo, ask: null, want: false });
+const lines = [line("e", "사람 막 나간 데가 좋다", "said"), line("a", "폐장 후"), line("c", "마감 십 분 전 수영장", "place", "pool"), line("b", "빈 강의실", "place"), line("d", "엄마가 전화를 안 받는다", "said"), line("f", "밤 열한 시에 여는 꽃집")];
+const found = { season: "winter" as const, lines }, lineOf = (from: string) => lines.find(one => one.from === from)!;
+const picked = (goBy: string, last: string | null = "f"): FilmPicks => ({ goBy: [...goBy].map(lineOf), last: last ? lineOf(last) : null });
+const words = (picks: FilmPicks) => filmInWords(filmScript(found, picks, "서이", "ko-KR")!);
 
 describe("what is in the film", () => {
-  it("is their lines in the server's order, a heading where the kind changes, and the want last", () => {
-    expect(filmInWords(scriptOf(seoi())!)).toEqual(["서이의 겨울", "폐장 후", "나온 곳", "빈 강의실", "마감 십 분 전 수영장", "나온 말", "사람 막 나간 데가 좋다", "서이의 겨울, 끝나고 나오는 장면", "밤 열한 시에 여는 꽃집"]);
+  it("is what they pressed and nothing else: a heading where the kind changes, short to long, the last scene at the end", () => {
+    expect(words(picked("ecba"))).toEqual(["서이의 겨울", "폐장 후", "나온 곳", "빈 강의실", "마감 십 분 전 수영장", "나온 말", "사람 막 나간 데가 좋다", "서이의 겨울, 끝나고 나오는 장면", "밤 열한 시에 여는 꽃집"]);
   });
-  it("puts no heading over a line the server was not sure of", () => {
-    expect(scriptOf(seoi())!.rows[0]).toEqual({ heading: null, words: "폐장 후" });
+  it("is nothing while no last scene was picked, and the glass alone where nothing goes by", () => {
+    expect(filmScript(found, NOTHING_PICKED, "서이", "ko-KR")).toBeNull();
+    expect(filmScript(found, picked("ab", null), "서이", "ko-KR")).toBeNull();
+    expect(words(picked(""))).toEqual(["서이의 겨울", "밤 열한 시에 여는 꽃집"]);
+    expect(filmScript({ season: "lately", lines: [] }, { goBy: [], last: { from: null, words: "a small kitchen" } }, " ", "en-US")!.opens).toBe("Lately");
   });
-  it("asks for one line where there is no want, and falls back on none of theirs", () => {
-    expect(scriptOf(seoi({ scene: null }))).toBeNull();
-    expect(scriptOf(seoi({ scene: null }), { lines: {}, scene: "봄에는 창문 열고 자기" })!.scene).toBe("봄에는 창문 열고 자기");
+  it("does not let the last scene go by first, and shows a photo only behind a line that goes by", () => {
+    expect(words(picked("bf"))).toEqual(["서이의 겨울", "나온 곳", "빈 강의실", "서이의 겨울, 끝나고 나오는 장면", "밤 열한 시에 여는 꽃집"]);
+    expect([photosOf(picked("bc"), lines), photosOf(picked("b", "c"), lines)]).toEqual([["pool"], []]);
   });
-  it("is the glass alone for somebody with only links, and says whose season", () => {
-    const film = scriptOf(seoi({ scene: null, credits: [] }), { lines: {}, scene: "작은 부엌" })!;
-    expect([film.rows, film.label]).toEqual([[], "서이의 겨울"]);
-    expect(filmScript(seoi({ season: "lately" }), NO_CHOICES, " ", "en-US")!.opens).toBe("Lately");
+  it("takes a line out when it is pressed again, and no more than can be read", () => {
+    const one = pressed(NOTHING_PICKED, lineOf("a"));
+    expect(one.goBy).toEqual([{ from: "a", words: "폐장 후" }]);
+    expect(pressed(one, lineOf("a")).goBy).toEqual([]);
+    const full: FilmPicks = { goBy: Array.from({ length: GO_BY_MOST }, (_, i) => ({ from: `${i}`, words: "줄" })), last: null };
+    expect(pressed(full, lineOf("a"))).toBe(full);
   });
-  it("leaves out what they left out, its photo with it, and keeps the heading over what is left", () => {
-    const choices = { lines: { "마감 십 분 전 수영장": false, "빈 강의실": true }, scene: null };
-    expect(scriptOf(seoi(), choices)!.rows[1]).toEqual({ heading: "나온 곳", words: "빈 강의실" });
-    expect(filmPhotos(seoi(), NO_CHOICES)).toEqual(["pool"]);
-    expect(filmPhotos(seoi(), choices)).toEqual([]);
-    expect(scriptOf(seoi(), { lines: { "빈 강의실": false }, scene: null })!.rows[1]).toEqual({ heading: "나온 곳", words: "마감 십 분 전 수영장" });
+  it("drops what was picked when its inspiration is gone or says something else, the last scene too; what they wrote stays", () => {
+    const left = lines.filter(one => !["a", "f"].includes(one.from)).map(one => one.from === "b" ? { ...one, words: "빈 강의실 냄새" } : one);
+    expect(standing(picked("abc"), left)).toEqual({ goBy: [lineOf("c")], last: null });
+    expect(standing({ goBy: [], last: { from: null, words: "작은 부엌" } }, []).last).toEqual({ from: null, words: "작은 부엌" });
   });
-  it("does not let the last scene go by first", () => {
-    expect(scriptOf(seoi(), { lines: {}, scene: "사람 막 나간 데가 좋다" })!.rows.map(row => row.words)).not.toContain("사람 막 나간 데가 좋다");
+  it("finds who is named in the words themselves, picked or written", () => {
+    const picks: FilmPicks = { goBy: [{ from: "x", words: "지우 언니가 준 귤" }, lineOf("b")], last: { from: null, words: "민수씨랑 여행" } };
+    expect(naming(picks)).toEqual(["지우 언니가 준 귤", "민수씨랑 여행"]);
+    expect(without(picks, naming(picks))).toEqual({ goBy: [lineOf("b")], last: null });
   });
   it("breaks lines between words, evenly, and never past the edge", () => {
     expect(broken("밤 열한 시에 여는 꽃집", text => text.length * 10, 90)).toEqual(["밤 열한 시에", "여는 꽃집"]);
