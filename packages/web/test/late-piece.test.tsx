@@ -111,3 +111,11 @@ it('one lost with the network is asked for when it is back; one a deploy took is
   await act(async () => window.dispatchEvent(new Event('online'))); expect(load).toHaveBeenCalledTimes(2);
   all = bringAll([List]); keep(Real); await all; expect(load).toHaveBeenCalledTimes(3);
 });
+it('the save page is asked for as soon as home stands, the rest once the phone has a moment', async () => {
+  const pieces = await import('../src/components/home-pieces');
+  const save = vi.spyOn(pieces.InspirationComposer, 'bring').mockResolvedValue(), list = vi.spyOn(pieces.SavesOverlay, 'bring').mockResolvedValue();
+  let quiet: () => void = () => undefined; const idle = vi.fn((run: () => void) => { quiet = run; return 1; });
+  vi.stubGlobal('requestIdleCallback', idle); vi.stubGlobal('cancelIdleCallback', () => undefined);
+  pieces.fetchLatePiecesWhenQuiet(); expect(save).toHaveBeenCalledTimes(1); expect(list).not.toHaveBeenCalled();
+  quiet(); expect(list).toHaveBeenCalledTimes(1); vi.unstubAllGlobals();
+});
