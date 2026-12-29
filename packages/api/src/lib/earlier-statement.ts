@@ -57,7 +57,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { sameLanguage, saysAsTheyDo, standsFirstOver } from '../../../web/src/lib/stated-for.js';
 import { inspirations, principles, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
-import { goneQuiet } from './brought-back.js';
+import { mayComeBack } from './brought-back.js';
 import type { getDb } from './db.js';
 import { hiddenLineIds } from './hidden-lines.js';
 import { answerLineKey, ANSWER_WINDOW_DAYS, isTheSameSentence, type CorrectedLine, type PersonAnswers } from './person-answers.js';
@@ -119,7 +119,7 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
         ORDER BY answer.created_at DESC, answer.id DESC LIMIT 1), true)`,
       personalEntrySupportCurrent(profileId),
       sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array' THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
-        JOIN inspirations ON inspirations.id::text = ground.save_id AND inspirations.profile_id = ${profileId}::uuid WHERE ${goneQuiet(profileId)})`,
+        JOIN inspirations ON inspirations.id::text = ground.save_id AND inspirations.profile_id = ${profileId}::uuid WHERE NOT ${mayComeBack(profileId)})`,
       groundStands(profileId)))
     .orderBy(desc(topOfMinds.version), asc(topOfMindEntries.sortOrder));
   /* Whichever reading its id is of, it is its words that stand. */

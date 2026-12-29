@@ -2,18 +2,21 @@
  * ═══ ONE OF THEIR OWN, BROUGHT BACK (goal `end-the-geography-of-ambition`; 2026-12-29) ═══
  *
  * What moved them in the week goes quiet at home. The ones who kept going had already
- * done something with it. So after a program WAKA brings back their own words, one at a
- * time, with one press, and then stops:
+ * done something with it. So on the last evening WAKA asks them to pick one, and that one
+ * comes back twice, with one press each time:
  *
- *   evening  from the last talk to five the next morning: one for an evening at home.
- *   quiet    the first time they have been home, and saved nothing, for five days: that
- *            one again, once, with one small act.
- *   stayed   three weeks on, until two months: three of them. Does it still move them?
+ *   evening  from the last talk to five the next morning: pick one for an evening at home.
+ *            Nothing of theirs is shown until they ask to see it.
+ *   quiet    the first time they have been home, and saved nothing, for five days: the one
+ *            they picked, once, with one small act.
+ *   stayed   three weeks on, until two months: the one they picked. What became of it?
  *
- * And for anybody, in a program or not:
+ * ONLY WHAT THEY PRESSED COMES BACK BY ITSELF. No rule here can know what an inspiration
+ * says, so WAKA lifts none of them on its own, and nowhere asks whether an old one still
+ * matters. Somebody who picked nothing is brought nothing.
  *
- *   alone    nothing saved in a month: one old one, with the same three presses. The next
- *            is another month away.
+ *   alone    BUILT AND OFF (`ASKS_ANYBODY`): for anybody, a month after the last save, one
+ *            they pressed themselves before and were never asked about.
  *
  * NEVER A REMINDER. Nothing says how long it has been or that nothing was saved. Shown
  * and not pressed is an answer too: it stands a while behind the first line and goes.
@@ -43,8 +46,8 @@ type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select' | 'execute'>;
 const DAY = 86_400_000;
 
-/** The most of the week's brought back at one time. */
-export const STAYED_MOST = 3;
+/** The most of the week's they are shown when they look for one. */
+const LOOK_MOST = 3;
 /** The week is said on the first day home is opened, and not once the week is this far behind. */
 export const WEEK_UNTIL_DAY = 4;
 export const QUIET_AFTER_DAYS = 5;
@@ -73,11 +76,14 @@ export const goneQuiet = (profileId: string, id: SQL = sql`"inspirations"."id"`)
       OR EXISTS (SELECT 1 FROM signal_evidence mine JOIN signal_evidence other ON other.signal_id = mine.signal_id AND other.owner_profile_id = mine.owner_profile_id
         WHERE mine.owner_profile_id = ${profileId}::uuid AND mine.inspiration_id = quiet.inspiration_id AND other.inspiration_id = newer.id))))`;
 
-/** One they were asked about here within the year: it is not asked about again under another question. */
-export const answeredHere = (profileId: string): SQL => sql`EXISTS (SELECT 1 FROM brought_back back WHERE back.profile_id = ${profileId}::uuid
-  AND back.inspiration_id = "inspirations"."id" AND back.answer IN ('did', 'still') AND back.answered_at > now() - interval '365 days')`;
+/**
+ * WHAT MAY COME BACK BY ITSELF, on its own or under an older line. A condition on
+ * `inspirations`, and THE ONE PLACE FOR IT: whether an inspiration speaks of something
+ * WAKA leaves alone is `lib/tender.ts`'s to say, and goes here beside this one.
+ */
+export const mayComeBack = (profileId: string): SQL => sql`NOT ${goneQuiet(profileId)}`;
 
-/** One they picked as what to do: WAKA holds it already, so it is not asked whether it still moves them. */
+/** What they pressed themselves: the ones they picked for an evening. */
 const holds = async (db: Pick<Db, 'select'>, profileId: string): Promise<Set<string | null>> => new Set((await db.select({ id: broughtBack.inspirationId }).from(broughtBack)
   .where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.answer, 'picked')))).map(row => row.id));
 
@@ -121,15 +127,15 @@ type Own = { id: string; text: string; createdAt: Date };
 async function ownWords(db: Pick<Db, 'select'>, profileId: string, where: SQL | undefined): Promise<Own[]> {
   const rows = await db.select({ id: inspirations.id, text: inspirations.text, createdAt: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.arrivedVia), isNull(inspirations.prompt),
-      isNull(inspirations.memoryExcludedAt), sql`${inspirations.kind} IS DISTINCT FROM 'decision'`, sql`btrim(${inspirations.text}) <> ''`, sql`NOT ${goneQuiet(profileId)}`, where))
+      isNull(inspirations.memoryExcludedAt), sql`${inspirations.kind} IS DISTINCT FROM 'decision'`, sql`btrim(${inspirations.text}) <> ''`, mayComeBack(profileId), where))
     .orderBy(sql`${inspirations.createdAt} DESC`, asc(inspirations.id)).limit(READ_MOST);
   return rows.filter(row => canComeBack(row.text)).reverse();
 }
 
-/** The one they picked, then a wish, then the rest; never two of one day while another day has one. */
-export function inTurn(rows: readonly Own[], zone: string, picked: string | null, most = STAYED_MOST): Own[] {
+/** A wish, then the rest, for somebody looking for one; never two of one day while another day has one. */
+export function inTurn(rows: readonly Own[], zone: string, most: number): Own[] {
   const dayOf = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(at);
-  const order = [...rows].sort((a, b) => Number(b.id === picked) - Number(a.id === picked) || Number(wishes(b.text)) - Number(wishes(a.text)));
+  const order = [...rows].sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)));
   const chosen: Own[] = [], seen = new Set<string>(), said = new Set<string>();
   const take = (row: Own) => { chosen.push(row); seen.add(dayOf(row.createdAt)); said.add(row.text.trim()); };
   for (const row of order) if (chosen.length < most && !seen.has(dayOf(row.createdAt)) && !said.has(row.text.trim())) take(row);
@@ -139,14 +145,20 @@ export function inTurn(rows: readonly Own[], zone: string, picked: string | null
 
 const view = (row: Own, answer: BroughtBackAnswer | null = null): BroughtItem => ({ id: row.id, words: row.text.trim(), savedAt: row.createdAt.toISOString(), answer });
 
-type Asking = { today: Date; now?: Date; /** `WAKA_COHORTS`: without it nothing of a program is read. */ programs: boolean };
+/**
+ * NOBODY OUTSIDE A PROGRAM IS ASKED ABOUT AN OLD ONE (2026-12-29). Off here, in code. It may
+ * come on only for something they pressed themselves, and only once `lib/tender.ts` says it
+ * is none of what WAKA leaves alone.
+ */
+const ASKS_ANYBODY = false;
+type Asking = { /** `ASKS_ANYBODY`, for the tests that hold what it would do. */ anybody?: boolean; today: Date; now?: Date; /** `WAKA_COHORTS`: without it nothing of a program is read. */ programs: boolean };
 
 /** What stands to be brought back now, or nothing. Reads only. `today`: the start of their own day. */
-export async function readBroughtBack(db: Reader, profileId: string, { today, now = new Date(), programs }: Asking): Promise<BroughtBackView | null> {
+export async function readBroughtBack(db: Reader, profileId: string, { today, now = new Date(), programs, anybody = ASKS_ANYBODY }: Asking): Promise<BroughtBackView | null> {
   const program = programs ? await lastProgram(db, profileId, now) : null;
   const daysHome = program ? (now.getTime() - program.home.getTime()) / DAY : Infinity;
   if (program && daysHome < STAYED_UNTIL_DAY) return ofProgram(db, profileId, program, daysHome, today, now);
-  return alone(db, profileId, today, now);
+  return anybody ? alone(db, profileId, today, now) : null;
 }
 
 async function ofProgram(db: Reader, profileId: string, program: Program, daysHome: number, today: Date, now: Date): Promise<BroughtBackView | null> {
@@ -155,12 +167,14 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
   const rows = await db.select().from(broughtBack).where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.groupId, program.groupId)));
   const mine = rows.filter(row => row.kind === kind), picked = rows.find(row => row.answer === 'picked')?.inspirationId ?? null;
   const base = { kind, groupId: program.groupId } as const;
-  const week = async () => inTurn(await ownWords(db, profileId, and(gte(inspirations.createdAt, new Date(program.first.getTime() - DAY)), lt(inspirations.createdAt, program.home))), program.zone, picked, READ_MOST);
+  const week = () => ownWords(db, profileId, and(gte(inspirations.createdAt, new Date(program.first.getTime() - DAY)), lt(inspirations.createdAt, program.home)));
+  /* The one they picked, while it may still come back; silently nothing when it may not. */
+  const held = async () => picked ? (await week()).find(row => row.id === picked) ?? null : null;
 
   if (kind === 'evening') {
     const passed = new Set(mine.filter(row => row.answer === 'passed').map(row => row.inspirationId));
-    if (picked || passed.size >= STAYED_MOST) return null;
-    const items = (await week()).filter(row => !passed.has(row.id)).slice(0, STAYED_MOST - passed.size);
+    if (picked || passed.size >= LOOK_MOST) return null;
+    const items = inTurn(await week(), program.zone, READ_MOST).filter(row => !passed.has(row.id)).slice(0, LOOK_MOST - passed.size);
     return items.length ? { ...base, items: items.map(row => view(row)) } : null;
   }
   if (kind === 'week') {
@@ -175,18 +189,13 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
     if (shown && (shown.answer || shown.shownAt < today)) return null;
     const [last] = await db.select({ at: sql<string | Date | null>`max(${inspirations.createdAt})` }).from(inspirations).where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app')));
     if (last?.at && now.getTime() - new Date(last.at).getTime() < QUIET_AFTER_DAYS * DAY) return null;
-    const all = await week(), item = shown ? all.find(row => row.id === shown.inspirationId) : all[0];
+    const item = await held();
     return item ? { ...base, items: [view(item)] } : null;
   }
   const first = mine.reduce<Date | null>((least, row) => !least || row.shownAt < least ? row.shownAt : least, null);
   if (first && now.getTime() - first.getTime() > STAYED_STANDS_DAYS * DAY) return null;
-  /* The three are the same three for as long as they stand, whatever is answered of one. */
-  const answers = new Map(mine.map(row => [row.inspirationId!, row.answer]));
-  const had = answers.size ? await db.select({ id: inspirations.id, text: inspirations.text, createdAt: inspirations.createdAt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...answers.keys()]), isNull(inspirations.memoryExcludedAt))).orderBy(asc(inspirations.createdAt)) : [];
-  const days = new Set(had.map(row => row.createdAt.toDateString())), held = await holds(db, profileId), rest = (await week()).filter(row => !answers.has(row.id) && !held.has(row.id));
-  const items = [...had, ...rest.filter(row => !days.has(row.createdAt.toDateString())), ...rest.filter(row => days.has(row.createdAt.toDateString()))].slice(0, STAYED_MOST);
-  return items.some(row => !answers.get(row.id)) ? { ...base, items: items.map(row => view(row, answers.get(row.id) ?? null)) } : null;
+  const item = mine.some(row => row.answer) ? null : await held();
+  return item ? { ...base, items: [view(item)] } : null;
 }
 
 async function alone(db: Reader, profileId: string, today: Date, now: Date): Promise<BroughtBackView | null> {
@@ -196,9 +205,9 @@ async function alone(db: Reader, profileId: string, today: Date, now: Date): Pro
   const rows = await db.select().from(broughtBack).where(and(eq(broughtBack.profileId, profileId), inArray(broughtBack.kind, ['alone', 'stayed'])));
   const standing = rows.find(row => row.kind === 'alone' && row.shownAt >= today && !row.answer);
   if (!standing && rows.some(row => (row.answeredAt ?? row.shownAt) > monthAgo)) return null;
-  const asked = new Set([...rows.map(row => row.inspirationId), ...await holds(db, profileId)]);
+  const asked = new Set(rows.map(row => row.inspirationId)), pressed = await holds(db, profileId);
   const own = (await ownWords(db, profileId, lt(inspirations.createdAt, monthAgo))).reverse();
-  const item = standing ? own.find(row => row.id === standing.inspirationId) : own.filter(row => !asked.has(row.id)).sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)))[0];
+  const item = standing ? own.find(row => row.id === standing.inspirationId) : own.filter(row => pressed.has(row.id) && !asked.has(row.id)).sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)))[0];
   return item ? { kind: 'alone', groupId: null, items: [view(item)] } : null;
 }
 
@@ -216,7 +225,7 @@ export async function markBrought(db: Db, profileId: string, input: { kind: keyo
 export async function answerBrought(db: Db, profileId: string, input: { kind: keyof typeof ANSWERS; id: string; answer: BroughtBackAnswer | null }, asking: Asking): Promise<BroughtResult> {
   const now = asking.now ?? new Date();
   if (input.answer && !ANSWERS[input.kind].includes(input.answer)) return 'missing';
-  if (input.kind !== 'alone' && !asking.programs) return 'missing';
+  if (!(input.kind === 'alone' ? asking.anybody ?? ASKS_ANYBODY : asking.programs)) return 'missing';
   const mine = and(eq(broughtBack.profileId, profileId), eq(broughtBack.kind, input.kind), eq(broughtBack.inspirationId, input.id));
   const [had] = await db.select().from(broughtBack).where(mine).limit(1);
   if (!had) {

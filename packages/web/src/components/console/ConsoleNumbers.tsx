@@ -177,7 +177,7 @@ export function ConsoleNumbers({
             ["answered", "consoleCountMonthAnswered"],
             ["did", "consoleCountMonthDid"],
             ["still", "consoleCountMonthStill"],
-            ["both", "consoleCountMonthBoth"],
+            ["quiet", "consoleCountMonthQuiet"],
           ] as const
         ).map(([key, label]) => ({ label: say(label), value: (monthOn.data as Record<typeof key, number | null>)[key] ?? say("consoleCountHeld") }))
       : [];

@@ -466,7 +466,7 @@ it('Numbers groups metrics cleanly, drops duplicate Students, handles 0 keepers/
   expect($('[data-group-caption="month-on"]')?.textContent).toContain('두 달쯤 뒤에 한 번');
   expect($('[data-number-group="month-on"] dl')).toBeNull();
   await act(async () => root.unmount()); root = createRoot(host);
-  net.monthOn = { state: 'counted', countedAt: '2027-04-01T00:00:00.000Z', asked: 25, answered: 20, did: null, still: null, both: null, neverOpened: 10 };
+  net.monthOn = { state: 'counted', countedAt: '2027-04-01T00:00:00.000Z', asked: 25, answered: 20, did: null, still: null, quiet: null, neverOpened: 10 };
   await open('/cohort-console/c/c-1/numbers');
   expect([...host.querySelectorAll('[data-number-group="month-on"] dd')].map((el) => el.textContent)).toEqual(['10', '25', '20', '적어서 숨김', '적어서 숨김', '적어서 숨김']);
   net.monthOn = { state: 'early' };

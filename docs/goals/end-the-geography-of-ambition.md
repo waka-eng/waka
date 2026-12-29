@@ -37,6 +37,7 @@ And people who were not on the trip started because they SAW somebody start.
 6. **Small and near.** The thing to try costs an evening, no money and no permission,
    for somebody in a town nobody flies to.
 7. The rules of the house stand: no counts, no streaks, no shame for a quiet month.
+8. **Only what they pressed comes back by itself:** WAKA lifts nothing old on its own, never one it leaves alone, and never asks whether something old still matters.
 
 ## How we would know
 

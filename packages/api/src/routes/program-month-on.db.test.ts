@@ -23,8 +23,8 @@ async function person() {
   return (await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${account!.id}, 'human', ${`학생 ${seq}`}) RETURNING id`)[0]!.id as string;
 }
 const DAY = 86_400_000;
-/** Students and what each pressed: `null` never opened WAKA, `[]` was asked and pressed nothing. */
-async function program(daysHome: number, students: Array<string[] | null>) {
+/** Students and what each pressed: `null` never opened WAKA, `''` was asked and pressed nothing. */
+async function program(daysHome: number, students: Array<string | null>) {
   const owner = await person(), end = new Date(Date.now() - daysHome * DAY - DAY);
   const [group] = await t.sql`INSERT INTO groups (name, join_code, created_by_profile_id, kind, timezone) VALUES ('겨울', ${`MON${seq}`}, ${owner}, 'cohort', 'Asia/Seoul') RETURNING id`;
   await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${group!.id}, ${owner}, 'owner')`;
@@ -35,12 +35,10 @@ async function program(daysHome: number, students: Array<string[] | null>) {
   for (const pressed of students) {
     const who = await person(); ids.push(who);
     await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${group!.id}, ${who}, 'member')`;
-    if (!pressed) continue;
+    if (pressed === null) continue;
     await t.sql`INSERT INTO brought_back (group_id, profile_id, kind) VALUES (${group!.id}, ${who}, 'here')`;
-    for (const answer of pressed.length ? pressed : [null]) {
-      const [own] = await t.sql`INSERT INTO inspirations (profile_id, text, kind, source) VALUES (${who}, '차고 문을 열어 놓는 저녁', 'note', 'app') RETURNING id`;
-      await t.sql`INSERT INTO brought_back (group_id, profile_id, inspiration_id, kind, answer, answered_at) VALUES (${group!.id}, ${who}, ${own!.id}, 'stayed', ${answer}, ${answer ? new Date().toISOString() : null})`;
-    }
+    const [own] = await t.sql`INSERT INTO inspirations (profile_id, text, kind, source) VALUES (${who}, '차고 문을 열어 놓는 저녁', 'note', 'app') RETURNING id`;
+    await t.sql`INSERT INTO brought_back (group_id, profile_id, inspiration_id, kind, answer, answered_at) VALUES (${group!.id}, ${who}, ${own!.id}, 'stayed', ${pressed || null}, ${pressed ? new Date().toISOString() : null})`;
   }
   const read = async (as: string, on = true) => {
     const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', { sessionId: as, account: { id: as, email: 'x@example.test' }, profile: { id: as, accountId: as, type: 'human', name: 'x', preferredLocale: 'ko-KR' } }); await next(); };
@@ -52,23 +50,23 @@ async function program(daysHome: number, students: Array<string[] | null>) {
 const five = <T,>(value: T) => Array.from({ length: 5 }, () => value);
 
 it('counts students once, beside how many never opened WAKA, and never again', async () => {
-  const p = await program(61, [...five(null), ...five([]), ...five(['did', 'gone_quiet']), ...five(['still', 'still']), ...five(['did', 'still']), ...five(['gone_quiet'])]);
+  const p = await program(61, [...five(null), ...five(''), ...five('did'), ...five('did'), ...five('still'), ...five('gone_quiet')]);
   const first = await p.read(p.owner);
-  expect(first.body).toMatchObject({ state: 'counted', neverOpened: 5, asked: 25, answered: 20, did: 10, still: 10, both: 5 });
+  expect(first.body).toMatchObject({ state: 'counted', neverOpened: 5, asked: 25, answered: 20, did: 10, still: 5, quiet: 5 });
   await t.sql`UPDATE brought_back SET answer = 'gone_quiet' WHERE group_id = ${p.groupId} AND answer IS NOT NULL`;
   await t.sql`DELETE FROM group_members WHERE profile_id = ${p.ids[29]!}`;
   expect((await p.read(p.owner)).body).toEqual(first.body);
   for (const id of p.ids) expect(JSON.stringify(first.body)).not.toContain(id);
 });
 it('not while the question is still open, not for a small program, and what is small is never written down', async () => {
-  const early = await program(40, five(['did'])); expect((await early.read(early.owner)).body).toEqual({ state: 'early' });
-  const few = await program(61, [['did'], ['still']]); expect((await few.read(few.owner)).body).toEqual({ state: 'too_few' });
-  const small = await program(61, [...five(['did']), ...five(['gone_quiet']), ['still'], null]);
-  expect((await small.read(small.owner)).body).toMatchObject({ state: 'counted', did: null, still: null, both: null, neverOpened: null });
+  const early = await program(40, five('did')); expect((await early.read(early.owner)).body).toEqual({ state: 'early' });
+  const few = await program(61, ['did', 'still']); expect((await few.read(few.owner)).body).toEqual({ state: 'too_few' });
+  const small = await program(61, [...five('did'), ...five('gone_quiet'), 'still', null]);
+  expect((await small.read(small.owner)).body).toMatchObject({ state: 'counted', did: null, still: null, quiet: null, neverOpened: null });
   expect((await t.sql`SELECT counts FROM program_month_on WHERE group_id = ${small.groupId}`)[0]!.counts).toMatchObject({ still: null, neverOpened: null });
 });
 it('is the organizer\'s door only, and shut while programs are off', async () => {
-  const p = await program(61, five(['did']));
+  const p = await program(61, five('did'));
   expect((await p.read(p.ids[0]!)).status).toBe(404);
   expect((await p.read(await person())).status).toBe(404);
   expect((await p.read(p.owner, false)).status).toBe(404);

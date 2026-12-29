@@ -8,6 +8,7 @@
  * injected, because the rules are about days and the switch is environment. The database
  * is real, every migration applied, so its own constraints refuse what they refuse.
  */
+import { and, eq } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -15,13 +16,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join as path } from 'node:path';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import { inspirations } from '../db/index.js';
+import { mayComeBack } from '../lib/brought-back.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createBroughtBackRoutes } from './brought-back.js';
 import { createCohortRoutes } from './cohorts.js';
-import { createInspirationRelevanceRoutes } from './inspiration-relevance.js';
 
-let t: TestDatabase, seq = 0, now = new Date(), programs = true;
+let t: TestDatabase, seq = 0, now = new Date(), programs = true, anybody = false;
 /* The program: 25 to 29 January 2027 in Seoul, the last talk ending at six in the evening. */
 const seoul = (day: string, time = '12:00') => new Date(`${day}T${time}:00+09:00`);
 const HOME = seoul('2027-01-30', '05:00');
@@ -53,8 +55,10 @@ async function save(who: Person, text: string, at: Date, more: { prompt?: string
 }
 function appFor(who: Person | null) {
   const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { if (!who) return c.json({ error: 'Authentication required' }, 401); c.set('session', who.session); await next(); };
-  return new Hono<AuthEnv>().route('/api/brought-back', createBroughtBackRoutes({ getDatabase: () => t.db as never, authMiddleware: auth, now: () => now, programs: () => programs }));
+  return new Hono<AuthEnv>().route('/api/brought-back', createBroughtBackRoutes({ getDatabase: () => t.db as never, authMiddleware: auth, now: () => now, programs: () => programs, ...(anybody ? { anybody: true as const } : {}) }));
 }
+/** What they pressed on the last evening. */
+const pick = async (who: Person, id: string) => { now = seoul('2027-01-29', '20:00'); expect(await answer(who, 'evening', id, 'picked')).toBe(200); };
 /** Midnight in Seoul of the day it is. */
 const today = () => { const there = new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10); return seoul(there, '00:00').toISOString(); };
 const stands = async (who: Person) => (await (await appFor(who).request(`/api/brought-back?today=${encodeURIComponent(today())}`)).json() as { back: { kind: string; items: Array<{ id: string; words: string; answer: string | null }> } | null }).back;
@@ -71,7 +75,7 @@ async function student(): Promise<{ who: Person; owner: Person; groupId: string;
 
 beforeAll(async () => { t = await createTestDatabase(); }, 240_000);
 afterAll(async () => { await t?.cleanup(); });
-beforeEach(() => { programs = true; now = new Date(); });
+beforeEach(() => { programs = true; anybody = false; now = new Date(); });
 
 describe('the last evening', () => {
   it('brings one of their own from the end of the last talk, a wish first, and not before it', async () => {
@@ -162,8 +166,15 @@ describe('the first quiet days at home', () => {
     now = after(6); expect(await stands(who)).toBeNull();
     now = after(20); expect(await stands(who)).toBeNull();
   });
-  it('waits while they are saving, and is not said again once it was answered', async () => {
+  it('somebody who picked nothing is brought nothing of theirs, then or three weeks on', async () => {
     const { who, wish } = await student();
+    now = seoul('2027-01-29', '20:00'); await answer(who, 'evening', wish, 'passed');
+    for (const day of [5, 12, 21, 40, 61, 100]) { now = after(day); expect(await stands(who), `day ${day}`).toBeNull(); }
+    expect((await send(who, 'shown', { kind: 'quiet', id: wish })).status).toBe(404);
+    expect(await answer(who, 'stayed', wish, 'still')).toBe(404);
+  });
+  it('waits while they are saving, and is not said again once it was answered', async () => {
+    const { who, wish } = await student(); await pick(who, wish);
     await save(who, '학교 앞 문구점이 문을 닫는다고 써 붙였다', after(4));
     now = after(6); expect(await stands(who)).toBeNull();
     now = after(9); expect(await stands(who)).toMatchObject({ kind: 'quiet', items: [{ id: wish }] });
@@ -173,87 +184,71 @@ describe('the first quiet days at home', () => {
 });
 
 describe('which wants stayed', () => {
-  const three = async (who: Person) => (await stands(who))!.items;
-  it('three weeks on, three of the week, each from another day where there is one, and not before', async () => {
-    const { who, wish, garage, paper } = await student(), sign = await save(who, '세탁소 간판의 글씨가 하나 떨어져 있었다', seoul('2027-01-26'));
+  it('three weeks on, the one they picked that evening and nothing else of the week, and not before', async () => {
+    const { who, garage } = await student(); await pick(who, garage);
     now = after(20.5); expect((await stands(who))?.kind).toBe('quiet');
-    now = after(21); const back = await stands(who);
-    expect(back).toMatchObject({ kind: 'stayed' });
-    expect(back!.items.map(item => item.id).sort()).toEqual([wish, garage, sign].sort());
-    expect(back!.items.map(item => item.id)).not.toContain(paper);
-    now = after(60); expect((await stands(who))?.kind, 'the program has no question left; a month with nothing saved has its own').toBe('alone');
+    now = after(21); expect(await stands(who)).toMatchObject({ kind: 'stayed', items: [{ id: garage, answer: null }] });
+    now = after(59); expect((await stands(who))?.kind).toBe('stayed');
+    now = after(61); expect(await stands(who), 'the program has no question left, and nobody else is asked one').toBeNull();
   });
-  it('the one they picked on the last evening is held already, and is not one of the three', async () => {
-    const { who, wish, garage, paper } = await student(), other = await student();
-    now = seoul('2027-01-29', '20:00'); await answer(who, 'evening', garage, 'picked');
-    now = after(21); expect((await stands(who))!.items.map(item => item.id).sort()).toEqual([wish, paper].sort());
-    /* one in front of them already keeps its place */
-    expect((await stands(other.who))!.items.map(item => item.id)).toContain(other.garage); await send(other.who, 'shown', { kind: 'stayed', id: other.garage });
-    await t.sql`INSERT INTO brought_back (profile_id, group_id, inspiration_id, kind, answer, answered_at) VALUES (${other.who.profileId}, ${other.groupId}, ${other.garage}, 'evening', 'picked', now())`;
-    expect((await stands(other.who))!.items.map(item => item.id)).toContain(other.garage);
-  });
-  it('one press each, the same three all along, and a press is changed and taken back the same visit', async () => {
-    const { who } = await student(); now = after(21);
-    const [a, b, c] = await three(who);
-    expect(await answer(who, 'stayed', a!.id, 'did')).toBe(200);
-    expect((await three(who)).map(item => item.id).sort()).toEqual([a!.id, b!.id, c!.id].sort());
-    expect(await answer(who, 'stayed', a!.id, 'gone_quiet')).toBe(200);
-    expect(await answer(who, 'stayed', a!.id, null)).toBe(200);
-    expect((await three(who)).find(item => item.id === a!.id)!.answer).toBeNull();
-    expect(await answer(who, 'stayed', a!.id, 'still')).toBe(200);
-    now = after(23); expect(await answer(who, 'stayed', a!.id, 'gone_quiet'), 'changed two days later').toBe(409);
-    for (const one of [b!, c!]) expect(await answer(who, 'stayed', one.id, 'gone_quiet')).toBe(200);
+  it('one press, changed and taken back the same visit and not later', async () => {
+    const { who, garage, wish } = await student(); await pick(who, garage); now = after(21);
+    expect(await answer(who, 'stayed', wish, 'did'), 'one they never picked').toBe(404);
+    expect(await answer(who, 'stayed', garage, 'did')).toBe(200); expect(await stands(who)).toBeNull();
+    expect(await answer(who, 'stayed', garage, 'gone_quiet')).toBe(200);
+    expect(await answer(who, 'stayed', garage, null)).toBe(200);
+    expect((await stands(who))!.items).toMatchObject([{ id: garage, answer: null }]);
+    expect(await answer(who, 'stayed', garage, 'still')).toBe(200);
+    now = after(23); expect(await answer(who, 'stayed', garage, 'gone_quiet'), 'changed two days later').toBe(409);
     expect(await stands(who)).toBeNull();
   });
   it('seen and left, it stands for a week and is not asked again; somebody who opens WAKA on day fifty is asked then', async () => {
-    const { who } = await student(), late = await student();
-    now = after(21); const [first] = await three(who); await send(who, 'shown', { kind: 'stayed', id: first!.id });
+    const { who, wish } = await student(), late = await student(); await pick(who, wish); await pick(late.who, late.wish);
+    now = after(21); await send(who, 'shown', { kind: 'stayed', id: wish });
     now = after(27); expect((await stands(who))?.kind).toBe('stayed');
     now = after(29); expect(await stands(who)).toBeNull();
     now = after(50); expect((await stands(late.who))?.kind).toBe('stayed');
   });
-  it('gone quiet: still saved and still read, raised by no question, until something newer touches it', async () => {
-    const { who, wish } = await student(); now = after(35);
-    const relevance = new Hono<AuthEnv>().route('/r', createInspirationRelevanceRoutes({ getDatabase: () => t.db as never, now: () => now, authMiddleware: async (c, next) => { c.set('session', who.session); await next(); } }));
-    const due = async () => ((await (await relevance.request('/r?limit=5')).json()) as { items: Array<{ id: string }> }).items.map(item => item.id);
-    expect(await due()).toContain(wish);
+  it('one that may not come back any more is left out, and nothing is said about it', async () => {
+    const { who, wish } = await student(); await pick(who, wish);
+    await t.sql`UPDATE inspirations SET text = '할머니 장례식에서 못 한 말이 있었으면 좋겠다고 생각했다' WHERE id = ${wish}`;
+    for (const day of [5, 21]) { now = after(day); expect(await stands(who)).toBeNull(); }
+  });
+  it('gone quiet: still saved and still read, brought up by nothing, until something newer touches it', async () => {
+    const { who, wish } = await student(); await pick(who, wish); now = after(35);
+    const may = async () => (await t.db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, who.profileId), mayComeBack(who.profileId)))).map(row => row.id);
+    expect(await may()).toContain(wish);
     expect(await answer(who, 'stayed', wish, 'gone_quiet')).toBe(200);
-    expect(await due()).not.toContain(wish);
+    expect(await may()).not.toContain(wish);
     expect(await t.sql`SELECT text, memory_excluded_at FROM inspirations WHERE id = ${wish}`).toMatchObject([{ text: WISH, memory_excluded_at: null }]);
     const newer = await save(who, '문구점 아저씨가 저녁마다 의자를 내놓는다', after(36));
-    expect(await due(), 'a newer one that has nothing to do with it').not.toContain(wish);
+    expect(await may(), 'a newer one that has nothing to do with it').not.toContain(wish);
     await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, connects_to) VALUES (${who.profileId}, ${newer}, '둘 다 저녁에 의자를 내놓는 얘기네요.', ${[wish]})`;
-    expect(await due()).toContain(wish);
-  });
-  it('one that still moves them is not asked about again by the other question', async () => {
-    const { who, wish, garage } = await student(); now = after(35);
-    const relevance = new Hono<AuthEnv>().route('/r', createInspirationRelevanceRoutes({ getDatabase: () => t.db as never, now: () => now, authMiddleware: async (c, next) => { c.set('session', who.session); await next(); } }));
-    await answer(who, 'stayed', wish, 'still');
-    const due = ((await (await relevance.request('/r?limit=5')).json()) as { items: Array<{ id: string }> }).items.map(item => item.id);
-    expect(due).toContain(garage); expect(due).not.toContain(wish);
+    expect(await may()).toContain(wish);
   });
 });
 
 describe('anybody, in no program, who has saved nothing for a month', () => {
   const alone = async () => { const who = await person(); now = after(0); return { who, wish: await save(who, WISH, after(-40)), garage: await save(who, GARAGE, after(-45)) }; };
-  it('one of their own, that day, with the same three presses; the next not for another month', async () => {
-    const { who, wish, garage } = await alone(); programs = false;
-    expect(await stands(who)).toMatchObject({ kind: 'alone', groupId: null, items: [{ id: wish }] });
-    expect(await answer(who, 'alone', wish, 'still')).toBe(200);
+  const pressed = async (who: Person, id: string, days = -39) => { const groupId = await program(await person()); await join(groupId, who);
+    await t.sql`INSERT INTO brought_back (profile_id, group_id, inspiration_id, kind, answer, shown_at, answered_at) VALUES (${who.profileId}, ${groupId}, ${id}, 'evening', 'picked', ${after(days).toISOString()}, ${after(days).toISOString()})`; };
+  it('is asked about nothing as it ships, whatever they saved or pressed', async () => {
+    const { who, wish } = await alone(); await pressed(who, wish); programs = false;
     expect(await stands(who)).toBeNull();
-    now = after(29); expect(await stands(who)).toBeNull();
-    now = after(31); expect(await stands(who)).toMatchObject({ kind: 'alone', items: [{ id: garage }] });
-    await send(who, 'shown', { kind: 'alone', id: garage });
-    now = after(32); expect(await stands(who), 'seen once and asked again the next day').toBeNull();
-    now = after(62); expect(await stands(who), 'the same one asked twice').toBeNull();
+    expect((await send(who, 'shown', { kind: 'alone', id: wish })).status).toBe(404);
+    expect(await answer(who, 'alone', wish, 'still')).toBe(404);
   });
-  it('not the one they picked in a program', async () => {
-    const { who, garage } = await alone(), wish = (await t.sql`SELECT id FROM inspirations WHERE profile_id = ${who.profileId} AND text = ${WISH}`)[0]!.id, groupId = await program(await person()); await join(groupId, who); programs = false;
-    await t.sql`INSERT INTO brought_back (profile_id, group_id, inspiration_id, kind, answer, shown_at, answered_at) VALUES (${who.profileId}, ${groupId}, ${wish}, 'evening', 'picked', ${after(-39).toISOString()}, ${after(-39).toISOString()})`;
-    expect((await stands(who))!.items.map(item => item.id)).toEqual([garage]);
+  it('were it on: only one they pressed themselves, that day, once', async () => {
+    const { who, garage } = await alone(); programs = false; anybody = true;
+    expect(await stands(who), 'nothing they pressed').toBeNull();
+    await pressed(who, garage);
+    expect(await stands(who)).toMatchObject({ kind: 'alone', groupId: null, items: [{ id: garage }] });
+    expect(await answer(who, 'alone', garage, 'still')).toBe(200);
+    expect(await stands(who)).toBeNull();
+    now = after(31); expect(await stands(who), 'the same one asked twice').toBeNull();
   });
-  it('nothing for somebody who saved this month, or never', async () => {
-    const { who } = await alone(); await save(who, '좋아하는 의자를 하나 샀다 앉아 보니 좋다', after(-10));
+  it('were it on: nothing for somebody who saved this month, or never', async () => {
+    const { who, wish } = await alone(); programs = false; anybody = true; await pressed(who, wish); await save(who, '좋아하는 의자를 하나 샀다 앉아 보니 좋다', after(-10));
     expect(await stands(who)).toBeNull(); expect(await stands(await person())).toBeNull();
   });
 });
@@ -280,11 +275,11 @@ describe('whose it is', () => {
     expect(await rowsOf(who)).toMatchObject([{ kind: 'evening', answer: 'picked' }]);
   });
   it('no door an organizer or a classmate has says a word of it: not the answer, the inspiration or its words', async () => {
-    const { who, owner, groupId } = await student(), classmate = await person();
+    const { who, owner, groupId, wish } = await student(), classmate = await person();
     await join(groupId, classmate);
-    now = after(21);
-    const said = (await stands(who))!.items;
-    for (const [at, one] of said.entries()) await answer(who, 'stayed', one.id, (['did', 'still', 'gone_quiet'] as const)[at]!);
+    await pick(who, wish); now = after(21);
+    const said = (await stands(who))!.items; expect(said).toHaveLength(1);
+    expect(await answer(who, 'stayed', wish, 'gone_quiet')).toBe(200);
     const [row] = await t.sql`SELECT id FROM brought_back WHERE profile_id = ${who.profileId} AND answer = 'gone_quiet'`;
     const [moment] = await t.sql`SELECT id FROM group_moments WHERE group_id = ${groupId} LIMIT 1`;
     let doors = 0;

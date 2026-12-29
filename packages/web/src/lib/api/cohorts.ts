@@ -349,7 +349,7 @@ export function readReadingTotals(groupId: string, signal?: AbortSignal): Promis
 }
 
 /** What stayed of a program, counted once when the question has closed; null: too few to tell. */
-export type ApiProgramMonthOn = { state: "early" | "too_few" } | ({ state: "counted"; countedAt: string } & Record<"asked" | "answered" | "did" | "still" | "both" | "neverOpened", number | null>);
+export type ApiProgramMonthOn = { state: "early" | "too_few" } | ({ state: "counted"; countedAt: string } & Record<"asked" | "answered" | "did" | "still" | "quiet" | "neverOpened", number | null>);
 export function readProgramMonthOn(groupId: string, signal?: AbortSignal): Promise<ApiProgramMonthOn> {
   return getJson<ApiProgramMonthOn>(apiPath(`/groups/${encodeURIComponent(groupId)}/month-on`), "Could not read the totals", signal);
 }

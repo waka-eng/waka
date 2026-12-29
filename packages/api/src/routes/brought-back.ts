@@ -21,8 +21,9 @@ const answerSchema = z.object({ ...about, answer: z.enum(['picked', 'passed', 's
 /** The start of a day of theirs is never further than this from now. */
 const NEAR_MS = 48 * 3_600_000;
 
-export function createBroughtBackRoutes(deps: { getDatabase?: typeof getDb; authMiddleware?: typeof requireAuth; now?: () => Date; programs?: () => boolean } = {}): Hono<AuthEnv> {
+export function createBroughtBackRoutes(deps: { getDatabase?: typeof getDb; authMiddleware?: typeof requireAuth; now?: () => Date; programs?: () => boolean; anybody?: true } = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>(), database = deps.getDatabase ?? getDb, now = deps.now ?? (() => new Date()), programs = deps.programs ?? (() => cohortsAvailable());
+  const asking = (today: Date) => ({ today, now: now(), programs: programs(), ...(deps.anybody ? { anybody: true } : {}) });
   routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('*', deps.authMiddleware ?? requireAuth, humanSessionsOnly);
   const me = (c: Context<AuthEnv>) => c.get('session').profile.id;
@@ -35,17 +36,17 @@ export function createBroughtBackRoutes(deps: { getDatabase?: typeof getDb; auth
     if (!today) return c.json({ error: 'Invalid day' }, 400);
     const at = now();
     if (programs()) await markHere(database(), me(c), at);
-    return c.json({ back: await readBroughtBack(database(), me(c), { today, now: at, programs: programs() }) }, 200);
+    return c.json({ back: await readBroughtBack(database(), me(c), asking(today)) }, 200);
   });
   routes.post('/shown', async (c) => {
     const body = shownSchema.safeParse(await c.req.json().catch(() => null)), today = body.success ? day(body.data.today) : null;
     if (!body.success || !today) return c.json({ error: 'Invalid' }, 400);
-    return said(c, await markBrought(database(), me(c), body.data, { today, now: now(), programs: programs() }));
+    return said(c, await markBrought(database(), me(c), body.data, asking(today)));
   });
   routes.put('/answer', async (c) => {
     const body = answerSchema.safeParse(await c.req.json().catch(() => null)), today = body.success ? day(body.data.today) : null;
     if (!body.success || !today) return c.json({ error: 'Invalid answer' }, 400);
-    return said(c, await answerBrought(database(), me(c), body.data, { today, now: now(), programs: programs() }));
+    return said(c, await answerBrought(database(), me(c), body.data, asking(today)));
   });
   return routes;
 }

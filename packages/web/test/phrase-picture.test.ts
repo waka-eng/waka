@@ -10,7 +10,7 @@ import { fetchInspiration } from '../src/lib/api';
 import type { Inspiration } from '../src/lib/data';
 import { tallArea } from '../src/lib/home-picture';
 import { busyIn, cardOf, heldFirst, heldWithin, TALL, WIDE } from '../src/lib/phrase-paint';
-import { arrange, nearest, stands, type Measure, type Scene } from '../src/lib/phrase-places';
+import { arrange, beside, nearest, stands, type Measure, type Scene } from '../src/lib/phrase-places';
 import { phraseOf, wordsLength } from '../src/lib/phrase-of';
 import { hasPhrase, ownPhotos, phraseReader } from '../src/lib/phrase-reads';
 
@@ -22,8 +22,6 @@ describe('the words of an inspiration', () => {
     const long = '오늘도 책상 앞에 앉아서 한 시간 동안 폴더 정리만 했다. 잘하고 싶은 마음이 크면 시작을 못 한다. 그래서 그냥 삼십 분만 하기로 했다.';
     expect(phraseOf('일단 하자')).toEqual({ text: '일단 하자' });
     expect(phraseOf(long)).toEqual({ text: '오늘도 책상 앞에 앉아서 한 시간 동안 폴더 정리만 했다.' });
-    expect(phraseOf(long, '잘하고 싶은 마음')?.text, 'the words the thought stands on come first').toBe('잘하고 싶은 마음이 크면 시작을 못 한다.');
-    expect(phraseOf(long, '삼십 분만')?.text, 'a sentence that leans on the one before brings it').toBe('잘하고 싶은 마음이 크면 시작을 못 한다. 그래서 그냥 삼십 분만 하기로 했다.');
     expect(phraseOf(`${'아주 '.repeat(50)}길다`), 'nothing in it can stand alone').toBeNull();
   });
   it('of somebody else come with their name, or not at all', () => {
@@ -46,32 +44,34 @@ const photo = (id: string, readLine?: string) => ({ id, type: 'image' as const, 
 describe('what is read for it', () => {
   const rows = [row('new', '새로 쓴 말', 9), row('old', '오래된 말', 1), row('agent', '도우미가 쓴 말', 8, { source: 'agent' }), row('link', '링크 옆의 말', 7, { attachments: [{ id: 'l', type: 'link', label: 'A page' }] }), row('taken', '받아 적은 말', 6), row('shot', '사진 옆의 말', 5, { attachments: [photo('p1')] }), row('page', 'Photo', 4, { attachments: [photo('p2', '누가 보낸 말')] })];
   const HARD = new Set<string>();
-  beforeEach(() => { HARD.clear(); vi.mocked(fetchInspiration).mockReset().mockImplementation(async id => ({ id, fitToShow: !HARD.has(id), text: rows.find(one => one.id === id)!.preview, conversationOrigin: id === 'taken' ? { conversationId: null, messageId: null, authorship: 'adopted' } : null }) as never); });
+  beforeEach(() => { HARD.clear(); vi.mocked(fetchInspiration).mockReset().mockImplementation(async id => ({ id, fitToShow: !HARD.has(id), text: rows.find(one => one.id === id)?.preview ?? '', conversationOrigin: id === 'taken' ? { conversationId: null, messageId: null, authorship: 'adopted' } : null }) as never); });
 
-  it('is theirs alone, the photo’s own words first, then what the thought stands on, then the newest', async () => {
-    const lines = await phraseReader(rows, [{ id: 'old' }], 'shot').ready(9);
-    expect(lines.map(({ id }) => id)).toEqual(['shot', 'old', 'new']);
+  /* REPLACES "the photo’s own words first, then what the thought stands on": WAKA puts none before another. */
+  it('is theirs alone, the newest first and in no other order', async () => {
+    const reader = phraseReader(rows), lines = await reader.ready(9);
+    expect(lines.map(({ id }) => id)).toEqual(['new', 'shot', 'old']);
+    expect([reader.ended(), reader.photoOf('shot')?.id, reader.photoOf('new')]).toEqual([true, 'p1', null]);
     const asked = vi.mocked(fetchInspiration).mock.calls.map(([id]) => id);
     expect(asked, 'a link’s words, or an agent’s, were opened').not.toEqual(expect.arrayContaining(['link']));
     expect(asked).not.toContain('agent');
   });
-  it('is never one the server would not have held up, first or later, and neither is its photo', async () => {
+  it('has no row for one the server would not have held up, and neither has its photo', async () => {
     HARD.add('shot'); HARD.add('old');
-    const reader = phraseReader(rows, [{ id: 'old' }], 'shot');
+    const reader = phraseReader([...rows, row('sea', 'Photo', 3, { attachments: [photo('p3')] })]);
     expect((await reader.ready(9)).map(({ id }) => id)).toEqual(['new']);
-    expect([await reader.fit('shot'), await reader.fit('new')]).toEqual([false, true]);
+    expect((await reader.photos(9)).map(({ id }) => id)).toEqual(['p3']);
     /* An older server says nothing of it: then no. */
     vi.mocked(fetchInspiration).mockImplementation(async id => ({ id, text: '일단 하자' }) as never);
-    expect(await phraseReader(rows, [], null).ready(9)).toEqual([]);
+    expect(await phraseReader(rows).ready(9)).toEqual([]);
   });
   it('is read a few at a time, whole, and one that did not come is passed over', async () => {
-    const reader = phraseReader(rows, [], null);
+    const reader = phraseReader(rows);
     vi.mocked(fetchInspiration).mockRejectedValueOnce(new Error('offline'));
     expect((await reader.ready(1)).map(({ id }) => id)).toEqual(['shot']);
     expect(vi.mocked(fetchInspiration).mock.calls).toHaveLength(3);
   });
   it('has photos of theirs, and no picture that is a page of words', () => {
-    expect(ownPhotos(rows)).toEqual([{ id: 'p1', from: 'shot' }]);
+    expect(ownPhotos(rows)).toEqual([{ id: 'p1', from: 'shot', ms: 5 }]);
   });
   it('is offered only where a line can stand', () => {
     expect(hasPhrase([rows[2]!, rows[3]!, rows[6]!])).toBe(false);
@@ -102,6 +102,11 @@ describe('where they stand', () => {
       const to = nearest({ ...one!, x, y }, scene, rest)!;
       expect(stands({ ...one!, ...to }, scene, rest, 6), `${x} ${y}`).toBe(true);
     }
+  });
+  it('gives one more a place among those that stand, and moves none of them', () => {
+    const [first, second, third] = three(1), stood = arrange([first!, second!], scene, wide), one = beside(third!, scene, stood, wide)!;
+    expect(stands(one, scene, stood)).toBe(true);
+    expect(one.lines.join(' ')).toBe(third!.text);
   });
   it('gives the last one up where there is no place for it', () => {
     const low: Scene = { ...scene, H: 440, field: { ...scene.field, y: 384, y2: 430 } };

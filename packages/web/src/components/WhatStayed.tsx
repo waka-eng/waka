@@ -1,17 +1,16 @@
 /**
  * ═══ WHICH WANTS STAYED (goal `end-the-geography-of-ambition`; 2026-12-29) ═══
  *
- * Everything somebody saves in a week like that feels like theirs. Three weeks on, some
- * of it still is, and only they can say which. So a few of their own come back one at a
- * time, one press each, and what stayed is said to them in their own words.
+ * On the last evening they picked one thing of that week for an evening at home. Three
+ * weeks on WAKA says it back, once, and asks what became of it. One press.
  *
  * NO ANSWER IS THE GOOD ONE. The three stand alike, "gone quiet" is let go kindly and
- * loses nothing, and what none of them stayed is enough too. How many is never said.
+ * loses nothing, and the week was enough without it.
  *
- * ONE PRESS, AND THE NEXT ONE IS THERE. What they pressed goes to the corner, as it does
- * for a thought (`LineReactions`), and the corner is the way to take it back.
+ * What they pressed goes to the corner, as it does for a thought (`LineReactions`), and
+ * the corner is the way to take it back.
  *
- * The same three for somebody in no program, over one old inspiration (`alone`).
+ * The same three for somebody in no program (`alone`), which the server has off.
  */
 import { useLayoutEffect, useRef, useState } from 'react';
 
@@ -40,28 +39,27 @@ export function WhatStayed({ brought, locale, onOver, onNew, onFelt }: { brought
   const at = useRef(0);
   const [sent, setSent] = useState<'sent' | 'copied' | null>(null);
   const felt = last?.answer ? PRESSES[last.answer as Press] : null;
-  /* What stayed: the one that still moves them, or the one they did something about. */
-  const stayed = back.items.find(row => row.answer === 'still') ?? back.items.find(row => row.answer === 'did') ?? null;
+  const stayed = back.items.find(row => row.answer === 'still' || row.answer === 'did') ?? null;
+  /* What comes next stands under the same finger: a second tap is no answer to it. */
+  const again = () => { const soon = Date.now() - at.current < AGAIN_MS; if (!soon) at.current = Date.now(); return soon; };
   const over = () => { close(); onOver(); };
   const send = async (words: string) => { const went = await sendToOne(words); if (went !== 'left') setSent(went); };
   const row = (acts: Array<{ id: string; label: MessageKey; run: () => void }>) => <span className="jar-char-bubble-acts">
-    {acts.map((act, at) => <button key={act.id} type="button" className={`jar-char-bubble-act${at ? ' jar-char-bubble-act--quiet' : ''}`} data-answer={act.id} onClick={act.run}>{t(locale, act.label)}</button>)}</span>;
+    {acts.map((act, at) => <button key={act.id} type="button" className={`jar-char-bubble-act${at ? ' jar-char-bubble-act--quiet' : ''}`} data-answer={act.id} onClick={() => { if (!again()) act.run(); }}>{t(locale, act.label)}</button>)}</span>;
   const says = (key: MessageKey) => <span className="jar-char-bubble-reading" role="status"><BreathWords key={`${item?.id ?? ''}${key}`} text={t(locale, key)} /></span>;
   const done = { id: 'over', label: 'stayedDone' as const, run: over };
 
   return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
     <span ref={body} className={`jar-char-bubble-body${item ? ' waka-stayed' : ''}`}>
       {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span>
-        : item && felt ? <span className="jar-char-bubble-of" role="status">{t(locale, felt.said)}</span>
+        : !item && !stayed && felt && !alone ? <span className="jar-char-bubble-of">{t(locale, felt.said)}</span>
           : !item && stayed && !alone ? <span className="jar-char-bubble-of">{t(locale, 'stayedLabel')}</span> : null}
       {item ? <>
         <OwnSave save={{ words: item.words, photoId: null, savedAt: item.savedAt }} locale={locale} />
-        {says(alone ? 'stayedAlone' : !last ? 'stayedAsk' : back.items.filter(one => !one.answer).length === 1 ? 'stayedLast' : 'stayedNext')}
+        {says(alone ? 'stayedAlone' : 'stayedAsk')}
         <span className="jar-char-bubble-acts">
           {ORDER.map(kind => <button key={kind} type="button" className="jar-char-bubble-act" data-answer={kind} onClick={event => {
-            /* The next one comes up under the same finger: a second tap is not its answer. */
-            if (Date.now() - at.current < AGAIN_MS) return;
-            at.current = Date.now();
+            if (again()) return;
             from.current = event.currentTarget.querySelector('.waka-emoji')!.getBoundingClientRect();
             onFelt(PRESSES[kind].body); void feel('light'); press(item, kind);
           }}><span className="waka-emoji" aria-hidden="true">{PRESSES[kind].emoji}</span>{t(locale, PRESSES[kind].word)}</button>)}

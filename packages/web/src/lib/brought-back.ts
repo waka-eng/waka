@@ -63,7 +63,8 @@ export function useBroughtBack(profileId: string | null, home: boolean): Brought
 
 /** It counts as shown once it has been in front of them for a moment. */
 export function useBroughtShown(brought: Brought | null, looking: boolean): void {
-  const kind = brought?.back.kind, id = brought?.item?.id ?? null;
+  /* The evening's are looked through at their own press, and each press is kept itself. */
+  const kind = brought?.back.kind === 'evening' ? undefined : brought?.back.kind, id = brought?.item?.id ?? null;
   const told = useRef('');
   useEffect(() => {
     if (!kind || !id && kind !== 'week' || !looking || told.current === `${kind}:${id}`) return undefined;

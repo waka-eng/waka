@@ -19,15 +19,17 @@ import { OwnSave } from './GroundSaves';
 interface Act { label: MessageKey; run: () => void; id: string }
 
 export function BroughtBack({ brought, locale, onOver }: { brought: Brought; locale: SupportedLocale; /** Nothing more to say of it: home goes back to its first line. */ onOver: () => void }): JSX.Element {
-  const { back, item, last, lost, press, takeBack } = brought;
+  const { back, item, last, lost, press, takeBack, close } = brought;
   const about = item ?? last!, body = useRef<HTMLSpanElement>(null), pressed = useRef(false);
   const [copied, setCopied] = useState(false);
+  /* ON THE LAST EVENING THEY PICK, AND WAKA LIFTS NOTHING: none of theirs is up until they ask to see them. */
+  const [looks, setLooks] = useState(false), asksFirst = back.kind === 'evening' && !looks && !last;
   /* The button they pressed is gone: the keyboard goes on from the row that took its place. */
   useEffect(() => {
     if (!pressed.current) return;
     pressed.current = false;
     if (document.activeElement === document.body || document.activeElement === null) body.current?.querySelector<HTMLElement>('.jar-char-bubble-act')?.focus({ preventScroll: true });
-  }, [about.id, about.answer]);
+  }, [about.id, about.answer, looks]);
   const does = (run: () => void) => () => { pressed.current = true; run(); };
   const send = async () => {
     const went = await sendToOne(about.words);
@@ -35,7 +37,9 @@ export function BroughtBack({ brought, locale, onOver }: { brought: Brought; loc
     setCopied(went === 'copied');
     if (!about.answer) { pressed.current = true; press(about, 'sent'); }
   };
-  const [ask, acts]: [MessageKey, Act[]] = back.kind === 'evening'
+  const [ask, acts]: [MessageKey, Act[]] = asksFirst
+    ? ['backEveningPick', [{ id: 'look', label: 'backEveningLook', run: () => setLooks(true) }, { id: 'over', label: 'backEveningNone', run: () => { close(); onOver(); } }]]
+    : back.kind === 'evening'
     ? about.answer === 'picked' ? ['backEveningPicked', [{ id: 'change', label: 'backEveningChange', run: takeBack }]]
       : ['backEveningAsk', [{ id: 'picked', label: 'backEveningThis', run: () => press(about, 'picked') },
         back.items.filter(row => !row.answer).length > 1 ? { id: 'passed', label: 'backEveningOther', run: () => press(about, 'passed') } : { id: 'passed', label: 'backEveningNone', run: () => { press(about, 'passed'); onOver(); } }]]
@@ -43,7 +47,7 @@ export function BroughtBack({ brought, locale, onOver }: { brought: Brought; loc
       : ['backQuietAsk', [{ id: 'sent', label: 'backSend', run: () => void send() }, { id: 'passed', label: 'backNotNow', run: () => { press(about, 'passed'); onOver(); } }]];
   return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
     <span ref={body} className="jar-char-bubble-body">
-      <OwnSave save={{ words: about.words, photoId: null, savedAt: about.savedAt }} locale={locale} />
+      {asksFirst ? null : <OwnSave save={{ words: about.words, photoId: null, savedAt: about.savedAt }} locale={locale} />}
       <span className="jar-char-bubble-reading" role="status"><BreathWords key={ask} text={t(locale, ask)} /></span>
       {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : null}
       {acts.length ? <span className="jar-char-bubble-acts">

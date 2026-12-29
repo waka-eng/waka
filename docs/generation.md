@@ -952,7 +952,7 @@ the person refused or put right, not one from before the bar, not one whose insp
 gone or was edited.
 
 An inspiration somebody said has **gone quiet** (`brought_back.answer`) raises no question and
-stands under no earlier line, until something saved after that press touches it: a line that
+stands under no earlier line and in no pair to find, until something saved after that press touches it: a line that
 joins the two, or a pattern that rests on both. It is not left out of memory: the writer still
 reads it, and none of the three answers goes into a prompt.
 
@@ -1947,10 +1947,17 @@ A sitting contains at most **five cards total**, one visible at a time:
 
 | Priority | Eligible content | Order and repeat rule |
 | --- | --- | --- |
-| 1 | Pending captures proposed by a collector/MCP connection for the human to keep or decline | Oldest proposal first. Pending proposals expire after seven days, so they take the slots remaining after reserving up to two for due originals. Kept, declined and expired proposals do not return. |
-| 2 | Saved originals due for a relevance check (up to two reserved slots) | First check thirty days after saving; then a year after “Still relevant” (since 2026-12-29, and for a yes given before that day too; it was thirty days), or seven days after “Later.” Those due take turns by the day (`today`, the start of the person's own day; the day in UTC without it): the next day starts at the next one, and nothing moves within a day. “No longer relevant” stays in the archive, stops returning, and withdraws its derived support. It can be made relevant again from the archive. |
-| 3 | Active or emerging signals with no feedback on their current wording | Most recent evidence first, then creation date and ID for stable ties. Confidence does not affect this order. A changed statement can return after its sources are revalidated. |
-| 4 | Active, unlocked signals whose latest answer on the current wording was `true` or `partly` more than 90 days ago (`CLAIM_REASK_DAYS`) | Oldest answer first, only in slots not taken by unanswered signals. A fresh answer restarts the interval. `not_true` on the same wording is not re-asked. |
+| 1 | Pending captures proposed by a collector/MCP connection for the human to keep or decline | Oldest proposal first. Pending proposals expire after seven days, so they go before patterns. Kept, declined and expired proposals do not return. |
+| 2 | Active or emerging signals with no feedback on their current wording | Most recent evidence first, then creation date and ID for stable ties. Confidence does not affect this order. A changed statement can return after its sources are revalidated. |
+| 3 | Active, unlocked signals whose latest answer on the current wording was `true` or `partly` more than 90 days ago (`CLAIM_REASK_DAYS`) | Oldest answer first, only in slots not taken by unanswered signals. A fresh answer restarts the interval. `not_true` on the same wording is not re-asked. |
+
+**No saved original is ever asked about (since 2026-12-29).** Home asked "이 메모, 지금도
+중요해요?" / "Does this still matter to you?" of whatever was thirty days old, and age was all
+it went by: a reviewer wrote 184 invented lines about a death, an illness, abuse and wanting to
+die, and 184 of 184 were offered. No list of words closes that, so nothing of theirs is lifted
+for that question. `GET /api/inspiration-relevance` answers an empty list, because a page already
+open still calls it; `GET` and `POST /api/inspiration-relevance/:id` are as they were, and one
+left out earlier has its way back on its own page. A chat begun on the question still opens.
 
 | Constant (`signals.ts`) | Value | Meaning |
 | --- | --- | --- |
@@ -1968,7 +1975,7 @@ an admission rule for asking a human.
 Selection uses SQL and the rules above, without another model call. Five is
 a bound on the current sitting, not a daily generation quota. Home reads the
 queue on arrival, profile change, reconnect, or returning Home from another page; more can be offered on a later
-visit. Exiting leaves unanswered cards available. A failed queue read offers a retry in Actions; successful endpoints can still contribute cards. Relevance checks use current source revisions and a versioned, idempotent decision. No choice is replayed onto edited material. No cron, timer, background scan, or LLM is used to select these originals.
+visit. Exiting leaves unanswered cards available. A failed queue read offers a retry in Actions; successful endpoints can still contribute cards. Leaving an original out, or taking it back, uses its current source revision and a versioned, idempotent decision. No choice is replayed onto edited material.
 
 Answers send at the press. The outgoing animation starts immediately, but a
 reading card advances only after the write succeeds. Slow saves show progress
