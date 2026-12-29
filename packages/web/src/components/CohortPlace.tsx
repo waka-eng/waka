@@ -416,8 +416,6 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
     ) : null;
     return (
       <div className="waka-cohort-opened">
-        {/* The organizer took it off, and what this person wrote in it is still theirs (2026-12-29). */}
-        {moment.removed ? <p className="waka-cohort-saver" data-off>{say("weekTalkOff")}</p> : null}
         {note}
         {onNow ? said : null}
         {!laid ? null : <>
@@ -478,7 +476,8 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
       {onNow ? null : meet}
       {here && opened && (laid || onNow) ? (
         <article ref={top} tabIndex={-1} className="waka-week-talk" data-moment={here.id} data-opened onInput={() => { typedAt.current = Date.now(); }}>
-          <p className="waka-cohort-when">{whenOf(here)}</p>
+          {/* The organizer took it off, and what this person wrote in it is still theirs (2026-12-29). */}
+          <p className="waka-cohort-when" data-off={here.removed || undefined}>{here.removed ? say("weekTalkOff") : whenOf(here)}</p>
           <h2 className="waka-week-title" lang={textLang(here.title)}>{here.title}</h2>
           {inside(here, opened)}
         </article>

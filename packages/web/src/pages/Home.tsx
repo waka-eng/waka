@@ -11822,6 +11822,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {offeredShare.preview ? <span className="jar-char-bubble-of waka-share-said">“{offeredShare.preview}”</span> : null}
                 {offeredShare.site ? <span className="jar-char-bubble-of waka-share-site">{offeredShare.site}</span> : null}
                 {offeredShare.trouble ? <span className="jar-char-bubble-of">{say(offeredShare.trouble)}</span> : null}
+                {/* What they shared just now may be the one behind this: it is not lost. */}
+                {shares.length > 1 ? <span className="jar-char-bubble-of" data-more>{say('worldShareMore')}</span> : null}
                 <span className="jar-char-bubble-acts">
                   {offeredShare.pictures.length || (!draft.trim() && !composerDraft.draft.media.length)
                     ? <button type="button" className="jar-char-bubble-act" onClick={saveOfferedShare}>{say('worldShareThatsAll')}</button> : null}

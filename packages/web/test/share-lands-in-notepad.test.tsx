@@ -193,8 +193,9 @@ it('two shares both stand, one after the other, the first first', async () => {
   await act(async () => world.unmount()); /* the share menu navigates the installed window */
   share('second shared line'); world = await mountWorld(FACTS); await settle();
   expect(bubbleText()).toContain('first shared line'); expect(bubbleText()).not.toContain('second shared line');
+  expect(bubbleText(), 'what was shared just now is not lost, and it says so').toContain('There’s more you shared. I’ll ask about it next.');
   await press('Not this');
-  expect(bubbleText()).toContain('second shared line');
+  expect(bubbleText()).toContain('second shared line'); expect(bubbleText()).not.toContain('There’s more');
   await press('Add words'); expect(field()!.value).toBe('second shared line');
   await again(); expect(bubbleText()).not.toContain('shared line');
 });
