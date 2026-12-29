@@ -739,9 +739,13 @@ export interface SaveReactionInput {
       (`writeSaveReaction`): named so the second line avoids it. A code
       only, never the refused words. */
   refused?: string;
+  /** Also name the words each line about two stands on (`line-words.ts`). */
+  namesWords?: true;
 }
 export interface SaveReactionResult {
   line: string;
+  /** The words of this save, and of the first it cites, the line stands on. Only when asked for. */
+  on?: { own: string; other: string };
   /** One to four words copied exactly from the save's material: the thing
       the line is about. A line with no valid anchor is dropped. */
   anchor: string;
@@ -764,9 +768,9 @@ export interface SaveReactionResult {
       with this one, each with ONE short line saying what the two hold in
       common, copying a detail from each. `chooseSaveLink` decides whether
       any is shown (`save-link.ts`); the model's say-so is never enough. */
-  links?: Array<{ to: string; line: string }>;
+  links?: Array<{ to: string; line: string; on?: { own: string; other: string } }>;
   /** The other thoughts the same call wrote; `line` is the best marked. */
-  others?: Array<Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo' | 'next' | 'belowBar'>>;
+  others?: Array<Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo' | 'next' | 'belowBar' | 'on'>>;
   /** Its own checks marked it under the bar: not said. */
   belowBar?: boolean;
   /** What the person might ask next after `line` (2026-12-28): in the same
