@@ -27,6 +27,7 @@ import { answerLineKey } from '../../../web/src/lib/same-thought.js';
 import type { ReportAsk, ReportPage, ReportSeason, ReportSlot } from '../../../web/src/lib/report-parts.js';
 import { tooTender } from './asked-before-gates.js';
 import { besideAddress } from './quoted-save.js';
+import { aboutSomebody, BLEAK, readsAsWant, SAYS_DONE } from './report-phrases.js';
 import { splitImageReading } from './save-material.js';
 import { unquoted } from './save-reaction-material.js';
 import { BANNED_WORDS } from './save-reaction-gates.js';
@@ -121,12 +122,12 @@ export function namesSomeone(text: string): boolean {
 }
 
 const NUMERAL = /\p{N}/u;
-const keyOf = (text: string) => answerLineKey(text.normalize('NFC'));
+export const keyOf = (text: string) => answerLineKey(text.normalize('NFC'));
 
 /* ═══ THE TITLE ═════════════════════════════════════════════════════════ */
 
 export const TITLE_MAX = { hangul: 8, latin: 22, words: 4 } as const;
-const hangulOf = (text: string) => text.match(/[가-힣]/gu)?.length ?? 0;
+export const hangulOf = (text: string) => text.match(/[가-힣]/gu)?.length ?? 0;
 
 /* Words any title could be made of. A title of nothing else could stand over anybody's winter. */
 const ANYBODY = new Set((`나 내 나의 너 우리 겨울 봄 여름 가을 계절 밤 새벽 아침 저녁 오후 낮 하루 오늘 내일 어제 요즘 매일 일상 시간 순간 기억 추억 기록 조각 조각들 이야기 생각 생각들 마음 감정 감성 취향 추구미 무드
@@ -144,7 +145,7 @@ const KIND_OF_PERSON = /(?:사람|인간|타입|스타일|덕후|장인|요정|�
 const INSTRUCTION = /(?:하자|보자|가자|해라|하라|세요|어요|아요|해요|니다|파이팅|화이팅|힘내)[!.]?$|^(?:be|stay|keep|go|let(?:'|’)?s|never|don(?:'|’)?t|just|do|find|follow|live|make)\b/iu;
 
 const tokens = (title: string) => title.toLowerCase().match(/[\p{L}]+/gu) ?? [];
-const anybodys = (word: string) => ANYBODY.has(word) || ANYBODY_EN.has(word) || ANYBODY.has(word.replace(/(?:은|는|이|가|을|를|에|의|로|도|만|과|와|들)$/u, ''));
+export const anybodys = (word: string) => ANYBODY.has(word) || ANYBODY_EN.has(word) || ANYBODY.has(word.replace(/(?:은|는|이|가|을|를|에|의|로|도|만|과|와|들)$/u, ''));
 
 /** Why this title may not stand, or null. */
 export function titleIssue(proposed: { title: string; restsOn: readonly string[] }, saves: ReadonlyMap<string, ReportSave>, held: { refused?: ReadonlySet<string>; aboutOthers?: ReadonlySet<string> } = {}): TitleIssue | null {
@@ -189,7 +190,7 @@ export function hardStretch(saves: readonly ReportSave[], now: Date): boolean {
 const LINE_MAX = { thing: [16, 32], name: [22, 44], line: [48, 100], turn: [28, 60], want: [26, 52], pair: [36, 76] } as const;
 type LineRole = keyof typeof LINE_MAX;
 
-interface Held { refused?: ReadonlySet<string>; aboutOthers?: ReadonlySet<string> }
+export interface Held { refused?: ReadonlySet<string>; aboutOthers?: ReadonlySet<string> }
 /** `asking`: the person themselves is choosing it, so what may be about or from somebody else is allowed here and asked about (`askOf`). */
 export function lineIssue(cut: Cut, role: LineRole, saves: ReadonlyMap<string, ReportSave>, held: Held = {}, asking = false): LineIssue | null {
   const save = saves.get(cut.from), text = cut.text.normalize('NFC').trim();
@@ -242,13 +243,13 @@ export function photoIssue(save: ReportSave, photo: { reading: string | null }):
   if (words && !/^none\.?$/iu.test(words.trim()) && letters(words) > SIGN_LETTERS) return 'holds_words';
   return null;
 }
-const photoOf = (save: ReportSave | undefined): string | null => save?.photos?.find(photo => !photoIssue(save, photo))?.id ?? null;
+export const photoOf = (save: ReportSave | undefined): string | null => save?.photos?.find(photo => !photoIssue(save, photo))?.id ?? null;
 
 /* ═══ THEIR OWN PHRASES, WITH NO MODEL ══════════════════════════════════ */
 
 /* Points at something the page will not show. */
-const POINTS = /^(?:이거|이건|이게|저거|저건|그거|그건|그게|그래서|그런데|근데|또|그리고|여기|거기|this|that|it|these|those|so|and|but|he|she|they)(?![가-힣A-Za-z])/iu;
-const DANGLES = /(?:은|는|을|를|의|에|와|과|랑|고|서|면|며|니까|지만|는데|은데|던|한|할|and|but|the|a|of|to|with|because|so|when|if)$/iu;
+export const POINTS = /^(?:이거|이건|이게|저거|저건|그거|그건|그게|그래서|그런데|근데|또|그리고|여기|거기|this|that|it|these|those|so|and|but|he|she|they)(?![가-힣A-Za-z])/iu;
+export const DANGLES = /(?:은|는|을|를|의|에|와|과|랑|고|서|면|며|니까|지만|는데|은데|던|한|할|and|but|the|a|of|to|with|because|so|when|if)$/iu;
 /* SLIPS THAT ARE NEVER ANYTHING ELSE. A title is one line in letters the size
    of a hand, so a line with one of these is not offered as one ("일어버림" was).
    Only spellings that are wrong whatever is meant: a slip that is also a word
@@ -274,6 +275,38 @@ export function ownPhrases(saves: readonly ReportSave[], held: Held = {}, asking
   return out.sort((a, b) => a.rank - b.rank || b.at - a.at).map(({ text, from }) => ({ text, from }));
 }
 
+/* ═══ WHAT HAS NOT HAPPENED YET ═════════════════════════════════════════ */
+
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+const WANTING = /싶|야지|야겠|좋겠|언젠가|언젠간|직접|배우|배워|만들|^(?:열|하나|한번|해|하|보고|졸업|내년|올해)|^(?:want|wanna|love|hope|someday|open|make|build|write|learn|really|just|still)$/iu;
+/**
+ * ONE WANT OF THEIRS THAT HAS NOT HAPPENED, whole and word for word, or null:
+ * what they handed WAKA to hold first (`handed`, by inspiration), then the
+ * newest of the last year whose own words plainly say it (`report-phrases.ts`).
+ * Never one that is dark, about somebody else, or that something they saved
+ * since says is done. With none the person is asked for one, and it is never
+ * guessed at.
+ */
+export function lastScene(saves: readonly ReportSave[], { handed = [], held = {} }: { handed?: readonly string[]; held?: Held } = {}): Cut | null {
+  const byId = new Map(saves.map(save => [save.id, save])), newest = Math.max(0, ...saves.map(save => save.savedAt.getTime()));
+  const rest = saves.filter(save => !handed.includes(save.id) && newest - save.savedAt.getTime() < YEAR_MS).sort((a, b) => b.savedAt.getTime() - a.savedAt.getTime());
+  for (const save of [...handed.flatMap(id => byId.get(id) ?? []), ...rest]) {
+    const pieces = ownPieces(save), given = handed.includes(save.id);
+    if (pieces.some(piece => BLEAK.test(piece))) continue;
+    const said = pieces.flatMap(piece => piece.split(/(?<=[.!?。！？…])\s+|\n+/u)).map(one => one.trim()).filter(Boolean);
+    for (const one of said) {
+      const text = one.replace(/^["'“‘(]+|[\s"'”’).!~…ㅋㅎㅠㅜ^]+$/gu, '').replace(/\s+/gu, ' ');
+      /* Handed over, it is a want because they said so; the rest still has to hold. */
+      if (!readsAsWant(one, said.filter(other => other !== one).join(' ')) && !(given && said.length === 1 && !/[?？]/u.test(one) && !aboutSomebody(one))) continue;
+      if (lineIssue({ text, from: save.id }, 'want', byId, held)) continue;
+      const of = readingWords(text).filter(word => !anybodys(word) && !WANTING.test(word));
+      if (saves.some(later => later.id !== save.id && later.savedAt >= save.savedAt && ownPieces(later).some(piece => SAYS_DONE.test(piece) && readingWords(piece).some(word => of.some(mine => sameStem(mine, word)))))) continue;
+      return { text, from: save.id };
+    }
+  }
+  return null;
+}
+
 /* ═══ THE REPORT ════════════════════════════════════════════════════════ */
 
 /** Words in their place on a page, and the inspirations they rest on: one, or for a title of WAKA's two. */
@@ -287,12 +320,15 @@ export interface SettledReport {
 }
 
 const TURN_APART_MS = 14 * 24 * 60 * 60 * 1000;
-/* A phrase of theirs that says by itself that it is not there yet, so it can stand under an empty frame with no writer. */
-const WISHED = /(?:싶다|싶음|싶어|싶네|좋겠다|좋겠음|좋겠어|좋을 ?텐데|[가-힣]*[할갈볼살열둘될칠쓸]래)$|^(?:i want|i wish|i(?:'|’)d love|someday|one day)\b/iu;
 /** Pages of their own phrases in one report. */
 const WORKS = 3;
 /** What has been on their mind LATELY is what a season is made of. */
 const LATELY_MS = 120 * 24 * 60 * 60 * 1000;
+/** A season is made of what they saved in it, or near it. */
+export const lately = (saves: readonly ReportSave[]): ReportSave[] => {
+  const newest = Math.max(0, ...saves.map(save => save.savedAt.getTime()));
+  return saves.filter(save => newest - save.savedAt.getTime() < LATELY_MS);
+};
 const WISHES = /싶|좋겠|있으면|있었으면|할래|하고 말|만들|(?:할|볼|갈|살|둘|열|될|칠|쓸|만들)래|열 거|언젠가|해보|해 보|되고|바라|\b(?:want|wish|would|someday|one day|hope|going to|gonna|make|build|open|start|if only|there should)\b/iu;
 
 /** The pages, from what the call returned (or from nothing, when it never came) and what is stored. */
@@ -315,9 +351,8 @@ export function settleReport({ draft, saves, name, season, refused = [] }: {
     return null;
   };
 
-  /* A season is made of what they saved in it, or near it. With too little of that, of all they have. */
-  const newest = Math.max(0, ...saves.map(save => save.savedAt.getTime())), lately = saves.filter(save => newest - save.savedAt.getTime() < LATELY_MS);
-  const near = ownPhrases(lately, held), phrases = near.length >= 4 || lately.length === saves.length ? near : ownPhrases(saves, held);
+  /* With too little of late, of all they have. */
+  const late = lately(saves), near = ownPhrases(late, held), phrases = near.length >= 4 || late.length === saves.length ? near : ownPhrases(saves, held);
   const titles = (draft?.titles ?? []).flatMap(one => {
     const why = titleIssue(one, byId, held);
     if (why) leftOut.push({ part: 'titles', text: one.title, why });
@@ -349,7 +384,7 @@ export function settleReport({ draft, saves, name, season, refused = [] }: {
 
   if (workStands) { say(workStands, ...(workLine ? [workLine] : [])); addWork(workStands, workLine, workPhoto); }
   /* What stands under the empty frame: the writer's, or a phrase of theirs that says so itself. */
-  const wish = draft?.want ?? phrases.find(one => WISHED.test(one.text) && !used.has(keyOf(one.text))) ?? null;
+  const own = draft?.want ? null : lastScene(saves, { held }), wish = draft?.want ?? (own && !used.has(keyOf(own.text)) ? own : null);
   /* Phrases of theirs are works too, those with a photo of their own first. Never one that says the poster, or a page still to come, again, and never two from one inspiration. */
   const spoken = new Set([wish?.from, draft?.turn?.then.from, draft?.turn?.now.from, ...(draft?.pair ? [draft.pair.one.from, draft.pair.other.from] : []), workStands?.from]);
   const onPoster = [chosen.title, ...things.map(one => one.text)].map(keyOf);

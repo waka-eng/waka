@@ -14,8 +14,8 @@ export const NO_CHOICES: FilmChoices = { lines: {}, scene: null };
 export interface FilmRow { heading: string | null; words: string }
 export interface FilmScript { opens: string; label: string; rows: FilmRow[]; scene: string }
 
-/** What the glass holds in letters that can be read across a table. The server's own limit is a little under it. */
-export const SCENE_MAX = 52;
+/** What the glass holds in letters that can be read across a table. The server's own longest is a little under it. */
+export const SCENE_MAX = 60;
 
 const tidy = (words: string) => words.replace(/\s+/gu, " ").trim();
 

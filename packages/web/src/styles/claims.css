@@ -6804,30 +6804,29 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-film[data-still] .waka-film-stage { flex-direction: column; justify-content: flex-start; align-items: center; overflow-y: auto; }
 .waka-film[data-still] .waka-film-stage > canvas { flex: none; height: min(82%, 178vw); }
 .waka-film-words { box-sizing: border-box; width: min(100%, 420px); padding: var(--sp-16) var(--sp-20) var(--sp-24); text-align: center; }
-.waka-film-words h1 { margin: 0 0 var(--sp-12); font-size: var(--t-body); font-weight: 600; }
+.waka-film-words h1 { margin: 0 0 var(--sp-12); font-size: var(--t-body); font-weight: 500; }
 .waka-film-words ul { margin: 0; padding: 0; list-style: none; }
 .waka-film-words li { padding-block: var(--sp-4); color: var(--ink-soft); font-size: var(--t-body); line-height: 1.5; }
 /* Their lines. One left out goes dark where it stands, and stays to be pressed again. */
 .waka-film--lines { overflow-y: auto; }
 .waka-film-column { box-sizing: border-box; width: min(100%, 460px); margin: 0 auto; padding: var(--sp-32) var(--sp-20) var(--sp-24); }
-.waka-film-column :is(h1, h2) { margin: 0; font-size: var(--t-body); font-weight: 600; }
+.waka-film-column :is(h1, h2) { margin: 0; font-size: var(--t-body); font-weight: 500; }
 .waka-film-column p { margin: var(--sp-4) 0 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.5; }
 .waka-film-column ul { display: grid; gap: var(--sp-8); margin: var(--sp-12) 0 var(--sp-32); padding: 0; list-style: none; }
-.waka-film-line { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-48); padding: var(--sp-12) var(--sp-16); border-radius: var(--save-card-r); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); line-height: 1.5; overflow-wrap: anywhere; transition: opacity var(--dur-slow) var(--ease-settle); }
-.waka-film-line:is([aria-pressed="false"], [aria-checked="false"]) { opacity: 0.5; }
-.waka-film-line[aria-checked="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 75%, transparent), 0 0 20px color-mix(in srgb, var(--ink) 14%, transparent); }
+.waka-film-column button { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-48); padding: var(--sp-12) var(--sp-16); border-radius: var(--save-card-r); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); line-height: 1.5; overflow-wrap: anywhere; transition: opacity var(--dur-slow) var(--ease-settle); }
+.waka-film-column .waka-film-line:is([aria-pressed="false"], [aria-checked="false"]) { opacity: 0.5; }
+.waka-film-column .waka-film-line[aria-checked="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 75%, transparent), 0 0 20px color-mix(in srgb, var(--ink) 14%, transparent); }
 .waka-film-others small { display: block; color: var(--muted); font-size: var(--t-ui); }
-.waka-film-write { color: var(--muted); }
+.waka-film-column .waka-film-write { color: var(--muted); }
 .waka-film--lines > .waka-film-bar { position: sticky; bottom: 0; flex: none; box-sizing: border-box; margin-top: auto; margin-bottom: 0; padding: var(--sp-20) var(--sp-12) var(--bar-bottom); background: linear-gradient(transparent, var(--bg) 20%); }
 .waka-film-others.waka-film-others { position: fixed; inset: auto 0 0; z-index: 70; box-sizing: border-box; width: min(100%, 460px); max-width: none; max-height: 80dvh; margin: 0 auto; padding: var(--sp-24) var(--sp-20) var(--bar-bottom); overflow-y: auto; border: 0; border-radius: var(--sp-24) var(--sp-24) 0 0; background: var(--waka-raised); outline: none; }
 .waka-film-others p { margin: 0; font-size: var(--t-body); line-height: 1.5; text-align: center; text-wrap: balance; }
 .waka-film-others > .waka-film-whose { margin: var(--sp-16) 0; }
-.waka-film-others .waka-film-acts { justify-content: center; }
 .waka-film-ask { display: grid; gap: var(--sp-12); }
 /* MEASURED at 844x390: under the foot the film was 200px tall, and the button of the one line was cut in two. On its side the film takes the whole height with its words beside it, and the line and its button share a row. */
 @media (max-height: 480px) and (min-width: 560px) {
   .waka-film-foot { position: absolute; inset: 0; justify-content: flex-end; align-items: flex-end; pointer-events: none; }
-  .waka-film-foot :is(button, .waka-film-said) { pointer-events: auto; }
+  .waka-film-foot > *, .waka-film-foot button { pointer-events: auto; }
   .waka-film-foot > .waka-film-said, .waka-film-foot > .waka-film-asides { box-sizing: border-box; width: 30%; justify-content: center; }
   .waka-film-foot > .waka-film-bar { max-width: none; }
   .waka-film-foot > .waka-film-bar > .waka-film-acts { flex: none; width: 30%; margin-inline: auto 0; }

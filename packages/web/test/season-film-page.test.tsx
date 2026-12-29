@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 /**
- * WHAT THIS MOCKS, AND WHY (gate G6): the account, the report the server would
- * send, and the flag, which is closed until the privacy policy says so. The
- * file maker is replaced because this browser has no encoder and no canvas: what
- * is held here is when the page asks, and what it sends. The people are invented.
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (who is here),
+ * `lib/api/report` (what the server would send) and `lib/season-film` (only its
+ * flag, closed until the privacy policy says so). `film/make-film`, `film/draw`
+ * and `film/photos` because this browser has no encoder and no canvas: what is
+ * held here is when the page asks, and what it sends. `fetch` is replaced to see
+ * that nothing calls it, and `IS_REACT_ACT_ENVIRONMENT` is React's own switch
+ * for a test. The people are invented.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -90,6 +93,14 @@ describe("the film of their season", () => {
     expect(fetched).not.toHaveBeenCalled();
     await close(); await open(only);
     expect(words()).toEqual(["작은 부엌"]);
+  });
+
+  it("gives them the last line to put in fewer words", async () => {
+    await open(report());
+    await press("줄 고르기"); await press("고쳐 적기");
+    expect(document.querySelector("input")!.value).toBe("밤 열한 시에 여는 꽃집");
+    await writeLine("늦게 여는 꽃집");
+    expect(words().at(-1)).toBe("늦게 여는 꽃집");
   });
 
   it("leaves a line out at a press, and asks before somebody else is sent", async () => {

@@ -2291,6 +2291,9 @@ is written. The rules that refuse a line, a title or a photo are in that file,
 and are asked again at every read. It serves words and photos and says nothing of
 how they look, so any picture, still or moving, can be made of it.
 
+**The film of it** (`report-film.ts`): at most `FILM_CREDITS` (6) lines and one want that has
+not happened, by rules, never a model. `docs/goals/a-report-about-me.md` has how often they are wrong.
+
 **The one call. OFF unless `WAKA_REPORT_WRITER=1`; nobody has read a live one.**
 `write_report`, on the queue every job waits in, under the hourly budget and
 every money ceiling: one attempt, no repair, once for what the report is made
@@ -3224,6 +3227,7 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `ASKED_SENTENCE_MAX_KO` | 64 | And in Korean |
 | `ASKED_ANSWER_MAX_OUTPUT_TOKENS` | 400 | Output ceiling of the one call; 5 to about 80 are written |
 | `REPORT_SAVES_READ` | 400 | newest inspirations a report is made from |
+| `FILM_CREDITS` | 6 | lines that go by in the film of a season |
 | `REPORT_WRITER_SAVES` | 200 | of those, how many its one call reads |
 | `REPORT_WRITER_CHARS` | 220 | letters of each it reads |
 | `REPORT_CALLS_PER_DAY` | 2 | calls one person may cause in a day |

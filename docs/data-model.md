@@ -1397,8 +1397,11 @@ the season it replaces the one that stood, and earlier seasons stay.
 
 **A line goes with its inspiration.** Deleted: the foreign keys, cascade. Changed,
 left out of memory, or an answer kept with it changed or deleted: triggers. Every
-key starts with the profile, so a row cannot rest on somebody else's inspiration
-or photo. Nothing here says how a page looks.
+key starts with the profile, so a row cannot rest on somebody else's inspiration;
+whose photo it is a trigger asks (`report_photo_is_theirs`), because a key on both
+would need a new index on `attachments`. **A file never changes owner**: no code writes
+`attachments.profile_id` after the row is made, and that trigger, which looks only when a
+photo is put on a page, relies on it. Nothing here says how a page looks.
 
 ### A question asked months ago, and what answered it (2026-12-29)
 

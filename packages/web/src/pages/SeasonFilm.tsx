@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
+import { screenRatio } from "../canvas/scale";
 import { BackChevron } from "../components/BackChevron";
 import { DialogSurface } from "../components/DialogSurface";
 import { Door } from "../components/Door";
@@ -100,7 +101,7 @@ export default function SeasonFilm(): JSX.Element {
     const ends = () => { setOver(true); rest = window.setTimeout(() => void make(), REST_MS); };
     void filmFace(script).then(() => {
       if (off.signal.aborted) return;
-      const across = Math.min(1080, Math.max(1, Math.round(on.clientWidth * Math.min(window.devicePixelRatio || 1, 3))));
+      const across = Math.min(1080, Math.max(1, Math.round(on.clientWidth * Math.min(screenRatio() || 1, 3))));
       on.width = across; on.height = Math.round((across * STAGE.height) / STAGE.width);
       let film: Film;
       try { film = filmOn(on, script, pictures); } catch { ends(); return; }
@@ -141,7 +142,7 @@ export default function SeasonFilm(): JSX.Element {
   if (report.quiet && !begun) return <Door lang={lang} say={{ key: "quiet", line: say("filmQuiet") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setBegun(true)}>{say("filmWatch")}</button>} quiet={home} />;
   if (!script) return <OneLine key="ask" lang={lang} line={say(report.film.credits.length ? "filmAskWant" : "filmAskLine")} hint={report.film.credits.length ? say("filmAskHint") : null} say={say} quiet={home}
     onLine={scene => { change({ ...choices, scene }); setBegun(true); }} />;
-  if (writing) return <OneLine key="write" lang={lang} line={say("filmAskWant")} hint={say("filmAskHint")} say={say} quiet={<button type="button" className="onb-quiet" onClick={() => setWriting(false)}>{say("worldGoBack")}</button>}
+  if (writing) return <OneLine key="write" begins={script.scene} lang={lang} line={say("filmAskWant")} hint={say("filmAskHint")} say={say} quiet={<button type="button" className="onb-quiet" onClick={() => setWriting(false)}>{say("worldGoBack")}</button>}
     onLine={scene => { change({ ...choices, scene }); setWriting(false); setChoosing(false); setBegun(true); }} />;
 
   const lines = report.film.credits, asks = toAskAbout(report, choices), scenes = sceneChoices(report, choices), words = filmInWords(script), from = { someone: say("filmSomeone"), post: say("filmTheirPost") };
@@ -184,17 +185,18 @@ export default function SeasonFilm(): JSX.Element {
     {others && asks ? <DialogSurface className="waka-film-others" aria-labelledby="film-others" onClose={() => setOthers(false)}>
       <p id="film-others">{say("filmAskOthers")}</p>
       <p className="waka-film-whose"><span lang={textLang(asks.words)}>{asks.words}</span><small>{from[asks.ask]}</small></p>
-      <div className="waka-film-acts">
-        <button type="button" onClick={() => { agreed.current = true; setOthers(false); go("post"); }}>{say("filmWithThem")}</button>
-        <button type="button" onClick={() => { setOthers(false); setChoosing(true); }}>{say("filmWithout")}</button>
-      </div>
+      <div className="waka-film-bar"><BackChevron locale={locale} className="waka-home-bar-back" onBack={() => setOthers(false)} />
+        <div className="waka-film-acts">
+          <button type="button" onClick={() => { agreed.current = true; setOthers(false); go("post"); }}>{say("filmWithThem")}</button>
+          <button type="button" onClick={() => { setOthers(false); setChoosing(true); }}>{say("filmWithout")}</button>
+        </div></div>
     </DialogSurface> : null}
   </main>;
 }
 
-/** WAKA asks for one line. It stays on this phone, in the film and nowhere else. */
-function OneLine({ lang, line, hint, say, quiet, onLine }: { lang: string; line: string; hint: string | null; say: (key: MessageKey) => string; quiet: JSX.Element; onLine: (words: string) => void }): JSX.Element {
-  const [words, setWords] = useState("");
+/** WAKA asks for one line, or gives them the one that stands to put in fewer words. It stays on this phone, in the film and nowhere else. */
+function OneLine({ begins = "", lang, line, hint, say, quiet, onLine }: { begins?: string; lang: string; line: string; hint: string | null; say: (key: MessageKey) => string; quiet: JSX.Element; onLine: (words: string) => void }): JSX.Element {
+  const [words, setWords] = useState(begins);
   const send = (event: FormEvent) => { event.preventDefault(); const one = words.replace(/\s+/gu, " ").trim(); if (one) onLine(one); };
   return <Door lang={lang} say={{ key: line, line, note: hint }} quiet={quiet} act={<form className="waka-film-ask" onSubmit={send}>
     <input className="onb-well" aria-label={say("filmLine")} maxLength={SCENE_MAX} value={words} onChange={event => setWords(event.currentTarget.value)} enterKeyHint="go" autoComplete="off" />

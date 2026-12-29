@@ -325,7 +325,10 @@ describe('the source keeps one system', () => {
         : path.endsWith('components/BringNotes.tsx') ? 1
         /* Home as a picture: a header would be in the picture, so its way
            back stands in the bar's own place (2026-12-29), held below. */
-        : path.endsWith('components/HomePicture.tsx') ? 1 : 0;
+        : path.endsWith('components/HomePicture.tsx') ? 1
+        /* The film asks before somebody else is posted: a question at the
+           foot, its shared Back beside the two answers (2026-12-29). */
+        : path.endsWith('pages/SeasonFilm.tsx') ? 1 : 0;
       return heads >= surfaces - exempt ? [] : [path.slice(SRC.length + 1)];
     });
     expect(missing).toEqual([]);
