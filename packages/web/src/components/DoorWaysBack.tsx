@@ -15,6 +15,7 @@ import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { whileSigningIn } from '../lib/sign-out-owed';
 import { fetchFirstVisitConfiguration, signInWithPasskey, type ApiViewer } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
 import { PASSKEY_LABEL, passkeyFlavor } from '../lib/first-visit';
@@ -38,7 +39,7 @@ export function DoorWaysBack({ locale, passkeys: offered, className = 'btn-googl
   const withPasskey = () => {
     if (busy) return;
     setBusy(true); setFailed(false);
-    void signInWithPasskey().then(finish).catch((reason: unknown) => {
+    void whileSigningIn(signInWithPasskey).then(finish).catch((reason: unknown) => {
       /* cancelling the prompt is a choice, not a failure: no words for it */
       if (!(reason instanceof Error && reason.name === 'NotAllowedError')) setFailed(true);
     }).finally(() => setBusy(false));

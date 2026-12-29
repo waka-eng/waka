@@ -28,7 +28,7 @@ const net = vi.hoisted(() => ({
   rounds: 0,
   keepers: 3,
   empty: false,
-  offline: false,
+  offline: false, reading: 0 as number | null, making: 0 as number | null, saving: 0 as number | null, talks: null as null | unknown[],
 }));
 const person = (id: string, name: string) => ({ profileId: id, name, hue: 10, city: null });
 const proposal = (status: string) => ({ id: 'pp-1', status, line: status === 'approved' ? '작게 start small' : null, proposedAt: '', decidedAt: null,
@@ -36,15 +36,18 @@ const proposal = (status: string) => ({ id: 'pp-1', status, line: status === 'ap
   trace: { rule: 'pod-former/1', read: 'group_inspirations', meanAffinity: 0.5, unplaced: [],
     members: ['a', 'b', 'c', 'd'].map((id) => ({ profileId: id, cohortSaves: ['s1', 's2'], moments: ['m-1'], city: null })) },
   why: { words: ['당도계', 'brix'], saves: [{ profileId: 'a', inspirationId: 's1', text: '당도계 brix meter on the farm' }, { profileId: 'c', inspirationId: 's9', text: 'Brix meter 당도계로 수확량 예측' }] } });
+/** null: no network; a number: the server's answer. */
+const fails = async (how: number | null) => { if (how === 0) return; const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: how ?? 0, message: 'refused' }); };
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ profile: { id: 'organizer', preferredLocale: 'ko-KR' }, account: { id: 'acc' } }) }));
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
-  listMyCohorts: async () => [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', role: net.role }],
+  listMyCohorts: async () => { await fails(net.reading); return net.role === 'nobody' ? [] : [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', role: net.role }]; },
+  createCohort: async () => { await fails(net.making); throw new Error('not asked here'); },
   readCohortRoster: async () => ({ joinCode: 'ABCD2345', name: 'SNUTI 2027 서울', timezone: 'Asia/Seoul',
     people: [{ profileId: 'o', name: 'Organizer', organizer: true, joinedAt: null, consent: null, podYes: false, inPod: false },
       { profileId: 'a', name: '지원 Jiwon', organizer: false, joinedAt: null, consent: { version: 'cohort-notice/1', locale: 'ko-KR', acceptedAt: null }, podYes: true, inPod: false }].filter((one) => one.organizer || !net.empty),
     counts: { students: 1, consented: 1, podYes: 1, inPods: 0, cohortSaves: 2, studentsWhoPlaced: 1 } }),
-  listCohortMoments: async () => [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
+  listCohortMoments: async () => net.talks as never ?? [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
   readPodReview: async () => ({ proposals: [], waiting: [person('a', '지원 Jiwon')] }),
   readMeetingTotals: async () => ({ suggested: net.rounds * 2, answered: 0, mutual: 0, people: net.rounds * 4 }),
   readReadingTotals: async () => ({ eveningsRead: 0, eveningsSaid: 0, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 0, minSaves: 8, students: 5, saves: 21, keepers: net.keepers, read: 2, answered: 2, true: 1, partly: 1, notTrue: 0, knew: 0, new: 1 }),
@@ -52,15 +55,16 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   suggestMeetings: async () => { if (net.offline) throw new Error('offline'); net.rounds += 1; return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } }; },
   proposePods: async () => { net.proposed += 1; return { proposals: [proposal('proposed')], waiting: [person('e', 'Kim 김')] }; },
   decidePodProposal: async (_c: string, id: string, decision: { approve: boolean; members?: string[] }) => { if (decision.members?.length === 1) throw new Error('409'); net.decisions.push({ id, ...decision }); return { proposals: [proposal(decision.approve ? 'approved' : 'rejected')], waiting: [] }; },
-  replaceCohortMoments: async (_c: string, moments: Array<{ title: string; startsAt: string; endsAt: string }>) => { net.schedules.push(moments); return []; },
+  replaceCohortMoments: async (_c: string, moments: Array<{ title: string; startsAt: string; endsAt: string }>) => { await fails(net.saving); net.schedules.push(moments); return []; },
 }));
 
+import { writeStoredLocale } from '../src/lib/i18n';
 import CohortConsole from '../src/pages/CohortConsole';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0, keepers: 3, stepRuns: 0, empty: false, offline: false });
+  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0, keepers: 3, stepRuns: 0, empty: false, offline: false, reading: 0, making: 0, saving: 0, talks: null }); localStorage.clear(); writeStoredLocale('ko-KR');
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -226,4 +230,47 @@ it('the pods\' steps: one press writes them; a press with none new says so; the 
   expect($('[data-steps-said]')?.textContent).toBe('새 소모임마다 같이 만들 것을 쓰고 있어요. 다 되면 소모임 화면에 보여요.');
   await press('[data-act="write-steps"]');
   expect($('[data-steps-said]')?.textContent).toBe('새로 쓴 건 없어요. 이미 있는 소모임은 그대로예요.');
+});
+
+/* REVIEWED (2026-12-29): any network failure told the organizer they were not the organizer. */
+it('says who may see it only when the server says it; with no network it asks again by itself', async () => {
+  net.reading = null;
+  await open();
+  expect(host.textContent).not.toContain('운영진만');
+  expect(host.textContent).toContain('지금은 WAKA에 연결할 수 없어요.');
+  net.reading = 0;
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect($('[data-schedule]')).not.toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host);
+  net.reading = 403; await open();
+  expect(host.textContent).toContain('운영진만 볼 수 있어요');
+});
+it('a cohort that could not be made keeps what was typed and says to press again', async () => {
+  net.role = 'nobody'; net.making = null;
+  await open();
+  await fill($<HTMLInputElement>('input')!, '이음 Founders');
+  await press('[data-act="make"]');
+  expect($<HTMLInputElement>('input')!.value).toBe('이음 Founders');
+  expect(host.textContent).toContain('반영하지 못했어요. 다시 눌러 주세요.');
+  net.making = 403; await press('[data-act="make"]');
+  expect(host.textContent).toContain('운영진만 볼 수 있어요');
+});
+it('a schedule left unsaved is there on coming back, says so, and a talk added elsewhere stands beside it', async () => {
+  await open();
+  expect($('[data-schedule-said]')).toBeNull();
+  await fill($<HTMLInputElement>('[data-talk] input')!, '바뀐 talk');
+  expect($('[data-schedule-said]')!.textContent).toBe('아직 저장하지 않았어요');
+  await act(async () => root.unmount()); root = createRoot(host);
+  const talk = { id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' };
+  net.talks = [talk, { ...talk, id: 'm-2', title: '둘째 talk' }];
+  await open();
+  expect([...host.querySelectorAll<HTMLInputElement>('[data-talk] > input:first-child')].map((one) => one.value)).toEqual(['바뀐 talk', '둘째 talk']);
+  net.saving = null; await press('[data-act="keep-schedule"]');
+  expect($('[data-schedule-said]')!.textContent).toBe('반영하지 못했어요. 다시 눌러 주세요.');
+  net.saving = 0; await press('[data-act="keep-schedule"]');
+  expect(net.schedules[0]!.map((one) => one.title)).toEqual(['바뀐 talk', '둘째 talk']);
+  expect($('[data-schedule-said]')!.textContent).not.toBe('아직 저장하지 않았어요');
+  await act(async () => root.unmount()); root = createRoot(host);
+  await open();
+  expect($('[data-schedule-said]')).toBeNull();
 });
