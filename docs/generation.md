@@ -929,6 +929,23 @@ earlier line, principle (their own words count as read from the day they wrote t
 first for one day before they take turns); else the one read longest ago, and of those the one that stood first longest ago.
 What is read today changes nothing until tomorrow, so the first line is one line all day.
 
+**A first line stays long enough to be enjoyed (founder, 2026-12-29: "i really liked these but they're
+gone already omg why switched so fast?").** The floor above counts from when a reading was written, so
+one read for the first time at nine could be gone by ten; any answer asks for a new reading at once; and
+the turns above moved the line every midnight. The rule, before those turns:
+1. The first line stands until it has been in front of them on `STANDS_DAYS` (3) days of opening WAKA.
+2. What is newer stands one dot behind it from the moment it is written, and takes its turn after.
+3. It goes sooner only by their own act: a no, their own words for it (which then stand as long), one they take away or
+   pin, a reading they ask for again, or a save under it that is deleted, edited or left out of memory.
+4. The first line changes only as a day begins, and a day begins at four in the morning (`DAY_BEGINS_HOUR`).
+5. One that has gone is kept, where they can see how their thoughts changed.
+
+How long it has stood is known on the device alone. Home names the line when it reads (`GET /api/top-of-mind?stands=`)
+so that the server goes on sending it, first in `also`, though a newer line says nearly the same or eight
+newer ones stand before it, or no question rests on the pattern any more. Every other rule is asked of it as of
+any earlier line, thirty days since it was last written included, and that it was named is stored nowhere. A second
+device has its own three days. No call is made and nothing is written sooner or oftener.
+
 **A new thought from old inspirations (2026-12-29). OFF unless `WAKA_NEW_FROM_OLD=1`.**
 A reading is written only when something changes, and one asked for with nothing new is only
 kept up (`maintain`): the choice of a pair is never made. That choice would find one: it
@@ -2989,6 +3006,8 @@ The authoritative values. Machine-checked against code — see
 | `TOP_OF_MIND_FOCUS_LIMIT` | 3 | Bounded recent-focus allowance before stable background |
 | `TOP_OF_MIND_FOCUS_DAYS` | 14 | Current-evidence window for that allowance |
 | `TOP_OF_MIND_EMERGING_MIN_EVIDENCE` | 2 | Independent units required for emerging focus on established profiles |
+| `STANDS_DAYS` (web) | 3 | Days of opening WAKA the first line stands before another takes its turn |
+| `DAY_BEGINS_HOUR` (web) | 4 | When a day begins for what home says first; an evening past midnight is one evening |
 | `TOP_OF_MIND_MIN_SHIFT_HOURS` | 24 | The board shifts at most once a day; an early automatic refresh sleeps until the floor opens |
 | `SELECTION_CONFIDENCE_WEIGHT` | 0.45 | Selection: confidence term |
 | `SELECTION_EVIDENCE_WEIGHT` | 0.2 | Selection: support term |

@@ -1523,7 +1523,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const refusedWords = refusedHere.profileId === storageScope?.profileId ? refusedHere.words : NONE_REFUSED;
   const standingNotes = useMemo(() => withoutRefused(notes, refusedWords), [notes, refusedWords]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
-  const { first: heldFirst, behind: linesBehind, allRead } = useHeldReading(standingNotes, { away: leadAway, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null,
+  const { first: heldFirst, behind: linesBehind, allRead } = useHeldReading(standingNotes, { away: leadAway, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
 
   const auth = useOptionalAuth();
@@ -5590,7 +5590,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
-    : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree);
+    : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree, leadSaid?.id);
   /* A SITTING'S CARD IS THE CREATURE'S BUBBLE (2026-12-27), and the creature
      has one voice: while a card is up nothing else is said over it
      (`sittingCard` closes the creature's own line), a save made by an answer

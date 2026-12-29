@@ -14,6 +14,7 @@
 import type { ApiAttachmentSummary } from "./attachments";
 import type { LitSource, LitSpan } from "./inspirations";
 import {
+  ApiError,
   apiPath,
   getJson,
   patchJson,
@@ -159,17 +160,27 @@ export interface ApiTopOfMindVersion {
  * error: a profile with nothing to read has nothing on its board.
  */
 export async function fetchTopOfMind(
-  options: ProfileScoped = {},
+  options: ProfileScoped & {
+    /** The line that stands first on this device (`lines-read`), so it is sent
+        even when a newer reading no longer holds it. The server keeps nothing. */
+    stands?: string;
+  } = {},
   signal?: AbortSignal,
 ): Promise<ApiTopOfMind | null> {
-  const query = options.profile
-    ? `?profile=${encodeURIComponent(options.profile)}`
-    : "";
+  const query = new URLSearchParams();
+  if (options.profile) query.set("profile", options.profile);
+  if (options.stands) query.set("stands", options.stands);
+  const asked = query.toString();
   const body = await getJson<{ topOfMind: ApiTopOfMind | null }>(
-    apiPath(`/top-of-mind${query}`),
+    apiPath(`/top-of-mind${asked && `?${asked}`}`),
     "Failed to load your top of mind",
     signal,
-  );
+  ).catch((error: unknown) => {
+    /* A server from before `stands` refuses the whole question: ask as before. */
+    if (options.stands && error instanceof ApiError && error.status === 400) return { topOfMind: null, again: true };
+    throw error;
+  });
+  if ("again" in body) return fetchTopOfMind({ profile: options.profile }, signal);
   return body.topOfMind ?? null;
 }
 

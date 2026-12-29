@@ -4788,6 +4788,18 @@ Where to look next: any write with no `was` where two devices can hold the same
 thing open (a principle's words has its revision; a name has nothing); and any
 404 that is read as "deleted".
 
+### Law 2, again: the line went before it was enjoyed (2026-12-29)
+
+> *"i really liked these but they're gone already omg why switched so fast?"*
+
+**The world moved and they had not moved it.** The clock ran from when a line was WRITTEN, not from when it was
+met; any answer about anything asked for a new reading; and the turns that ended "the same sentence for a
+month" gave a line one day. **The class: a clock that counts from the machine's act and not from theirs.** The
+first line now stands three days of being opened, the newer one waits a dot behind, and a day begins at four
+in the morning. Held by `first-line-stands`, `held-lead`, `earlier-statement.db`.
+
+**Look next** at anything that ages from when it was made (the late thought about an inspiration, an old question).
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

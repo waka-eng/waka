@@ -36,17 +36,24 @@
  * how far back an answer still counts here (`ANSWER_WINDOW_DAYS`); past that it is
  * a memory, and the name over it says "lately".
  *
+ * AND THE LINE THAT STANDS FIRST ON THEIR DEVICE (founder, 2026-12-29: "they're gone
+ * already omg why switched so fast?"). It stands three days of being opened (`lines-read`),
+ * so home names it when it asks (`stands`) and it is offered first, even when a newer line
+ * says nearly the same or eight newer ones would crowd it out. Everything else is asked of
+ * it as of any other: one they refused, or whose save is gone, is not sent. That the
+ * device named it is not kept anywhere.
+ *
  * ONLY THIS PERSON'S: every table is read by their own profile id.
  */
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
-import { standsFirstOver } from '../../../web/src/lib/stated-for.js';
-import { principles, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { sameLanguage, saysAsTheyDo, standsFirstOver } from '../../../web/src/lib/stated-for.js';
+import { principles, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hiddenLineIds } from './hidden-lines.js';
 import { answerLineKey, ANSWER_WINDOW_DAYS, isTheSameSentence, type CorrectedLine, type PersonAnswers } from './person-answers.js';
-import { personalEntrySupportCurrent, personalPrincipleReadable } from './personal-output.js';
+import { personalEntrySupportCurrent, personalPrincipleReadable, personalSignalReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { evidenceSupportCurrent } from './signal-support-state.js';
@@ -64,14 +71,14 @@ export interface EarlierStatement { id: string; body: string; signalIds: string[
 
 /** The first few that say something neither those standing nor one before them says, and that is not a sentence they
     answered (`said`: refused, or put right and what they said instead), however it was written. */
-function eachNew<Row>(rows: readonly Row[], words: (row: Row) => string, standing: readonly string[], said: readonly string[], most: number): Row[] {
-  const chosen: Row[] = [];
+function eachNew<Row>(rows: readonly Row[], words: (row: Row) => string, standing: readonly string[], said: readonly string[], most: number, stands?: Row): Row[] {
+  const chosen: Row[] = stands && !isTheSameSentence(words(stands), said) ? [stands] : [];
   for (const row of rows) if (chosen.length < most && !isTheSameSentence(words(row), said) && standsFirstOver(words(row), [...standing, ...chosen.map(words)])) chosen.push(row);
   return chosen;
 }
 
 /** `standing`: every line of the reading in front of them, the ones that ask first. */
-export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date()): Promise<EarlierStatement[]> {
+export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), stands?: string): Promise<EarlierStatement[]> {
   const since = new Date(now.getTime() - EARLIER_DAYS * 86_400_000).toISOString();
   const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt,
@@ -100,9 +107,13 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
           WHERE cited.entry_id = "top_of_mind_entries"."id" AND proof.inspiration_id::text = ground.save_id
             AND (material.personal_revision = 1 OR material.updated_at <= "top_of_mind_entries"."created_at") AND ${evidenceSupportCurrent('proof')}))`))
     .orderBy(desc(topOfMinds.version), asc(topOfMindEntries.sortOrder));
-  const fits = rows.filter(row => standsFirstOver(row.body, standing));
+  /* Whichever reading its id is of, it is its words that stand. */
+  const words = stands && (rows.find(row => row.id === stands)?.body ?? (await db.select({ body: topOfMindEntries.body }).from(topOfMindEntries)
+    .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId)).where(and(eq(topOfMindEntries.id, stands), eq(topOfMinds.profileId, profileId))).limit(1))[0]?.body);
+  const held = words && !asksOrOffers(words) && standing[0] && sameLanguage(words, standing[0]) && !standing.includes(words) ? words : null;
+  const fits = rows.filter(row => row.body === held || standsFirstOver(row.body, standing));
   const hidden = fits.length ? await hiddenLineIds(db, profileId, fits, now) : new Set<string>();
-  return eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, said, EARLIER_OFFERED).map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
+  return eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, said, EARLIER_OFFERED, fits.find(row => row.body === held && !hidden.has(row.id))).map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
     groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [] }));
 }
 
@@ -126,10 +137,17 @@ export async function putRight(db: Db, profileId: string, standing: readonly str
 
 /** The principles they put first, of those they said yes to: declared, in their own words, or answered. One WAKA
     wrote before it asked was never said yes to, and one in conflict with another is not held. */
-export async function confirmedPrinciples(db: Db, profileId: string, standing: readonly string[], said: readonly string[]): Promise<Array<{ id: string; statement: string }>> {
+export async function confirmedPrinciples(db: Db, profileId: string, standing: readonly string[], said: readonly string[], stands?: string): Promise<Array<{ id: string; statement: string }>> {
   const rows = await db.select({ id: principles.id, statement: principles.statement }).from(principles)
     .where(and(eq(principles.profileId, profileId), eq(principles.state, 'held'), personalPrincipleReadable(profileId, PRINCIPLE_MIN_SIGNALS),
       sql`(${principles.lockedAt} IS NOT NULL OR ${principles.origin} = 'declared' OR (${principles.heldSince} IS NOT NULL AND ${principles.createdAt} >= ${PRINCIPLE_ASK_SINCE}::timestamptz))`))
     .orderBy(asc(principles.rank), asc(principles.id)).limit(20);
-  return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED);
+  return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED, rows.find(row => row.id === stands));
+}
+
+/** The pattern that stands first on their device, when no question of the reading rests on it any more. */
+export async function standingPattern(db: Db, profileId: string, stands: string, like: string): Promise<{ id: string; statement: string } | null> {
+  const [row] = await db.select({ id: signals.id, statement: signals.statement }).from(signals)
+    .where(and(eq(signals.id, stands), eq(signals.profileId, profileId), personalSignalReadable(profileId))).limit(1);
+  return row && saysAsTheyDo(row.statement, like) ? row : null;
 }

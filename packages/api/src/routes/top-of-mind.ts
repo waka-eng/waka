@@ -46,7 +46,7 @@ import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
 import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
-import { confirmedPrinciples, earlierStatements, putRight } from "../lib/earlier-statement.js";
+import { confirmedPrinciples, earlierStatements, putRight, standingPattern } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { askForNewFromOld, newFromOldAvailable } from "../lib/new-from-old.js";
 import { loadPersonAnswers, theirWordsFor } from "../lib/person-answers.js";
@@ -75,6 +75,8 @@ const readArtifactQuerySchema = z
   .object({
     profile: z.string().uuid("profile must be a uuid").optional(),
     includeDismissed: booleanFlagSchema.optional(),
+    /** What stands first on the asker's device (`lib/earlier-statement.ts`); read, never kept. */
+    stands: z.string().uuid().optional(),
   })
   .strict();
 
@@ -214,6 +216,8 @@ async function loadEntries(
   rows?: Array<typeof topOfMindEntries.$inferSelect>,
   /** Whether this is what home reads: only then is anything looked for beyond the reading. */
   forHome = false,
+  /** What stands first on the device that asks. */
+  stands?: string,
 ): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean }> {
   const entryRows = rows ?? await entriesOf(db, topOfMindId);
 
@@ -287,8 +291,12 @@ async function loadEntries(
   const right = answers && await putRight(db, profileId, entryRows.map((row) => row.body), answers);
   const standing = [...asking.map((row) => row.body), ...entryRows.map((row) => row.body), ...theirs.values(), ...(right ? [right.after] : [])];
   const said = answers ? [...no.map((row) => row.words), ...answers.corrected.map((row) => row.after)] : [];
-  const [earliers, principlesHeld] = turns ? await together(
-    () => earlierStatements(db, profileId, standing, said), () => confirmedPrinciples(db, profileId, standing, said)) : [[], []];
+  const heldHere = !stands || visible.some((row) => row.id === stands) || [...states.values()].some((row) => row.id === stands) || right?.id === stands;
+  const [earliers, principlesHeld, pattern] = turns ? await together(
+    () => earlierStatements(db, profileId, standing, said, new Date(), heldHere ? undefined : stands), () => confirmedPrinciples(db, profileId, standing, said, stands),
+    () => heldHere ? null : standingPattern(db, profileId, stands!, standing[0]!)) : [[], [], null];
+  const patternStands = pattern && !standing.includes(pattern.statement) && !(await refusedSignals(db, profileId, [pattern.id])).size
+    && !isRefused(pattern.statement, no) && !leavesForeignWord(pattern.statement) && !pointsAtNothing(pattern.statement) ? pattern : null;
   const rightWords = right && { ...(right.kind === "signal" ? { signalId: right.id } : { entryId: right.id }), text: right.after, old: right.before };
   /* Every line asks: their words take the first one's place, over the pattern it rests on. */
   const rightFirst = Boolean(right) && visible.every((row) => asksOrOffers(theirs.get(row.body) ?? row.body));
@@ -306,6 +314,7 @@ async function loadEntries(
   const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })),
     ...(right ? [{ id: "right", signalIds: [...right.signalIds], storedSaveIds: right.kind === "line" ? [...right.saveIds] : null, min: 1 }] : []),
     ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []),
+    ...(patternStands ? [{ id: `also:${patternStands.id}`, signalIds: [patternStands.id], min: 1 }] : []),
     ...earliers.map((row) => ({ id: `also:${row.id}`, signalIds: row.signalIds, storedSaveIds: row.groundSaveIds, min: 1 })), ...visible.map((row) => ({
     id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
     storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null }))]);
@@ -318,6 +327,7 @@ async function loadEntries(
   const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
 
   const also = [...(rightWords && !rightFirst ? [{ ...rightWords, groundSaves: groundSaves.get("right") ?? [] }] : []),
+    ...(patternStands ? [{ signalId: patternStands.id, text: patternStands.statement, groundSaves: groundSaves.get(`also:${patternStands.id}`) ?? [] }] : []),
     ...earliers.map((row) => ({ entryId: row.id, text: row.body, groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
     ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, groundSaves: [] }))];
   return { supportChanged: projected.supportChanged, entries: visible.map((row, index) => ({
@@ -347,7 +357,7 @@ const entriesOf = (db: WakaDb | WakaTx, topOfMindId: string | SQL) => db.select(
 
 export async function getLiveTopOfMind(
   db: WakaDb,
-  input: { profileId: string; includeDismissed?: boolean },
+  input: { profileId: string; includeDismissed?: boolean; stands?: string },
 ): Promise<TopOfMindView | null> {
   return readProfileArtifact(db, input);
 }
@@ -356,7 +366,7 @@ export async function getTopOfMindVersion(db: WakaDb, input: { profileId: string
   return readProfileArtifact(db, input);
 }
 
-async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean }): Promise<TopOfMindView | null> {
+async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string }): Promise<TopOfMindView | null> {
   // The token and its projected data must come from one snapshot. Stamping
   // an old projection with a newer token would defeat client stale-read guards.
   return db.transaction(async (tx) => {
@@ -387,7 +397,7 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     contentUpdatedAt: new Date(artifact.contentUpdatedAt ?? artifact.createdAt).toISOString(),
     profileId: input.profileId,
     generationRevision: revision.revision.toString(),
-    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId),
+    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands),
   };
   });
 }
@@ -600,6 +610,7 @@ export function createTopOfMindRoutes(
     const topOfMind = await getTopOfMind(db, {
       profileId: scope.profileId,
       includeDismissed: parsedQuery.data.includeDismissed === true,
+      ...(parsedQuery.data.stands ? { stands: parsedQuery.data.stands } : {}),
     });
     /* the read side answers for itself — the version served is the receipt,
        and "nothing synthesized yet" is a serve worth recording too */
