@@ -122,6 +122,7 @@ describe('the last evening', () => {
     await save(who, '친구가 보내 준 글을 그대로 저장한 것이다', at, { via: 'share' });
     await save(who, '이건 WAKA에서 빼 달라고 한 것이다 정말로', at, { excluded: true });
     await save(who, '좋다', at);
+    await save(who, '저녁마다 외로워서 잠이 안 온다고 적어 둔다', at);
     await save(await person(), WISH, at);
     now = seoul('2027-01-29', '20:00');
     expect(await stands(who)).toBeNull();

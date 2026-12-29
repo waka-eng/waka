@@ -34,7 +34,7 @@
 import { and, asc, eq, gte, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 
 import { broughtBack, inspirations, type BroughtBackAnswer, type BroughtBackKind } from '../db/index.js';
-import { tooTender } from './asked-before-gates.js';
+import { fitToShow } from './fit-to-show.js';
 import type { getDb } from './db.js';
 import { letters } from './shared-words.js';
 import { readWeekReading, WEEK_READING_MIN_SAVES, weekSaves, type WeekReadingView } from './week-reading.js';
@@ -105,10 +105,11 @@ export interface BroughtBackView {
 }
 
 const LINK = /https?:\/\/|www\.|\b[\w-]+\.(?:com|net|org|io|co|kr|me|tv|be)\b/iu;
-/** Whether these words, alone, are theirs to be reminded of. */
+/** Whether these words, alone, are theirs to be reminded of: held to what WAKA would hold up in a picture, since a
+    hard night is not to be asked about over three faces, nor offered to be sent. */
 export const canComeBack = (text: string): boolean => {
   const words = text.trim();
-  return letters(words) >= WORDS_MIN && words.length <= WORDS_MAX && !LINK.test(words) && !tooTender(words);
+  return letters(words) >= WORDS_MIN && words.length <= WORDS_MAX && !LINK.test(words) && fitToShow({ text: words });
 };
 /** Something they wished for or meant to do says so in its own words. */
 export const wishes = (text: string): boolean =>
