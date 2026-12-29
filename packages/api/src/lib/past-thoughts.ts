@@ -34,6 +34,8 @@ import type { getDb } from './db.js';
 import { groundStands } from './earlier-statement.js';
 import { loadGroundSaves, type GroundSave } from './ground-saves.js';
 import { hiddenLineIds } from './hidden-lines.js';
+import { readLineReactions } from './line-reactions.js';
+import type { LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { isTheSameSentence } from './person-answers.js';
 import { personalEntrySupportCurrent } from './personal-output.js';
 import { together } from './together.js';
@@ -78,6 +80,8 @@ export function howTheyChanged(lines: readonly Thought[], savedAt: ReadonlyMap<s
 export interface PastThought { id: string; text: string; at: string; live: boolean; follows: boolean;
   /** Their words over a line they put right: no chat begins from what they crossed out. */
   theirs?: true;
+  /** What they felt at it (`line-reactions.ts`), as it stands now. */
+  reaction?: LineReactionKind;
   movedBy: Array<GroundSave & { /** The talk whose note it was marked in. */ talk?: string }>;
   /** What the line was written from, for its own page. */
   groundSaves: GroundSave[] }
@@ -119,15 +123,16 @@ export async function pastThoughts(db: Db, profileId: string, before?: string, n
   const from = before ? all.findIndex(one => one.thought.id === before) + 1 : 0;
   if (all.length < 2 || before && !from) return { thoughts: [], next: null };
   const page = all.slice(from, from + PAST_PAGE), moved = page.flatMap(one => one.movedBy);
-  const [grounds, talks] = await together(() => loadGroundSaves(db, profileId, page.flatMap(({ thought, movedBy }) => [
+  const [grounds, talks, felt] = await together(() => loadGroundSaves(db, profileId, page.flatMap(({ thought, movedBy }) => [
     { id: thought.id, signalIds: thought.signalIds, storedSaveIds: ids(rows.find(row => row.id === thought.id)!.groundSaveIds), min: 1 },
     { id: `moved:${thought.id}`, signalIds: thought.signalIds, storedSaveIds: movedBy, only: true }])),
   () => moved.length ? db.select({ id: inspirationNoteOrigins.inspirationId, title: groupMoments.title }).from(inspirationNoteOrigins)
     .innerJoin(notes, and(eq(notes.id, inspirationNoteOrigins.noteId), eq(notes.profileId, inspirationNoteOrigins.profileId)))
     .innerJoin(groupMoments, and(eq(groupMoments.id, notes.groupMomentId), isNull(groupMoments.removedAt)))
-    .where(and(eq(inspirationNoteOrigins.profileId, profileId), inArray(inspirationNoteOrigins.inspirationId, moved))) : []);
+    .where(and(eq(inspirationNoteOrigins.profileId, profileId), inArray(inspirationNoteOrigins.inspirationId, moved))) : [],
+  () => readLineReactions(db, profileId));
   const talkOf = new Map(talks.map(row => [row.id, row.title]));
-  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : {}),
+  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : felt.has(thought.text) ? { reaction: felt.get(thought.text)!.kind } : {}),
     movedBy: (grounds.get(`moved:${thought.id}`) ?? []).sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt)).map(save => ({ ...save, ...(talkOf.has(save.inspirationId) ? { talk: talkOf.get(save.inspirationId)! } : {}) })),
     groundSaves: grounds.get(thought.id) ?? [] })) };
 }
