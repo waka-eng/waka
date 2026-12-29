@@ -17,7 +17,7 @@ import {ApiError,createInspiration,fetchInspiration,fetchInspirationSaveRequest,
 import {loadInspirationDraft,newInspirationDraft,writeInspirationDraft} from '../src/lib/inspiration-draft-store';
 import {profileStorageKey} from '../src/lib/profile-storage';
 import {WeekOutboxFlush} from '../src/components/WeekOutboxFlush';
-import {refusedSave,weekOutboxWaiting} from '../src/lib/week-outbox';
+import {enqueueWeekSaves,refusedSave,weekOutboxWaiting} from '../src/lib/week-outbox';
 import {createRoot,type Root} from 'react-dom/client';
 
 const facts=vi.hoisted(()=>({inspirations:[]}));
@@ -295,4 +295,22 @@ it('times out slow cleanup without letting its late completion replace a newer d
   expect(field()?.value).toBe('A newer thought must survive.');
   expect((await loadInspirationDraft(scope))?.text).toBe('A newer thought must survive.');
   expect(createInspiration).toHaveBeenCalledOnce();
+});
+
+it('signed out as Save was pressed, coming back does not open an empty page over the words that wait (2026-12-29)',async()=>{
+  network(false);
+  await enqueueWeekSaves(scope,[{text:'Written as the session ended.',media:[]}],null);
+  world=await mountWorld(facts,{initialEntries:['/?compose=1']});
+  await act(async()=>{await new Promise(done=>setTimeout(done,400));});
+  expect(field()).toBeNull();
+  expect(weekOutboxWaiting(scope)).toBe(1);
+});
+it('but words still being written stay open, whatever waits behind them',async()=>{
+  network(false);
+  await enqueueWeekSaves(scope,[{text:'An earlier one.',media:[]}],null);
+  await writeInspirationDraft(scope,{...newInspirationDraft(),revision:1,text:'Half a thought'},0);
+  world=await mountWorld(facts,{initialEntries:['/?compose=1']});
+  await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('Half a thought');});
+  await act(async()=>{await new Promise(done=>setTimeout(done,50));});
+  expect(field()?.value).toBe('Half a thought');
 });

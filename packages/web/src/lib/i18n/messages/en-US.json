@@ -31,6 +31,7 @@
   "notReached": "Can’t reach WAKA right now.",
   "notReachedNote": "It opens by itself once it can. Everything you saved is still there.",
   "loginNetworkError": "Couldn’t connect. Check your connection and try again.",
+  "loginWordsSafe": "You were signed out. What you wrote is still here.",
   "loginShareAgain": "Sign in, then share it once more.",
   "loginNoResetYet": "WAKA can’t reset passwords yet. If this is also your Google address, this opens the same account.",
   "loginPassword": "Password",

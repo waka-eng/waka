@@ -134,6 +134,19 @@ it('a cached hint the server rejected claims no owner (dev behaviour for a deep 
   expect(googleReturn()).toBe('/rooms/r1');
 });
 
+/* They pressed Save and met "Good to see you again" (2026-12-29): the door
+   says their words are safe, and only where they had been writing. */
+it.each([['/?compose=1', true], ['/chat/new', true], ['/?open=saves&note=n1', true], ['/principles/p1', true], ['/', false], ['/?open=saves', false]])('let go at %s, the door says the words are still here: %s', async (from, says) => {
+  const { t } = await import('../src/lib/locales');
+  vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
+  const at = (state: unknown) => act(async () => { root.render(createElement(AuthProvider, null, createElement(MemoryRouter, { key: JSON.stringify(state), initialEntries: [{ pathname: '/login', state }] }, createElement(LoginPage)))); });
+  const flat = (words: string) => words.replace(/\s+/g, '');
+  await at({ from, owner: A.account.id });
+  expect(flat(host.textContent ?? '').includes(flat(t('en-US', 'loginWordsSafe')))).toBe(says);
+  await at({ from });
+  expect(flat(host.textContent ?? ''), 'nobody was let go').not.toContain(flat(t('en-US', 'loginWordsSafe')));
+});
+
 describe('resolveRedirect', () => {
   const at = (state: unknown, search = '') => ({ pathname: '/login', search, hash: '', state, key: 'k' }) as Location;
   it('honours an unowned from for anyone ("Switch account" keeps working)', () => {

@@ -31,6 +31,7 @@
   "notReached": "지금은 WAKA에 연결할 수 없어요.",
   "notReachedNote": "연결되면 알아서 열게요. 저장한 건 그대로 있어요.",
   "loginNetworkError": "연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
+  "loginWordsSafe": "로그인이 풀렸어요. 적던 건 그대로 있어요.",
   "loginShareAgain": "로그인하고 한 번 더 공유해 주세요.",
   "loginNoResetYet": "아직 비밀번호를 다시 설정할 수 없어요. 같은 이메일의 Google 계정이 있으면 이걸로 들어올 수 있어요.",
   "loginPassword": "비밀번호",

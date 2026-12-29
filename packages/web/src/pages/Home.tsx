@@ -684,6 +684,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   } : null, [storageScope, memoryProfileId]);
   const memoryScopeRef = useRef(memoryScope); memoryScopeRef.current = memoryScope;
   const composerDraft = useInspirationDraft(memoryScope);
+  /* THE PAGE THEY SAVED FROM IS NOT OPENED AGAIN, EMPTY (2026-12-29). Signed
+     out as Save was pressed, the save waits and goes by itself; signing back
+     in returned them to its page with nothing on it, which reads as lost. */
+  const savedAsItEnded = useRef(Boolean(memoryScope && viewNavigation.view?.compose && weekOutboxWaiting(memoryScope)));
   const [preparingInspiration, setPreparingInspiration] = useState(false);
   const [uploadingMediaId, setUploadingMediaId] = useState<string | null>(null);
   const [checkingFiles, setCheckingFiles] = useState(false);
@@ -6238,6 +6242,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
      gesture it stands ready in the note's bar instead, as it does after a
      wind back (`sayIntoNewNote`). */
   const handedRef = useRef({ screenshotIntoNewNote, sayIntoNewNote, startNewInspiration });
+  useEffect(() => {
+    if (!savedAsItEnded.current || phase !== 'ready' || !composerDraft.ready) return;
+    savedAsItEnded.current = false;
+    if (!composerHasWords) viewNavigationRef.current.closeComposer();
+  }, [phase, composerDraft.ready, composerHasWords]);
   handedRef.current = { screenshotIntoNewNote, sayIntoNewNote, startNewInspiration };
   useEffect(() => {
     if (phase !== 'ready' || !composerDraft.ready) return;
