@@ -136,6 +136,7 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
       WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id <> ${input.profileId}
         AND p.account_id <> (SELECT account_id FROM profiles WHERE id = ${input.profileId})
         AND coalesce(btrim(p.name), '') <> ''
+        AND NOT people_apart(p.id, ${input.profileId}::uuid)
     )`;
 
   /* 1. Every classmate's placements in this cohort, with their words and

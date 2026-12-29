@@ -18,6 +18,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeelFive, FELT, FeltMark } from '../src/components/LineReactions';
 import { bodyAnswers } from '../src/lib/body-answer';
+import { onWakaFeels } from '../src/lib/waka-feels';
 import type { Entry } from '../src/lib/data';
 import { useFeltHere, useReactionDay } from '../src/lib/felt-here';
 import { useHeldReading } from '../src/lib/held-lead';
@@ -161,9 +162,10 @@ describe('what is pressed', () => {
     await act(async () => root.render(<FeltMark kind="moved" locale="en-US" from={from} />));
     expect(mark.disabled, 'offline').toBe(true); expect(mark.getAttribute('aria-label')).toBe('You felt: Love it');
   });
-  it('the body answers each at the press, and a yes, a later and a no are not alike', () => {
-    const moves = LINE_REACTIONS.map(kind => { const flourish = vi.fn(); bodyAnswers({ flourish }, kind); return flourish.mock.calls[0]![0] as string; });
-    expect(new Set(moves).size).toBe(5);
+  it('the body answers each at the press, as it answers the yes, the later or the no it equals', () => {
+    const felt: string[] = [], away = onWakaFeels(feeling => felt.push(feeling));
+    LINE_REACTIONS.forEach(bodyAnswers); away();
+    expect(Object.fromEntries(LINE_REACTIONS.map((kind, at) => [kind, felt[at]]))).toEqual({ moved: 'yes', me: 'yes', try: 'yes', think: 'later', no: 'no' });
   });
   it('the phone\'s own emoji font is asked first, and none of ours is asked at all', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8'), rule = /--emoji-face: ([^;]+);/.exec(css)![1]!;

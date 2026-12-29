@@ -91,9 +91,9 @@ export async function viewAsks(db: Reader, chat: Chat, me: Member, seen: Readonl
   const shown: AskView[] = [];
   let plan: PlanView | null = null;
   for (const ask of asks) {
-    const at = await chanceAt(db, ask, [...seen.values()].map((one) => one.profileId));
-    if (isPlan(ask)) { plan = at === null && ask.done !== "met" ? null : planView(ask, at, locale, now); continue; }
-    if (at === null || !open(ask, now)) continue;
+    const stands = await chanceAt(db, ask, [...seen.values()].map((one) => one.profileId));
+    if (isPlan(ask)) { plan = stands === null && ask.done !== "met" ? null : planView(ask, stands, locale, now); continue; }
+    if (stands === null || !open(ask, now)) continue;
     const given = answers.filter((answer) => answer.askId === ask.id && fresh(ask, answer, now));
     const kept = ask.kind === "after" ? own.find((line) => line.askId === ask.id) : undefined;
     const mine = kept ? { text: kept.body } : given.find((answer) => answer.memberId === me.id)?.value ?? null;
@@ -101,7 +101,7 @@ export async function viewAsks(db: Reader, chat: Chat, me: Member, seen: Readonl
     if (ask.kind === "names" && ask.metAt !== null) continue;
     const view: AskView = { id: ask.id, kind: ask.kind, text: textOf(ask, locale), at: iso(ask.createdAt), mine };
     if (ask.kind === "times") view.slots = (ask.about.slots ?? []).map((key) => slotView(key, locale));
-    if (ask.kind === "meet" && ask.about.chance) view.meet = { at: at ?? ask.about.chance.at, place: placeView(ask.about.chance.kind, locale), label: ask.about.chance.label ?? null };
+    if (ask.kind === "meet" && ask.about.chance) view.meet = { at: stands?.at ?? ask.about.chance.at, place: placeView(ask.about.chance.kind, locale), label: stands?.label ?? ask.about.chance.label ?? null };
     if ((ask.kind === "first" || ask.kind === "small") && mine) {
       const theirs = given.filter((answer) => answer.memberId !== me.id && seen.has(answer.memberId));
       if (theirs.length) view.answers = theirs.map((answer) => ({ by: answer.memberId, value: answer.value }));
@@ -118,18 +118,18 @@ function textOf(ask: Ask, locale: PeopleLocale): string {
   if (ask.kind === "meet") return askText(`meet_${ask.about.chance?.kind}`, locale);
   return askText(ask.kind, locale);
 }
-/** The time of a suggestion that stands on the program's schedule, as the schedule has it now; null when it does not stand any more; undefined where there is none to ask. */
-const chanceAt = async (db: Reader, ask: Ask, people: readonly string[]): Promise<string | null | undefined> => {
+/** The time and the name of a suggestion that stands on the program's schedule, as the schedule has them now; null when it does not stand any more; undefined where there is none to ask. */
+const chanceAt = async (db: Reader, ask: Ask, people: readonly string[]): Promise<{ at: string; label: string } | null | undefined> => {
   const chance = ask.kind === "meet" ? ask.about.chance : undefined;
   return chance?.momentId ? whenTogether(db, chance.momentId, people) : undefined;
 };
-function planView(ask: Ask, movedTo: string | null | undefined, locale: PeopleLocale, now: Date): PlanView | null {
-  const made = ask.outcome && movedTo && movedTo !== ask.outcome.at ? { ...ask.outcome, at: movedTo, day: undefined } : ask.outcome;
+function planView(ask: Ask, stands: { at: string; label: string } | null | undefined, locale: PeopleLocale, now: Date): PlanView | null {
+  const made = ask.outcome && stands && stands.at !== ask.outcome.at ? { ...ask.outcome, at: stands.at, day: undefined } : ask.outcome;
   if (!made || ask.done === "cannot") return null;
   /* A day that passed with nothing said of it is let go. */
   const when = made.at ?? (made.day ? `${made.day}T23:59:59Z` : null);
   if (when && new Date(when).getTime() + 3 * DAY < now.getTime()) return null;
-  return { id: ask.id, state: ask.done === "met" ? "met" : "set", day: made.day ?? null, at: made.at ?? null, slot: made.slot ? slotView(made.slot, locale) : null, place: placeView(made.place, locale), label: made.label ?? null };
+  return { id: ask.id, state: ask.done === "met" ? "met" : "set", day: made.day ?? null, at: made.at ?? null, slot: made.slot ? slotView(made.slot, locale) : null, place: placeView(made.place, locale), label: stands?.label ?? made.label ?? null };
 }
 
 /* ── answering ─────────────────────────────────────────────────────────── */
@@ -169,9 +169,9 @@ export async function giveAnswer(db: Db, profileId: string, chatId: string, askI
     if (!chat || !me) return GONE;
     const [ask] = await tx.select().from(peopleAsks).where(and(eq(peopleAsks.id, askId), eq(peopleAsks.chatId, chatId)));
     if (!ask || !open(ask, now)) return GONE;
-    const at = await chanceAt(tx, ask, members.map((member) => member.profileId));
-    if (at === null) return GONE;
-    if (at && ask.about.chance) ask.about.chance.at = at;
+    const stands = await chanceAt(tx, ask, members.map((member) => member.profileId));
+    if (stands === null) return GONE;
+    if (stands && ask.about.chance) Object.assign(ask.about.chance, { at: stands.at, label: stands.label.slice(0, 40) });
     const value = readValue(ask, raw);
     if (!value) return no(400, "answer_invalid");
     /* What stayed with them is theirs, not the talk's: it is there after the talk is over. Nobody else reads it, so nothing in it is held. */

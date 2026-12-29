@@ -2,7 +2,7 @@
  * WHAT IS ON HOME THE MOMENT SOMETHING OF THEIRS IS IN, on their first three
  * (`lib/own-words`). Their words are lit over the bubble, once (`SaidWhole`);
  * the bubble never says them again. It says that WAKA heard, or what it has gone
- * to do with them, over the same three lights as every wait.
+ * to do with them; while it does, WAKA chews (`SimApi.read`).
  */
 import { useLayoutEffect, useRef } from 'react';
 import type { ApiAttachmentSummary } from '../lib/api';
@@ -23,33 +23,16 @@ const inHere = (attachments: Kinds): MessageKey => {
   return first?.type === 'image' ? 'saidBackPhoto' : first?.type === 'audio' ? 'saidBackRecording' : first?.type === 'link' ? 'saidBackLink' : 'saidBackHere';
 };
 
-/** THE LIGHTS' ROOM is there before them, so nothing jumps as they come; when they are
-    over it closes, once and slowly, and only the bubble's top moves. */
-export function LightsRow({ doing, over, rowLess = false }: { doing: boolean; over: boolean; /** A row of words went with the lights. */ rowLess?: boolean }): JSX.Element {
-  return <span className={`waka-said-room${doing ? ' jar-char-bubble-thinking waka-kept-lights' : ''}`} data-over={over ? rowLess ? 'row' : '' : undefined} aria-hidden="true">
-    {doing ? <span className="chat-thinking-dots"><i /><i /><i /></span> : null}
-  </span>;
-}
-
-export function SaidBack({ words, first, attachments, doing, over, came, locale }: {
-  /** Their own words are lit above. */ words: boolean; /** It is the first thing of theirs there is. */ first: boolean; attachments: Kinds; doing: Doing;
-  /** Nothing more is coming. */ over: boolean; came: boolean; locale: SupportedLocale;
+export function SaidBack({ words, first, attachments, doing, came, locale }: {
+  /** Their own words are lit above. */ words: boolean; /** It is the first thing of theirs there is. */ first: boolean; attachments: Kinds; doing: Doing; came: boolean; locale: SupportedLocale;
 }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
   const wait = doing === 'comparing' ? say('worldBubbleComparing') : doing === 'reading' ? say(readingOf(attachments)) : doing === 'thinking' ? say('savedThinking') : null;
-  /* Two rows go to one as it ends: the room closes from that much more, so nothing jumps. */
-  const rows = useRef(1), before = rows.current;
   const line = came ? say('worldSavedAfterWait')
     : words ? first && doing !== 'reading' ? `${say('saidBackHeard')}\n${say('saidBackHere')}` : wait ?? say('saidBackHere')
     /* a photo and a recording say first that they are in, as they always did */
     : !wait ? say(inHere(attachments)) : wait === say('saidBackReading') ? wait : `${say('worldBubbleKept')}.\n${wait}`;
-  const now = line.split('\n').length, closing = useRef(false);
-  if (over && !doing && !closing.current) closing.current = before > now;
-  rows.current = now;
-  return <>
-    <span className="jar-char-bubble-reading waka-said-back">{line}</span>
-    <LightsRow doing={doing !== null} over={over && doing === null} rowLess={closing.current} />
-  </>;
+  return <span className="jar-char-bubble-reading waka-said-back">{line}</span>;
 }
 
 const ROWS = 3;

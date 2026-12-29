@@ -40,6 +40,7 @@ import { groupPrinciples } from '../db/index.js';
 import { cohortsAvailable } from './cohorts.js';
 import type { getDb } from './db.js';
 import { sameChoice, sidesOf, type PrincipleSides } from './principle-sides.js';
+import { apartAmong } from './people-apart.js';
 import { hueOf, rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -158,11 +159,12 @@ export async function readSharedPrinciples(db: Db, groupId: string, viewerProfil
   if (own.length === 0) return { mine: [], shared: [] };
   const { sides, weight } = sidesAmong(rows, await seatsIn(db, groupId));
   const others = rows.filter((row) => row.profile_id !== viewerProfileId && row.name.trim() !== '');
+  const apart = await apartAmong(db, [viewerProfileId, ...new Set(others.map((row) => row.profile_id))]);
   const mine = own.map((row) => {
     const read = sides.get(row.principle_id);
     /* each classmate once, by their closest principle; only the same way, never the opposite */
     const best = new Map<string, { row: StandingRow; score: number }>();
-    if (read) for (const other of others) {
+    if (read) for (const other of others.filter((row) => !apart(viewerProfileId, row.profile_id))) {
       const theirs = sides.get(other.principle_id);
       const score = theirs ? sameChoice(read, theirs, weight) : 0;
       if (score > 0 && score > (best.get(other.profile_id)?.score ?? 0)) best.set(other.profile_id, { row: other, score });
