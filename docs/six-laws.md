@@ -2224,6 +2224,16 @@ drawing is made of forms this product already has, and one lit point is its only
 emphasis. Its thing-in-the-night, card, pale line and ruled principle are the
 four; a fifth kind of thing needs a ruling, not a new shape.
 
+### A photo is its own card (2026-12-29)
+
+"Aren't we wasting so much space on the right?" (2026-11-30), again: a photo with
+no words stood in a card as wide as a sentence's, 88px of picture in 668.
+Three were drawn at 1000x800: as it was; the same card drawn close round the photo,
+following photos beside it; the photo alone, the same. The last is built, being
+the least: a box round a picture is a second box. From 641px up; a phone is as it
+was. This narrows "one row, one width" (2026-12-27), which still holds for every
+row with words. **Held by** `desk-walk`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*

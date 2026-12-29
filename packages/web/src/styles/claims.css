@@ -9469,3 +9469,28 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-16)); }
 }
 }
+
+@layer chrome {
+/* A PHOTO WITH NO WORDS IS ITS OWN CARD (2026-12-29; Law 5). It stood at the
+   start of a card as wide as a sentence's: MEASURED at 1000x800, 88px of
+   picture in 668px, 908 at 1440, and 676 at 800. The picture is the thing, so
+   it has no second box round it, and pictures that follow each other share a
+   line. A phone's window (640 and under) is as it was. */
+@media (min-width: 641px) {
+  .waka-days-saves { flex-flow: row wrap; }
+  .waka-days-saves > li { flex: 1 0 100%; }
+  .waka-days-saves > li:has(> .waka-days-save--picture):not(:has(.waka-days-words)) { flex: 0 0 auto; }
+  .waka-days-saves > li:not(:has(.waka-days-words)) > .waka-list-row.waka-thread-row.waka-days-save--picture { padding: 0; background: none; filter: none; }
+  .waka-days-saves > li:not(:has(.waka-days-words)) > .waka-days-save--picture:is(:hover, :focus-visible) .waka-days-frame { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 14%, transparent); }
+}
+/* A PUBLIC PAGE IS A PAGE (2026-12-29; Law 3). `waka-public` was the page's
+   name and then the small "Private / Public" control's, whose rules (an
+   inline row, pushed to the start, pulled up 12px, a pointer) landed on the
+   whole page: MEASURED at 1000x800, 369px of page against the left edge with
+   its sentence cut. The control's rules are put back here from 640px up; a
+   phone's page is left as it is. */
+@media (min-width: 640px) {
+  .onb.waka-public { justify-self: stretch; align-items: normal; gap: normal; margin-block: 0; font-size: inherit; cursor: auto; }
+  .onb.waka-public:hover { text-shadow: none; }
+}
+}
