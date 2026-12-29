@@ -442,10 +442,16 @@
 .onb .onb-unfold .login-form > .field { position: relative; gap: 0; }
 .onb .onb-unfold .login-form > .field > .field-label {
   position: absolute; z-index: 1; top: 0; left: var(--sp-24); display: flex; align-items: center; height: 56px; margin: 0;
-  font-size: var(--t-input); pointer-events: none;
+  /* It shares the field with what is typed, so it grows only until it would stand on it. */
+  font-size: min(var(--t-input), 18px); pointer-events: none;
 }
 .onb .onb-unfold .login-form > .field > .field-input { height: 56px; padding: 0 var(--sp-24) 0 108px; border-radius: 999px; }
 /* the word that shows the password, inside its pebble at the end (`ShowPassword`) */
+/* MEASURED at 195 wide (390 zoomed to 200 percent): nothing was left to type in. */
+@media (max-width: 289px) {
+  .onb .onb-unfold .login-form > .field > .field-label { position: static; margin: 0 0 var(--sp-4) var(--sp-6); transform: none; }
+  .onb .onb-unfold .login-form > .field > .field-input { padding-left: var(--sp-20); }
+}
 .onb .onb-unfold .field-show {
   position: absolute; top: var(--sp-6); right: var(--sp-6); height: 44px; min-width: 44px; padding: 0 var(--sp-14); border: 0; border-radius: 999px;
   background: none; color: var(--onb-quiet-ink); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer;
@@ -455,7 +461,7 @@
 /* what is wrong stands in air already kept for it, so nothing moves */
 .onb .onb-unfold .login-form > .btn-primary { margin-top: var(--sp-22); }
 .onb .onb-unfold .login-form:has(> .field-error) > .btn-primary { margin-top: 0; }
-.onb .onb-unfold .field-error { color: var(--onb-ink); font-family: var(--waka-face); font-size: var(--t-ui); letter-spacing: 0; line-height: 18px; margin: calc(-1 * var(--sp-4)) 0; padding: 0; text-align: center; }
+.onb .onb-unfold .field-error { color: var(--onb-ink); font-family: var(--waka-face); font-size: var(--t-ui); letter-spacing: 0; line-height: 1.125rem; margin: calc(-1 * var(--sp-4)) 0; padding: 0; text-align: center; }
 /* ONE WAY IN AT A TIME (founder, 2026-12-28: "조잡하고 못생겼는데?"). Email
    opened UNDER Google and its line of explanation, so the page held two ways
    in at once. Choosing email puts the other ways away; the quiet line's first

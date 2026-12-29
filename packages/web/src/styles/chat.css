@@ -1487,6 +1487,10 @@
   field-sizing: content; overflow-y: auto;
   color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); font-weight: 400; line-height: 1.5;
 }
+/* MEASURED at 195 and 260 wide (390 zoomed to 200 and 150 percent; narrower
+   than any phone): the two tools left the field 31px, a letter a line. It has
+   the pill's whole width there, and they stand under it. */
+@media (max-width: 289px) { .chat-bar > .chat-pill[data-note-bar] > .waka-note-bar-field:has(textarea) { flex-basis: 100%; } .chat-bar > .chat-pill[data-note-bar]:has(textarea) { justify-content: flex-end; } }
 .chat-pill[data-note-bar] textarea::placeholder { color: var(--ink-soft); }
 .chat-bar > .chat-pill[data-note-bar]:has(textarea:focus-visible) { box-shadow: var(--mat-raised-shadow), 0 0 0 1px var(--compose-edge); }
 .chat-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { display: flex; align-items: center; flex: none; gap: var(--sp-2); min-height: 0; margin: 0; padding: 0; }

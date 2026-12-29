@@ -546,6 +546,8 @@
 .jar :is(button, a, [role="button"]):focus-visible,
 .waka-cohort-week :is(button, a, [role="button"]):focus-visible,
 .jar .waka-settings-picks:has(select:focus-visible) { --focus-halo: drop-shadow(0 0 3px var(--mat-warm)) drop-shadow(0 0 8px color-mix(in srgb, var(--mat-warm) 70%, transparent)); }
+/* Three small dots give a halo nothing to stand round: the light is behind them. */
+.jar .jar-note-actions-trigger:focus-visible { background: radial-gradient(circle, color-mix(in srgb, var(--mat-warm) 36%, transparent), transparent 68%) !important; }
 /* The week is a page of its own, outside `.jar` and its floor; and the language's
    list is a clear field over its row, so it is the row that lights. */
 .waka-cohort-week :is(button, a, [role="button"]):focus-visible,
@@ -570,10 +572,12 @@
   :is(button, a, [role="button"]):focus-visible { outline: 2px solid currentColor !important; outline-offset: 2px !important; }
 }
 @media (forced-colors: active) {
-  :is(button, a, input, textarea, select, [role="button"]):focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px !important; filter: none; }
+  :is(button, a, input, textarea, select, [role="button"]):focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px !important; filter: none !important; }
   /* A fill is taken away here, and these were only a fill. */
   .jar-char-line { forced-color-adjust: none; background: GrayText; box-shadow: none; }
   .jar-char-line--on { background: Highlight; }
-  :is(.onb-peb, .btn-primary, .jar-char-bubble-body, .chat-bubble, .waka-home-bar-door, .waka-list-row, .waka-add-menu, .waka-cohort-save) { border: 1px solid CanvasText; }
+  :is(.onb-peb, .btn-primary, .field-input, .jar-char-bubble-body, .chat-message[data-role="user"] .chat-bubble, .chat-pill, .waka-home-bar-pill, .waka-home-bar-round, .waka-note-bar, .waka-days-save, .waka-thread-row, .waka-settings-row, .waka-add-menu, .waka-moment-note) { border: 1px solid CanvasText !important; }
+  /* A lit word is a <mark>, which this mode paints: it was black on black. */
+  .waka-lit { background: Canvas; color: CanvasText; text-decoration: underline; }
 }
 }
