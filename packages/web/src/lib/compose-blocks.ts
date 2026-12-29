@@ -55,6 +55,17 @@ export function linkLineUrl(line: string): string | null {
   try { const url = new URL(match[1]!); return ['http:', 'https:'].includes(url.protocol) ? match[1]! : null; } catch { return null; }
 }
 
+/**
+ * Link starts the line with "https://" when the clipboard holds none, and an
+ * address is pasted whole: "https://https://…" was saved, and opened nowhere.
+ * The first one goes, and the caret stays on the letter it was on.
+ */
+export function oneScheme(text: string, caret: number): { text: string; caret: number } {
+  const start = text.lastIndexOf('\n', caret - 1) + 1;
+  const twice = /^https?:\/\/(?=https?:\/\/)/i.exec(text.slice(start))?.[0].length ?? 0;
+  return twice ? { text: text.slice(0, start) + text.slice(start + twice), caret: Math.max(start, caret - twice) } : { text, caret };
+}
+
 export function isEditable(block: ComposeBlock): block is EditableBlock {
   return block.kind === 'text' || block.kind === 'quote' || block.kind === 'tail';
 }

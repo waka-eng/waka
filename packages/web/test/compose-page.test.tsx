@@ -430,10 +430,11 @@ describe('the page, drawn', () => {
     await show('https://example.com/only');
     const tail = host.querySelector<HTMLTextAreaElement>('[data-tail]');
     expect(tail, 'no field after the link').not.toBeNull();
-    expect(tail!.getAttribute('aria-placeholder')).toBe('Save an inspiration');
+    /* and invites as a picture's line does (2026-12-29): the page is not blank */
+    expect(tail!.getAttribute('aria-placeholder')).toBe('Add a word (optional)');
     /* drawn by the page and never by the browser (founder, 2026-12-28) */
     expect(tail!.hasAttribute('placeholder')).toBe(false);
-    expect(host.querySelector('.waka-compose-hint')?.textContent).toBe('Save an inspiration');
+    expect(host.querySelector('.waka-compose-hint')?.textContent).toBe('Add a word (optional)');
   });
 
   /* Code review, 2026-11-30: a caret move asked for with words the owner

@@ -19,7 +19,7 @@
  */
 import { textLang } from "../lib/text-lang";
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, placedMediaIds, prunePlacements, slashAt, type Placement,
+import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, oneScheme, placedMediaIds, prunePlacements, slashAt, type Placement,
   type ComposeBlock, type EditableBlock } from '../lib/compose-blocks';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -29,6 +29,9 @@ import { HomeActionIcon } from './HomeActionIcon';
 
 export type SlashChoice = 'picture' | 'link' | 'voice' | 'quote' | 'file';
 const SLASH_CHOICES: readonly SlashChoice[] = ['picture', 'link', 'voice', 'quote', 'file'];
+
+/** What the "/" menu keeps clear of the bar and the window's edges. */
+const MENU_GAP = 8;
 
 /** A field exactly as tall as its words. */
 function fit(node: HTMLTextAreaElement) {
@@ -51,7 +54,8 @@ function LinkCard({ url, removeLabel, disabled, onRemove }: { url: string; remov
       <span className="waka-compose-link-site">{linkSite(url)}</span>
       <span className="waka-compose-link-url">{url}</span>
     </a>
-    <button type="button" className="waka-compose-x" aria-label={removeLabel} disabled={disabled} onClick={onRemove}>×</button>
+    <button type="button" className="waka-compose-x" aria-label={removeLabel} disabled={disabled}
+      onMouseDown={event => event.preventDefault()} onClick={onRemove}>×</button>
   </div>;
 }
 
@@ -61,19 +65,26 @@ function SlashMenu({ locale, active, onPick, onHover }: { locale: SupportedLocal
     picture: 'worldComposeSlashPicture', link: 'worldComposeSlashLink', voice: 'worldComposeSlashVoice', quote: 'worldComposeSlashQuote', file: 'worldComposeSlashFile',
   };
   const icon: Record<SlashChoice, Parameters<typeof HomeActionIcon>[0]['kind']> = { picture: 'photo', link: 'link', voice: 'record', quote: 'quote', file: 'file' };
-  /* IT OPENS UPWARD when there is no room under its line (a line near the
-     foot of the page, or over a phone's keyboard). Read once as it opens:
-     the menu lives for one keystroke's choice. */
+  /* IT STANDS WHERE ALL OF IT CAN BE PRESSED (2026-12-29). It opened inside
+     the page's own scrolling box, which cut it off whole: "/" on a laptop's
+     small paper, or over a phone's keyboard, drew nothing, and Enter chose a
+     row nobody saw. It stands on the window now: under its line, over it when
+     there is only room there, and held off the bar and the keys either way.
+     Read once as it opens: it lives for one keystroke's choice. */
   const box = useRef<HTMLDivElement>(null);
-  const [up, setUp] = useState(false);
+  const [at, setAt] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
-    const node = box.current;
-    if (!node) return;
-    const page = node.closest('.waka-compose-page')?.getBoundingClientRect().bottom;
-    const visible = Math.min(page ?? Infinity, window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight);
-    if (node.getBoundingClientRect().bottom > visible) setUp(true);
+    const node = box.current, line = node?.parentElement?.getBoundingClientRect();
+    if (!node || !line) return;
+    const view = window.visualViewport;
+    const roof = (view?.offsetTop ?? 0) + MENU_GAP;
+    const bar = node.closest('.jar-composer-body')?.querySelector('.waka-compose-row')?.getBoundingClientRect().top;
+    const floor = Math.min(bar ?? Infinity, (view?.offsetTop ?? 0) + (view?.height ?? window.innerHeight)) - MENU_GAP;
+    const tall = Math.min(node.offsetHeight, floor - roof);
+    const under = line.bottom + tall <= floor, over = line.top - tall >= roof;
+    setAt({ left: line.left, top: under ? line.bottom : over ? line.top - tall : floor - tall, maxHeight: Math.max(0, floor - roof) });
   }, []);
-  return <div ref={box} className="waka-compose-slash" data-up={up ? '1' : undefined} role="listbox" aria-label={t(locale, 'worldComposeSlashMenu')}>
+  return <div ref={box} className="waka-compose-slash" style={at ?? undefined} role="listbox" aria-label={t(locale, 'worldComposeSlashMenu')}>
     {SLASH_CHOICES.map((choice, index) => <button key={choice} type="button" role="option" aria-selected={index === active}
       className="waka-compose-slash-item" data-active={index === active ? '1' : undefined}
       /* pointerdown would blur the field and close the menu before the press */
@@ -110,6 +121,9 @@ export interface ComposeBlocksProps {
   restoreCaret?: number;
   media: InspirationDraftMedia[];
   locale: SupportedLocale;
+  /** There is room beside a picture: every picture stands in a column of its
+      own and all the words in the other, as on the opened page. */
+  beside?: boolean;
   /** Input is not taken right now (a save in flight, the store opening). */
   readOnly: boolean;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -151,7 +165,17 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      not media this page places: a re-mount never writes a place for one. */
   const mediaIds = props.media.filter(item => !item.id.startsWith('text-link:') && item.type !== 'link').map(item => item.id).join(' ');
   const livePlacements = useMemo(() => prunePlacements(props.placements, new Set(mediaIds.split(' ').filter(Boolean))), [props.placements, mediaIds]);
-  const blocks = useMemo(() => composeBlocks(props.text, livePlacements, typing), [props.text, livePlacements, typing]);
+  /* BESIDE THE WORDS A PICTURE HAS NO LINE OF ITS OWN: all of them are drawn
+     first. Only what is drawn: the draft keeps where each was put, so a window
+     made narrow again shows them there. */
+  const imageIds = props.beside ? props.media.filter(item => item.type === 'image').map(item => item.id).join(' ') : '';
+  const drawnPlacements = useMemo(() => {
+    const images = new Set(imageIds.split(' ').filter(Boolean));
+    if (!images.size) return livePlacements;
+    return [{ afterChar: -1, ids: livePlacements.flatMap(place => place.ids.filter(id => images.has(id))) },
+      ...livePlacements.map(place => ({ ...place, ids: place.ids.filter(id => !images.has(id)) }))];
+  }, [livePlacements, imageIds]);
+  const blocks = useMemo(() => composeBlocks(props.text, drawnPlacements, typing), [props.text, drawnPlacements, typing]);
   /* ═══ ONE STABLE REF PER FIELD (code review, 2026-11-30) ═══════════════
      A ref callback written inline is a new function each render, so React
      detached and re-attached every field on every keystroke. Each field's
@@ -195,8 +219,28 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      field, and one for all of them (the layout effect, the width observer
      and the font listener all use these). */
   const measureKey = (node: HTMLTextAreaElement) => `${node.className}\u0000${node.value}`;
-  const refit = (key: string, node: HTMLTextAreaElement) => { measured.current.set(key, measureKey(node)); fit(node); };
-  const refitAll = () => { for (const [key, node] of nodes.current) refit(key, node); };
+  const refit = (key: string, node: HTMLTextAreaElement) => {
+    measured.current.set(key, measureKey(node));
+    /* Measuring makes the field one line tall for a moment, and a page scrolled
+       down a long note was left at its top by it (a letter whose face had just
+       arrived was enough). */
+    const box = page.current, was = box?.scrollTop ?? 0;
+    fit(node);
+    if (box && box.scrollTop !== was) box.scrollTop = was;
+  };
+  const refitAll = () => { for (const [key, node] of nodes.current) refit(key, node); keepInView(); };
+  /* THE LINE BEING WRITTEN STAYS OVER THE BAR (2026-12-29). The browser brings
+     a caret into view for its own keys and for nothing else: a picture landing
+     above the line, a phrase the keyboard finished, the keys coming up left it
+     under the bar. Only for a caret at the end of its words, which is where
+     writing happens; a caret put in the middle is the browser's to follow. */
+  const keepInView = () => {
+    const box = page.current, field = document.activeElement;
+    if (!box || !(field instanceof HTMLTextAreaElement) || !box.contains(field)) return;
+    if (field.selectionStart !== field.value.length || field.selectionEnd !== field.value.length) return;
+    const under = field.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+    if (under > 0) box.scrollTop += Math.ceil(under);
+  };
   const [slash, setSlash] = useState<{ active: number } | null>(null);
   /* `fromControl`: the edit came from one of the page's own controls (the
      bar, More, the "/" menu), so the caret goes into the line it made,
@@ -267,7 +311,9 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     /* A field is measured when what it holds or how it is drawn changed
        (a keystroke, dictation, a share, the first line drawn larger), or
        when it is new. */
-    for (const [key, node] of nodes.current) if (measured.current.get(key) !== measureKey(node) || !node.style.height) refit(key, node);
+    let grew = false;
+    for (const [key, node] of nodes.current) if (measured.current.get(key) !== measureKey(node) || !node.style.height) { refit(key, node); grew = true; }
+    if (grew) keepInView();
     for (const key of measured.current.keys()) if (!nodes.current.has(key)) measured.current.delete(key);
     /* A field gone takes its ref callback with it. */
     for (const key of refs.current.keys()) if (!nodes.current.has(key)) refs.current.delete(key);
@@ -301,6 +347,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     if (document.activeElement === node && node.selectionStart === found.local && node.selectionEnd === found.local) return;
     node.focus({ preventScroll: false });
     node.setSelectionRange(found.local, found.local);
+    keepInView();
   });
 
   useEffect(() => {
@@ -308,7 +355,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     if (!node || typeof ResizeObserver === 'undefined') return undefined;
     let width = node.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (node.clientWidth === width) return;
+      if (node.clientWidth === width) { keepInView(); return; }
       width = node.clientWidth;
       refitAll();
     });
@@ -505,6 +552,8 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const loose = props.media.filter(item => !item.id.startsWith('text-link:') && !placed.has(item.id));
   const firstPicture = blocks.findIndex(block => block.kind === 'media' && block.ids.some(id => byId.get(id)?.type === 'image'));
   const bodyEmpty = !blocks.some(block => (block.kind === 'text' && block.value.trim()) || block.kind === 'quote' || block.kind === 'link' || block.kind === 'media');
+  const invited = !bodyEmpty && blocks.every(block => !isEditable(block) || !block.value.trim()) && !blocks.some(block => block.kind === 'quote')
+    ? editableIndexes[editableIndexes.length - 1] : -1;
   const firstBody = blocks.findIndex(block => block.kind === 'text' || block.kind === 'tail');
 
   /* ═══ A PICTURE FIRST IS THE MAIN CHARACTER (founder, 2026-11-30: "If the
@@ -549,9 +598,18 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
      the first line, where a picture-first page would put it. */
   const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose', looseLeads)}
     {firstPicture < 0 && loose.some(item => item.type === 'image') ? props.afterFirstPicture : null}</Fragment> : null;
-  return <div ref={page} className="waka-compose-page" data-lead={leading ? '1' : undefined}>
-    {looseGrid}
-    {blocks.map((block, index) => renderBlock(block, index))}
+  /* THE PICTURES THAT LEAD, THEN EVERYTHING ELSE. Two boxes that are not there
+     (`display: contents`) until there is room to stand them side by side; both
+     are always drawn, so no field is taken out of the page as one arrives. */
+  return <div ref={page} className="waka-compose-page" data-lead={leading ? '1' : undefined} onLoad={keepInView}>
+    <div className="waka-compose-seen">
+      {looseLeads ? looseGrid : null}
+      {leadAt === 0 ? renderBlock(blocks[0]!, 0) : null}
+    </div>
+    <div className="waka-compose-said">
+      {looseLeads ? null : looseGrid}
+      {blocks.map((block, index) => index === leadAt ? null : renderBlock(block, index))}
+    </div>
   </div>;
 
   function renderBlock(block: ComposeBlock, index: number) {
@@ -585,8 +643,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
          whitespace a draft left in it (a "\n" from an older page). */
       const placeholder = leading && index === editableIndexes[0] && !props.text.trim() ? say('worldComposeLeadPlaceholder')
         : index === firstBody && bodyEmpty ? say('worldComposeBodyPlaceholder')
-        /* The one field on a page of links and pictures says it is one. */
-        : kind === 'tail' && editableIndexes.length === 1 ? say('worldComposeBodyPlaceholder') : undefined;
+        /* AND UNDER ANYTHING ELSE THAT CAME FIRST, THE SAME LINE (2026-12-29):
+           a link, a file or a recording left the page under it blank, and only
+           a picture's said it could be written on. */
+        : invited === index ? say('worldComposeLeadPlaceholder') : undefined;
       byIndex.current.set(index, key);
       return <div key={key} className="waka-compose-block">
         {/* THE HINT IS THE PAGE'S OWN WORDS, NOT THE BROWSER'S PLACEHOLDER
@@ -608,7 +668,8 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           onFocus={event => { assignRef(props.inputRef, event.currentTarget); }}
           onSelect={event => { caret.current = editBlock(props.text, block, event.currentTarget.value, event.currentTarget.selectionStart).caret - (kind === 'tail' ? 1 : 0); }}
           onChange={event => {
-            const edited = editBlock(props.text, block, event.target.value, event.target.selectionStart ?? event.target.value.length);
+            const typed = editBlock(props.text, block, event.target.value, event.target.selectionStart ?? event.target.value.length);
+            const edited = oneScheme(typed.text, typed.caret);
             write(edited.text, edited.caret);
           }}
           onKeyDown={event => keyDown(event, block, index)}

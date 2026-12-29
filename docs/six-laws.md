@@ -4463,6 +4463,31 @@ Principles takes a dropped picture; words let go there are left alone.
 `give-to-waka`. **Look next** at the page being written: on a laptop it still
 puts its words under its picture.
 
+### Law 3, again: the page it is written on is the page it is opened on (2026-12-29)
+
+Found by the save page's own walk: every kind of save, from home to "Saved", at
+320, 390, 844x390, 1000 and 1440 wide, and with the keys up. No founder words;
+the entry above named it. The class is that entry's: a page drawn for one shape
+of screen. On a laptop a photo stood over its words here and beside them once
+saved, so the page rearranged itself; on a phone's side the photo hid the line
+under it. Now the same windows get the same two columns, at the same pixels.
+Of four drawn on the real page (words under; photo left; photo right; a small
+photo beside) photo left kept the photo largest and the words at the top. A
+phone held upright keeps the photo over its words: beside, it was a stamp.
+
+What else could not be seen: "/" opened a menu inside a box that cut it off
+whole; More's first rows were off the top of a phone on its side; the line being
+written slid under the bar when a letter's face arrived late; a long screenshot
+was a sliver; a link, a file or a recording left the line under it unsaid; and
+Link began an address that a pasted one then repeated.
+
+REPLACES, for a window with room beside it, "a picture leads at 45%, in the 560
+column" (2026-12-27) and "a picture stays at the line it came on" (2026-11-30):
+there it is drawn beside the words, and the draft still keeps its line.
+**Held by** `written-beside`, `compose-page`, `home-drop`, `page-trouble`.
+**Look next** at several pictures: written they are a set, opened they are a
+column of large ones.
+
 ### Law 5, again: the same WAKA to somebody who does not see, press or move as most do (2026-12-29)
 
 Found by walking it with large text, a keyboard, and what a screen reader is
