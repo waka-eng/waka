@@ -18,7 +18,6 @@
  */
 export type SeasonZone = 'north' | 'south' | 'none';
 export const SEASON_ZONES: readonly SeasonZone[] = ['north', 'south', 'none'];
-export const isSeasonZone = (value: unknown): value is SeasonZone => typeof value === 'string' && (SEASON_ZONES as readonly string[]).includes(value);
 
 type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 const NORTH: readonly Season[] = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];

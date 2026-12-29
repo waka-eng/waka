@@ -216,20 +216,3 @@ export function readTrajectory(evidenceAt: readonly Date[], now: Date, context: 
 export function heatShare(heat: number): number {
   return 1 - Math.pow(2, -Math.max(0, heat) / 1.75);
 }
-
-/**
- * THE ENDURANCE OF A THEME, NOT OF ONE PATTERN. A principle cites several
- * patterns; what must have lasted is the theme they make together, so their
- * evidence is read as one trajectory. One save can feed up to three patterns,
- * so evidence is keyed by save and each save counts once: a save cited by two
- * of a theme's patterns is one save, not two (research review, 2026-12-06).
- */
-export function readThemeTrajectory(
-  evidenceBySignal: readonly (readonly { inspirationId: string; at: Date }[])[],
-  now: Date,
-  context: TrajectoryContext = {},
-): Trajectory {
-  const bySave = new Map<string, Date>();
-  for (const row of evidenceBySignal.flat()) if (!bySave.has(row.inspirationId)) bySave.set(row.inspirationId, row.at);
-  return readTrajectory([...bySave.values()], now, context);
-}

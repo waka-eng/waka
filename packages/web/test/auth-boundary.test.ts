@@ -343,13 +343,23 @@ describe("auth boundary", () => {
 
   /* A VISITOR WHO SIMPLY ARRIVES MEETS ONBOARDING (founder, 2026-11-30), not
      the sign-in beat; a link that needs an account still goes to sign in. */
-  it("clears the cache and lands a visitor at / on onboarding when /auth/me returns nobody", async () => {
+  it("lands a visitor at / on onboarding when /auth/me returns nobody", async () => {
+    vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
+    const container = await renderAuthRoutes({ initialPath: "/" });
+    expect(container.textContent).toContain("ONBOARDING");
+    expect(container.textContent).not.toContain("PROTECTED HOME DATA");
+  });
+
+  /* REPLACES "lands a visitor at / on onboarding" for a browser that was signed
+     in: its session ended, and it is told so (2026-12-29). */
+  it("clears the cache and tells somebody whose session ended, when /auth/me returns nobody", async () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedViewer));
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
     const container = await renderAuthRoutes({ initialPath: "/" });
 
-    expect(container.textContent).toContain("ONBOARDING");
+    expect(container.textContent).toContain("You were signed out.");
+    expect(container.textContent).not.toContain("ONBOARDING");
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
   });

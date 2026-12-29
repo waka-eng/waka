@@ -16,6 +16,8 @@ export interface OneTalkChange {
   speaker: string | null;
   startsAt: string;
   endsAt: string;
+  /** whose it is; null is everybody's, left out is as it was */
+  groupingId?: string | null;
 }
 
 export type SaveOneTalkResult =

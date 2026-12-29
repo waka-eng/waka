@@ -62,12 +62,11 @@ import { downloadOriginal } from "../lib/picture-download";
 import { NoteTools } from "./NoteTools";
 import {
   ApiError,
-  createInspiration,
   deleteInspiration,
   updateInspiration,
 } from "../lib/api";
 import { dismissBroadcastItem, type ApiReaderBroadcastFeedItem } from "../lib/api/lists";
-import { buildListItemSavePayload, listSaveRequestId } from "../lib/broadcast-lists";
+import { saveListItem } from "../lib/save-list-item";
 import { attachToNote } from "../lib/attach-to-note";
 import { useArchiveRecorderContext } from "../lib/archive-recorder";
 import { canKeep, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
@@ -1406,12 +1405,9 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
     setBroadcastBusyId(item.id);
     setBroadcastErr("");
     try {
-      const times = item.saveTimes + 1;
-      const input = buildListItemSavePayload(item, times);
-      const requestId = await listSaveRequestId(item.id, item.revision, times);
-      await createInspiration(input, { requestId, profile: scope.profileId });
+      const outcome = await saveListItem({ scope, item });
       broadcast.onSaved(item.id);
-      void load();
+      if (outcome.kind === "landed") void load();
     } catch {
       setBroadcastErr(say("listSaveError"));
     } finally {
@@ -1426,8 +1422,13 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
     try {
       await dismissBroadcastItem(item.id);
       broadcast.onArchived(item.id);
-    } catch {
-      setBroadcastErr(say("listPassError"));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        /* Broadcast was taken down or item removed: drop it locally and refresh. */
+        broadcast.onSaved(item.id);
+      } else {
+        setBroadcastErr(say("listPassError"));
+      }
     } finally {
       setBroadcastBusyId(null);
     }
