@@ -43,6 +43,8 @@
  * draft store is the real one and it needs a database; without it
  * `composerDraft.available` is false and the notepad disables the microphone,
  * which would make every case here pass for the wrong reason.
+ * `lib/inspiration-media-upload` answers for the file store, and `MediaRecorder`
+ * and `getUserMedia` for a phone that records and cannot write words down.
  * `helpers/render-home` and `helpers/canvas-stub` replace canvas, viewport,
  * clock and randomness. The real world simulation, the real notepad, the real
  * `useDictation` and the real `whyNotKept` all run.
@@ -71,6 +73,7 @@ vi.mock('../src/lib/api', async original => ({
   fetchPrinciples: vi.fn(async () => []),
   fetchInspirationSaveRequest: vi.fn(),
 }));
+vi.mock('../src/lib/inspiration-media-upload', () => ({ uploadInspirationMedia: async ({ media }: { media: Array<Record<string, unknown> & { id: string }> }) => media.map(item => ({ ...item, uploaded: { key: `k/${item.id}`, contentType: 'audio/webm', size: 3 } })) }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -116,7 +119,7 @@ beforeEach(() => {
   vi.mocked(fetchInspirationSaveRequest).mockReset();
 });
 afterEach(() => {
-  world?.unmount(); vi.useRealTimers();
+  world?.unmount(); vi.useRealTimers(); vi.unstubAllGlobals();
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
 });
 
@@ -323,6 +326,63 @@ it('moves focus into the listening view and back to the bar after, and does not 
   /* Any of the page's fields counts (2026-11-30): a page that has words
      opens at its end, under them, which is the body's field. */
   expect([mic(), ...world.container.querySelectorAll('.waka-compose-field')], 'focus did not come back to the bar').toContain(document.activeElement);
+});
+
+/* A MISHEARD WORD IS PUT RIGHT BEFORE IT IS SAVED (2026-12-30): 저장 ends and
+   saves in one press, so the words themselves are the way back to the note. */
+it.each(['listening', 'paused'])('pressing the words while %s opens the note on them, the caret there, and saves nothing', async state => {
+  await openNotepad('dusk');
+  await pressMic();
+  await act(async () => engine().say([{ text: 'the bacon on the hill', final: false }])); await settle();
+  if (state === 'paused') { await act(async () => world.container.querySelectorAll<HTMLButtonElement>('.waka-listening-act')[1]!.click()); await settle(); }
+  const last = [...world.container.querySelectorAll('.waka-listening-words span')].at(-1)!, shown = world.container.querySelector('.waka-listening-words')!.textContent!;
+  const spot = { offsetNode: last.firstChild, offset: last.textContent!.indexOf('bacon') + 5 };
+  (document as unknown as { caretPositionFromPoint?: unknown }).caretPositionFromPoint = () => spot;
+  try { act(() => (last as HTMLElement).click()); } finally { delete (document as unknown as { caretPositionFromPoint?: unknown }).caretPositionFromPoint; }
+  /* in the press itself: a phone brings its keyboard for nothing later */
+  expect(listening()).toBeNull(); expect(document.activeElement).toBe(field());
+  expect(field().value).toBe('dusk the bacon on the hill'); expect(shown).toBe(field().value);
+  expect(field().selectionStart).toBe('dusk the bacon'.length);
+  /* the engine's last words come after, and move nothing */
+  await act(async () => engine().say([{ text: 'the bacon on the hill at five', final: true }]));
+  expect(field().value).toBe('dusk the bacon on the hill at five'); expect(field().selectionStart).toBe('dusk the bacon'.length);
+  await settle(); expect(engine().started).toBe(false); expect(savesStarted()).toBe(0);
+});
+
+/* WHERE THE PHONE CANNOT WRITE WORDS DOWN IT RECORDS, and Save means the same
+   there: it ends the recording and saves it, in one press (2026-12-30). */
+class Recorder {
+  static isTypeSupported = () => true;
+  static heard = 'three words said';
+  state = 'inactive'; mimeType: string;
+  ondataavailable?: (event: { data: Blob }) => void; onstop?: () => void;
+  constructor(_: unknown, options: { mimeType: string }) { this.mimeType = options.mimeType; }
+  start() { this.state = 'recording'; }
+  stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(Recorder.heard ? [Recorder.heard] : [], { type: this.mimeType }) }); this.onstop?.(); }
+}
+async function openRecording() {
+  delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+  vi.stubGlobal('MediaRecorder', Recorder);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [Object.assign(new EventTarget(), { stop: () => undefined })] }) } });
+  await openNotepad();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-bar [aria-label="Your voice"]')!.click()); await settle();
+  expect(world.container.querySelector('.waka-dock-tool--live'), 'it is not recording').toBeTruthy();
+}
+const keep = () => world.container.querySelector<HTMLButtonElement>('.waka-compose-save');
+it('saves a recording with the press that ends it, and Done only ends it', async () => {
+  await openRecording();
+  expect(keep()!.textContent).toBe('Save'); expect(keep()!.disabled).toBe(false);
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-dock-tool--live')!.click()); await settle();
+  expect(savesStarted(), 'Done saved it').toBe(0); expect(world.container.querySelectorAll('.jar-tile')).toHaveLength(1);
+  world.unmount(); localStorage.clear(); sessionStorage.clear(); (globalThis as { indexedDB?: IDBFactory }).indexedDB = new IDBFactory();
+  await openRecording();
+  await act(async () => keep()!.click()); await settle();
+  expect(savesStarted(), 'it was not saved by the press that ended it').toBe(1);
+});
+it('saves nothing when nothing was recorded, and says so', async () => {
+  Recorder.heard = '';
+  try { await openRecording(); await act(async () => keep()!.click()); await settle(); } finally { Recorder.heard = 'three words said'; }
+  expect(savesStarted()).toBe(0); expect(bar(), 'it did not say why').toContain('Nothing was recorded. Try again.');
 });
 
 it('does not splice a finished session\'s last words into the next one', async () => {

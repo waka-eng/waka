@@ -94,3 +94,14 @@ it("one feeling is answered once, by the WAKA in front", () => {
   leavePage(); wakaFeels("yes"); expect(home).toHaveBeenCalledWith("yes");
   leaveHome(); expect(() => wakaFeels("later")).not.toThrow();
 });
+
+/* 2026-12-30: it leans in while they talk, and is still while they are silent. */
+it('leaning in, it is still until a word comes, dips once, and is still again', () => {
+  const body = new BodyPlayer();
+  body.play('lean', 0);
+  const silent = body.pose(1_000);
+  for (const at of [1_500, 4_000, 20_000]) expect(body.pose(at)).toEqual(silent);
+  body.hear(20_000);
+  expect(body.pose(20_200)).not.toEqual(silent);
+  for (const at of [21_000, 25_000, 60_000]) expect(body.pose(at)).toEqual(silent);
+});

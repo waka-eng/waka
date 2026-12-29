@@ -105,6 +105,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { PrincipleRead } from "../components/PrincipleRead";
 import { publicWebOrigin } from '../lib/public-origins';
 import { createConversation, listConversations } from "../lib/api/conversations";
@@ -6034,7 +6035,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
      handler in this file reaches through. */
   const dictation = useDictation(
     () => draftRef.current,
-    (text) => { draftRef.current = text; setDraft(text); setMouthNote(''); },
+    (text) => {
+      draftRef.current = text; setMouthNote('');
+      /* The last words can land once the note is open again: the caret stays where they put it. */
+      const field = document.activeElement === mouthFieldRef.current ? mouthFieldRef.current : null, from = field?.selectionStart ?? 0, to = field?.selectionEnd ?? 0;
+      if (!field || from === field.value.length) { setDraft(text); return; }
+      flushSync(() => setDraft(text)); field.setSelectionRange(from, to);
+    },
     locale,
   );
 
@@ -6721,10 +6728,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [spokenDone, setSpokenDone] = useState(false);
   const saveSpoken = () => { void dictation.finish().then(() => setSpokenDone(true)); };
   useEffect(() => {
-    if (!spokenDone || dictation.active) return;
+    if (!spokenDone || dictation.active || recording.phase !== 'idle') return;
     setSpokenDone(false);
     if (mouthOpen) void keepIt();
-  }, [spokenDone, dictation.active, mouthOpen, keepIt]);
+  }, [spokenDone, dictation.active, recording.phase, mouthOpen, keepIt]);
+  /* AND SO IS A RECORDING, where the phone cannot write words down: Save, in
+     its own seat, ends it and saves it. Done still only ends it, for a line to
+     be written with it. One that came to nothing says why, and saves nothing. */
+  const saveRecorded = () => {
+    const clips = () => composerDraft.current.current.media.filter(item => item.type === 'audio' && !item.validationError).length, had = clips();
+    void recording.stop().then(() => { if (clips() > had) setSpokenDone(true); });
+  };
 
   /* ═══ A SHARE KEPT IN ONE PRESS (journeys audit, item 5, 2026-12-06) ═══
      "Just save it" in the bubble, beside "Add words": the share goes into the
@@ -9655,11 +9669,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
      place to the three lights, and a save that failed is sent again from
      here ("Try again"), where a second word stood over a dead Save. */
   const noteBarSaveLabel = saveRetries(inspirationSave) ? 'worldRetry' : 'worldKeep';
+  /* A second recording asks which of the two to keep, so it cannot be saved in the same press. */
+  const endsRecording = recording.phase === 'recording' && !inputMedia.some(item => item.type === 'audio') && canKeep({ ...keepReadiness, hasWords: true, recording: false, files: inputMedia.length + 1 });
   const noteBarSave = preparingInspiration || inspirationSave.busy ? null : (
     <button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action waka-compose-save"
-      aria-label={say(noteBarSaveLabel)} title={whyNotKeeping && noteBarSaveLabel === 'worldKeep' ? say(whyNotKeeping) : undefined}
-      disabled={noteBarSaveLabel === 'worldKeep' && !composerCanKeep}
+      aria-label={say(noteBarSaveLabel)} title={whyNotKeeping && !endsRecording && noteBarSaveLabel === 'worldKeep' ? say(whyNotKeeping) : undefined}
+      disabled={noteBarSaveLabel === 'worldKeep' && !composerCanKeep && !endsRecording}
       onClick={(event) => {
+        if (endsRecording) { saveRecorded(); return; }
         if (noteBarSaveLabel === 'worldKeep') { void keepIt(); return; }
         /* the button gives way to the lights: the page takes the caret's place */
         event.currentTarget.closest<HTMLElement>('[data-jar-surface]')?.focus({ preventScroll: true });

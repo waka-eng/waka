@@ -147,8 +147,8 @@ function useEased(goal: boolean | number): number {
 export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, look, handle, feels = false, hearing }: {
   /** This is the WAKA in front: it answers a yes, a no and a later (`lib/waka-feels`). */
   feels?: boolean;
-  /** It leans in to listen, and dips at each change of this: the words so far. */
-  hearing?: string;
+  /** It leans in to listen, and dips once as this goes up: how many words it has heard. Between them it is still. */
+  hearing?: number;
   /** Something it is attending to: which way to turn its head (`towards`). */
   look?: { x: number; y: number } | null;
   size?: number;
@@ -330,7 +330,8 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     moves.play("lean", performance.now()); run();
     return () => { moves.settle(performance.now()); run(); };
   }, [listens, live, run]);
-  useEffect(() => { if (hearing) { live.current.moves.hear(performance.now()); run(); } }, [hearing, live, run]);
+  const heard = useRef(hearing ?? 0);
+  useEffect(() => { const more = hearing !== undefined && hearing > heard.current; if (hearing !== undefined) heard.current = hearing; if (more) { live.current.moves.hear(performance.now()); run(); } }, [hearing, live, run]);
   const wear = useEased(glasses);
   const ponder = useEased(thinking);
   const lookX = useEased(look?.x ?? 0), lookY = useEased(look?.y ?? 0);

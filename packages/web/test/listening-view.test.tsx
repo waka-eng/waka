@@ -23,7 +23,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ListeningView, settledLength } from '../src/components/ListeningView';
 
 const hearing = vi.fn();
-vi.mock('../src/components/Companion', () => ({ Companion: (props: { hearing?: string }) => { hearing(props.hearing); return null; } }));
+vi.mock('../src/components/Companion', () => ({ Companion: (props: { hearing?: number }) => { hearing(props.hearing); return null; } }));
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -121,9 +121,28 @@ it('has Done as a word and nothing else in its foot', async () => {
 
 /* 2026-12-30 */
 it('WAKA hears the words as they arrive, and stands straight while it is paused', async () => {
-  await show('the guy'); expect(hearing).toHaveBeenLastCalledWith('the guy');
+  await show('the guy'); expect(hearing).toHaveBeenLastCalledWith(2);
   await act(async () => root.render(<ListeningView locale="en-US" words="the guy" onDone={() => {}} dictation={{ held: true, pause: () => {}, resume: () => {}, discard: () => {} }} />));
   expect(hearing).toHaveBeenLastCalledWith(undefined);
+});
+
+/* A misheard word is put right BEFORE it is saved, by pressing it (2026-12-30). */
+it('opens the note at the letter pressed, for a thumb, and at the end for a screen reader, whose button is named', async () => {
+  const mend = vi.fn(), held = { held: true, pause: () => {}, resume: () => {}, discard: () => {} };
+  const talk = 'what I wrote. the guy at the coffee shop said nobody rushes';
+  const say = (text: string, paused = false) => act(async () => root.render(<ListeningView locale="ko-KR" words={text} onDone={() => {}} onSave={() => {}} onMend={mend} dictation={paused ? held : { ...held, held: false }} />));
+  await say(''); expect(host.querySelector('.waka-listening-mend'), 'nothing said yet, and it can be put right').toBeNull();
+  await say('what I wrote.'); await say(talk);
+  const parts = [...words().querySelectorAll('span')]; expect(parts.length).toBeGreaterThan(1);
+  const last = parts.at(-1)!, page = document as unknown as { caretPositionFromPoint?: unknown };
+  page.caretPositionFromPoint = () => ({ offsetNode: last.firstChild, offset: 5 });
+  try {
+    await act(async () => last.click()); expect(mend).toHaveBeenLastCalledWith(talk.length - last.textContent!.length + 5);
+    await say(talk, true); await act(async () => words().click()); expect(mend, 'paused, the words do not answer').toHaveBeenCalledTimes(2);
+  } finally { delete page.caretPositionFromPoint; }
+  const named = host.querySelector<HTMLButtonElement>('.waka-listening-mend')!;
+  expect(named.textContent).toBe('고치기'); expect(named.classList.contains('sr-only')).toBe(true);
+  await act(async () => named.click()); expect(mend).toHaveBeenLastCalledWith(null);
 });
 
 it('saves with the press that ends it where the note is new, and never an empty one', async () => {

@@ -910,6 +910,7 @@
   "worldListeningPause": "멈춤",
   "worldListeningResume": "계속",
   "worldListeningDiscard": "버리기",
+  "worldListeningMend": "고치기",
   "worldPastChats": "지난 대화",
   "worldConversationEarlierMemory": "에이전트의 기억으로 답해요.",
   "signupVerificationRequired": "새 계정을 만들려면 Cloudflare 인증을 완료해 주세요. 기존 계정은 바로 로그인할 수 있어요.",

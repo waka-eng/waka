@@ -467,7 +467,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   const draftNow = useRef(draft); draftNow.current = draft;
   const editNow = useRef(editOpenNote); editNow.current = editOpenNote;
   /* THE MIC WRITES INTO THE NOTE, as it does on the notepad and in a chat. */
-  const dictation = useDictation(() => draftNow.current, (text) => editNow.current(text), locale);
+  const dictation = useDictation(() => draftNow.current, (text) => { draftNow.current = text; editNow.current(text); }, locale);
   const abortDictation = dictation.abort;
   /* A NOTE THAT CLOSES TAKES ITS MICROPHONE WITH IT, by `abort` and not
      `stop` (review, 2026-11-09): stop asks the engine for one more final,

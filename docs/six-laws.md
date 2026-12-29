@@ -5110,6 +5110,10 @@ have been the same whatever they had done.** Now the body answers the thing itse
   2026-11-20 so that no two presses were alike, went: chance is not an answer.
 - Nothing waits for a move, the next press ends one, and reduced motion holds one still pose.
 
+- **Easy is also easy to put right.** Since Save ends the talking and saves in one press, a misheard word is
+  pressed where it stands and the note opens there. The last words still come, and never over what they fixed.
+  Where the phone can only record, Save ends that and saves it too. Leaning in is one switch, `WAKA_LISTENS`.
+
 Held by `gesture.test`, `give-to-waka.test`, `waka-attends`, `line-reactions.test`. **Look next** at a chat,
 where what they send still goes to nobody's hands.
 

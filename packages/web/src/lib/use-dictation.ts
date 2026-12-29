@@ -151,8 +151,27 @@ export interface Dictation {
   discard: () => void;
 }
 
+/** Their note `now`, changed since the engine had written `wrote`, with what it
+    says in `whole` after that. Its last word may be finished where they left it
+    alone; when it heard the sentence again (a capital, a full stop), only the
+    words after its last one are added. An emptied note stays empty. */
+function withTheRest(now: string, wrote: string, whole: string): string {
+  if (!now.trim()) return now;
+  let same = 0, left = 0;
+  while (same < wrote.length && wrote[same] === whole[same]) same += 1;
+  while (left < Math.min(now.length, wrote.length) && now[now.length - 1 - left] === wrote[wrote.length - 1 - left]) left += 1;
+  const after = wrote.length - same;
+  if (after <= left) return now.slice(0, now.length - after) + whole.slice(same);
+  const plain = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const had = wrote.match(/\S+/g) ?? [], has = [...whole.matchAll(/\S+/g)], end = had.length - 1;
+  const last = has.map((word, at) => ({ at, word: plain(word[0]) })).filter(row => row.word === plain(had[end] ?? ""))
+    .sort((a, b) => Math.abs(a.at - end) - Math.abs(b.at - end))[0]?.at ?? end;
+  const rest = has[last + 1] ? whole.slice(has[last + 1]!.index).trimEnd() : "";
+  return rest ? `${now}${/\s$/.test(now) ? "" : " "}${rest}` : now;
+}
+
 /**
- * @param anchor reads the words already in the note, at the moment of start
+ * @param anchor reads the words in the note NOW, what `onText` was last given included
  * @param onText receives the whole note's new text on every result
  */
 export function useDictation(
@@ -234,6 +253,8 @@ export function useDictation(
     settled.current = "";
     setError("");
 
+    /** What this session last put in the note. */
+    let wrote = base.current;
     live.onresult = (event) => {
       /* A LATE FINAL FROM A SUPERSEDED SESSION IS NOT THIS SESSION'S WORDS.
          Dropped rather than appended: it would otherwise be added to this
@@ -252,7 +273,22 @@ export function useDictation(
          middle of a word is the one outcome nobody wants. */
       const existing = base.current;
       const joiner = !existing || /\s$/.test(existing) ? "" : " ";
-      write.current(`${existing}${joiner}${settled.current}${interim}`.trimStart());
+      const whole = `${existing}${joiner}${settled.current}${interim}`.trimStart();
+      /* ENDED, THE NOTE IS THEIRS (2026-12-30): the last final comes up to a
+         second after, when they may be putting a misheard word right. Words
+         they have changed are never written over, and what it heard after them
+         is still added (`withTheRest`). */
+      if (session.current !== live) {
+        const now = read.current();
+        if (now !== wrote) {
+          const next = withTheRest(now, wrote, whole);
+          wrote = whole;
+          if (next !== now) write.current(next);
+          return;
+        }
+      }
+      wrote = whole;
+      write.current(whole);
     };
 
     live.onerror = (event) => {
