@@ -17,6 +17,7 @@
  *   people_links          a group's link, as a hash. A talk of two cannot have one
  *   people_link_tries     how often a source tried links, by the hour
  *   people_reports        what was reported, and a copy until it is dealt with
+ *   people_report_reads   who read which of those, and when
  *   people_devices        where a person may be told something
  *   people_tellings       what waits to be told
  *
@@ -290,6 +291,16 @@ export const peopleReports = pgTable("people_reports", {
   acts: check("people_reports_acts", sql`(${t.dealtAt} IS NULL) = (${t.act} IS NULL) AND (${t.act} IS NULL OR ${t.act} IN ('nothing', 'ended', 'stopped')) AND (${t.dealtBy} IS NULL OR ${t.act} IS NOT NULL)`),
   waiting: index("people_reports_waiting_idx").on(t.createdAt).where(sql`${t.dealtAt} IS NULL`),
 }));
+
+/** Who read which report, and on which day: one line each, and none of its words. Written before the answer leaves. It goes with the report, a year after that was dealt with. */
+export const peopleReportReads = pgTable("people_report_reads", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  reportId: uuid("report_id").notNull().references(() => peopleReports.id, { onDelete: "cascade" }),
+  readerId: uuid("reader_id").references(() => profiles.id, { onDelete: "set null" }),
+  day: date("day").notNull().default(sql`CURRENT_DATE`),
+  /** The first time that day. */
+  readAt: at("read_at").notNull().defaultNow(),
+}, (t) => ({ once: uniqueIndex("people_report_reads_once_idx").on(t.reportId, t.readerId, t.day) }));
 
 /** Somebody who may not use people and chats any more. The database refuses them a way back in; everything else of WAKA is theirs as before. */
 export const peopleStopped = pgTable("people_stopped", {
