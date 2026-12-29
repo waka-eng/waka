@@ -4997,6 +4997,28 @@ same press takes it back. Six ways were drawn; the others hid them behind a hold
 Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
 to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
+### Law 12, in the first minute: it did not say it had heard (2026-12-29)
+
+Found by walking a new person's first minute with a clock, not by a complaint. **They wrote the first true
+thing, and WAKA said "저장했어요" for nine seconds and then asked for another.** The one thing they were
+waiting to know, did it hear me, was answered with a word any form says. **The class: a moment of theirs
+answered with a receipt.**
+
+- **The end of their own words is said back at once**, by whole words, with the sentence it ends lit above.
+  A thought still takes the bubble when it comes. Where no end stands by itself it says only that it heard.
+  First three only: *"instead of rereading what I say maybe it should kind of process it"* still holds, and
+  from the fourth there is something to compare.
+- **Pain is never said back**, on any save: "저장했어요" and no more. "이런 건 처음이네요, 이어지는 게 생기면
+  알려 줄게요" used to follow it.
+- **Where it went is named once**, by the light the bar already had, and stays until they do the next thing.
+- **The next day, with nothing better written, home says their line**, once, with the way to it. It used to
+  ask them for photos.
+- **Inside another app the browser is the way to an account.** The page held them there for answers it had
+  not kept since 2026-12-14. **The class: a guard that outlived what it guarded.**
+
+Held by `last-words.test`, `last-words-home`, `in-app-browser`. **Look next** at a photo and a recording, which
+still get a line about themselves and nothing of what is in them, and at other comments that say "or it is lost".
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

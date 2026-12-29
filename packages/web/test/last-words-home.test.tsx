@@ -10,7 +10,7 @@
  * asked about it and the verbs a mounted world asks for on boot,
  * `lib/api/principles` and `lib/api/conversations` (reads of a mounted world),
  * `lib/auth-context` (a signed-in owner), `indexedDB` (fake-indexeddb) and the
- * canvas: the world outside the page. The page, the rule and its timers are the
+ * canvas (`helpers/canvas-stub`): the world outside the page. The page, the rule and its timers are the
  * shipped ones.
  */
 import { act } from 'react';

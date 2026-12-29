@@ -37,6 +37,6 @@ export function SaidBack({ words, attachments, doing, came, locale }: {
       ? <span className="jar-char-bubble-reading waka-said-back" lang={textLang(words.said)}>“{words.said}”</span>
       : <span className="jar-char-bubble-reading waka-said-back">{alone && doing && alone !== 'saidBackReading' ? `${say('worldBubbleKept')}.\n${say(alone)}` : say(alone ?? (words.kind === 'none' ? inHere(attachments) : 'saidBackHeard'))}</span>}
     {alone ? null : <span className="jar-char-bubble-of">{say(small)}</span>}
-    {doing ? <span className="jar-char-bubble-thinking waka-kept-lights" aria-hidden="true"><span className="chat-thinking-dots"><i /><i /><i /></span></span> : null}
+    {doing ? <span className="jar-char-bubble-thinking waka-kept-lights" aria-hidden="true"><span className="chat-thinking-dots"><i /><i /><i /></span></span> : <span className="waka-said-room" aria-hidden="true" />}
   </>;
 }

@@ -12128,8 +12128,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       is thinking. The save's own words, or a picture's words,
                       were shown here before (journeys audit M3); a person's
                       own sentence handed back to them is an echo, not a
-                      reply, so it is gone everywhere, not only for text. When
-                      no line comes, "Saved" stands alone with its chat. */}
+                      reply, so it is gone everywhere, not only for text. (But on
+                      a person's first three, since 2026-12-29: there it is not a
+                      reply, it is that WAKA heard, `SaidBack`.) When no line comes, "Saved" stands alone with its chat. */}
                   <span className="jar-char-bubble-reading waka-kept-doing">{keptLooking}</span>
                   {/* WHAT THE WAIT IS FOR, SAID (founder, 2026-12-28: "이 과정이 대체
                       뭘 위한 과정인지가 너무 뭐가 없어서 좀 별로"). The reason was for a

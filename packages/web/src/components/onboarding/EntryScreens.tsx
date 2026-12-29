@@ -146,8 +146,8 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
 }
 
 /* ═══ REMEMBER = SIGN UP ═════════════════════════════════════════════════
-   NOTHING HERE NAVIGATES THE PAGE AWAY: the answers live only in this
-   page's memory (`onboarding-answers.ts`). Email and "Sign in instead" run
+   NOTHING HERE NAVIGATES THE PAGE AWAY: a keep begun here is in this page's
+   memory (`onboarding-answers.ts`; no answers are in it since 2026-12-14). Email and "Sign in instead" run
    in the page; Google and Apple on the web run in a popup
    (`lib/auth-popup.ts`); the app uses its own sheets. Each way marks the keep
    pending as it starts, names the account its own result returned

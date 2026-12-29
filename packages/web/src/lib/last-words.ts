@@ -32,7 +32,7 @@ export type LastWords =
 
 const KO = /[가-힣]/u;
 /* Lengths in letters: what stands on one or two lines of the bubble at 320. */
-const SIZE = { ko: { whole: 24, least: 7, most: 18, stretch: 23, two: 38, line: 60 }, en: { whole: 46, least: 20, most: 38, stretch: 46, two: 76, line: 116 } };
+const SIZE = { ko: { whole: 24, least: 7, most: 18, stretch: 23, two: 38, line: 50 }, en: { whole: 46, least: 20, most: 38, stretch: 46, two: 76, line: 88 } };
 
 const EMOJI = /[\p{Extended_Pictographic}\u200d\ufe0f\u{1f3fb}-\u{1f3ff}\u{1f1e6}-\u{1f1ff}]/gu;
 /** Letters alone, without laughter, tears or marks. */
@@ -68,7 +68,7 @@ const ONE_KO = /^(?![나너내네비]|누가|제가)[가-힣](?:이|가|을|를|
 /* 듣는 게, 찍은 걸: what was heard, what was taken, is the word before. */
 const THING_KO = /^(?:게|걸|건|것|거|것이|것을|것은)$/u;
 const LEANS_EN = /^(?:of|to|than|that|which|who|whom|whose|and|or|but|nor|so|as|is|are|was|were|be|been|being|am|has|have|had|do|does|did|will|would|can|could|should|may|might|must|not|it|its|him|them|us|me|for|with|from|by|at|in|on|into|onto|up|down|out|off|over|about|through|around|away|back|again|too|either|s|t|because|if|then|there|enough|own|else|ever)$/iu;
-const NOT_EN = /^(?:not|never|no|nor|neither|hardly|barely|without|n['’]t|\w+n['’]t|cannot|stop|stopped|nobody|nothing|than|only|even|just|be|been|being|is|are|was|were|the|a|an|my|your|his|her|their|our|its|this|that|these|those|every|each|very|really|so|too|more|most|less|least|some|any|all|both|half|to|of|\d+)$/iu;
+const NOT_EN = /^(?:not|never|no|nor|neither|hardly|barely|without|n['’]t|\w+n['’]t|cannot|i|you|we|they|he|she|what|how|why|stop|stopped|nobody|nothing|than|only|even|just|be|been|being|is|are|was|were|the|a|an|my|your|his|her|their|our|its|this|that|these|those|every|each|very|really|so|too|more|most|less|least|some|any|all|both|half|to|of|\d+)$/iu;
 
 /** Their own lines: no addresses, no tags, no lines somebody else wrote. */
 function ownLines(text: string): string[] {

@@ -5171,6 +5171,9 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .jar-char-bubble:has(> .waka-said-whole) > .jar-char-bubble-body { flex: none; }
 @media (prefers-reduced-motion: reduce) { .jar-char-bubble > .waka-said-whole { animation: none; } }
 .jar-char-bubble-body:has(> .waka-kept-doing, > .waka-said-back, .jar-char-bubble-reaction) { box-sizing: border-box; width: var(--bubble-max); }
+/* the lights' row is kept while they are out, or their words and the line over them
+   would jump up as WAKA begins to think and down again as it ends */
+.waka-said-room { display: block; height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
 .jar-char-bubble-thinking.waka-kept-lights { align-items: center; min-height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
 .jar-char-bubble-of.waka-share-site {
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
