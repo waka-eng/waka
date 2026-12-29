@@ -222,3 +222,16 @@ it('an answer the network ate is said and goes by itself, the last one given, on
   await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
   expect(server.answers).toHaveLength(1);
 });
+
+it('a reading that took longer than the minute comes by itself; one never asked for is not looked for (2026-12-29)', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const tick = async (ms: number) => { for (let at = 0; at < ms; at += 1_000) await act(async () => { await vi.advanceTimersByTimeAsync(1_000); }); };
+  try {
+    server.outcome = 'unavailable'; await open(); await press('read-week');
+    expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요.');
+    server.reading = written(); await tick(30_000); expect(line(), 'it was not asked for').toBeUndefined();
+    server.reading = null; server.outcome = 'asked'; await press('read-week'); server.queued = false;
+    await tick(62_000); expect(host.querySelector('[data-reading-wait]')).not.toBeNull();
+    server.reading = written(); await tick(70_000); expect(line()).toContain('이번 주 저장은');
+  } finally { vi.useRealTimers(); }
+});

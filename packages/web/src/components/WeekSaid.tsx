@@ -115,8 +115,19 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
   const tell = useRef(onKnown); tell.current = onKnown;
   useEffect(() => { if (known) tell.current?.(); }, [known]);
 
+  const land = (found: ApiWeekReading) => { late.current = null; setReading(found); setArrived((was) => ({ id: found.id, nth: (was?.nth ?? 0) + 1 })); setAsk("idle"); setChosen("week"); };
+  /* ONE THAT TOOK LONGER THAN THE MINUTE STILL COMES (2026-12-29): asked for
+     and not back yet, it is looked for by itself; pressing is never needed. */
+  const late = useRef<{ before: string | null } | null>(null);
+  useAgainByItself(ask === "unavailable", async () => {
+    const owed = late.current; if (!owed) return;
+    const found = await readWeekReading(cohortId);
+    if (live.current && late.current === owed && found && found.id !== owed.before) land(found);
+  });
+
   const read = async () => {
     if (ask === "reading") return;
+    late.current = null;
     setAsk("reading");
     try {
       const { outcome, reading: next } = await askWeekReading(cohortId);
@@ -135,8 +146,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
         if (!live.current) return;
         const found = await readWeekReading(cohortId).catch(() => null);
         if (!live.current) return;
-        if (found && found.id !== before) { setReading(found); setArrived((was) => ({ id: found.id, nth: (was?.nth ?? 0) + 1 })); setAsk("idle"); setChosen("week"); return; }
+        if (found && found.id !== before) { land(found); return; }
       }
+      late.current = { before };
       setAsk("unavailable");
     } catch { if (live.current) setAsk("unavailable"); /* it was pressed, so it answers (2026-12-28): with no network the press did nothing at all */ }
   };
