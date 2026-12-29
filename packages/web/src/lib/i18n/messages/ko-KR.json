@@ -736,6 +736,7 @@
   "worldChatPictureTrouble": "그림이 오지 않았어요. 다시 해 보기",
   "worldAsksLabel": "이렇게 물어볼 수 있어요",
   "worldAnotherThought": "다른 생각",
+  "worldChatStartEmpty": "빈 대화로 시작",
   "worldTalkFailed": "대화를 시작하지 못했어요. 저장한 건 그대로 있어요.",
   "worldTalkOpening": "불러오는 중…",
   "worldAskSomethingElse": "다른 거예요",

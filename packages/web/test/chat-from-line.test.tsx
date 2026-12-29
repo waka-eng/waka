@@ -302,6 +302,14 @@ describe('the chat a line opens',()=>{
 });
 
 describe('a new chat opens on something WAKA brings',()=>{
+  /* 2026-12-29 */
+  it('can be put away wherever a line is unsaid, in both languages, with room for a thumb, and not once words are said',async()=>{
+    const empty=vi.fn(),show=(locale:'en-US'|'ko-KR',say?:string)=>act(async()=>root.render(<ConversationPanel key={locale+say} scope={scope} id={null} locale={locale} onChoose={choose} onOpenSave={openSave} onClose={vi.fn()} onEmpty={empty} opener={{selection:lineSelection,turn:true,ask:LINE,asks:ASKS,say}}/>));
+    for(const [locale,words] of [['en-US','Start empty'],['ko-KR','빈 대화로 시작']] as const){await show(locale);await tick(0);
+      const press=host.querySelector<HTMLButtonElement>('[data-empties]')!;expect(press.textContent).toBe(words);await act(async()=>press.click());}
+    expect(empty).toHaveBeenCalledTimes(2);expect(rule('.chat-page[data-paper] .chat-lead-another')).toContain('min-height: var(--sp-44)');
+    vi.mocked(createConversation).mockImplementation(()=>new Promise(()=>undefined));await show('en-US',ASKS[0]);await tick(0);expect(host.querySelector('[data-empties]')).toBeNull();
+  });
   it('home opens it on the first line with next questions and no chat, never on an agent’s wall, and on nothing when there is none',async()=>{
     expect(home).toMatch(/standingAsAgent \? \[\] : notes \?\? \[\]/);
     /* A line with its questions first, then one without, then a principle of theirs: never a silent page while WAKA has a thought (2026-12-28). */
