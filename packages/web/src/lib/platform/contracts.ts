@@ -25,5 +25,9 @@ export interface PlatformServices {
   /** Open a file the person asked for (a saved picture's original, through
       its presigned https read) in the in-app browser, where they save it. */
   openFile?(url: string): Promise<void>;
+  /** Hand a file to the phone's own share sheet, where saving it is too. A web
+      view has no download, and on Android no share of its own. "closed": they
+      put the sheet away without choosing. */
+  handFile(blob: Blob, name: string): Promise<'handed' | 'closed'>;
   listenForLinks(listener: (url: string) => void): Promise<() => void>;
 }
