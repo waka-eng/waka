@@ -47,6 +47,9 @@
  * same day) makes 13 modal call sites. It does not close on a press away: it
  * covers the page, so there is no away to press, and it holds what they chose
  * to leave out. Its < and Escape go back to the page it opened over.
+ * Home as a picture (`components/HomePicture.tsx`, the same day) makes
+ * 14 modal call sites. Nothing floats: what is behind it is what it shows, so
+ * there is no away to press. Its < and Escape give home its controls back.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

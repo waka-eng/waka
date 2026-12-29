@@ -133,6 +133,7 @@ import { Menu } from '../components/Menu';
 import { usePageMenu } from '../lib/page-menu';
 import { HomeActionIcon } from '../components/HomeActionIcon';
 import { HomeBar } from '../components/HomeBar';
+import { HomePicture } from '../components/HomePicture';
 import { ReadingChanges } from '../components/ReadingChanges';
 import { shareIsDone, sharedText, sharesWaiting, takeSharesIn, type WaitingShare } from '../lib/shares-waiting';
 import { SharedPictures, readSharedOffer } from '../components/SharedPictures';
@@ -1381,15 +1382,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const panelReadTokenRef = useRef(0);
   panelNowRef.current = panel;
   /**
-   * A SAVE OR THE TOP OF MIND, BEING MADE INTO A CARD.
+   * A SAVE, BEING MADE INTO A CARD. (The top of mind was the other; it is home
+   * itself now, taken as a picture: `picturing`, 2026-12-29.)
    *
    * Founder, 2026-10-15: "share an inspiration, share their current top of
    * mind or share their principle ... a preview, save it to share as an
    * image." Principles keep their own address (`/principles/:id/share`)
-   * because a principle card has drafts and a set; these two are one card
-   * made in one sitting, so they open over whatever was in front of you
-   * and close back to it.
+   * because a principle card has drafts and a set; this is one card
+   * made in one sitting, so it opens over whatever was in front of you
+   * and closes back to it.
    */
+  /** Home has put its controls away and is a picture (`HomePicture`). */
+  const [picturing, setPicturing] = useState(false);
   const [thingShare, setThingShare] = useState<ShareTarget | { kind: 'pair'; saves: [CloseSave, CloseSave] } | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   /* The sky's two discrete facts, pushed up from the loop: is the camera
@@ -2648,8 +2652,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      wait starts again instead (a finger neither points nor focuses, so on a
      phone an opened line used to shut itself while it was read). */
   useEffect(() => {
-    /* A pair to find is being remembered over, and a question thought about: both wait as long as they do. */
-    if (companionPrompt === 'reading' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'refused' || !atNowView || reviewing) return;
+    /* A pair to find is being remembered over, and a question thought about: both wait as long as they do.
+       So does a line being taken as a picture: it is what they are looking at. */
+    if (companionPrompt === 'reading' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'refused' || !atNowView || reviewing || picturing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -2663,7 +2668,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     };
     arm();
     return () => window.clearTimeout(timer);
-  }, [companionPrompt, promptChoice, atNowView, reviewing, promptScope, setCharSay]);
+  }, [companionPrompt, promptChoice, atNowView, reviewing, picturing, promptScope, setCharSay]);
 
   /** What is being made right now, if anything — the bar becomes that page's own (see the dock). */
   const making: 'inspiration' | 'talk' | null = viewNavigation.view?.compose ? 'inspiration'
@@ -8144,7 +8149,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (document.querySelector('.waka-review-reader')) return;
       /* `prov` too: the claim's roots open as a sheet OVER review, and its own
          Escape must close it rather than end the sitting under it. */
-      const nothingOpen = !panelOpen && !mouthOpen && !savedNoteOpen && seek === null && !thingShare && !prov;
+      const nothingOpen = !panelOpen && !mouthOpen && !savedNoteOpen && seek === null && !thingShare && !picturing && !prov;
       /* Esc steps out of review — the cards go, the invitation comes back. */
       if (event.key === 'Escape') {
         /* The stand-in's "<" is the one on screen, so it answers first. */
@@ -8165,7 +8170,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [phase, atNowView, principlesOpen, principlesCrossing, panelOpen, mouthOpen, savedNoteOpen, seek, thingShare, prov, toPrinciples, openOverHome, reviewing, harvestWhy, inSky, asksHere, creatureSpeaks]);
+  }, [phase, atNowView, principlesOpen, principlesCrossing, panelOpen, mouthOpen, savedNoteOpen, seek, thingShare, picturing, prov, toPrinciples, openOverHome, reviewing, harvestWhy, inSky, asksHere, creatureSpeaks]);
   /** read by the loop's key handler, which is built once */
   const openSeekRef = useRef<() => void>(() => undefined);
   openSeekRef.current = () => setSeek((s) => (s === null ? "" : s));
@@ -9261,7 +9266,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
         acts: [
           ...(entry.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
-          { label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: dateStamp(Date.now(), locale) }) },
+          { label: say('worldShare'), run: backHomeTo(() => setPicturing(true)) },
         ] } : {}) };
   };
   /** The old question, what they saved since, and what the one says of the other. */
@@ -9379,6 +9384,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (pDraft) { leavePDraft(); return; }
     if (!viewNavigation.closePrinciple()) closePage();
   };
+  /** Offered wherever a thought stands in the bubble, offline too: it is made here and goes nowhere by itself. */
+  const toPicture = { label: say('worldHomePicture'), run: () => setPicturing(true) };
   /** The one row under a line: its page, or for a line that itself asks, the
       chat that answers it (its words open the page). Offline it is the page. */
   const entryRow = (entry: Entry): BubbleRow | undefined => { if (entry.from === 'nothing') return undefined;
@@ -9558,7 +9565,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.principleId || viewNavigation.view?.compose || walkingHome);
   useFocusComesBack(backgroundHidden);
   useSpaceForWords(measured.mouth, phase === 'ready' && !backgroundHidden, makeWay);
-  const behind = backgroundHidden || settingsUp ? { inert: '', 'aria-hidden': true } : {};
+  const behind = backgroundHidden || settingsUp || picturing ? { inert: '', 'aria-hidden': true } : {};
   /* ═══ DROP A SCREENSHOT ANYWHERE ON HOME, OR PASTE ONE (founder,
      2026-12-27: "I also want to build ability to just drag and drop
      screenshots right into the Waka surface") ═══════════════════════════
@@ -9590,7 +9597,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      creature's words, never taken and lost. */
   const atTheList = viewNavigation.view?.open === 'saves' && !viewNavigation.view.note && !savedNoteOpen && conversationProfile?.type === 'human';
   const atPrinciples = viewNavigation.view?.open === 'principles' && !lineAsked && !openPrinciple && atWall.kind !== 'agent';
-  const takesDrop = phase === 'ready' && (homeChromeShown || atTheList || atPrinciples) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
+  const takesDrop = phase === 'ready' && (homeChromeShown || atTheList || atPrinciples) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare && !picturing;
   const [dropOver, setDropOver] = useState(false);
   const arrivals = useRef({ takes: false, takesWords: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
@@ -9683,6 +9690,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          the gap between them. */
       className={`jar${backgroundHidden ? " jar--aside" : ""}${harvestWhy && !mouthOpen ? " jar--agent-asking" : ""}${dissolving ? " jar--dissolving" : breathing ? ` jar--breath-${breathing}` : ""}`}
       aria-label="WAKA"
+      data-picture={picturing ? '' : undefined}
     >
       {/* the world's early face, until the first real frame: the same ground,
           the companion already home, one honest word. Shared with the auth
@@ -10585,20 +10593,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             {/* SHARE IS NOT AN ANSWER, AND IT SITS WITH THE
                                 MAINTENANCE ON PURPOSE. Law 11's worry is two
                                 rows asking the person something on one page;
-                                this row asks nothing, and making a card of a
-                                sentence is upkeep in the same register as
-                                editing it. The words are the person's as they
-                                stand now — the card is drawn from `lead.body`,
-                                never from a draft. */}
+                                this row asks nothing. It is home, taken as a
+                                picture, with the line in WAKA's bubble. */}
                             {storageScope && !offline ? (
                               <button
                                 type="button"
                                 className="jar-board-act"
-                                onClick={() => setThingShare({
-                                  kind: "topOfMind",
-                                  text: lead.body,
-                                  proof: dateStamp(Date.now(), locale),
-                                })}
+                                onClick={backHomeTo(() => setPicturing(true))}
                               >
                                 {say("worldShare")}
                               </button>
@@ -11680,7 +11681,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               Share are its page's (`entryLine`). */}
                           <span className="jar-char-bubble-of" role="heading" aria-level={1}>{say('worldTopOfMind')}</span>
                           <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} old={lead.old} locale={locale}
-                            row={lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage ? pageRow(leadPage) : undefined} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
+                            row={lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage ? pageRow(leadPage) : undefined} picture={lead.from === 'nothing' ? undefined : toPicture} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
                         </>
                       ) : agentSays ? (
                         /* ═══ AND ON ITS WALL, THE AGENT'S OWN ══════════
@@ -11767,7 +11768,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     (2026-12-28). */}
                                 <ReadingBubbleText key="hunch" text={hunch.body} old={hunch.old} locale={locale}
                                   row={guessAsks(hunch.body) && !hunch.old && !offline ? { chat: true, disabled: talking, ...guessLine(hunch).ask! } : pageRow(guessLine(hunch))}
-                                  page={pageRow(guessLine(hunch))} />
+                                  page={pageRow(guessLine(hunch))} picture={toPicture} />
                               </>
                         ) : tentativeClaim ? (
                           /* ═══ "I MIGHT BE NOTICING" (design F3, from #463) ═══
@@ -11838,13 +11839,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading"><BreathWords text={ownPrinciple} /></span>
-                {todaysPrinciple ? <BubbleFoot row={pageRow(principleLine(todaysPrinciple))!} /> : null}
+                {todaysPrinciple ? <BubbleFoot row={pageRow(principleLine(todaysPrinciple))} picture={toPicture} /> : null}
               </span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && lineBehind ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body"><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} /></span>
+              <span className="jar-char-bubble-body"><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} picture={toPicture} /></span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'months' && monthsAsked ? (
@@ -11852,7 +11853,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-of">{formatMessage(locale, 'worldAskedIn', { month: monthName(Date.parse(monthsAsked.askedAt), locale) })}</span>
                 <ReadingBubbleText key={monthsAsked.id} text={monthsAsked.closer ?? monthsAsked.sentence} old={monthsAsked.closer ? monthsAsked.sentence : undefined} locale={locale}
-                  row={{ label: say('worldAskedOpens'), run: () => openLine(monthsLine(monthsAsked)) }} />
+                  row={{ label: say('worldAskedOpens'), run: () => openLine(monthsLine(monthsAsked)) }} picture={toPicture} />
               </span>
             </div>
           ) : null}
@@ -13440,7 +13441,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            line, and on a phone the bar's row lay over it, so the way out
            could not be pressed. The bar steps away in place, as it does
            under a sheet. */
-        <HomeBar locale={locale} away={backgroundHidden || settingsUp || (inSky && !principlesOpen)} dropping={dropOver && takesDrop}
+        <HomeBar locale={locale} away={backgroundHidden || settingsUp || picturing || (inSky && !principlesOpen)} dropping={dropOver && takesDrop}
           /* THE SAME PILL ON AN AGENT'S WALL, saving into the agent (nav
              system: the Kept list's "Keep a thought" was the web's one way
              to keep into an agent, and it went for this). Drawn only where
@@ -13502,7 +13503,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={pickImports} /> : null}
       {toBring ? <BringNotes found={toBring} locale={locale} onSave={bringNotes} onBack={() => setToBring(null)} /> : null}
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
-      <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp} />
+      <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp && !picturing} />
+      {picturing && phase === 'ready' && !backgroundHidden ? <HomePicture root={measured.root} sim={simApiRef} locale={locale} onClose={() => setPicturing(false)} /> : null}
       {phase==='ready'?<Menu key={menuRound.n} startsAt={menuRound.startsAt} locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
         /* THE DOOR TO THE COHORT'S WEEK (2026-12-28): one word in the corner
            home keeps empty, across from the cog, and only for a member. A

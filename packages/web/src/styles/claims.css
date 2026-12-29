@@ -6735,6 +6735,46 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   border-radius: var(--bar-radius); background: var(--waka-raised);
   position: relative;
 }
+/* ═══ HOME, AS A PICTURE (founder, 2026-12-29; docs/six-laws.md, Law 1) ═══
+   The way in: the end of the thought's own row, a share mark as wide as a
+   thumb, so the row's words keep the rest. */
+.jar-char-bubble-acts > .jar-char-bubble-act--picture { flex: none; width: var(--sp-48); padding: 0; }
+.jar-char-bubble-act--picture > svg { width: var(--sp-18); height: var(--sp-18); stroke-width: 1.5; }
+.jar-char-bubble-acts[data-picture] > .jar-char-bubble-act--picture:only-child { margin-inline-start: auto; }
+/* The words stay on the sentence's own middle, and no line stands between: it is one row. */
+.jar .jar-char-bubble-body > .jar-char-bubble-acts[data-picture] { flex-wrap: nowrap; }
+.jar-char-bubble-acts[data-picture] > .jar-char-bubble-act:first-child:not(:only-child):not(.jar-char-bubble-act--picture) { padding-inline: var(--sp-48) 0; min-width: 0; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; }
+.jar-char-bubble-acts[data-picture] > .jar-char-bubble-act--picture::before { content: none; }
+/* Pressed, home puts its controls away where they stand: the row closes and
+   the bubble with it, and the corner and the dots go out. */
+.jar .jar-char-bubble-body > .jar-char-bubble-acts { max-height: 9em; transition: opacity 200ms var(--ease-settle), max-height 300ms var(--ease-settle), margin 300ms var(--ease-settle); }
+.jar[data-picture] .jar-char-bubble-body > .jar-char-bubble-acts {
+  max-height: 0; min-height: 0; margin-block: 0; overflow: hidden; opacity: 0; visibility: hidden;
+  transition: opacity 140ms var(--ease-settle), visibility 0s 140ms, max-height 300ms var(--ease-settle), margin 300ms var(--ease-settle);
+}
+.jar :is(.waka-corners, .jar-char-lines) { transition: opacity 200ms var(--ease-settle); }
+.jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines) { opacity: 0; visibility: hidden; transition: opacity 140ms var(--ease-settle), visibility 0s 140ms; }
+.waka-picture.waka-picture { position: fixed; inset: 0; z-index: 70; width: auto; height: auto; max-width: none; max-height: none; outline: none; overflow: hidden; }
+/* The file itself, on the very place it was taken of. A thumb held on it saves it. */
+.waka-picture-view { position: absolute; display: block; max-width: none; -webkit-touch-callout: default; user-select: auto; }
+/* What a wider window's picture leaves out goes dark. */
+.waka-picture-around { position: absolute; inset: 0; background: color-mix(in srgb, black 62%, transparent); animation: jar-bubble-arrive var(--dur-slow) var(--ease-settle) backwards; }
+.waka-picture-bar { animation: jar-bubble-arrive 240ms var(--ease-settle) 140ms backwards; }
+.waka-picture-bar .waka-home-bar-pill { padding-inline: var(--sp-6); }
+/* The pill keeps WAKA's own line, with the way back where the saves were. */
+.waka-picture-bar .waka-home-bar-row::after { content: ""; flex: 0 999 var(--bar-height); }
+/* Two acts need the width on the narrowest phones. */
+.waka-picture-bar .waka-home-bar-row:has(.waka-picture-act + .waka-picture-act)::after { display: var(--picture-third, block); }
+.waka-picture-bar .waka-picture-act { gap: var(--sp-8); padding-inline: var(--sp-16); transition: opacity var(--dur-slow) var(--ease-settle); }
+.waka-picture-bar .waka-picture-act:not(:only-child) { min-width: 0; padding-inline: clamp(6px, 4vw - 7px, var(--sp-16)); line-height: 1.2; white-space: normal; }
+.waka-picture-act > svg { flex: none; }
+/* MEASURED at 390: the way back and the pair are 278px together (English), and at 320 with a third place kept for balance they ran past the edge. Past 480 the pair sits on WAKA's own line. */
+@media (max-width: 480px) { .waka-picture-bar { --picture-third: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .jar .jar-char-bubble-body > .jar-char-bubble-acts, .jar[data-picture] .jar-char-bubble-body > .jar-char-bubble-acts, .jar :is(.waka-corners, .jar-char-lines),
+  .jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines), .waka-picture-act { transition: none; }
+  .waka-picture-around, .waka-picture-bar { animation: none; }
+}
 /* The pill's answer to a tap on the creature: its edge lights twice and
    settles. Light only, never a fill, so the buttons stay unfilled. */
 .waka-home-bar-beckon {
@@ -6757,9 +6797,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    placeholder-dim; they come up to full ink under a pointer or focus. */
 .waka-home-bar-field {
   flex: 0 1 auto; min-width: 0; justify-content: flex-start; padding-inline: var(--sp-16) var(--sp-8);
-  /* As large as the pill has room for: at twice the size it read "저…" (2026-12-29). */
-  color: var(--ink); font-size: min(var(--t-input), 20px); text-align: left;
+  /* As large as the pill has room for (below): at twice the size it read "저…" (2026-12-29). */
+  color: var(--ink); text-align: left;
 }
+.waka-home-bar-field, .waka-picture-bar .waka-picture-act { font-size: min(var(--t-input), 20px); }
 .waka-home-bar-field > span { overflow: hidden; text-overflow: ellipsis; }
 .waka-home-bar-glyph { flex: none; width: var(--sp-48); }
 .waka-home-bar-door svg, .waka-home-bar-round svg { width: var(--sp-20); height: var(--sp-20); stroke-width: 1.6; }

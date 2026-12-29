@@ -611,7 +611,7 @@ it('skips review when nothing waits and goes to the principle, with no stock que
      under every principle (founder, 2026-12-28: "엄청 이상하고"). */
   expect(world.container.querySelector('.jar-char-bubble[data-invites="star"]')).not.toBeNull();
   /* 2026-12-28, later: every line home says has the one row that opens its page. */
-  expect([...world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-act')].map(one => one.textContent)).toEqual(['Tell me more']);
+  expect([...world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-act')].map(one => one.textContent || one.getAttribute('aria-label'))).toEqual(['Tell me more', 'Share as a picture']);
   expect(world.container.querySelector('.jar-char-bubble [data-invites="chat"]'), 'a stock question came back').toBeNull();
 });
 

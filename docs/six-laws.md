@@ -4788,6 +4788,34 @@ Where to look next: any write with no `was` where two devices can hold the same
 thing open (a principle's words has its revision; a name has nothing); and any
 404 that is read as "deleted".
 
+### Law 1, again: a picture of home is home (2026-12-29)
+
+> "I want a way to take a screenshot of this view and basically I want it to be exactly
+> the same thing as what I'm like seeing basically here but just remove the bottom thought
+> remove the settings icon and the bottom bar I don't know what the best way to put that
+> capture experience is"
+
+There was a way to share a top of mind: a drawn card, with its own night, its own bubble and
+its own WAKA, each measured off home once and each a little off since. It claimed to look like
+home and did not, so they cut screenshots by hand. **A second drawing of a thing drifts from
+it. Draw the thing.** The card is gone; a save's and a principle's stay.
+- **The same `draw`, on larger paper** (`SimApi.still`), at the moment on screen, eyes open. The
+  bubble is painted from what the browser computed for it, its words where the browser put them.
+- **No sheet.** Pressed, the corner, the bar, the dots and the bubble's row step away, and what is
+  left is the picture: the file itself lies where it was taken. "<" or Escape brings them back. A
+  desk window goes dark round what the picture holds.
+- **The way in is the end of the thought's own row.** Eight drawn at 390 and 1000: the empty corner
+  and a mark under the gear (about the app, not the thought), beside the dots (gone when there are
+  none), the bubble's top corner (on its name), a word under the dots (home says one thing), beside
+  WAKA (something it holds), the line's own page (kept as well, under its ⋯: the same picture), and
+  the row. It comes and goes with the thought, and leaves with the row when it is pressed.
+- **It keeps all of a long thought**, which home may cut: WAKA stands lower, then the words come down.
+- Nothing is added to it, nothing is sent anywhere, and nothing says it was shared.
+
+Held by `picture-of-home`, `share-sheet`, `way-out`, `nav-system`, `dismissal-ledger`. **Look next**
+at the two cards that are still drawings (`principle-artifact`, `pair-card`): their WAKA is a second
+one too. And at anything that says "exactly as on home" in a comment.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
