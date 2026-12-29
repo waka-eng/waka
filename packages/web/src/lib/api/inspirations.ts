@@ -80,6 +80,8 @@ export interface ApiInspirationSummary {
 /** One capture, opened: the full text and everything hanging off it. */
 export interface ApiInspiration {
   materialRevision?:string;
+  /** Whether WAKA may hold it up in a picture others see (`fit-to-show.ts`). Absent, it may not. */
+  fitToShow?: boolean;
   conversationOrigin?:{conversationId:string|null;messageId:string|null;authorship:'user'|'adopted'}|null;
   saveRequest?: ApiInspirationSaveReceipt;
   processing?: ApiInspirationProcessingReceipt;
@@ -409,6 +411,15 @@ export type CloseSave = { id: string; words: string; photoId: string | null; sav
 export type CloseSavesBeside = { saves: CloseSave[]; own?: OwnShown };
 export async function fetchCloseSaves(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<CloseSave[]> {
   return (await getJson<{ saves: CloseSave[] }>(apiPath(`/inspirations/${encodeURIComponent(id)}/close${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what this is close to", signal)).saves ?? [];
+}
+/** GET /inspirations/:id/beside: the others WAKA has already written about
+    together with this one, one after another. `id` is whose line it is;
+    `save.ownLit` indexes `own.words`. A server from before it answers 404. */
+export type Beside = { id: string; save: CloseSave; why: string; asks: string[] | null };
+export type BesideOwn = { own: OwnShown | null; beside: Beside[] };
+export async function fetchBeside(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<BesideOwn> {
+  const found = await getJson<BesideOwn>(apiPath(`/inspirations/${encodeURIComponent(id)}/beside${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what stands beside this", signal);
+  return { own: found.own ?? null, beside: found.beside ?? [] };
 }
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */

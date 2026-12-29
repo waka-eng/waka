@@ -83,6 +83,9 @@ export function standsOn(scope: string, day: string): (row: { id: string; body: 
   return row => line !== null && (lineMark(row.body) === line.mark ? !full : row.id === line.id);
 }
 
+/** The days this line has stood first here, if it is the one that stands. */
+export const daysStood = (scope: string, body: string): readonly string[] => { const line = standing(scope); return line?.mark === lineMark(body) ? line.days : []; };
+
 /** The id of the line that stands first, so the server still sends it when a newer reading no longer holds it. */
 export const standingId = (scope: string | undefined): string | undefined => scope && standing(scope)?.id || undefined;
 

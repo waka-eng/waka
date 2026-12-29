@@ -42,6 +42,7 @@ const RESERVED_HANDLES = new Set([
   "principles",
   "profile",
   "public",
+  "season-film",
   "settings",
   "share",
   "share-setup",

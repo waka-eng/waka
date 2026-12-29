@@ -943,6 +943,15 @@ newer ones stand before it, or no question rests on the pattern any more. Every 
 any earlier line, thirty days since it was last written included, and that it was named is stored nowhere. A second
 device has its own three days. No call is made and nothing is written sooner or oftener.
 
+### What they felt at a line (`line-reactions.ts`, `/api/top-of-mind/entries/:id/reaction`)
+
+A press costs no model call. `me` files a `true` and `no` a `not_true` in `feedback`, by the
+same write as every other answer, so both reach the next reading as those do, and taking one
+back deletes that answer and asks for a reading again. `moved` and `think` change only what
+home puts first (`home-lines.ts`): such a line is offered beside the reading's own though no
+reading holds it now, for as long as `earlier-statement.ts` looks back. `try` changes nothing
+here: its row opens a chat, and the first call is made when that is pressed.
+
 ### How their thoughts changed (`past-thoughts.ts`, `GET /api/top-of-mind/past`)
 
 The page one press from the line home says. No model call writes it or chooses from it. It is every line that was

@@ -11,14 +11,17 @@
  * about them changed in the move; they had simply never been filed.
  */
 
+import type { LineReaction, LineReactionKind } from "../line-reactions";
 import type { ApiAttachmentSummary } from "./attachments";
 import type { LitSource, LitSpan } from "./inspirations";
 import {
   ApiError,
   apiPath,
+  deleteJson,
   getJson,
   patchJson,
   postJson,
+  putJson,
   type ProfileScoped,
 } from "./http";
 
@@ -60,7 +63,7 @@ export interface ApiGroundSave {
 /** What is said first on home in place of a line that asks, with its own saves:
     a pattern it rests on, a line of an earlier reading that still holds, or a
     principle they said yes to. Exactly one of the ids is set. */
-export interface ApiStates { signalId?: string; entryId?: string; principleId?: string; text: string; /** `text` is their words, put where this was. */ old?: string; groundSaves?: ApiGroundSave[] }
+export interface ApiStates { signalId?: string; entryId?: string; principleId?: string; text: string; /** `text` is their words, put where this was. */ old?: string; groundSaves?: ApiGroundSave[]; /** What they felt at it. */ reaction?: LineReaction }
 
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:
@@ -95,6 +98,8 @@ export interface ApiTopOfMindEntry {
   states?: ApiStates | null;
   /** On the first entry: what else can be said first once what states was read on an earlier day; absent on an older server. */
   also?: ApiStates[];
+  /** What they felt at it (`line-reactions`). */
+  reaction?: LineReaction;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -213,6 +218,8 @@ export interface ApiPastThought {
   follows: boolean;
   /** Their own words over a line they put right. */
   theirs?: true;
+  /** What they felt at it, as it stands now. */
+  reaction?: LineReactionKind;
   /** `talk`: the talk whose note it was marked in. */
   movedBy: Array<ApiGroundSave & { talk?: string }>;
   groundSaves: ApiGroundSave[];
@@ -338,6 +345,18 @@ export async function releaseTopOfMindEntry(
  */
 export async function reportLineMet(entryId: string, act: "seen" | "opened"): Promise<void> {
   await postJson(apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/met`), { act }, "Failed to note this line");
+}
+
+/** What they felt at a line, given or changed; null takes it back. `line`: the words in front of them.
+    `days`: the days it already stood first here. */
+export async function reactToLine(entryId: string, line: string, kind: LineReactionKind | null, days?: readonly string[]): Promise<LineReaction | null> {
+  const at = apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction`), failed = "Failed to keep that";
+  return (kind ? await putJson<{ reaction: LineReaction | null }>(at, { kind, line, ...(days?.length ? { days } : {}) }, failed)
+    : await deleteJson<{ reaction: LineReaction | null }>(at, { line }, failed)).reaction;
+}
+/** A line a reaction keeps, or brought back, stood first on this day of theirs. */
+export async function reportReactionDay(entryId: string, day: string): Promise<void> {
+  await postJson(apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction/day`), { day }, "Failed to note this day");
 }
 
 /** Home said what answered an old question: it is not said again after today. */
