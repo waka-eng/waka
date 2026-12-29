@@ -5,20 +5,24 @@
  * home takes it as it arrives: one tab, one press, taken once. Nothing is
  * stored, so a reload hands over nothing.
  */
-export type BarPress = { kind: "write" } | { kind: "photos"; files: File[] } | { kind: "say" };
+import { holdTheKeyboard } from "./desk-focus";
 
-let waiting: { press: BarPress; at: number } | null = null;
+export type BarPress = { kind: "write"; /** typed while home was still coming */ words?: string } | { kind: "photos"; files: File[] } | { kind: "say" };
+
+let waiting: { press: BarPress; at: number; typed?: () => string } | null = null;
 /** A press older than this was not this arrival's. Pictures already chosen
     wait longer: on a slow hall's network home can take a while to be ready,
     and a photo picked must not be dropped for it. */
 const FRESH_MS = 15_000, PICTURES_FRESH_MS = 120_000;
 
 export function handToHome(press: BarPress): void {
-  waiting = { press, at: Date.now() };
+  waiting = { press, at: Date.now(), ...(press.kind === "write" ? { typed: holdTheKeyboard() } : {}) };
 }
 
 export function takeHandedToHome(): BarPress | null {
   const held = waiting;
   waiting = null;
+  const typed = held?.typed?.();
+  if (held?.press.kind === "write" && typed) held.press.words = typed;
   return held && Date.now() - held.at < (held.press.kind === "photos" ? PICTURES_FRESH_MS : FRESH_MS) ? held.press : null;
 }
