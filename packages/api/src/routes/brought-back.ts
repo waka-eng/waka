@@ -16,7 +16,7 @@ import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 
 const about = { kind: z.enum(['evening', 'quiet', 'stayed', 'alone']), id: z.string().uuid(), today: z.string().datetime() };
-const shownSchema = z.object(about).strict();
+const shownSchema = z.union([z.object(about).strict(), z.object({ kind: z.literal('week'), id: z.null(), today: about.today }).strict()]);
 const answerSchema = z.object({ ...about, answer: z.enum(['picked', 'passed', 'sent', 'did', 'still', 'gone_quiet']).nullable() }).strict();
 /** The start of a day of theirs is never further than this from now. */
 const NEAR_MS = 48 * 3_600_000;

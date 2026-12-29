@@ -52,7 +52,7 @@ function appFor(who: Person | null) {
 }
 /** Midnight in Seoul of the day it is. */
 const today = () => { const there = new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10); return seoul(there, '00:00').toISOString(); };
-const stands = async (who: Person) => (await (await appFor(who).request(`/api/brought-back?today=${encodeURIComponent(today())}`)).json() as { back: { kind: string; opens: boolean; items: Array<{ id: string; words: string; answer: string | null }> } | null }).back;
+const stands = async (who: Person) => (await (await appFor(who).request(`/api/brought-back?today=${encodeURIComponent(today())}`)).json() as { back: { kind: string; items: Array<{ id: string; words: string; answer: string | null }> } | null }).back;
 const send = (who: Person | null, path: 'shown' | 'answer', body: object) => appFor(who).request(`/api/brought-back/${path}`, { method: path === 'shown' ? 'POST' : 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ today: today(), ...body }) });
 const answer = async (who: Person | null, kind: string, id: string, said: string | null) => (await send(who, 'answer', { kind, id, answer: said })).status;
 const rowsOf = (who: Person) => t.sql`SELECT kind, answer, inspiration_id FROM brought_back WHERE profile_id = ${who.profileId} ORDER BY shown_at, kind`;
@@ -74,15 +74,23 @@ describe('the last evening', () => {
     now = seoul('2027-01-29', '17:30'); expect(await stands(who)).toBeNull();
     now = seoul('2027-01-29', '18:05');
     const back = await stands(who);
-    expect(back).toMatchObject({ kind: 'evening', opens: true });
+    expect(back).toMatchObject({ kind: 'evening' });
     expect(back!.items[0]).toMatchObject({ id: wish, words: WISH });
-    now = seoul('2027-01-30', '05:01'); expect(await stands(who)).toBeNull();
+    now = seoul('2027-01-30', '05:01'); expect((await stands(who))?.kind).toBe('week');
   });
   it('a talk taken off the schedule has no say in when the program ended', async () => {
     const { who, groupId } = await student();
     await t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at, removed_at) VALUES (${groupId}, '빠진 강연', ${seoul('2027-02-20', '10:00').toISOString()}, ${seoul('2027-02-20', '11:00').toISOString()}, now())`;
     now = seoul('2027-01-29', '18:05');
     expect((await stands(who))?.kind).toBe('evening');
+  });
+  it('what they picked stays picked when the last talk is taken off and the end moves back', async () => {
+    const { who, groupId, garage } = await student();
+    now = seoul('2027-01-29', '20:00'); expect(await answer(who, 'evening', garage, 'picked')).toBe(200);
+    await t.sql`UPDATE group_moments SET removed_at = now() WHERE group_id = ${groupId} AND starts_at > ${seoul('2027-01-28').toISOString()}`;
+    expect(await rowsOf(who)).toMatchObject([{ kind: 'evening', answer: 'picked', inspiration_id: garage }]);
+    /* home is now the 26th: five days on, it is still the one that comes back */
+    now = seoul('2027-02-03'); expect(await stands(who)).toMatchObject({ kind: 'quiet', items: [{ id: garage }] });
   });
   it('a talk that ends after midnight is still that evening', async () => {
     const owner = await person(), who = await person(), groupId = await program(owner, [[seoul('2027-01-29', '22:00'), seoul('2027-01-30', '00:30')]]);
@@ -115,15 +123,36 @@ describe('the last evening', () => {
   });
 });
 
+describe('the first day back', () => {
+  const read = (groupId: string, who: Person, ids: string[], verdict: string | null = null) => t.sql`INSERT INTO week_readings (group_id, profile_id, body, inspiration_ids, saves_read, verdict, answered_at) VALUES (${groupId}, ${who.profileId}, '요즘은 만드는 것보다 보여 주는 쪽이 궁금한가 봐요.', ${ids}, 3, ${verdict}, ${verdict ? now.toISOString() : null})`;
+  it('says the week once, on the first day home is opened', async () => {
+    const { who, groupId, wish } = await student();
+    now = after(2); await read(groupId, who, [wish]);
+    expect(await stands(who)).toMatchObject({ kind: 'week', items: [], reading: { body: '요즘은 만드는 것보다 보여 주는 쪽이 궁금한가 봐요.', verdict: null } });
+    expect((await send(who, 'shown', { kind: 'week', id: null })).status).toBe(200);
+    expect((await send(who, 'shown', { kind: 'week', id: null })).status).toBe(200);
+    expect(await rowsOf(who)).toHaveLength(1);
+    expect(await stands(who)).toMatchObject({ kind: 'week' });
+    now = after(3); expect(await stands(who)).toBeNull();
+  });
+  it('one they answered already is not said again; with none written they can ask for it, if there is a week to read', async () => {
+    const { who, groupId, wish, garage } = await student();
+    now = after(0); expect(await stands(who)).toMatchObject({ kind: 'week', reading: null });
+    await read(groupId, who, [wish], 'true'); expect(await stands(who)).toBeNull();
+    await t.sql`DELETE FROM week_readings WHERE profile_id = ${who.profileId}`; await t.sql`DELETE FROM inspirations WHERE id = ${garage}`;
+    expect(await stands(who)).toBeNull();
+  });
+});
+
 describe('the first quiet days at home', () => {
   it('brings back the one they picked, once, after five days with nothing saved', async () => {
     const { who, wish, garage } = await student();
     now = seoul('2027-01-29', '20:00'); await answer(who, 'evening', garage, 'picked');
     now = after(4); expect(await stands(who)).toBeNull();
-    now = after(5); expect(await stands(who)).toMatchObject({ kind: 'quiet', opens: true, items: [{ id: garage }] });
+    now = after(5); expect(await stands(who)).toMatchObject({ kind: 'quiet', items: [{ id: garage }] });
     expect((await send(who, 'shown', { kind: 'quiet', id: wish })).status).toBe(404);
     expect((await send(who, 'shown', { kind: 'quiet', id: garage })).status).toBe(200);
-    expect(await stands(who)).toMatchObject({ kind: 'quiet', opens: false });
+    expect(await stands(who)).toMatchObject({ kind: 'quiet' });
     now = after(6); expect(await stands(who)).toBeNull();
     now = after(20); expect(await stands(who)).toBeNull();
   });

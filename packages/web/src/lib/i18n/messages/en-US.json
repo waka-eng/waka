@@ -1389,5 +1389,7 @@
   "backSend": "Send it to one person",
   "backNotNow": "Not now",
   "backSent": "Now you’re not the only one who knows.",
-  "backCopied": "Copied. Paste it to whoever comes to mind."
+  "backCopied": "Copied. Paste it to whoever comes to mind.",
+  "backWeekHomeAsk": "Want to hear that week in one sentence?",
+  "backWeekHomeYes": "Yes, tell me"
 }

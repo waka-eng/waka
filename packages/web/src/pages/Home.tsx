@@ -14,6 +14,7 @@ import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, 
 import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
 import { BroughtBack } from '../components/BroughtBack';
+import { WeekBack } from '../components/WeekBack';
 import { useBroughtBack, useBroughtShown } from '../lib/brought-back';
 import { notifyBroadcastFeedChanged, useBroadcastFeed } from '../lib/use-together-door';
 import { momentAt } from '../lib/week-moment';
@@ -2015,9 +2016,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   );
   const leadSharedItem = atWall.kind === 'self' && !offline ? broadcastFeed.shared[0] ?? null : null;
   /* ONE OF THEIR OWN, BROUGHT BACK (2026-12-29; `components/BroughtBack`): on the dot
-     behind the first, which is always what is on their mind. Home opens on it the one time
-     it has not been in front of them, unless they have already gone somewhere. It does not
-     wait for a reading: an evening happens once. */
+     behind the first. Opening home is always the first line (founder, 2026-12-29), so it
+     never comes up by itself, and it is not counted as seen until they are at it. It does
+     not wait for a reading: an evening happens once. */
   const brought = useBroughtBack(atWall.kind === 'self' && !offline ? storageScope?.profileId ?? null : null, atNowView);
   const bringsBack = Boolean(brought);
   const screenOffer = useHomeScreenOffer(), screenWay = useHomeScreenWay();
@@ -2048,13 +2049,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     broadcastShownForScope.current = promptScope;
     setPromptChoice({ scope: promptScope, kind: 'broadcast' });
   }, [leadSharedItem, correcting, refused, mouthOpen, reviewing, charSay, promptScope]);
-  const opensOnBack = useRef('');
-  useEffect(() => {
-    /* Not before the choice is this page's own: it is put back to the first line as the page changes hands. */
-    if (!atNowView || promptChoice.scope !== promptScope || !brought?.back.opens || opensOnBack.current === promptScope || correcting || refused || mouthOpen || reviewing || charSay || keptStands.length) return;
-    opensOnBack.current = promptScope;
-    if (promptChoiceRef.current.kind === promptLines[0]) setPromptChoice({ scope: promptScope, kind: 'back' });
-  }, [atNowView, promptChoice.scope, brought?.back.opens, promptScope, correcting, refused, mouthOpen, reviewing, charSay, keptStands.length, promptLines]);
   useBroughtShown(brought, companionPrompt === 'back' && atNowView && !mouthOpen && !charSay && !reviewing);
   /* A LINE THAT WENT IS NO LONGER WHAT THEY CHOSE (review, 2026-12-28): the
      choice was kept for a dot that had gone, so the next one of its kind came up
@@ -11887,7 +11881,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'back' && brought ? (
-            <BroughtBack brought={brought} locale={locale} onOver={() => creatureSpeaks('reading')} />
+            brought.back.kind === 'week' ? <WeekBack brought={brought} profileId={storageScope?.profileId ?? ''} locale={locale} onOver={() => creatureSpeaks('reading')} />
+              : <BroughtBack brought={brought} locale={locale} onOver={() => creatureSpeaks('reading')} />
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'refused' && refused ? (
             <div className="jar-char-bubble" data-refused data-jar-chrome="1" data-jar-interactive="1">

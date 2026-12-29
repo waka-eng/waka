@@ -37,6 +37,7 @@ import { broughtBack, inspirations, type BroughtBackAnswer, type BroughtBackKind
 import { tooTender } from './asked-before-gates.js';
 import type { getDb } from './db.js';
 import { letters } from './shared-words.js';
+import { readWeekReading, WEEK_READING_MIN_SAVES, weekSaves, type WeekReadingView } from './week-reading.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select' | 'execute'>;
@@ -44,6 +45,8 @@ const DAY = 86_400_000;
 
 /** The most of the week's brought back at one time. */
 export const STAYED_MOST = 3;
+/** The week is said on the first day home is opened, and not once the week is this far behind. */
+export const WEEK_UNTIL_DAY = 4;
 export const QUIET_AFTER_DAYS = 5;
 export const STAYED_FROM_DAY = 21;
 export const STAYED_UNTIL_DAY = 60;
@@ -89,12 +92,12 @@ export async function lastProgram(db: Pick<Db, 'execute'>, profileId: string, no
 
 export interface BroughtItem { id: string; words: string; savedAt: string; answer: BroughtBackAnswer | null }
 export interface BroughtBackView {
-  kind: 'evening' | 'quiet' | 'stayed' | 'alone';
+  kind: 'evening' | 'week' | 'quiet' | 'stayed' | 'alone';
   /** The program it is of; null for `alone`. */
   groupId: string | null;
-  /** Home opens on it this once: it has not been in front of them yet. */
-  opens: boolean;
   items: BroughtItem[];
+  /** `week` only: the week's reading as it stands, or null where one can be asked for. */
+  reading?: Pick<WeekReadingView, 'id' | 'body' | 'verdict' | 'novelty'> | null;
 }
 
 const LINK = /https?:\/\/|www\.|\b[\w-]+\.(?:com|net|org|io|co|kr|me|tv|be)\b/iu;
@@ -142,11 +145,11 @@ export async function readBroughtBack(db: Reader, profileId: string, { today, no
 }
 
 async function ofProgram(db: Reader, profileId: string, program: Program, daysHome: number, today: Date, now: Date): Promise<BroughtBackView | null> {
-  const kind = daysHome < 0 ? 'evening' : daysHome >= STAYED_FROM_DAY ? 'stayed' : daysHome >= QUIET_AFTER_DAYS ? 'quiet' : null;
+  const kind = daysHome < 0 ? 'evening' : daysHome < WEEK_UNTIL_DAY ? 'week' : daysHome >= STAYED_FROM_DAY ? 'stayed' : daysHome >= QUIET_AFTER_DAYS ? 'quiet' : null;
   if (!kind) return null;
   const rows = await db.select().from(broughtBack).where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.groupId, program.groupId)));
   const mine = rows.filter(row => row.kind === kind), picked = rows.find(row => row.answer === 'picked')?.inspirationId ?? null;
-  const base = { kind, groupId: program.groupId, opens: !mine.length } as const;
+  const base = { kind, groupId: program.groupId } as const;
   const week = async () => inTurn(await ownWords(db, profileId, and(gte(inspirations.createdAt, new Date(program.first.getTime() - DAY)), lt(inspirations.createdAt, program.home))), program.zone, picked, READ_MOST);
 
   if (kind === 'evening') {
@@ -154,6 +157,13 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
     if (picked || passed.size >= STAYED_MOST) return null;
     const items = (await week()).filter(row => !passed.has(row.id)).slice(0, STAYED_MOST - passed.size);
     return items.length ? { ...base, items: items.map(row => view(row)) } : null;
+  }
+  if (kind === 'week') {
+    if (mine.some(row => row.shownAt < today)) return null;
+    const reading = await readWeekReading(db, profileId, program.groupId);
+    if (reading) return reading.verdict ? null : { ...base, items: [], reading: { id: reading.id, body: reading.body, verdict: null, novelty: null } };
+    /* Nothing is written for them unasked: the press asks, as it does on their week's own page. */
+    return (await weekSaves(db, profileId, program.groupId)).length >= WEEK_READING_MIN_SAVES ? { ...base, items: [], reading: null } : null;
   }
   if (kind === 'quiet') {
     const shown = mine[0];
@@ -184,17 +194,16 @@ async function alone(db: Reader, profileId: string, today: Date, now: Date): Pro
   const asked = new Set(rows.map(row => row.inspirationId));
   const own = (await ownWords(db, profileId, lt(inspirations.createdAt, monthAgo))).reverse();
   const item = standing ? own.find(row => row.id === standing.inspirationId) : own.filter(row => !asked.has(row.id)).sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)))[0];
-  /* It never opens home: their top of mind does, and this is on a dot behind it. */
-  return item ? { kind: 'alone', groupId: null, opens: false, items: [view(item)] } : null;
+  return item ? { kind: 'alone', groupId: null, items: [view(item)] } : null;
 }
 
 export type BroughtResult = 'kept' | 'missing' | 'closed';
 
 /** It was in front of them. Only of what stands now, so nothing can be marked that was not offered. */
-export async function markBrought(db: Db, profileId: string, input: { kind: keyof typeof ANSWERS; id: string }, asking: Asking): Promise<BroughtResult> {
+export async function markBrought(db: Db, profileId: string, input: { kind: keyof typeof ANSWERS | 'week'; id?: string | null | undefined }, asking: Asking): Promise<BroughtResult> {
   const now = asking.now ?? new Date(), stands = await readBroughtBack(db, profileId, { ...asking, now });
-  if (stands?.kind !== input.kind || !stands.items.some(item => item.id === input.id)) return 'missing';
-  await db.insert(broughtBack).values({ profileId, groupId: stands.groupId, inspirationId: input.id, kind: input.kind, shownAt: now }).onConflictDoNothing();
+  if (stands?.kind !== input.kind || (input.kind === 'week' ? input.id : !stands.items.some(item => item.id === input.id))) return 'missing';
+  await db.insert(broughtBack).values({ profileId, groupId: stands.groupId, inspirationId: input.id ?? null, kind: input.kind, shownAt: now }).onConflictDoNothing();
   return 'kept';
 }
 

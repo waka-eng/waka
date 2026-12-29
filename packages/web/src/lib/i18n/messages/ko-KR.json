@@ -1389,5 +1389,7 @@
   "backSend": "한 사람에게 보내기",
   "backNotNow": "지금은 아니에요",
   "backSent": "이제 혼자만 아는 얘기가 아니네요.",
-  "backCopied": "복사했어요. 떠오르는 사람에게 붙여 넣어 보내면 돼요."
+  "backCopied": "복사했어요. 떠오르는 사람에게 붙여 넣어 보내면 돼요.",
+  "backWeekHomeAsk": "그 주를 한 문장으로 정리해 볼까요?",
+  "backWeekHomeYes": "네, 볼래요"
 }
