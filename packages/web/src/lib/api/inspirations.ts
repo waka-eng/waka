@@ -353,12 +353,12 @@ export async function restoreInspiration(id: string, options: ProfileScoped = {}
     the earlier saves it is looking through.
     `ready` / `none`: settled. `link` is the ONE earlier save, as that save,
     with the line why when one stood (`link_with_why`) or alone (`link_only`);
-    `first_of_kind` has none. No outcome: nothing is known, nothing is said. */
+    `first_of_kind` has none, and is not said. No outcome: nothing is known. */
 /* The outcome is also kept on the save by the server (what `markReactionSaid`
    and `markLinkOpened` report), so a first-of-its-kind save can be come back to. */
 export type SaveMomentOutcome = "link_with_why" | "link_only" | "first_of_kind";
-/** `keptPromise`: the earlier save had been the first of its kind ("I'll keep
-    it close"), and this save is the one that comes back to it. Served once. */
+/** `keptPromise`: the earlier save had been the first of its
+    kind, and this save is the one that comes back to it. Served once. */
 export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true };
 /** THE PAIR FIRST, THE SENTENCE WHEN IT IS READY (lead, 2026-12-27). While
     `pending`, `link` is the first candidate with `why: null`: the pair can be
