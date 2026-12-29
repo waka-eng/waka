@@ -84,6 +84,8 @@ export function saveExcerpt(save: Parts, max = 160): string {
   return '';
 }
 
+/** How much of one is shown beside another, and so how much of it can be lit. */
+export const SHOWN_SAVE_CHARS = 600;
 /** The same as it is shown to the person, without the address pasted beside
     their words. A model is still given the text whole (`saveExcerpt`). */
 export const shownExcerpt = (save: Parts, max = 160) => saveExcerpt({ ...save, text: besideAddress(save.text) }, max);
