@@ -3492,7 +3492,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
            again". Reloading can never fix not being signed in, so the one
            instruction on screen was guaranteed to fail, forever. It is a
            door, not an error: go to the door. */
-        const layout = storageScope ? null : offlineHome();
+        const layout = import.meta.env.DEV && !storageScope ? offlineHome() : null;
         /* NOT SIGNED IN IS NOT A FAILURE — but in dev it is an OPPORTUNITY.
            A 401 used to land in the same branch as a dead network, so a
            production build met a signed-out visitor with "reload to try
