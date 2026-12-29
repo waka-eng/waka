@@ -4855,6 +4855,36 @@ for posting. Found while drawing it: a three-word title broke into a list ("다 
 됨"), and a check for "dead" and "sleepless" also read dough and wind. Held by
 `report-pages`, `report-page`, `report-paper`.
 
+### Law 2, again: what WAKA brings can be put away (2026-12-29)
+
+Founder, at a new chat with WAKA's line, "다른 생각" and three questions: "how to
+clear this convo". A new chat always opens on something WAKA brings, and the
+only way past it was another one. The class: a thing WAKA puts in front of the
+person with no way to have nothing. Now "빈 대화로 시작" / "Start empty" stands
+beside "다른 생각" wherever a line's chat is unsaid, and alone when there is no
+other line. It opens the empty page that was already there: no line, no
+questions, and what is written is no answer to it. It leaves while words or a
+picture stand in the field, so no press can put those away; words left unsent in
+another chat stay there; and the next new chat begins on a line again. **Held by**
+`chat-back-to-past-chats`, `chat-from-line`. **Look next** at the day's sitting and
+at home's bubble: each can be passed, neither says how to have it quiet.
+
+### Law 1, again: near is not alike (2026-12-29)
+
+No complaint; from two organizers' talk about how to find somebody's people.
+One rule said only those on the same bus, another said the bus is no reason.
+**The class: a fact about where somebody is must not pass for a fact about who
+they are.** What two people share decides who is suggested, at a floor no place
+can lift. Being about to be in one place only settles which of nearly equal
+ones comes first. A chance to meet is said only while it is true: ahead of now,
+on the schedule, both still in it, and no evening where the schedule fills it
+or the week is over. Held by `meeting-round`, `cohort-groupings.db`.
+
+**Look next** at whatever shows a match: the chance says where the other one
+will be, and nobody has been asked about that. And at a save made while two
+tours run at once: the clock alone still picks the talk (`save-talks`, the
+phone's own guess), and may now pick the wrong tour.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
