@@ -332,9 +332,15 @@ export function describeGap(days: number): string {
 }
 
 /** What two saves share here is only who is in them: a name, a person, or words that say no more than that. */
-function onlyWho(key: string, rows: readonly Prepared[]): boolean {
+function onlyWho(key: string, rows: readonly Pick<Prepared, 'hooks'>[]): boolean {
   if (key.startsWith('phrase:')) return key.slice(7).split(' ').every(stem => PEOPLE.has(stem) || KO_STOP.has(stem) || EN_STOP.has(stem));
   return rows.some(row => row.hooks.get(key)?.kind === 'person' || (key.startsWith('word:') && row.hooks.has(`name:${key.slice(5)}`)));
+}
+
+/** What they just wrote is about this very thing: a word in both that says more than who. */
+export function sharesMoreThanWho(wrote: string, texts: readonly string[], { orWho = false } = {}): boolean {
+  const said = hooksOf([wrote]).hooks, kept = hooksOf(texts).hooks;
+  return [...said.keys()].some(key => kept.has(key) && !/^(?:register|action):/u.test(key) && (orWho || !onlyWho(key, [{ hooks: said }, { hooks: kept }])));
 }
 
 interface Prepared { save: DistantSave; hooks: Map<string, Hook>; content: Set<string>; lower: Set<string> }

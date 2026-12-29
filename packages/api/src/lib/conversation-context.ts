@@ -13,7 +13,10 @@ import {rankConversationCandidates,readSemanticConversationCandidates,type Conve
 import {measurePerformanceStage} from './performance-stages.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords} from './save-echoes.js';
-import {loadLiftable,notTender} from './tender.js';
+import {sharesMoreThanWho} from './distant-pairs.js';
+import {loadSaveMaterials,saveSourceTexts} from './save-material.js';
+import {isTender,loadLiftable,notTender} from './tender.js';
+import {saysTender} from './tender-words.js';
 import {once,together,type AlreadyRead} from './together.js';
 /** How many inspirations a reply is shown; an echo takes the last place. */
 const CONVERSATION_ECHO_PLACES=6;
@@ -86,6 +89,16 @@ export async function readConversationContext(db:Reader,profileId:string,questio
     }
     // What the machine ranked for itself: never a save left out of memory (conversation-material.ts).
     i=await readConversationMaterial(db,profileId,[],ids,{inMemoryOnly:true});
+  }
+  /* SOMETHING WAKA LEAVES ALONE IS NOT BROUGHT INTO A TALK OF SOMETHING ELSE
+   * (`tender.ts`, 2026-12-29): "아빠한테 맞았다" while they ask what to give 아빠
+   * for his birthday. It comes when what they wrote is about that very thing: a
+   * word in both that says more than who, or one of these things said outright
+   * about the same person. A chat opened on it has it (the pin, below). */
+  if(!referenceIds&&i.length){
+    const found=await loadSaveMaterials(db,profileId,i.map(row=>row.id));
+    i=i.filter(row=>{const save=found.get(row.id);
+      return row.id===initialInspirationId||!save||!isTender(save)||sharesMoreThanWho(question,saveSourceTexts(save),{orWho:saysTender(question)});});
   }
   /* THE PIN, APPLIED LAST so it survives both retrieval paths above — lexical
    * on its own (`GET /:id/context`, and a reply with no embedding yet) and the
