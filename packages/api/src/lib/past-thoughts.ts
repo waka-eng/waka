@@ -76,6 +76,8 @@ export function howTheyChanged(lines: readonly Thought[], savedAt: ReadonlyMap<s
 }
 
 export interface PastThought { id: string; text: string; at: string; live: boolean; follows: boolean;
+  /** Their words over a line they put right: no chat begins from what they crossed out. */
+  theirs?: true;
   movedBy: Array<GroundSave & { /** The talk whose note it was marked in. */ talk?: string }>;
   /** What the line was written from, for its own page. */
   groundSaves: GroundSave[] }
@@ -125,7 +127,7 @@ export async function pastThoughts(db: Db, profileId: string, before?: string, n
     .innerJoin(groupMoments, and(eq(groupMoments.id, notes.groupMomentId), isNull(groupMoments.removedAt)))
     .where(and(eq(inspirationNoteOrigins.profileId, profileId), inArray(inspirationNoteOrigins.inspirationId, moved))) : []);
   const talkOf = new Map(talks.map(row => [row.id, row.title]));
-  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows,
+  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : {}),
     movedBy: (grounds.get(`moved:${thought.id}`) ?? []).sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt)).map(save => ({ ...save, ...(talkOf.has(save.inspirationId) ? { talk: talkOf.get(save.inspirationId)! } : {}) })),
     groundSaves: grounds.get(thought.id) ?? [] })) };
 }

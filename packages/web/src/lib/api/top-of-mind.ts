@@ -201,6 +201,32 @@ export async function fetchTopOfMindVersion(artifactId: string, options: Profile
   return body.topOfMind;
 }
 
+/** One thought of theirs, and what they saved between the one before it and this one. */
+export interface ApiPastThought {
+  id: string;
+  text: string;
+  /** When it was first said. */
+  at: string;
+  /** It is in the reading that stands now. */
+  live: boolean;
+  /** It came after the next one in the list: the two share something. */
+  follows: boolean;
+  /** Their own words over a line they put right. */
+  theirs?: true;
+  /** `talk`: the talk whose note it was marked in. */
+  movedBy: Array<ApiGroundSave & { talk?: string }>;
+  groundSaves: ApiGroundSave[];
+}
+
+/** How their thoughts changed, newest first, a page at a time; empty when there is only one. */
+export async function fetchPastThoughts(options: ProfileScoped & { before?: string } = {}): Promise<{ thoughts: ApiPastThought[]; next: string | null }> {
+  const query = new URLSearchParams();
+  if (options.profile) query.set("profile", options.profile);
+  if (options.before) query.set("before", options.before);
+  const asked = query.toString();
+  return getJson(apiPath(`/top-of-mind/past${asked && `?${asked}`}`), "Failed to read what was on your mind");
+}
+
 /**
  * POST /top-of-mind/refresh
  *

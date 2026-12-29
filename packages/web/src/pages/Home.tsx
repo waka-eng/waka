@@ -18,6 +18,7 @@ import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDo
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import type { LineContent } from '../components/LinePage';
+import type { ApiPastThought } from '../lib/api/top-of-mind';
 import { asksOrOffers, guessAsks } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
@@ -30,6 +31,7 @@ import { LINE_MET_MS, useLineMet, useQuestionShown, whenInFront } from '../lib/l
 import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
+import { usePastThoughts } from '../lib/past-thoughts';
 import { withoutRefused } from '../lib/just-refused';
 import { notPutOff, putOff } from '../lib/put-off';
 import { isTheSameSentence } from '../lib/same-thought';
@@ -127,7 +129,7 @@ import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-prob
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
 import type { ReadWords } from '../components/InspirationComposer';
-import { ConversationPanel, ConversationsOverlay, InspirationAttachments, InspirationComposer, LinePage, PairShare, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet } from '../components/home-pieces';
+import { ConversationPanel, ConversationsOverlay, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet } from '../components/home-pieces';
 import { attachmentLabel } from '../lib/attachment-label';
 import { Menu } from '../components/Menu';
 import { usePageMenu } from '../lib/page-menu';
@@ -2723,7 +2725,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* Save, a chat and Past chats stand on the veil (the same pages chat.css
      and claims.css draw it for); every other page covers the world as it
      always did. */
-  const veilPage = (Boolean(making) && !viewNavigation.view?.open) || viewNavigation.view?.open === 'conversations' || viewNavigation.view?.open === 'line';
+  const veilPage = (Boolean(making) && !viewNavigation.view?.open) || viewNavigation.view?.open === 'conversations' || viewNavigation.view?.open === 'line' || viewNavigation.view?.open === 'past';
   /* AND A LEAVE GIVES IT BACK AT ITS START (Escape, `leaveAsModal`): the
      world comes back as the page and its veil fade, not after. */
   const [pageLeaving, setPageLeaving] = useState(false);
@@ -8958,6 +8960,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnHunch(hunch, undefined, true); return; }
     const own = offline ? undefined : freshPrinciple();
     if (own) { passedOver.current.add(own.id); if (own.asks?.length) chatOnPrinciple(own); else chatOn({}, own.id); } else openTalk(null); };
+  /* HOW THEIR THOUGHTS CHANGED (`components/PastThoughts`), read once home has stood
+     for a moment, so its first load waits for nothing and the way in is there when a
+     line's page opens. */
+  const past = usePastThoughts(offline || standingAsAgent ? null : storageScope?.profileId ?? null, topOfMind?.id ?? (phase === 'ready' ? 'none' : null),
+    viewNavigation.view?.open === 'past' ? 'now' : leadSaid !== null && !leadAway ? 'soon' : null);
+  /* Its address, with nothing before what stands now: there is no such page. */
+  const nothingPast = viewNavigation.view?.open === 'past' && past.state === 'read' && past.thoughts.length < 2;
+  useEffect(() => { if (nothingPast) viewNavigationRef.current.closeToHome(); }, [nothingPast]);
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, leadSaid && !standingAsAgent ? leadSaid.body : null, !leadAway);
   const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null,
     /* The server keeps this of a line of the reading; a pattern's id is not one. */
@@ -9247,6 +9257,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return row ? [{ id: save, savedAt: new Date(row.capturedMs).toISOString(), photoId: picture?.id ?? null,
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : shownPreview(locale, row.preview, row.attachments)) : row.preview.trim() }] : [];
   }).slice(0, 3);
+  /** The way to what was on their mind before; none while there is nothing to go back to, or where they came from it. */
+  const pastFrom = useRef(false);
+  const openPast = () => { pastFrom.current = false; viewNavigation.write({ ...EMPTY_VIEW, open: 'past' }); };
+  const toPast = past.thoughts.length > 1 ? { label: say('pastOpens'), run: openPast } : undefined;
+  /** A thought of before, as the page every line has: what it came from, and a chat on it. */
+  const pastLine = (one: ApiPastThought): LineContent => {
+    const entry = { id: one.id, body: one.text, asks: [], chatId: null } as unknown as Entry, chat = chatOnEntryNow(entry);
+    return { id: one.id, line: one.text, saves: inOrder(pageSaves(one.groundSaves)),
+      ask: offline || one.theirs ? undefined : chat ? goOn(chat) : { label: say('worldLineMore'), run: () => chatOnEntry(entry, null), about: aboutEntry(entry) },
+      acts: offline || !storageScope ? [] : [{ label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: one.text, proof: dateStamp(Date.parse(one.at), locale) }) }] };
+  };
   const entryLine = (entry: Entry): LineContent => {
     const chat = chatOnEntryNow(entry);
     /* THEIR WORDS WHERE THEY PUT IT RIGHT (first-week audit, 2026-12-28): the
@@ -9255,6 +9276,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return { id: entry.id, line: entry.body, old: entry.old, saves: inOrder(entry.from === 'signal' && !entry.groundSaves ? signalSaves(entry.id) : pageSaves(entry.groundSaves)),
       /* A chat stands on a line of this reading, a save or a principle, never on a pattern or an earlier line. */
       ask: offline || entry.from ? undefined : chat ? goOn(chat) : entry.old ? undefined : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry), about: aboutEntry(entry) } : askUnder(entry.body, nextAsks(entry), next => chatOnEntry(entry, next), aboutEntry(entry)),
+      aside: pastFrom.current ? undefined : toPast,
       ...(storageScope && !offline ? {
         /* Neither a pattern nor a line of an earlier reading has wording in this one to rewrite. "Not quite" corrects
            the pattern itself, or that line where it stands, and a new reading is asked for. */
@@ -9325,7 +9347,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineArrives = useRef(false);
   const openLine = (page: LineContent | null) => {
     if (!page) return;
-    openedLine.current = page; lineArrives.current = true;
+    pastFrom.current = false; openedLine.current = page; lineArrives.current = true;
     openedEntry.current = [lead, ...linesBehind].find(row => row?.id === page.id) ?? null;
     if (page.id === lead?.id) lineOpened();
     fromKept.current = savedUp && page.id === visibleInspiration?.id;
@@ -9345,6 +9367,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (monthsAsked?.id === lineAsked) return monthsLine(monthsAsked);
     /* The guess as it stands now: a chat begun on it is gone on with, not begun again. */
     if (hunch?.id === lineAsked) return guessLine(hunch);
+    const before = past.thoughts.find(row => row.id === lineAsked);
+    if (before) return pastLine(before);
     /* No longer what home says: still read, and no longer corrected. What was
        said of an inspiration is kept with it, so it can be answered as long as it is read. */
     if (openedLine.current?.id !== lineAsked) return null;
@@ -13671,6 +13695,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
       {lineAsked ? <LinePage key={lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} gesture={viewNavigation.href} onBack={pDraft ? leavePDraft : backPage} /> : null}
+      {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} cards={pageSaves} locale={locale} gesture={viewNavigation.href} onBack={backPage}
+        onOpen={one => { pastFrom.current = true; openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}
+        onSave={id => openGroundSave(id)} /> : null}
       {openPrinciple && !principlesCrossing ? <LinePage key={openPrinciple.id} content={openPrinciple} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openPrincipleSave(id); }} gesture={viewNavigation.href} onBack={leavePrinciple} /> : null}
       {/* Chats, their drafts, and their memory all belong to the profile in the address. */}
