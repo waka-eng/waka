@@ -35,7 +35,7 @@ describe("turning it on, and the one line", () => {
   it("off: every address answers as if nobody made it, and nothing looks", async () => {
     const p = await person(); await mind(p);
     const off = as(p, { available: false }), out = as(p, { available: false, signedOut: true });
-    for (const [method, path, body] of [["get", "/"], ["put", "/finding", { on: true, revision: 0 }], ["post", "/chats", { topic: "x", as: "colour" }], ["post", "/links/join", { token: "x", as: "colour" }], ...onChat(NOWHERE, NOWHERE, NOWHERE)] as Array<[string, string, unknown?]>) {
+    for (const [method, path, body] of [["get", "/"], ["put", "/finding", { on: true, revision: 0 }], ["post", "/chats", { topic: "x", as: "colour" }], ["post", "/links/join", { token: "x", as: "colour" }], ["post", "/links/open", { token: "x" }], ["post", `/found/${NOWHERE}/answer`, { answer: "yes" }], ["post", `/found/${NOWHERE}/report`, { reason: "other" }], ["del", `/lines/${NOWHERE}`], ["put", "/device", { installation: NOWHERE, platform: "ios", token: "x" }], ["del", "/device", { installation: NOWHERE }], ...onChat(NOWHERE, NOWHERE, NOWHERE)] as Array<[string, string, unknown?]>) {
       const said = await (off as any)[method](path, body);
       expect([said.status, said.text], path).toEqual([404, "404 Not Found"]);
     }
