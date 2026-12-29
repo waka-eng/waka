@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D36558CF2FA8000000000021 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D36558CF2FA8000000000022 /* PrivacyInfo.xcprivacy */; };
 		D36558CF2FA8000000000011 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = D36558CF2FA8000000000013 /* InfoPlist.strings */; };
         B10000000000000000000010 /* FoundationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009; };
         A10000000000000000000001 /* SecureStoragePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002; };
@@ -24,6 +25,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		D36558CF2FA8000000000022 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D36558CF2FA8000000000012 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
         B10000000000000000000009 /* FoundationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoundationUITests.swift; sourceTree = "<group>"; };
         B10000000000000000000002 /* FoundationTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = FoundationTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -89,6 +91,7 @@
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				D36558CF2FA8000000000022 /* PrivacyInfo.xcprivacy */,
 				D36558CF2FA8000000000013 /* InfoPlist.strings */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
@@ -173,6 +176,7 @@
 			files = (
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
 				D36558CF2FA8000000000011 /* InfoPlist.strings in Resources */,
+				D36558CF2FA8000000000021 /* PrivacyInfo.xcprivacy in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
@@ -377,6 +381,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = im.waka.app.dev;
 				WAKA_APP_NAME = "WAKA Dev";
 				WAKA_LINK_HOST = dev.waka.im;
+				WAKA_APS_ENVIRONMENT = development;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -401,6 +406,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = im.waka.app;
 				WAKA_APP_NAME = WAKA;
 				WAKA_LINK_HOST = waka.im;
+				WAKA_APS_ENVIRONMENT = production;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";

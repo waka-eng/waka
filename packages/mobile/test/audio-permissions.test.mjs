@@ -18,7 +18,7 @@ test('iOS bundles Korean permission explanations and keeps the English fallback'
   assert.match(project, /knownRegions = \(\s*en,\s*Base,\s*ko,/);
   assert.match(project, /path = ko\.lproj\/InfoPlist\.strings;/);
   assert.match(project, /isa = PBXResourcesBuildPhase;[\s\S]*?files = \(\s*[\w]+ \/\* LaunchScreen\.storyboard in Resources \*\/,[\s\S]*?InfoPlist\.strings in Resources/);
-  for (const key of ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription']) {
+  for (const key of ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription', 'NSPhotoLibraryAddUsageDescription']) {
     assert.match(english, new RegExp(`<key>${key}</key>\\s*<string>[A-Za-z]`));
     assert.match(korean, new RegExp(`"${key}" = "[가-힣]`));
   }

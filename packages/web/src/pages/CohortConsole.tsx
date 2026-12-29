@@ -50,6 +50,7 @@ import {
 import { useAuth } from "../lib/auth-context";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { formatMessage, readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 
 export type ConsoleView =
@@ -80,6 +81,7 @@ function ConsoleListsPage({
   cohortId,
   programName,
   otherPrograms,
+  draftScope,
   locale,
   onBack,
   onCopiedTo,
@@ -87,6 +89,7 @@ function ConsoleListsPage({
   cohortId: string;
   programName: string;
   otherPrograms: OwnedProgram[];
+  draftScope: ProfileStorageScope | null;
   locale: SupportedLocale;
   onBack: () => void;
   onCopiedTo: (targetId: string, targetName: string) => void;
@@ -161,6 +164,7 @@ function ConsoleListsPage({
           peopleCount={roster?.counts.students}
           hideHeading
           storageId={`cohort:${cohortId}`}
+          draftScope={draftScope}
           moments={moments.map((talk) => ({ id: talk.id, title: talk.title }))}
           copyTargets={otherPrograms.map((item) => ({ id: item.id, name: item.name }))}
           onCopyToCohort={otherPrograms.length ? handleCopyToCohort : undefined}
@@ -426,6 +430,7 @@ export default function CohortConsole({ view = "index" }: { view?: ConsoleView }
         cohortId={active.id}
         programName={active.name}
         otherPrograms={otherPrograms}
+        draftScope={scope}
         locale={locale}
         onBack={() => navigate(hubPath)}
         onCopiedTo={(targetId, targetName) =>

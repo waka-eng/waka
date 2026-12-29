@@ -119,14 +119,14 @@ export function chooseGroundSaves(citedSignalIds: readonly string[], bySignal: R
  * Fewer than `GROUND_SAVES_MIN` left is none, and the caller falls back.
  */
 export function standingStoredSaves(storedIds: readonly string[], citedSignalIds: readonly string[],
-  bySignal: ReadonlyMap<string, readonly Candidate[]>): Candidate[] {
+  bySignal: ReadonlyMap<string, readonly Candidate[]>, min = GROUND_SAVES_MIN): Candidate[] {
   const standing = new Map<string, Candidate>();
   for (const id of new Set(citedSignalIds)) for (const item of bySignal.get(id) ?? []) {
     // The person's own quoted words win when two cited signals hold the save.
     if (!standing.has(item.inspirationId) || (item.quote && !standing.get(item.inspirationId)!.quote)) standing.set(item.inspirationId, item);
   }
   const kept = [...new Set(storedIds)].flatMap(id => standing.has(id) ? [standing.get(id)!] : []).slice(0, GROUND_SAVES_MAX);
-  return kept.length >= GROUND_SAVES_MIN ? kept : [];
+  return kept.length >= min ? kept : [];
 }
 
 /** Ground saves for each entry, keyed by entry id. One evidence read and one
@@ -138,7 +138,9 @@ export async function loadGroundSaves(
     /** The pair the entry was written from, when one was stored. */
     storedSaveIds?: readonly string[] | null;
     /** One is enough for a pattern said by itself: it is not a collision. */
-    min?: number }>,
+    min?: number;
+    /** The stored ones as far as they stand, be it one or none, and never another in their place. */
+    only?: boolean }>,
 ): Promise<Map<string, GroundSave[]>> {
   const result = new Map<string, GroundSave[]>();
   const signalIds = [...new Set(entries.flatMap((entry) => entry.signalIds))];
@@ -147,8 +149,8 @@ export async function loadGroundSaves(
   const standing = new Map([...evidence].map(([id, items]) => [id, items.filter((item) => item.current)
     .map((item) => ({ inspirationId: item.inspirationId, preview: item.preview, quote: ownQuote(item), createdAt: item.createdAt }))]));
   const chosenByEntry = entries.map((entry) => {
-    const stored = entry.storedSaveIds?.length ? standingStoredSaves(entry.storedSaveIds, entry.signalIds, standing) : [];
-    return { id: entry.id, chosen: stored.length ? stored : chooseGroundSaves(entry.signalIds, standing, entry.min) };
+    const stored = entry.storedSaveIds?.length ? standingStoredSaves(entry.storedSaveIds, entry.signalIds, standing, entry.only ? 1 : undefined) : [];
+    return { id: entry.id, chosen: stored.length || entry.only ? stored : chooseGroundSaves(entry.signalIds, standing, entry.min) };
   });
   const attachments = await loadAttachmentSummaries(db, profileId,
     [...new Set(chosenByEntry.flatMap((entry) => entry.chosen.map((save) => save.inspirationId)))]);

@@ -17,7 +17,6 @@ import {
   requestVoid,
   type ProfileScoped,
 } from "./http";
-import type { DrawingSource, DrawingSpec } from '../drawing-spec';
 import type { ApiAttachment, ApiAttachmentSummary } from "./attachments";
 import type { ApiInspirationProcessingReceipt } from './inspiration-processing';
 import type { ApiInspirationSaveReceipt, InspirationSaveOptions } from './inspiration-save-requests';
@@ -446,23 +445,6 @@ export async function correctSaveReaction(id: string, line: string, closer: stri
     written since is then not marked as said. */
 export async function markReactionSaid(id: string, shown: string | null, options: ProfileScoped = {}): Promise<void> {
   await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/said${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { shown }, "Failed to mark the reaction said");
-}
-/** WHAT WAKA DREW OF IT (founder, 2026-12-28): a spec in words our own layout
-    turns into a drawing. `drawing`: being made now. `none`: there is none.
-    `first`: this person has not seen it draw itself yet. A line's `opens` is
-    false once home no longer says it in those words. */
-export type SaveDrawing = { spec: DrawingSpec; sentence: string; question: string; first: boolean; from: Array<{ thing: string; kind: DrawingSource; id: string; opens: boolean }> };
-export type SaveDrawingLook = { phase: "ready"; drawing: SaveDrawing } | { phase: "drawing" | "none" };
-/** It was opened: asks for the drawing, once however often it is opened. */
-export async function openSaveDrawing(id: string, signal?: AbortSignal): Promise<SaveDrawingLook> {
-  return postJson<SaveDrawingLook>(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing`), {}, "Failed to read the drawing", signal);
-}
-/** Looks again while it is being made; asks for nothing. */
-export async function fetchSaveDrawing(id: string, signal?: AbortSignal): Promise<SaveDrawingLook> {
-  return getJson<SaveDrawingLook>(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing`), "Failed to read the drawing", signal);
-}
-export async function markDrawingSeen(id: string): Promise<void> {
-  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing/seen`), {}, "Failed to mark the drawing seen");
 }
 /** The person pressed the earlier save the moment showed: counted, so
     whether that moment is worth following is measured (founder, 2026-12-26). */
