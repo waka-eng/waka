@@ -9543,7 +9543,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const felt = unheard ? null : feltOf(thought);
     if (felt?.kind !== 'try' || openingDay(Date.parse(felt.at)) !== openingDay()) return undefined;
     const chosen = triedOn(storageScope?.profileId, thought.body, felt);
-    return chosen ? { chat: true, ...goOn(chosen.id), ...(chosen.said ? { label: formatMessage(locale, 'feelTryChose', { what: chosen.said }) } : {}) }
+    return chosen ? { chat: true, ...goOn(chosen.id), ...(chosen.said ? { theirs: true, label: formatMessage(locale, 'feelTryChose', { what: chosen.said }) } : {}) }
       : { chat: true, disabled: talking, label: say('feelTryRow'), run: () => begin(say('feelTryAsk')) }; };
   /** The one row under a line: its page, or for a line that itself asks, the
       chat that answers it (its words open the page). Offline it is the page. */

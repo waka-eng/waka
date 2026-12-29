@@ -5207,6 +5207,31 @@ at 320: the picture's own bar had been taken away and its button left behind. **
 kept when the thing that held it went.** The way back is on the foot every page has, the same one,
 and the list ends above it with room for the largest text. **Held by** `picture-of-home`.
 
+### Law 10, again: they chose, and it asked them to choose again (2026-12-30)
+
+🔥 puts "오늘 할 것 하나 고르기" under a thought. They pressed it, chose watering a plant, came home, and the row asked
+them to choose. Pressed, it began a second talk that knew nothing of the first; the next day it stood there still.
+**The class: a control that starts something, and goes on offering to start it.** An offer that was taken says what
+came of it and leads there. The row says "오늘은 “화분에 물 주기”", in the words they said it in, and opens that talk; with
+nothing chosen yet it goes on with it. It is today's one thing, so tomorrow it is gone, and the 🔥 on the thought is
+not. No words are claimed for them: a nod, a question or a no is not a choice. It is read from the talk itself, so
+another phone says the same. The row is one line however long they said it: the thought does not move up for it. Two such talks also stood under one name in 지난 대화, our own sentence; each is called by
+what they said now. **Held by** `line-reactions-home`, `tried-today`, `line-reactions.db`. **Look next** at every
+row that begins a chat: does it know the one it began?
+
+### Law 7, again: the first one could be felt and the others could not (2026-12-30)
+
+"user should be able to react to these top of minds" was built on the first line alone. The one behind it, the early
+guess and a pattern said in the first line's place stood in the same bubble with nothing under WAKA, so a hand that
+had learned the five looked for them and found dark. **The class: a gesture kept to the place it was asked for.** Every
+thought WAKA has of them, said in home's bubble, has the same five in the same place, and what was pressed stays with its thought:
+on the dot it stands on, on every phone, after a newer guess, and into the first reading. What WAKA says it will do is
+true of each: a guess they love stays its days, one they refuse is not written again, and one that asks keeps its
+place behind. What has answers of its own keeps those: "Is this you?", a pattern still forming, a pair to find; and
+their own words and principles are theirs, not WAKA's to be felt. **Held by** `line-reactions-home`,
+`line-reactions.db`, `tried-today`. **Look next** at what WAKA says of one save when it stands
+as a dot: it goes by itself after its days and has no five yet.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

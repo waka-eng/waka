@@ -4780,6 +4780,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   transition: background-color 160ms var(--ease-settle);
 }
 
+.jar-char-bubble-theirs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jar-char-bubble-act:first-child { border-bottom-left-radius: 20px; }
 .jar-char-bubble-act:last-child { border-bottom-right-radius: 20px; }
 /* THE OUTER WORDS CLEAR THE CORNER (audit, 2026-12-06): a bubble is as wide
