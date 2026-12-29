@@ -172,8 +172,9 @@ it('offline with a reply watched as well: still one line and one press', async (
   expect(again()).toHaveLength(1);
 });
 it('says where a long paste was cut, and only there', async () => {
-  await mount(); await write('가'.repeat(3_999)); expect(host.textContent).not.toContain(say('worldConversationFits'));
-  await write('가'.repeat(4_000)); expect(host.textContent).toContain(say('worldConversationFits'));
+  await mount(); /* REPLACES the line at the limit: the rest of a paste had been cut away by then (2026-12-29). */
+  await write('가'.repeat(4_000)); expect(host.textContent).not.toContain(say('worldConversationTooLong'));
+  await write('가'.repeat(4_001)); expect(host.textContent).toContain(say('worldConversationTooLong'));
 });
 
 it('too many at once: it says it goes again, and it does, with no press', async () => {

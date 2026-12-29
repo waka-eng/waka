@@ -1470,7 +1470,6 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {storageFailed&&draft&&!draft.pending?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
         {full?<p className="chat-reply-status">{say('worldConversationFull')}</p>:null}
         {/* A long paste is cut where the field ends; it used to be cut and not said. */}
-        {!draft?.pending&&(draft?.content.length??0)>=4000?<p className="chat-reply-status" role="status">{say('worldConversationFits')}</p>:null}
         {/* WHY A PICK WAS NOT ADDED, in the line the box already speaks in —
             a photo that is not one, a file over the cap or off the list, a
             seventh. Cleared by the next pick. */}
