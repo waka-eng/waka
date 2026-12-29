@@ -370,7 +370,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
       ...placed.filter((save) => !seen.after?.mine.some((mark) => mark.inspirationId === save.inspirationId)).map((save): MineHere => ({ id: save.inspirationId, text: save.text, empty: wordless(save.kind), alsoBy: [], inCohort: goingIn(save.inspirationId) || !out.includes(save.inspirationId) })),
     ].filter((one) => one.inCohort || out.includes(one.id) || one.quote || one.alsoBy.length || !lit.includes(one.id));
     const note = Date.parse(moment.startsAt) <= Date.now() ? (
-      <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)}
+      <MomentNote key={moment.id} scope={scope} momentId={moment.id} groupId={cohortId} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)}
         /* A LINE MADE PUBLIC SAYS SO (rehearsal, 2026-12-28): the choice goes back to Private for the next line,
            and nothing on the page said this one was public until the page was opened again. The talk is looked at
            again, and it stands under the note with its word. */
