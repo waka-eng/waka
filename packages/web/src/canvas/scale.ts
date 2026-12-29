@@ -152,6 +152,9 @@ function zoomNow(): number {
   return typeof window === "undefined" ? 1 : zoomStep(window.visualViewport?.scale ?? 1);
 }
 
+/** The screen's own pixels for one, uncapped: what a picture of home is at least as sharp as. */
+export const screenRatio = (): number => window.devicePixelRatio;
+
 /** The scale for the window the product is actually running in. */
 export function renderScale(w: number, h: number): number {
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio;

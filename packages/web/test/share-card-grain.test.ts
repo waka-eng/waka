@@ -2,7 +2,7 @@
 /**
  * THE SHARE CARD'S GRAIN IS BUILT ONCE.
  *
- * The top of mind carries the home screen's paper grain. It used to be laid
+ * The card that asks a friend about two inspirations carries home's paper grain. It used to be laid
  * by reading and writing every pixel of the 1080 card on every redraw — a
  * beat after each keystroke. It is now one small seeded tile, made the first
  * time and composited after that.
