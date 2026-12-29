@@ -245,12 +245,24 @@ it('recovers a committed save by reading its current item, without another POST'
   expect(records()).toHaveLength(0);
 });
 
-it('cannot send before durable storage succeeds', async () => {
-  await act(async () => root.render(<Probe />));
+/* REPLACES "cannot send before durable storage succeeds": it kept a full phone
+   from saving anything at all, with the server right there (2026-12-29). The
+   reason it was written holds: every try goes under one id. */
+it('a phone that keeps nothing still sends, under one id for every try, and the page goes on sending it', async () => {
   const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
   try {
-    await act(async () => { expect(latest.start(input)).toBe(false); });
-    expect(latest.phase).toBe('storage_error'); expect(createInspiration).not.toHaveBeenCalled(); expect(fetchInspirationSaveRequest).not.toHaveBeenCalled();
+    vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({ status: 0, message: 'network unreachable' })).mockRejectedValueOnce(new Error('Lost response')).mockResolvedValue(source);
+    await act(async () => root.render(<Probe />));
+    expect(latest.phase).toBe('idle');
+    await act(async () => { expect(latest.start(input)).toBe(true); });
+    expect(latest.phase).toBe('uncertain'); expect(latest.waitsHere).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_100); });
+    const ids = vi.mocked(createInspiration).mock.calls.map(call => call[1]!.requestId);
+    expect(ids).toHaveLength(3); expect(new Set(ids).size).toBe(1);
+    expect(resolved).toHaveBeenCalledOnce(); expect(latest.phase).toBe('idle');
+    await act(async () => { await vi.advanceTimersByTimeAsync(200_000); });
+    expect(createInspiration).toHaveBeenCalledTimes(3);
   } finally { write.mockRestore(); }
 });
 

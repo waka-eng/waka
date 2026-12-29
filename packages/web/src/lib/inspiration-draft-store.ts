@@ -231,8 +231,9 @@ export async function clearInspirationDrafts(scope: ProfileStorageScope, options
 }
 
 /** Remove the submitted bytes only if the exact draft revision was saved.
- * Keep a small tombstone so an old tab cannot submit that cleared draft again. */
-export async function settleInspirationMediaDraft(scope: ProfileStorageScope, id: string, revision: number, inspirationId: string): Promise<boolean> {
+ * Keep a small tombstone so an old tab cannot submit that cleared draft again.
+ * `orOlder`: this phone could not write the later words down, and they were saved. */
+export async function settleInspirationMediaDraft(scope: ProfileStorageScope, id: string, revision: number, inspirationId: string, orOlder = false): Promise<boolean> {
   const owner = ownerKey(scope);
   return transaction('readwrite', (store, done, fail) => {
     const request = store.get(`${owner}:${id}`);
@@ -240,7 +241,7 @@ export async function settleInspirationMediaDraft(scope: ProfileStorageScope, id
       try {
         const prior = readStored(request.result, owner);
         if (!prior || prior.savedInspirationId) { done(true); return; }
-        if (prior.revision !== revision) { done(false); return; }
+        if (orOlder ? prior.revision > revision : prior.revision !== revision) { done(false); return; }
         store.put({ ...prior, text: '', linkText:'', media: [], recordingCandidate: null, savedInspirationId: inspirationId, revision: revision + 1, updatedAt: Date.now() } satisfies StoredDraft);
         done(true);
       } catch (reason) { fail(reason instanceof Error ? reason : new Error('Draft settlement failed')); }

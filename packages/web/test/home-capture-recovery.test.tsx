@@ -219,6 +219,18 @@ it.each([true,false])('a rapid double press saves once and settles the submitted
   expect(localStorage.getItem(profileStorageKey(scope,'draft')!)).toBeNull();
 });
 
+it.each([true,false])('a phone whose storage is full still saves, once, and lets go of the words (IndexedDB: %s)',async available=>{
+  if(!available)vi.stubGlobal('indexedDB',undefined);
+  await open('A deliberate capture.');
+  const full=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new DOMException('full','QuotaExceededError');});
+  try{
+    await act(async()=>{save().click();save().click();});
+    await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledOnce();expect(field()?.value||'').toBe('');});
+    await act(async()=>{await new Promise(done=>setTimeout(done,50));});
+    expect(createInspiration).toHaveBeenCalledOnce();
+  }finally{full.mockRestore();}
+});
+
 it('retains a newer draft with identical words when it is edited during save cleanup',async()=>{
   let release!:()=>void;storage.hold=new Promise(resolve=>{release=resolve;});
   await open('A deliberate capture.');

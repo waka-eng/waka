@@ -5850,6 +5850,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   // The immutable, owned intent is durable before anything is sent. A newer
   // draft can be written meanwhile, but cannot replace an unresolved save.
+  /* A PHONE THAT CANNOT KEEP THE DRAFT CAN STILL SEND IT (2026-12-29): full, or
+     refusing storage, it could save nothing while the server was right there.
+     Only a draft changed in another tab stops the press: that one asks. */
+  const keepDraft = async () => {
+    try { await composerDraft.flush(); }
+    catch (reason) { if (draftProblem(reason) === 'worldDraftChangedElsewhere') throw reason; }
+  };
   const uploadDraftFiles = async (media: InspirationDraftMedia[], controller: AbortController, current: () => void, submitted?: { id: string; revision: number }) => {
     if (!memoryScope) throw new DraftProblem('worldComposerUploadFailed');
     return uploadInspirationMedia({ media, profileId: memoryScope.profileId, signal: controller.signal,
@@ -5861,7 +5868,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         // Receipt storage is part of this submission. A human edit breaks
         // this revision chain and must survive the older save's settlement.
         if (submitted?.id === before.id && submitted.revision === before.revision) submitted.revision = composerDraft.current.current.revision;
-        await composerDraft.flush(); current();
+        await keepDraft(); current();
       },
     });
   };
@@ -5872,7 +5879,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     preparingInspirationRef.current = true; setPreparingInspiration(true); setMouthNote('');
     const epoch = ++composerEpoch.current, controller = new AbortController(); uploadController.current = controller;
     const current = () => { if (controller.signal.aborted || composerEpoch.current !== epoch) throw new Error('Save owner changed'); };
-    try { await composerDraft.flush(); current(); await uploadDraftFiles([item], controller, current); }
+    try { await keepDraft(); current(); await uploadDraftFiles([item], controller, current); }
     /* Said through the same catalogue as a keep: a draft that changed in
        another tab is that conflict (and offers a separate draft), not "the
        upload failed". */
@@ -6460,7 +6467,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     let late = false;
     const patience = window.setTimeout(() => { late = true; controller.abort(); }, DIRECT_SAVE_MS);
     try {
-      const flushing = composerDraft.flush();
+      const flushing = keepDraft();
       // Words and files are the snapshot taken by the press. Only our own
       // upload receipts advance its revision; human edits belong to the next draft.
       const pressedDraft = composerDraft.current.current;
@@ -6480,7 +6487,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (composerEpoch.current !== epoch) return;
         await leaveForTheLine(submittedReference, text, files.flatMap(item => item.uploaded ? [item.uploaded.key] : []));
       };
-      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope)))) { await wait(); return; }
+      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope)))) {
+        try { await wait(); return; }
+        catch (reason) { if (late) throw reason; /* this phone cannot hold the line: it is sent, and sent again, from this page */ }
+      }
       let submittedMedia = initialMedia;
       if (initialMedia.some(item => item.blob && !item.uploaded)) {
         try { submittedMedia = await uploadDraftFiles(initialMedia, controller, current, submittedReference); }
@@ -6491,7 +6501,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }
       const input = inspirationBody(text, submittedMedia, arrivedVia);
       if ((input.attachments?.length ?? 0) > KEEP_FILE_LIMIT) throw new DraftProblem('worldComposerTooManyFiles');
-      await composerDraft.flush();
+      await keepDraft();
       if (late) { await wait(); return; }
       current();
       /* The door, counted weekly and never shown: a note that began as a share. */
@@ -11967,7 +11977,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           linkText={composerDraft.draft.linkText ?? ''} onLinkText={composerDraft.setLinkText}
           recordingCandidate={composerDraft.draft.recordingCandidate}
           onChooseRecording={useNew => { composerDraft.chooseRecording(useNew); setMouthNote(''); void composerDraft.flush().catch(reason => sayMouthProblem(draftProblem(reason))); }}
-          locale={locale} ready={composerDraft.ready} fileDraftsAvailable={composerDraft.available} busy={preparingInspiration || checkingFiles}
+          locale={locale} ready={composerDraft.ready} busy={preparingInspiration || checkingFiles}
           uploadingId={uploadingMediaId} error={mouthNote || (composerDraft.error ? say(composerDraft.error) : '')}
           placements={composerDraft.draft.placements} onPlacements={composerDraft.updatePlacements} draftKey={composerDraft.draft.id}
           restoreCaret={mouthCaretRef.current}

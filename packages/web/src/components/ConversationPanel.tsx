@@ -436,7 +436,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const sendInFlight=Boolean(saying||busy&&sending);
   const writingStage=longWait||reply.waiting?(sendInFlight?'thinking':'still_writing'):!sendInFlight&&(reply.state?.phase==='running'||writingBeat)?'writing':'thinking';
   // The send guards as they stand now, for code that resumes after an await.
-  const guards=useRef({loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple};
+  const guards=useRef({loading,awaitingReply,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,focusFailed,conversation,focusPrinciple};
   useLayoutEffect(()=>{const node=body.current;if(!node||!conversation&&!sending&&!waitingVisible)return;const saved=restoredScroll.current;
     if(prependScroll.current){const previous=prependScroll.current;node.scrollTop=previous.top+node.scrollHeight-previous.height;lastTop.current=node.scrollTop;prependScroll.current=null;prepended.current=true;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;return;}
     if(saved){nearBottom.current=saved.nearBottom;node.scrollTop=saved.nearBottom?node.scrollHeight:saved.top;lastTop.current=node.scrollTop;restoredScroll.current=null;}
@@ -605,7 +605,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     return()=>controller.abort();
   },[scope.accountId,scope.profileId,id,journal,openingAttempt]);
   const save=async(byItself=false)=>{
-    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(Boolean(id)&&generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||storageFailed||focusFailed||id&&!conversation)return;
+    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(Boolean(id)&&generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||focusFailed||id&&!conversation)return;
 
     /* REPLIES UNKNOWN BECAUSE THE SERVER WAS UNREACHABLE: ask again first.
        Send used to be dead here — disabled as "loading" forever after a
@@ -652,7 +652,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       setError(current=>current===say('worldConversationUnreachable')?null:current);
       const g=guards.current,now=draftRef.current;
       if(now!==pressed||!now||!now.content.trim()&&!now.attachments?.length||uploadsRef.current.length||working.current||
-        g.loading||g.awaitingReply||g.storageFailed||g.focusFailed||(id&&!g.conversation))return;
+        g.loading||g.awaitingReply||g.focusFailed||(id&&!g.conversation))return;
     }
     if(!draftRef.current)return;
     // Who the chat is with, as it stands now (equal to the press, by the check above).
@@ -663,7 +663,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       ...(!id&&!current.pending&&!detached&&openingView?.binding?{opening:openingView.binding}:{}),
       ...(!id ? {conversationId:current.conversationId??crypto.randomUUID()} : {}) };
 
-    if(!keep(intent))return;const owner=lifecycle.current;working.current=true;setBusy(true);
+    /* a phone that cannot hold the draft can still send it, under this one id (2026-12-29) */
+    keep(intent);const owner=lifecycle.current;working.current=true;setBusy(true);
     const acknowledge = startJourney('chat_acknowledged');
     if (replies !== false) startReplyTiming(scope.profileId, id ?? intent.conversationId!, intent.revision + 1);
     // The notice clears only now, with the send actually begun (review): a pre-flight that bails keeps it, and its Retry.
@@ -798,7 +799,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     if(!id&&!next.conversationId)next.conversationId=crypto.randomUUID();
     if(!id&&next.opening===undefined&&openingView?.binding)next.opening=openingView.binding;
     if(carry&&next.writer===current!.writer&&next.conversationId===current!.conversationId)return current;
-    return keep(next)?next:null;
+    keep(next);return next;
   };
   const wanted=(key:string)=>uploadsRef.current.some(row=>row.key===key);
   const upload=async(item:Upload)=>{
@@ -887,8 +888,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
    * carry its own reason, and it also makes the condition readable, which
    * eight `||`s were not.
    */
-  const whyNoSend = storageFailed ? 'worldConversationDraftFailed' as const
-    : limitReached ? 'worldConversationLimitReached' as const
+  const whyNoSend = limitReached ? 'worldConversationLimitReached' as const
     /* GONE (404/410) IS GONE: never a Send onto a deleted conversation. The
        notice offers a new chat instead. */
     : reply.terminal === 'gone' ? 'worldConversationReplyGone' as const
@@ -940,7 +940,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const ownDrag=useRef(false);
   const arrived=(event:SyntheticEvent,data:DataTransfer)=>{const files=[...data.files];if(!files.length||attachOff||ownDrag.current)return;event.preventDefault();
     for(const door of ['photo','file'] as const){const some=files.filter(file=>file.type.startsWith('image/')===(door==='photo'));if(some.length)void pick(some,door);}};
-  const attachOff=!canCompose||busy||Boolean(draft?.pending)||vacant<=0||storageFailed,attachTitle=vacant<=0?say('worldAttachLimit'):undefined;
+  const attachOff=!canCompose||busy||Boolean(draft?.pending)||vacant<=0,attachTitle=vacant<=0?say('worldAttachLimit'):undefined;
   const anyFile=useRef<HTMLInputElement>(null);
   const tools=()=>mobile?<>
       <button type="button" className="waka-dock-tool" data-attach="" aria-label={say('worldAddAnything')} title={attachTitle??say('worldAddAnything')} disabled={attachOff}
@@ -1462,7 +1462,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             chat "your message is still here" spoke of a message that did not
             exist. */}
         {generationEnabled===false&&(conversation?.messages.length||sending)?<p className="chat-reply-status" role="status">{say('worldConversationRepliesUnavailable')}</p>:null}
-        {storageFailed?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
+        {storageFailed&&draft&&!draft.pending?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
         {full?<p className="chat-reply-status">{say('worldConversationFull')}</p>:null}
         {/* A long paste is cut where the field ends; it used to be cut and not said. */}
         {!draft?.pending&&(draft?.content.length??0)>=4000?<p className="chat-reply-status" role="status">{say('worldConversationFits')}</p>:null}

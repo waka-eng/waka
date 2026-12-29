@@ -384,18 +384,13 @@ it('offers a new chat, not a dead Retry, beside a failed send once the conversat
   expect(acts()).not.toContain('Send again');
   expect(acts()).toContain('New chat');
 });
-/* …and any other hold (here the draft can no longer be written down) offers
-   no Retry at all: the send button's own title names the reason. */
-it('offers no Retry beside a failed send while the draft cannot be saved',async()=>{
-  await mount();
+/* REPLACES "offers no Retry … while the draft cannot be saved": there is one, and it goes under the same id. */
+it('a send that failed can be sent again while the phone keeps nothing, under the same id',async()=>{
+  await mount();vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('Quota');});
   vi.mocked(saveConversationMessage).mockRejectedValueOnce(new Error('Response lost'));
-  await type('A thought');await click('Send');
-  /* 2026-12-28: the one Send again is the bar's; a dead one is not lit. */
-  const acts=()=>[...host.querySelectorAll<HTMLButtonElement>('.chat-notice[role="alert"] button, .chat-send')].filter(b=>!b.disabled).map(b=>b.textContent);
-  expect(acts()).toContain('Send again');
-  vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('Quota');});
-  await click('Send again');
-  expect(acts()).not.toContain('Send again');
+  await type('A thought');await click('Send');await click('Send again');
+  const ids=vi.mocked(saveConversationMessage).mock.calls.map(call=>call[2].id);
+  expect(ids).toHaveLength(2);expect(new Set(ids).size).toBe(1);
 });
 it('restores unsent words after reopening and forks edits instead of overwriting the previous writer',async()=>{
   /* THE DRAFT PICKER WENT; THE FORKING DID NOT. Two tabs still keep two
@@ -410,9 +405,10 @@ it('never restores another account’s draft',async()=>{
   await mount();await type('PRIVATE_DRAFT');await mount(id,{...scope,accountId:'different-account'});
   expect(host.querySelector('textarea')!.value).toBe('');expect(host.textContent).not.toContain('PRIVATE_DRAFT');
 });
-it('blocks sending on storage failure while keeping the visible words',async()=>{
+/* REPLACES "blocks sending on storage failure" (2026-12-29): a full phone could not chat at all. */
+it('a phone that cannot hold the draft says so, and sends',async()=>{
   await mount();vi.spyOn(Storage.prototype,'setItem').mockImplementationOnce(()=>{throw new Error('Quota');});await type('Still visible');
-  expect(host.querySelector('textarea')!.value).toBe('Still visible');expect(host.textContent).toContain('Copy your words before leaving.');await click('Send');expect(saveConversationMessage).not.toHaveBeenCalled();
+  expect(host.querySelector('textarea')!.value).toBe('Still visible');expect(host.textContent).toContain('This device can’t hold a draft. Send it before you leave.');await click('Send');expect(saveConversationMessage).toHaveBeenCalledOnce();
 });
 it('reuses the exact conversation id when creation response is lost',async()=>{
   vi.mocked(listConversations).mockResolvedValue({profileId:scope.profileId,conversations:[],generationEnabled:true});

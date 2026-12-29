@@ -138,10 +138,17 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     if (!submitted || !owner.current) return false;
     assertCurrent?.();
     const epoch = generation.current, scopeAtStart = owner.current;
-    await running.current;
+    if (blocked.current) await running.current?.catch(() => undefined); else await running.current;
     if (!alive.current || generation.current !== epoch) return false;
     assertCurrent?.();
-    const settled = supported.current ? await settleInspirationMediaDraft(scopeAtStart, submitted.id, submitted.revision, inspirationId) : true;
+    /* Not written down, and sent all the same (`keepDraft` in Home): what was
+       submitted is what is on the page, so the page lets go of it, or a second
+       press would save it twice. The older words this phone holds go too. */
+    const unkept = blocked.current && live.current.id === submitted.id && live.current.revision === submitted.revision;
+    const settled = !supported.current ? true
+      : unkept ? await settleInspirationMediaDraft(scopeAtStart, submitted.id, submitted.revision, inspirationId, true).catch(() => true)
+      : await settleInspirationMediaDraft(scopeAtStart, submitted.id, submitted.revision, inspirationId);
+    if (unkept && settled) { queue.current = []; blocked.current = false; setError(''); }
     if (!alive.current || generation.current !== epoch) return false;
     assertCurrent?.();
     // A newer draft keeps its words and new files, but not object tickets

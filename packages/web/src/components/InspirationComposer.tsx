@@ -322,7 +322,7 @@ export function InspirationComposer(props: {
   /** Where the caret was when the page was last on screen. */
   restoreCaret?: number;
   linkText: string; onLinkText: (value:string)=>void;
-  ready: boolean; fileDraftsAvailable: boolean; busy: boolean; error: string; uploadingId: string | null;
+  ready: boolean; busy: boolean; error: string; uploadingId: string | null;
   save: ReturnType<typeof useAuthoredSave>; recording: ReturnType<typeof useAudioRecording>;
   inputRef: Ref<HTMLTextAreaElement>;
   /** When the draft under this page was last touched, so a note restored
@@ -696,7 +696,6 @@ export function InspirationComposer(props: {
           onRemove={() => props.onRemove(item.id)}
           onRetry={() => props.onRetryFile(item.id)} />;
       }} />}
-    {props.ready && !props.fileDraftsAvailable ? <p className="jar-composer-storage-note">{say('worldComposerFilesUnavailable')}</p> : null}
     {addingLink ? <div className="jar-composer-link">
       <input ref={linkInput} type="url" value={link} disabled={blocked} aria-label={say('worldPasteTheLink')} placeholder="https://" onChange={event => { event.target.setCustomValidity(''); props.onLinkText(event.target.value); }}
         onKeyDown={event=>{if(event.key==='Enter'&&!event.nativeEvent.isComposing&&!event.repeat){event.preventDefault();event.stopPropagation();submit();}}} />
