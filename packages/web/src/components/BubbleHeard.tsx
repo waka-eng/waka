@@ -32,6 +32,7 @@ export function heardFrom(within: ParentNode): string {
 export function BubbleHeard({ within, here }: { within: RefObject<HTMLElement>; /** The place the bubble is in is on screen. */ here: boolean }) {
   const [heard, setHeard] = useState('');
   const last = useRef(''), before = useRef(new Set<string>());
+  const standing = useRef(''); standing.current = heard;
   useEffect(() => {
     const place = within.current;
     if (!here || !place || typeof MutationObserver === 'undefined') return;
@@ -44,7 +45,11 @@ export function BubbleHeard({ within, here }: { within: RefObject<HTMLElement>; 
       if (before.current.has(now) && !pressedLately(2_500)) return;
       before.current.add(now); setHeard(now);
     }, TOGETHER_MS); };
-    const watch = new MutationObserver(listen);
+    const watch = new MutationObserver(() => {
+      /* What was put away goes with its bubble, not eight seconds after it. */
+      if (standing.current && heardFrom(place) !== standing.current) setHeard('');
+      listen();
+    });
     watch.observe(place, { childList: true, characterData: true, subtree: true });
     listen();
     return () => { window.clearTimeout(timer); watch.disconnect(); };

@@ -72,11 +72,21 @@ it('says a line again when it was pressed for, and not when it only comes back',
   await draw(<Home says="two" />); await later(400);
   await later(5000);
   await draw(<Home says="one" />); await later(400);
-  expect(region().textContent).toBe('two');
+  /* 'one' is not said again; and 'two', which is no longer up, does not stay behind it (2026-12-29) */
+  expect(region().textContent).toBe('');
   await draw(<Home says="two" />); await later(400);
   await act(async () => { document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
   await draw(<Home says="one" />); await later(400);
   expect(region().textContent).toBe('one');
+});
+
+it('keeps nothing of a line that was put away', async () => {
+  await draw(<Home says="Use another photo." />); await later(400);
+  expect(region().textContent).toBe('Use another photo.');
+  await draw(<Home says="You keep the quiet ones." />);
+  expect(region().textContent, 'a line that is gone from the bubble was left to land on').toBe('');
+  await later(400);
+  expect(region().textContent).toBe('You keep the quiet ones.');
 });
 
 it('reads a save in its own voice and the question about it in another', async () => {
