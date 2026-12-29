@@ -100,17 +100,33 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
   const abort = () => controller.abort(init.signal?.reason);
   if (init.signal?.aborted) abort();
   else init.signal?.addEventListener('abort', abort, { once: true });
-  const timeout = setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), 20_000);
+  /* THE APP WAITS AS LONG AS THE WEB DOES (2026-12-29). It cut every request
+     off at twenty seconds, a save or a long import with it, and said "no
+     answer" to what the server was still doing. A read has the same twenty for
+     its first word, a write its minute; what comes after has a minute more, so
+     a long archive on a slow phone is not cut while it arrives. */
+  const late = () => controller.abort(new DOMException('Request timed out', 'TimeoutError'));
+  const reads = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase());
+  let timeout = setTimeout(late, reads ? READ_FIRST_BYTE_MS : WRITE_FIRST_BYTE_MS);
   try {
     const response = await fetch(url, { ...init, headers, credentials: 'omit', redirect: 'error', signal: controller.signal });
+    clearTimeout(timeout);
+    timeout = setTimeout(late, WRITE_FIRST_BYTE_MS);
     if (response.status === 401 && token) await nativeSession.clearIfCurrent(version, token);
-    // Resource APIs are buffered JSON/markdown, not upload streams. Keep the
+    // Resource APIs are buffered JSON/markdown, not upload streams. Keep a
     // deadline active through body transfer rather than only response headers.
     const body = response.status === 204 || response.status === 205 || response.status === 304 ? null : await response.arrayBuffer();
     return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
   } finally {
     clearTimeout(timeout); init.signal?.removeEventListener('abort', abort);
   }
+}
+
+/** Whether somebody's session is held on this phone. No word on whether the
+    server still takes it, and never a reason to show anything of theirs. */
+export async function sessionHeldHere(): Promise<boolean> {
+  if (!isMobileBuild) return false;
+  try { return await nativeSession.read() !== null; } catch { return false; }
 }
 
 let revoking: Promise<void> | undefined;

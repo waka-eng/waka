@@ -82,6 +82,31 @@ describe('native resource transport', () => {
       await vi.advanceTimersByTimeAsync(20_000); await timeout;
     } finally { vi.useRealTimers(); }
   });
+  it('a write that takes half a minute is waited for, as on the web, and an answer that keeps arriving is not cut', async () => {
+    vi.useFakeTimers();
+    try {
+      let answer!: (response: Response) => void, signal!: AbortSignal;
+      vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+        answer = resolve; signal = init.signal!;
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      })));
+      const saved = apiFetch(`${origin}/api/inspirations`, { method: 'POST', body: '{}' });
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(signal.aborted).toBe(false);
+      answer(Response.json({ ok: true })); expect((await saved).status).toBe(200);
+      const never = apiFetch(`${origin}/api/inspirations`, { method: 'POST', body: '{}' }), over = expect(never).rejects.toMatchObject({ name: 'TimeoutError' });
+      await vi.advanceTimersByTimeAsync(60_000); await over;
+
+      const archive = apiFetch(`${origin}/api/inspirations`);
+      await vi.advanceTimersByTimeAsync(19_000);
+      let send!: ReadableStreamDefaultController<Uint8Array>;
+      answer(new Response(new ReadableStream({ start: one => { send = one; } })));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(signal.aborted).toBe(false);
+      send.enqueue(new TextEncoder().encode('{"ok":true}')); send.close();
+      expect(await (await archive).json()).toEqual({ ok: true });
+    } finally { vi.useRealTimers(); }
+  });
   it('retries retired logout with its own credential without reviving the viewer', async () => {
     await nativeSession.adopt(token, nativeSession.beginChange()); await nativeSession.clear();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));

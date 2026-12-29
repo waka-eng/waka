@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { fetchAttachmentUrl, fetchOriginalUrl, isOnlyOriginal, type ApiMessageAttachment } from '../lib/api';
 import { fileSizeWords } from '../lib/api/file-accept';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
+import { isMobileBuild, platformServices } from '../lib/platform';
 import { HomeActionIcon } from './HomeActionIcon';
 
 /* A PHOTO OR FILE UNDER WHAT WAS SAID. A message attachment carries no URL:
@@ -60,19 +61,23 @@ function useAttachmentUrl(id: string, read = fetchAttachmentUrl) {
     click.current?.abort();
     const controller = new AbortController();
     click.current = controller;
-    const tab = openBlankTab();
+    /* THE APP HAS NO TABS (2026-12-29). A blank one opens nothing on an iPhone
+       and is the app itself on Android, which then left for the file. The
+       phone's own page over the app shows it, as a saved picture's original does. */
+    const tab = isMobileBuild ? null : openBlankTab();
     void read(id, controller.signal).then(url => {
       if (controller.signal.aborted) { tab?.close(); return; }
       readAt.current = Date.now();
       setState({ url, failed: false });
       if (tab) sendTab(tab, url);
+      else if (isMobileBuild) return platformServices().then(services => services.openFile?.(url));
     }).catch(() => {
       tab?.close();
       if (!controller.signal.aborted) setState({ url: null, failed: true });
     });
   }, [id, read]);
   const onLinkClick = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
-    if (Date.now() - readAt.current < STALE_AFTER_MS) return;
+    if (!isMobileBuild && Date.now() - readAt.current < STALE_AFTER_MS) return;
     event.preventDefault();
     openFresh();
   }, [openFresh]);
