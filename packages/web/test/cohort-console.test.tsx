@@ -28,6 +28,7 @@ const net = vi.hoisted(() => ({
   proposed: 0,
   podReadCalls: 0,
   rounds: 0,
+  few: false,
   stepRuns: 0,
   stepFails: false,
   keepers: 3,
@@ -169,6 +170,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   suggestMeetings: async () => {
     if (net.offline) throw new Error('offline');
     net.rounds += 1;
+    if (net.few) return { suggested: null, totals: {} };
     return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } };
   },
   proposePods: async () => {
@@ -210,6 +212,7 @@ beforeEach(() => {
     proposed: 0,
     podReadCalls: 0,
     rounds: 0,
+    few: false,
     stepRuns: 0,
     stepFails: false,
     keepers: 3,
@@ -372,6 +375,19 @@ it('Who joined shows single consent summary, flags older notice versions, and sh
   await open('/cohort-console/c/c-1/people');
   expect($('[data-nobody]')?.textContent).toContain('아직 아무도 참여하지 않았어요');
   expect($('[data-link]')).not.toBeNull();
+});
+
+/* With one or two pairs the console said only that there were new ones, as if
+   the class had been matched. The line says it was few, and why. */
+it('says when only a few were paired, and why, with no number', async () => {
+  net.few = true;
+  await open('/cohort-console/c/c-1/meetings');
+  await press('[data-act="suggest-meetings"]');
+  await press('[data-act="confirm-suggest-meetings"]');
+  const said = $('[data-meet-said]')?.textContent ?? '';
+  expect(said).toContain('몇 명만 새로 이어 줬어요.');
+  expect(said).toContain('공개한 메모가 통하는 사람이 아직 적어요.');
+  expect(said).not.toMatch(/\d/);
 });
 
 it('Meetings requires confirmation before suggesting, shows totals, nobody-new, and failure', async () => {

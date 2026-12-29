@@ -56,7 +56,7 @@ const sameLines = (left: Entry[], right: Entry[]) => left.length === right.lengt
  */
 export function useHeldReading(entries: readonly Entry[] | null, state: { away: boolean; moving: boolean; asked?: boolean; scope?: string | null }): Lines {
   const scope = state.scope ?? null, day = openingDay(), asked = state.asked === true;
-  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined), [entries, scope, day, asked]);
+  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined, scope ? day : undefined), [entries, scope, day, asked]);
   const shown = useRef(latest);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const leftWindow = useRef(false);

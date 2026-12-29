@@ -4891,6 +4891,28 @@ another chat stay there; and the next new chat begins on a line again. **Held by
 `chat-back-to-past-chats`, `chat-from-line`. **Look next** at the day's sitting and
 at home's bubble: each can be passed, neither says how to have it quiet.
 
+### Law 1, again: a light is a claim, so it is never made falsely (2026-12-29)
+
+Found by drawing two of their own side by side: "둘 다 ‘아직’에서 멈췄어요" stood
+under two inspirations that both say 아직, and nothing was lit. 아직 was on the
+list of words any two share, and a verb under two endings was two words. Counting
+thirty invented pairs found worse: eight of twenty Korean pairs lit something
+false (있었다 in both, an apple and an apology, 사이 in 사이다).
+
+The class: what is lit says "this is where they meet". Held by: a small word is
+lit only when the line is about it (quoted, or standing alone in it); a verb is
+one word under its endings (`shared-verbs.ts`); one spelling that is two words, a
+word of any day and a particle never are. Thirty pairs, none lit falsely
+(`test/fixtures/shared-words-pairs.ts`): a new false light is added there first.
+
+And "다른 메모 옆에 놓기" (the founder): one stays, another they are already
+written about with comes beside it. WHICH LEADS: this one, and the next question
+is the first thing behind the ⋯. Law 12: another of their own is brought in one
+press, and a question asks them to go on. When there is no other, the question is
+the row, so going through them ends in it. One row, never two (Law 4). The one
+that stays is never drawn again and never pushed under the fold (Law 6): beside a
+photo at 320 it was, so on a short phone the photo, not their words, gives way.
+
 ### Law 1, again: near is not alike (2026-12-29)
 
 No complaint; from two organizers' talk about how to find somebody's people.
@@ -4967,6 +4989,32 @@ Held by `became-beside-words`, `saved-moment-payoff`, `drawings-gone.db` and
 **Look next** at anything else that stands in place of a sentence, or that a page waits
 for before it says what it already knows.
 
+### Law 1, again: the file a phone really hands over (2026-12-29)
+
+Found by reading what KakaoTalk exports: a chat that holds photos comes out as a
+.zip, and "파일 고르기" said "나와의 채팅" and would not take it. A file of a kind
+nothing takes ended the press in silence too.
+
+**The class: a door that names a thing and refuses the shape it comes in.** The words
+in a zip are now taken out on the device and shown before Save, as a plain file's are.
+Photos in it stay out and the page says so. A chat with somebody else in it stays out,
+also when it is split so that each part holds one of them alone. A zip that is locked,
+holds a zip, has a name that climbs out of its folder, or unpacks past what one file
+may be is turned away in one sentence, by what comes out of it and never by what it
+says of itself. **Held by** `zip-words`.
+
+**Look next** at what each other row in Settings names, and whether that is what the
+other app gives.
+
+### Law 1, again: a round that paired only a few says so (2026-12-29)
+
+Found on the console: when one or two pairs came out of a round, it said "New pairs
+suggested", as if the class had been matched, and the organizer could not know why
+most were not. It now says a few were paired and the reason: among those not paired
+before, few have made something public that they share. No number, because the server
+gives none under five people. **The class: a result told without its size or its
+cause.** **Held by** `cohort-console`.
+
 ### Law 5, inside the installed app (2026-12-29)
 
 Found by asking, of every place the web asks its browser for something, what answers it inside the app.
@@ -4996,6 +5044,28 @@ says "로그인이 풀렸어요" and the first screen is for strangers again. **
 `stay-signed-in.db`, `session-ended-says-so`. **Look next** at the app on a phone, which still
 opens on the first screen when its session ends, and at the other clocks that run from a
 beginning (a join link, a waiting password sign-up).
+
+### Law 12, again: an answer can be one press (2026-12-29)
+
+> *"user should be able to react to these top of minds"*
+> *"i want them to be able to react via emoji somehow"*
+> *"so reacting is so easy"*
+
+**WAKA said something about them every day, and to answer they had to open a page and find words.** Everything
+between "that is so me" and a sentence typed in a chat was lost. **The class: a statement whose only answers
+cost more than what they feel.** Five emoji stand under WAKA where there was only dark, one press each, and the
+same press takes it back. Six ways were drawn; the others hid them behind a hold, a mark or a menu.
+
+- **Each one changes something, and WAKA says what in the same breath.** 💓 stays days longer, 😳 is a yes the
+  next writer reads, 🔥 turns the row into one small thing to do, 🤔 goes and comes back once, 🙅 is never said
+  again. One that would do nothing is not offered. A promise that could not be kept was reworded: "the next
+  thought goes on from here" became "I'll look at this when I write the next one".
+- **No second rule.** The yes and the no are the ones there were, so everything that reads them already knows.
+- **Taking it back takes all of it back**, on every device. The line does not move until they leave.
+- No counts, no history of presses, nothing asked why.
+
+Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
+to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
 ### Law 1, for whoever reads a report: what the page can tell is told (2026-12-29)
 

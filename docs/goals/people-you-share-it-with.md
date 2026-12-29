@@ -177,7 +177,7 @@ told that and where to write. Nothing outside the page tells a reader that one w
 
 - 2026-12-29: the page where reports are read, and the week's places joined to the suggestion to
   meet. A suggestion says no more why two people were brought together.
-- 2026-12-29: the ground is built, behind `WAKA_PEOPLE` (off): `/api/people`, migration 0153,
+- 2026-12-29: the ground is built, behind `WAKA_PEOPLE` (off): `/api/people`, migration 0154,
   `people-*.ts`. No screen, no provider for notices, no reader for reports, and no source of
   meeting places joined yet. Erasing an account also takes that person's line off the other's
   page, which looks the same as a line they took away themselves: a name stands on a card only

@@ -86,9 +86,11 @@ export const saveReactions = pgTable('save_reactions', {
   closerAt: timestamp('closer_at', { withTimezone: true }),
   /* SUPERSEDED (migration 0130): what the moment came to is kept in
      `save_moments` below, which does not need a line to exist. This column
-     is neither written nor read now; its rows were copied across, and it
-     stays only because migrations here are additive. */
-  moment: jsonb('moment').$type<StoredSaveMoment>(),
+     stopped being written and read there; its rows were copied across.
+     Since 2026-12-29 it holds, only behind `WAKA_LINE_WORDS`, the words the
+     line stands on in each of its two (`lib/line-words.ts`), under a key of
+     their own, so no migration was needed. */
+  moment: jsonb('moment').$type<StoredSaveMoment | { standsOn: { own: string; other: string } }>(),
 }, (table) => ({
   closerShape: check('save_reactions_closer_check', sql`num_nulls(${table.closer}, ${table.closerTo}, ${table.closerAt}) IN (0, 3)
     AND (${table.closer} IS NULL OR (char_length(${table.closer}) BETWEEN 1 AND 2000 AND char_length(${table.closerTo}) BETWEEN 1 AND 160))`),

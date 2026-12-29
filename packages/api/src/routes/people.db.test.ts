@@ -35,12 +35,13 @@ describe("turning it on, and the one line", () => {
   it("off: every address answers as if nobody made it, and nothing looks", async () => {
     const p = await person(); await mind(p);
     const off = as(p, { available: false }), out = as(p, { available: false, signedOut: true });
-    for (const [method, path, body] of [["get", "/"], ["put", "/finding", { on: true, revision: 0 }], ["post", "/chats", { topic: "x", as: "colour" }], ["post", "/links/join", { token: "x", as: "colour" }], ...onChat(NOWHERE, NOWHERE, NOWHERE)] as Array<[string, string, unknown?]>) {
+    for (const [method, path, body] of [["get", "/"], ["put", "/finding", { on: true, revision: 0 }], ["post", "/chats", { topic: "x", as: "colour" }], ["post", "/links/join", { token: "x", as: "colour" }], ["post", "/links/open", { token: "x" }], ["post", `/found/${NOWHERE}/answer`, { answer: "yes" }], ["post", `/found/${NOWHERE}/report`, { reason: "other" }], ["del", `/lines/${NOWHERE}`], ["put", "/device", { installation: NOWHERE, platform: "ios", token: "x" }], ["del", "/device", { installation: NOWHERE }], ...onChat(NOWHERE, NOWHERE, NOWHERE)] as Array<[string, string, unknown?]>) {
       const said = await (off as any)[method](path, body);
       expect([said.status, said.text], path).toEqual([404, "404 Not Found"]);
     }
     expect((await out.post("/links/open", { token: "x" })).text).toBe("404 Not Found");
     expect((await t.sql`SELECT 1 FROM people_finding`).length).toBe(0);
+    expect(Object.keys(await assembleProfileExport(t.db as never, p.profileId)).filter((key) => key.startsWith("people")), "and their file says nothing of it").toEqual([]);
   });
 
   it("is offered once, to somebody who could be found, and shows the thoughts a line can begin from", async () => {
