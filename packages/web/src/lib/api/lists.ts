@@ -1,0 +1,323 @@
+/**
+ * Client for `/api/lists`, `/api/admin/cohorts`, and `/api/groups/:groupId/lists`
+ * — mirrors `packages/api/src/routes/lists.ts`, `admin-cohorts.ts`, and
+ * `lib/broadcast-lists.ts` (goal `broadcast-lists`).
+ */
+import type { ApiWhoElsePerson } from "./cohorts";
+import { ApiError, apiPath, getJson, postJson, putJson, requestVoid } from "./http";
+
+export type ApiBroadcastAudience = "cohort";
+export type ApiBroadcastStatus = "draft" | "published" | "archived";
+export type ApiBroadcastItemKind = "text" | "link";
+export type ApiBroadcastSourceKind = "manual" | "tiro" | "captain" | "external";
+
+export interface ApiReaderBroadcastItem {
+  id: string;
+  position: number;
+  kind: ApiBroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  revision: number;
+  saved: {
+    inspirationId: string;
+    itemRevision: number;
+    times: number;
+    savedAt: string;
+    inCohort?: boolean;
+    whoElse?: ApiWhoElsePerson[];
+    reflection?: string | null;
+  } | null;
+  saveTimes: number;
+  dismissedAt: string | null;
+}
+
+export interface ApiReaderBroadcastFeedItem {
+  id: string;
+  listId: string;
+  listTitle: string;
+  groupId: string;
+  groupName: string;
+  position: number;
+  kind: ApiBroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  revision: number;
+  saveTimes: number;
+  publishedAt: string;
+  dismissedAt: string | null;
+}
+
+export interface ApiReaderBroadcastFeed {
+  shared: ApiReaderBroadcastFeedItem[];
+  archived: ApiReaderBroadcastFeedItem[];
+}
+
+export interface ApiReaderBroadcastListSummary {
+  id: string;
+  audience: ApiBroadcastAudience;
+  groupId: string | null;
+  groupName: string | null;
+  groupMomentId: string | null;
+  momentTitle: string | null;
+  title: string;
+  intro: string | null;
+  revision: number;
+  publishedAt: string;
+  preview: string | null;
+  itemCount: number;
+  isNew: boolean;
+  cueEligible: boolean;
+  openedAt: string | null;
+}
+
+export interface ApiReaderBroadcastListDetail extends ApiReaderBroadcastListSummary {
+  items: ApiReaderBroadcastItem[];
+}
+
+export interface ApiBroadcastItemInput {
+  id?: string;
+  kind: ApiBroadcastItemKind;
+  body: string;
+  secondaryText?: string | null;
+  attribution?: string | null;
+  url?: string | null;
+}
+
+export interface ApiAuthoredBroadcastItem {
+  id: string;
+  position: number;
+  kind: ApiBroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  revision: number;
+  savers: number | null;
+}
+
+export interface ApiAuthoredBroadcastList {
+  id: string;
+  audience: ApiBroadcastAudience;
+  groupId: string | null;
+  groupMomentId: string | null;
+  momentTitle: string | null;
+  title: string;
+  intro: string | null;
+  status: ApiBroadcastStatus;
+  sourceKind: ApiBroadcastSourceKind;
+  revision: number;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  counts: {
+    openers: number | null;
+    savers: number | null;
+  };
+  items: ApiAuthoredBroadcastItem[];
+}
+
+export interface ApiAdminCohort {
+  id: string;
+  name: string;
+  timezone: string;
+  joinCode: string;
+  people: number;
+  seated: boolean;
+  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
+}
+
+/** GET /api/lists — published cohort lists readable by the signed-in human profile. */
+export async function fetchReadableLists(signal?: AbortSignal): Promise<ApiReaderBroadcastListSummary[]> {
+  try {
+    const body = await getJson<{ lists: ApiReaderBroadcastListSummary[] }>(
+      apiPath("/lists"),
+      "Failed to load shared lists",
+      signal,
+    );
+    return Array.isArray(body.lists) ? body.lists : [];
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return [];
+    throw error;
+  }
+}
+
+/** GET /api/lists/:id — one published cohort list with all items and reader save status. */
+export async function fetchReadableList(listId: string, signal?: AbortSignal): Promise<ApiReaderBroadcastListDetail> {
+  const body = await getJson<{ list: ApiReaderBroadcastListDetail }>(
+    apiPath(`/lists/${encodeURIComponent(listId)}`),
+    "Failed to load this list",
+    signal,
+  );
+  if (!body.list) throw new ApiError({ status: 404, message: "List not found" });
+  return body.list;
+}
+
+/** PUT /api/lists/:id/opened — record that this reader opened the list. */
+export async function markListOpened(listId: string, signal?: AbortSignal): Promise<void> {
+  await requestVoid(apiPath(`/lists/${encodeURIComponent(listId)}/opened`), "PUT", undefined, "Failed to mark list opened", signal);
+}
+
+/** GET /api/lists/items — flat unconfirmed (shared) and passed (archived) broadcasted inspirations. */
+export async function fetchBroadcastFeed(signal?: AbortSignal): Promise<ApiReaderBroadcastFeed> {
+  try {
+    const body = await getJson<Partial<ApiReaderBroadcastFeed>>(
+      apiPath("/lists/items"),
+      "Failed to load shared inspirations",
+      signal,
+    );
+    return {
+      shared: Array.isArray(body.shared) ? body.shared : [],
+      archived: Array.isArray(body.archived) ? body.archived : [],
+    };
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+      return { shared: [], archived: [] };
+    }
+    throw error;
+  }
+}
+
+/** PUT /api/lists/items/:itemId/dismiss — pass/archive a broadcasted inspiration. */
+export async function dismissBroadcastItem(itemId: string, signal?: AbortSignal): Promise<void> {
+  await requestVoid(
+    apiPath(`/lists/items/${encodeURIComponent(itemId)}/dismiss`),
+    "PUT",
+    undefined,
+    "Failed to archive item",
+    signal,
+  );
+}
+
+export interface CreateBroadcastListPayload {
+  title: string;
+  intro?: string | null;
+  groupMomentId?: string | null;
+  sourceKind?: ApiBroadcastSourceKind;
+  items?: ApiBroadcastItemInput[];
+}
+
+export interface UpdateBroadcastListPayload {
+  expectedRevision: number;
+  title: string;
+  intro?: string | null;
+  groupMomentId?: string | null;
+  items: ApiBroadcastItemInput[];
+}
+
+export interface BroadcastAuthorApi {
+  list(signal?: AbortSignal): Promise<ApiAuthoredBroadcastList[]>;
+  create(input: CreateBroadcastListPayload): Promise<ApiAuthoredBroadcastList>;
+  update(listId: string, input: UpdateBroadcastListPayload): Promise<ApiAuthoredBroadcastList>;
+  publish(listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList>;
+  archive(listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList>;
+}
+
+/** Admin hub cohort list & cohort-targeted broadcast authoring (`/api/admin/cohorts`). */
+export async function fetchAdminCohorts(signal?: AbortSignal): Promise<ApiAdminCohort[]> {
+  const body = await getJson<{ cohorts: ApiAdminCohort[] }>(apiPath("/admin/cohorts"), "Failed to load programs", signal);
+  return Array.isArray(body.cohorts) ? body.cohorts : [];
+}
+
+export async function createAdminCohort(name: string, timezone: string): Promise<ApiAdminCohort> {
+  return (
+    await postJson<{ cohort: ApiAdminCohort }>(
+      apiPath("/admin/cohorts"),
+      { name, timezone },
+      "Failed to create program",
+    )
+  ).cohort;
+}
+
+export async function fetchAdminCohortLists(
+  groupId: string,
+  signal?: AbortSignal,
+): Promise<{ cohort: ApiAdminCohort; lists: ApiAuthoredBroadcastList[] }> {
+  const body = await getJson<{ cohort: ApiAdminCohort; lists: ApiAuthoredBroadcastList[] }>(
+    apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/lists`),
+    "Failed to load lists",
+    signal,
+  );
+  return { cohort: body.cohort, lists: Array.isArray(body.lists) ? body.lists : [] };
+}
+
+export async function createAdminCohortList(
+  groupId: string,
+  input: CreateBroadcastListPayload,
+): Promise<ApiAuthoredBroadcastList> {
+  return (
+    await postJson<{ list: ApiAuthoredBroadcastList }>(
+      apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/lists`),
+      input,
+      "Failed to create list",
+    )
+  ).list;
+}
+
+export async function updateAdminCohortList(
+  groupId: string,
+  listId: string,
+  input: UpdateBroadcastListPayload,
+): Promise<ApiAuthoredBroadcastList> {
+  return (
+    await putJson<{ list: ApiAuthoredBroadcastList }>(
+      apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}`),
+      input,
+      "Failed to update list",
+    )
+  ).list;
+}
+
+export async function publishAdminCohortList(
+  groupId: string,
+  listId: string,
+  expectedRevision: number,
+): Promise<ApiAuthoredBroadcastList> {
+  return (
+    await postJson<{ list: ApiAuthoredBroadcastList }>(
+      apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}/publish`),
+      { expectedRevision },
+      "Failed to publish list",
+    )
+  ).list;
+}
+
+export async function archiveAdminCohortList(
+  groupId: string,
+  listId: string,
+  expectedRevision: number,
+): Promise<ApiAuthoredBroadcastList> {
+  return (
+    await postJson<{ list: ApiAuthoredBroadcastList }>(
+      apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}/archive`),
+      { expectedRevision },
+      "Failed to take down list",
+    )
+  ).list;
+}
+
+/** Cohort organizer list authoring (`/api/groups/:groupId/lists`). */
+export async function fetchCohortLists(groupId: string, signal?: AbortSignal): Promise<ApiAuthoredBroadcastList[]> {
+  const body = await getJson<{ lists: ApiAuthoredBroadcastList[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/lists`), "Failed to load cohort lists", signal);
+  return Array.isArray(body.lists) ? body.lists : [];
+}
+
+export async function createCohortList(groupId: string, input: CreateBroadcastListPayload): Promise<ApiAuthoredBroadcastList> {
+  return (await postJson<{ list: ApiAuthoredBroadcastList }>(apiPath(`/groups/${encodeURIComponent(groupId)}/lists`), input, "Failed to create cohort list")).list;
+}
+
+export async function updateCohortList(groupId: string, listId: string, input: UpdateBroadcastListPayload): Promise<ApiAuthoredBroadcastList> {
+  return (await putJson<{ list: ApiAuthoredBroadcastList }>(apiPath(`/groups/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}`), input, "Failed to update cohort list")).list;
+}
+
+export async function publishCohortList(groupId: string, listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList> {
+  return (await postJson<{ list: ApiAuthoredBroadcastList }>(apiPath(`/groups/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}/publish`), { expectedRevision }, "Failed to publish cohort list")).list;
+}
+
+export async function archiveCohortList(groupId: string, listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList> {
+  return (await postJson<{ list: ApiAuthoredBroadcastList }>(apiPath(`/groups/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}/archive`), { expectedRevision }, "Failed to take down cohort list")).list;
+}

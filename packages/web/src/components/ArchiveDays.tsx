@@ -227,7 +227,7 @@ export function useObservedHeight(node: HTMLElement | null, name: string, holder
  * what goes in it, fed the month the thread is showing (`onActiveMonth`).
  */
 export function DaysPin({ month, now, locale, finding = false, chips }: {
-  month: ArchiveMonth<Inspiration>;
+  month?: ArchiveMonth<Inspiration>;
   now: number;
   locale: SupportedLocale;
   /** The field is open, and takes the month's place in the row. */
@@ -236,7 +236,7 @@ export function DaysPin({ month, now, locale, finding = false, chips }: {
 }): JSX.Element {
   return (
     <>
-      {finding ? null : <h3 className="waka-days-month-name">{monthWords(month.ms, now, locale)}</h3>}
+      {finding || !month ? null : <h3 className="waka-days-month-name">{monthWords(month.ms, now, locale)}</h3>}
       {chips}
     </>
   );

@@ -236,7 +236,8 @@ describe('two students, one cohort', () => {
     const preview = await (await appFor(null).request(`/api/groups/join/${cohort.joinCode}?locale=ko-KR`)).json() as { name: string; notice: { version: string; paragraphs: string[] } };
     expect(preview.name).toBe('SNUTI 2027 서울');
     expect(preview.notice.version).toBe(COHORT_NOTICE_VERSION);
-    expect(preview.notice.paragraphs.join(' ')).toContain('함께 보기');
+    expect(preview.notice.paragraphs.join(' ')).toContain('공개');
+    expect(preview.notice.paragraphs.join(' ')).toContain('공유 모음');
     expect(Object.keys(preview).sort()).toEqual(['name', 'notice']);
     /* the language recorded is the one the notice was shown in, not the profile's */
     const b = await seedPerson('B', { locale: 'ko-KR' });

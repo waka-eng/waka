@@ -340,3 +340,14 @@ it('never forwards a proxy hop count to a deployed function (refused until the A
  expect(sstConfig).not.toContain('WAKA_TRUSTED_PROXY_HOPS');
  expect(sstConfig).not.toContain('WAKA_ORIGIN_SECRET');
 });
+
+it('keeps WAKA_ADMIN_HUB and WAKA_ADMIN_EMAILS conditional and API-only, and never wires WAKA_COHORTS', () => {
+ const shared = sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'), sstConfig.indexOf('const router'));
+ const worker = sstConfig.slice(sstConfig.indexOf('const backgroundWorker ='), sstConfig.indexOf('const api ='));
+ const api = sstConfig.slice(sstConfig.indexOf('const api ='), sstConfig.indexOf('const principleRefresh ='));
+ expect(api).toContain('process.env.WAKA_ADMIN_HUB ? { WAKA_ADMIN_HUB: process.env.WAKA_ADMIN_HUB } : {}');
+ expect(api).toContain('process.env.WAKA_ADMIN_EMAILS ? { WAKA_ADMIN_EMAILS: process.env.WAKA_ADMIN_EMAILS } : {}');
+ expect(shared + worker).not.toContain('WAKA_ADMIN_HUB');
+ expect(shared + worker).not.toContain('WAKA_ADMIN_EMAILS');
+ expect(sstConfig).not.toContain('WAKA_COHORTS');
+});

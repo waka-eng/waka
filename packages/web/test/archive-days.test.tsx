@@ -303,27 +303,68 @@ describe('reading on as the thread nears its end (code review, 2026-11-30)', () 
     expect(state.reads).toEqual([undefined, 'p0', 'p1']);
   });
 
-  it('reaches older months under a tag that hides most of a page', async () => {
-    vi.useRealTimers();
+  it('omits old auto-generated category tabs and replaces them with Saved, Shared, and Archived shelves when broadcasted items exist', async () => {
     state.rows = state.rows.map((row, at) => ({ ...row, category: at === 6 ? 'Walks' : 'Work' }));
-    state.searchPages = [[{ ...save('nov-29', on(10, 29)), category: 'Walks' }], [{ ...save('oct-2', on(9, 2)), category: 'Walks' }]];
-    await show();
-    endInView.value = true;
-    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.waka-tab')].find(tab => tab.textContent === 'Walks')!.click());
-    for (let turn = 0; turn < 20 && !host.querySelector('[data-month="2026-10"]'); turn += 1) await act(async () => { await new Promise(go => setTimeout(go, 50)); });
-    expect(month('2026-10'), 'one row under the tag, the end in view, and the older month never came').not.toBeNull();
-  });
+    const onOpenItem = vi.fn();
+    await show({
+      broadcast: {
+        showTabs: true,
+        shared: [
+          {
+            id: 'sh-1',
+            listId: 'list-1',
+            listTitle: 'Opening talk',
+            groupId: 'cohort-1',
+            groupName: 'SNUTI 2027',
+            position: 0,
+            kind: 'text',
+            body: 'Shared thought from the talk.',
+            secondaryText: null,
+            attribution: null,
+            url: null,
+            revision: 1,
+            saveTimes: 0,
+            publishedAt: '2026-12-29T01:00:00.000Z',
+            dismissedAt: null,
+          },
+        ],
+        archived: [
+          {
+            id: 'ar-1',
+            listId: 'list-1',
+            listTitle: 'Opening talk',
+            groupId: 'cohort-1',
+            groupName: 'SNUTI 2027',
+            position: 1,
+            kind: 'text',
+            body: 'Archived thought.',
+            secondaryText: null,
+            attribution: null,
+            url: null,
+            revision: 1,
+            saveTimes: 0,
+            publishedAt: '2026-12-29T01:00:00.000Z',
+            dismissedAt: '2026-12-29T02:00:00.000Z',
+          },
+        ],
+        onOpenItem,
+        onSaved: vi.fn(),
+        onArchived: vi.fn(),
+      },
+    });
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('.waka-tab')];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Saved', 'Shared', 'Archived']);
+    expect(host.textContent).not.toContain('Walks');
 
-  /* Founder, 2026-12-28, of a pressed tag: an empty sheet and three lights. */
-  it('shows the saves it already holds under a pressed tag, before the server answers', async () => {
-    state.rows = state.rows.map((row, at) => ({ ...row, category: at === 6 ? 'Walks' : 'Work' }));
-    state.searchGate = new Promise(() => {});
-    await show();
-    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.waka-tab')].find(tab => tab.textContent === 'Walks')!.click());
-    await settle();
-    expect(host.querySelector('.waka-over-wait'), 'a tag with saves on hand waited behind the lights').toBeNull();
-    expect(host.textContent).toContain('Words of nov-29');
-    expect(host.textContent, 'a save outside the tag stayed').not.toContain('Words of oct-12');
+    await act(async () => tabs[1]!.click());
+    expect(host.querySelector('[data-broadcast-shelf="shared"]')?.textContent).toContain('SNUTI 2027');
+    expect(host.querySelector('[data-broadcast-shelf="shared"]')?.textContent).toContain('Shared thought from the talk.');
+
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-bl-shelf-open')!.click());
+    expect(onOpenItem).toHaveBeenCalledTimes(1);
+
+    await act(async () => tabs[2]!.click());
+    expect(host.querySelector('[data-broadcast-shelf="archived"]')?.textContent).toContain('Archived thought.');
   });
 });
 
@@ -432,8 +473,7 @@ describe('in Korean', () => {
 
 describe('on a desk, the whole window with its top held', () => {
   it('holds search and chips at the top, and each month\'s name under them', async () => {
-    state.rows = state.rows.map((row, at) => ({ ...row, category: at % 2 ? 'Walks' : 'Work' }));
-    await show();
+    await show({ broadcast: { showTabs: true, shared: [], archived: [], onOpenItem: vi.fn(), onSaved: vi.fn(), onArchived: vi.fn() } });
     const top = host.querySelector<HTMLElement>('.waka-days-card > .waka-days-top')!;
     expect(top, 'no held top on a desk').not.toBeNull();
     /* SEARCH IS A GLYPH UNTIL IT IS ASKED FOR, ON A DESK TOO (2026-12-27,
@@ -457,8 +497,7 @@ describe('on a phone (≤900px), the top is pinned', () => {
     const before = window.matchMedia;
     window.matchMedia = ((query: string) => ({ matches: query.includes('max-width: 900px'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
     try {
-      state.rows = state.rows.map((row, at) => ({ ...row, category: at % 2 ? 'Walks' : 'Work' }));
-      await show();
+      await show({ broadcast: { showTabs: true, shared: [], archived: [], onOpenItem: vi.fn(), onSaved: vi.fn(), onArchived: vi.fn() } });
       const pin = host.querySelector<HTMLElement>('.waka-days-pin')!;
       expect(pin, 'no pinned top on a phone').not.toBeNull();
       expect(pin.querySelector('.waka-days-month-name')?.textContent).toBe('November');
@@ -528,19 +567,15 @@ describe('code review, 2026-11-30', () => {
     expect(host.querySelector('.waka-days-light--today'), 'yesterday is still lit as today').toBeNull();
   });
 
-  /* "takes forever to load from your inspirations" (founder, 2026-12-19):
-     a focus read every page of the archive to show the saves it named. */
-  it('pins the month of the rows the thread shows, not of the archive', async () => {
+  it('hides the month pin when switched to Shared or Archived on a phone', async () => {
     const before = window.matchMedia;
     window.matchMedia = ((query: string) => ({ matches: query.includes('max-width: 900px'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
     try {
-      /* only October's is under the tag (2026-12-28: a sentence's saves were the other filter; they are its page now) */
-      state.rows = state.rows.map(row => ({ ...row, category: row.id === 'oct-12' ? 'Walks' : 'Work' }));
-      state.searchPages = [[{ ...save('oct-12', on(9, 12)), category: 'Walks' }]];
-      await show();
-      await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.waka-tab')].find(node => node.textContent === 'Walks')!.click()); await settle();
+      await show({ broadcast: { showTabs: true, shared: [], archived: [], onOpenItem: vi.fn(), onSaved: vi.fn(), onArchived: vi.fn() } });
       const pin = host.querySelector<HTMLElement>('.waka-days-pin')!;
-      expect(pin.querySelector('.waka-days-month-name')?.textContent).toBe('October');
+      expect(pin.querySelector('.waka-days-month-name')?.textContent).toBe('November');
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-shelf="shared"]')!.click());
+      expect(pin.querySelector('.waka-days-month-name')).toBeNull();
     } finally { window.matchMedia = before; }
   });
 });

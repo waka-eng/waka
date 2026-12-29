@@ -8,7 +8,22 @@ import { validatePublicHandle } from "./public-handles.js";
 
 /* The web's static top-level paths (packages/web/src/main.tsx) that a handle
    could spell — 3 to 24 letters, digits, hyphens or underscores. */
-const WEB_PAGES = ["login", "share", "onboarding", "inspirations", "principles", "days", "chat", "mobile-check"];
+const WEB_PAGES = [
+  "login",
+  "share",
+  "onboarding",
+  "inspirations",
+  "principles",
+  "days",
+  "chat",
+  "mobile-check",
+  "week",
+  "together",
+  "lists",
+  "cohort-console",
+  "share-setup",
+  "join",
+];
 
 it.each(WEB_PAGES)("reserves %s, a page of the web app", (page) => {
   expect(validatePublicHandle(page)).toBe("That handle is reserved");

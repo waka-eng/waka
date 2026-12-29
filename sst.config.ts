@@ -496,6 +496,10 @@ export default $config({
         // retain their selected space until their separately fenced cutover.
         ...((isDevelopmentDomain || $app.stage === "production")
           ? { WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2: "1" } : {}),
+        // Dedicated production-safe /admin hub gate (distinct from WAKA_ENABLE_ADMIN_ROUTES).
+        // Forwarded only to the API Lambda when explicitly set for that stage.
+        ...(process.env.WAKA_ADMIN_HUB ? { WAKA_ADMIN_HUB: process.env.WAKA_ADMIN_HUB } : {}),
+        ...(process.env.WAKA_ADMIN_EMAILS ? { WAKA_ADMIN_EMAILS: process.env.WAKA_ADMIN_EMAILS } : {}),
         WAKA_BACKGROUND_JOB_WAKE_GROUP: jobWakeGroup.name,
       },
       // Waking the worker is the whole point of the push model; without this
