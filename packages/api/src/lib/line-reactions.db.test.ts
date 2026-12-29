@@ -18,6 +18,10 @@ import type { AuthEnv } from './middleware.js';
 import { pastThoughts } from './past-thoughts.js';
 import { loadPersonAnswers } from './person-answers.js';
 import { saidNo } from './said-no.js';
+import { TRY_ASKS } from '../../../web/src/lib/tried-today.js';
+import { openingSubjectHash } from './chat-openings.js';
+import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
+import { loadHunchInput, readCurrentHunch } from './hunches.js';
 
 vi.mock('./queue.js', async original => ({ ...await original<typeof import('./queue.js')>(), wakeCommittedBackgroundJobs: vi.fn() }));
 
@@ -187,6 +191,101 @@ describe('what each one does, and undoes', () => {
     expect((await pastThoughts(t.db as never, me.profileId)).thoughts.map(row => row.text)).toEqual([ALSO, OLD]);
     await me.take(old, OLD); await me.take(next, NEW);
     expect((await pastThoughts(t.db as never, me.profileId)).thoughts.map(row => row.reaction)).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe('a guess and a pattern are thoughts too (2026-12-30)', () => {
+  const GUESS = '작은 자리일수록 오래 머무르네요.', PATTERN = '작은 방을 선호한다.';
+  /** Nothing read yet, two inspirations and a guess over them. */
+  async function early(guesses = [GUESS]) {
+    const me = await person([]), saves: string[] = [];
+    for (const text of ['작은 상 하나.', '셋이 앉는 저녁.']) saves.push((await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${me.profileId},${text}) RETURNING id`)[0]!.id as string);
+    const [signal] = await t.sql`SELECT id FROM signals WHERE profile_id=${me.profileId}`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${me.profileId},${me.profileId},${signal!.id},${saves[0]!})`;
+    const ids: string[] = [];
+    for (const [at, body] of guesses.entries()) ids.push((await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids,status,created_at) VALUES (${me.profileId},${body},${saves}::uuid[],${at === guesses.length - 1 ? 'pending' : 'replaced'},${ago(guesses.length - at)}) RETURNING id`)[0]!.id as string);
+    return { ...me, saves, ids, signal: signal!.id as string, now: () => readCurrentHunch(t.db as never, me.profileId) };
+  }
+  it('💓 on a guess stays over a newer guess, and into the first reading, on every phone', async () => {
+    const me = await early([GUESS, OLD]);
+    expect((await me.now())!.body).toBe(OLD);
+    expect((await me.give(me.ids[0]!, GUESS, 'moved')).status).toBe(200);
+    expect(await me.now()).toMatchObject({ id: me.ids[0], body: GUESS, reaction: { kind: 'moved' } });
+    const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason) VALUES (${me.profileId},1,'live','initial') RETURNING id`;
+    const [line] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,sort_order) VALUES (${reading!.id},'pattern',${NEW},0) RETURNING id`;
+    await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,owner_profile_id) VALUES (${line!.id},${me.signal},${me.profileId})`;
+    expect(await me.now()).toBeNull();
+    expect((await home(me.profileId)).also[0]).toMatchObject({ guessId: me.ids[0], text: GUESS, saveIds: me.saves, reaction: { kind: 'moved' } });
+    expect(await (await me.stood(me.ids[0]!, dayOf(0))).json()).toEqual({ kept: true });
+    await me.take(me.ids[0]!, GUESS);
+    expect((await home(me.profileId)).also.map(row => row.text)).not.toContain(GUESS);
+  });
+  it('🙅 on a guess: not said, not written again, another is asked for; taken back, said', async () => {
+    const me = await early();
+    await me.give(me.ids[0]!, GUESS, 'no');
+    expect(await me.now()).toBeNull();
+    expect((await saidNo(t.db as never, me.profileId)).map(row => row.words)).toEqual([GUESS]);
+    expect(await t.sql`SELECT 1 FROM background_jobs WHERE profile_id=${me.profileId} AND type::text LIKE '%hunch%'`).toHaveLength(1);
+    await me.take(me.ids[0]!, GUESS);
+    expect((await me.now())!.body).toBe(GUESS);
+    expect(await saidNo(t.db as never, me.profileId)).toEqual([]);
+  });
+  it('😳 on a guess is a yes to the pattern under it, and only that yes goes', async () => {
+    const me = await early();
+    await me.give(me.ids[0]!, GUESS, 'me');
+    expect(await t.sql`SELECT target_type, target_id, value FROM feedback WHERE profile_id=${me.profileId}`).toMatchObject([{ target_type: 'signal', target_id: me.signal, value: 'true' }]);
+    expect((await me.now())!.reaction).toMatchObject({ kind: 'me' });
+    expect((await loadHunchInput(t.db as never, me.profileId))!.kin).toContainEqual({ statement: GUESS, saveIds: expect.arrayContaining(me.saves) });
+    await me.take(me.ids[0]!, GUESS);
+    expect(await answers(me.profileId)).toHaveLength(0);
+  });
+  it('a pattern takes the yes and the no it always took, and 💓 keeps it on a phone where it never stood', async () => {
+    const me = await person([[NEW]]), [signal] = await t.sql`SELECT id FROM signals WHERE profile_id=${me.profileId}`, id = signal!.id as string;
+    expect((await me.give(id, PATTERN, 'moved')).status).toBe(200);
+    expect(await rows(me.profileId)).toMatchObject([{ kind: 'moved' }]);
+    /* 🔥 on it leads somewhere: a chat opens on its own words, and still does once more is under it. */
+    const save = (await t.sql`SELECT inspiration_id AS id FROM signal_evidence WHERE signal_id=${id}`)[0]!.id as string;
+    const binding = await prepareConversationOpening(t.db as never, me.profileId, { locale: 'ko-KR', text: PATTERN, source: { kind: 'inspiration', id: save, hunch: id } } as never);
+    expect(await resolveConversationOpening(t.db as never, me.profileId, binding)).toMatchObject({ available: true, ask: PATTERN });
+    const [more] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${me.profileId},'작은 방이 좋다.') RETURNING id`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${me.profileId},${me.profileId},${id},${more!.id})`;
+    expect(await resolveConversationOpening(t.db as never, me.profileId, binding)).toMatchObject({ available: true, ask: PATTERN });
+    await me.give(id, PATTERN, 'no');
+    expect(await t.sql`SELECT target_type, value FROM feedback WHERE profile_id=${me.profileId}`).toMatchObject([{ target_type: 'signal', value: 'not_true' }]);
+    expect((await saidNo(t.db as never, me.profileId)).map(row => row.words)).toEqual([PATTERN]);
+    await me.take(id, PATTERN);
+    expect(await answers(me.profileId)).toHaveLength(0);
+  });
+  it('nobody else’s, and one they put right is no guess any more', async () => {
+    const me = await early(), other = await early(['다른 사람의 추측이에요.']);
+    expect((await other.give(me.ids[0]!, GUESS, 'me')).status).toBe(404);
+    expect((await other.give(me.signal, PATTERN, 'me')).status).toBe(404);
+    await t.sql`UPDATE hunches SET status='declined', correction='넓은 자리도 좋아요' WHERE id=${me.ids[0]!}`;
+    expect((await me.give(me.ids[0]!, GUESS, 'me')).status).toBe(404);
+    await expect(t.sql`INSERT INTO line_reactions(profile_id,hunch_id,body_revision,kind) VALUES (${other.profileId},${me.ids[0]!},1,'me')`).rejects.toThrow(/line_reactions_hunch_fk/);
+    await expect(t.sql`INSERT INTO line_reactions(profile_id,hunch_id,signal_id,body_revision,kind) VALUES (${me.profileId},${me.ids[0]!},${me.signal},1,'me')`).rejects.toThrow(/line_reactions_of_one_check/);
+  });
+});
+
+describe('🔥 and the talk it began (2026-12-30)', () => {
+  const talk = async (profileId: string, body: string, said: string[], begun = new Date().toISOString()) => {
+    const id = randomUUID();
+    await t.sql`INSERT INTO conversations(id,profile_id,subject_hash,created_at,revision) VALUES (${id},${profileId},${openingSubjectHash('top_of_mind_entry', '', body)},${begun},${said.length})`;
+    for (const [at, content] of said.entries()) await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content) VALUES (${randomUUID()},${profileId},${id},${at + 1},'user',${content})`;
+    return id;
+  };
+  const tried = async (profileId: string) => (await getLiveTopOfMind(t.db as never, { profileId }))!.entries[0]!.reaction?.tried;
+  it('is told with the reaction, in the words they chose it in; another chat on the line is not it', async () => {
+    const me = await person([[NEW]]), id = me.lines[0]![0]!;
+    await talk(me.profileId, NEW, [TRY_ASKS[0]!, '어제 고른 것'], ago(1));
+    await me.give(id, NEW, 'try');
+    expect(await tried(me.profileId), 'of an earlier press').toBeUndefined();
+    await talk(me.profileId, NEW, ['이건 왜 그럴까']);
+    expect(await tried(me.profileId)).toBeUndefined();
+    const chosen = await talk(me.profileId, NEW, [TRY_ASKS[0]!, '좋아', '화분에 물 주기']);
+    expect(await tried(me.profileId)).toEqual({ id: chosen, said: '화분에 물 주기' });
+    await t.sql`UPDATE conversations SET deleted_at=now() WHERE id=${chosen}`;
+    expect(await tried(me.profileId)).toBeUndefined();
   });
 });
 

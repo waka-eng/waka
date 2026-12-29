@@ -78,7 +78,7 @@ const hunchDigest=(body:string)=>conversationHash(['hunch',body]);
 async function storedHunch(db:Reader,profileId:string,id:string,begunOn?:string[]){
   const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id))).limit(1);
   if(row)return row;
-  const [pattern]=await db.select({body:signals.statement,under:sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id=${signals.id} AND proof.profile_id=${profileId}::uuid AND proof.owner_profile_id=${profileId}::uuid AND proof.inspiration_id IS NOT NULL)`})
+  const [pattern]=await db.select({body:signals.statement,under:sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id="signals"."id" AND proof.profile_id=${profileId}::uuid AND proof.owner_profile_id=${profileId}::uuid AND proof.inspiration_id IS NOT NULL)`})
     .from(signals).where(and(eq(signals.id,id),eq(signals.profileId,profileId),personalSignalReadable(profileId))).limit(1);
   if(!pattern)return null;
   const on=begunOn??(await loadGroundSaves(db,profileId,[{id,signalIds:[id],min:1}])).get(id)?.map(save=>save.inspirationId)??[];

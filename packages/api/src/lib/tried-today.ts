@@ -25,7 +25,7 @@ export async function triedToday(db: Pick<ReturnType<typeof getDb>, 'select'>, p
   const hashes = (body: string) => [openingSubjectHash('top_of_mind_entry', '', body), openingSubjectHash('hunch', '', body)];
   const since = new Date(Math.min(...recent.map(row => row.at.getTime())) - TOGETHER_MS);
   const rows = await db.select({ id: conversations.id, hash: conversations.subjectHash, at: conversations.createdAt,
-    said: sql<string[]>`ARRAY(SELECT left(m.content, 400) FROM conversation_messages m WHERE m.profile_id = ${profileId}::uuid AND m.conversation_id = ${conversations.id} AND m.role = 'user' ORDER BY m.position LIMIT ${LOOKED_THROUGH})` })
+    said: sql<string[]>`ARRAY(SELECT left(m.content, 400) FROM conversation_messages m WHERE m.profile_id = ${profileId}::uuid AND m.conversation_id = "conversations"."id" AND m.role = 'user' ORDER BY m.position LIMIT ${LOOKED_THROUGH})` })
     .from(conversations).where(and(listedConversation(profileId), gte(conversations.createdAt, since), inArray(conversations.subjectHash, recent.flatMap(row => hashes(row.body)))))
     .orderBy(desc(conversations.createdAt), desc(conversations.id)).limit(40);
   for (const { body, at } of recent) for (const row of rows) {

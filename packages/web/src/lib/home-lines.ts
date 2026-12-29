@@ -33,7 +33,8 @@
  * OR AS THEY FELT AT IT (`line-reactions`; `placeFor`). One that moved them stands longer,
  * on every device, and first of all. One they are thinking over gives its place at once,
  * is not behind another either, and comes back for one day once nothing stands and
- * nothing is unread.
+ * nothing is unread. It is the same for one that asks (2026-12-30), which is never first:
+ * what is said of it is true of its place behind.
  */
 import type { ApiStates } from './api/top-of-mind';
 import type { Entry } from './data';
@@ -57,13 +58,13 @@ function insteadOf(entry: Entry, bodies: readonly string[]): Entry | null {
     const found = statedFor(entry, bodies, row => !row.answered || row.locked);
     return found && { signalId: found.id, text: found.statement, groundSaves: undefined };
   })();
-  return chosen && asksOrOffers(entry.body) ? said(entry, chosen) : null;
+  return chosen && asksOrOffers(entry.body) && !asksOrOffers(chosen.text) ? said(entry, chosen) : null;
 }
 /** A line of its own, in the place of one of the reading's. */
 function said(entry: Entry, chosen: ApiStates): Entry | null {
-  const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId;
-  if (!id || asksOrOffers(chosen.text)) return null;
-  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
+  const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId ?? chosen.guessId;
+  if (!id) return null;
+  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : chosen.principleId ? 'principle' : 'guess', saveIds: chosen.saveIds, body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
     citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, reaction: chosen.reaction, asks: [], chatId: null };
 }
 
@@ -81,12 +82,12 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body)), says = stated.map(row => row.body);
   const instead = order.flatMap(row => insteadOf(row, bodies) ?? []).filter(row => !says.length || standsFirstOver(row.body, says));
   /* What they put right stands before a pattern and before an earlier line, which they have said nothing of. */
-  const also = order.flatMap(row => (row.also ?? []).flatMap(one => said(row, one) ?? [])), right = [...instead, ...also].filter(row => row.old);
+  const others = order.flatMap(row => (row.also ?? []).flatMap(one => said(row, one) ?? [])), also = others.filter(row => !asksOrOffers(row.body)), right = [...instead, ...also].filter(row => row.old);
   const can = [...stated, ...right, ...instead, ...also]
     .filter((row, at, all) => all.findIndex(one => sameWords(one.body, row.body)) === at);
   /* Their own words are no news to them, and still have a day of standing here before they wait their turn. */
   const when = new Map(can.map(row => { const on = read?.(row.body) ?? ''; return [row, row.old && on.endsWith(' ') ? '' : on || (row.reaction ? READ : '')]; }));
-  const places = new Map(day ? order.concat(can).map(row => [row, placeFor(row.reaction, day)]) : []), rests = (row: Entry) => places.get(row) === 'rests';
+  const places = new Map(day ? order.concat(can, others).map(row => [row, placeFor(row.reaction, day)]) : []), rests = (row: Entry) => places.get(row) === 'rests';
   const turns = [...can].sort((a, b) => Number(rests(a)) - Number(rests(b)) || (when.get(a)! < when.get(b)! ? -1 : when.get(a)! > when.get(b)! ? 1 : 0));
   const kept = can.filter(row => places.get(row) === 'stays').sort((a, b) => Date.parse(b.reaction!.at) - Date.parse(a.reaction!.at));
   const back = can.find(row => places.get(row) === 'back'), today = back && back.reaction!.days.includes(day!) ? back : undefined;
@@ -100,7 +101,9 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const again = (row: Entry) => first === stood && row.body !== first.body && askBeyond(first.body, [row.body]) === null;
   const next = first === stood ? turns.find(row => row !== first && when.get(row) === '' && !rests(row) && !again(row)) : undefined;
   const behind: Entry[] = [], most = first.from || next?.from ? BEHIND + 1 : BEHIND;
-  for (const row of next ? [next, ...order] : order) if (row !== first && !rests(row) && behind.length < most && !(first.from && again(row)) && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
+  /* One that asks and moved them, or that they asked to hear again, is the next of those behind. */
+  const near = order.concat(others).filter(row => asksOrOffers(row.body) && ['stays', 'back'].includes(places.get(row) ?? ''));
+  for (const row of [...(next ? [next] : []), ...near, ...order]) if (row !== first && !rests(row) && behind.length < most && !(first.from && again(row)) && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
   const own = [...stated, ...instead];
   return { first, behind, allRead: Boolean(read) && own.length > 0 && !stated[0]?.pinned && own.every(row => read!(row.body) !== null) };
 }

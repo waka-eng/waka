@@ -1621,6 +1621,7 @@
   "feelThinkSays": "Take your time. I’ll bring it back in a few days.",
   "feelNoSays": "Got it. I won’t say this again.",
   "feelTryRow": "Pick one thing for today",
+  "feelTryChose": "Today: {what}",
   "feelTryAsk": "Help me pick one small thing I can do today with this thought.",
   "feelYours": "You felt: {word}",
   "feelTakeBack": "You felt: {word}. Press to take it back.",

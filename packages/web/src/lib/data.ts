@@ -266,8 +266,10 @@ export interface Entry {
   /** What they felt at this line (`line-reactions`). */
   reaction?: LineReaction | null;
   /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
-      then that of the pattern, the line of an earlier reading or the principle. */
-  from?: 'signal' | 'earlier' | 'principle' | 'nothing';
+      then that of the pattern, the line of an earlier reading, the principle or the early guess. */
+  from?: 'signal' | 'earlier' | 'principle' | 'guess' | 'nothing';
+  /** What an early guess rests on. */
+  saveIds?: string[];
 }
 
 export interface TopOfMind {

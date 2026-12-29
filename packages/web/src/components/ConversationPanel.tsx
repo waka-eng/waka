@@ -1,7 +1,7 @@
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
 import { useAgainByItself } from "../lib/again-by-itself";
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
-import {noteChatOn} from '../lib/chat-subjects';
+import {noteChatOn,noteTried} from '../lib/chat-subjects';
 import {textLang} from '../lib/text-lang';
 import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming } from '../lib/journey-performance';
 /**
@@ -354,7 +354,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      send clears both. Another tab's draft is never linked. */
   const keep=(next:Draft)=>{draftRef.current=next;setDraft(next);try{const before=receipt.current;receipt.current=storeConversationDraft(scope,journal,next,before);recordDraftStored(scope,receipt.current,before);setStorageFailed(false);return true;}catch{setStorageFailed(true);return false;}};
   const observe=(next:ApiConversation)=>{
-    observeReplyTiming(next);
+    observeReplyTiming(next);noteTried(scope.profileId,next);
     if(conversationRef.current?.id===next.id&&conversationRef.current.profileId===next.profileId&&conversationRef.current.revision>next.revision)next=conversationRef.current;
     conversationRef.current=next;setConversation(next);setGenerationEnabled(next.generationEnabled??false);
     /* THE ID IS THE MESSAGE. Ids are chosen here, and the server refuses (409)

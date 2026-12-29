@@ -318,7 +318,7 @@ async function loadEntries(
   if (rightFirst) states.delete(visible[0]!.id);
   /* Nothing in the reading states, nor under it: the first of them stands in for its first line. */
   const alone = !rightFirst && asking.length === visible.length && !states.size;
-  const earlier = alone ? earliers[0] : undefined, principle = alone && !earlier ? principlesHeld[0] : undefined;
+  const earlier = alone ? earliers.find((row) => !asksOrOffers(row.body)) : undefined, principle = alone && !earlier ? principlesHeld[0] : undefined;
   const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string; old?: string; reaction?: LineReaction }]> => {
     if (rightFirst && !index) return [[row.id, rightWords!]];
     const said = states.get(row.id);
