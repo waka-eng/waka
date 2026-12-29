@@ -234,6 +234,8 @@ describe("nothing visible loses its press", () => {
           ![
             ".jar-canvas",
             ".jar-creature", // The creature's own canvas: paint, pressed through.
+            ".jar-glow", // Its glow, and the vignette: paint, pressed through.
+            ".jar-vignette",
             ".waka-back-swipe", // Decorative progress only; never a hit target.
             /* Founder meeting, 2026-11-20: the creature's line dots and the
                bar's answering light are aria-hidden paint with nothing to

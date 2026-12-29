@@ -179,7 +179,7 @@ function MeetPart({ cohortId, locale, read }: { cohortId: string; locale: Suppor
 interface MineHere { id: string; text: string; empty: string; quote?: string | null; quoteKo?: string | null; alsoBy: ApiWhoElsePerson[]; inCohort: boolean }
 const MORE_AFTER = 3;
 /** The page holds its place this long for what stands higher up; a dead hall answers nothing. */
-const HOLD_MS = 2_000;
+const LAID_BY_MS = 2_000;
 
 export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, timezone, locale, onLeft }: {
   /** Whose notes: a talk's own note stands inside its talk (2026-12-28). Absent, no note is drawn. */
@@ -244,7 +244,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
     return () => controller.abort();
   }, [cohortId, back]);
   useEffect(() => {
-    const late = setTimeout(() => setAnswered((was) => ({ ...was, late: true })), HOLD_MS);
+    const late = setTimeout(() => setAnswered((was) => ({ ...was, late: true })), LAID_BY_MS);
     return () => clearTimeout(late);
   }, []);
   const laid = Boolean(answered.late || (saidKnown && answered.people && answered.meetings && answered.talk));
