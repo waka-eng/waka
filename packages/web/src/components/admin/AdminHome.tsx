@@ -1,17 +1,15 @@
 /**
  * `/admin` — Desktop-first Visual Admin Dashboard home.
  *
- * Calls `GET /api/admin/analytics/status` first (never touches cohort routes
- * when `WAKA_COHORTS` is off) and loads `GET /api/admin/analytics` directly
- * into the live visual Bento workspace so the founder lands straight on charts,
- * health meters, and left-rail workspace navigation.
+ * Fetches `GET /api/admin/analytics` once (no duplicate `/status` round-trip),
+ * derives left-rail status and `cohortsOn` from the single payload, and surfaces
+ * clear loading, closed, and retryable error states so the workspace never goes blank.
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
   fetchAdminAnalytics,
-  fetchAdminAnalyticsStatus,
   type ApiAdminAnalytics,
   type ApiAdminAnalyticsStatus,
 } from "../../lib/api/admin-analytics";
@@ -29,17 +27,16 @@ export function AdminHome({
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [phase, setPhase] = useState<"loading" | "ready" | "closed" | "unread">("loading");
-  const [status, setStatus] = useState<ApiAdminAnalyticsStatus | null>(null);
   const [analytics, setAnalytics] = useState<ApiAdminAnalytics | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setPhase("loading");
-    void fetchAdminAnalyticsStatus(controller.signal)
+    void fetchAdminAnalytics(controller.signal)
       .then((found) => {
         if (controller.signal.aborted) return;
-        setStatus(found);
+        setAnalytics(found);
         setPhase("ready");
       })
       .catch((error) => {
@@ -49,14 +46,6 @@ export function AdminHome({
         } else {
           setPhase("unread");
         }
-      });
-
-    void Promise.resolve(fetchAdminAnalytics(controller.signal))
-      .then((found) => {
-        if (found && !controller.signal.aborted) setAnalytics(found);
-      })
-      .catch(() => {
-        // Status query drives top-level closed/unread state; analytics loads progressively
       });
 
     return () => controller.abort();
@@ -76,13 +65,16 @@ export function AdminHome({
     );
   }
 
-  const cohortsOn = Boolean(status?.cohorts);
+  const cohortsOn = analytics ? analytics.programs.state !== "off" : undefined;
+  const derivedStatus: ApiAdminAnalyticsStatus | null = analytics
+    ? { asOf: analytics.asOf, cohorts: analytics.programs.state !== "off", running: analytics.running }
+    : null;
 
   return (
     <AdminShell
       locale={locale}
       activeNav="overview"
-      status={status}
+      status={derivedStatus}
       cohortsOn={cohortsOn}
       dataAttr={{ "data-admin-home": true }}
     >
@@ -104,17 +96,21 @@ export function AdminHome({
       </div>
 
       {phase === "unread" ? (
-        <div className="waka-adm-card">
+        <div className="waka-adm-card" data-admin-home-error>
           <p className="waka-cohort-saver" role="status">
             {say("notReached")}
           </p>
-          <button type="button" className="waka-adm-btn" onClick={() => setAttempt((n) => n + 1)}>
+          <button type="button" className="waka-adm-btn" data-act="retry-admin-home" onClick={() => setAttempt((n) => n + 1)}>
             {say("worldRetry")}
           </button>
         </div>
       ) : analytics ? (
         <AdminAnalyticsBody data={analytics} locale={locale} />
-      ) : null}
+      ) : (
+        <div className="waka-adm-card" role="status" data-admin-home-loading>
+          <p className="waka-cohort-saver">{say("worldStillTrying")}</p>
+        </div>
+      )}
     </AdminShell>
   );
 }

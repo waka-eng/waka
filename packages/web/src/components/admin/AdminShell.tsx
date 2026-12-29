@@ -7,7 +7,6 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { useDroppable } from "@dnd-kit/core";
 
 import { fetchAdminAnalyticsStatus, type ApiAdminAnalyticsStatus } from "../../lib/api/admin-analytics";
 import type { ApiAdminCohort } from "../../lib/api/lists";
@@ -19,24 +18,16 @@ export type AdminShellNav = "overview" | "people" | "send" | "programs";
 function RailCohortItem({
   cohort,
   active,
-  droppable,
   onSelect,
 }: {
   cohort: ApiAdminCohort;
   active: boolean;
-  droppable: boolean;
   onSelect?: (groupId: string) => void;
 }): JSX.Element {
-  const { isOver, setNodeRef } = useDroppable({
-    id: `rail-cohort:${cohort.id}`,
-    disabled: !droppable,
-    data: { kind: "cohort", cohortId: cohort.id },
-  });
-  const className = `waka-adm-nav-link${active ? " waka-adm-nav-link--active" : ""}${isOver ? " waka-adm-nav-link--drop" : ""}`;
+  const className = `waka-adm-nav-link${active ? " waka-adm-nav-link--active" : ""}`;
   if (onSelect) {
     return (
       <button
-        ref={droppable ? setNodeRef : undefined}
         type="button"
         className={className}
         data-rail-cohort={cohort.id}
@@ -51,7 +42,6 @@ function RailCohortItem({
   }
   return (
     <Link
-      ref={droppable ? setNodeRef : undefined}
       to={`/admin/c/${cohort.id}/people`}
       className={className}
       data-rail-cohort={cohort.id}
@@ -71,7 +61,6 @@ export function AdminShell({
   cohortsOn: providedCohortsOn,
   cohorts,
   activeCohortId,
-  droppableCohorts = false,
   onSelectCohort,
   dataAttr,
   children,
@@ -82,7 +71,6 @@ export function AdminShell({
   cohortsOn?: boolean;
   cohorts?: readonly ApiAdminCohort[];
   activeCohortId?: string | null;
-  droppableCohorts?: boolean;
   onSelectCohort?: (groupId: string) => void;
   dataAttr?: Record<string, string | boolean | undefined>;
   children: ReactNode;
@@ -186,7 +174,6 @@ export function AdminShell({
           <div className="waka-adm-rail-group">
             <span className="waka-adm-rail-label">
               <span>{say("adminNavCohorts")}</span>
-              {droppableCohorts ? <span>{say("adminNavCohortsDropHint")}</span> : null}
             </span>
             <div className="waka-adm-nav">
               {cohorts.map((cohort) => (
@@ -194,7 +181,6 @@ export function AdminShell({
                   key={cohort.id}
                   cohort={cohort}
                   active={activeCohortId === cohort.id}
-                  droppable={droppableCohorts}
                   onSelect={onSelectCohort}
                 />
               ))}

@@ -146,6 +146,7 @@ const SAMPLE_ANALYTICS: ApiAdminAnalytics = {
     firstDay: { saved: 7, gotLine: null },
     active: { yesterday: 10, week: 15, month: 28 },
     returningWeek: 8,
+    guests: { live: 14, withSaves: 8, saves: 23, startedYesterday: 6 },
     daily: [
       { day: "2027-01-13", activeUsers: 6, newAccounts: 0, savedInspirations: 14 },
       { day: "2027-01-14", activeUsers: null, newAccounts: 0, savedInspirations: null },
@@ -260,20 +261,24 @@ afterEach(() => {
 });
 
 describe("unified Admin Console (/admin*)", () => {
-  it("leaves /admin open with Analytics only when cohorts are off, and shows all three doors when cohorts are on", async () => {
-    mocks.fetchAdminAnalyticsStatus.mockResolvedValue({ ...SAMPLE_STATUS_ON, cohorts: false });
+  it("leaves /admin open with Analytics only when cohorts are off, shows all doors when on, and shows retryable error on failure", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      sharedLists: { state: "off" },
+      programs: { state: "off" },
+    });
     await renderAt("/admin");
     await flush();
 
     expect(mocks.fetchAdminCohorts).not.toHaveBeenCalled();
+    expect(mocks.fetchAdminAnalyticsStatus).not.toHaveBeenCalled();
     expect(host.querySelector('[data-admin-status="ok"]')?.textContent).toBe("Everything is running.");
     expect(host.querySelector('[data-door="analytics"]')).not.toBeNull();
     expect(host.querySelector('[data-door="send"]')).toBeNull();
     expect(host.querySelector('[data-door="programs"]')).toBeNull();
 
-    mocks.fetchAdminAnalyticsStatus.mockResolvedValue({
-      ...SAMPLE_STATUS_ON,
-      cohorts: true,
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
       running: { ...SAMPLE_STATUS_ON.running, needsLook: ["failed"] },
     });
     await renderAt("/admin");
@@ -283,6 +288,13 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector('[data-door="analytics"]')).not.toBeNull();
     expect(host.querySelector('[data-door="send"]')).not.toBeNull();
     expect(host.querySelector('[data-door="programs"]')).not.toBeNull();
+
+    // Network/server error on /admin renders clear error card + Retry instead of going blank
+    mocks.fetchAdminAnalytics.mockRejectedValueOnce(new ApiError({ status: 500, message: "Boom" }));
+    await renderAt("/admin");
+    await flush();
+    expect(host.querySelector("[data-admin-home-error]")).not.toBeNull();
+    expect(host.querySelector('[data-act="retry-admin-home"]')).not.toBeNull();
   });
 
   it("shows a plain cohorts-off notice on /admin/send and /admin/programs without closing the hub", async () => {
@@ -311,6 +323,11 @@ describe("unified Admin Console (/admin*)", () => {
     expect(kpiText).toContain("48");
     expect(kpiText).toContain("Last 4 weeks28");
     expect(kpiText).toContain("Returning this week8");
+    expect(kpiText).toContain("Signed-out guests14");
+    const guestText = host.querySelector("[data-guest-metrics]")?.textContent ?? "";
+    expect(guestText).toContain("23 saved");
+    expect(guestText).toContain("Saved an inspiration8");
+    expect(guestText).toContain("Started yesterday6");
     expect(host.querySelector("[data-daily-trend-chart]")).not.toBeNull();
     expect(host.querySelector('[data-trend-series="activeUsers"]')?.getAttribute("aria-selected")).toBe("true");
     await act(async () => {
@@ -323,11 +340,11 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("8 s · slowest tenth 41 s");
 
     // Null counts render "Held back", never "0" or misleading "Under 5"
+    expect(kpiText).toContain("New accounts (this week)12");
+    expect(kpiText).toContain("New accounts yesterdayHeld back");
     const peopleText = host.querySelector('[data-number-group="people"]')?.textContent ?? "";
     expect(peopleText).toContain("Finished days (Seoul): 2027-01-13 to 2027-01-19");
-    expect(peopleText).toContain("New accounts yesterdayHeld back");
     expect(peopleText).toContain("Got a first line on day oneHeld back");
-    expect(peopleText).toContain("12New accounts (this week)");
 
     // Program links ONLY appear for runs === true; below-floor card still explains Under 5
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[0]!.id}"]`)?.getAttribute("href")).toBe(
@@ -367,7 +384,7 @@ describe("unified Admin Console (/admin*)", () => {
     expect(okKpi).toContain("420");
     expect(okKpi).toContain("Own 62 · Lists 24");
     expect(okKpi).toContain("74");
-    expect(okKpi).toContain("Held principles14");
+    expect(okKpi).toContain("Confirmed principles14");
     const layersText = host.querySelector("[data-memory-layers]")?.textContent ?? "";
     expect(layersText).toContain("95 patterns");
     expect(layersText).toContain("14 principles");
@@ -755,11 +772,38 @@ describe("unified Admin Console (/admin*)", () => {
     expect(mocks.addAdminCohortMembersByProfileIds).toHaveBeenCalledWith(cohort.id, ["u-1", "u-2", "u-3"]);
     expect(host.querySelector("[data-admin-toast]")?.textContent).toContain("Added 3 to SNU January");
 
-    // Undo cleanly removes the 3 newly added seats
+    // Undo reports partial failure honestly instead of claiming success when a 500 occurs
+    mocks.removeAdminCohortMember
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ApiError({ status: 500, message: "Server error" }))
+      .mockResolvedValueOnce(undefined);
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-act="undo-placement"]')!.click();
     });
     await flush();
     expect(mocks.removeAdminCohortMember).toHaveBeenCalledTimes(3);
+    expect(host.querySelector("[data-admin-toast]")?.textContent).toContain("Undid 2 of 3. 1 couldn't be removed.");
+
+    // Retry undo only retries the 1 failed profileId and succeeds cleanly
+    mocks.removeAdminCohortMember.mockClear();
+    mocks.removeAdminCohortMember.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="undo-placement"]')!.click();
+    });
+    await flush();
+    expect(mocks.removeAdminCohortMember).toHaveBeenCalledTimes(1);
+    expect(mocks.removeAdminCohortMember).toHaveBeenCalledWith(cohort.id, "u-2");
+    expect(host.querySelector("[data-admin-toast]")?.textContent).toContain("Undid change");
+
+    // Switching target cohort preserves selected checkboxes so "select first, pick program second" works
+    await act(async () => {
+      host.querySelector<HTMLDivElement>('[data-directory-user="u-1"]')!.click();
+    });
+    expect(host.querySelector("[data-selection-bar]")?.textContent).toContain("1 selected");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(`[data-cohort-bucket="${SAMPLE_COHORTS[1]!.id}"]`)!.click();
+    });
+    await flush();
+    expect(host.querySelector("[data-selection-bar]")?.textContent).toContain("1 selected");
   });
 });

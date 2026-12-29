@@ -15,7 +15,7 @@
  * - Never returns `createdByProfileId` or any reader/saver profile id.
  */
 import { createHash } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -974,6 +974,7 @@ export interface ListReach {
 export async function countListReach(
   db: Pick<Db, 'select'>,
   listIds: readonly string[],
+  opts?: { before?: Date },
 ): Promise<Map<string, ListReach>> {
   const uniqueIds = [...new Set(listIds)];
   const result = new Map<string, ListReach>();
@@ -1031,7 +1032,15 @@ export async function countListReach(
   const readRows = await db
     .select({ listId: broadcastListReads.listId, profileId: broadcastListReads.profileId })
     .from(broadcastListReads)
-    .where(and(inArray(broadcastListReads.listId, uniqueIds), isNotNull(broadcastListReads.firstOpenedAt)));
+    .where(
+      opts?.before
+        ? and(
+            inArray(broadcastListReads.listId, uniqueIds),
+            isNotNull(broadcastListReads.firstOpenedAt),
+            lt(broadcastListReads.firstOpenedAt, opts.before),
+          )
+        : and(inArray(broadcastListReads.listId, uniqueIds), isNotNull(broadcastListReads.firstOpenedAt)),
+    );
 
   const openedByList = new Map<string, Set<string>>();
   for (const row of readRows) {
@@ -1050,7 +1059,11 @@ export async function countListReach(
     })
     .from(broadcastItemSaves)
     .innerJoin(broadcastItems, eq(broadcastItems.id, broadcastItemSaves.itemId))
-    .where(inArray(broadcastItems.listId, uniqueIds));
+    .where(
+      opts?.before
+        ? and(inArray(broadcastItems.listId, uniqueIds), lt(broadcastItemSaves.savedAt, opts.before))
+        : inArray(broadcastItems.listId, uniqueIds),
+    );
 
   const savedByList = new Map<string, Set<string>>();
   const savedByListItem = new Map<string, Map<string, Set<string>>>();
@@ -1079,7 +1092,11 @@ export async function countListReach(
     })
     .from(broadcastItemDismissals)
     .innerJoin(broadcastItems, eq(broadcastItems.id, broadcastItemDismissals.itemId))
-    .where(inArray(broadcastItems.listId, uniqueIds));
+    .where(
+      opts?.before
+        ? and(inArray(broadcastItems.listId, uniqueIds), lt(broadcastItemDismissals.dismissedAt, opts.before))
+        : inArray(broadcastItems.listId, uniqueIds),
+    );
 
   for (const row of dismissalRows) {
     const eligible = eligibleByList.get(row.listId);

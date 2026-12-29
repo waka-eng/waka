@@ -383,6 +383,26 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       }
     }
 
+    // Signed-out first-visit guests (total 10 live guests including `guest` above: 5 with saves totaling 11 saves, 5 without saves;
+    // plus 1 expired guest and 1 post-midnight guest that must NOT count; 6 guest_starts yesterday + 1 post-midnight excluded)
+    for (let i = 0; i < 9; i += 1) {
+      const g = await seedPerson(`LiveGuest_${i}`, { guest: true, createdAt: new Date('2027-01-18T05:00:00.000Z') });
+      if (i < 4) {
+        await t.sql`
+          INSERT INTO inspirations (profile_id, text, source, created_at)
+          VALUES
+            (${g.profileId}, ${`${secretWords} guest save A ${i}`}, 'app', '2027-01-18T05:10:00.000Z'),
+            (${g.profileId}, ${`${secretWords} guest save B ${i}`}, 'app', '2027-01-18T05:20:00.000Z')`;
+      }
+    }
+    const expiredGuest = await seedPerson('ExpiredGuest', { guest: true, createdAt: new Date('2027-01-10T05:00:00.000Z') });
+    await t.sql`UPDATE accounts SET guest_expires_at = '2027-01-19T14:00:00.000Z' WHERE id = ${expiredGuest.accountId}`;
+    await seedPerson('TodayGuest', { guest: true, createdAt: new Date('2027-01-19T16:00:00.000Z') });
+    for (let i = 0; i < 5; i += 1) {
+      await t.sql`INSERT INTO guest_starts (stage, created_at) VALUES ('production', '2027-01-19T04:00:00.000Z')`;
+    }
+    await t.sql`INSERT INTO guest_starts (stage, created_at) VALUES ('production', '2027-01-19T16:00:00.000Z')`;
+
     // Post-midnight (Jan 20 Seoul) chat message and MCP read must NOT count in finished-day totals
     const [todayConv] = await t.sql`
       INSERT INTO conversations (id, profile_id, created_at)
@@ -505,7 +525,8 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(smallSpend.paceUsd).toBeNull();
     }
 
-    // People (20 total eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded)
+    // People (20 total eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded;
+    // 10 live signed-out guests: 5 with 11 total saves, 5 started yesterday; expired & post-midnight guests excluded)
     expect(data.people).toEqual({
       state: 'ok',
       totalAccounts: 20,
@@ -513,6 +534,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       firstDay: { saved: 5, gotLine: 5 },
       active: { yesterday: 10, week: 15, month: 15 },
       returningWeek: 5,
+      guests: { live: 10, withSaves: 5, saves: 11, startedYesterday: 5 },
       daily: [
         { day: '2027-01-13', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
         { day: '2027-01-14', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
@@ -580,7 +602,24 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(smallRow.students).toBeNull();
     }
 
-    // Verify clean sequential execution over a `max: 1` single-connection Postgres pool (`WAKA_DB_POOL_MAX=1`)
+    // Frozen daily snapshot check: converting a guest, deleting an account, and removing a cohort student
+    // MUST NOT change the already-frozen Seoul day snapshot on reload!
+    const snapRows = await t.sql`SELECT day, cohorts_on FROM admin_analytics_snapshots`;
+    expect(snapRows).toHaveLength(1);
+    expect(snapRows[0]!.cohorts_on).toBe(true);
+
+    await t.sql`UPDATE accounts SET guest_expires_at = NULL WHERE id = ${guest.accountId}`;
+    await t.sql`DELETE FROM group_members WHERE group_id = ${bigCohort.id} AND profile_id = ${earlierStudents[0]!.profileId}`;
+    const reloadRes = await appFor(admin).request('/api/admin/analytics');
+    expect(reloadRes.status).toBe(200);
+    const reloaded = await reloadRes.json() as Awaited<ReturnType<typeof readAdminAnalytics>>;
+    expect(reloaded.people).toEqual(data.people);
+    expect(reloaded.memory).toEqual(data.memory);
+    expect(reloaded.sharedLists).toEqual(data.sharedLists);
+    expect(reloaded.programs).toEqual(data.programs);
+
+    // Verify clean sequential execution over a `max: 1` single-connection Postgres pool (`WAKA_DB_POOL_MAX=1`),
+    // both on the cached snapshot path and with `bypassSnapshot: true` (full live computation)
     const singleClient = postgres(process.env.DB_CONNECTION_URL!, {
       max: 1,
       connection: { search_path: `${t.schemaName}, public` },
@@ -598,6 +637,19 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(singleResult.memory.state).toBe('ok');
       expect(singleResult.sharedLists.state).toBe('ok');
       expect(singleResult.programs.state).toBe('ok');
+
+      const liveSingle = await readAdminAnalytics(singleDb as never, {
+        now: NOW,
+        cohortsOn: true,
+        adminProfileId: admin.profileId,
+        signupConfig: signupCfg,
+        bypassSnapshot: true,
+      });
+      expect(liveSingle.running.state).toBe('ok');
+      expect(liveSingle.people.state).toBe('ok');
+      expect(liveSingle.memory.state).toBe('ok');
+      expect(liveSingle.sharedLists.state).toBe('ok');
+      expect(liveSingle.programs.state).toBe('ok');
 
       // Real Postgres statement_timeout isolates only the slow section and surfaces 57014
       const timedOut = await readAdminAnalytics(singleDb as never, {

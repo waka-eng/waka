@@ -380,11 +380,15 @@ async function main() {
         await assertNoHorizontalOverflow(page, "/admin/people 1280 KO");
         await snap(page, "09b-admin-people-1280-ko");
 
-        // Simulate cohorts-off status on /admin -> stays open with Overview/Analytics only
-        await page.route("**/api/admin/analytics/status", async (route) => {
+        // Simulate cohorts-off payload on /admin -> stays open with Overview/Analytics only
+        await page.route("**/api/admin/analytics", async (route) => {
           const real = await route.fetch();
           const json = (await real.json()) as Record<string, unknown>;
-          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...json, cohorts: false }) });
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ...json, sharedLists: { state: "off" }, programs: { state: "off" } }),
+          });
         });
         await page.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
         await page.locator('[data-door="analytics"]').waitFor({ state: "visible", timeout: 8_000 });

@@ -154,13 +154,19 @@ export function AdminAnalyticsBody({
             {people ? (
               <div className="waka-adm-stack-sm">
                 <div className="waka-adm-kv">
-                  <span className="waka-adm-kv-label">{say("adminKpiThisWeek")}</span>
+                  <span className="waka-adm-kv-label">{say("adminAnalyticsNewWeek")}</span>
                   <span className="waka-adm-kv-val">{showCount(people.newAccounts.week)}</span>
                 </div>
                 <div className="waka-adm-kv">
-                  <span className="waka-adm-kv-label">{say("adminKpiYesterday")}</span>
+                  <span className="waka-adm-kv-label">{say("adminAnalyticsNewYesterday")}</span>
                   <span className="waka-adm-kv-val">{showCount(people.newAccounts.yesterday)}</span>
                 </div>
+                {people.guests ? (
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminKpiGuestsLive")}</span>
+                    <span className="waka-adm-kv-val">{showCount(people.guests.live)}</span>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </article>
@@ -168,7 +174,7 @@ export function AdminAnalyticsBody({
           <article className="waka-adm-card">
             <div className="waka-adm-card-head">
               <h2 className="waka-adm-card-title">{say("adminKpiActiveUsers")}</h2>
-              <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+              <span className="waka-adm-card-meta">{say("adminAnalyticsActiveWeek")}</span>
             </div>
             <div className="waka-adm-kpi-num">
               {people ? showCount(people.active.week) : "—"}
@@ -176,7 +182,7 @@ export function AdminAnalyticsBody({
             {people ? (
               <div className="waka-adm-stack-sm">
                 <div className="waka-adm-kv">
-                  <span className="waka-adm-kv-label">{say("adminKpiYesterday")}</span>
+                  <span className="waka-adm-kv-label">{say("adminAnalyticsActiveYesterday")}</span>
                   <span className="waka-adm-kv-val">{showCount(people.active.yesterday)}</span>
                 </div>
                 {people.active.month !== undefined ? (
@@ -377,7 +383,13 @@ export function AdminAnalyticsBody({
                     <span className="waka-adm-kv-val">
                       {running.failed.length === 0
                         ? say("adminAnalyticsNone")
-                        : running.failed.map((item) => `${item.jobs} ${kindLabel(item.kind)}`).join(" · ")}
+                        : running.failed
+                            .map((item) =>
+                              locale === "ko-KR"
+                                ? `${kindLabel(item.kind)} ${item.jobs}`
+                                : `${item.jobs} ${kindLabel(item.kind)}`,
+                            )
+                            .join(" · ")}
                     </span>
                   </div>
                   <div className="waka-adm-kv">
@@ -422,11 +434,13 @@ export function AdminAnalyticsBody({
                   ) : null}
                 </div>
                 <div className="waka-adm-kpi-num">{signupText}</div>
-                <MeterBar
-                  valuePct={signupPct}
-                  gatePct={running.signups.mode === "limited" ? 80 : undefined}
-                  suppressed={running.signups.busiestHour === null}
-                />
+                {running.signups.mode === "limited" || running.signups.busiestHour === null ? (
+                  <MeterBar
+                    valuePct={signupPct}
+                    gatePct={running.signups.mode === "limited" ? 80 : undefined}
+                    suppressed={running.signups.busiestHour === null}
+                  />
+                ) : null}
               </article>
 
               <article className="waka-adm-card">
@@ -472,7 +486,7 @@ export function AdminAnalyticsBody({
         ) : null}
       </section>
 
-      {/* BAND 2: PEOPLE & FIRST-DAY ACTIVATION */}
+      {/* BAND 2: FIRST-DAY ACTIVATION & SIGNED-OUT GUESTS (no duplication of Band 0 KPIs) */}
       <section data-number-group="people">
         {data.people.state === "failed" ? (
           <div className="waka-adm-card">
@@ -485,44 +499,10 @@ export function AdminAnalyticsBody({
           <div className="waka-adm-grid-2">
             <article className="waka-adm-card">
               <div className="waka-adm-card-head">
-                <h2 className="waka-adm-card-title">{say("adminAnalyticsPeople")}</h2>
+                <h2 className="waka-adm-card-title">{say("adminChartFirstDayFunnel")}</h2>
                 <span className="waka-adm-card-meta">
                   {formatMessage(locale, "adminAnalyticsWindow", { from: data.days.from, to: data.days.to })}
                 </span>
-              </div>
-              <div className="waka-adm-kpi-grid">
-                <div className="waka-adm-well">
-                  <div className="waka-adm-kpi-num">{showCount(people.active.week)}</div>
-                  <div className="waka-adm-kpi-label">{say("adminAnalyticsActiveWeek")}</div>
-                  <div className="waka-adm-kv">
-                    <span className="waka-adm-kv-label">{say("adminAnalyticsActiveYesterday")}</span>
-                    <span className="waka-adm-kv-val">{showCount(people.active.yesterday)}</span>
-                  </div>
-                  <MeterBar
-                    valuePct={pctOf(people.active.yesterday, people.active.week)}
-                    suppressed={people.active.yesterday === null || people.active.week === null}
-                  />
-                </div>
-                <div className="waka-adm-well">
-                  <div className="waka-adm-kpi-num">{showCount(people.newAccounts.week)}</div>
-                  <div className="waka-adm-kpi-label">{say("adminAnalyticsNewWeek")}</div>
-                  <div className="waka-adm-kv">
-                    <span className="waka-adm-kv-label">{say("adminAnalyticsNewYesterday")}</span>
-                    <span className="waka-adm-kv-val">{showCount(people.newAccounts.yesterday)}</span>
-                  </div>
-                  <MeterBar
-                    valuePct={pctOf(people.newAccounts.yesterday, people.newAccounts.week)}
-                    tone="silver"
-                    suppressed={people.newAccounts.yesterday === null || people.newAccounts.week === null}
-                  />
-                </div>
-              </div>
-            </article>
-
-            <article className="waka-adm-card">
-              <div className="waka-adm-card-head">
-                <h2 className="waka-adm-card-title">{say("adminChartFirstDayFunnel")}</h2>
-                <span className="waka-adm-card-meta">{say("adminAnalyticsNewEarlier")}</span>
               </div>
               <div className="waka-adm-stack-sm">
                 <div className="waka-adm-funnel-row">
@@ -555,6 +535,35 @@ export function AdminAnalyticsBody({
                 </div>
               </div>
             </article>
+
+            {people.guests ? (
+              <article className="waka-adm-card" data-guest-metrics>
+                <div className="waka-adm-card-head">
+                  <h2 className="waka-adm-card-title">{say("adminGuestsTitle")}</h2>
+                  {people.guests.saves !== null ? (
+                    <span className="waka-adm-card-meta">
+                      {formatMessage(locale, "adminGuestsSavesCount", { count: people.guests.saves })}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="waka-adm-kpi-num">{showCount(people.guests.live)}</div>
+                <div className="waka-adm-stack-sm">
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminGuestsWithSaves")}</span>
+                    <span className="waka-adm-kv-val">{showCount(people.guests.withSaves)}</span>
+                  </div>
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminGuestsStartedYesterday")}</span>
+                    <span className="waka-adm-kv-val">{showCount(people.guests.startedYesterday)}</span>
+                  </div>
+                  <MeterBar
+                    valuePct={pctOf(people.guests.withSaves, people.guests.live)}
+                    tone="silver"
+                    suppressed={people.guests.withSaves === null || people.guests.live === null}
+                  />
+                </div>
+              </article>
+            ) : null}
           </div>
         ) : null}
       </section>

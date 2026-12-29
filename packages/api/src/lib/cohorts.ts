@@ -608,7 +608,8 @@ export async function listExistingUsersForAdmin(
       p.name,
       a.email,
       (a.email_verified_at IS NOT NULL) AS verified,
-      a.created_at
+      a.created_at,
+      to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
     FROM accounts a
     JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
     WHERE ${pageWhere}
@@ -620,6 +621,7 @@ export async function listExistingUsersForAdmin(
     email: string;
     verified: boolean;
     created_at: string | Date;
+    created_at_cursor: string;
   }>;
 
   const hasMore = rawRows.length > limit;
@@ -656,8 +658,8 @@ export async function listExistingUsersForAdmin(
     cohorts: cohortsByProfile.get(row.profile_id) ?? [],
   }));
 
-  const last = users[users.length - 1];
-  const nextCursor = hasMore && last ? encodeAdminDirectoryCursor(last.createdAt, last.profileId) : null;
+  const lastRow = pageRows[pageRows.length - 1];
+  const nextCursor = hasMore && lastRow ? encodeAdminDirectoryCursor(lastRow.created_at_cursor, lastRow.profile_id) : null;
 
   return { users, nextCursor, totalMatching };
 }

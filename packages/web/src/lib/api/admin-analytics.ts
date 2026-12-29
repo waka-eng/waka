@@ -34,6 +34,12 @@ interface ApiAdminPeopleSection {
   firstDay: { saved: AnalyticsCount; gotLine: AnalyticsCount };
   active: { yesterday: AnalyticsCount; week: AnalyticsCount; month?: AnalyticsCount };
   returningWeek?: AnalyticsCount;
+  guests?: {
+    live: AnalyticsCount;
+    withSaves: AnalyticsCount;
+    saves: AnalyticsCount;
+    startedYesterday: AnalyticsCount;
+  };
   daily?: ApiAdminDailyPoint[];
 }
 

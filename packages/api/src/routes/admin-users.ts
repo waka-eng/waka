@@ -18,6 +18,7 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 
+import { adminDirectoryReads } from '../db/index.js';
 import { requireAdminUser } from '../lib/admin-auth.js';
 import { adminHubAvailable } from '../lib/broadcast-lists.js';
 import {
@@ -97,12 +98,21 @@ export function createAdminUsersRoutes(deps: AdminUsersRouteDependencies = {}): 
       if (!cursor) return c.json({ error: 'Invalid cursor', code: 'invalid' }, 400);
     }
 
-    const page = await listExistingUsersForAdmin(getDatabase(), {
+    const db = getDatabase();
+    const session = c.get('session');
+    const page = await listExistingUsersForAdmin(db, {
       q: rawQ,
       filter,
       cohortId,
       limit,
       cursor,
+    });
+    await db.insert(adminDirectoryReads).values({
+      actorProfileId: session.profile.id,
+      filter,
+      cohortId,
+      hadQuery: rawQ.trim().length > 0,
+      resultCount: page.users.length,
     });
     return c.json(page);
   });

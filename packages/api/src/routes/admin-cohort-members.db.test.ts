@@ -534,5 +534,14 @@ describe('/api/admin/cohorts/:groupId/members', () => {
       SELECT read_profile_id FROM group_read_ledger
       WHERE group_id = ${c1.id} AND reader_profile_id = ${admin.profileId} AND door = 'admin_members'`;
     expect(c1Ledger.map((r) => r.read_profile_id).sort()).toEqual([alice.profileId, bob.profileId].sort());
+
+    // Admin directory reads MUST have been audit-logged in admin_directory_reads
+    const auditRows = await t.sql`
+      SELECT actor_profile_id, filter, had_query, result_count
+      FROM admin_directory_reads
+      WHERE actor_profile_id = ${admin.profileId}`;
+    expect(auditRows.length).toBeGreaterThanOrEqual(5);
+    expect(auditRows.some((r) => r.filter === 'not_in_cohort')).toBe(true);
+    expect(auditRows.some((r) => r.had_query === true)).toBe(true);
   });
 });

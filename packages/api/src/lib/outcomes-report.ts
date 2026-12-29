@@ -79,9 +79,17 @@ export function allOrNone<K extends string>(figures: Record<K, number>, ...peopl
 export async function readOutcomesReport(
   db: Executor,
   groupId: string,
-  opts?: { excludeAdminEmails?: readonly string[] },
+  opts?: { excludeAdminEmails?: readonly string[]; requireConsent?: boolean },
 ): Promise<OutcomesReport> {
   const adminEmails = opts?.excludeAdminEmails;
+  const consentClause = opts?.requireConsent
+    ? sql`AND EXISTS (
+            SELECT 1 FROM group_consents gc
+            WHERE gc.group_id = cohort.id
+              AND gc.profile_id = gm.profile_id
+              AND gc.withdrawn_at IS NULL
+          )`
+    : sql``;
   const studentsCte =
     adminEmails !== undefined
       ? sql`SELECT gm.profile_id, gm.created_at AS joined
@@ -91,6 +99,7 @@ export async function readOutcomesReport(
           JOIN accounts a ON a.id = p.account_id
           WHERE gm.role <> 'owner'
             AND a.guest_expires_at IS NULL
+            ${consentClause}
             ${
               adminEmails.length > 0
                 ? sql`AND lower(btrim(coalesce(a.email, ''))) NOT IN (${sql.join(
@@ -99,7 +108,7 @@ export async function readOutcomesReport(
                   )})`
                 : sql``
             }`
-      : sql`SELECT gm.profile_id, gm.created_at AS joined FROM group_members gm JOIN cohort ON cohort.id = gm.group_id WHERE gm.role <> 'owner'`;
+      : sql`SELECT gm.profile_id, gm.created_at AS joined FROM group_members gm JOIN cohort ON cohort.id = gm.group_id WHERE gm.role <> 'owner' ${consentClause}`;
   const [row] = rowsOf<Record<string, unknown>>(await db.execute(sql`
     WITH cohort AS (SELECT id FROM groups WHERE id = ${groupId}::uuid AND kind = 'cohort'),
     students AS (${studentsCte}),

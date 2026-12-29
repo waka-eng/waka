@@ -16,6 +16,7 @@ import {
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
+  pointerWithin,
   useDraggable,
   useDroppable,
   useSensor,
@@ -287,6 +288,11 @@ export function AdminProgramPeople({
   const removeBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const toastTimerRef = useRef<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
+  const activeGroupIdRef = useRef<string | null>(activeGroupId);
+  activeGroupIdRef.current = activeGroupId;
+  const rosterReqSeqRef = useRef(0);
+  const dirReqSeqRef = useRef(0);
+  const dirAbortRef = useRef<AbortController | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -308,6 +314,7 @@ export function AdminProgramPeople({
     () => () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      dirAbortRef.current?.abort();
     },
     [],
   );
@@ -351,12 +358,13 @@ export function AdminProgramPeople({
     return () => controller.abort();
   }, [initialGroupId, attempt]);
 
-  // Load active cohort roster
+  // Load active cohort roster — guarded by request sequence & activeGroupIdRef so stale responses never overwrite another program
   const loadRoster = useCallback(
     async (groupId: string, signal?: AbortSignal) => {
+      const reqSeq = ++rosterReqSeqRef.current;
       try {
         const data = await fetchAdminCohortMembers(groupId, signal);
-        if (signal?.aborted) return;
+        if (signal?.aborted || reqSeq !== rosterReqSeqRef.current || activeGroupIdRef.current !== groupId) return;
         setCohort(data.cohort);
         setMembers(data.members);
         setCohorts((prev) =>
@@ -365,7 +373,7 @@ export function AdminProgramPeople({
         setRefreshError(false);
         setRosterPhase("ready");
       } catch (error) {
-        if (signal?.aborted) return;
+        if (signal?.aborted || reqSeq !== rosterReqSeqRef.current || activeGroupIdRef.current !== groupId) return;
         const access = classifyAccessError(error);
         setRosterPhase(access ?? "unread");
       }
@@ -381,14 +389,21 @@ export function AdminProgramPeople({
       return;
     }
     const controller = new AbortController();
+    setCohort((prev) => (prev?.id === activeGroupId ? prev : null));
+    setMembers((prev) => (cohort?.id === activeGroupId ? prev : []));
     setRosterPhase("loading");
     void loadRoster(activeGroupId, controller.signal);
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGroupId, loadRoster, attempt]);
 
-  // Load existing WAKA users directory
+  // Load existing WAKA users directory — aborts previous in-flight search or load-more so results never interleave
   const loadDirectory = useCallback(
-    async (opts: { cursor?: string | null; append?: boolean; signal?: AbortSignal } = {}) => {
+    async (opts: { cursor?: string | null; append?: boolean } = {}) => {
+      dirAbortRef.current?.abort();
+      const controller = new AbortController();
+      dirAbortRef.current = controller;
+      const reqSeq = ++dirReqSeqRef.current;
       setDirLoading(true);
       setDirError(false);
       try {
@@ -400,16 +415,16 @@ export function AdminProgramPeople({
             limit: 50,
             cursor: opts.cursor ?? null,
           },
-          opts.signal,
+          controller.signal,
         );
-        if (opts.signal?.aborted) return;
+        if (controller.signal.aborted || reqSeq !== dirReqSeqRef.current) return;
         setDirUsers((prev) => (opts.append ? [...prev, ...page.users] : page.users));
         setDirTotal(page.totalMatching);
         setDirNextCursor(page.nextCursor);
       } catch {
-        if (!opts.signal?.aborted) setDirError(true);
+        if (!controller.signal.aborted && reqSeq === dirReqSeqRef.current) setDirError(true);
       } finally {
-        if (!opts.signal?.aborted) setDirLoading(false);
+        if (!controller.signal.aborted && reqSeq === dirReqSeqRef.current) setDirLoading(false);
       }
     },
     [debouncedQuery, dirFilter, activeGroupId],
@@ -417,15 +432,17 @@ export function AdminProgramPeople({
 
   useEffect(() => {
     if (rosterPhase === "closed" || cohortsPhase === "closed" || cohortsPhase === "off") return;
-    const controller = new AbortController();
-    void loadDirectory({ signal: controller.signal });
-    return () => controller.abort();
+    void loadDirectory();
+    return () => dirAbortRef.current?.abort();
   }, [loadDirectory, rosterPhase, cohortsPhase]);
 
   const refreshActiveAndDirectory = useCallback(async () => {
-    if (activeGroupId) {
+    const targetGroupId = activeGroupIdRef.current;
+    if (targetGroupId) {
+      const reqSeq = ++rosterReqSeqRef.current;
       try {
-        const data = await fetchAdminCohortMembers(activeGroupId);
+        const data = await fetchAdminCohortMembers(targetGroupId);
+        if (reqSeq !== rosterReqSeqRef.current || activeGroupIdRef.current !== targetGroupId) return;
         setCohort(data.cohort);
         setMembers(data.members);
         setCohorts((prev) =>
@@ -433,13 +450,16 @@ export function AdminProgramPeople({
         );
         setRefreshError(false);
       } catch (error) {
+        if (reqSeq !== rosterReqSeqRef.current || activeGroupIdRef.current !== targetGroupId) return;
         const access = classifyAccessError(error);
         if (access) setRosterPhase(access);
         else setRefreshError(true);
       }
     }
-    void loadDirectory();
-  }, [activeGroupId, loadDirectory]);
+    if (activeGroupIdRef.current === targetGroupId) {
+      void loadDirectory();
+    }
+  }, [loadDirectory]);
 
   useEffect(() => {
     if (confirmBulk) confirmRef.current?.focus();
@@ -467,12 +487,16 @@ export function AdminProgramPeople({
     setBatchTargetId(groupId);
     setConfirmRemoveId(null);
     setConfirmLargeBatch(null);
-    setSelectedIds(new Set());
-    lastClickedIdxRef.current = null;
+    setConfirmBulk(false);
+    setResult(null);
+    setRemoveError("");
+    setErrorText("");
     if (initialGroupId && groupId !== initialGroupId) {
       navigate(`/admin/c/${groupId}/people`);
     }
   };
+
+  const selectionOverLimit = selectedIds.size > ADMIN_BULK_ADD_MAX_EMAILS;
 
   // Multi-select checkbox with Shift+click range support
   const handleToggleUser = (event: MouseEvent, profileId: string, index: number) => {
@@ -501,8 +525,12 @@ export function AdminProgramPeople({
     setSelectedIds((prev) => {
       const next = new Set(prev);
       for (const user of dirUsers) {
-        if (checked) next.add(user.profileId);
-        else next.delete(user.profileId);
+        if (checked) {
+          if (next.size >= ADMIN_BULK_ADD_MAX_EMAILS) break;
+          next.add(user.profileId);
+        } else {
+          next.delete(user.profileId);
+        }
       }
       return next;
     });
@@ -560,6 +588,10 @@ export function AdminProgramPeople({
 
   const requestPlaceProfileIds = (targetGroupId: string, profileIds: readonly string[]) => {
     if (busy || profileIds.length === 0) return;
+    if (profileIds.length > ADMIN_BULK_ADD_MAX_EMAILS) {
+      setErrorText(formatMessage(locale, "adminPeopleSelectionLimit", { limit: ADMIN_BULK_ADD_MAX_EMAILS }));
+      return;
+    }
     if (profileIds.length > BULK_CONFIRM_THRESHOLD) {
       setConfirmLargeBatch({ targetGroupId, profileIds: [...profileIds] });
     } else {
@@ -571,15 +603,33 @@ export function AdminProgramPeople({
     if (!toast?.undo || busy) return;
     const { groupId: undoGroupId, profileIds } = toast.undo;
     setBusy(true);
+    let removed = 0;
+    const failedIds: string[] = [];
     try {
       for (const pid of profileIds) {
         try {
           await removeAdminCohortMember(undoGroupId, pid);
-        } catch {
-          // Ignore already removed
+          removed += 1;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) {
+            removed += 1;
+          } else {
+            failedIds.push(pid);
+          }
         }
       }
-      showToast({ message: say("adminPeopleUndone") });
+      if (failedIds.length === 0) {
+        showToast({ message: say("adminPeopleUndone") });
+      } else {
+        showToast({
+          message: formatMessage(locale, "adminPeopleUndoPartial", {
+            removed,
+            total: profileIds.length,
+            failed: failedIds.length,
+          }),
+          undo: { groupId: undoGroupId, profileIds: failedIds },
+        });
+      }
       await refreshActiveAndDirectory();
     } finally {
       setBusy(false);
@@ -646,12 +696,14 @@ export function AdminProgramPeople({
   };
 
   const handleRemove = async (profileId: string) => {
-    if (!activeGroupId || removingId) return;
+    // Always delete from the cohort whose roster is actually displayed (prevents race-condition delete against another program).
+    const displayedCohortId = cohort?.id;
+    if (!displayedCohortId || displayedCohortId !== activeGroupId || removingId) return;
     const person = members.find((m) => m.profileId === profileId);
     setRemovingId(profileId);
     setRemoveError("");
     try {
-      await removeAdminCohortMember(activeGroupId, profileId);
+      await removeAdminCohortMember(displayedCohortId, profileId);
       setConfirmRemoveId(null);
       if (person && cohort) {
         showToast({
@@ -821,6 +873,7 @@ export function AdminProgramPeople({
   return (
     <DndContext
       sensors={sensors}
+      collisionDetection={pointerWithin}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragIds([])}
@@ -831,7 +884,6 @@ export function AdminProgramPeople({
         cohortsOn
         cohorts={cohorts}
         activeCohortId={activeGroupId}
-        droppableCohorts
         onSelectCohort={handleSelectCohort}
         dataAttr={{ "data-admin-people": activeGroupId ?? true }}
       >
@@ -931,7 +983,7 @@ export function AdminProgramPeople({
                 })}
               </strong>
               <button type="button" className="waka-adm-btn waka-adm-btn--ghost" onClick={() => setResult(null)}>
-                {say("broadcastCancelEdit")}
+                {say("introDone")}
               </button>
             </div>
 
@@ -1212,6 +1264,11 @@ export function AdminProgramPeople({
                 <div className="waka-adm-select-bar" data-selection-bar>
                   <div className="waka-adm-actions">
                     <strong>{formatMessage(locale, "adminPeopleSelectedCount", { count: selectedIds.size })}</strong>
+                    {selectionOverLimit ? (
+                      <span className="waka-bc-error" data-selection-over-limit>
+                        {formatMessage(locale, "adminPeopleSelectionLimit", { limit: ADMIN_BULK_ADD_MAX_EMAILS })}
+                      </span>
+                    ) : null}
                     <button
                       type="button"
                       className="waka-adm-btn waka-adm-btn--ghost"
@@ -1239,7 +1296,7 @@ export function AdminProgramPeople({
                       type="button"
                       className="waka-adm-btn waka-adm-btn--primary"
                       data-act="add-selected-users"
-                      disabled={busy || !effectiveTargetId}
+                      disabled={busy || !effectiveTargetId || selectionOverLimit}
                       onClick={() => requestPlaceProfileIds(effectiveTargetId, Array.from(selectedIds))}
                     >
                       {busy

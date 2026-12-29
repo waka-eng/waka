@@ -10279,11 +10279,16 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border-color: color-mix(in srgb, var(--moon-warm) 20%, transparent);
   color: var(--moon-warm);
 }
-.waka-adm-nav-link--drop {
-  background: color-mix(in srgb, var(--moon-warm) 16%, transparent);
-  border-color: var(--moon-warm);
-  color: var(--moon-warm);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--moon-warm) 22%, transparent);
+.waka-adm-btn:focus-visible,
+.waka-adm-nav-link:focus-visible,
+.waka-adm-chip:focus-visible,
+.waka-adm-bucket:focus-visible,
+.waka-adm-grip:focus-visible,
+.waka-adm-pulse:focus-visible,
+.waka-adm-back:focus-visible,
+.waka-adm-select:focus-visible {
+  outline: 2px solid var(--moon-warm);
+  outline-offset: 2px;
 }
 .waka-adm-nav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waka-adm-badge {
@@ -10560,12 +10565,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
-.waka-adm-chart-box { width: 100%; height: 220px; min-width: 0; }
 .waka-adm-trend-box { width: 100%; height: 210px; min-width: 0; }
 .waka-adm-chart-mini { width: 100%; height: 84px; min-width: 0; }
 .waka-adm-layer-row {
   display: grid;
-  grid-template-columns: 204px minmax(0, 1fr) 150px;
+  grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 1fr) minmax(96px, auto);
   align-items: center;
   gap: var(--sp-12);
   font-size: var(--t-ui);
@@ -10773,6 +10777,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
+  white-space: nowrap;
   width: var(--sp-22);
   height: var(--sp-28);
   color: var(--muted);

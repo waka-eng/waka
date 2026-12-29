@@ -21,7 +21,8 @@ export function formatDuration(ms: number, locale: SupportedLocale): string {
 }
 
 export function pctOf(part: AnalyticsCount, total: AnalyticsCount): number | null {
-  if (part === null || total === null || total <= 0) return null;
+  if (part === null || total === null) return null;
+  if (total <= 0) return part === 0 ? 0 : null;
   return Math.round((part / total) * 100);
 }
 
@@ -88,10 +89,10 @@ export function MeterBar({
   suppressed?: boolean;
   tall?: boolean;
 }): JSX.Element {
-  if (suppressed) {
+  if (suppressed || valuePct === null) {
     return <HeldBar tall={tall} />;
   }
-  const clamped = valuePct === null ? 0 : Math.max(0, Math.min(100, valuePct));
+  const clamped = Math.max(0, Math.min(100, valuePct));
   return (
     <div className={`waka-adm-track${tall ? " waka-adm-track--tall" : ""}${gateLabel ? " waka-adm-track--labeled" : ""}`}>
       <div
@@ -121,78 +122,23 @@ export function SaveMixChart({
   items: readonly SaveMixDatum[];
   locale: SupportedLocale;
 }): JSX.Element {
-  const heldText = t(locale, "broadcastHeldBack");
-  const hasChartData = items.some((item) => item.value !== null && item.value > 0);
-  const numericRows = items.map((item) => ({
-    label: item.label,
-    value: item.value ?? 0,
-    suppressed: item.value === null,
-    fromList: Boolean(item.fromList),
-  }));
+  const maxVisible = Math.max(...items.map((item) => item.value ?? 0), 1);
 
   return (
-    <div className="waka-adm-stack-sm">
-      {hasChartData ? (
-        <div className="waka-adm-chart-box" aria-hidden="true">
-          <ResponsiveContainer width="100%" height={210} minWidth={220}>
-            <BarChart data={numericRows} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 4 }}>
-              <XAxis type="number" hide domain={[0, "dataMax"]} />
-              <YAxis
-                type="category"
-                dataKey="label"
-                width={108}
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "var(--ink-soft)", fontSize: 12 }}
-              />
-              <Tooltip
-                cursor={{ fill: "color-mix(in srgb, var(--moon-warm) 5%, transparent)" }}
-                contentStyle={{
-                  background: "var(--bg)",
-                  border: "1px solid var(--line)",
-                  borderRadius: 10,
-                  color: "var(--ink)",
-                  fontSize: 12,
-                }}
-                formatter={(val, _name, entry) => {
-                  const row = entry?.payload as { suppressed?: boolean } | undefined;
-                  return [row?.suppressed ? heldText : String(val ?? 0), ""];
-                }}
-              />
-              <Bar dataKey="value" radius={[0, 6, 6, 0]} barSize={14} isAnimationActive={false}>
-                {numericRows.map((entry) => (
-                  <Cell
-                    key={entry.label}
-                    fill={
-                      entry.suppressed
-                        ? "color-mix(in srgb, var(--ink) 18%, transparent)"
-                        : entry.fromList
-                          ? "color-mix(in srgb, var(--ink) 62%, transparent)"
-                          : "var(--moon-warm)"
-                    }
-                  />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+    <div className="waka-adm-stack-sm" data-save-mix-chart>
+      {items.map((item) => (
+        <div key={item.key} className="waka-adm-funnel-row">
+          <span className="waka-adm-kv-label">{item.label}</span>
+          <MeterBar
+            valuePct={item.value === null ? null : item.value > 0 ? Math.round((item.value / maxVisible) * 100) : 0}
+            suppressed={item.value === null}
+            tone={item.fromList ? "silver" : "warm"}
+          />
+          <span className="waka-adm-funnel-val">
+            {item.value === null ? <HeldPill locale={locale} /> : item.value}
+          </span>
         </div>
-      ) : null}
-
-      <div className="waka-adm-stack-sm">
-        {items.map((item) => (
-          <div key={item.key} className="waka-adm-funnel-row">
-            <span className="waka-adm-kv-label">{item.label}</span>
-            <MeterBar
-              valuePct={item.value === null ? null : item.value > 0 ? 100 : 0}
-              suppressed={item.value === null}
-              tone={item.fromList ? "silver" : "warm"}
-            />
-            <span className="waka-adm-funnel-val">
-              {item.value === null ? <HeldPill locale={locale} /> : item.value}
-            </span>
-          </div>
-        ))}
-      </div>
+      ))}
     </div>
   );
 }
@@ -263,52 +209,62 @@ export function LineResonanceChart({
 }): JSX.Element {
   const heldText = t(locale, "broadcastHeldBack");
   if (lines.length === 0) return <></>;
+  const hasSuppressed = lines.some((line) => line.savers === null);
   const maxVal = Math.max(...lines.map((line) => line.savers ?? 0), 1);
   const rows = lines.map((line) => ({
     label: `#${line.position + 1}`,
     savers: line.savers,
-    plotVal: line.savers === null ? Math.max(1, Math.round(maxVal * 0.35)) : line.savers,
+    plotVal: line.savers === null ? Math.max(1, Math.round(maxVal * 0.28)) : line.savers,
     suppressed: line.savers === null,
   }));
 
   return (
-    <div className="waka-adm-chart-mini">
-      <ResponsiveContainer width="100%" height={80} minWidth={180}>
-        <BarChart data={rows} margin={{ top: 6, right: 4, left: 4, bottom: 2 }}>
-          <XAxis
-            dataKey="label"
-            axisLine={false}
-            tickLine={false}
-            tick={{ fill: "var(--muted)", fontSize: 10 }}
-          />
-          <Tooltip
-            cursor={{ fill: "color-mix(in srgb, var(--moon-warm) 5%, transparent)" }}
-            contentStyle={{
-              background: "var(--bg)",
-              border: "1px solid var(--line)",
-              borderRadius: 8,
-              color: "var(--ink)",
-              fontSize: 11,
-            }}
-            formatter={(_val, _name, entry) => {
-              const row = entry?.payload as { savers: AnalyticsCount } | undefined;
-              return [row?.savers === null ? heldText : String(row?.savers ?? 0), t(locale, "broadcastSavedColumn")];
-            }}
-          />
-          <Bar dataKey="plotVal" radius={[4, 4, 2, 2]} maxBarSize={24} isAnimationActive={false}>
-            {rows.map((entry) => (
-              <Cell
-                key={entry.label}
-                fill={
-                  entry.suppressed
-                    ? "color-mix(in srgb, var(--ink) 22%, transparent)"
-                    : "var(--moon-warm)"
-                }
-              />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="waka-adm-stack-sm">
+      <div className="waka-adm-chart-mini">
+        <ResponsiveContainer width="100%" height={80} minWidth={180}>
+          <BarChart data={rows} margin={{ top: 6, right: 4, left: 4, bottom: 2 }}>
+            <defs>
+              <linearGradient id="wakaAdmHatchLine" x1="0" y1="0" x2="6" y2="6" gradientUnits="userSpaceOnUse" spreadMethod="repeat">
+                <stop offset="0%" stopColor="color-mix(in srgb, var(--ink) 26%, transparent)" />
+                <stop offset="45%" stopColor="color-mix(in srgb, var(--ink) 26%, transparent)" />
+                <stop offset="45%" stopColor="transparent" />
+                <stop offset="100%" stopColor="transparent" />
+              </linearGradient>
+            </defs>
+            <XAxis
+              dataKey="label"
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: "var(--muted)", fontSize: 10 }}
+            />
+            <Tooltip
+              cursor={{ fill: "color-mix(in srgb, var(--moon-warm) 5%, transparent)" }}
+              contentStyle={{
+                background: "var(--bg)",
+                border: "1px solid var(--line)",
+                borderRadius: 8,
+                color: "var(--ink)",
+                fontSize: 11,
+              }}
+              formatter={(_val, _name, entry) => {
+                const row = entry?.payload as { savers: AnalyticsCount } | undefined;
+                return [row?.savers === null ? heldText : String(row?.savers ?? 0), t(locale, "broadcastSavedColumn")];
+              }}
+            />
+            <Bar dataKey="plotVal" radius={[4, 4, 2, 2]} maxBarSize={24} isAnimationActive={false}>
+              {rows.map((entry) => (
+                <Cell
+                  key={entry.label}
+                  fill={entry.suppressed ? "url(#wakaAdmHatchLine)" : "var(--moon-warm)"}
+                  stroke={entry.suppressed ? "color-mix(in srgb, var(--ink) 26%, transparent)" : "none"}
+                  strokeDasharray={entry.suppressed ? "3 2" : undefined}
+                />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {hasSuppressed ? <span className="waka-adm-card-meta">{t(locale, "adminChartHeldLegend")}</span> : null}
     </div>
   );
 }
@@ -340,6 +296,7 @@ export function DailyTrendChart({
         ? say("adminTrendInspirations")
         : say("adminTrendNewAccounts");
 
+  const hasSuppressed = points.some((pt) => pt[series] === null);
   const maxVisible = Math.max(...points.map((pt) => pt[series] ?? 0), 1);
   const rows = points.map((pt) => {
     const raw = pt[series];
@@ -347,7 +304,7 @@ export function DailyTrendChart({
       day: pt.day,
       label: shortDayLabel(pt.day),
       raw,
-      plotVal: raw === null ? Math.max(1, Math.round(maxVisible * 0.25)) : raw,
+      plotVal: raw === null ? Math.max(1, Math.round(maxVisible * 0.22)) : raw,
       suppressed: raw === null,
     };
   });
@@ -379,6 +336,14 @@ export function DailyTrendChart({
       <div className="waka-adm-trend-box">
         <ResponsiveContainer width="100%" height={204} minWidth={240}>
           <BarChart data={rows} margin={{ top: 10, right: 12, left: -12, bottom: 2 }}>
+            <defs>
+              <linearGradient id="wakaAdmHatchDaily" x1="0" y1="0" x2="6" y2="6" gradientUnits="userSpaceOnUse" spreadMethod="repeat">
+                <stop offset="0%" stopColor="color-mix(in srgb, var(--ink) 26%, transparent)" />
+                <stop offset="45%" stopColor="color-mix(in srgb, var(--ink) 26%, transparent)" />
+                <stop offset="45%" stopColor="transparent" />
+                <stop offset="100%" stopColor="transparent" />
+              </linearGradient>
+            </defs>
             <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="label"
@@ -416,17 +381,20 @@ export function DailyTrendChart({
                   key={entry.day}
                   fill={
                     entry.suppressed
-                      ? "color-mix(in srgb, var(--ink) 20%, transparent)"
+                      ? "url(#wakaAdmHatchDaily)"
                       : series === "savedInspirations"
                         ? "color-mix(in srgb, var(--moon-warm) 84%, var(--ink))"
                         : "var(--moon-warm)"
                   }
+                  stroke={entry.suppressed ? "color-mix(in srgb, var(--ink) 26%, transparent)" : "none"}
+                  strokeDasharray={entry.suppressed ? "3 2" : undefined}
                 />
               ))}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
+      {hasSuppressed ? <span className="waka-adm-card-meta">{say("adminChartHeldLegend")}</span> : null}
     </div>
   );
 }
