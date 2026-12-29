@@ -2690,7 +2690,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       timer = window.setTimeout(() => {
         const held = [...document.querySelectorAll('.jar-char-bubble')]
           .some(bubble => bubble.matches(':hover') || bubble.contains(document.activeElement));
-        if (held) { arm(); return; }
+        /* Nor in the middle of a press: another line is on its way, and the first one flashed up before it. */
+        if (held || dissolveTimer.current !== null) { arm(); return; }
         setCharSay('');
         promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
         setPromptChoice(promptChoiceRef.current);
