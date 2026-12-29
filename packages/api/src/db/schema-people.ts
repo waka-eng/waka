@@ -1,5 +1,5 @@
 /**
- * ═══ PEOPLE WHO FIND EACH OTHER, AND WHAT THEY SAY (migration 0153) ═══
+ * ═══ PEOPLE WHO FIND EACH OTHER, AND WHAT THEY SAY (migration 0154) ═══
  * (docs/goals/people-you-share-it-with.md; the words in it are the law here)
  *
  *   people_finding        one row a person who was asked: on or off, and the one

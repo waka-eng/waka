@@ -1,14 +1,14 @@
 /**
  * WHICH MOMENT IS IT (task E1): the talk on now; just after one ends, that
  * talk, until the next begins or the afterglow passes; before the day's
- * first, none. And the one-tap cycle: the day's talks, then none.
+ * first, none.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing; pure functions over a fixed
  * schedule. Titles mix Korean and English.
  */
 import { expect, it } from 'vitest';
 
-import { MOMENT_AFTERGLOW_MS, momentAt, momentNow, nextMoment, talksBegun, unsaidNow } from '../src/lib/week-moment';
+import { MOMENT_AFTERGLOW_MS, momentAt, momentNow, talksBegun, unsaidNow } from '../src/lib/week-moment';
 
 const at = (iso: string) => Date.parse(iso);
 const day = [
@@ -26,18 +26,10 @@ it('the talk on now, the one just ended until the next begins, and none before t
   expect(momentAt([], at('2027-01-24T10:30:00+09:00'))).toBeNull();
 });
 
-it('one tap goes through the day\'s talks, then none, then round again', () => {
-  const now = at('2027-01-24T10:30:00+09:00');
-  expect(nextMoment(day, 'a', now)).toBe('b');
-  expect(nextMoment(day, 'b', now)).toBeNull();
-  expect(nextMoment(day, null, now)).toBe('a');
-});
-
 it('a talk taken off the schedule is never the one that is on, nor one to choose (2026-12-29)', () => {
   const off = day.map((talk) => (talk.id === 'a' ? { ...talk, removed: true } : talk));
   expect(momentAt(off, at('2027-01-24T10:30:00+09:00'))).toBeNull();
   expect(momentAt(off, at('2027-01-24T12:00:00+09:00'))?.id).toBe('b');
-  expect(nextMoment(off, null, at('2027-01-24T10:30:00+09:00'))).toBe('b');
   expect(talksBegun(off, at('2027-01-24T12:00:00+09:00')).map((talk) => talk.id)).toEqual(['b']);
 });
 

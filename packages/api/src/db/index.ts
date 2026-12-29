@@ -85,4 +85,5 @@ export * from './schema-first-visit.js';
 export * from './schema-meetings';
 export * from './schema-week-readings';
 export * from './schema-home-lines';
+export * from './schema-line-reactions';
 export * from './schema-broadcasts';

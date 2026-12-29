@@ -4967,6 +4967,32 @@ Held by `became-beside-words`, `saved-moment-payoff`, `drawings-gone.db` and
 **Look next** at anything else that stands in place of a sentence, or that a page waits
 for before it says what it already knows.
 
+### Law 1, again: the file a phone really hands over (2026-12-29)
+
+Found by reading what KakaoTalk exports: a chat that holds photos comes out as a
+.zip, and "파일 고르기" said "나와의 채팅" and would not take it. A file of a kind
+nothing takes ended the press in silence too.
+
+**The class: a door that names a thing and refuses the shape it comes in.** The words
+in a zip are now taken out on the device and shown before Save, as a plain file's are.
+Photos in it stay out and the page says so. A chat with somebody else in it stays out,
+also when it is split so that each part holds one of them alone. A zip that is locked,
+holds a zip, has a name that climbs out of its folder, or unpacks past what one file
+may be is turned away in one sentence, by what comes out of it and never by what it
+says of itself. **Held by** `zip-words`.
+
+**Look next** at what each other row in Settings names, and whether that is what the
+other app gives.
+
+### Law 1, again: a round that paired only a few says so (2026-12-29)
+
+Found on the console: when one or two pairs came out of a round, it said "New pairs
+suggested", as if the class had been matched, and the organizer could not know why
+most were not. It now says a few were paired and the reason: among those not paired
+before, few have made something public that they share. No number, because the server
+gives none under five people. **The class: a result told without its size or its
+cause.** **Held by** `cohort-console`.
+
 ### Law 5, inside the installed app (2026-12-29)
 
 Found by asking, of every place the web asks its browser for something, what answers it inside the app.
@@ -4996,6 +5022,28 @@ says "로그인이 풀렸어요" and the first screen is for strangers again. **
 `stay-signed-in.db`, `session-ended-says-so`. **Look next** at the app on a phone, which still
 opens on the first screen when its session ends, and at the other clocks that run from a
 beginning (a join link, a waiting password sign-up).
+
+### Law 12, again: an answer can be one press (2026-12-29)
+
+> *"user should be able to react to these top of minds"*
+> *"i want them to be able to react via emoji somehow"*
+> *"so reacting is so easy"*
+
+**WAKA said something about them every day, and to answer they had to open a page and find words.** Everything
+between "that is so me" and a sentence typed in a chat was lost. **The class: a statement whose only answers
+cost more than what they feel.** Five emoji stand under WAKA where there was only dark, one press each, and the
+same press takes it back. Six ways were drawn; the others hid them behind a hold, a mark or a menu.
+
+- **Each one changes something, and WAKA says what in the same breath.** 💓 stays days longer, 😳 is a yes the
+  next writer reads, 🔥 turns the row into one small thing to do, 🤔 goes and comes back once, 🙅 is never said
+  again. One that would do nothing is not offered. A promise that could not be kept was reworded: "the next
+  thought goes on from here" became "I'll look at this when I write the next one".
+- **No second rule.** The yes and the no are the ones there were, so everything that reads them already knows.
+- **Taking it back takes all of it back**, on every device. The line does not move until they leave.
+- No counts, no history of presses, nothing asked why.
+
+Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
+to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
 ## How to use this
 

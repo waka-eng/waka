@@ -43,7 +43,8 @@ it("they write to no other table, and ask no model", () => {
 });
 
 it("no row of theirs points at an inspiration, a signal, a top of mind, a principle or a talk with WAKA", () => {
-  const sql = readFileSync(resolve(SRC, "../../../drizzle/migrations/0153_people_and_chats.sql"), "utf8");
+  const dir = resolve(SRC, "../../../drizzle/migrations"), files = readdirSync(dir).filter((name) => name.endsWith("_people_and_chats.sql")); expect(files).toHaveLength(1);
+  const sql = files.map((name) => readFileSync(join(dir, name), "utf8")).join("\n");
   const to = [...sql.matchAll(/REFERENCES "public"\."([a-z_]+)"/g)].map((m) => m[1]!);
   expect([...new Set(to)].filter((name) => !name.startsWith("people_")).sort()).toEqual(["groups", "profiles", "sessions"]);
 });

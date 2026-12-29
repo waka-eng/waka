@@ -307,7 +307,7 @@ one trap a reader reliably falls into, which is that the `Space` type lives in
 | `lib/` | Everything that is neither a route nor a table: the live database client (`db.ts`), auth and sessions, the access matrix, the queue, and the three generation modules (`signal-enrichment`, `signal-derivation`, `top-of-mind-synthesis`) plus the model-provider seam. Layer 2 is five files, one per stage: `signal-derivation` reads the capture and asks the model for candidates, `signal-match-or-mint` decides by cosine which are new, `signal-lifecycle` recomputes confidence and status, `signal-embeddings` keeps the vectors true, and `signal-derivation-thresholds` holds the numbers all of them tune by. |
 | `queue/` | The model wire protocol — `gemini.ts` builds both prompts, posts them, and re-validates what comes back. Prompt iteration is a single-file diff on purpose. |
 | `routes/` | One Hono router per resource, mounted by `index.ts`. Handlers only; anything reusable belongs in `lib/`. |
-| `scoring/` | The two pure numeric decisions: cosine similarity (`vector.ts`) and choosing which readings make a board (`board-selection.ts`). No I/O, no model. |
+| `scoring/` | One pure numeric decision: cosine similarity (`vector.ts`). No I/O, no model. |
 
 ### `packages/web/src`
 
