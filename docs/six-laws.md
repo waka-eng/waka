@@ -3950,7 +3950,7 @@ that has something to ask is the sentence, "Is this you?" over it and its answer
 at the first press, with home as it was. "Later" goes on to the first line. The same fault
 stood in "이게 떠올랐어요" and "이것과 이어져요", which pointed at something not on the screen: they
 say the earlier save's own words. REPLACES the invitation (2026-10-15); a sitting is only
-what an old claims link opens. Held by `claim-correction`, `inspiration-review` and
+what an old claims link opens. Held by `claim-correction`, `home-asks-of-no-old-one` and
 `kept-bubble`.
 
 **2026-12-28, an address stood as their words (the same walk).** **Law 7.** The page of
@@ -4017,7 +4017,7 @@ said means it was on a screen they had in front of them, in those words; a line 
 changed is asked about again and stays only if it still holds; what is chosen ends with its
 dot. A guess is held while its page is open and while they say what is closer. A later day
 opens on a statement even when a newer thought asks. One list holds it (`kept-lines`). Held
-by `kept-lines`, `kept-bubble`, `hunch-bubble`, `inspiration-review`, `held-lead`, `api`,
+by `kept-lines`, `kept-bubble`, `hunch-bubble`, `home-asks-of-no-old-one`, `held-lead`, `api`,
 `save-reactions.db` and `save-close.db`.
 
 **2026-12-28, the word that joins two saves was a gap (found by walking a student's first
@@ -4125,6 +4125,7 @@ one asked about was always the one due longest, so one left unanswered stood the
 and a yes was asked again a month later. **The class: a queue whose front never changes stops
 being read.** Those due take turns by the day now, the same one all day; a yes holds for a
 year, one given before this day too, and "later" for a week. Held by `inspiration-relevance.db`.
+*(Gone the same day: home asks this of none of them now. See "asked it of a death too".)*
 
 ### 2026-12-29, "원칙끼리 서로 부딪혀요" never said with which (found by using it for months)
 
@@ -5104,6 +5105,18 @@ left there is no button. The server reads all of the inspiration and says so whe
 words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
 rows are pressed by them, and the line stands whole and large before Send, for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
+
+### 2026-12-29, "이 메모, 지금도 중요해요?" asked it of a death too (found by a reviewer)
+
+**Law 6, nothing moves unless they moved it, for their own words too.** By itself, a month after
+it was written, home lifted an inspiration and asked whether it still mattered. It went by age
+alone: 184 of 184 invented lines about a death, an illness, abuse and wanting to die were offered.
+**The class: WAKA picks up something of theirs, by a rule that cannot know what it says, and puts a
+light question to it.** A list of words is a second net and never the first, so the question is
+gone: no old inspiration is asked about, whatever it says. What an agent picked and what WAKA reads
+are asked as before. One left out earlier still has its way back on its own page, and a chat begun
+on the question still opens. **Held by** `home-asks-of-no-old-one`, `inspiration-relevance.db`,
+`conversation-opening`. **Look next** at everything else home brings up from the past by itself.
 
 ## How to use this
 

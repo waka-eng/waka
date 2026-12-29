@@ -34,7 +34,7 @@ const surfaceClasses = [...new Set(files(SRC).filter(file => file.endsWith(".tsx
 const own = (name: string) => [...styles.matchAll(new RegExp(`(?:^|\\})\\s*\\.${name}\\s*\\{([^}]*)\\}`, "g"))].map(hit => hit[1]!).join(";");
 
 it("finds the surfaces it is about", () => {
-  expect(surfaceClasses).toEqual(expect.arrayContaining(["waka-review-reader", "waka-intro-chat"]));
+  expect(surfaceClasses).toEqual(expect.arrayContaining(["waka-intro-chat"]));
 });
 
 it("lifts the card's height cap off every surface pinned to all four edges", () => {

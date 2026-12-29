@@ -162,7 +162,6 @@ export function apiMockFrom(_facts: WorldFacts) {
   const none = async () => [];
   return {
     fetchProfiles: none,
-    listInspirationReviews: none,
     fetchTopOfMindVersions: none,
     /* Introductions are not offered in a fixture world unless a test says so. */
     fetchIntroductions: async () => ({ available: false, consent: { enabled: false, answered: false }, offerConsent: false, introduction: null }),
