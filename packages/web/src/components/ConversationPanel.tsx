@@ -194,6 +194,8 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   onPastChats?:()=>void;
   /** The next thought, in place of the one a new chat opened on; absent when there is no other. */
   onAnother?:()=>void;
+  /** Puts what WAKA brought away, for a chat about nothing yet (2026-12-29). */
+  onEmpty?:()=>void;
   /** Opens one save (a card under a reply, or under the line the chat is about). */
   onOpenSave?:(id:string)=>void;
   /** What a line or a principle in a reply's picture opens. */
@@ -201,7 +203,7 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   /** The creature's question the chat was opened from ("Chat about this"
       under it on home): it asks it again here, in its own bubble, so the
       first message is an answer to it (founder, 2026-11-12). */
-  opener?:{selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>;
+  opener?:{/** They asked for an empty chat: words left unsent elsewhere stay where they are. */empty?:boolean;selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>;
     /** What the person might ask next about the line, to press (2026-12-28). */
     asks?:readonly string[];
     /** The one already pressed under the line on home: said at once. */
@@ -220,7 +222,7 @@ export function ConversationPanel(props:ConversationPanelProps){
   /* A NEW CHAT OPENED WITH NOTHING TO OPEN ON, BUT WITH WORDS LEFT UNSENT
      (2026-12-28; a reload, or the phone closed the app): it is those words,
      and the thought they answer. Read once, so sending them moves nothing. */
-  const [left]=useState(()=>!props.id&&!selection?leftUnsent(props.scope,props.initialPrincipleId):null);
+  const [left]=useState(()=>!props.id&&!selection&&!props.opener?.empty?leftUnsent(props.scope,props.initialPrincipleId):null);
   const [journal,setJournal]=useState<{identity:string;key:string}|null>(null),[journalFailed,setJournalFailed]=useState(false);
   useEffect(()=>{let active=true;setJournalFailed(false);if(!props.id&&selection)void openingJournal(selection).then(key=>{if(active)setJournal({identity,key});},()=>{if(active)setJournalFailed(true);});return()=>{active=false;};},[props.scope.accountId,props.scope.profileId,props.id,identity]);
   /* A line's or a save's key is its own identity, known at once: the page
@@ -236,7 +238,7 @@ export function ConversationPanel(props:ConversationPanelProps){
   const plain=`new:${props.initialPrincipleId??'general'}`,key=props.id??(selection?instant??journal!.key:left?.journal??plain);
   return <ConversationPanelBody {...props} resumes={Boolean(left)&&!props.id&&!selection} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onOpenSave,onOpenDrawn,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onEmpty,onOpenSave,onOpenDrawn,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
@@ -1273,7 +1275,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <p className="chat-said">{say('worldConversationWaka')}</p>
               <span className="chat-lead-who" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={sending||saying||awaitingReply?AT_THEIRS:null}/></span>
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
-              {onAnother&&unsaid&&!draft?.content.trim()?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
+              {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
+                {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
+                {onEmpty?<button type="button" className="chat-lead-another" data-empties onClick={onEmpty}>{say('worldChatStartEmpty')}</button>:null}
+              </div>:null}
             </article>:null}
             {/* ═══ THE CREATURE SENDS IT, IN FULL (founder, 2026-11-12: "it
                 should be an actual chat that comes from the other side ...
@@ -1558,7 +1563,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   typed (six lines, then they scroll). Only where there is
                   something to write into: loading, unreadable or gone, the
                   row is Back and the notice, with no field. */}
-              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile} dir="auto" lang={textLang(draft?.content)} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
+              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile||requestedOpener?.empty} dir="auto" lang={textLang(draft?.content)} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
           </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat

@@ -58,7 +58,7 @@ export function PastThoughts({ past, cards, locale, gesture = null, onOpen, onSa
   const downward = [...thoughts].reverse(), day = (ms: string) => dateWords(Date.parse(ms), Date.now(), locale);
   const stem = (up = false) => <i className="waka-line-stem" data-up={up ? '' : undefined} aria-hidden="true" />;
   return <div className="waka-page">
-    <DialogSurface className="waka-over waka-over--line waka-over--past" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
+    <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
       aria-label={say('pastTitle')} data-way-out="past" onClose={onBack}>
       <h2 className="waka-line-title">{say('pastTitle')}</h2>
       <div className="waka-past" ref={scroller} onScroll={onScroll} tabIndex={0} role="group" aria-label={say('pastTitle')}>

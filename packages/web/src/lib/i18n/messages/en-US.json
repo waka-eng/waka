@@ -736,6 +736,7 @@
   "worldChatPictureTrouble": "The picture did not come. Try again",
   "worldAsksLabel": "You could ask",
   "worldAnotherThought": "Another one",
+  "worldChatStartEmpty": "Start empty",
   "worldTalkFailed": "Couldn’t start a chat. What you saved is still here.",
   "worldTalkOpening": "Loading…",
   "worldAskSomethingElse": "Something else",

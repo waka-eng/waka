@@ -4845,6 +4845,20 @@ consent summary on Who joined, and read-only grouped Numbers. `/admin` and
 draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
 `broadcast-lists`, and `week-page-calm`.
 
+### Law 2, again: what WAKA brings can be put away (2026-12-29)
+
+Founder, at a new chat with WAKA's line, "다른 생각" and three questions: "how to
+clear this convo". A new chat always opens on something WAKA brings, and the
+only way past it was another one. The class: a thing WAKA puts in front of the
+person with no way to have nothing. Now "빈 대화로 시작" / "Start empty" stands
+beside "다른 생각" wherever a line's chat is unsaid, and alone when there is no
+other line. It opens the empty page that was already there: no line, no
+questions, and what is written is no answer to it. It leaves while words or a
+picture stand in the field, so no press can put those away; words left unsent in
+another chat stay there; and the next new chat begins on a line again. **Held by**
+`chat-back-to-past-chats`, `chat-from-line`. **Look next** at the day's sitting and
+at home's bubble: each can be passed, neither says how to have it quiet.
+
 ### Law 2, again: the line went before it was enjoyed (2026-12-29)
 
 > *"i really liked these but they're gone already omg why switched so fast?"*
@@ -4869,6 +4883,7 @@ says: a thought, what they saved after it, the thought it became. Only what is s
 between two thoughts when nothing was saved between them. Held by `past-thoughts.db`, `past-thoughts.test`.
 
 **Look next** at old wordings of a principle, and at questions that were answered.
+
 
 ## How to use this
 

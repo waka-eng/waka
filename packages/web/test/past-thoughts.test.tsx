@@ -81,7 +81,7 @@ const sentence = () => world!.container.querySelector<HTMLElement>('.jar-char-bu
 const row = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act');
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const words = () => document.querySelector('.waka-over--line .waka-line-said')?.textContent;
-const past = () => document.querySelector<HTMLElement>('.waka-over--past');
+const past = () => document.querySelector<HTMLElement>('[data-way-out="past"]');
 const thoughts = () => [...past()!.querySelectorAll<HTMLButtonElement>('.waka-past-thought')];
 const scroller = () => past()!.querySelector<HTMLElement>('.waka-past')!;
 const wayIn = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-line-aside')].find(one => one.textContent === en.pastOpens);
@@ -147,6 +147,7 @@ it('opens a thought on the page every line has, talks about it, and comes back t
   await click(thoughts()[1]);
   await click([...document.querySelectorAll('.waka-line-asks button')].find(node => node.textContent === en.worldLineMore));
   expect(JSON.stringify(STATE.opener)).toContain(THEN.text);
+  expect(JSON.stringify(STATE.opener), 'the chat stands on nothing it came from').toContain('Something unrelated.');
 });
 
 it('begins no chat from a line they put into their own words', async () => {
