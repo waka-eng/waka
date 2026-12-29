@@ -19,7 +19,7 @@ test('production packages assets and refuses debugging, remote pages and patched
 test('only public build settings are exposed and diagnostics are disabled in production',()=>{
   const env=publicBuildEnvironment(targetFor('production'));
   assert.equal(env.VITE_MOBILE_DIAGNOSTICS,'0');
-  assert.deepEqual(Object.keys(env).sort(),['WAKA_BUILD_TARGET','VITE_BUILD_TARGET','VITE_API_URL','VITE_PUBLIC_WEB_URL','VITE_APP_ENVIRONMENT','VITE_APP_ID','VITE_MOBILE_DIAGNOSTICS'].sort());
+  assert.deepEqual(Object.keys(env).sort(),['WAKA_BUILD_TARGET','VITE_BUILD_TARGET','VITE_API_URL','VITE_PUBLIC_WEB_URL','VITE_APP_ENVIRONMENT','VITE_APP_ID','VITE_MOBILE_DIAGNOSTICS','VITE_PUSH_PLATFORMS'].sort());
 });
 test('isolated fixtures cannot replace a shipping target or arbitrary API host',()=>{
   const ios=targetFor('development','ios'),android=targetFor('development','android');

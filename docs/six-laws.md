@@ -4923,6 +4923,22 @@ Held by `became-beside-words`, `saved-moment-payoff`, `drawings-gone.db` and
 **Look next** at anything else that stands in place of a sentence, or that a page waits
 for before it says what it already knows.
 
+### Law 5, inside the installed app (2026-12-29)
+
+Found by asking, of every place the web asks its browser for something, what answers it inside the app.
+Some did not answer and said nothing: a download went nowhere, "take a photo" opened the files on
+Android, an invitation opened the browser where nobody was signed in, a signed-in person in a tunnel
+met the door, a white page came first. The class: **a press whose other half is the browser's**. What
+leaves the app now goes by the phone's own sheet, and a door the app does not have is not drawn.
+
+The phone's question about notifications is asked once in a life, so it waits for something to be
+about: somebody to hear from. WAKA says in one line what will be told, the press brings the question,
+any no is the last, and Settings keeps the way.
+
+Held by `app-hands-over`, `app-opened-offline`, `native-navigation`, `notices`, `native-notices` and the
+mobile workspace's `shell`. **Look next** at anything new that calls `window.open`, `download`, `navigator.share`
+or `location.origin`; and at sharing INTO WAKA from another app, which the installed app cannot do yet.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
