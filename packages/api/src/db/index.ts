@@ -72,6 +72,7 @@ export * from './schema-save-drawings.js';
 export * from './schema-asked-before.js';
 export * from './schema-chat-openings.js';
 export * from './schema-introductions.js';
+export * from './schema-people.js';
 export * from './schema-cohorts';
 export * from './schema-cohort-spend';
 export * from './schema-cohort-sharing';

@@ -207,6 +207,10 @@ import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { together } from './together.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
+import { peopleAvailable } from './people-base.js';
+import { lookForPeople, sweepPeople } from './people-found.js';
+import { takeDueTurns } from './people-answers.js';
+import { dropFallenLines } from './people-lines.js';
 import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
@@ -955,12 +959,31 @@ export async function enqueueIntroductionMatch(followUp: FollowUp,
 }
 
 
+/** Somebody turned finding on, or is due a look (goal `people-you-share-it-with`).
+ * The same job as an introduction's pass: it looks through whichever door is open.
+ * Only where `WAKA_PEOPLE=1`; otherwise nothing is queued. */
+export async function enqueueLookForPeople(profileId: string, key: "on" | "sweep", transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult | null> {
+  if (!peopleAvailable()) return null;
+  return enqueueKeyedJob({ profileId, type: "match_introductions", payload: { reason: `people:${key}` }, idempotencyKey: `match_introductions:${profileId}:people:${key}` }, transaction);
+}
+/** The daily run for people: lines whose thought fell, what has passed, and who is due a look. */
+export async function sweepPeopleScheduled(): Promise<{ queued: number; gone: number; fell: number } | null> {
+  if (!peopleAvailable()) return null;
+  const fell = await dropFallenLines(getDb());
+  return { ...await sweepPeople(getDb(), (profileId, tx) => enqueueLookForPeople(profileId, "sweep", tx)), fell };
+}
+/** WAKA's turns that night put off. Apart from the sweep above, whose hour nobody chose: this one has to come by day (`principle-refresh.ts`, 17:00 in Seoul). */
+export async function takePeopleTurnsScheduled(now = new Date()): Promise<number | null> {
+  return peopleAvailable() ? takeDueTurns(getDb(), { now }) : null;
+}
+
 /** The scheduled run's readiness sweep: match passes for every consenting
  * person whose meaning is ready. Flag gated. A failure of the sweep itself
  * reaches `runScheduledSweeps`; a person who could not be queued is counted
  * in `failed`, which it records as a maintenance fault. */
 export async function sweepIntroductionPassesScheduled(): Promise<SweepResult> {
-  if (!introductionsAvailable()) return { queued: 0, skipped: 0, failed: 0 };
+  /* Where people are found the newer way, the older one starts nothing: one door at a time. */
+  if (!introductionsAvailable() || peopleAvailable()) return { queued: 0, skipped: 0, failed: 0 };
   return sweepIntroductionPasses(getDb(), (followUp, tx) => enqueueIntroductionMatch(followUp, tx));
 }
 
@@ -1648,6 +1671,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
          here, so a job queued before it was turned off does nothing. */
       const policy = await readEmbeddingIndexPolicy(getDb(), job.profileId);
       const { client } = configuredEmbeddingClient({ timeoutMs: 10_000, exchangeTimeoutMs: 12_000 }, policy);
+      if (peopleAvailable()) {
+        await lookForPeople(getDb(), job.profileId, { themeEmbedder: client ? { model: client.model, embed: (input) => client.embed(input, "RETRIEVAL_DOCUMENT") } : null,
+          beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+        return;
+      }
       await matchIntroductionsForProfile(getDb(), job.profileId, {
         themeEmbedder: client ? { model: client.model, embed: (input) => client.embed(input, "RETRIEVAL_DOCUMENT") } : null,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true),
