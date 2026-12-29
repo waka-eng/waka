@@ -33,10 +33,10 @@ const row = (id: string, rank: number, proposed = true): ApiPrinciple => ({ id, 
   citedSignals: [], createdAt: '2026-12-26T00:00:00Z', ...(proposed ? { proposed: true } : {}) });
 
 let host: HTMLDivElement, root: Root;
-const answered = vi.fn();
+const answered = vi.fn(), heard = vi.fn();
 const press = async (answer: string) => { await act(async () => { host.querySelector<HTMLButtonElement>(`[data-answer="${answer}"]`)!.click(); }); };
 async function mount(variant: 'bubble', locale: 'en-US' | 'ko-KR' = 'en-US') {
-  await act(async () => { root.render(<PrincipleQuestion row={row('a', 1)} locale={locale} profileId="p1" variant={variant} onAnswered={answered} />); });
+  await act(async () => { root.render(<PrincipleQuestion row={row('a', 1)} locale={locale} profileId="p1" variant={variant} onAnswered={answered} onYes={heard} />); });
 }
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); vi.clearAllMocks(); principleVisitOpened(); });
@@ -64,6 +64,17 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
     await mount(variant); await press('yes');
     expect(createFeedback).toHaveBeenCalledWith({ targetType: 'principle', targetId: 'a', value: 'true', targetRevision: '1', profile: 'p1' });
     expect(answered).toHaveBeenCalledTimes(1);
+  });
+
+  /* 2026-12-29: home turns WAKA to the star, where the yes went. */
+  it('a yes is told of once it is saved, and their own wording is one too; a no, or a yes that failed, is not', async () => {
+    const again = async () => { act(() => root.unmount()); root = createRoot(host); principleVisitOpened(); heard.mockClear(); await mount(variant); };
+    vi.mocked(createFeedback).mockRejectedValueOnce(new Error('offline'));
+    await mount(variant); await press('yes');
+    expect(heard, 'a yes nobody has was answered').not.toHaveBeenCalled();
+    await press('yes'); expect(heard).toHaveBeenCalledTimes(1);
+    await again(); await press('no'); expect(heard).not.toHaveBeenCalled();
+    await again(); await press('not-quite'); await press('save'); expect(heard).toHaveBeenCalledTimes(1);
   });
 
   it('Not quite opens the sentence where it stands, and saving their wording is the answer', async () => {

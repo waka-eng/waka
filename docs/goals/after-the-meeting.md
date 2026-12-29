@@ -81,6 +81,41 @@ same act should also stand where two meet right after a save.
 **Not known:** whether anyone sends one. Nothing counts it, on purpose, so ask
 people in January.
 
+## How it feels that WAKA is paying attention (2026-12-29)
+
+4, 5 and 6 above again, with thirteen more, across the whole way through. Kept
+only if a person told nothing would see what WAKA noticed.
+
+1. **Saved: my words, or my picture, go to WAKA, and then it says so.** Kept.
+2. **"Let me look for what connects": it faces 내 영감, and turns back with the
+   thought.** Kept.
+3. **Chat: it turns to what I just said while it thinks, and faces me to
+   answer.** Kept.
+4. **A yes to a principle: it turns to the star, and the star lights.** Kept.
+5. **A picture held over home on a desk: its eyes follow it.** Kept; the same
+   look, no more code to speak of.
+6. WAKA reads along in the note. It does not have those words yet, so it would
+   be pretending; and it is one more thing on a blank page.
+7. It looks at the chat box while I type. The same pretending. Tried, taken out.
+8. Eyes down for "I'll read it first". True, and three pixels: nobody would see.
+9. A nod to a yes and a sigh to a no. Tried: the two could not be told apart.
+   A no gets nothing, because nothing went anywhere.
+10. Back after days, holding the last thing saved. A preview on home, which the
+    founder removed; and it covers WAKA. Only as a picture.
+11. Glasses on while it searches. Glasses mean a sitting, and only that.
+12. Its light moves with my voice. It would need the microphone opened twice.
+13. It watches the name being written on the first day. Taken out before
+    (2026-12-26), on purpose.
+14. The line travels from the bubble to its own page. That page already has an
+    order that reads: two inspirations, the light between them, then the line.
+15. It looks around by itself now and then. Nobody's act, so nobody's meaning.
+16. The first save of all has a moment of its own. It has 1, and the glasses
+    come off as the words arrive; anything more was noise.
+
+**For the founders:** "저장했어요" is said about 0.3s later than before, because it
+waits for the words to arrive. Whether 10 is worth lifting "no previews on home".
+**Not checked:** a real iPhone.
+
 ## Log
 
 - 2026-12-28, part 1. Built (`SavesMeet`). The server had sent which words two

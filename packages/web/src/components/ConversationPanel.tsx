@@ -116,6 +116,9 @@ import {attachmentLabel} from '../lib/attachment-label';
 import {inspectInspirationPhoto,PhotoRefused} from '../lib/inspiration-photo';
 import {formatMessage,type MessageKey} from '../lib/locales';
 import {CREATURE_MARK} from '../character/sizes';
+import {towards} from '../character/raster';
+/** From WAKA to what was just said to it: across the page and a row down. */
+const AT_THEIRS=towards(3,2);
 
 
 /* ═══ ONE PHOTO OR FILE ON ITS WAY INTO A MESSAGE ═════════════════════════
@@ -1216,7 +1219,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 the first word and the title over the talk after it. */}
             {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <span className="chat-lead-who" aria-hidden="true"><Companion size={CREATURE_MARK} label=""/></span>
+              <span className="chat-lead-who" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={sending||saying||awaitingReply?AT_THEIRS:null}/></span>
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {onAnother&&unsaid&&!draft?.content.trim()?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
             </article>:null}
