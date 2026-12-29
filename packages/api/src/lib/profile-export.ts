@@ -154,6 +154,8 @@ const SECTIONS = {
   /* Which kind of line home chose, which kind their own reactions would have
      put first, and when the line was seen and opened. */
   homeLineChoices: whole(t.homeLineChoices, { where: mine(t.homeLineChoices.profileId), by: [t.homeLineChoices.createdAt, t.homeLineChoices.id] }),
+  /* What they felt at a line, by name, and the days it stood since. */
+  lineReactions: whole(t.lineReactions, { where: mine(t.lineReactions.profileId), by: [t.lineReactions.createdAt, t.lineReactions.id] }),
   suppressions: whole(t.suppressions, { where: mine(t.suppressions.profileId), by: [t.suppressions.suppressedAt, t.suppressions.id] }),
   feedback: whole(t.feedback, { where: mine(t.feedback.profileId), by: [t.feedback.createdAt, t.feedback.id] }),
   /* Who read what WAKA knows of them, and what each key they gave out read. */
@@ -248,7 +250,7 @@ export const LEFT_OUT: Record<string, string> = {
   appleUsedNonces: "signing in", cliLoginCodes: "signing in", mobileLoginCodes: "signing in", webauthnChallenges: "signing in", loginFailures: "signing in, by a hash and no person", signupAdmissions: "signing in, before there is a person",
   guestStarts: "counts of first visits, no person", guestKeepAttempts: "a counter against misuse",
   /* counters and money */
-  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", cohortModelSpend: "what WAKA paid, no words",
+  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", cohortModelSpend: "what WAKA paid, no words",
   /* made again from what is in the file */
   inspirationEmbeddings: "numbers made from their words", signalEmbeddings: "numbers made from their words", introductionThemeVectors: "numbers made from WAKA's own phrases",
   profileEmbeddingIndexes: "bookkeeping of those numbers", embeddingIndexWork: "bookkeeping of those numbers", embeddingIndexAttempts: "bookkeeping of those numbers",

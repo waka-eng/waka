@@ -18,7 +18,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
  * handoff's exchange below, and Sign in with Apple's native route).
  */
 export async function mintMobileSession(tx: Tx, profileId: string, email: string, appId: MobileAppId) {
-  const token = await signSessionToken({ profileId, email });
+  const token = await signSessionToken({ profileId, email, stays: true });
   await tx.insert(sessions).values({ profileId, tokenHash: await hashSessionToken(token),
     deviceLabel: appId === 'im.waka.app' ? 'WAKA mobile' : 'WAKA mobile (dev)',
     expiresAt: new Date(Date.now() + SESSION_TTL_SECONDS * 1000) });

@@ -4987,6 +4987,42 @@ Held by `app-hands-over`, `app-opened-offline`, `native-navigation`, `notices`, 
 mobile workspace's `shell`. **Look next** at anything new that calls `window.open`, `download`, `navigator.share`
 or `location.origin`; and at sharing INTO WAKA from another app, which the installed app cannot do yet.
 
+### Law 6, on staying signed in: thirty days of what (2026-12-29)
+
+They did nothing, and were put out. A session ended thirty days after signing in, however often WAKA was opened. A student who
+joined on January's first evening and came every day met the first screen a stranger meets in
+February. **The class: a clock that runs from when something began, over a person who is using
+it.** Now thirty days from the last use, 180 at the longest, moved at most once a day on the
+first thing WAKA asks when it opens; the cookie and the row move together, and signing out, a new
+password and deleting the account end one that was moved as they always did. What was given an
+end of its own keeps it: a connected tool, a first visit. When it does end, the sign-in page
+says "로그인이 풀렸어요" and the first screen is for strangers again. **Held by**
+`stay-signed-in.db`, `session-ended-says-so`. **Look next** at the app on a phone, which still
+opens on the first screen when its session ends, and at the other clocks that run from a
+beginning (a join link, a waiting password sign-up).
+
+### Law 12, again: an answer can be one press (2026-12-29)
+
+> *"user should be able to react to these top of minds"*
+> *"i want them to be able to react via emoji somehow"*
+> *"so reacting is so easy"*
+
+**WAKA said something about them every day, and to answer they had to open a page and find words.** Everything
+between "that is so me" and a sentence typed in a chat was lost. **The class: a statement whose only answers
+cost more than what they feel.** Five emoji stand under WAKA where there was only dark, one press each, and the
+same press takes it back. Six ways were drawn; the others hid them behind a hold, a mark or a menu.
+
+- **Each one changes something, and WAKA says what in the same breath.** 💓 stays days longer, 😳 is a yes the
+  next writer reads, 🔥 turns the row into one small thing to do, 🤔 goes and comes back once, 🙅 is never said
+  again. One that would do nothing is not offered. A promise that could not be kept was reworded: "the next
+  thought goes on from here" became "I'll look at this when I write the next one".
+- **No second rule.** The yes and the no are the ones there were, so everything that reads them already knows.
+- **Taking it back takes all of it back**, on every device. The line does not move until they leave.
+- No counts, no history of presses, nothing asked why.
+
+Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
+to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
