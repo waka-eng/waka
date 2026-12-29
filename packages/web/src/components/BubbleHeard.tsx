@@ -52,9 +52,10 @@ export function BubbleHeard({ within, here }: { within: RefObject<HTMLElement>; 
   /* Said, it goes: left there, it is a second copy of home's line for a finger to land on. */
   useEffect(() => {
     if (!heard) return;
+    if (!here) { setHeard(''); return; }
     const timer = window.setTimeout(() => setHeard(''), SAID_MS);
     return () => window.clearTimeout(timer);
-  }, [heard]);
+  }, [heard, here]);
   /* Line by line, because a save of one language is asked about in another. */
   return <p className="sr-only" role="status" aria-atomic="true" data-heard="">{heard ? heard.split('\n').map((line, at) => <Fragment key={at}>{at ? '\n' : null}<span lang={textLang(line)}>{line}</span></Fragment>) : null}</p>;
 }

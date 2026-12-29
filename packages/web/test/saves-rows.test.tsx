@@ -144,7 +144,7 @@ it("A11Y-01: nothing on a Korean list is named in English, seen or heard", async
   const list = host!.querySelector(".waka-days-months")!.textContent ?? "";
   for (const word of ["Recording", "Photo", "File", "Saved link"]) expect(list, `"${word}" is in a Korean list`).not.toContain(word);
   /* A picture with nothing read off it is its picture; its name is a reader's. */
-  expect(host!.querySelector('[data-save="photo"] .sr-only')?.textContent).toBe("사진");
+  /* its day too, since 2026-12-29 */ expect(host!.querySelector('[data-save="photo"] .sr-only')?.textContent).toMatch(/^\d{1,2}월 \d{1,2}일 사진$/);
   expect(seen("photo")).toBe("");
   expect(host!.querySelector('[data-save="photo"] [data-picture="i1"]'), "the picture's frame is missing").not.toBeNull();
 });

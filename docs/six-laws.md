@@ -4505,9 +4505,14 @@ at, the pictures before and after are the same but for the legal links under
 the way in, which could not be read (3.3 to 1). Increase Contrast and a
 system palette are answered, and only for who asked.
 
-**Held by** `reach`, `desk-walk`, `kept-bubble`, `claim-card-one-surface`.
-**Look next** at the page being written, at 200 percent: Save leaves its right
-edge; and at the iPhone's own text size, which a web page does not hear.
+The same day, the last pass: with larger text WAKA stands lower and its words
+take the empty third under it (`useSpaceForWords`); a question outlasts the
+inspiration quoted over it; the notepad's bar takes a second row where the page
+is zoomed; home is out of reach under settings; "저장하는 중…" is said once; and a
+photo with no words is called by its day.
+
+**Held by** `heard-and-large`, `desk-walk`, `kept-bubble`, `claim-card-one-surface`.
+**Look next** at the iPhone's own text size, which a web page does not hear.
 
 ## How to use this
 

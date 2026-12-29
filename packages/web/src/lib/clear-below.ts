@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 /** The world's answer to an opened bubble: the creature stands clear of it, or is out of sight. */
-export type MakeWay = (need: number | null) => 'clear' | 'out' | undefined;
+export type MakeWay = (need: number | null, stay?: boolean) => 'clear' | 'out' | undefined;
 
 /** Room for the two a person picks between, under the bubble that asks
     (`PairToFind`): the one thing home still draws there. */

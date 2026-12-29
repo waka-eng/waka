@@ -33,7 +33,7 @@
  */
 import { readClipboard } from '../lib/read-clipboard';
 import { useMediaQuery } from '../lib/use-media-query';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
 import { BackChevron } from './BackChevron';
@@ -633,6 +633,12 @@ export function InspirationComposer(props: {
     };
     document.addEventListener('pointerdown', outside, true);
     return () => document.removeEventListener('pointerdown', outside, true);
+  }, [more]);
+  /* IT OPENS WHOLE OR IT RISES FROM THE FOOT (2026-12-29): centred on its button,
+     with larger text or the page zoomed it ran off the right edge. */
+  useLayoutEffect(() => {
+    const menu = moreMenu.current, at = more ? menu?.getBoundingClientRect() : undefined;
+    if (menu && at?.width && (at.left < 4 || at.right > window.innerWidth - 4 || at.top < (window.visualViewport?.offsetTop ?? 0))) menu.setAttribute('data-sheet', '');
   }, [more]);
   const later = () => { if (!discarding) props.onClose(); };
   /** Whose page this is, when it is not the person's own, beside the day. */

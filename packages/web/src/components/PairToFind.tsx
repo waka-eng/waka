@@ -90,7 +90,7 @@ export function PairToFind({ game, onPick, onAway, locale, makeWay, onTogether }
       </span>
       {met ? <BubbleFoot row={{ label: t(locale, 'worldLineTogether'), run: onTogether }} />
         : <span role="group" aria-labelledby={question} className="waka-pair-pick">
-          {pairSides(pair).map(save => <LineSave key={save.id} save={{ id: save.id, words: save.words, photoId: save.photoId }} locale={locale} onOpen={press}
+          {pairSides(pair).map(save => <LineSave key={save.id} save={{ id: save.id, words: save.words, photoId: save.photoId, savedAt: save.savedAt }} locale={locale} onOpen={press}
             className={leaving ? save.id === leaving ? ' waka-pair-picked' : ' waka-pair-goes' : ''} />)}
         </span>}
     </span>

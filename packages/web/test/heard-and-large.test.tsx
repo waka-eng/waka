@@ -8,7 +8,8 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing of WAKA's. A small page stands in
  * for home, so the region and the focus are asked by themselves, and time is
- * held. The stylesheets are read as text; how they look was walked in Chromium
+ * held; jsdom lays nothing out, so a bubble's heights are given and
+ * `ResizeObserver`, which jsdom lacks, is an empty one. The stylesheets are read as text; how they look was walked in Chromium
  * at 390, 844 and 1000 wide and at 130, 150 and 200 percent.
  */
 import { act, useRef } from 'react';
@@ -21,6 +22,8 @@ import { BreathWords } from '../src/components/BreathWords';
 import { DialogSurface } from '../src/components/DialogSurface';
 import { Said } from '../src/components/onboarding/Skeleton';
 import { textLang } from '../src/lib/text-lang';
+import { photoSpoken } from '../src/components/GroundSaves';
+import { useSpaceForWords } from '../src/lib/space-for-words';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -48,7 +51,7 @@ it('says each new thing home says, once, in a region that was there before the w
   await later(400);
   expect(stands.textContent).toBe('저장했어요.');
   const spoken: string[] = [];
-  const watch = new MutationObserver(() => spoken.push(stands.textContent!));
+  const watch = new MutationObserver(() => { if (stands.textContent) spoken.push(stands.textContent); /* emptied is not said */ });
   watch.observe(stands, { childList: true, characterData: true, subtree: true });
   await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." going="저장했어요." />);
   await later(400);
@@ -132,4 +135,51 @@ it('sizes every step of its words by the reader\'s own text size', () => {
   expect(steps.length).toBeGreaterThan(12);
   /* `max(16px, 1rem, ...)`: a floor is not a size */
   for (const [, name, value] of steps) expect(value!.replace(/max\(16px, /, 'max('), `${name} does not grow`).not.toMatch(/\dpx/);
+});
+
+/* The last pass (2026-12-29): the bubble's room, the notepad's bar, settings, saving. */
+class Sizes { observe() {} unobserve() {} disconnect() {} }
+function Asks({ way, tall }: { way: (need: number | null, stay?: boolean) => 'clear'; tall: number }): JSX.Element {
+  const place = useRef<HTMLDivElement>(null);
+  useSpaceForWords(place, true, way);
+  return <div ref={place}><div className="jar-char-bubble" key={tall}><span className="jar-char-bubble-body" ref={node => { if (node) Object.defineProperty(node, 'offsetHeight', { value: 200 }); }}>
+    <span className="jar-char-bubble-reading" ref={node => { if (node) { Object.defineProperty(node, 'scrollHeight', { value: tall }); Object.defineProperty(node, 'clientHeight', { value: 50 }); } }}>words</span>
+  </span></div></div>;
+}
+it('gives the words room over WAKA only when text is larger, and does not go back up for a shorter line', async () => {
+  vi.stubGlobal('ResizeObserver', Sizes);
+  const way = vi.fn(() => 'clear' as const);
+  try {
+    await draw(<Asks way={way} tall={250} />); await later(50);
+    expect(way, 'at the usual size WAKA moved').not.toHaveBeenCalled();
+    document.documentElement.style.fontSize = '32px';
+    await draw(<Asks way={way} tall={251} />); await later(50);
+    expect(way).toHaveBeenLastCalledWith(401, true);
+    await draw(<Asks way={way} tall={60} />); await later(50);
+    expect(way, 'it went up and down with each dot').toHaveBeenLastCalledWith(401, true);
+  } finally { document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
+});
+
+const sheet = (name: string) => readFileSync(resolve(__dirname, '../src/styles', name), 'utf8');
+const source = (name: string) => readFileSync(resolve(__dirname, '../src', name), 'utf8');
+it('takes from the inspiration quoted over a question and never from the question', () => {
+  expect(sheet('claims.css')).toMatch(/\.jar-pick \.jar-pick-said > \* \{ flex: none; \}/);
+  expect(sheet('claims.css')).toMatch(/\.jar-pick \.jar-pick-said > \.waka-pair-own \{ flex: 0 1 auto; min-height: 0; overflow-y: auto;/);
+});
+it('lets the notepad\'s bar take a second row where the page is zoomed, so Save is never over the edge', () => {
+  const narrow = [...sheet('claims.css').matchAll(/@media \(max-width: 289px\) \{\n([\s\S]*?)\n\}/g)].map(one => one[1]).join('\n');
+  expect(narrow).toMatch(/\.waka-note-bar-row\.waka-note-bar-row \{ flex-wrap: wrap;/);
+  expect(narrow).toMatch(/\.waka-note-bar-tools \{ display: contents; \}/);
+});
+it('puts home out of reach under settings, and says that it is saving in one place', () => {
+  const home = source('pages/Home.tsx');
+  expect(home).toMatch(/const behind = backgroundHidden \|\| settingsUp \? \{ inert: ''/);
+  expect(home.match(/\{\.\.\.behind\}>/g)).toHaveLength(2);
+  expect(home).toMatch(/inspirationSave\.phase !== 'idle' && inspirationSave\.phase !== 'saving' \? <AuthoredSaveNotice/);
+});
+it('calls a photo with no words by its day', () => {
+  vi.setSystemTime(new Date(2026, 11, 29, 12));
+  expect(photoSpoken('ko-KR', new Date(2026, 11, 28, 9).getTime())).toBe('12월 28일 사진');
+  expect(photoSpoken('en-US', new Date(2026, 11, 28, 9).toISOString())).toBe('Photo from Dec 28');
+  expect(photoSpoken('ko-KR', null)).toBe('사진');
 });

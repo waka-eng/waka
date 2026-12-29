@@ -210,7 +210,8 @@ it('shows a picture save as its picture, not its file name (founder, 2026-11-27)
   /* 2026-12-28: what is asked about is over the question, in no card (`OwnSave`). */
   expect(world.container.querySelector('.jar-pick .waka-pair-own .waka-saved-photo'),'the picture is on the card').not.toBeNull();
   /* Seen nowhere, but spoken, and still the chat's quote the server binds. */
-  expect(world.container.querySelector('.jar-pick .waka-pair-own .sr-only')?.textContent).toBe('A photo');
+  /* 2026-12-29: and by its day, since "A photo" does not say which. */
+  expect(world.container.querySelector('.jar-pick .waka-pair-own .sr-only')?.textContent).toMatch(/^Photo from [A-Z][a-z]{2} \d{1,2}$/);
   const visible=world.container.querySelector('.jar-pick')?.textContent??'';
   expect(visible).not.toContain('IMG_1431.png');
 });
