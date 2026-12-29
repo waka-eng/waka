@@ -38,7 +38,7 @@ export const MANY_NOTES_LIMIT = 100;
 /* ═══ DATES AND TIMES, AS EXPORTS WRITE THEM ═══ */
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
 const WEEKDAY = '(?:[월화수목금토일]요일|\\([월화수목금토일]\\)|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|nesday|rsday|urday)?)';
-const DAY = `(?:${WEEKDAY},?\\s*)?(?:\\d{4}\\s*[.\\-/년]\\s*\\d{1,2}\\s*[.\\-/월]\\s*\\d{1,2}\\s*(?:일|\\.)?|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}\\s+${MONTH},?\\s+\\d{4})(?:\\s*,?\\s*${WEEKDAY})?`;
+const DAY = `(?:${WEEKDAY},?\\s*)?(?:\\d{4}\\s*[.\\-/년]\\s*\\d{1,2}\\s*[.\\-/월]\\s*\\d{1,2}\\s*(?:일|\\.)?|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}\\s+${MONTH},?\\s+\\d{4}|\\d{1,2}[./]\\d{1,2}[./]\\d{2,4})(?:\\s*,?\\s*${WEEKDAY})?`;
 const TIME = '(?:(?:오전|오후|am|pm)\\s*)?\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[ap]\\.?m\\.?)?';
 const STAMP = `${DAY}(?:,|\\s+at)?\\s+${TIME}`;
 
@@ -50,6 +50,8 @@ const ON_PHONE_SYSTEM = new RegExp(`^${STAMP},\\s\\S.*$`, 'iu');
 const ON_COMPUTER = new RegExp(`^\\[(.{1,60}?)\\]\\s\\[(${TIME})\\](?:\\s(.*))?$`, 'iu');
 /** A day on a line of its own, bare or between dashes. */
 const DAY_LINE = new RegExp(`^(?:[-─—=]{3,}\\s*)?${DAY}(?:\\s*,?\\s*(?:at\\s+)?${TIME})?(?:\\s*[-─—=]{3,})?$`, 'iu');
+/** Any other app's log of people talking: a day and a time, then a name ("3/1/26, 3:05 PM - Bom: ..."), or a time, a name and the words set apart by tabs. */
+const ANY_LOG = new RegExp(`^(?:\\[?${STAMP}\\]?\\s*-?\\s*([^:]{1,40}):\\s|${TIME}\\t([^\\t]{1,40})\\t)`, 'iu');
 const KAKAO_HEAD = /님과 카카오톡 대화\s*$|^나와의 채팅\s*$|카카오톡 대화\s*$|^kakaotalk chats?\b/iu;
 const KAKAO_SAVED = /^(?:저장한 날짜|date saved)\s*:/iu;
 /** The chat with oneself, as the head of the file may call it. */
@@ -157,6 +159,19 @@ function fromChat(chat: NonNullable<ReturnType<typeof readChat>>, myName?: strin
   return result.kind === 'many' ? { ...result, chat: true } : { kind: 'many', notes: [], sure: true, chat: true };
 }
 
+/** People talking, in a log this does not know how to take apart, or one that
+    begins in the middle: more than one name over most of its lines. A note that
+    quotes a line of a chat is still a note. */
+function peopleTalking(text: string): boolean {
+  const lines = text.split('\n').filter(line => line.trim()), names = new Map<string, number>();
+  let named = 0;
+  for (const line of lines) {
+    const at = line.trim(), found = ON_PHONE.exec(at)?.[2] ?? ON_COMPUTER.exec(at)?.[1] ?? ANY_LOG.exec(at)?.slice(1).find(Boolean);
+    if (found) { named += 1; names.set(found, (names.get(found) ?? 0) + 1); }
+  }
+  return names.size > 1 && named > 2 && named * 2 > lines.length && [...names.values()].some(times => times > 1);
+}
+
 /* ═══ NOTES ONE AFTER ANOTHER ═══ */
 const DIVIDER = /^\s*(?:-{3,}|_{3,}|={3,}|—{2,}|⸻+|─{3,}|━{3,}|~{3,})\s*$/u;
 const MARKED = /^\s*[-*•·‣▪◦–]\s+(?=\S)/u;
@@ -253,6 +268,7 @@ export function readBrought(input: string, myName?: string | null): Brought {
   if (text.length < 20) return { kind: 'one' };
   const chat = readChat(text);
   if (chat) return fromChat(chat, myName);
+  if (peopleTalking(text)) return { kind: 'others' };
   const several = plainlySeveral(text);
   const found: Brought = several ? offered(several, true) : { kind: 'one' };
   return found.kind === 'many' && found.notes.length < 2 ? { kind: 'one' } : found;

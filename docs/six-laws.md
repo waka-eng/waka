@@ -4609,6 +4609,27 @@ Tried and dropped: two lights inside WAKA (read as a mouth), the page opening by
 moves), their words in the row (a saved card in the bubble). Held by `save-link`, `first-day`,
 `kept-bubble`, `onboarding-intro-skip`.
 
+### Law 12, again: years of notes, brought in with one press (2026-12-29)
+
+A new person's two saves rarely relate, and their years of notes to themselves sit in KakaoTalk and
+Apple Notes. One paste was one save, a whole chat export came in as one block with its dates and
+names, and **a chat with somebody else came in with everything they had said**.
+- **What is plainly several is shown as several** (`many-notes.ts`, rules in code, on the device). In
+  doubt it is one: a poem, a lyric, a letter, an essay and a recipe have blank lines too.
+- **Other people's words stay out.** Two names in a chat: nothing is offered and it says why. No
+  "which one are you?": the same page would then hold the other's half. One name that is not theirs is
+  asked about first, because a mother nobody answered is one name too.
+- **A light beside it says it comes in** (`BringNotes`). Six drawn at 390 and 1000: filled cards (a
+  card is a saved thing), hairlines with faded words (did not say they could be pressed), one at a
+  time (a press for every note), by month (most sources give no date), two columns (no order to read
+  in), and the light, kept. Passwords and numbers begin unlit. Never how many.
+- **Thirty in is one act**: one line while they come, one light, one thought. The two likeliest to
+  meet are sent last, so that thought is about a pair of their own.
+- Two brought in may meet although they came in one minute: they were not written in one sitting. One
+  brought in and one written here in the same half hour still may not.
+Held by `many-notes`, `day-one-import`, `day-one-import-queue`, `week-outbox`, `brought-together.db`,
+`save-link`. **Still open:** a day over each note is not kept as its date (`data-model.md`).
+
 ## No word lost (2026-12-29)
 
 No founder words. An independent review read the day's releases for ways a person's words could go.

@@ -87,6 +87,17 @@ describe("other people's words", () => {
     expect(JSON.stringify(readBrought(TWO))).not.toMatch(/도윤|잠이/u);
   });
 
+  it('nor a chat copied from the middle, or saved by another app', () => {
+    for (const chat of [
+      '밥은 먹었니\n[엄마] [오후 3:05] 우산 챙겨라\n[한봄] [오후 3:06] 응\n[엄마] [오후 3:07] 전화해',
+      '3/1/26, 3:05 PM, Bom : the soup was clear\n3/1/26, 3:06 PM, Doyun : I cannot sleep\n3/1/26, 3:07 PM, Bom : walk?',
+      '3/1/26, 3:05 PM - Bom: the soup was clear\n3/1/26, 3:06 PM - Doyun: I cannot sleep\n3/1/26, 3:07 PM - Bom: walk?',
+      '[1/3/2026, 15:05:11] Bom: the soup was clear\n[1/3/2026, 15:06:11] Doyun: I cannot sleep\n[1/3/2026, 15:07:11] Bom: walk?',
+      '2026.03.01 일요일\n15:05\t한봄\t국이 맑더라\n15:06\t도윤\t잠이 안 와\n15:07\t한봄\t산책할래',
+    ]) expect(readBrought(chat, '한봄'), chat).toEqual({ kind: 'others' });
+    expect(readBrought('09:00 수학: 창가 자리\n10:30 국어: 발표 준비\n13:00 체육: 운동화'), 'a timetable').toEqual({ kind: 'one' });
+  });
+
   it('one name is not proof: it is only sure when the chat says so, or the name is theirs', () => {
     const one = (head: string, who: string, me?: string) => { const found = readBrought(`${head} 님과 카카오톡 대화\n\n2026년 3월 1일 오후 3:05, ${who} : 밥은 먹었니\n2026년 3월 2일 오후 3:05, ${who} : 우산 챙겨라`, me); return found.kind === 'many' ? found.sure : found.kind; };
     expect(one('엄마', '엄마', '한봄'), 'a mother nobody answered').toBe(false);
