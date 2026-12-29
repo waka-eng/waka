@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A PERSON'S FIRST MINUTES ON HOME (2026-12-29): their own last words said back
+ * A PERSON'S FIRST MINUTES ON HOME (2026-12-29): their own words lit
  * at once on the first three, a thought still taking the bubble when it comes,
  * the list named once as the first one goes in, and their line of the day before
  * on the day they come back.
@@ -19,7 +19,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, pressHomeBar, type MountedWorld } from './helpers/render-home';
-import { fetchInspiration, fetchSaveReaction, type SaveReaction } from '../src/lib/api';
+import { fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, type SaveReaction } from '../src/lib/api';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [] as Array<{ id: string; text: string; daysAgo: number }> }));
 const OF = vi.hoisted(() => ({ attachments: [] as unknown[], saves: 0 }));
@@ -65,41 +65,52 @@ async function save(words: string) {
 }
 const $ = (selector: string) => world!.container.querySelector<HTMLElement>(selector);
 const said = () => [...world!.container.querySelectorAll('.jar-char-bubble :is(.jar-char-bubble-of, .jar-char-bubble-reading)')].map(one => one.textContent?.trim());
+const HEARD = 'I heard that.\nI’ll put it in here.';
 const name = () => $('.waka-home-bar-name')?.textContent ?? null;
 const LONG = '비가 오는 저녁이면 할머니가 물려준 의자에 앉아서 라디오를 켜 놓고 아무 생각 없이 창밖을 오래 본다';
 
-it('says the end of a first line back at once, the line it ends lit above, and a thought still takes the bubble', async () => {
+it('lights a first line over WAKA once, says only that it heard, and a thought still takes the bubble', async () => {
   let answer: SaveReaction = { phase: 'pending', candidates: [] };
   vi.mocked(fetchSaveReaction).mockImplementation(async () => answer);
   await start(); await save(LONG);
-  const [quote, small] = said();
-  expect(quote).toMatch(/^“….+본다”$/u); expect(LONG).toContain(quote!.slice(2, -1)); expect(small).toBe('I’ll put it in here.');
-  expect($('.waka-said-whole')?.textContent, 'the line it is the end of').toContain('물려준 의자에');
-  expect($('.waka-said-whole')!.getAttribute('lang')).toBe('ko'); expect($('.jar-char-bubble-reading')!.getAttribute('lang')).toBe('ko');
+  expect(said()).toEqual([HEARD]);
+  expect($('.waka-said-whole')?.textContent).toBe(LONG); expect($('.waka-said-whole')!.getAttribute('lang')).toBe('ko');
+  expect($('.jar-char-bubble-body')!.textContent, 'the bubble says their words again').not.toMatch(/[가-힣]/u);
+  await settle(500, 4); expect($('.waka-said-room.waka-kept-lights')).not.toBeNull();
   expect($('.jar-char-bubble .jar-char-bubble-act'), 'something to press under it').toBeNull();
   answer = { phase: 'ready', outcome: null, link: null, ask: null, thought: 'What is mended is kept.' } as SaveReaction;
   await settle(500, 14);
   expect(said()).toEqual(['What is mended is kept.']); expect($('.waka-said-whole')).toBeNull();
 });
 
+it('closes the lights’ room once nothing more is coming', async () => {
+  await start(); await save('The chair is mended'); await settle(500, 6);
+  expect(said()).toEqual([HEARD]); expect($('.waka-said-room')!.hasAttribute('data-over')).toBe(true);
+});
+
+it('says what it is doing on the second, and never what was written', async () => {
+  FACTS.inspirations = [{ id: 'b1', text: 'One from before', daysAgo: 0 }];
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'pending', comparing: true } as SaveReaction);
+  await start(); await save('The chair is mended'); await settle(500, 6);
+  expect(said()).toEqual(['Let me see if it connects to anything.']); expect($('.waka-said-whole')!.textContent).toBe('The chair is mended');
+});
+
 it('is for the first three, and pain is only ever "Saved", whichever it is', async () => {
   FACTS.inspirations = [1, 2, 3].map(at => ({ id: `b${at}`, text: `One from before, ${at}`, daysAgo: at }));
   await start(); await save('The chair is mended');
-  expect(said().join(), 'the fourth was read back').not.toContain('chair');
+  expect($('.waka-said-whole'), 'the fourth was read back').toBeNull();
   world!.unmount(); FACTS.inspirations = [];
   vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null } as SaveReaction);
   await start(); await save('I want to kill myself');
   await settle(500, 6);
-  expect(said()).toEqual(['Saved']); expect($('.jar-char-bubble-thinking')).toBeNull();
+  expect(said()).toEqual(['Saved']); expect($('.jar-char-bubble-thinking, .waka-said-whole')).toBeNull();
 });
 
-it('says of a name that it was heard, and of a link that it goes to read it only while it does', async () => {
-  await start(); await save('Dana Whitfield');
-  expect(said()).toEqual(['I heard that.', 'I’ll put it in here.']);
+it('says of a link that it goes to read it only while it does, with nothing over it', async () => {
   OF.attachments = [{ id: '77777777-7777-4777-8777-777777777777', inspirationId: 'x', type: 'link', url: 'https://example.test/a', name: null, contentType: null, size: null, createdAt: new Date().toISOString(), enrichment: null }];
-  await save('https://example.test/a');
+  await start(); await save('https://example.test/a');
   await settle(500, 6);
-  expect(said(), 'nothing is reading it').toEqual(['I’ll put the link in here.']);
+  expect(said(), 'nothing is reading it').toEqual(['I’ll put the link in here.']); expect($('.waka-said-whole')).toBeNull();
 });
 
 it('names the list as the first line goes in, until they do the next thing, once', async () => {
@@ -133,4 +144,24 @@ it('says nothing of a day with pain in it, and a press of WAKA goes on from the 
   expect(said().join()).toContain('mended');
   await act(async () => $('.jar-char-press')!.click()); await settle(500, 2);
   expect(said().join()).not.toContain('mended');
+});
+
+it('opens on a thought that landed overnight, not on their line, which waits for a day without one', async () => {
+  FACTS.inspirations = [{ id: 'mine', text: 'I keep the mended chair by the window', daysAgo: 1 }];
+  let answer: (late: unknown) => void = () => {};
+  vi.mocked(fetchUnsaidReaction).mockReturnValueOnce(new Promise(done => { answer = done as never; }));
+  await start();
+  expect(said(), 'home spoke before it knew').toEqual([]);
+  await act(async () => answer({ inspirationId: 'mine', text: 'I keep the mended chair by the window', link: null, thought: 'What is mended is kept.', ask: null, before: true })); await settle();
+  expect(said()).toEqual(['What is mended is kept.']);
+  await settle(500, 20); expect(said(), 'it went by itself').toEqual(['What is mended is kept.']);
+  world!.unmount(); await start(); await settle(500, 4);
+  expect(said().join(), 'their line was lost to it').toContain('mended chair');
+});
+
+it('does not wait longer than three seconds to know', async () => {
+  FACTS.inspirations = [{ id: 'mine', text: 'I keep the mended chair by the window', daysAgo: 1 }];
+  vi.mocked(fetchUnsaidReaction).mockReturnValueOnce(new Promise(() => {}));
+  await start(); await settle(500, 7);
+  expect(said().join()).toContain('mended chair');
 });

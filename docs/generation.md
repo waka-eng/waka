@@ -3225,8 +3225,8 @@ alone as `thought` when no line why stands. Whether there is a link is decided i
 1. *Cheap check, no model* (`readLinkCandidates`, `lib/save-close.ts`): the
    nearest earlier saves by stored vectors, leaving out the same sitting. None:
    the outcome is `first_of_kind`, one fixed catalogue line, and the app shows
-   no lights (on a person's first three their own last words stand there
-   instead, `lib/last-words.ts`; no model). Some: the app shows its lights with those saves passing dim
+   no lights (on a person's first three it says that it heard,
+   instead, `SaidBack`; no model). Some: the app shows its lights with those saves passing dim
    under them, so a looking always ends in a save.
 2. *The line why* comes from the same single call that writes the reaction
    (`links`, at most `SAVE_LINKS_OFFERED`; no extra call). Of the eight earlier

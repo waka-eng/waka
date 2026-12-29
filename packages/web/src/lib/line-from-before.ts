@@ -4,7 +4,8 @@
  * Somebody who came back met a question about their photos. The line they left
  * is here and is theirs, so home says it, under the day it is from. Once for a
  * person, not once a day (they asked for their words thought about, not read
- * back; it is remembered on this device), never over anything WAKA has to say, and never after a day with pain in it: not the line, and not the
+ * back; it is remembered on this device), never over anything WAKA has to say
+ * (a thought that landed overnight opens home, and this waits for another day), and never after a day with pain in it: not the line, and not the
  * cheerful one beside it either.
  *
  * The list holds only a short preview, which names a photo "Photo" and a link
@@ -15,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchInspiration } from './api';
 import type { Inspiration } from './data';
 import { isHard } from './hard-words';
-import { lastWords } from './last-words';
+import { isALine, ownWords } from './own-words';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 const SAID = 'line:said';
@@ -33,12 +34,12 @@ export function fromTheDayBefore(rows: readonly Inspiration[], now: number): Ins
 /** The line of that day worth saying, or none. */
 export function lineOf(texts: ReadonlyArray<{ id: string; text: string; capturedMs: number }>): { id: string; words: string; at: number } | null {
   if (texts.some(row => isHard(row.text))) return null;
-  for (const row of texts) { const found = lastWords(row.text); if (found.kind === 'said') return { id: row.id, words: found.whole, at: row.capturedMs }; }
+  for (const row of texts) { const words = ownWords(row.text); if (isALine(words)) return { id: row.id, words, at: row.capturedMs }; }
   return null;
 }
 
 export interface LineFromBefore { id: string; words: string; at: number }
-export function useLineFromBefore({ scope, rows, today, ask }: { scope: ProfileStorageScope | null; rows: readonly Inspiration[] | null; /** The day home stands on. */ today: string; ask: boolean }) {
+export function useLineFromBefore({ scope, rows, today, ask, thought }: { /** Whether a thought landed while they were away: not known yet, or it did, or none. */ thought: 'asked' | 'landed' | 'none'; scope: ProfileStorageScope | null; rows: readonly Inspiration[] | null; /** The day home stands on. */ today: string; ask: boolean }) {
   const owner = scope ? `${scope.accountId}:${scope.profileId}:${today}` : '';
   const [found, setFound] = useState<{ owner: string; of: string; line: LineFromBefore | null; preview: string } | null>(null);
   const [passed, setPassed] = useState('');
@@ -49,18 +50,25 @@ export function useLineFromBefore({ scope, rows, today, ask }: { scope: ProfileS
   if (said.current.owner !== owner) said.current = { owner, id: readProfileText(scope, SAID) };
   const due = ask && owner !== '' && newest !== '' && said.current.id === '' && passed !== newest;
   const known = found?.owner === owner && found.of === newest;
+  const [late, setLate] = useState('');
   useEffect(() => {
     if (!due || known || !scope) return undefined;
     let live = true;
     const end = (line: LineFromBefore | null) => { if (live) setFound({ owner, of: newest, line, preview: before.find(row => row.id === line?.id)?.preview ?? '' }); };
     if (before.some(row => isHard(row.preview))) { end(null); return undefined; }
-    const timer = window.setTimeout(() => { end(null); live = false; }, WAIT_MS);
     void Promise.all(before.slice(0, READ).map(row => fetchInspiration(row.id, { profile: scope.profileId }).then(one => ({ id: row.id, text: one.text, capturedMs: row.capturedMs }))))
-      .then(texts => end(lineOf(texts)), () => end(null)).finally(() => window.clearTimeout(timer));
-    return () => { live = false; window.clearTimeout(timer); };
+      .then(texts => end(lineOf(texts)), () => end(null));
+    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [due, known, owner, newest]);
-  const line = due && known && found.line && rows?.find(row => row.id === found.line!.id)?.preview === found.preview ? found.line : null;
-  return { line, /** It is being read: home's first line waits for it. */ held: due && !known,
+  /* Neither read holds home's first line longer than this. */
+  const wait = `${owner}:${newest}`, over = late === wait;
+  useEffect(() => {
+    if (!due || known && thought !== 'asked') return undefined;
+    const timer = window.setTimeout(() => { setLate(wait); setFound(was => was?.owner === owner && was.of === newest ? was : { owner, of: newest, line: null, preview: '' }); }, WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [due, known, thought, wait]);
+  const line = due && known && thought !== 'landed' && (thought === 'none' || over) && found.line && rows?.find(row => row.id === found.line!.id)?.preview === found.preview ? found.line : null;
+  return { line, /** It is being read: home's first line waits for it. */ held: due && !over && (!known || thought === 'asked'), /** They have not been home on a later day, and it has not been said. */ first: due,
     wasSaid: () => writeProfileText(scope, SAID, '1'), pass: () => setPassed(newest) };
 }

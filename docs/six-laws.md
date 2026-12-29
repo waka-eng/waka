@@ -4869,6 +4869,28 @@ another chat stay there; and the next new chat begins on a line again. **Held by
 `chat-back-to-past-chats`, `chat-from-line`. **Look next** at the day's sitting and
 at home's bubble: each can be passed, neither says how to have it quiet.
 
+### Law 1, again: a light is a claim, so it is never made falsely (2026-12-29)
+
+Found by drawing two of their own side by side: "둘 다 ‘아직’에서 멈췄어요" stood
+under two inspirations that both say 아직, and nothing was lit. 아직 was on the
+list of words any two share, and a verb under two endings was two words. Counting
+thirty invented pairs found worse: eight of twenty Korean pairs lit something
+false (있었다 in both, an apple and an apology, 사이 in 사이다).
+
+The class: what is lit says "this is where they meet". Held by: a small word is
+lit only when the line is about it (quoted, or standing alone in it); a verb is
+one word under its endings (`shared-verbs.ts`); one spelling that is two words, a
+word of any day and a particle never are. Thirty pairs, none lit falsely
+(`test/fixtures/shared-words-pairs.ts`): a new false light is added there first.
+
+And "다른 메모 옆에 놓기" (the founder): one stays, another they are already
+written about with comes beside it. WHICH LEADS: this one, and the next question
+is the first thing behind the ⋯. Law 12: another of their own is brought in one
+press, and a question asks them to go on. When there is no other, the question is
+the row, so going through them ends in it. One row, never two (Law 4). The one
+that stays is never drawn again and never pushed under the fold (Law 6): beside a
+photo at 320 it was, so on a short phone the photo, not their words, gives way.
+
 ### Law 1, again: near is not alike (2026-12-29)
 
 No complaint; from two organizers' talk about how to find somebody's people.
@@ -4945,6 +4967,32 @@ Held by `became-beside-words`, `saved-moment-payoff`, `drawings-gone.db` and
 **Look next** at anything else that stands in place of a sentence, or that a page waits
 for before it says what it already knows.
 
+### Law 1, again: the file a phone really hands over (2026-12-29)
+
+Found by reading what KakaoTalk exports: a chat that holds photos comes out as a
+.zip, and "파일 고르기" said "나와의 채팅" and would not take it. A file of a kind
+nothing takes ended the press in silence too.
+
+**The class: a door that names a thing and refuses the shape it comes in.** The words
+in a zip are now taken out on the device and shown before Save, as a plain file's are.
+Photos in it stay out and the page says so. A chat with somebody else in it stays out,
+also when it is split so that each part holds one of them alone. A zip that is locked,
+holds a zip, has a name that climbs out of its folder, or unpacks past what one file
+may be is turned away in one sentence, by what comes out of it and never by what it
+says of itself. **Held by** `zip-words`.
+
+**Look next** at what each other row in Settings names, and whether that is what the
+other app gives.
+
+### Law 1, again: a round that paired only a few says so (2026-12-29)
+
+Found on the console: when one or two pairs came out of a round, it said "New pairs
+suggested", as if the class had been matched, and the organizer could not know why
+most were not. It now says a few were paired and the reason: among those not paired
+before, few have made something public that they share. No number, because the server
+gives none under five people. **The class: a result told without its size or its
+cause.** **Held by** `cohort-console`.
+
 ### Law 5, inside the installed app (2026-12-29)
 
 Found by asking, of every place the web asks its browser for something, what answers it inside the app.
@@ -5004,19 +5052,19 @@ thing, and WAKA said "저장했어요" for nine seconds and then asked for anoth
 waiting to know, did it hear me, was answered with a word any form says. **The class: a moment of theirs
 answered with a receipt.**
 
-- **The end of their own words is said back at once**, by whole words, with the sentence it ends lit above.
-  A thought still takes the bubble when it comes. Where no end stands by itself it says only that it heard.
-  First three only: *"instead of rereading what I say maybe it should kind of process it"* still holds, and
-  from the fourth there is something to compare.
+- **Their sentence is lit over WAKA as they wrote it, once**, and the bubble answers in WAKA's words: "잘 들었어요.
+  여기 넣어 둘게요." First three only. A first build also quoted the end of it in the bubble, the same words twice a
+  centimetre apart, with sixty lines of rule to pick a good end. *"instead of rereading what I say…"* and *"1번이랑 2번
+  똑같은데?"* had already refused that: **showing the words is the proof; repeating them is an echo.**
 - **Pain is never said back**, on any save: "저장했어요" and no more. "이런 건 처음이네요, 이어지는 게 생기면
   알려 줄게요" used to follow it.
 - **Where it went is named once**, by the light the bar already had, and stays until they do the next thing.
-- **The next day, with nothing better written, home says their line**, once, with the way to it. It used to
-  ask them for photos.
+- **The next day home opens on the thought that landed overnight, and with none on their line**, once, with the
+  way to it. It used to ask them for photos. Their top of mind, once there is one, still comes first.
 - **Inside another app the browser is the way to an account.** The page held them there for answers it had
   not kept since 2026-12-14. **The class: a guard that outlived what it guarded.**
 
-Held by `last-words.test`, `last-words-home`, `in-app-browser`. **Look next** at a photo and a recording, which
+Held by `own-words.test`, `last-words-home`, `in-app-browser`. **Look next** at a photo and a recording, which
 still get a line about themselves and nothing of what is in them, and at other comments that say "or it is lost".
 
 ## How to use this

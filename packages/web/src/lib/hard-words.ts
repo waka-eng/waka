@@ -6,7 +6,7 @@
  *
  * THE FIRST THREE HAVE A TWIN and are its very text: `HEAVY` in
  * `packages/api/src/lib/conversation-turn.ts`, `HARD_DAY` and `TENDER` in
- * `packages/api/src/lib/asked-before-gates.ts`. Held so by `last-words.test.ts`.
+ * `packages/api/src/lib/asked-before-gates.ts`. Held so by `own-words.test.ts`.
  * `SORE` is home's own, and wide on purpose: a line not repeated costs one
  * plain sentence, and a line repeated to someone who is crying costs them.
  */

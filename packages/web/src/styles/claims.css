@@ -5162,19 +5162,22 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    room the answer's row will, and both are the bubble's full measure, so the
    answer comes up where the words stood and no edge of the bubble moves. */
 .waka-kept-doing { white-space: pre-line; }
-/* THEIR LAST WORDS (2026-12-29, `SaidBack`), at the bubble's full measure, so the
-   thought that follows comes up where they stood. The sentence they end is lit
-   on the night above it, in the room between the bubble and the top. */
+/* THEIR WORDS, ONCE (2026-12-29, `SaidBack`): lit on the night over the bubble, under the
+   corner's button, and the bubble at its full measure, so the thought that
+   follows comes up where WAKA's words stood. */
 .waka-said-back { white-space: pre-line; text-wrap: balance; }
-.jar-char-bubble:has(> .waka-said-whole) { flex-direction: column; align-items: center; justify-content: flex-end; }
-.jar-char-bubble > .waka-said-whole { flex: 0 1 auto; min-height: 0; overflow: hidden; box-sizing: border-box; max-width: var(--bubble-max); margin: 0 0 var(--sp-16); padding: 0 var(--sp-12); color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-text); line-height: var(--bubble-lh); text-align: center; text-wrap: balance; overflow-wrap: anywhere; text-shadow: var(--glow-lit); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
+.jar-char-bubble:has(> .waka-said-whole) { flex-direction: column; align-items: center; justify-content: flex-end; padding-top: calc(var(--waka-corner) + var(--sp-16) + env(safe-area-inset-top)); }
+.jar-char-bubble > .waka-said-whole { flex: none; overflow: hidden; box-sizing: border-box; max-width: var(--bubble-max); margin: 0 0 var(--sp-16); padding: 0 var(--sp-12); color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-text); line-height: var(--bubble-lh); text-align: center; text-wrap: balance; overflow-wrap: anywhere; text-shadow: var(--glow-lit); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
 .jar-char-bubble:has(> .waka-said-whole) > .jar-char-bubble-body { flex: none; }
+/* another day it is said in the bubble: three rows of it, and the rest where it opens */
+.jar-char-bubble .waka-line-before.waka-line-before { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .jar-char-bubble > .waka-said-whole { animation: none; } }
 .jar-char-bubble-body:has(> .waka-kept-doing, > .waka-said-back, .jar-char-bubble-reaction) { box-sizing: border-box; width: var(--bubble-max); }
-/* the lights' row is kept while they are out, or their words and the line over them
-   would jump up as WAKA begins to think and down again as it ends */
-.waka-said-room { display: block; height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
 .jar-char-bubble-thinking.waka-kept-lights { align-items: center; min-height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
+.waka-said-room.waka-said-room { display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); transition: height 1.2s var(--ease-settle), margin 1.2s var(--ease-settle); }
+/* over: the gap over it goes too, and the bubble is the size of what it says */
+.waka-said-room.waka-said-room[data-over] { height: 0; margin: calc(-1 * var(--sp-6)) 0 0; }
+@media (prefers-reduced-motion: reduce) { .waka-said-room.waka-said-room { transition: none; } }
 .jar-char-bubble-of.waka-share-site {
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
   overflow-wrap: anywhere;
@@ -9534,10 +9537,32 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-over--line[data-arrives] .waka-lit { animation: waka-line-lights 600ms 500ms var(--ease) backwards; }
 .waka-over--line[data-arrives] .waka-line-stem { transform-origin: top; animation: waka-line-down 400ms 700ms var(--ease) backwards; }
 .waka-over--line[data-arrives] .waka-line-said { animation: waka-line-comes 600ms 900ms var(--ease) backwards; }
+/* Another one put beside it (`line-turn.ts`): the same light between them and
+   what it made of them, sooner, for these two. */
+.waka-over--line[data-turned] .waka-line-light { animation: waka-line-comes 400ms 260ms var(--ease) backwards; }
+.waka-over--line[data-turned] .waka-lit { animation: waka-line-lights 400ms 420ms var(--ease) backwards; }
+.waka-over--line[data-turned] > [data-leaving] .waka-lit { animation: none; }
+.waka-over--line[data-turned] .waka-line-stem { transform-origin: top; animation: waka-line-down 260ms 480ms var(--ease) backwards; }
+.waka-over--line[data-turned] .waka-line-said { animation: waka-line-comes 400ms 560ms var(--ease) backwards; }
 @keyframes waka-line-comes { from { opacity: 0; } }
 @keyframes waka-line-lights { from { color: inherit; text-shadow: none; } }
 @keyframes waka-line-down { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .waka-over--line[data-arrives] :is(.waka-line-light, .waka-lit, .waka-line-stem, .waka-line-said) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .waka-over--line[data-turned] :is(.waka-line-light, .waka-lit, .waka-line-stem, .waka-line-said) { animation: none; } }
+/* TWO ARE SEEN TOGETHER ON A SHORT PHONE. MEASURED at 320x568 and 390x664 (390x844 is
+   untouched): beside a photo the one that stays was wholly under the fold. The
+   photo, the light and the line down give the room; their words do not. */
+@media (max-height: 700px) and (max-width: 599px) {
+  .waka-over--line[data-pair] { --pair-h: clamp(var(--sp-72), 100dvh - 568px, 150px); }
+  .waka-over--line[data-pair] .waka-line-column { padding: var(--sp-8) 0; }
+  .waka-over--line[data-pair] .waka-line-photo > img { max-height: var(--pair-h); }
+  .waka-over--line[data-pair] .waka-line-column .waka-saved-photo.waka-line-photo:has(> .waka-photo-instead) { min-height: var(--pair-h); }
+  .waka-over--line[data-pair] .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: calc(var(--sp-6) * -1) 0; }
+  .waka-over--line[data-pair] .waka-line-from { gap: 0; padding-block: var(--sp-4); }
+  .waka-over--line[data-pair] .waka-line-stem { height: var(--sp-16); margin: 0 0 var(--sp-8); }
+  .waka-over--line[data-pair] .waka-line-made { padding-bottom: var(--sp-8); }
+  .waka-over--line[data-pair] .waka-line-asks { padding: var(--sp-4) 0; }
+}
 
 /* ═══ HOW THEIR THOUGHTS CHANGED (`PastThoughts`; founder, 2026-12-29) ═══ The line
    page's own words and line down, one after another. Only what stands now is lit. */

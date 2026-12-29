@@ -514,7 +514,7 @@ synthesis), `auto-wow-generation` (zero callers), `inspiration-scores`,
 **Queue / scoring / vault (15)** — `queue/gemini.ts` R (HTTP plumbing
 kept; classifier prompt out, extract/synthesis clients in);
 `queue/classifier.ts` + its smoke D; `scoring/board-selection.ts` K
-(P6 may reuse); `scoring/wow-score.ts` D (with `inspiration-scores`);
+(P6 may reuse; removed unused 2026-12-29); `scoring/wow-score.ts` D (with `inspiration-scores`);
 `scoring/activation.ts`, `scoring/stability.ts` P; all seven `vault/*` P.
 
 **Web (8)** — K: `Login`, `Onboarding`, `Profile`, `PublicProfile`

@@ -144,6 +144,50 @@ describe('what it came from, then what WAKA made of it, then one question', () =
   });
 });
 
+/* "다른 메모 옆에 놓기" (founder, 2026-12-29): this one stays, another comes. */
+describe('another of theirs beside this one', () => {
+  const [mine, other, third] = [{ ...SAVES[2]!, id: 'mine' }, SAVES[0]!, { ...SAVES[0]!, id: 'd', words: 'A lamp left on over evenings of nothing' }];
+  const NEXT = 'What would I keep?';
+  it('is the page\'s one row, and the next question is the first thing behind the ⋯', async () => {
+    const ask = vi.fn(), beside = vi.fn();
+    await draw({ saves: [other!, mine], ask: { label: NEXT, run: ask }, beside, acts: [{ first: true, label: 'Not quite', run: vi.fn() }] });
+    expect(all('.waka-line-ask').map(node => node.textContent), 'two rows compete').toEqual(['Put another beside it']);
+    await act(async () => $<HTMLButtonElement>('.waka-line-ask')!.click());
+    expect([beside.mock.calls.length, ask.mock.calls.length]).toEqual([1, 0]);
+    await act(async () => $<HTMLButtonElement>('.waka-line-more > button')!.click());
+    expect(all('[role="menuitem"]').map(row => row.textContent)).toEqual([NEXT, 'Not quite']);
+    await act(async () => all<HTMLButtonElement>('[role="menuitem"]')[0]!.click());
+    expect(ask).toHaveBeenCalledOnce();
+  });
+  it('is not there with no other, and the question is the row', async () => {
+    await draw({ saves: [other!, mine], ask: { label: NEXT, run: vi.fn() } });
+    expect(all('.waka-line-ask').map(node => node.textContent)).toEqual([NEXT]);
+    expect($('.waka-line-more'), 'the question is said twice').toBeNull();
+  });
+  it('the one that stays is the same one on the page, what came is told, and a second press never lands on what took its place', async () => {
+    const ask = vi.fn(), page = (id: string, save: typeof mine, more: Partial<LineContent>) => ({ id, line: `line ${id}`, saves: [save, mine], ...more });
+    await draw(page('one', other!, { ask: { label: NEXT, run: ask }, beside: vi.fn() }));
+    const stays = $('[data-ground-save="mine"]');
+    await act(async () => $<HTMLButtonElement>('.waka-line-ask')!.click());
+    await draw(page('two', third!, { ask: { label: NEXT, run: ask } }));
+    expect($('[data-ground-save="mine"]'), 'it was drawn again').toBe(stays);
+    expect(all('.waka-line-from').map(node => node.dataset.groundSave)).toEqual(['d', 'mine']);
+    expect($('.waka-over--line')!.dataset.turned).toBe('next');
+    expect($('p[role="status"]')!.textContent).toBe(`${third!.words} line two`);
+    await act(async () => $<HTMLButtonElement>('.waka-line-ask')!.click());
+    expect(ask, 'the same press asked the question').not.toHaveBeenCalled();
+    await act(async () => new Promise(resolve => setTimeout(resolve, 480)));
+    await act(async () => $<HTMLButtonElement>('.waka-line-ask')!.click());
+    expect(ask).toHaveBeenCalledOnce();
+    await draw(page('one', other!, { beside: vi.fn() }));
+    expect($('.waka-over--line')!.dataset.turned, 'back comes from the other side').toBe('back');
+  });
+  it('moves nothing for somebody who asked for stillness', () => {
+    expect(source('styles/claims.css')).toMatch(/prefers-reduced-motion: reduce\) \{ \.waka-over--line\[data-turned\] :is\([^)]*waka-line-light[^)]*\) \{ animation: none; \}/);
+    expect(source('lib/line-turn.ts')).toMatch(/if \(still \|\| /);
+  });
+});
+
 describe('what can be done with it is behind the ⋯', () => {
   const details = { profileId: 'p', onMutation: () => () => undefined, onUpdated: () => undefined };
   const menu = async () => { await act(async () => $<HTMLButtonElement>('.waka-line-more > button')!.click()); return all<HTMLButtonElement>('[role="menuitem"]'); };
