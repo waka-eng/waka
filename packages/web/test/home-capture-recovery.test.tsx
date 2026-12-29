@@ -186,7 +186,8 @@ it('one save waiting never stops the next: three with no network, then all three
 it('a refused save says so on its own page, which can save again at once',async()=>{
   vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({status:400,message:'Too long',fieldErrors:{text:['That is too long.']}}));
   await open('A deliberate capture.');await act(async()=>save().click());
-  await vi.waitFor(async()=>{await act(async()=>{});expect(document.body.textContent).toContain('That is too long.');expect(save()?.disabled).toBe(false);});
+  /* REPLACES the server's own sentence, which was English under Korean (2026-12-29): WAKA's says it. */
+  await vi.waitFor(async()=>{await act(async()=>{});expect(document.body.textContent).toContain('Couldn’t save this. You can edit the words.');expect(save()?.disabled).toBe(false);});
   expect(field()?.value).toBe('A deliberate capture.');expect([journals().length,weekOutboxWaiting(scope)]).toEqual([0,0]);
   await act(async()=>save().click());
   await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledTimes(2);expect(journals()).toHaveLength(0);});
@@ -325,4 +326,16 @@ it('but words still being written stay open, whatever waits behind them',async()
   await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('Half a thought');});
   await act(async()=>{await new Promise(done=>setTimeout(done,50));});
   expect(field()?.value).toBe('Half a thought');
+});
+
+it('the page going away while a save is handed to the line does not leave the same words on the page to be saved again (2026-12-29)',async()=>{
+  let release!:()=>void;storage.hold=new Promise(resolve=>{release=resolve;});
+  vi.mocked(createInspiration).mockRejectedValue(new ApiError({status:401,message:'Unauthorized'}));
+  await open('Written as the session ended.');await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(storage.entered).toBe(true);});
+  world!.unmount();world=undefined;release();
+  await vi.waitFor(async()=>{expect(await loadInspirationDraft(scope)).toBeNull();expect(localStorage.getItem(profileStorageKey(scope,'draft')!)).toBeNull();});
+  world=await mountWorld(facts,{initialEntries:['/?compose=1']});
+  await act(async()=>{await new Promise(done=>setTimeout(done,400));});
+  expect(field()).toBeNull();expect(weekOutboxWaiting(scope)).toBe(1);
 });

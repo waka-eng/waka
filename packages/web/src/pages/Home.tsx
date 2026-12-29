@@ -145,7 +145,7 @@ import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
-import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
+import { loadInspirationDraft, settleInspirationMediaDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
@@ -6361,7 +6361,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const pressedAt = useRef(0);
   const leaveForTheLine = async (pressed: { id: string; revision: number } | undefined, text: string, keys: string[]) => {
     if (!memoryScope) return;
+    /* THE PAGE WENT WHILE THIS WAS BEING HANDED OVER (2026-12-29): the session
+       ended with the press. Its words are in the line now, so what the phone
+       still holds of them goes too, or coming back shows them unsaved and a
+       second press saves them twice. Only this very revision, never newer words. */
+    const letGo = async () => {
+      const gone = !pressed || await settleInspirationMediaDraft(memoryScope, pressed.id, pressed.revision, 'waiting').catch(() => true);
+      if (gone) settleInspirationDraft(profileStorageKey(memoryScope, 'draft'), text, text);
+    };
+    if (!readingMountedRef.current) return letGo();
     const { remaining, preserveNewer } = await settleSubmittedInspiration({ accountId: memoryScope.accountId, profileId: memoryScope.profileId, draft: pressed, text, keys }, 'waiting', () => {});
+    if (!readingMountedRef.current) return letGo();
     setMouthNote(''); setChatPasted(false); setCharSay('');
     if (remaining || preserveNewer || composerDraft.current.current.media.length) return;
     /* The press is answered, and with the truth: not "Saved" yet. */

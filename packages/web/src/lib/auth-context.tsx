@@ -242,6 +242,11 @@ export interface AuthContextValue {
    * so a signed-in person does not see a /login flash on reload.
    */
   isLoading: boolean;
+  /** The account last CONFIRMED here (`/auth/me` or a sign-in answered, never
+      the cached hint), and still named once it has ended. It lives this high
+      because everything below is mounted anew when a session ends
+      (`ArchiveRecordingBoundary`): held in the guard, it was always gone. */
+  lastOwner: string | null;
   /** Convenience boolean — equivalent to `account !== null`. */
   isAuthenticated: boolean;
   /**
@@ -614,6 +619,9 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     if (aliveRef.current && startedAt === authMutationRef.current) applyViewer(null);
   }, [applyViewer]);
 
+  const lastOwner = useRef<string | null>(null);
+  if (!isLoading && viewer) lastOwner.current = viewer.account.id;
+
   /**
    * Memoised so consumers using `useAuth()` only re-render when something
    * meaningful actually changes, not on every parent re-render.
@@ -623,6 +631,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       account: viewer?.account ?? null,
       profile: viewer?.profile ?? null,
       isLoading,
+      lastOwner: lastOwner.current,
       isAuthenticated: viewer !== null,
       serverUnreachable,
       unanswered,

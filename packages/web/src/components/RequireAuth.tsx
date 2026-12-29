@@ -24,7 +24,7 @@
  * frame is the only honest answer.
  */
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
 import { hasSignedInHere, useAuth } from "../lib/auth-context";
@@ -50,16 +50,8 @@ export interface RequireAuthProps {
 }
 
 export function RequireAuth({ children, requireAdmin = false, cohortPlace = false }: RequireAuthProps): JSX.Element {
-  const { isAuthenticated, isLoading, account, profile, serverUnreachable, unanswered, askAgain } = useAuth();
+  const { isAuthenticated, isLoading, account, profile, serverUnreachable, unanswered, askAgain, lastOwner } = useAuth();
   const location = useLocation();
-  /* The account this guard has seen CONFIRMED (`/auth/me` answered, not the
-     cached hint). When it ends, the place it ended is that account's, so the
-     bounce names it as `owner` and only the same account returns there
-     (`resolveRedirect`). Read here, never on a sign-out path, so no sign-out
-     ordering changes. See docs/plans/session-expiry.md. */
-  const confirmedRef = useRef<string | null>(null);
-  if (!isLoading && account) confirmedRef.current = account.id;
-
   if (isLoading) {
     // The splash was a white page with a word on it — the product changing
     // clothes between the door and the world (founder, 2026-08-27: "loading
@@ -80,7 +72,10 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
     // hash` together form the smallest faithful round-trip key — anything
     // less drops query params and fragment-based UI state.
     const from = `${location.pathname}${location.search}${location.hash}`;
-    const owner = confirmedRef.current;
+    /* The place it ended is that account's, so the bounce names it as `owner`
+       and only the same account returns there (`resolveRedirect`,
+       docs/plans/session-expiry.md). */
+    const owner = lastOwner;
     /* THE FRONT DOOR IS ONBOARDING (founder, 2026-11-30). A visitor who
        simply arrives — `/`, nothing asked for, no session ever confirmed
        here — meets onboarding's first screen, which carries the sign-in

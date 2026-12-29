@@ -6,7 +6,7 @@
  * button `components/GoogleSignIn` (it leaves the page; the test reads the
  * destination it was handed) and `components/Companion` (a canvas character
  * jsdom cannot draw, irrelevant to where sign-in lands).
- * The real AuthProvider, RequireAuth, Login page and router run. */
+ * The real AuthProvider, ArchiveRecordingBoundary, RequireAuth, Login page and router run. */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -31,6 +31,7 @@ vi.mock('../src/components/Companion', () => ({ Companion: () => null }));
 
 import { fetchCurrentViewer, login, logout } from '../src/lib/api';
 import { AuthProvider, useAuth, type AuthContextValue } from '../src/lib/auth-context';
+import { ArchiveRecordingBoundary } from '../src/lib/archive-recording-boundary';
 import { RequireAuth } from '../src/components/RequireAuth';
 import { resolveRedirect } from '../src/lib/sign-in-destination';
 import LoginPage from '../src/pages/Login';
@@ -51,10 +52,13 @@ async function mountAt(path: string) {
   await act(async () => {
     root.render(createElement(AuthProvider, null, createElement(MemoryRouter, { initialEntries: [path] },
       createElement(Probe),
+      /* as `main.tsx` mounts it: everything inside is a new tree once a session ends,
+         which is where the guard's own memory of who left was lost (2026-12-29) */
+      createElement(ArchiveRecordingBoundary, null,
       createElement(Routes, null,
         createElement(Route, { path: '/login', element: createElement(LoginPage) }),
         createElement(Route, { path: '/', element: createElement('p', null, 'home') }),
-        createElement(Route, { path: '/rooms/:id', element: createElement(RequireAuth, null, createElement('p', null, 'room')) })))));
+        createElement(Route, { path: '/rooms/:id', element: createElement(RequireAuth, null, createElement('p', null, 'room')) }))))));
   });
 }
 async function signInWithForm(email: string) {
