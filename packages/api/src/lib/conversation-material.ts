@@ -55,7 +55,7 @@ const likeValue=(term:string)=>`%${term.replace(/[!%_]/g,char=>`!${char}`)}%`;
  */
 export async function readConversationMaterial(db:Reader,profileId:string,terms:string[],ids?:string[],options:{inMemoryOnly?:boolean}={}){
   if(ids?.length===0||!ids&&!terms.length)return [];
-  const selection={id:inspirations.id,text:sql<string>`left(${inspirations.text},1601)`,title:linkTitle(),kinds:saveKinds(),photoId:onlyPhoto(),
+  const selection={id:inspirations.id,words:sql<string>`md5(${inspirations.text})`,text:sql<string>`left(${inspirations.text},1601)`,title:linkTitle(),kinds:saveKinds(),photoId:onlyPhoto(),
     recordedAt:sql<string>`${inspirations.createdAt}::text`,revision:sql<string>`${inspirationRevisions.personalRevision}::text`,
     answers:sql<Array<{text:string}>>`COALESCE((SELECT jsonb_agg(q) FROM (
       SELECT left(answer,601) AS text FROM reflections WHERE profile_id=${profileId}::uuid
@@ -130,6 +130,8 @@ export async function readConversationMaterial(db:Reader,profileId:string,terms:
     const truncated=formatted.some(part=>part.length>allowance)||row.answers.length>3||row.media.length>3;
     /* What its card says; never part of what a reply reads or of its hash. */
     return {id:row.id,text,quoted:savedAs(row),...(row.photoId?{photoId:row.photoId}:{}),revision:row.revision,recordedAt:row.recordedAt,truncated,
+      /* The save by their own words alone: what a chat begun on it stands on. */
+      wordsHash:'save-words:'+createHash('sha256').update(JSON.stringify([profileId,row.id,row.words])).digest('hex'),
       hash:'material-v1:'+createHash('sha256').update(JSON.stringify({profileId,id:row.id,revision:row.revision,text,recordedAt:row.recordedAt})).digest('hex')};
   });
 }
