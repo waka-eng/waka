@@ -207,6 +207,8 @@ const REGISTER: Record<string, string> = {
   declineHarvest: "RULED: letting a candidate go deletes its words at once (the Harvest design), so there is nothing to restore; the same sentence is not proposed again",
   updateTopOfMindEntry: "releaseTopOfMindEntry",
   releaseTopOfMindEntry: "updateTopOfMindEntry",
+  reactToLine: "reactToLine",
+  reportReactionDay: "RULED: not a choice the person makes: it notes that a line their reaction keeps stood first today, so every device counts the same days; it goes with the reaction",
   dismissTopOfMindEntry: "restoreTopOfMindEntry",
   restoreTopOfMindEntry: "dismissTopOfMindEntry",
   holdTopOfMindEntry:

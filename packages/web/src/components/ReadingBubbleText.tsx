@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BreathWords } from './BreathWords';
 import { HomeActionIcon } from './HomeActionIcon';
 import { textLang } from '../lib/text-lang';
@@ -8,6 +8,8 @@ import { t, type SupportedLocale } from '../lib/locales';
     so it stands with the thought, comes and goes with it, and leaves with the row
     when the picture is taken. */
 export interface ToPicture { label: string; run: () => void }
+/** At the row's start, where nothing fits under WAKA: a mark that opens the five in the row's place. */
+export interface ToFeel { label: string; open: boolean; toggle: () => void; five: ReactNode }
 /** The one row at the bubble's foot. */
 export interface BubbleRow { label: string; run: () => void; /** It opens a chat, not the line's page. */ chat?: boolean; disabled?: boolean }
 
@@ -24,7 +26,9 @@ export interface BubbleRow { label: string; run: () => void; /** It opens a chat
  * REPLACES the question with ⋯ at its end and the cards it opened (earlier
  * the same day), the accordion before that, and the row of words before that.
  */
-export function ReadingBubbleText({ text, old, locale, row, page, onWhole, picture }: {
+export function ReadingBubbleText({ text, old, locale, row, page, onWhole, picture, feel }: {
+  /** Where there is no room under WAKA, the way to say what they felt (`LineReactions`). */
+  feel?: ToFeel;
   picture?: ToPicture;
   text: string; locale: SupportedLocale; row?: BubbleRow;
   /** The line they put right, crossed out over `text`, which is their own words. */
@@ -67,7 +71,8 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole, pictu
         /* Words being selected are not a press. */
         onClick={opens ? () => { if (!window.getSelection?.()?.toString()) opens(); } : undefined}><BreathWords text={text} /></span>
     </span>
-    {shown || picture ? <BubbleFoot row={shown} picture={picture} /> : null}
+    {shown || picture ? <BubbleFoot row={shown} picture={picture} feel={feel} /> : null}
+  {feel ? <button type="button" className="waka-feel-open" aria-label={feel.label} title={feel.label} aria-expanded={feel.open} onClick={feel.toggle}>{FEEL_MARK}</button> : null}
   </>;
 }
 
@@ -84,8 +89,11 @@ export function AskWords({ text, locale, from }: { text: string; locale: Support
     : <span className={words} lang={textLang(text)}>{text}</span>;
 }
 
+/** A face, and a place for one more: not an emoji, which would look like one already given. */
+const FEEL_MARK = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M20 11.5a8.5 8.5 0 1 1-7.5-8" /><path d="M8.5 14.5c.9 1.1 2 1.6 3.5 1.6s2.6-.5 3.5-1.6M9 10v.01M15 10v.01M18.5 3v5M16 5.5h5" /></svg>;
+
 /** The bubble's one row, and at its end the picture of it. */
-export const BubbleFoot = ({ row, picture }: { row?: BubbleRow; picture?: ToPicture }) => <span className="jar-char-bubble-acts" data-picture={picture ? '' : undefined}>
-  {row ? <button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.label}</button> : null}
+export const BubbleFoot = ({ row, picture, feel }: { row?: BubbleRow; picture?: ToPicture; feel?: ToFeel }) => <span className="jar-char-bubble-acts" data-picture={picture ? '' : undefined}>
+  {feel?.open ? feel.five : row ? <button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.label}</button> : null}
   {picture ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--picture" aria-label={picture.label} title={picture.label} onClick={picture.run}><HomeActionIcon kind="share" /></button> : null}
 </span>;

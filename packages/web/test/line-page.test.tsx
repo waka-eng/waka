@@ -144,7 +144,7 @@ describe('what it came from, then what WAKA made of it, then one question', () =
   });
 });
 
-/* "다른 영감 옆에 놓기" (founder, 2026-12-29): this one stays, another comes. */
+/* "다른 메모 옆에 놓기" (founder, 2026-12-29): this one stays, another comes. */
 describe('another of theirs beside this one', () => {
   const [mine, other, third] = [{ ...SAVES[2]!, id: 'mine' }, SAVES[0]!, { ...SAVES[0]!, id: 'd', words: 'A lamp left on over evenings of nothing' }];
   const NEXT = 'What would I keep?';

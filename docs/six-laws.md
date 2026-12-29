@@ -4883,7 +4883,7 @@ one word under its endings (`shared-verbs.ts`); one spelling that is two words, 
 word of any day and a particle never are. Thirty pairs, none lit falsely
 (`shared-words-pairs.fixture.ts`): a new false light is added there first.
 
-And "다른 영감 옆에 놓기" (the founder): one stays, another they are already
+And "다른 메모 옆에 놓기" (the founder): one stays, another they are already
 written about with comes beside it. WHICH LEADS: this one, and the next question
 is the first thing behind the ⋯. Law 12: another of their own is brought in one
 press, and a question asks them to go on. When there is no other, the question is
@@ -4996,6 +4996,28 @@ says "로그인이 풀렸어요" and the first screen is for strangers again. **
 `stay-signed-in.db`, `session-ended-says-so`. **Look next** at the app on a phone, which still
 opens on the first screen when its session ends, and at the other clocks that run from a
 beginning (a join link, a waiting password sign-up).
+
+### Law 12, again: an answer can be one press (2026-12-29)
+
+> *"user should be able to react to these top of minds"*
+> *"i want them to be able to react via emoji somehow"*
+> *"so reacting is so easy"*
+
+**WAKA said something about them every day, and to answer they had to open a page and find words.** Everything
+between "that is so me" and a sentence typed in a chat was lost. **The class: a statement whose only answers
+cost more than what they feel.** Five emoji stand under WAKA where there was only dark, one press each, and the
+same press takes it back. Six ways were drawn; the others hid them behind a hold, a mark or a menu.
+
+- **Each one changes something, and WAKA says what in the same breath.** 💓 stays days longer, 😳 is a yes the
+  next writer reads, 🔥 turns the row into one small thing to do, 🤔 goes and comes back once, 🙅 is never said
+  again. One that would do nothing is not offered. A promise that could not be kept was reworded: "the next
+  thought goes on from here" became "I'll look at this when I write the next one".
+- **No second rule.** The yes and the no are the ones there were, so everything that reads them already knows.
+- **Taking it back takes all of it back**, on every device. The line does not move until they leave.
+- No counts, no history of presses, nothing asked why.
+
+Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
+to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
 ## How to use this
 

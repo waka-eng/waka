@@ -293,7 +293,7 @@ it('lets them ask a friend about the two once they are found, whichever they pic
   } finally { card.mockRestore(); }
 });
 
-/* "다른 영감 옆에 놓기" (founder, 2026-12-29). */
+/* "다른 메모 옆에 놓기" (founder, 2026-12-29). */
 it('puts another of theirs beside this one, each a page of its own, and Back goes through them one at a time to home', async () => {
   const other = (n: number, why: string, asks: string[] | null) => ({ id: id(n), why, asks, save: { id: id(n), words: `Another evening ${n}`, photoId: null, savedAt: '2026-12-01T09:00:00Z' } });
   vi.mocked(fetchBeside).mockResolvedValue({ own: { words: OWN }, beside: [
