@@ -125,7 +125,8 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
           {/* ONE MAIN WAY, ONE QUIET DOOR TO THE REST (founder, 2026-12-06,
               of four ways in a column: "so many buttons. dont make it
               overwhelming"). Google (and Apple where it is offered) stand
-              alone, lit; a passkey and email wait behind "Other ways". */}
+              alone, lit; a passkey and email wait behind the door sign-up has,
+              by the same name (2026-12-30; it was "Other ways" here). */}
           {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} onUnreached={setUnreached} />}
           <Unfolding open={open}>
             <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
@@ -133,7 +134,7 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
           </Unfolding>
           <QuietLine>
             {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-              {t(locale, open ? "entryFewerOptions" : "entryOtherWays")}
+              {t(locale, open ? "entryFewerOptions" : "entryUseEmail")}
             </button>}
             <button type="button" className="onb-quiet" onClick={toFirstScreen}>{t(locale, "entryNewHere")}</button>
           </QuietLine>

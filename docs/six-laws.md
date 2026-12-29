@@ -4250,7 +4250,7 @@ from any page, and a message only while its own chat was on the screen; closed, 
 nothing said so. It goes from any page now, once, by the same clock (`chat-outbox`); words never sent
 are never sent for them. **And Law 1, one name for one thing:** one chat page said 내 영감 over the
 inspirations a reply used and 내 메모 over the one it began from. 내 영감 is the name of all of them
-together, and each one in a chat is 내 메모. Held by `chat-outbox` and `chat-thinking-with-saves`.
+together, and each one in a chat is 내 메모 (since 2026-12-30 the mark is 내 영감 in a chat too). Held by `chat-outbox` and `chat-thinking-with-saves`.
 
 **2026-12-28, a reply that waited for a press after the network came back.** Found by pulling the
 connection while WAKA was thinking. Two failed reads stopped the watch with "could not check", and the
@@ -5140,6 +5140,17 @@ same reason nobody is named on the page: it is decided on what was said. And a p
 named only where both are already going to be, read against the schedule each time it is shown, so
 it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
 `admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
+
+### Law 4, again: one door, one name (2026-12-30)
+
+Found by signing up, logging out and logging in: the way in by email was "이메일로 계속하기" on one page
+and "다른 방법으로" on the next, over the same field. And the round mark home calls 내 영감 was over
+"내 메모" when a chat wore it. **The class: a thing met twice, named for where it stands and not for
+what it is.** The email door has one name in both places, and it is the plain one, because a
+nearsighted glance looks for the word it pressed last time; "다른 방법으로" is only where several ways
+follow. The mark says 내 영감 wherever it is drawn. The card a chat was begun on carries no mark and
+is one of them, so it stays 내 메모. **Held by** `signup-way-on`, `chat-thinking-with-saves`.
+**Look next** at any mark with words beside it: the same mark, the same words.
 
 ## How to use this
 
