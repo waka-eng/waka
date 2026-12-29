@@ -5193,7 +5193,8 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 - **The next day.** With no thought of WAKA's still fresh, Chat asks "어제 하던 얘기, 이어서 할까요?" and nothing
   that was in it is quoted: what it was about is theirs to open. 이어서 is that very chat at its end; 새 얘기 is
   what today brings, and it is not asked again that visit. It comes before a principle, which comes every day.
-- **After a hard talk, nothing is asked**, and an older one is not brought instead (`last-talk.ts`). It is in
+- **After a hard talk, nothing is asked**, and an older one is not brought instead (`last-talk.ts`). Hard is by their
+  words or by WAKA's own: it asked which it is, or gave a number to call. It is in
   지난 대화, where it always was. The words are a second net: nothing is lifted even where they miss.
 - **Saves and no thought yet:** WAKA says that it has none, and hands it over.
 - **The end.** WAKA does not guess the sentence worth saving. "ㅇㅇ", "몰라" and "그냥 잘래" are passed over, so

@@ -6,6 +6,8 @@ import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from '../lib/middleware.js';
+import { tooTender } from '../lib/asked-before-gates.js';
+import { WHICH_IS_IT } from '../lib/weary-words.js';
 import { createConversationRoutes } from './conversations.js';
 
 let t: TestDatabase;
@@ -50,6 +52,30 @@ it('is none after a hard talk, and it does not reach past it for an older one', 
   /* The chat itself is where every chat is. */
   const listed = await (await me.app.request('/conversations')).json() as { conversations: { id: string }[] };
   expect(listed.conversations.map(row => row.id)).toContain(hard.id);
+});
+
+/* The words are a list and miss some; the writer heard it, and what WAKA said then is there to read. */
+it.each([
+  ['다 접고 어디 멀리 가려고', '말해 줘서 고마워요. 지금 109에 전화해요. 언제든 받아요.'],
+  ['다 접고 어디 멀리 가려고', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`],
+  ['i gave my plants away today', 'I am glad you said it. Please call 988, they answer day and night.'],
+  ['i gave my plants away today', `That sounds like a lot to carry. ${WHICH_IS_IT.en}`],
+])('is none when only WAKA heard that it was hard: %s', async (words, reply) => {
+  expect(tooTender(words), 'the list knows it, so this proves nothing').toBe(false);
+  const me = await person(), chat = await me.says(words, 1);
+  expect((await me.last()).last).toEqual(chat);
+  const answers = (content: string, position: number) => t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content,created_at) VALUES(${randomUUID()},${me.profileId},${chat.id},${position},'assistant',${content},${chat.at})`;
+  await answers(reply, 2);
+  expect((await me.last()).last).toBeNull();
+  /* Nor when the talk went on lightly after it. */
+  await answers('1091년에도 그랬대요.', 3);
+  expect((await me.last()).last).toBeNull();
+});
+
+it('an ordinary answer of WAKA leaves the talk to go on with', async () => {
+  const me = await person(), chat = await me.says('과방 불은 누가 끄지', 1);
+  await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content,created_at) VALUES(${randomUUID()},${me.profileId},${chat.id},2,'assistant','1988년에는 1109호가 껐대요.',${chat.at})`;
+  expect((await me.last()).last).toEqual(chat);
 });
 
 it('is none once that chat is deleted and nothing else was said', async () => {
