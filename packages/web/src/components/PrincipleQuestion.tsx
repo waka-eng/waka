@@ -57,7 +57,7 @@ import { AskWords, BubbleFoot, type BubbleRow } from "./ReadingBubbleText";
 /** What a yes leads on to: one thing said, and the row that opens it. `of` names it in small text. */
 export interface PrincipleOnward { of?: string; says: string; row: BubbleRow }
 
-export function PrincipleQuestion({ row, locale, profileId, onAnswered, onFrom, onward }: {
+export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, onFrom, onward }: {
   row: ApiPrinciple;
   locale: SupportedLocale;
   /** Whose question it is; absent for the session's own profile. */
@@ -66,6 +66,8 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onFrom, 
   variant?: "bubble";
   /** The answer is saved: reload what is held. */
   onAnswered: () => void | Promise<void>;
+  /** Their yes is saved: it is among their principles now. */
+  onYes?: () => void;
   /** Opens the page of what the sentence came from; absent when nothing can be shown. */
   onFrom?: () => void;
   /** Where a yes to it leads; null when there is nothing to go on to. */
@@ -119,6 +121,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onFrom, 
     void createFeedback({ targetType: "principle", targetId: row.id, value: "true",
       ...(row.statementRevision ? { targetRevision: row.statementRevision } : {}), ...(profile ? { profile } : {}) })
       .then(async (verdict) => {
+        onYes?.();
         /* Their own sentence, their own yes: the second answer is theirs to give. */
         if (verdict?.id) { principleSaidYes(profileId, row, verdict.id); setSaid(verdict.id); }
         else principleVisitDone(profileId);
@@ -144,7 +147,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onFrom, 
     if (!text) return;
     const theirs = over.trim();
     answer(async () => { await updatePrinciple(row.id, text, profile || theirs
-      ? { ...(profile ? { profile, expectedStatementRevision: row.statementRevision } : {}), ...(theirs ? { chosenOver: theirs } : {}) } : undefined); keepTyped(scope, about, null); });
+      ? { ...(profile ? { profile, expectedStatementRevision: row.statementRevision } : {}), ...(theirs ? { chosenOver: theirs } : {}) } : undefined); keepTyped(scope, about, null); onYes?.(); });
   };
   const act = "jar-char-bubble-act";
   const quiet = `${act} ${act}--quiet`;
