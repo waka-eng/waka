@@ -24,7 +24,7 @@
  * in-process; a request with no credential is refused before any database
  * read, so no database is needed.
  */
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { app } from '../src/index.js';
 
@@ -62,6 +62,10 @@ const OPEN: Record<string, string> = {
   'GET /api/admin/background-jobs/:id': 'switched off here; behind a session and the operator allow-list when on',
   'POST /api/admin/background-jobs/:id/retry': 'switched off here; behind a session and the operator allow-list when on',
 };
+
+/* Asked for on, so what it answers is what it asks for: off, it says 404 to everybody (`reports-off.test.ts`). */
+vi.stubEnv('WAKA_REPORT', '1');
+afterAll(() => { vi.unstubAllEnvs(); });
 
 const ID = '7f0c4b9e-1f7a-4f0e-9d3c-2a6b8c1d0e5f';
 

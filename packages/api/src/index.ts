@@ -27,6 +27,7 @@
  */
 
 import { createCohortPlacementRoutes, createCohortRoutes } from "./routes/cohorts.js";
+import { createReportRoutes } from './routes/reports.js';
 import { createNoteRoutes } from "./routes/notes.js";
 import { createRecallRoutes } from "./routes/recall.js";
 import { createSignalDuplicatesRoutes } from "./routes/signal-duplicates.js";
@@ -179,6 +180,7 @@ app.route("/api/share-door", createShareDoorRoutes());
 
 // Layer 1 — capture, edit, delete, and search the raw archive.
 app.route("/api/inspirations", inspirationsRoutes);
+app.route('/api/report', createReportRoutes());
 app.route('/api/review-sessions',createReviewSessionRoutes());
 app.route('/api/inspiration-relevance',createInspirationRelevanceRoutes());
 app.route('/api/conversations',createConversationRoutes());

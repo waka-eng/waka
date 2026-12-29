@@ -18,3 +18,13 @@ export const FACE = `"${FACE_NAME}", Pretendard, "Apple SD Gothic Neo", "Malgun 
 
 /** What a picture is drawn in when the files did not arrive in time. */
 export const DEVICE_FACE = 'Arial, "Apple SD Gothic Neo", sans-serif';
+
+/**
+ * The files these words need, asked for before the words are there. The typeface comes in ninety-two
+ * files split by letter, and a browser asks for one when a letter in it is first drawn: a page
+ * that only some presses lead to would tell the server, by what it asks for, that one was pressed.
+ */
+export async function faceFor(words: string): Promise<void> {
+  await import("../styles/font-files.css").catch(() => undefined);
+  await document.fonts?.load(`500 1em ${FACE}`, words).catch(() => undefined);
+}
