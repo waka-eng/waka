@@ -9,7 +9,7 @@
  *
  * WHAT CROSSES. Only a save its owner put in the cohort, one at a time, as a
  * `group_inspirations` row. {@link readCohortField} selects from that table
- * and nowhere else; a private save cannot be in its result because the query
+ * (`cohort-shown.ts`) and nowhere else; a private save cannot be in its result because the query
  * never reaches a save without a row.
  *
  * Everything here sits behind {@link cohortsAvailable}. With `WAKA_COHORTS`
@@ -27,12 +27,12 @@ import {
   groupMoments,
   groups,
   inspirations,
-  profiles,
   type GroupMemberRole,
 } from '../db/index.js';
 import type { getDb } from './db.js';
 import { COHORT_NOTICE_VERSION, cohortNotice } from './cohort-notice.js';
 import { recordPutIn, recordTakenOut } from './cohort-sharing-record.js';
+import { shownInCohort, type ShownSave } from './cohort-shown.js';
 import { leavePods } from './pods.js';
 import type { SupportedLocale } from './locales.js';
 
@@ -265,7 +265,7 @@ export interface CohortFieldSave {
   inspirationId: string;
   text: string | null;
   /** What it is, when it is not only words. Only that: what a photo shows, a voice note says or a link leads to is not in the field. */
-  kind: 'image' | 'link' | 'audio' | null;
+  kind: ShownSave['kind'];
   saver: { profileId: string; name: string };
   momentId: string | null;
   savedAt: string;
@@ -274,23 +274,11 @@ export interface CohortFieldSave {
 
 /**
  * The cohort's visible saves, newest first, optionally under one moment.
- * Selected FROM `group_inspirations` only: a save with no row cannot appear.
+ * What of each is shown is decided in `cohort-shown.ts`, for this and for
+ * whatever writes for the cohort.
  */
 export async function readCohortField(db: Db, input: { groupId: string; viewerProfileId: string; momentId?: string }): Promise<CohortFieldSave[]> {
-  const rows = await db.select({
-    inspirationId: groupInspirations.inspirationId,
-    text: inspirations.text,
-    kind: sql<CohortFieldSave['kind']>`(SELECT a.type::text FROM attachments a WHERE a.inspiration_id = ${groupInspirations.inspirationId} AND a.profile_id = ${groupInspirations.profileId} AND a.type IN ('image', 'link', 'audio') ORDER BY a.type, a.id LIMIT 1)`,
-    profileId: groupInspirations.profileId,
-    name: profiles.name,
-    momentId: groupInspirations.groupMomentId,
-    savedAt: inspirations.createdAt,
-  }).from(groupInspirations)
-    .innerJoin(inspirations, and(eq(inspirations.profileId, groupInspirations.profileId), eq(inspirations.id, groupInspirations.inspirationId)))
-    .innerJoin(profiles, eq(profiles.id, groupInspirations.profileId))
-    .where(and(eq(groupInspirations.groupId, input.groupId), input.momentId ? eq(groupInspirations.groupMomentId, input.momentId) : sql`true`))
-    .orderBy(sql`${inspirations.createdAt} DESC`, asc(groupInspirations.inspirationId))
-    .limit(COHORT_FIELD_LIMIT);
+  const rows = await shownInCohort(db, { groupId: input.groupId, momentId: input.momentId, limit: COHORT_FIELD_LIMIT });
   return rows.map((row) => ({
     inspirationId: row.inspirationId,
     text: row.text,

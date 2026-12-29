@@ -3,9 +3,9 @@
  * finding 11: a pod left with nothing to make together).
  *
  * Each approved pod gets one small thing to make together, finishable in a
- * week, written from its members' COHORT saves only (`group_inspirations`
- * joined to the saver's own row: never a private save, never anyone outside
- * the pod) and resting on saves of at least two members. Written when the
+ * week, written from what the cohort shows of its members' COHORT saves
+ * (`cohort-shown.ts`: never a private save, never what is private about a
+ * placed one, never anyone outside the pod) and resting on saves of at least two members. Written when the
  * organizer asks; a pod that has one keeps it. Done / Not for me is the
  * pod's, pressed by any member. It quotes its members, so it goes when any
  * of them leaves the pod or erases their account (`dropPodSteps`).
@@ -13,15 +13,24 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { groupInspirations, groupMembers, podSteps, profiles } from '../db/index.js';
+import { shownInCohort, shownMaterial } from './cohort-shown.js';
 import type { getDb } from './db.js';
 import type { ModelProvider, PodStepInput } from './model-provider.js';
 import { recordPodStepAnswer, recordPodStepWritten, unansweredStepWrittenAt } from './pod-lasting.js';
-import { loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 
 type Db = ReturnType<typeof getDb>;
 
 const POD_STEP_SAVE_CHARS = 500;
 
+/**
+ * A STEP WRITTEN BEFORE 2026-12-29 IS NOT SHOWN AGAIN. Its writer had read the
+ * private answers under its members' saves, and nothing in the stored sentence
+ * says whether it used them. It cannot be made good, so it stands for nothing:
+ * nobody is served it, the pod counts as having none, and it is deleted when
+ * the pod's next step is written. That the pod said it had made something
+ * stays (`pod_lasting`).
+ */
+const standing = eq(podSteps.fromShown, true);
 
 /** The pods under a cohort, each with who sits in it. */
 async function podsUnder(db: Pick<Db, 'execute'>, cohortId: string) {
@@ -33,25 +42,23 @@ async function podsUnder(db: Pick<Db, 'execute'>, cohortId: string) {
   return pods;
 }
 
-/** What the writer reads for one pod: its members' cohort saves, nothing else. */
+/**
+ * What the writer reads for one pod. Its sentence is read by every podmate, so
+ * it is given what the cohort itself shows of a member's save and nothing else
+ * (`cohort-shown.ts`, the same rows as the cohort's field): never the answer
+ * under it, what a picture or a voice note says, or the page behind a link.
+ */
 export async function podStepInput(db: Db, cohortId: string, members: string[]): Promise<PodStepInput | null> {
   if (!members.length) return null;
-  const placed = await db.execute(sql`
-    SELECT gi.inspiration_id, gi.profile_id FROM group_inspirations gi
-    JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-    WHERE gi.group_id = ${cohortId} AND gi.profile_id IN (${sql.join(members.map((id) => sql`${id}::uuid`), sql`, `)})
-    ORDER BY i.created_at DESC, i.id`) as unknown as Array<{ inspiration_id: string; profile_id: string }>;
-  const key = new Map(members.map((id, index) => [id, `m${index + 1}`]));
+  const shown = await shownInCohort(db, { groupId: cohortId, profileIds: members, inMemory: true });
+  const theirs = members.map((member, index) => shown.flatMap((save) => {
+    const material = save.profileId === member ? shownMaterial(save, POD_STEP_SAVE_CHARS) : null;
+    return material ? [{ id: save.inspirationId, member: `m${index + 1}`, material }] : [];
+  }));
+  /* One of each in turn: only the first of these are read (`MAX_POD_STEP_SAVES`),
+     and one member with a long week took every place. */
   const saves: PodStepInput['saves'] = [];
-  for (const member of members) {
-    const ids = placed.filter((row) => row.profile_id === member).map((row) => row.inspiration_id);
-    if (!ids.length) continue;
-    const materials = await loadSaveMaterials(db, member, ids);
-    for (const id of ids) {
-      const material = materials.get(id);
-      if (material) saves.push({ id, member: key.get(member)!, material: renderSaveMaterial(material, POD_STEP_SAVE_CHARS) });
-    }
-  }
+  for (let at = 0; theirs.some((own) => own.length > at); at += 1) for (const own of theirs) if (own[at]) saves.push(own[at]!);
   if (new Set(saves.map((save) => save.member)).size < 2) return null;
   const locales = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(inArray(profiles.id, members));
   const english = locales.length > 0 && locales.every((row) => row.locale === 'en-US');
@@ -62,7 +69,7 @@ export async function podStepInput(db: Db, cohortId: string, members: string[]):
 export async function podsWithoutStep(db: Db, cohortId: string): Promise<number> {
   const pods = await podsUnder(db, cohortId);
   if (!pods.size) return 0;
-  const have = await db.select({ id: podSteps.podGroupId }).from(podSteps).where(inArray(podSteps.podGroupId, [...pods.keys()]));
+  const have = await db.select({ id: podSteps.podGroupId }).from(podSteps).where(and(inArray(podSteps.podGroupId, [...pods.keys()]), standing));
   return pods.size - have.length;
 }
 
@@ -71,7 +78,7 @@ export async function podsWithoutStep(db: Db, cohortId: string): Promise<number>
 export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'writePodStep'>, cohortId: string): Promise<{ written: number; skipped: number }> {
   if (!provider.writePodStep) return { written: 0, skipped: 0 };
   const pods = await podsUnder(db, cohortId);
-  const have = new Set(pods.size ? (await db.select({ id: podSteps.podGroupId }).from(podSteps).where(inArray(podSteps.podGroupId, [...pods.keys()]))).map((row) => row.id) : []);
+  const have = new Set(pods.size ? (await db.select({ id: podSteps.podGroupId }).from(podSteps).where(and(inArray(podSteps.podGroupId, [...pods.keys()]), standing))).map((row) => row.id) : []);
   let written = 0, skipped = 0;
   for (const [podId, members] of pods) {
     if (have.has(podId)) continue;
@@ -92,7 +99,8 @@ export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'write
       const held = await tx.select({ id: groupInspirations.inspirationId }).from(groupInspirations)
         .where(and(eq(groupInspirations.groupId, cohortId), inArray(groupInspirations.inspirationId, cited))).for('share');
       if (held.length !== cited.length) return [];
-      const step = await tx.insert(podSteps).values({ podGroupId: podId, body: result.step.trim(), inspirationIds: cited }).onConflictDoNothing().returning({ id: podSteps.podGroupId });
+      await tx.delete(podSteps).where(and(eq(podSteps.podGroupId, podId), eq(podSteps.fromShown, false)));
+      const step = await tx.insert(podSteps).values({ podGroupId: podId, body: result.step.trim(), inspirationIds: cited, fromShown: true }).onConflictDoNothing().returning({ id: podSteps.podGroupId });
       if (step.length) await recordPodStepWritten(tx, podId);
       return step;
     });
@@ -104,7 +112,7 @@ export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'write
 export type PodStepView = { body: string; answer: 'done' | 'not_for_me' | null };
 
 export async function readPodStep(db: Pick<Db, 'select'>, podGroupId: string): Promise<PodStepView | null> {
-  const [row] = await db.select({ body: podSteps.body, answer: podSteps.answer }).from(podSteps).where(eq(podSteps.podGroupId, podGroupId));
+  const [row] = await db.select({ body: podSteps.body, answer: podSteps.answer }).from(podSteps).where(and(eq(podSteps.podGroupId, podGroupId), standing));
   return row ? { body: row.body, answer: (row.answer as PodStepView['answer']) ?? null } : null;
 }
 
@@ -114,7 +122,7 @@ export async function answerPodStep(db: Db, input: { cohortId: string; profileId
     const updated = await tx.execute(sql`
       UPDATE pod_steps s SET answer = ${input.answer}, answered_at = now()
       FROM groups g JOIN group_members gm ON gm.group_id = g.id
-      WHERE s.pod_group_id = g.id AND g.parent_group_id = ${input.cohortId} AND g.kind = 'pod' AND gm.profile_id = ${input.profileId}
+      WHERE s.pod_group_id = g.id AND s.from_shown AND g.parent_group_id = ${input.cohortId} AND g.kind = 'pod' AND gm.profile_id = ${input.profileId}
       RETURNING s.pod_group_id`) as unknown as Array<{ pod_group_id: string }>;
     /* that the pod made something stays after the step has gone with a member who left ("what has to be true", 3) */
     await recordPodStepAnswer(tx, { podGroupIds: updated.map((row) => row.pod_group_id), answer: input.answer });
@@ -135,7 +143,7 @@ export async function findLostPodStep(db: Db, input: { cohortId: string; profile
     JOIN group_members gm ON gm.group_id = g.id AND gm.profile_id = ${input.profileId}
     JOIN group_members o ON o.group_id = g.parent_group_id AND o.role = 'owner'
     WHERE g.parent_group_id = ${input.cohortId} AND g.kind = 'pod'
-      AND NOT EXISTS (SELECT 1 FROM pod_steps s WHERE s.pod_group_id = g.id)
+      AND NOT EXISTS (SELECT 1 FROM pod_steps s WHERE s.pod_group_id = g.id AND s.from_shown)
       AND (SELECT count(*) FROM group_members still WHERE still.group_id = g.id) > 1
     LIMIT 1`) as unknown as Array<{ id: string; organizer: string }>;
   const writtenAt = pod ? await unansweredStepWrittenAt(db, pod.id) : null;
