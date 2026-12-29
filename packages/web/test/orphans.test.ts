@@ -92,10 +92,9 @@ function importsOf(file: string): string[] {
 /**
  * BEING BUILT, AND NOT YET REACHED BY A SCREEN. Held EXACTLY: the day one asks
  * for it this fails until the line is taken out, so nothing lives here unnoticed.
- *   what a report is served as (docs/goals/a-report-about-me.md): the API is
- *   built on it, and how a report looks is still being chosen.
+ * Nothing now: what a report is served as is asked for by the film of a season.
  */
-const NOT_YET_REACHED = ["lib/report-parts.ts"];
+const NOT_YET_REACHED: string[] = [];
 
 describe("every module in the tree is reachable from the entry point", () => {
   it("has no orphans", () => {

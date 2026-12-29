@@ -26,7 +26,7 @@ import type { getDb } from './db.js';
 import { isRasterImageContentType } from './inspiration-attachment-input.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider } from './model-provider.js';
-import { askOf, lineIssue, namesSomeone, otherTitles, ownPieces, photoIssue, settleReport, titleIssue, untouchable, type ReportDraft, type ReportSave } from './report-pages.js';
+import { askOf, hardStretch, lineIssue, namesSomeone, otherTitles, ownPieces, photoIssue, settleReport, titleIssue, untouchable, type ReportDraft, type ReportSave } from './report-pages.js';
 import { reportWriterAvailable } from './report-writer-request.js';
 import { isSeasonZone, seasonOf } from './seasons.js';
 
@@ -129,7 +129,7 @@ export async function readReport(db: Db, profileId: string, now = new Date(), gi
   ]);
   const byId = new Map(from.saves.map(save => [save.id, save])), no = new Set(refused);
   const words = !from.saves.some(save => ownPieces(save).length) ? 'words' as const : null;
-  if (!report) return { season: here.season, state: 'none', pages: [], titles: [], missing: words, more: false };
+  if (!report) return { season: here.season, state: 'none', pages: [], titles: [], missing: words, more: false, quiet: hardStretch(from.saves, now) };
 
   /* The rules are asked again of every line, and an inspiration older than what is read now still stands by the database's word. */
   const stands = (line: Line): boolean => {
@@ -160,7 +160,7 @@ export async function readReport(db: Db, profileId: string, now = new Date(), gi
   }
   const title = at(0, 'title')?.words ?? '';
   return { season: here.season, state: 'ready', pages, titles: otherTitles(from.saves, title, spare, refused).map(({ words, ask }) => ({ words, ask })),
-    missing: !pages.length ? 'words' : !from.saves.some(save => save.photos?.length) ? 'photo' : pages.length < 3 ? 'words' : null, more: report.madeFrom !== from.madeFrom };
+    missing: !pages.length ? 'words' : !from.saves.some(save => save.photos?.length) ? 'photo' : pages.length < 3 ? 'words' : null, more: report.madeFrom !== from.madeFrom, quiet: hardStretch(from.saves, now) };
 }
 
 /** Whose this photo may be, before the person puts it on something others see. */

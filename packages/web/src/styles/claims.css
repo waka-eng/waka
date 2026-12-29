@@ -6776,6 +6776,55 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines), .waka-picture-act { transition: none; }
   .waka-picture-around, .waka-picture-bar { animation: none; }
 }
+/* ═══ THE FILM OF THEIR SEASON (`pages/SeasonFilm`) ═══
+   The film stands on the same night it is drawn on, its edges let go into it, so
+   there is no box round it on any width. Under it, WAKA's own bar. */
+.waka-film { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font-family: var(--waka-face); }
+.waka-film-stage { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.waka-film-stage > canvas { display: block; width: auto; height: 100%; max-width: 100%; aspect-ratio: 9 / 16; object-fit: contain;
+  mask-image: linear-gradient(90deg, transparent, black 9%, black 91%, transparent), linear-gradient(black 93%, transparent); mask-composite: intersect; }
+.waka-film-foot { flex: none; display: flex; flex-direction: column; align-items: center; padding: 0 var(--sp-12) var(--bar-bottom); }
+.waka-film-said { min-height: var(--sp-24); margin: 0; color: var(--ink-soft); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
+.waka-film-said:empty { min-height: 0; }
+.waka-film-asides { display: flex; gap: var(--sp-20); }
+.waka-film-asides > button { all: unset; box-sizing: border-box; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--t-ui); }
+.waka-film-asides > button:is(:hover, :focus-visible) { color: var(--ink); }
+.waka-film-bar { display: flex; align-items: center; justify-content: center; gap: var(--bar-gap); width: 100%; min-height: var(--bar-height); }
+/* The way back stays where it was while the film plays: the acts come in beside it. */
+.waka-film-bar > .waka-back { flex: none; margin-inline-end: auto; }
+.waka-film-bar > .waka-film-acts { margin-inline-end: auto; }
+.waka-film-bar::after { content: ""; flex: 0 999 var(--bar-height); }
+.waka-film-acts { display: flex; gap: var(--sp-8); }
+.waka-film-acts > button { all: unset; box-sizing: border-box; min-height: var(--sp-48); padding-inline: var(--sp-20); display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8); border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); transition: opacity var(--dur-slow) var(--ease-settle); }
+.waka-film-acts > button > svg { flex: none; }
+.waka-film-acts > button[aria-disabled] { opacity: var(--act-off); cursor: default; }
+.waka-film :is(.waka-film-acts, .waka-film-asides) > button:focus-visible, .waka-film-line:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 2px; }
+.waka-film[data-over] :is(.waka-film-acts, .waka-film-asides) { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards; }
+/* With less motion: the last picture, and the lines to read under it. */
+.waka-film[data-still] .waka-film-stage { flex-direction: column; justify-content: flex-start; align-items: center; overflow-y: auto; }
+.waka-film[data-still] .waka-film-stage > canvas { flex: none; height: min(100%, 178vw); }
+.waka-film-words { box-sizing: border-box; width: min(100%, 420px); padding: var(--sp-16) var(--sp-20) var(--sp-24); }
+.waka-film-words h1 { margin: 0 0 var(--sp-12); font-size: var(--t-body); font-weight: 600; }
+.waka-film-words ul { margin: 0; padding: 0; list-style: none; }
+.waka-film-words li { padding-block: var(--sp-4); color: var(--ink-soft); font-size: var(--t-body); line-height: 1.5; }
+/* Their lines. One left out goes dark where it stands, and stays to be pressed again. */
+.waka-film--lines { overflow-y: auto; }
+.waka-film-column { box-sizing: border-box; width: min(100%, 460px); margin: 0 auto; padding: var(--sp-32) var(--sp-20) var(--sp-24); }
+.waka-film-column :is(h1, h2) { margin: 0; font-size: var(--t-body); font-weight: 600; }
+.waka-film-column p { margin: var(--sp-4) 0 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.5; }
+.waka-film-column ul { display: grid; gap: var(--sp-8); margin: var(--sp-12) 0 var(--sp-32); padding: 0; list-style: none; }
+.waka-film-line { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-48); padding: var(--sp-12) var(--sp-16); border-radius: var(--save-card-r); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); line-height: 1.5; overflow-wrap: anywhere; transition: opacity var(--dur-slow) var(--ease-settle); }
+.waka-film-line:is([aria-pressed="false"], [aria-checked="false"]) { opacity: 0.5; }
+.waka-film-line[aria-checked="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 75%, transparent), 0 0 20px color-mix(in srgb, var(--ink) 14%, transparent); }
+.waka-film-line small, .waka-film-others small { display: block; color: var(--muted); font-size: var(--t-ui); }
+.waka-film-write { color: var(--muted); }
+.waka-film--lines > .waka-film-bar { position: sticky; bottom: 0; flex: none; box-sizing: border-box; margin-top: auto; padding: var(--sp-12) var(--sp-12) var(--bar-bottom); background: linear-gradient(transparent, var(--bg) 40%); }
+.waka-film-others.waka-film-others { position: fixed; inset: auto 0 0; z-index: 70; box-sizing: border-box; width: min(100%, 460px); max-width: none; max-height: 80dvh; margin: 0 auto; padding: var(--sp-24) var(--sp-20) var(--bar-bottom); overflow-y: auto; border: 0; border-radius: var(--sp-24) var(--sp-24) 0 0; background: var(--waka-raised); outline: none; }
+.waka-film-others p { margin: 0; font-size: var(--t-body); line-height: 1.5; text-align: center; text-wrap: balance; }
+.waka-film-others ul { margin: var(--sp-16) 0; padding: 0; list-style: none; text-align: center; font-size: var(--t-body); line-height: 1.5; }
+.waka-film-others .waka-film-acts { justify-content: center; }
+.waka-film-ask { display: grid; gap: var(--sp-12); }
+@media (prefers-reduced-motion: reduce) { .waka-film[data-over] :is(.waka-film-acts, .waka-film-asides) { animation: none; } .waka-film-acts > button, .waka-film-line { transition: none; } }
 /* The pill's answer to a tap on the creature: its edge lights twice and
    settles. Light only, never a fill, so the buttons stay unfilled. */
 .waka-home-bar-beckon {

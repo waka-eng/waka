@@ -179,6 +179,13 @@ const NOT_TO_SHOW = /잠이? ?(?:안 ?[와오온]|못 ?[자잔])|못 ?잤|전 ?(
 export const untouchable = (save: ReportSave): boolean =>
   [save.text, ...(save.answers ?? []), ...(save.photos ?? []).map(photo => photo.reading ?? '')].some(said => tooTender(said) || NOT_TO_SHOW.test(said));
 
+/** How far back a hard stretch still counts, and how much of it makes one: two inspirations no line is cut from, and those at least a quarter of what they saved in the time. One sad day in a full season is not one. */
+const HARD_MS = 45 * 24 * 60 * 60 * 1000;
+export function hardStretch(saves: readonly ReportSave[], now: Date): boolean {
+  const lately = saves.filter(save => now.getTime() - save.savedAt.getTime() < HARD_MS), hard = lately.filter(untouchable).length;
+  return hard > 1 && hard * 4 >= lately.length;
+}
+
 const LINE_MAX = { thing: [16, 32], name: [22, 44], line: [48, 100], turn: [28, 60], want: [26, 52], pair: [36, 76] } as const;
 type LineRole = keyof typeof LINE_MAX;
 

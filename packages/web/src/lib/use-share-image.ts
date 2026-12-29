@@ -54,7 +54,7 @@ export function useShareImage(blob: Blob | null, names: { download: string; shar
   const [notice, setNotice] = useState<ShareNotice | null>(null);
 
   const { file, canShare } = useMemo(() => {
-    const made = blob && typeof File === "function" ? new File([blob], names.share, { type: "image/png" }) : null;
+    const made = blob && typeof File === "function" ? new File([blob], names.share, { type: blob.type || "image/png" }) : null;
     let shareable = isMobileBuild && Boolean(made);
     if (!isMobileBuild) try {
       shareable = Boolean(made && typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [made] }));
