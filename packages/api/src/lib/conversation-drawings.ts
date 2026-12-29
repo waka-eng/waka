@@ -72,11 +72,14 @@ function worthOf(told: readonly Told[]) {
 }
 const oneMessage = (profileId: string, conversationId: string, messageId: string) => and(eq(conversationDrawings.profileId, profileId), eq(conversationDrawings.conversationId, conversationId), eq(conversationDrawings.messageId, messageId));
 
+/** Every picture kept in a chat, and every answer that there is none. */
+export const drawingsOf = async (db: Reader, profileId: string, conversationId: string) => db.select().from(conversationDrawings).where(and(eq(conversationDrawings.profileId, profileId), eq(conversationDrawings.conversationId, conversationId)));
+
 /** What stands under each message of a chat being read. Two small reads; no model. */
-export async function talkPictures(db: Reader, profileId: string, conversation: { id: string; perspective: string; revision: number }, told: readonly Told[]): Promise<Map<string, TalkPicture>> {
+export async function talkPictures(db: Reader, profileId: string, conversation: { id: string; perspective: string; revision: number }, told: readonly Told[], drawings?: readonly (typeof conversationDrawings.$inferSelect)[]): Promise<Map<string, TalkPicture>> {
   const found = new Map<string, TalkPicture>();
   if (!picturesAvailable() || conversation.perspective !== 'mine' || !told.some(row => row.role === 'assistant')) return found;
-  const rows = new Map((await db.select().from(conversationDrawings).where(and(eq(conversationDrawings.profileId, profileId), eq(conversationDrawings.conversationId, conversation.id)))).map(row => [row.messageId, row]));
+  const rows = new Map((drawings ?? await drawingsOf(db, profileId, conversation.id)).map(row => [row.messageId, row]));
   const drawn = told.flatMap(message => { const row = message.role === 'assistant' && !message.memoryChanged ? rows.get(message.id) : undefined; return row?.outcome === 'drawn' ? [row] : []; });
   const reads = await serveDrawings(db, profileId, drawn), gone = new Set<string>();
   reads.forEach((read, at) => { if (read.state === 'ready') found.set(drawn[at]!.messageId, { phase: 'ready', drawing: read.drawing }); else if (read.state === 'gone') gone.add(drawn[at]!.messageId); });

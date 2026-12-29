@@ -47,6 +47,17 @@ export function leftUnsent(scope:ProfileStorageScope,principleId?:string,now=Dat
   }}catch{return null;}
   return newest;
 }
+export type PendingConversationDraft=StoredConversationDraft&{journal:string};
+/** Every message sent from this device that the server has not said it has, oldest first (`chat-outbox`). */
+export function pendingConversationDrafts(scope:ProfileStorageScope):PendingConversationDraft[]{
+  const base=profileStorageKey(scope,'conversation:');if(!base)return [];const found:PendingConversationDraft[]=[];
+  try{for(const key of Object.keys(localStorage)){
+    const at=key.lastIndexOf(':draft:'),journal=key.slice(base.length,at),raw=key.startsWith(base)&&at>0?localStorage.getItem(key):null;
+    if(!raw||key.slice(at+7).includes(':')||!(journal.startsWith('new:')||uuid(journal)))continue;
+    try{const value=JSON.parse(raw) as ConversationDraft;if(valid(value)&&value.pending&&(uuid(journal)||value.conversationId))found.push({key,raw,value,journal});}catch{/* not one of ours */}
+  }}catch{return [];}
+  return found.sort((a,b)=>a.value.updatedAt-b.value.updatedAt);
+}
 export function storeConversationDraft(scope:ProfileStorageScope,id:string,value:ConversationDraft,previous?:StoredConversationDraft){
   if(!valid(value,id.startsWith('thought:')?Number.MAX_SAFE_INTEGER:200))throw new Error('Invalid conversation draft');const key=prefix(scope,id)+value.id,raw=JSON.stringify(value),existing=localStorage.getItem(key);
   if(existing!==null&&existing!==raw&&(previous?.key!==key||previous.raw!==existing))throw new Error('Draft changed in another tab');

@@ -22,6 +22,7 @@
  */
 import { copiesSource, readingWords, sameStem, withoutQuotes } from './top-of-mind-quality.js';
 import { GENERIC_ASK } from './save-reaction-gates.js';
+import { madeUpAddress } from './made-up-address.js';
 
 /** The most saves one line rests on. */
 export const LEAD_MAX_SAVES = 3;
@@ -75,7 +76,7 @@ export const LINE_BAR_SINCE = new Date('2026-12-28T06:45:00Z');
 export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
   writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();
 
-export type LineBarIssue = 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question' | 'foreign_word' | 'points_at_nothing';
+export type LineBarIssue = 'made_up_address' | 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question' | 'foreign_word' | 'points_at_nothing';
 export interface LineBarSave { id: string; texts: readonly string[] }
 
 /* A line about how something was saved, not about what it says. */
@@ -146,6 +147,7 @@ export function pointsAtNothing(line: string): boolean {
 export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineBarIssue | null {
   const text = line.normalize('NFC').replace(/\s+/gu, ' ').trim();
   if (!text) return 'names_no_save';
+  if (madeUpAddress(text, saves.flatMap(save => save.texts))) return 'made_up_address';
   if (leavesForeignWord(text)) return 'foreign_word';
   if (pointsAtNothing(text)) return 'points_at_nothing';
   if (SURFACE.some(shape => shape.test(text))) return 'surface';
@@ -177,6 +179,7 @@ export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineB
 /** What a refusal means, said to the writer on its one retry. */
 export function lineBarFeedback(issue: LineBarIssue): string {
   switch (issue) {
+    case 'made_up_address': return 'It wrote a web or mail address that is in none of the saves. Leave every address out.';
     case 'surface': return 'It noticed how something was saved (its language, format, time or number). Say something about what the saves are about, that changes how they see a choice.';
     case 'invitation': return 'It offered a chat instead of a thought. Say the thought itself.';
     case 'template': return 'It would fit anyone\'s saves. Say the one thing only these saves make possible.';

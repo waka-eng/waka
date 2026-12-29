@@ -56,6 +56,8 @@ import { ThreadDay } from "./ArchiveDays";
 /** How far a row is pulled before its menu opens, and how long it is held. */
 const PULL_PX = 24, HOLD_MS = 500, HOLD_SLOP = 8;
 
+/** Chats asked for at a time: more than two screens of a tall phone. */
+const PAGE = 30, MOST = 100;
 type Phase = "loading" | "ready" | "failed";
 
 /* THE SAME TWO LINES THE ARCHIVE'S ROW IS MADE OF, read off a conversation
@@ -143,6 +145,10 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   }, [query]);
   const [rows, setRows] = useState<ConversationSummary[]>([]);
   const [phase, setPhase] = useState<Phase>("loading");
+  /** The last chat listed, while there are more after it. */
+  const [next, setNext] = useState<string | null>(null);
+  const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
+  const asked = useRef(search); asked.current = search;
   const listScroll = useListScroll(memory, phase === 'ready' && search === query.trim(), query, topRequest);
   /**
    * ERASING ONE: IN THE ROW'S OWN ⋯, NEVER ON THE ROW'S PRESS (founder,
@@ -211,11 +217,14 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   useEffect(() => {
     if (!profileId) return;
     const controller = new AbortController();
-    setPhase("loading");
-    void listConversations(profileId, controller.signal, ...(search ? [search] as const : []))
+    setPhase("loading"); setNext(null); setMore("idle");
+    /* As far as had been read, so coming back to the list lands where it was left. */
+    void (search ? listConversations(profileId, controller.signal, search)
+      : listConversations(profileId, controller.signal, "", { limit: Math.min(MOST, PAGE * (memory.archivePages ?? 1)) }))
       .then((body) => {
         if (!live.current || controller.signal.aborted) return;
         setRows(body.conversations);
+        setNext(body.more ? body.conversations.at(-1)?.id ?? null : null);
         setPhase("ready");
       })
       .catch(() => {
@@ -223,6 +232,35 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
       });
     return () => controller.abort();
   }, [profileId, attempt, search]);
+
+  /* ═══ THE REST AS THE LIST IS READ (2026-12-28) ═══ Every chat came at once,
+     however many there were. The end of the list asks for the ones after it as
+     it nears (`SavesOverlay` does the same), and says so with the three lights;
+     a read that fails offers the press. */
+  const endOfList = useRef<HTMLDivElement>(null);
+  const readOn = useRef<() => void>(() => undefined);
+  const further = async () => {
+    if (!profileId || !next || more === "loading") return;
+    setMore("loading");
+    try {
+      const body = await listConversations(profileId, undefined, "", { limit: PAGE, before: next });
+      if (!live.current || asked.current !== search) return;
+      /* A chat that moved up meanwhile is already here. */
+      setRows((all) => { const here = new Set(all.map((row) => row.id)); return [...all, ...body.conversations.filter((row) => !here.has(row.id))]; });
+      setNext(body.more ? body.conversations.at(-1)?.id ?? null : null);
+      memory.archivePages = (memory.archivePages ?? 1) + 1;
+      setMore("idle");
+    } catch { if (live.current) setMore("failed"); }
+  };
+  readOn.current = () => { if (more === "idle") void further(); };
+  useEffect(() => {
+    const node = endOfList.current, scroller = listScroll.ref.current;
+    if (!node || !scroller || typeof IntersectionObserver !== "function") return;
+    const watch = new IntersectionObserver((seen) => { if (seen.some((entry) => entry.isIntersecting)) readOn.current(); }, { root: scroller, rootMargin: "0px 0px 240px 0px" });
+    watch.observe(node);
+    return () => watch.disconnect();
+    /* Looked at again as each page lands: an end still in view keeps reading. */
+  }, [next, more, phase, listScroll.ref]);
 
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   /* The platform's back gesture, now that no corner carries it. */
@@ -397,6 +435,9 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               </section>
             ))}
             </Fragment>)}
+            {next ? <div ref={endOfList} className="waka-over-status">{more === "failed"
+              ? <button type="button" onClick={() => void further()}>{say("worldRetry")}</button>
+              : <span className="chat-thinking-dots" role="status" aria-label={say("worldChatLoading")}><i /><i /><i /></span>}</div> : null}
           </nav>
         )}
         {/* ═══ THE FOOT: THE WAY OUT AND THE DOOR, ON THE BAR'S LINE

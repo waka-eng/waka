@@ -124,3 +124,9 @@ it('keeps news an early check found when the chat takes longer than its slot, an
   expect(delivered).toHaveBeenCalledOnce();expect(watch.state).toMatchObject({phase:'ready',revision:2});
   await tick(5000);expect(delivered).toHaveBeenCalledOnce();expect(starts).toHaveLength(3);
 });
+it('asks again by itself when the network comes back, with no press',async()=>{
+  let on=false;vi.mocked(fetchConversationReply).mockImplementation(async()=>{if(!on)throw new Error('Synthetic network failure');return {...pending,phase:'ready' as const,revision:2};});
+  await mount();await tick(20_000);expect(watch.stopped).toBe(true);
+  on=true;await act(async()=>window.dispatchEvent(new Event('online')));await tick(0);
+  expect(watch.state?.phase).toBe('ready');expect(watch.stopped).toBe(false);expect(delivered).toHaveBeenCalledOnce();
+});

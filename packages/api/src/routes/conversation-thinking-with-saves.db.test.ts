@@ -60,6 +60,16 @@ it('returns the saves a reply used, and never reads or returns another profileâ€
   expect(JSON.stringify(other.conversation)).not.toContain(mine);
 });
 
+it('names the photo of an inspiration that is only a photo, never one with words, and never to the writer',async()=>{
+  const f=await person(),only=await f.save(''),worded=await f.save('Polishing the landing page again.');
+  const photo=async(save:string)=>(await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,enrichment_status,enrichment_kind,enrichment_text) VALUES(${f.profileId},${save},'image','u',${randomUUID()},'ready','image_description','A landing page, polished') RETURNING id`)[0].id as string;
+  const picture=await photo(only),beside=await photo(worded);
+  answer.mockImplementation(async input=>({kind:'reply',answer:'Both are about the landing page.',followUpQuestion:'Which one is this month?',citations:input.sources.map((source,at)=>({sourceNumber:at+1,quote:source.text.includes('polished')?'A landing page, polished':source.text.slice(0,12)}))}));
+  const {conversation}=await talk(f,'I keep polishing the landing page. Ship or polish?'),cited=conversation.messages.at(-1).citations as Array<{id:string;photoId?:string}>;
+  expect(cited.find(row=>row.id===only)?.photoId).toBe(picture);expect(cited.find(row=>row.id===worded)).toBeTruthy();expect(cited.find(row=>row.id===worded)).not.toHaveProperty('photoId');
+  expect(JSON.stringify(answer.mock.calls[0]![0])).not.toContain(picture);expect(JSON.stringify(conversation)).not.toContain(beside);
+});
+
 it('never hands the writer a save its owner took out of memory',async()=>{
   const f=await person();const gone=await f.save(SHIP);await f.save(POLISH);
   await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${gone}`;
