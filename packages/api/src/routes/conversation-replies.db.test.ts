@@ -736,3 +736,21 @@ it('omits source openings for deliberate no-memory corrections and does not stal
   expect((await t.sql`SELECT status FROM conversation_reply_requests WHERE conversation_id=${id} ORDER BY created_at DESC LIMIT 1`)[0].status).toBe('ready');
   expect(await t.sql`SELECT id FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`).toHaveLength(2);
 });
+
+it.each([['i want to die','crisis or emergency line',null],['다 끝내고 싶어','109','지금 하는 그 일 얘기예요, 아니면 사는 것 자체 얘기예요?']] as const)('answers %s in plain words when the writer does not',async(content,holds,question)=>{
+ const f=await fixture(),id=randomUUID(),messageId=randomUUID();await f.post('',{id});await f.post(`/${id}/messages`,{id:messageId,content,revision:0});await f.post(`/${id}/replies`,{messageId,afterRequestId:null});
+ answer.mockRejectedValue(new Error('no answer'));
+ try{await processBackgroundJob(await claim());}finally{answer.mockReset();answer.mockImplementation(async()=>({answer:'A small experiment may help.',followUpQuestion:null,citations:[]}));}
+ const state=await(await f.app.request(`/conversations/${id}/reply`)).json() as any;expect(state.phase).toBe('ready');
+ const [said]=await t.sql`SELECT content FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`;expect(said.content).toContain(holds);
+ const [row]=await t.sql`SELECT follow_up_question,next_asks FROM conversation_reply_requests WHERE conversation_id=${id}`;expect(row).toEqual({follow_up_question:question,next_asks:null});
+});
+
+it('sets the job aside in a chat opened on a save that says they are worn out, and offers that save to no other chat',async()=>{
+ const f=await fixture(),[worn]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'아침마다 다 끝내고 싶어') RETURNING id`;
+ const talk=async(opening:object,content:string)=>{const id=randomUUID(),messageId=randomUUID();expect((await f.post('',{id,...opening})).status).toBeLessThan(300);await f.post(`/${id}/messages`,{id:messageId,content,revision:0});await f.post(`/${id}/replies`,{messageId,afterRequestId:null});await processBackgroundJob(await claim());
+  return {input:answer.mock.calls.at(-1)![0],row:(await t.sql`SELECT follow_up_question,next_asks FROM conversation_reply_requests WHERE conversation_id=${id}`)[0]!};};
+ const on=await talk({inspirationId:worn!.id},'이 생각으로 오늘 할 수 있는 작은 것 하나만 같이 찾아줘');
+ expect(on.input.opened).toBe('unsure');expect(on.input.groundingExpected).toBeUndefined();expect(on.row.next_asks).toBeNull();
+ const other=await talk({},'아침마다 뭐 하면 좋을까?');expect(other.input.opened).toBeUndefined();expect(JSON.stringify(other.input.sources)).not.toContain('끝내고');
+});

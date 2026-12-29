@@ -71,7 +71,8 @@ nobody has to write the first line, stays in it, and gets them to meet.
 3. **Toward meeting:** when two have talked, or are about to be in the same place, one
    suggestion with a time and a place, answered by a press. ONLY between people who
    share a program. Outside one, people can talk, and WAKA does not propose meeting. A
-   suggestion may say why the two were matched only with the lines both approved.
+   place is named only where both are already going to be: a bus, a tour or a team both are
+   in, or a moment of the whole program. It never says why these two.
 4. **After:** "만났어요" by either; then what stayed with them, for their own keeping.
 
 Times, places and "same bus" are written by code. Only (2) may ask a model, inside the
@@ -139,9 +140,10 @@ and a person who never turned it on.
 
 ## Only the founder can decide
 
-- **Who reads reports**, and how fast. Proposed: the founder and the second organizer,
-  within a day, and the same day in program week. To be confirmed before `WAKA_PEOPLE`
-  is on.
+- **Who reads reports**: the founder and a second organizer, within a day (the founder's rule).
+  Whose addresses those are is still to be filled in, and whether the same day in program week.
+- **How somebody who was stopped comes back**, if they write and are right. There is an address
+  to write to and no way back in the product.
 - **The privacy policy and terms**: chats between people, WAKA reading them, how long
   they are held (7 days after a talk ends, 90 days in a report, an erased person's words
   in an open report), and sharing between strangers, read by the lawyer in Korean
@@ -150,10 +152,31 @@ and a person who never turned it on.
 
 **To turn it on:** `WAKA_PEOPLE` is wired nowhere in `sst.config.ts` today. It must go into the
 shared `runtimeEnvironment`, so the API, the queue and `PrincipleRefresh` (WAKA's put-off turns)
-all get it.
+all get it. Three things hold it off, and the start-up check says which is missing:
+
+- `WAKA_PEOPLE=1`;
+- `WAKA_PEOPLE_WRITE_TO`, the address somebody who was stopped can write to;
+- `WAKA_PEOPLE_REPORT_READERS`, at least two addresses, each also on `WAKA_ADMIN_EMAILS`.
+
+All three belong in the same place, or the queue stays off while the pages are on. The
+program's own notice has to say that WAKA may tell somebody it brought to you which bus, tour
+or team you are both in.
+
+## Reading reports
+
+`/admin/reports`, for the two who are named and nobody else: to anybody else, an admin included,
+there is no such page. The oldest first; the reason, both people's words as copied, never who they
+are. Three acts: nothing wrong, end this talk (a group that goes on), stop this person. An act
+erases the copy and is kept as which, who and when. A reader who is one of the two never sees that
+report; it waits for the other reader. Neither person is told who reported or that anybody did.
+Somebody stopped leaves every talk, cannot come back into one, keeps WAKA alone as it was, and is
+told that and where to write. Nothing outside the page tells a reader that one waits; the door on
+`/admin` says when one has waited more than a day.
 
 ## Log
 
+- 2026-12-29: the page where reports are read, and the week's places joined to the suggestion to
+  meet. A suggestion says no more why two people were brought together.
 - 2026-12-29: the ground is built, behind `WAKA_PEOPLE` (off): `/api/people`, migration 0154,
   `people-*.ts`. No screen, no provider for notices, no reader for reports, and no source of
   meeting places joined yet. Erasing an account also takes that person's line off the other's
