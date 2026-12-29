@@ -70,6 +70,8 @@ import { resolveTargetProfile } from './inspirations-tenancy.js';
 import { createAttachmentTranscriptRoutes } from './attachment-transcripts.js';
 import { imageWordsState } from '../lib/image-words.js';
 import { attachmentAnalysisState, recoverAttachmentAnalysis } from '../lib/attachment-analysis-retry.js';
+import { isHeifType, seenPhoto } from '../lib/seen-photo.js';
+import { heifPicture, HeifImageError } from '../lib/heif-image.js';
 import { fetchLinkPreviewImage } from '../lib/signal-enrichment.js';
 
 // ---------------------------------------------------------------------------
@@ -527,13 +529,46 @@ attachmentsRoutes.get('/:attachmentId/url', async c => {
     return c.json({ attachmentId: row.id, url: row.url, expiresAt: null });
   }
   try {
-    const url = await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: getAttachmentsBucket(), Key: row.key, ...attachmentReadOverrides(row.contentType) }), { expiresIn: PRESIGN_TTL_SECONDS });
+    /* `heic`: an iPhone's own format, which one family of browsers draws. A
+       browser that cannot comes back with `as=jpeg` for the JPEG of it. */
+    const heic = row.kind === 'image' && isHeifType(row.contentType);
+    let object = { Key: row.key, ...attachmentReadOverrides(row.contentType) };
+    if (heic && c.req.query('as') === 'jpeg') {
+      const seen = await seenPhoto(db, getS3(), row.key);
+      if (seen === 'cannot') return c.json({ error: 'This photo has no other form', code: 'photo_only_original' }, 422);
+      if (seen === 'later') return c.json({ error: 'Could not open this attachment. Try again.' }, 503);
+      object = { Key: seen.key };
+    }
+    const url = await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: getAttachmentsBucket(), ...object }), { expiresIn: PRESIGN_TTL_SECONDS });
     /* `makeSmall`: this reader may store the small one this picture has not got. */
     const makeSmall = wantsSmall && row.kind === 'image' && row.conversationId === null && isRasterImageContentType(row.contentType ?? '')
       && (row.size === null || row.size >= SMALL_PICTURE_WORTH_IT) && row.profileId === session.profile.id
       && session.profile.type === 'human' && !session.keyScoped && !session.guest;
-    return c.json({ attachmentId: row.id, url, expiresAt: new Date(Date.now() + PRESIGN_TTL_SECONDS * 1000).toISOString(), ...(makeSmall ? { makeSmall } : {}) });
+    return c.json({ attachmentId: row.id, url, expiresAt: new Date(Date.now() + PRESIGN_TTL_SECONDS * 1000).toISOString(), ...(makeSmall ? { makeSmall } : {}), ...(heic ? { heic } : {}) });
   } catch { return c.json({ error: 'Could not open this attachment. Try again.' }, 503); }
+});
+
+/**
+ * POST /api/attachments/seen — A HEIC PHOTO NOT SAVED YET, TO LOOK AT.
+ *
+ * The photo held in a composer by a browser that cannot draw it, sent as it is
+ * uploaded (its place and device already off) and given back as a small JPEG.
+ * Nothing is stored or read by anybody. The person at a browser only. The
+ * size is what a request here may carry; a larger one is saved unseen, as
+ * before, and seen once it is.
+ */
+const SEEN_BYTES = 4_400_000, SEEN_PREVIEW_EDGE = 1280;
+attachmentsRoutes.post('/seen', humanSessionsOnly,
+  bodyLimit({ maxSize: SEEN_BYTES, onError: c => c.json({ error: 'This photo is too large to look at first' }, 413) }), async c => {
+  c.header('Cache-Control', 'private, no-store');
+  if (!isHeifType(c.req.header('content-type') ?? null)) return c.json({ error: 'Only a HEIC photo' }, 415);
+  try {
+    const seen = await heifPicture(new Uint8Array(await c.req.arrayBuffer()), SEEN_PREVIEW_EDGE);
+    return c.body(new Uint8Array(seen).buffer, 200, { 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff' });
+  } catch (error) {
+    return error instanceof HeifImageError && error.transient
+      ? c.json({ error: 'Try again' }, 503) : c.json({ error: 'This photo has no other form', code: 'photo_only_original' }, 422);
+  }
 });
 
 /**
