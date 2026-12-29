@@ -1570,7 +1570,7 @@
 }
 .waka-over--chats .chat-list-title:not(.sr-only) {
   flex: 1; min-width: 0; margin: 0; color: var(--ink);
-  font-family: var(--waka-face); font-size: clamp(18px, 1.5vw, 20px); font-weight: 400; letter-spacing: -0.01em; text-align: start;
+  font-family: var(--waka-face); font-size: clamp(1.125rem, 1.5vw, 1.25rem); font-weight: 400; letter-spacing: -0.01em; text-align: start;
 }
 /* its glyph ends at the column's edge and nothing of it stands past it: 12px did, and the list could be dragged (MEASURED 2026-12-28 at 390x844) */
 .chat-list-head > .waka-days-find-open { margin: 0; justify-items: end; justify-content: end; }

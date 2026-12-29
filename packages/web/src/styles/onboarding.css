@@ -393,7 +393,9 @@
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; max-width: var(--onb-act); align-self: center; }
 /* THE QUIET LINE: one row of plain words, a dot between two. */
 .onb-foot-line { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: calc(-1 * var(--sp-4)); }
-.onb .onb-foot-line .onb-quiet { padding: 0 var(--sp-8); white-space: nowrap; }
+/* As tall as its row to a finger: a reset meant for the pebbles had taken its
+   44 away, and the words were an 18px target (2026-12-29). `button` outranks it. */
+.onb .onb-foot-line .onb-quiet, .onb .onb-foot-line button.onb-quiet { min-height: 44px; padding: 0 var(--sp-8); white-space: nowrap; }
 .onb-line-dot { color: rgba(239, 233, 222, 0.3); padding: 0 var(--sp-2); }
 /* THE FINE PRINT'S ROW, there on every page so the pebble stands still. */
 .onb-fine { display: flex; align-items: center; justify-content: center; min-height: 32px; margin-top: calc(-1 * var(--sp-8)); }
@@ -408,8 +410,11 @@
    the legal links as one line of fine print, set apart, both the same dim. */
 .onb .onb-ways .waka-legal-links { display: flex; justify-content: center; gap: 0; margin: 0; font-size: var(--t-meta); }
 .onb .onb-ways .waka-legal-links a,
-.onb .onb-ways .waka-legal-links a:visited { min-height: 32px; padding: 0 var(--sp-4); color: rgba(239, 233, 222, 0.4); text-decoration: none; }
-.onb .onb-ways .waka-legal-links a + a::before { content: "·"; margin-right: var(--sp-8); color: rgba(239, 233, 222, 0.28); }
+.onb .onb-ways .waka-legal-links a:visited { position: relative; min-height: 32px; padding: 0 var(--sp-4); color: rgba(239, 233, 222, 0.5); text-decoration: none; }
+/* 0.4 read 3.3 to 1 on the night; 0.5 is the first step that can be read (4.5, MEASURED 2026-12-29).
+   And 44 to a finger, downward, where nothing else is. */
+.onb .onb-ways .waka-legal-links a::after { content: ""; position: absolute; inset: 0 0 calc(-1 * var(--sp-12)); }
+.onb .onb-ways .waka-legal-links a + a::before { content: "·"; content: "·" / ""; margin-right: var(--sp-8); color: rgba(239, 233, 222, 0.28); }
 .onb .onb-ways .waka-legal-links a:focus-visible { color: var(--onb-ink); }
 @media (hover: hover) { .onb .onb-ways .waka-legal-links a:hover { color: var(--onb-ink); } }
 /* The fields unfold in place, in the same column. */

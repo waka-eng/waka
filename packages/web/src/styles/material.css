@@ -540,4 +540,34 @@
   @media (pointer: coarse) { .jar-note-actions > .waka-add-menu.jar-draft-menu { animation: none; } }
 }
 @keyframes waka-pebble-glow { 0% { --bloom-a: 0; } 30% { --bloom-a: 0.8; } 100% { --bloom-a: 0; } }
+
+/* The keyboard's place on a mark that is already as bright as it goes: see
+   `layers.css`, which is where the light itself is given. */
+.jar :is(button, a, [role="button"]):focus-visible { --focus-halo: drop-shadow(0 0 3px var(--mat-warm)) drop-shadow(0 0 8px color-mix(in srgb, var(--mat-warm) 70%, transparent)); }
+
+/* ═══ WHAT A PERSON ASKED THEIR DEVICE FOR (2026-12-29; Law 5) ═══════════
+   Focus is light here and never a border (`layers.css`), and secondary words
+   are quiet on purpose. Somebody who has turned on Increase Contrast, or a
+   system palette, has asked for the opposite, and only they get it: a plain
+   line round the keyboard's place, quiet words in full ink, and an edge on
+   what was told apart by its fill. MEASURED at 390, 1000 and 1440 wide: the
+   page of anybody who has not asked is the same picture. */
+@media (prefers-contrast: more) {
+  :root, .jar, .onb {
+    --ink-soft: var(--moon-ink) !important; --ink-label: var(--moon-ink) !important; --moon-muted: var(--moon-ink) !important; --muted: var(--ink) !important;
+    --moon-edge: color-mix(in srgb, var(--moon-ink) 60%, transparent) !important; --compose-edge: color-mix(in srgb, var(--moon-ink) 60%, transparent) !important;
+    --onb-ink-soft: var(--onb-ink) !important; --onb-ink-quiet: var(--onb-ink) !important; --onb-ink-faint: var(--onb-ink) !important; --onb-quiet-ink: var(--onb-ink) !important;
+  }
+  .onb .onb-ways .waka-legal-links a:is(a, :visited) { color: var(--onb-ink); }
+  .jar-char-line { background: color-mix(in srgb, var(--jar-live) 55%, transparent); }
+  .jar-char-line--on { background: #ffffff; }
+  :is(button, a, [role="button"]):focus-visible { outline: 2px solid currentColor !important; outline-offset: 2px !important; }
+}
+@media (forced-colors: active) {
+  :is(button, a, input, textarea, select, [role="button"]):focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px !important; filter: none; }
+  /* A fill is taken away here, and these were only a fill. */
+  .jar-char-line { forced-color-adjust: none; background: GrayText; box-shadow: none; }
+  .jar-char-line--on { background: Highlight; }
+  :is(.onb-peb, .btn-primary, .jar-char-bubble-body, .chat-bubble, .waka-home-bar-door, .waka-list-row, .waka-add-menu, .waka-cohort-save) { border: 1px solid CanvasText; }
+}
 }

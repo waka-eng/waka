@@ -122,6 +122,12 @@
   --sp-96: 96px;
 
   /* --- the display cluster. Only the room's name lives here. --- */
+  /* WORDS ARE IN REM SO THEY FOLLOW THE READER'S OWN TEXT SIZE (2026-12-29).
+     Every step was px, and px ignores the size a person sets in their browser:
+     at twice the size nothing here grew. 16px is 1rem, so at the browser's own
+     size each step is the same number it was (15, 17, 22 ...). Room, corners
+     and touch targets stay in px. A field keeps its 16px floor, which is what
+     stops an iPhone zooming to it, for somebody who set a smaller size. */
   --t-display: clamp(64px, 13vw, 200px);
   --t-display-lh: 0.86;
   --t-display-ls: -0.05em;
@@ -129,16 +135,16 @@
   /* --- the cliff --- */
 
   /* --- the reading cluster. Everything else lives here. --- */
-  --t-reading: clamp(21px, 2.2vw, 30px);
-  --t-bubble-reading: 22px;
-  --t-lead: clamp(16px, 1.2vw, 19px);
+  --t-reading: clamp(1.3125rem, 2.2vw, 1.875rem);
+  --t-bubble-reading: 1.375rem;
+  --t-lead: clamp(1rem, 1.2vw, 1.1875rem);
   /* Home leaves more room around the statement without crowding short
      windows. Both limits come from the existing reading/lead scale. */
   --t-home-reading: min(var(--t-reading), max(var(--t-lead), 5vh));
-  --t-body: 15px;
+  --t-body: 0.9375rem;
   /* Editing needs a readable minimum on desktop and avoids focus zoom on
      phones, without enlarging the surrounding reading/body scale. */
-  --t-input: max(16px, var(--t-body));
+  --t-input: max(16px, 1rem, var(--t-body));
   /* ONE SIZE FOR WRITING, TYPED OR SPOKEN (founder, 2026-11-10: "I hate
      how the text font and size changes once I click done", then, at the
      listening view's 20-22px on the notepad, "this saving text is too
@@ -152,7 +158,7 @@
      2026-12-26: the one reading size on every window (`--t-read`), and the
      writing page and the opened page still share it, so nothing jumps. */
   --t-page-body: var(--t-read);
-  --t-page-title: clamp(30px, 2.8vw, 36px);
+  --t-page-title: clamp(1.875rem, 2.8vw, 2.25rem);
   /* THE WRITING PAGE'S MATERIAL (2026-11-30, the J boards' own values): the
      quick paper a step lighter than the night, lit along its top edge, and
      how it eases open into the page; its bar wears home's (`--bar-*`). */
@@ -314,18 +320,18 @@
    * for a room's name. Those are steps you can SEE from across the room,
    * which is what a step is for.
    */
-  --t-ui: 13px;
-  --t-meta: 12px;
+  --t-ui: 0.8125rem;
+  --t-meta: 0.75rem;
   /* THE LABEL REGISTER, WHICH HAD NO NAME UNTIL NOW (2026-08-25). Ten pixels,
      tracked and uppercased, is what every signpost, eyebrow and quiet verb row
      in this product is set in — the four edges of the world, the card's date,
      the mouth's verbs. It was written as a bare `10px` in twenty-one places
      across three stylesheets and referenced by nothing, so the one register a
      person sees most often was the one the system could not name. */
-  --t-label: 10px;
+  --t-label: 0.625rem;
   /* the floor. Nothing legible is set smaller, and a size below this is a
      mistake rather than a choice. */
-  --t-micro: 8px;
+  --t-micro: 0.5rem;
 
   /* ═══ ONE BUBBLE, ONE SIZE (2026-11-09) ═══════════════════════════════
      Founder: "I don't like that the top of mind speech bubble is bigger than
@@ -338,7 +344,7 @@
      spoken measure (~38 characters) that is also the width of a 360px phone
      minus its gutters. The rule that reads them is in `claims.css`, under
      "ONE BUBBLE". */
-  --bubble-text: 17px;
+  --bubble-text: 1.0625rem;
   --bubble-lh: 1.4;
   --bubble-ls: -0.01em;
   --bubble-label: var(--t-ui);
