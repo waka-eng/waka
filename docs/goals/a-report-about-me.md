@@ -61,7 +61,11 @@ person does, and the rules only find what is worth picking.
 for word, what they want first.
 - Not read at all: what came in from another app, a list or an agent, and anything out of a
   talk, where nobody can tell which words were heard and which were thought. A pasted chat, a
-  quoted line, and an answer WAKA worded and they only pressed give nothing.
+  quoted line, and an answer WAKA worded and they only pressed give nothing. What a chat looks
+  like is one rule for the import, the film and the decorated picture (`web/src/lib/chat-lines.ts`): every
+  form of export the import reads, and one line copied by hand. "하린: 불 꺼진 가게가 좋아" gives
+  nothing unless every word before the mark is a known heading ("오늘의 교훈"), so some lines of
+  their own are lost with it: a word alone above a paragraph, a place before a dash.
 - An inspiration that speaks of pain anywhere gives nothing, nor its photo (`fit-to-show.ts`).
 - Somebody by name comes last and is marked, for the screen to ask about.
 - **What gets through, and only the person can see:** pain said in words nobody listed, a bare
@@ -85,9 +89,12 @@ nobody had picked, and no screen asked for it. Its last commit is 66e717f6.
   press in a row, and the same lines twice.
 - **The lines they press and the film never leave the phone unless they post it**
   (`season-film-stays.test`). Even the photos are asked for before anything is pressed, the same
-  ones whatever is, so a request does not say which line it was.
+  ones whatever is, so a request does not say which line it was. What a server can see: the
+  typeface is ninety-two files split by letter, and writing the last scene may ask for one or two the
+  page had not used. That says a letter of a group was used, never which, or a word. Loading
+  all of it first would close it and costs three megabytes, so it is not done.
 - The picks stay on that device until they sign out, each with its inspiration: deleted there,
-  forgotten here.
+  forgotten here, and one deleted on another device when home opens.
 - Somebody else in a line: the rule for a name knows few of them, so the page says it over every
   line, and one it does know is asked about once more before it plays (`names-someone.ts`).
 - What they watch and what they post are one drawing (`film/draw.ts`), made from a clock. The

@@ -195,7 +195,7 @@ import { HomeScreenOffer } from "../components/HomeScreenOffer";
 import { NoticesOffer } from "../components/NoticesOffer";
 import { useNoticesOffer } from "../lib/notices";
 import { FilmOffer } from "../components/FilmOffer";
-import { forgetFilmPick, SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
+import { forgetFilmPick, forgetGoneFilmPicks, SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { ClaimSlip } from "../components/ClaimSlip";
@@ -2025,6 +2025,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const offersNotices = useNoticesOffer() && atWall.kind === 'self' && !offline;
   /* The evening a program of theirs ended, once, and before anything else is said. */
   const film = useSeasonFilmOffer(atWall.kind === 'self' && !offline ? storageScope : null, cohort.seats), offersFilm = film.offered;
+  const ownFieldThere = SEASON_FILM_OPEN && phase === 'ready' && atWall.kind === 'self' && !offline;
+  useEffect(() => { if (ownFieldThere && storageScope) void forgetGoneFilmPicks(storageScope, () => loadInspirations(undefined, { scope: storageScope })); }, [ownFieldThere, storageScope]);
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     /* What the first line says already is not said again behind it. An early guess

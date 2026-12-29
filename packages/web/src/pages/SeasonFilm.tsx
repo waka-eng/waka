@@ -12,7 +12,10 @@
  *
  * THE LINES THEY PRESS AND THE FILM NEVER LEAVE THE PHONE UNLESS THEY POST IT. The
  * server is asked for lines and for the photos of those offered, before anything is
- * pressed, and is told nothing (`season-film-stays.test`).
+ * pressed, and is told nothing (`season-film-stays.test`). One thing it can see: the
+ * typeface comes in ninety-two files split by letter, so writing the last scene may ask for one or
+ * two of them that the page had not used yet. That says a letter of a group was used, never which
+ * letter, or a word. All of them at once is three megabytes, too much to take from somebody's data for that.
  *
  * SOMEBODY ELSE. The rule for a name knows few of them, so the page says it over every
  * line, and one it does know is asked about once more just before it plays.
@@ -30,12 +33,12 @@ import { filmScript, naming, photosOf, pressed, same, SCENE_MAX, standing, witho
 import type { FilmScript } from "../film/script";
 import { readFilmLines } from "../lib/api/report";
 import { useAuth } from "../lib/auth-context";
+import { faceFor } from "../lib/face";
 import { readStoredLocale, t, type MessageKey, type SupportedLocale } from "../lib/locales";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import type { FilmLine, FilmLines } from "../lib/report-parts";
 import { keepFilmPicks, readFilmPicks } from "../lib/season-film";
 import { textLang } from "../lib/text-lang";
-import { useWholeFace } from "../lib/use-whole-face";
 
 export default function SeasonFilm(): JSX.Element {
   const { account, profile, isLoading } = useAuth(), navigate = useNavigate();
@@ -58,18 +61,21 @@ export default function SeasonFilm(): JSX.Element {
   return <FilmPicking found={found} name={profile?.name ?? ""} locale={locale} scope={scope} onLeave={leave} />;
 }
 
+const SAID_LATER: readonly MessageKey[] = ["filmSomebody", "filmSomebodyFine", "filmSomebodyOut", "filmFull", "filmLastFirst", "filmPlaces", "filmSaid", "filmWhichLast", "filmWhichLastHow", "filmWrite", "filmWatch", "filmAskWant", "filmAskHint"];
 type Step = "quiet" | "lines" | "last" | "write" | "naming" | "film";
 function FilmPicking({ found, name, locale, scope, onLeave }: { found: FilmLines; name: string; locale: SupportedLocale; scope: ProfileStorageScope; onLeave: () => void }): JSX.Element {
   const lang = locale === "ko-KR" ? "ko" : "en", say = (key: MessageKey) => t(locale, key), { lines } = found, first: Step = lines.length ? "lines" : "write";
   const [picks, setPicks] = useState<FilmPicks>(() => standing(readFilmPicks(scope), lines)), [step, setStep] = useState<Step>(found.quiet ? "quiet" : first), [full, setFull] = useState(false), [lacks, setLacks] = useState(false);
   const [film, setFilm] = useState<{ script: FilmScript; pictures: HTMLCanvasElement[] } | null>(null), fine = useRef<string[]>([]);
+  /* What they wrote stands with the lines, lit while it is the last: it never plays unseen, and pressing another does not lose it. */
+  const [wrote, setWrote] = useState(picks.last?.from === null ? picks.last.words : null);
   /* What stands is what is kept: a pick whose inspiration is gone leaves this device now, not when they next press. */
   useEffect(() => { keepFilmPicks(scope, picks); }, [scope, picks]);
   const back = () => { setFull(false); setLacks(false); if (step === "film" || step === "naming" || step === "write" && lines.length) setStep(lines.length ? "last" : "write"); else if (step === "last") setStep("lines"); else onLeave(); };
   useNativeBack(back, "season-film");
 
-  /* All of the letters before the first is typed, or shown again: a file for each few that turn up would tell the server which they are. */
-  const written = useWholeFace(step === "write" || picks.last?.from === null);
+  /* What is said only after some presses, drawn out of sight now: its letters are asked for whatever is pressed. */
+  useEffect(() => { void faceFor(SAID_LATER.map(key => t(locale, key)).join("")); }, [locale]);
   const photos = useRef<PhotoFiles>(new Map());
   useEffect(() => { const off = new AbortController(); photos.current = readPhotos(lines, off.signal); return () => off.abort(); }, [lines]);
   const play = (chosen: FilmPicks) => {
@@ -82,14 +88,13 @@ function FilmPicking({ found, name, locale, scope, onLeave }: { found: FilmLines
     void sheetsOf(photosOf(chosen, lines), photos.current).then(pictures => setFilm({ script, pictures }));
   };
 
-  if (!written) return <LoadingHome />;
   const home = <button type="button" className="onb-quiet" onClick={back}>{say("worldGoBack")}</button>;
   if (step === "quiet") return <Door lang={lang} say={{ key: "quiet", line: say("filmQuiet") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setStep(first)}>{say("filmWatch")}</button>} quiet={home} />;
-  if (step === "write") return <OneLine begins={picks.last?.from === null ? picks.last.words : ""} lang={lang} say={say} quiet={home} onLine={words => { const next: FilmPicks = { ...picks, last: { from: null, words } }; setPicks(next); play(next); }} />;
+  if (step === "write") return <OneLine begins={wrote ?? ""} lang={lang} say={say} quiet={home} onLine={words => { setWrote(words); const next: FilmPicks = { ...picks, last: { from: null, words } }; setPicks(next); play(next); }} />;
   if (step === "naming") {
     const named = naming(picks);
     return <Door lang={lang} say={{ key: "naming", line: say("filmSomebody"), note: named.join("\n") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => { fine.current = [...fine.current, ...named]; play(picks); }}>{say("filmSomebodyFine")}</button>}
-      quiet={<button type="button" className="onb-quiet" onClick={() => { const next = without(picks, named); setPicks(next); play(next); }}>{say("filmSomebodyOut")}</button>} />;
+      quiet={<button type="button" className="onb-quiet" onClick={() => { const next = without(picks, named); if (!next.last && picks.last?.from === null) setWrote(null); setPicks(next); play(next); }}>{say("filmSomebodyOut")}</button>} />;
   }
   if (step === "film") return film ? <FilmStage {...film} locale={locale} onLeave={back} /> : <LoadingHome />;
 
@@ -103,7 +108,9 @@ function FilmPicking({ found, name, locale, scope, onLeave }: { found: FilmLines
     <div className="waka-film-column">
       <h1 id="film-asks">{say(last ? "filmWhichLast" : "filmWhich")}</h1>
       <p>{say(last ? "filmWhichLastHow" : "filmWhichHow")}</p>
-      <ul aria-labelledby="film-asks">{lines.map(line => <li key={`${line.from} ${line.words}`}><button type="button" className="waka-film-line" aria-pressed={lit(line)} lang={textLang(line.words)} onClick={() => press(line)}>{line.words}</button></li>)}</ul>
+      <ul aria-labelledby="film-asks">
+        {last && wrote ? <li><button type="button" className="waka-film-line" aria-pressed={picks.last?.from === null} lang={textLang(wrote)} onClick={() => { setLacks(false); setPicks({ ...picks, last: { from: null, words: wrote } }); }}>{wrote}</button></li> : null}
+        {lines.map(line => <li key={`${line.from} ${line.words}`}><button type="button" className="waka-film-line" aria-pressed={lit(line)} lang={textLang(line.words)} onClick={() => press(line)}>{line.words}</button></li>)}</ul>
     </div>
     <div className="waka-film-under">
       <p className="waka-film-said" role="status">{last ? lacks ? say("filmLastFirst") : null : full ? say("filmFull") : null}</p>

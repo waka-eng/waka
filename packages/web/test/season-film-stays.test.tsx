@@ -75,17 +75,20 @@ it("asks the server the same whatever they press and write, says none of it, and
   expect(elsewhere).not.toHaveBeenCalled();
 });
 
-it("asks for every file of the letters before the first is typed, so what they write asks for none of its own", async () => {
-  const faces = ["\"Pretendard Variable\"", "Pretendard Variable", "Another"].map(family => ({ family, load: vi.fn(async () => undefined) }));
-  Object.defineProperty(document, "fonts", { configurable: true, value: { forEach: (each: (face: unknown) => void) => faces.forEach(each) } });
+it("asks for the letters of every page a press may lead to as it opens, and for none at a named line", async () => {
+  const load = vi.fn(async (_: string, words: string) => [words]);
+  Object.defineProperty(document, "fonts", { configurable: true, value: { load } });
   try {
     const host = document.body.appendChild(document.createElement("div")), root = createRoot(host), press = async (name: string) => { await act(async () => [...host.querySelectorAll("button")].find(one => one.textContent === name)!.click()); await rest(); };
+    LINES.push({ ...LINES[0]!, from: "inspiration-9", words: "지우 언니가 준 귤", photo: null });
     await act(async () => root.render(<MemoryRouter><SeasonFilm /></MemoryRouter>)); await rest();
-    await press("다음");
-    expect(faces.map(face => face.load.mock.calls.length)).toEqual([0, 0, 0]);
-    await press("직접 적기");
-    expect(host.querySelector("input")!.value).toBe("");
-    expect(faces.map(face => face.load.mock.calls.length)).toEqual([1, 1, 0]);
+    expect(load).toHaveBeenCalledTimes(1);
+    const early = load.mock.calls[0]![1];
+    await press("지우 언니가 준 귤"); await press("다음"); await press("지우 언니가 준 귤"); await press("보기");
+    const page = [...host.querySelectorAll("h1, button")].map(one => one.textContent!).join("").replace(/돌아가기|WAKA/gu, "");
+    expect(page).toContain("여기 나온 사람도 괜찮을까요?");
+    for (const letter of page) expect(early, letter).toContain(letter);
+    expect(load).toHaveBeenCalledTimes(1);
     await act(async () => root.unmount()); host.remove();
-  } finally { Reflect.deleteProperty(document, "fonts"); }
+  } finally { LINES.pop(); Reflect.deleteProperty(document, "fonts"); }
 });

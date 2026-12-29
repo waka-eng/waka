@@ -12,7 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { forgetFilmPick, useFilmIsThere } from "../src/lib/season-film";
+import { forgetFilmPick, forgetGoneFilmPicks, readFilmPicks, useFilmIsThere } from "../src/lib/season-film";
 import type { FilmLine, FilmLines } from "../src/lib/report-parts";
 
 const served = vi.hoisted(() => ({ lines: null as unknown, reads: 0, refuses: null as { status?: number } | null }));
@@ -110,6 +110,24 @@ describe("the film of their season", () => {
     for (const gone of ["b", "c"]) forgetFilmPick({ accountId: "account-a", profileId: "profile-a" }, gone);
     const kept = JSON.stringify({ ...localStorage });
     expect([kept.includes("빈 강의실"), kept.includes("엄마"), kept.includes("꽃집")]).toEqual([true, false, false]);
+  });
+
+  it("shows what they wrote before as a lit line when they come again, and keeps it while another is pressed", async () => {
+    await open(); await press("다음", "직접 적기"); await writeLine("작은 부엌");
+    await open(); await press("다음");
+    expect([words()[0], lit()]).toEqual(["작은 부엌", ["작은 부엌"]]);
+    await press("빈 강의실"); expect(lit()).toEqual(["빈 강의실"]);
+    await press("작은 부엌", "보기"); expect(words().at(-1)).toBe("작은 부엌");
+  });
+
+  it("forgets one deleted on another device when home opens, by asking for the whole list and never for it", async () => {
+    const scope = { accountId: "account-a", profileId: "profile-a" }, all = vi.fn(async () => ({ inspirations: [{ id: "a" }], short: false }));
+    await forgetGoneFilmPicks(scope, all); expect(all).not.toHaveBeenCalled();
+    await open(); await press("빈 강의실", "엄마가 전화를 안 받는다", "다음", "밤 열한 시에 여는 꽃집"); await close();
+    await forgetGoneFilmPicks(scope, async () => ({ inspirations: [], short: true })); await forgetGoneFilmPicks(scope, async () => { throw new Error("no answer"); });
+    expect(readFilmPicks(scope).goBy).toHaveLength(2);
+    await forgetGoneFilmPicks(scope, all); expect(all.mock.calls).toEqual([[]]);
+    expect(readFilmPicks(scope)).toEqual({ goBy: [{ from: "a", words: "빈 강의실" }], last: null });
   });
 
   it("asks about somebody named once, before it plays; saying no takes the line out", async () => {

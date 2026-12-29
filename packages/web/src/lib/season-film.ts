@@ -76,4 +76,12 @@ export function forgetFilmPick(scope: ProfileStorageScope | null, inspirationId:
   const { goBy, last } = readFilmPicks(scope);
   if (goBy.some(one => one.from === inspirationId) || last?.from === inspirationId) keepFilmPicks(scope, { goBy: goBy.filter(one => one.from !== inspirationId), last: last?.from === inspirationId ? null : last });
 }
+/** Deleted on another device, it is forgotten here when home opens. The whole list is asked for, never the ones picked, and only where something was. */
+export async function forgetGoneFilmPicks(scope: ProfileStorageScope, everything: () => Promise<{ inspirations: readonly { id: string }[]; short: boolean }>): Promise<void> {
+  const { goBy, last } = readFilmPicks(scope), from = [...goBy, ...(last ? [last] : [])].flatMap(one => one.from ?? []);
+  if (!from.length) return;
+  const all = await everything().catch(() => null);
+  if (!all || all.short) return;
+  for (const id of from) if (!all.inspirations.some(one => one.id === id)) forgetFilmPick(scope, id);
+}
 export const keepFilmPicks = (scope: ProfileStorageScope | null, picks: FilmPicks): void => writeProfileText(scope, "filmPicks", JSON.stringify(picks));
