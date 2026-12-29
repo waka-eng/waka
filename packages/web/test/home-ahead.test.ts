@@ -7,6 +7,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6). Only the three requests (`lib/api/top-of-mind`,
  * `lib/api/inspirations`, `lib/api/signals`), so what is asked, and how often, can be counted. The hand-over and `lib/data`,
  * which home reads through, are real. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../src/lib/api/top-of-mind', async (real) => ({ ...await real<object>(), fetchTopOfMind: vi.fn() }));
 vi.mock('../src/lib/api/inspirations', async (real) => ({ ...await real<object>(), fetchInspirationPage: vi.fn() }));
@@ -37,6 +39,11 @@ it('home opening asks for nothing that is already on its way, and its next look 
   expect(fetchInspirationPage).toHaveBeenCalledWith({ profile: 'p-1', limit: 50, includeCategories: true });
   await homeReads('p-1');
   for (const one of [fetchTopOfMind, fetchInspirationPage, fetchSignals]) expect(one).toHaveBeenCalledTimes(2);
+});
+it('home itself asks in the words that find what is on its way', () => {
+  const home = readFileSync(resolve(__dirname, '../src/pages/Home.tsx'), 'utf8');
+  expect(home).toMatch(/loadSignals\(undefined, ?true, ?storageScope\?\.profileId\)/);
+  expect(home).toMatch(/limit: ?HOME_FIRST_PAGE/);
 });
 it('nobody else is given what was asked for one profile, not even by its other parts', async () => {
   readHomeAhead('p-1');

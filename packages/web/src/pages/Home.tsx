@@ -147,6 +147,7 @@ import { InspirationAttachments } from '../components/InspirationAttachments';
 import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
+import { HOME_FIRST_PAGE } from '../lib/home-ahead';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
 import { feel } from '../lib/haptics';
@@ -3450,7 +3451,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const readInitialField=async(full:boolean)=>{
       for(let attempt=0;attempt<3;attempt++){
         const sourceRead=sourceListMutationRef.current;
-        const field=await loadInspirations(undefined,{scope:storageScope??undefined,signal:controller.signal,...(!full?{page:{limit:50}}:{}),onFirstPage:first=>{
+        const field=await loadInspirations(undefined,{scope:storageScope??undefined,signal:controller.signal,...(!full?{page:{limit:HOME_FIRST_PAGE}}:{}),onFirstPage:first=>{
           if(firstShown||dead||controller.signal.aborted||sourceRead!==sourceListMutationRef.current)return;firstShown=true;
           // Rank/crowding depend on the complete field. Ready chrome and the
           // companion first, but never paint 200 orbs then reshuffle them.
@@ -3732,7 +3733,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          simply not used — the field already holds the newer truth. */
       const sourceRead = sourceListMutationRef.current;
       void Promise.allSettled([
-        loadInspirations(undefined,{scope:storageScope??undefined,...(!personalFieldDemand.current?{page:{limit:50}}:{})}).then((field) => {
+        loadInspirations(undefined,{scope:storageScope??undefined,...(!personalFieldDemand.current?{page:{limit:HOME_FIRST_PAGE}}:{})}).then((field) => {
           if (sourceListMutationRef.current !== sourceRead) return;
           setInspirations(field.inspirations);
           setFieldBeyond(beyondOf(field));
