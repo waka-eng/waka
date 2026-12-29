@@ -437,6 +437,13 @@
   font-size: var(--t-input); pointer-events: none;
 }
 .onb .onb-unfold .login-form > .field > .field-input { height: 56px; padding: 0 var(--sp-24) 0 108px; border-radius: 999px; }
+/* the word that shows the password, inside its pebble at the end (`ShowPassword`) */
+.onb .onb-unfold .field-show {
+  position: absolute; top: var(--sp-6); right: var(--sp-6); height: 44px; min-width: 44px; padding: 0 var(--sp-14); border: 0; border-radius: 999px;
+  background: none; color: var(--onb-quiet-ink); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer;
+}
+.onb .onb-unfold .field-show:focus-visible { box-shadow: var(--onb-rim); }
+.onb .onb-unfold .login-form > .field:has(> .field-show) > .field-input { padding-right: 76px; }
 /* what is wrong stands in air already kept for it, so nothing moves */
 .onb .onb-unfold .login-form > .btn-primary { margin-top: var(--sp-22); }
 .onb .onb-unfold .login-form:has(> .field-error) > .btn-primary { margin-top: 0; }

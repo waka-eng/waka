@@ -1160,5 +1160,7 @@
   "pairSame": "I picked that one too.",
   "pairMine": "I went with this one.",
   "pairAskFriend": "Ask a friend",
-  "pairCardAsks": "What do these two share?"
+  "pairCardAsks": "What do these two share?",
+  "passwordShow": "Show",
+  "passwordHide": "Hide"
 }

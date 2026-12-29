@@ -80,7 +80,7 @@ it("and it keeps every field, check, switch, notice and legal link the older pag
   await door("/login?signup=1");
   await act(async () => { quiet().click(); });
   const form = host.querySelector<HTMLFormElement>("#login-panel form.login-form")!;
-  expect(form.querySelector("input[name=email][type=email][autocomplete=email]")).not.toBeNull();
+  expect(form.querySelector("input[name=email][type=email][autocomplete=username]")).not.toBeNull();
   expect(form.querySelector("input[name=password][type=password][autocomplete=new-password]")).not.toBeNull();
   expect(form.querySelector("button[type=submit]")?.textContent).toBe(t("en-US", "loginCreateAccount"));
   /* an empty form is refused in the form's own words, one at a time, with the

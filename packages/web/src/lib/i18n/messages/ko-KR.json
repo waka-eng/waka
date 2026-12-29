@@ -1160,5 +1160,7 @@
   "pairSame": "저도 여기요.",
   "pairMine": "저는 여기였어요.",
   "pairAskFriend": "친구한테 물어보기",
-  "pairCardAsks": "이 둘은 뭐가 닮았을까요?"
+  "pairCardAsks": "이 둘은 뭐가 닮았을까요?",
+  "passwordShow": "보기",
+  "passwordHide": "가리기"
 }
