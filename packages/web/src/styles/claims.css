@@ -2365,6 +2365,9 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 /* WHO PUBLIC IS, said the first time, on a line of its own under the word. */
 .waka-public-choice-ask { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-20); padding-block: var(--sp-12) var(--sp-4); }
 .waka-public-choice-ask > p { flex: 1 0 100%; margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.55; text-wrap: pretty; }
+/* and under the whole line, the export with it. MEASURED at 1000x800: the
+   question pushed that mark onto a line of its own under the two answers. */
+@media (min-width: 640px) { .waka-moment-note-row > .waka-public-choice-ask { order: 1; } }
 /* its two answers are one shape: on the save page the no was a smaller square box (2026-12-28) */
 .waka-public-choice-button, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice-button { all: unset; box-sizing: border-box; min-height: var(--sp-44); padding-inline: var(--sp-20); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); }
 .waka-public-choice-button:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice-button:focus-visible { text-shadow: var(--glow-lit); }

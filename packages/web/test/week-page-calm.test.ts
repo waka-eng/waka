@@ -40,3 +40,7 @@ it("lets the organizer's page scroll, and nothing on either page runs under the 
   /* the foot's ground is only drawn on a page that says it scrolls (`useHeldGround`) */
   expect(readFileSync(resolve(__dirname, "../src/pages/CohortConsole.tsx"), "utf8")).toContain("data-console data-held-scroller");
 });
+
+it("asks who sees a talk's line under its whole row, so its export mark is not pushed onto a line of its own", () => {
+  expect(css).toMatch(/@media \(min-width: 640px\) \{\s*\.waka-moment-note-row > \.waka-public-choice-ask \{ order: 1; \}/);
+});
