@@ -2,6 +2,11 @@ import { parseAppLink } from './links';
 import { readViewLocation } from '../view-location';
 import { safeInAppPath } from '../sign-in-destination';
 
+/** Pages of their own, outside home's layout: an invitation, a list, a program,
+    the week, the days. An invitation pressed on a phone with the app opened the
+    browser, where nobody was signed in (2026-12-29). */
+const OWN_PAGE = /^\/(?:join\/[^/]+|lists\/[^/]+|together(?:\/c\/[^/]+(?:\/(?:people|week|t\/[^/]+))?)?|week|days)$/;
+
 /** Route mapping only. OS domain/signing verification is a separate gate. */
 export function nativeLinkDestination(raw: string, appId: string, webOrigin: string): string | null {
   if (raw.length > 4096) return null;
@@ -30,6 +35,7 @@ export function nativeLinkDestination(raw: string, appId: string, webOrigin: str
        and redirects to "/". A deep link that opens the app on the wrong
        screen is worse than one the app refuses, because the person believes
        they arrived. */
+    if (OWN_PAGE.test(url.pathname)) return path;
     if (url.pathname === '/onboarding' || /^\/@[a-z0-9_-]{3,24}$/.test(url.pathname) ||
       readViewLocation(url.pathname, url.search)) return path;
   } catch { /* A foreign or malformed URL never controls app navigation. */ }

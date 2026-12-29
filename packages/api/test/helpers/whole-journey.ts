@@ -38,9 +38,6 @@ export const JOURNEY_SPENDS = {
      with no repair, under a new early guess (2026-12-28). And under at most
      OPENING_PRINCIPLES_PER_RUN (2) principles they hold, each with one repair. */
   "the next questions, if any": { askNextQuestions: [0, 12] },
-  /* An inspiration drawn, once in its life and only when it is first opened;
-     asked once more when a check refuses the first (founder, 2026-12-28). */
-  "a drawing": { drawSave: [1, 2] },
   "a reply": { answerConversation: [1, 2] },
   /* Whether a new inspiration answers a question asked months ago: one call,
      no repair, once a day at most, and only while WAKA_ASKED_BEFORE=1 (2026-12-29). */
@@ -70,8 +67,6 @@ export const JOURNEY_STEPS: readonly JourneyStep[] = [
     gates: "match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3)" },
   { key: "linking_save", step: "A save that links back to an earlier one", spends: ["one save", "the next questions, if any"],
     gates: "`judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once" },
-  { key: "open_save", step: "Opening an inspiration for the first time", spends: ["a drawing"],
-    gates: "`judgeDrawing`, then the layout; `save_drawings` holds what came of it, so it is never asked for again; it goes when anything it shows does" },
   { key: "asked_before", step: "A save really close to a question asked at least a month before", spends: ["a look back, if any"],
     gates: "`nearestQuestion` picks the pair by stored vectors; `judgeAskedAnswer` holds the answer to words in the save; `asked_before` keeps the pair, so it is never read twice; off unless `WAKA_ASKED_BEFORE=1`" },
   { key: "refresh", step: "A top of mind refresh the person asks for", spends: READING_AND_AFTER,
@@ -92,8 +87,6 @@ export const JOURNEY_STEPS: readonly JourneyStep[] = [
     gates: "the line itself opens it; `gateOpeningAsks` held its next questions when they were written" },
   { key: "chat_message", step: "Each message in the chat", spends: ["a reply"],
     gates: "`judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined" },
-  { key: "chat_picture", step: "Asking to see a reply as a picture", spends: ["a drawing"],
-    gates: "`worthDrawing` decides in code whether it is offered; `judgeDrawing`, then the layout; `conversation_drawings` holds what came of it; it goes with the chat and with anything it was made from" },
   { key: "chat_save", step: "Saving their own message from the chat", spends: ["one save", "the next questions, if any"],
     gates: "the idempotency key: a second send is the same save" },
   { key: "exclude_save", step: "Leaving out of memory (or deleting) a save the home line was written from", spends: READING_AND_AFTER,

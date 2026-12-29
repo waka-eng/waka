@@ -11,7 +11,9 @@
  *   4. `requireAdminUser` (403 unless account email is verified & allowlisted)
  *
  * Target cohort always comes from `:groupId` in the URL, never the body.
- * No person, profile id, email, or private save is ever returned.
+ * List endpoints return counts only; temporary SNU member endpoints under
+ * `/:groupId/members` manage seat membership by email for existing accounts and
+ * never return private inspirations, signals, or readings.
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
@@ -20,6 +22,8 @@ import { requireAdminUser } from '../lib/admin-auth.js';
 import {
   adminHubAvailable,
   archiveBroadcastList,
+  broadcastToCohorts,
+  broadcastToCohortsSchema,
   createBroadcastList,
   createBroadcastListSchema,
   listAuthoredLists,
@@ -29,14 +33,19 @@ import {
   updateBroadcastListSchema,
 } from '../lib/broadcast-lists.js';
 import {
+  addCohortMembersByEmail,
+  ADMIN_BULK_ADD_MAX_EMAILS,
   cohortsAvailable,
   createCohort,
+  listCohortMembersForAdmin,
   listCohortsForAdmin,
   loadCohortForAdmin,
+  removeCohortMemberForAdmin,
   type AdminCohortSummary,
 } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { ADMIN_READ_DOORS, readLedger } from '../lib/read-ledger.js';
 
 const uuid = z.string().uuid();
 const isTimezone = (zone: string) => {
@@ -50,6 +59,13 @@ const isTimezone = (zone: string) => {
 const createAdminCohortSchema = z.object({
   name: z.string().trim().min(1).max(120),
   timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
+}).strict();
+
+const addMembersSchema = z.object({
+  emails: z
+    .array(z.string().trim().min(1).max(320))
+    .min(1)
+    .max(ADMIN_BULK_ADD_MAX_EMAILS),
 }).strict();
 
 export interface AdminCohortRouteDependencies {
@@ -88,6 +104,14 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     await next();
   });
   routes.use('*', adminAuthorization);
+  routes.use(
+    '*',
+    readLedger({
+      getDatabase,
+      readerOf: (c) => c.get('session').profile.id,
+      doors: ADMIN_READ_DOORS,
+    }),
+  );
 
   const requireCohort = async (c: Context<AuthEnv>) => {
     const parsed = uuid.safeParse(c.req.param('groupId'));
@@ -115,9 +139,88 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       joinCode: created.joinCode,
       people: 0,
       seated: true,
+      runs: true,
       talks: [],
     };
     return c.json({ cohort }, 201);
+  });
+
+  routes.post('/broadcast', async (c) => {
+    const body = await readBody(c, broadcastToCohortsSchema);
+    if (!body) return c.json({ error: 'Invalid broadcast request', code: 'invalid' }, 400);
+    const result = await broadcastToCohorts(getDatabase(), {
+      authorProfileId: c.get('session').profile.id,
+      requestId: body.requestId,
+      groupIds: body.groupIds,
+      title: body.title,
+      intro: body.intro ?? null,
+      groupMomentId: body.groupMomentId ?? null,
+      sourceKind: body.sourceKind,
+      items: body.items,
+      publish: body.publish,
+    });
+    if (!result.ok) {
+      if (result.reason === 'missing_cohorts') {
+        return c.json({ error: 'Cohort not found', code: 'missing_cohorts', missing: result.missing }, 404);
+      }
+      if (result.reason === 'invalid_moment') {
+        return c.json({ error: 'Invalid talk for this cohort', code: 'invalid_moment' }, 400);
+      }
+      return c.json({ error: 'This broadcast was already sent with different details', code: 'already_sent' }, 409);
+    }
+    return c.json(result.data, result.data.replayed ? 200 : 201);
+  });
+
+  /* Temporary SNU one-time manual & bulk member placement (existing accounts only).
+     Requires the calling admin to hold a seat in the cohort so every read of named
+     people is recorded in the read ledger before the response leaves. */
+  routes.get('/:groupId/members', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    if (!cohort.seated) {
+      return c.json({ error: 'Join this program first so member reads are recorded', code: 'seat_required' }, 403);
+    }
+    const members = await listCohortMembersForAdmin(getDatabase(), cohort.id);
+    return c.json({ cohort, members });
+  });
+
+  routes.post('/:groupId/members', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    if (!cohort.seated) {
+      return c.json({ error: 'Join this program first so member reads are recorded', code: 'seat_required' }, 403);
+    }
+    const body = await readBody(c, addMembersSchema);
+    if (!body) return c.json({ error: 'Invalid email list', code: 'invalid' }, 400);
+    const result = await addCohortMembersByEmail(getDatabase(), {
+      groupId: cohort.id,
+      emails: body.emails,
+    });
+    if (!result) return c.json({ error: 'Cohort not found' }, 404);
+    if (result.added.length === 0 && result.alreadyIn.length === 0 && result.notFound.length === 0) {
+      return c.json({ error: 'No valid email addresses', code: 'invalid', invalid: result.invalid }, 400);
+    }
+    return c.json(result);
+  });
+
+  routes.delete('/:groupId/members/:profileId', async (c) => {
+    const cohort = await requireCohort(c);
+    const profileId = uuid.safeParse(c.req.param('profileId'));
+    if (!cohort || !profileId.success) return c.json({ error: 'Member not found' }, 404);
+    if (!cohort.seated) {
+      return c.json({ error: 'Join this program first so member reads are recorded', code: 'seat_required' }, 403);
+    }
+    const removed = await removeCohortMemberForAdmin(getDatabase(), {
+      groupId: cohort.id,
+      profileId: profileId.data,
+    });
+    if (!removed.ok) {
+      if (removed.reason === 'owner') {
+        return c.json({ error: 'Cannot remove the program owner', code: 'owner' }, 409);
+      }
+      return c.json({ error: 'Member not found' }, 404);
+    }
+    return c.json({ removed: true, people: removed.people });
   });
 
   routes.get('/:groupId/lists', async (c) => {

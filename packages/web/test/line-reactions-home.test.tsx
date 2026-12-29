@@ -8,7 +8,9 @@
  * `lib/api/principles` (none, so nothing stands before the line), `lib/auth-context` (a
  * signed-in owner), the canvas (`helpers/canvas-stub`), `components/ConversationPanel` (a
  * stand-in that records what home hands the chat), and `lib/api/top-of-mind`, for the one
- * request a press makes, so that one that fails can be held here. The rules of a press are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
+ * request a press makes, so that one that fails can be held here, and `useBroadcastFeed` of
+ * `lib/use-together-door` (what somebody shared, which stands over the line; what is set
+ * aside is the real one). The rules of a press are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
  * the five stand in is in the pictures.
  */
 import { act } from 'react';
@@ -21,7 +23,7 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'founders', text: 'The founders who gave up their evenings to answer at 2am were the ones I trusted', daysAgo: 9 },
   { id: 'other', text: 'Something unrelated.', daysAgo: 30 },
 ] }));
-const STATE = vi.hoisted(() => ({ reading: true, hunch: null as null | { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks?: string[]; chatId?: string | null }, opener: null as unknown }));
+const STATE = vi.hoisted(() => ({ reading: true, hunch: null as null | { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks?: string[]; chatId?: string | null }, opener: null as unknown, shared: [] as unknown[] }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadSignals: async () => [{ id: 'sig', inspirationIds: ['six', 'founders'], statement: 'Evenings', status: 'active',
     confidence: 60, evidenceCount: 2, lastEvidenceMs: Date.now(), createdMs: Date.now(), locked: false, unsupported: false }],
@@ -45,6 +47,9 @@ vi.mock('../src/lib/auth-context', async (original) => {
 });
 vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: { opener?: unknown }) => { STATE.opener = props.opener ?? null; return <main className="chat-page" />; } }));
 
+vi.mock('../src/lib/use-together-door', async original => ({ ...await original<typeof import('../src/lib/use-together-door')>(),
+  useBroadcastFeed: () => ({ shared: STATE.shared, archived: [], settled: true, refresh: () => undefined, markSavedLocally: () => undefined, markArchivedLocally: () => undefined }) }));
+
 const API = vi.hoisted(() => ({ react: vi.fn() }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: API.react, reportReactionDay: async () => undefined, fetchPastThoughts: async () => ({ thoughts: [], next: null }) }));
 
@@ -53,7 +58,7 @@ const hadAnimate = 'animate' in Element.prototype;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   if (!hadAnimate) (Element.prototype as unknown as { animate: () => void }).animate = () => undefined; });
 afterAll(() => { if (!hadAnimate) delete (Element.prototype as unknown as { animate?: unknown }).animate; });
-beforeEach(() => { localStorage.clear(); STATE.reading = true; STATE.hunch = null; STATE.opener = null; API.react.mockReset().mockImplementation(async (_id: string, _line: string, kind: string | null) => kind && { kind, at: new Date().toISOString(), days: [] }); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+beforeEach(() => { localStorage.clear(); STATE.reading = true; STATE.hunch = null; STATE.opener = null; STATE.shared = []; API.react.mockReset().mockImplementation(async (_id: string, _line: string, kind: string | null) => kind && { kind, at: new Date().toISOString(), days: [] }); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 
@@ -116,4 +121,14 @@ it('offline there is nothing to press, and before there is a thought there is no
   world.unmount(); STATE.reading = false;
   world = await mountWorld(FACTS); await settle();
   expect(all('.waka-feel-one, .waka-feel-open')).toHaveLength(0);
+});
+it('while something shared is asked about there are no emoji anywhere; past it, on the line, they are back', async () => {
+  STATE.shared = [{ id: 'shared-1', listId: 'list-1', listTitle: 'Shared', groupId: 'group-1', groupName: 'Tuesday group', position: 0, kind: 'text', body: 'A quiet hour before the day begins', secondaryText: null, attribution: null, url: null, revision: 1, saveTimes: 0, publishedAt: new Date().toISOString(), dismissedAt: null }];
+  world = await mountWorld(FACTS); await settle();
+  expect(all('[data-broadcast-bubble]')).toHaveLength(1);
+  expect(all('.waka-feel-one, .waka-feel-open, .waka-felt')).toHaveLength(0);
+  const dots = all('.jar-char-line-go'), now = dots.findIndex(dot => dot.getAttribute('aria-current') === 'true');
+  await press(dots[now + 1]!); await settle(4);
+  expect(all('[data-broadcast-bubble]')).toHaveLength(0);
+  expect(line()).toBe(LINE); expect(five()).toHaveLength(5);
 });

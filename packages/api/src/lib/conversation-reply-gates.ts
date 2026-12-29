@@ -144,7 +144,7 @@ const AGAIN_SHARE = 0.6;
 const ANSWERS = /^(?:yes|no|yeah|nope|not |maybe|응|네|아니|그럼요|맞아요)/iu;
 const sentenceWords = (text: string) => { const all = wordsFrom(text, text); return [...new Set(all.map(word => word.toLocaleLowerCase()))]; };
 /** Whether this sentence is mostly the words of that text. */
-export const saysAgain = (sentence: string, ground: string, share = ECHO_SHARE) => {
+const saysAgain = (sentence: string, ground: string, share = ECHO_SHARE) => {
   const words = sentenceWords(sentence);
   return words.length >= ECHO_WORDS && new Set(wordsFrom(sentence, ground).map(word => word.toLocaleLowerCase())).size / words.length >= share;
 };

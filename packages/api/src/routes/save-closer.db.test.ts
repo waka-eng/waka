@@ -19,7 +19,6 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { loadHunchInput } from '../lib/hunches.js';
 import type { AuthEnv } from '../lib/middleware.js';
-import { loadSaveDrawingInput } from '../lib/save-drawings.js';
 import { readUnsaidReactions } from '../lib/save-reactions.js';
 import { createHunchRoutes } from './hunches.js';
 import { createInspirationsRoutes } from './inspirations.js';
@@ -70,10 +69,8 @@ it('nothing else goes on saying the old one, and the next guess is told', async 
   const p = await person();
   const unsaid = async () => (await readUnsaidReactions(t.db as never, p.profileId)).map(row => row.line);
   expect(await unsaid()).toEqual([WHY]);
-  expect(await loadSaveDrawingInput(t.db as never, p.profileId, p.own)).not.toBeNull();
   await p.send({ line: WHY, closer: CLOSER });
   expect(await unsaid()).toEqual([]);
-  expect(await loadSaveDrawingInput(t.db as never, p.profileId, p.own), 'a picture was asked for over their words').toBeNull();
   expect((await loadHunchInput(t.db as never, p.profileId))!.declined).toEqual([{ body: WHY, correction: CLOSER }]);
   expect(await t.sql`SELECT 1 FROM background_jobs WHERE type='refresh_top_of_mind'`, 'an answer about a save asked for a writing of its own').toHaveLength(0);
 });

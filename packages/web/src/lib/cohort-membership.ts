@@ -27,9 +27,12 @@ const asked = new Map<string, Promise<{ id: string; name?: string; timezone?: st
 function mine(profileId: string): Promise<{ id: string; name?: string; timezone?: string | null; role?: string }[]> {
   let answer = asked.get(profileId);
   if (!answer) {
-    answer = listMyCohorts();
-    answer.catch(() => { asked.delete(profileId); });
-    asked.set(profileId, answer);
+    const created = listMyCohorts();
+    created.catch(() => {
+      if (asked.get(profileId) === created) asked.delete(profileId);
+    });
+    asked.set(profileId, created);
+    answer = created;
   }
   return answer;
 }
@@ -38,9 +41,10 @@ export function inACohort(profileId: string): Promise<boolean> {
   return mine(profileId).then((cohorts) => cohorts.length > 0, () => false);
 }
 
-/** After joining or leaving a cohort: the next question is asked afresh. */
-export function forgetCohortMembership(): void {
-  asked.clear();
+/** After joining, leaving, or returning to the page: the next question is asked afresh. */
+export function forgetCohortMembership(profileId?: string): void {
+  if (profileId) asked.delete(profileId);
+  else asked.clear();
 }
 
 function normalizeSeat(raw: unknown): CohortSeat | null {

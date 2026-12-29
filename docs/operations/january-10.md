@@ -51,8 +51,8 @@ the five-person test" rows of `privacy-security-compliance.md`.
        after step 4 below the last pictures may go unread and the talk in step 6
        may wait up to an hour. 160 would cover twenty saves and twenty messages.
        It allows more model spending by every account, and an account in no
-       cohort has no dollar ceiling, so it is yours to allow. If it stays at 60,
-       the runner does step 6 before step 4.
+       cohort has no dollar ceiling, so it is yours to allow. Until you do it
+       stays at 60, and the runner does step 6 before step 4.
 10. [ ] Make the five paper sheets on the morning of the 11th
        (`pick-of-three.md`): it needs the database, so the runner cannot.
 
@@ -62,6 +62,7 @@ the five-person test" rows of `privacy-security-compliance.md`.
 - [ ] Tell each to bring the phone they use, charged, with **a Google account
       they can sign in to**. A forgotten password cannot be reset.
 - [ ] Print: section 3 five times, and this page once.
+- [ ] Ask each speaker the one sentence under "Last of all" in section 5.
 
 ## 3. What each student agrees to
 
@@ -71,6 +72,7 @@ not replace it, and a lawyer has not read it.
 > - 오늘과 앞으로 이틀 동안 WAKA에 저장하고, 몇 가지 질문에 답해요.
 > - 저장한 것과 WAKA가 써 준 문장은 본인만 봐요. 보여 주고 싶을 때만 진행자에게 보여 주면 돼요.
 > - 진행자는 아래 표에 있는 것만 적어요. 이름 대신 번호로 적어요.
+> - 마지막에 순간 하나를 친구에게 건네 보자고 할 수 있어요. 안 해도 괜찮아요. 건넸다면 2월 1일에 어떻게 됐는지 메시지로 한 번만 물어봐요. 답하지 않아도 괜찮아요.
 > - 언제든 그만둘 수 있고, 이유는 말하지 않아도 돼요. 설정에서 계정을 지우면 저장한 것도 함께 지워져요.
 
 (Not on the paper: the founder decides whether it should also mention making a
@@ -146,6 +148,28 @@ have been stuck for a full minute; then help, and write "stuck" with the place.
 | 9. Then | "오늘도 저장할 것 같아요?" | Yes or no, their first answer. | |
 | 10. Last | "왼쪽 위 '강연'을 열고, 하고 싶은 대로 해 보세요." | Whether they ask for their week in one sentence, and which answer they press. | 이번 주를 한 문장으로 정리하기, then a line with 맞아요 / 어느 정도는요 / 나랑은 달라요. |
 
+### Last of all: one moment, to one friend who was not there
+
+After step 10, so that it changes none of the answers above. It tests the goal
+`end-the-geography-of-ambition`: does somebody who never came begin something?
+Nothing in WAKA does this yet; it is done with an ordinary message.
+
+1. Say: "마지막으로 하나 더 있어요. 안 해도 괜찮고, 이유도 안 물을게요. 여기 없는
+   친구 한 명에게 들려주고 싶은 순간이 있으면, 해 볼 만한 작은 것 하나와 함께
+   직접 보내 주세요. 저는 누구에게 뭐라고 보냈는지 안 봐요."
+2. The friend is an adult. No other person's name in it. **A speaker's words go
+   only where that speaker said yes beforehand.** Ask them: "오늘 하신 말씀 중 한두
+   문장을, 학생이 함께 온 학생들이나 여기 없는 친구 한 명에게 그대로 전해도
+   괜찮으세요?" No answer is a no.
+3. On February 1, once, to each who said they sent one: "1월 11일에 친구에게 순간을
+   보냈다면, 그 뒤로 어떻게 됐어요? 아무 일 없었으면 '없었어요'라고만 적어 주세요.
+   답하지 않아도 괜찮아요." Nobody is asked twice.
+
+Decided before the day. **It worked:** at least one friend did something, and the
+student can say what. "고맙대요" is not doing something. **It did not:** no friend
+did, or fewer than three students handed one over. **Stop and think again:** any
+friend felt pressed.
+
 Never ask "왜요?", and never ask whether they liked it. If they explain on their
 own, write it down.
 
@@ -199,8 +223,12 @@ What the console does show with five, and what to hold against your sheet:
 - Under **숫자 → 저녁 한 줄**, the next morning, **읽은 저녁** and **한 줄이 있던 저녁**:
   how many got a line at nine. Fewer lines than evenings is normal; none at all is not.
 
+For the friend, by number, on a sheet of its own: `handed one over (y/n), the
+friend did something (y/n), what, in a few words`. Never who the friend is, nor
+what was sent.
+
 The sheet with numbers and names is kept apart and destroyed when the results
-are written up.
+are written up, and no later than February 8.
 
 **Small groups will not form.** Four people have to say yes, and one no or one
 person leaving makes that unlikely. That is not a failure of the day.

@@ -20,50 +20,10 @@ import {
   type ApiReadingTotals,
 } from "../../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
+import { NumberGroup } from "../NumberGroup";
 import { ConsoleFrame } from "./ConsoleFrame";
 
 type LoadState<T> = { kind: "loading" } | { kind: "ok"; data: T } | { kind: "failed" };
-
-function NumberGroup({
-  title,
-  mark,
-  rows,
-  caption,
-  failed,
-  locale,
-}: {
-  title: string;
-  mark: string;
-  rows: Array<{ label: string; value: number }>;
-  caption?: string;
-  failed?: boolean;
-  locale: SupportedLocale;
-}): JSX.Element {
-  return (
-    <section className="waka-console-part" data-number-group={mark}>
-      <h2 className="waka-became-what">{title}</h2>
-      {failed ? (
-        <p className="waka-cohort-saver" role="status" data-group-failed={mark}>
-          {t(locale, "consoleNumbersFailed")}
-        </p>
-      ) : rows.length > 0 ? (
-        <dl className="waka-console-counts">
-          {rows.map((row) => (
-            <div key={row.label}>
-              <dt>{row.label}</dt>
-              <dd>{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      {caption ? (
-        <p className="waka-cohort-saver" data-group-caption={mark}>
-          {caption}
-        </p>
-      ) : null}
-    </section>
-  );
-}
 
 export function ConsoleNumbers({
   cohortId,

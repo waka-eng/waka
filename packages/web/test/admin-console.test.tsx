@@ -1,0 +1,631 @@
+// @vitest-environment jsdom
+/**
+ * Unified Admin Console tests (`/admin`, `/admin/analytics`, `/admin/send`,
+ * `/admin/programs`, `/admin/c/:groupId`, and single Settings row;
+ * goal `admin-console`, Phase 3).
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (verified admin
+ * session), `lib/api/admin-analytics`, `lib/api/lists`, and `lib/api/admin-members`
+ * (HTTP client layer).
+ * Mocking at the API client boundary lets this jsdom suite drive every UI state
+ * — cohorts off, isolated section failures, null/Held back rendering, owner-only
+ * `runs` gating, draft reload/key isolation, 409 non-rearming, and unknown-outcome
+ * retry preserving `requestId` — while real route/SQL behavior is covered by
+ * `admin-analytics.db.test.ts`, `broadcast-lists.db.test.ts`, and `tools/e2e/admin.ts`.
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "../src/lib/api/http";
+import type { ApiAdminAnalytics, ApiAdminAnalyticsStatus } from "../src/lib/api/admin-analytics";
+import type { ApiAdminCohort, ApiBroadcastToCohortsResult } from "../src/lib/api/lists";
+import { clearUnsentDrafts } from "../src/lib/draft-eviction";
+import { profileStorageKey } from "../src/lib/profile-storage";
+
+const mocks = vi.hoisted(() => ({
+  fetchAdminAnalyticsStatus: vi.fn(),
+  fetchAdminAnalytics: vi.fn(),
+  fetchAdminCohorts: vi.fn(),
+  createAdminCohort: vi.fn(),
+  broadcastToAdminCohorts: vi.fn(),
+  fetchAdminCohortLists: vi.fn(),
+  createAdminCohortList: vi.fn(),
+  updateAdminCohortList: vi.fn(),
+  publishAdminCohortList: vi.fn(),
+  archiveAdminCohortList: vi.fn(),
+  fetchAdminCohortMembers: vi.fn(),
+  addAdminCohortMembers: vi.fn(),
+  removeAdminCohortMember: vi.fn(),
+}));
+
+vi.mock("../src/lib/auth-context", () => ({
+  useAuth: () => ({
+    profile: { id: "admin-p", accountId: "admin-a", type: "human", name: "Admin", preferredLocale: "en-US" },
+    account: { id: "admin-a", email: "team@waka.im", emailVerified: true, isAdmin: true },
+  }),
+}));
+
+vi.mock("../src/lib/api/admin-analytics", () => ({
+  fetchAdminAnalyticsStatus: (...args: unknown[]) => mocks.fetchAdminAnalyticsStatus(...args),
+  fetchAdminAnalytics: (...args: unknown[]) => mocks.fetchAdminAnalytics(...args),
+}));
+
+vi.mock("../src/lib/api/lists", async () => {
+  const actual = await vi.importActual<typeof import("../src/lib/api/lists")>("../src/lib/api/lists");
+  return {
+    ...actual,
+    fetchAdminCohorts: (...args: unknown[]) => mocks.fetchAdminCohorts(...args),
+    createAdminCohort: (...args: unknown[]) => mocks.createAdminCohort(...args),
+    broadcastToAdminCohorts: (...args: unknown[]) => mocks.broadcastToAdminCohorts(...args),
+    fetchAdminCohortLists: (...args: unknown[]) => mocks.fetchAdminCohortLists(...args),
+    createAdminCohortList: (...args: unknown[]) => mocks.createAdminCohortList(...args),
+    updateAdminCohortList: (...args: unknown[]) => mocks.updateAdminCohortList(...args),
+    publishAdminCohortList: (...args: unknown[]) => mocks.publishAdminCohortList(...args),
+    archiveAdminCohortList: (...args: unknown[]) => mocks.archiveAdminCohortList(...args),
+  };
+});
+
+vi.mock("../src/lib/api/admin-members", async () => {
+  const actual = await vi.importActual<typeof import("../src/lib/api/admin-members")>("../src/lib/api/admin-members");
+  return {
+    ...actual,
+    fetchAdminCohortMembers: (...args: unknown[]) => mocks.fetchAdminCohortMembers(...args),
+    addAdminCohortMembers: (...args: unknown[]) => mocks.addAdminCohortMembers(...args),
+    removeAdminCohortMember: (...args: unknown[]) => mocks.removeAdminCohortMember(...args),
+  };
+});
+
+import { parseBulkEmails } from "../src/lib/api/admin-members";
+import AdminHub from "../src/pages/AdminHub";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+const SAMPLE_COHORTS: ApiAdminCohort[] = [
+  {
+    id: "10000000-0000-4000-8000-000000000001",
+    name: "SNU January",
+    timezone: "Asia/Seoul",
+    joinCode: "SNUJAN27",
+    people: 120,
+    seated: true,
+    runs: true,
+    talks: [
+      {
+        id: "20000000-0000-4000-8000-000000000001",
+        title: "Opening Keynote",
+        speaker: "Kim",
+        startsAt: "2027-01-23T10:00:00+09:00",
+        endsAt: "2027-01-23T11:00:00+09:00",
+      },
+    ],
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000002",
+    name: "Founders Spring",
+    timezone: "Asia/Seoul",
+    joinCode: "FNDSPR27",
+    people: 40,
+    seated: true,
+    runs: false,
+    talks: [],
+  },
+];
+
+const SAMPLE_STATUS_ON: ApiAdminAnalyticsStatus = {
+  asOf: "2027-01-20T03:00:00.000Z",
+  cohorts: true,
+  running: {
+    state: "ok",
+    needsLook: [],
+    waiting: { overdue: 0, oldestMs: 0, stuck: 0 },
+    failed: [],
+    answerTime: { line: { medianMs: 8000, p90Ms: 41000 }, reply: { medianMs: null, p90Ms: null } },
+    atHourlyLimit: 0,
+    signups: { mode: "limited", busiestHour: 12, limit: 50 },
+    spend: [],
+  },
+};
+
+const SAMPLE_ANALYTICS: ApiAdminAnalytics = {
+  asOf: "2027-01-20T03:00:00.000Z",
+  days: { from: "2027-01-13", to: "2027-01-19" },
+  running: SAMPLE_STATUS_ON.running,
+  people: {
+    state: "ok",
+    newAccounts: { yesterday: null, earlier: null, week: 12 },
+    firstDay: { saved: 7, gotLine: null },
+    active: { yesterday: 10, week: 15 },
+  },
+  memory: { state: "failed" },
+  sharedLists: {
+    state: "ok",
+    lists: [
+      {
+        id: "30000000-0000-4000-8000-000000000001",
+        groupId: SAMPLE_COHORTS[0]!.id,
+        programName: "SNU January",
+        title: "Day 1 quotes",
+        couldOpen: 120,
+        opened: 90,
+        saved: 42,
+        lines: [{ position: 0, savers: 30 }],
+      },
+    ],
+    afterSaving: { savers: 42, withThought: 18, settled: 30, ownSaveWithin7Days: 22 },
+  },
+  programs: {
+    state: "ok",
+    rows: [
+      {
+        id: SAMPLE_COHORTS[0]!.id,
+        name: "SNU January",
+        runs: true,
+        belowFloor: false,
+        students: 120,
+        figures: {
+          saved: 96,
+          putInCohort: 50,
+          givenReading: 90,
+          answeredReading: 65,
+          readingTrueOrPartly: 58,
+          metSomeone: 70,
+          bothKeepTalking: 40,
+          inPod: 80,
+          podMetTwice: 35,
+          podMadeSomething: 20,
+        },
+      },
+      {
+        id: SAMPLE_COHORTS[1]!.id,
+        name: "Founders Spring",
+        runs: false,
+        belowFloor: true,
+        students: null,
+        figures: null,
+      },
+    ],
+  },
+};
+
+let renderSeq = 0;
+
+function renderAt(path: string) {
+  const key = ++renderSeq;
+  return act(async () => {
+    root.render(
+      <MemoryRouter key={key} initialEntries={[path]}>
+        <Routes>
+          <Route path="/admin" element={<AdminHub view="home" />} />
+          <Route path="/admin/analytics" element={<AdminHub view="analytics" />} />
+          <Route path="/admin/send" element={<AdminHub view="send" />} />
+          <Route path="/admin/programs" element={<AdminHub view="programs" />} />
+          <Route path="/admin/c/:groupId" element={<AdminHub view="program" />} />
+          <Route path="/admin/c/:groupId/people" element={<AdminHub view="program-people" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  });
+}
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
+  setter.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("unified Admin Console (/admin*)", () => {
+  it("leaves /admin open with Analytics only when cohorts are off, and shows all three doors when cohorts are on", async () => {
+    mocks.fetchAdminAnalyticsStatus.mockResolvedValue({ ...SAMPLE_STATUS_ON, cohorts: false });
+    await renderAt("/admin");
+    await flush();
+
+    expect(mocks.fetchAdminCohorts).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-admin-status="ok"]')?.textContent).toBe("Everything is running.");
+    expect(host.querySelector('[data-door="analytics"]')).not.toBeNull();
+    expect(host.querySelector('[data-door="send"]')).toBeNull();
+    expect(host.querySelector('[data-door="programs"]')).toBeNull();
+
+    mocks.fetchAdminAnalyticsStatus.mockResolvedValue({
+      ...SAMPLE_STATUS_ON,
+      cohorts: true,
+      running: { ...SAMPLE_STATUS_ON.running, needsLook: ["failed"] },
+    });
+    await renderAt("/admin");
+    await flush();
+
+    expect(host.querySelector('[data-admin-status="look"]')?.textContent).toBe("Something needs a look.");
+    expect(host.querySelector('[data-door="analytics"]')).not.toBeNull();
+    expect(host.querySelector('[data-door="send"]')).not.toBeNull();
+    expect(host.querySelector('[data-door="programs"]')).not.toBeNull();
+  });
+
+  it("shows a plain cohorts-off notice on /admin/send and /admin/programs without closing the hub", async () => {
+    mocks.fetchAdminCohorts.mockRejectedValue(new ApiError({ status: 404, message: "Not found" }));
+    await renderAt("/admin/send");
+    await flush();
+    expect(host.querySelector("[data-programs-off]")?.textContent).toContain("Programs are turned off");
+
+    await renderAt("/admin/programs");
+    await flush();
+    expect(host.querySelector("[data-programs-off]")?.textContent).toContain("Programs are turned off");
+  });
+
+  it("renders Analytics with per-section failure isolation, Held back for null (never 0), needsLook reasons, and owner-only program links", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      running: { ...SAMPLE_ANALYTICS.running, needsLook: ["failed"] } as ApiAdminAnalytics["running"],
+    });
+    await renderAt("/admin/analytics");
+    await flush();
+
+    // Failed section shows its own failure message without blanking others
+    expect(host.querySelector('[data-group-failed="memory"]')).not.toBeNull();
+    expect(host.querySelector('[data-analytics-held-note]')?.textContent).toContain("held back");
+    expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("Needs a look: Failed work.");
+    expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("None late");
+    expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("8 s · slowest tenth 41 s");
+
+    // Null counts render "Held back", never "0" or misleading "Under 5"
+    const peopleText = host.querySelector('[data-number-group="people"]')?.textContent ?? "";
+    expect(peopleText).toContain("Finished days (Seoul): 2027-01-13 to 2027-01-19");
+    expect(peopleText).toContain("New accounts yesterdayHeld back");
+    expect(peopleText).toContain("Got a first line on day oneHeld back");
+    expect(peopleText).toContain("New accounts (this week)12");
+
+    // Program links ONLY appear for runs === true; below-floor card still explains Under 5
+    expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[0]!.id}"]`)?.getAttribute("href")).toBe(
+      `/cohort-console/c/${SAMPLE_COHORTS[0]!.id}/numbers`,
+    );
+    expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[1]!.id}"]`)).toBeNull();
+    expect(host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[1]!.id}"]`)?.textContent).toContain("Under 5 people");
+  });
+
+  it("shows Manage program on /admin/c/:groupId ONLY when runs === true, and owner-only note when seated as member", async () => {
+    mocks.fetchAdminCohorts.mockResolvedValue(SAMPLE_COHORTS);
+    mocks.fetchAdminCohortLists.mockResolvedValue({ cohort: SAMPLE_COHORTS[1], lists: [] });
+
+    await renderAt(`/admin/c/${SAMPLE_COHORTS[1]!.id}`);
+    await flush();
+    expect(host.querySelector('[data-act="open-console"]')).toBeNull();
+    expect(host.querySelector("[data-owner-only-note]")).not.toBeNull();
+
+    mocks.fetchAdminCohortLists.mockResolvedValue({ cohort: SAMPLE_COHORTS[0], lists: [] });
+    await renderAt(`/admin/c/${SAMPLE_COHORTS[0]!.id}`);
+    await flush();
+    expect(host.querySelector('[data-act="open-console"]')?.getAttribute("href")).toBe(
+      `/cohort-console/c/${SAMPLE_COHORTS[0]!.id}`,
+    );
+    expect(host.querySelector("[data-owner-only-note]")).toBeNull();
+  });
+
+  it("on /admin/send: nothing is preselected, confirm names every chosen program, and unknown outcome retries the identical requestId", async () => {
+    mocks.fetchAdminCohorts.mockResolvedValue(SAMPLE_COHORTS);
+    await renderAt("/admin/send");
+    await flush();
+
+    // Nothing preselected
+    const checks = [...host.querySelectorAll<HTMLInputElement>('[data-send-program-list] input[type="checkbox"]')];
+    expect(checks).toHaveLength(2);
+    expect(checks.every((box) => !box.checked)).toBe(true);
+
+    // Fill title + paste 2 lines
+    const titleInput = host.querySelector<HTMLInputElement>('input[aria-label="Title"]')!;
+    const pasteBox = host.querySelector<HTMLTextAreaElement>('[data-bulk-paste] textarea')!;
+    await act(async () => {
+      setInputValue(titleInput, "Opening Night");
+      setInputValue(pasteBox, "Build small tools.\n\nKeep what stays.");
+    });
+
+    // Select 1 program -> talk picker appears; select 2nd -> talk picker disappears
+    await act(async () => { checks[0]!.click(); });
+    expect(host.querySelector('select[aria-label="Talk (optional)"]')).not.toBeNull();
+    await act(async () => { checks[1]!.click(); });
+    expect(host.querySelector('select[aria-label="Talk (optional)"]')).toBeNull();
+
+    // Press "Share with 2 programs" -> inline confirm names BOTH programs
+    const shareBtn = host.querySelector<HTMLButtonElement>('[data-act="send-publish"]')!;
+    expect(shareBtn.textContent).toBe("Share with 2 programs");
+    await act(async () => { shareBtn.click(); });
+    const confirmEl = host.querySelector("[data-send-confirm]")!;
+    expect(confirmEl.textContent).toContain("SNU January");
+    expect(confirmEl.textContent).toContain("Founders Spring");
+
+    // Simulate network drop (unknown outcome) on first confirm
+    mocks.broadcastToAdminCohorts.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="confirm-send"]')!.click();
+    });
+    await flush();
+
+    expect(mocks.broadcastToAdminCohorts).toHaveBeenCalledTimes(1);
+    const firstPayload = mocks.broadcastToAdminCohorts.mock.calls[0]![0] as { requestId: string; groupIds: string[]; publish: boolean };
+    expect(firstPayload.groupIds).toEqual([SAMPLE_COHORTS[0]!.id, SAMPLE_COHORTS[1]!.id]);
+    expect(firstPayload.publish).toBe(true);
+
+    // Form locks and shows ONLY Try again
+    expect(host.querySelector("[data-send-unknown]")?.textContent).toContain("We don't know if this went through");
+    expect(titleInput.disabled).toBe(true);
+    expect(checks[0]!.disabled).toBe(true);
+
+    // Press Try again -> sends the EXACT SAME requestId and renders results linking to each program
+    const okResult: ApiBroadcastToCohortsResult = {
+      requestId: firstPayload.requestId,
+      replayed: true,
+      people: 150,
+      results: [
+        { groupId: SAMPLE_COHORTS[0]!.id, groupName: "SNU January", listId: "l1", status: "published", people: 120 },
+        { groupId: SAMPLE_COHORTS[1]!.id, groupName: "Founders Spring", listId: "l2", status: "published", people: 40 },
+      ],
+    };
+    mocks.broadcastToAdminCohorts.mockResolvedValueOnce(okResult);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="retry-send"]')!.click();
+    });
+    await flush();
+
+    expect(mocks.broadcastToAdminCohorts).toHaveBeenCalledTimes(2);
+    expect(mocks.broadcastToAdminCohorts.mock.calls[1]![0]).toEqual(firstPayload);
+    expect(host.querySelector("[data-send-replayed]")).not.toBeNull();
+    expect(host.querySelector(`[data-send-result-row="${SAMPLE_COHORTS[0]!.id}"] a`)?.getAttribute("href")).toBe(
+      `/admin/c/${SAMPLE_COHORTS[0]!.id}`,
+    );
+  });
+
+  it("restores /admin/send draft with attached talk & rows without key collisions, persists pendingPayload before send, handles 409 safely, and evicts on sign-out", async () => {
+    const scope = { accountId: "admin-a", profileId: "admin-p" };
+    const storageKey = profileStorageKey(scope, "broadcastDraft:send")!;
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        editor: {
+          id: null,
+          status: "draft",
+          revision: 1,
+          title: "Restored Talk List",
+          intro: "",
+          groupMomentId: SAMPLE_COHORTS[0]!.talks[0]!.id,
+          items: [
+            { key: "row-1", kind: "text", body: "Original first line", secondaryText: "", attribution: "", url: "" },
+          ],
+        },
+        bulkRaw: "",
+        selectedIds: [SAMPLE_COHORTS[0]!.id],
+        requestId: "44444444-4444-4444-8444-444444444444",
+      }),
+    );
+
+    // Resolve cohorts asynchronously AFTER initial mount to prove talk isn't cleared before load completes
+    let resolveCohorts!: (rows: ApiAdminCohort[]) => void;
+    mocks.fetchAdminCohorts.mockImplementationOnce(
+      () => new Promise<ApiAdminCohort[]>((resolve) => { resolveCohorts = resolve; }),
+    );
+    await renderAt("/admin/send");
+    await flush();
+    await act(async () => { resolveCohorts(SAMPLE_COHORTS); });
+    await flush();
+
+    // Attached talk survived reload!
+    const talkSelect = host.querySelector<HTMLSelectElement>('select[aria-label="Talk (optional)"]')!;
+    expect(talkSelect.value).toBe(SAMPLE_COHORTS[0]!.talks[0]!.id);
+
+    // Adding a second row, editing it, and removing it MUST NOT overwrite or delete the first restored row
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="add-item"]')!.click();
+    });
+    const textareas = [...host.querySelectorAll<HTMLTextAreaElement>('[data-draft-item] textarea')];
+    expect(textareas).toHaveLength(2);
+    await act(async () => { setInputValue(textareas[1]!, "Second line added after reload"); });
+    expect(textareas[0]!.value).toBe("Original first line");
+    expect(textareas[1]!.value).toBe("Second line added after reload");
+    const removeButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-act="remove-item"]')];
+    await act(async () => { removeButtons[1]!.click(); });
+    const remaining = [...host.querySelectorAll<HTMLTextAreaElement>('[data-draft-item] textarea')];
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]!.value).toBe("Original first line");
+
+    // Singular English pluralization on confirm
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="send-publish"]')!.click();
+    });
+    expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 item with 1 program (120 seats total)?");
+
+    // Persist pendingPayload BEFORE the request settles, while showing calm Sending (NEVER the failure alert)
+    let rejectSend!: (err: unknown) => void;
+    mocks.broadcastToAdminCohorts.mockImplementationOnce(
+      () => new Promise<ApiBroadcastToCohortsResult>((_resolve, reject) => { rejectSend = reject; }),
+    );
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="confirm-send"]')!.click();
+    });
+    expect(host.querySelector("[data-send-unknown]")).toBeNull();
+    expect(host.querySelector("[data-send-sending]")?.textContent).toBe("Sending…");
+    const storedMidFlight = JSON.parse(localStorage.getItem(storageKey) ?? "null") as { pendingPayload?: { requestId: string } } | null;
+    expect(storedMidFlight?.pendingPayload?.requestId).toBe("44444444-4444-4444-8444-444444444444");
+
+    await act(async () => { rejectSend(new ApiError({ status: 409, code: "already_sent", message: "Conflict" })); });
+    await flush();
+    expect(host.querySelector("[data-send-conflict]")).not.toBeNull();
+    expect(host.querySelector(`[data-send-conflict-list] a[href="/admin/c/${SAMPLE_COHORTS[0]!.id}"]`)).not.toBeNull();
+    expect(host.querySelector('[data-act="send-publish"]')).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+
+    // Sign-out clears account-scoped broadcast drafts cleanly
+    localStorage.setItem(storageKey, JSON.stringify({ title: "Leftover" }));
+    await clearUnsentDrafts(scope);
+    expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it("parses single, comma, Gmail angle-bracket, full-width, and spreadsheet bulk emails while matching server validation", () => {
+    const parsed = parseBulkEmails(
+      [
+        "Alice Kim\talice@snu.ac.kr",
+        "Bob Park <BOB@snu.ac.kr>, alice@snu.ac.kr",
+        "Dana Lee, dana@snu.ac.kr",
+        "Dr. Kim, drkim@snu.ac.kr",
+        "mailto:o'brien@snu.ac.kr.",
+        "Email:[bracket@snu.ac.kr]\u200B",
+        "홍길동 <hong@snu.ac.kr> extra@snu.ac.kr",
+        "full1@snu.ac.kr，full2@snu.ac.kr；full3@snu.ac.kr、full4@snu.ac.kr",
+        "carol@snu.ac.kr; bad-token",
+        "good@snu.ac.kr, bobsnu.ac.kr",
+        "Eve <broken@nope>",
+        "a..b@snu.ac.kr",
+        "김철수@snu.ac.kr",
+      ].join("\n"),
+    );
+    expect(parsed.valid).toEqual([
+      "alice@snu.ac.kr",
+      "bob@snu.ac.kr",
+      "dana@snu.ac.kr",
+      "drkim@snu.ac.kr",
+      "o'brien@snu.ac.kr",
+      "bracket@snu.ac.kr",
+      "hong@snu.ac.kr",
+      "extra@snu.ac.kr",
+      "full1@snu.ac.kr",
+      "full2@snu.ac.kr",
+      "full3@snu.ac.kr",
+      "full4@snu.ac.kr",
+      "carol@snu.ac.kr",
+      "good@snu.ac.kr",
+    ]);
+    expect(parsed.duplicatesRemoved).toBe(1);
+    expect(parsed.invalid).toEqual(["bad-token", "bobsnu.ac.kr", "broken@nope", "a..b@snu.ac.kr", "김철수@snu.ac.kr"]);
+  });
+
+  it("on /admin/c/:groupId/people: supports single add, bulk add with confirm, unverified/nameless flags, failed refresh preservation, and 2-tap removal (404/409)", async () => {
+    const cohort = SAMPLE_COHORTS[0]!;
+    mocks.fetchAdminCohortMembers.mockResolvedValue({
+      cohort,
+      members: [
+        { profileId: "admin-p", name: "Admin", email: "team@waka.im", role: "owner", joinedAt: "2027-01-01T00:00:00Z", consented: false, verified: true },
+        { profileId: "p-alice", name: "Alice", email: "alice@snu.ac.kr", role: "member", joinedAt: "2027-01-02T00:00:00Z", consented: false, verified: false },
+      ],
+    });
+    mocks.addAdminCohortMembers.mockResolvedValue({
+      added: [{ profileId: "p-bob", email: "bob@snu.ac.kr", name: "", verified: false }],
+      alreadyIn: [{ profileId: "p-alice", email: "alice@snu.ac.kr", name: "Alice", verified: false }],
+      notFound: ["missing@snu.ac.kr"],
+      invalid: [],
+      people: 2,
+    });
+    mocks.removeAdminCohortMember.mockResolvedValue(undefined);
+
+    await renderAt(`/admin/c/${cohort.id}/people`);
+    await flush();
+
+    // Owner row has no Remove button; unverified member row shows badge & descriptive aria-label
+    expect(host.querySelector('[data-member-row="admin-p"] [data-act="remove-member"]')).toBeNull();
+    const aliceRow = host.querySelector('[data-member-row="p-alice"]')!;
+    expect(aliceRow.textContent).toContain("Email not verified");
+    expect(aliceRow.querySelector<HTMLButtonElement>('[data-act="remove-member"]')!.getAttribute("aria-label")).toBe("Remove Alice");
+
+    // Single email submits directly without bulk confirm
+    const box = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Email addresses"]')!;
+    await act(async () => { setInputValue(box, "solo@snu.ac.kr"); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="add-members"]')!.click(); });
+    await flush();
+    expect(mocks.addAdminCohortMembers).toHaveBeenCalledWith(cohort.id, ["solo@snu.ac.kr"]);
+    expect(host.querySelector("[data-add-confirm]")).toBeNull();
+
+    // Paste 3 emails -> live preview + bulk confirmation required before adding (role=group, not status)
+    mocks.addAdminCohortMembers.mockClear();
+    await act(async () => {
+      setInputValue(box, "alice@snu.ac.kr\nBob <bob@snu.ac.kr>\nmissing@snu.ac.kr\nalice@snu.ac.kr\nalice@snu.ac.kr");
+    });
+    expect(host.querySelector("[data-parsed-preview]")?.textContent).toContain("3 emails ready · 2 duplicates skipped");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="add-members"]')!.click();
+    });
+    const confirmBox = host.querySelector("[data-add-confirm]")!;
+    expect(confirmBox.getAttribute("role")).toBe("group");
+    expect(confirmBox.textContent).toContain("Add 3 people to SNU January");
+
+    // Simulate a refresh failure right after a successful add -> result card MUST stay visible with inline retry!
+    mocks.fetchAdminCohortMembers.mockRejectedValueOnce(new ApiError({ status: 0, message: "Offline" }));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="confirm-add-members"]')!.click();
+    });
+    await flush();
+    expect(mocks.addAdminCohortMembers).toHaveBeenCalledWith(cohort.id, [
+      "alice@snu.ac.kr",
+      "bob@snu.ac.kr",
+      "missing@snu.ac.kr",
+    ]);
+    expect(host.querySelector("[data-result-added]")?.textContent).toContain("bob@snu.ac.kr");
+    expect(host.querySelector("[data-result-added]")?.textContent).toContain("Email not verified");
+    expect(host.querySelector("[data-result-added]")?.textContent).toContain("No name yet");
+    expect(host.querySelector("[data-result-already]")?.textContent).toContain("alice@snu.ac.kr");
+    expect(host.querySelector("[data-result-not-found]")?.textContent).toContain("missing@snu.ac.kr");
+    expect(host.querySelector("[data-refresh-error]")).not.toBeNull();
+
+    // 2-tap removal: 404 treats member as already gone and refreshes cleanly
+    mocks.removeAdminCohortMember.mockRejectedValueOnce(new ApiError({ status: 404, message: "Not found" }));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-member-row="p-alice"] [data-act="remove-member"]')!.click();
+    });
+    expect(mocks.removeAdminCohortMember).not.toHaveBeenCalled();
+    const confirmRemove = host.querySelector<HTMLButtonElement>('[data-act="confirm-remove-member"]')!;
+    expect(confirmRemove.textContent).toBe("Confirm remove");
+    expect(confirmRemove.getAttribute("aria-label")).toBe("Confirm removing Alice");
+    await act(async () => {
+      confirmRemove.click();
+    });
+    await flush();
+    expect(mocks.removeAdminCohortMember).toHaveBeenCalledWith(cohort.id, "p-alice");
+    expect(host.querySelector("[data-remove-error]")).toBeNull();
+
+    // 409 owner-protected remove surfaces clear owner error
+    mocks.removeAdminCohortMember.mockRejectedValueOnce(new ApiError({ status: 409, code: "owner", message: "Owner" }));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-member-row="p-alice"] [data-act="remove-member"]')!.click();
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="confirm-remove-member"]')!.click();
+    });
+    await flush();
+    expect(host.querySelector("[data-remove-error]")?.textContent).toContain("owner");
+  });
+
+  it("on /admin/c/:groupId/people: handles seat_required 403 and missing 404 distinctly", async () => {
+    const cohort = SAMPLE_COHORTS[0]!;
+    mocks.fetchAdminCohortMembers.mockRejectedValueOnce(
+      new ApiError({ status: 403, code: "seat_required", message: "Seat required" }),
+    );
+    await renderAt(`/admin/c/${cohort.id}/people`);
+    await flush();
+    expect(host.querySelector("[data-seat-required]")).not.toBeNull();
+    expect(host.querySelector(`a[href="/admin/c/${cohort.id}"]`)).not.toBeNull();
+
+    mocks.fetchAdminCohortMembers.mockRejectedValueOnce(new ApiError({ status: 404, message: "Not found" }));
+    await renderAt(`/admin/c/other-id/people`);
+    await flush();
+    expect(host.querySelector("[data-people-missing]")?.textContent).toContain("This program isn't available right now.");
+  });
+});

@@ -1331,7 +1331,7 @@ agent's relayed excerpt, an agent's own observation.
 
 ### What a person felt at a line (2026-12-29)
 
-`line_reactions` (migration 0155, `packages/api/src/lib/line-reactions.ts`; the five and
+`line_reactions` (migration 0153, `packages/api/src/lib/line-reactions.ts`; the five and
 what each does are in `packages/web/src/lib/line-reactions.ts`). One press on home. One
 row a line, for the wording it was given to; taken back, the row is deleted.
 
@@ -1425,10 +1425,16 @@ the id out of `tried`, when the inspiration (or an answer or attachment of it) i
 changed, deleted or leaves memory. A question they refused, or talked about, is
 not said by the read.
 
-### An opened inspiration, drawn (2026-12-28)
+### An opened inspiration, drawn (2026-12-28; none is made since 2026-12-29)
 
-`save_drawings` (migration 0143, `lib/save-drawings.ts`), one row per
-inspiration, written the first time the person opens it.
+**Nothing writes these two tables now** (`docs/generation.md`, "Nothing is drawn"). The rows
+stay: they are the person's, in the export and in erasure, and the triggers below still
+take them away. Only a sentence of the first is still read: for a chat begun on it
+(`conversation-opening.ts`), and to take "Not quite" about it from a page left open
+(`correctSaveReaction`).
+
+`save_drawings` (migration 0143), one row per inspiration, was written the first
+time the person opened it.
 
 | Column | |
 | --- | --- |
@@ -1444,23 +1450,17 @@ inspiration, written the first time the person opens it.
 when its inspiration (or an answer or attachment of it), an inspiration in
 `shows`, or a principle in `shows_principles` is changed, deleted or leaves
 memory. A top-of-mind line is kept as the words it was drawn with, with the
-ids of the inspirations it was written from (`under`); the read says whether it
-can still be opened, and shows no drawing once the person refused the line or
-one of those inspirations is gone. Read and written by the person's own
-session on their own profile; another person's id is a 404; none for guests,
-keys or agents. Erased with the account (cascade) and in the profile export
-(`saveDrawings`, the drawn ones). How it is written: `docs/generation.md`,
-"An opened inspiration, drawn once".
+ids of the inspirations it was written from (`under`). Erased with the account
+(cascade) and in the profile export (`saveDrawings`, the drawn ones).
 
-**A chat reply's picture** (`conversation_drawings`, migration 0144,
-`lib/conversation-drawings.ts`) is the same row for the same thing drawn: the
+**A chat reply's picture** (`conversation_drawings`, migration 0144)
+is the same row for the same thing drawn: the
 same columns, shape, rules for being forgotten, and place in the export
 (`conversationDrawings`). Its key is `profile_id`, `conversation_id`,
 `message_id`, with a foreign key to that message, cascade, so it goes with the
 chat. It is a table of its own because its owner is a message, and one table
-with two half-empty owners could not be held to either. A row exists only once
-the person asked. How it is written: `docs/generation.md`, "A reply, seen as a
-picture".
+with two half-empty owners could not be held to either. A row exists only where
+the person asked.
 
 ### Brought in with others (2026-12-29)
 

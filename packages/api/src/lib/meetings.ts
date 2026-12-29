@@ -7,7 +7,10 @@
  *            before: pairs are taken strongest first by what they share that
  *            the cohort does not (`readCohortAffinity`), so each round is a
  *            different classmate and nobody is everyone's. Names only, from
- *            cohort-visible saves.
+ *            cohort-visible saves. Where the organizer set up the week's
+ *            teams, buses and tours, `nearRound` chooses instead
+ *            (`meeting-round.ts`), and the chance to meet that a pair was
+ *            chosen for is kept beside it.
  *   ANSWER   After they meet, each presses one thing: keep talking, or not
  *            now. PRIVATE TO THEM.
  *   MUTUAL   Only the fact that BOTH said keep talking ever leaves the
@@ -17,28 +20,36 @@
  *            keep talking feeds the pod former; a not now feeds nothing, so
  *            it cannot show through who ends up in a pod.
  */
-import { createHash } from 'node:crypto';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 
-import { cohortMeetingAnswers, cohortMeetings, type MeetingAnswer } from '../db/index.js';
+import { cohortGroupingMembers, cohortGroupings, cohortMeetingAnswers, cohortMeetings, groupMoments, groups, type MeetingAnswer } from '../db/index.js';
 import { readCohortAffinity } from './cohort-affinity.js';
 import type { getDb } from './db.js';
+import { nearRound, strongestRound, type Chance, type ChanceKind, type Week } from './meeting-round.js';
 import { allOrNone, heldBack, tooFew } from './outcomes-report.js';
 import { hueOf } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 
-/** Below this pull two people share nothing rare enough to be worth a meeting. */
-export const MEETING_MIN_PULL = 0.3;
-
-const draw = (round: string, id: string) => parseInt(createHash('sha256').update(`${round}:${id}`).digest('hex').slice(0, 8), 16);
-
 async function holdCohort(tx: Db, groupId: string): Promise<void> {
   await tx.execute(sql`SELECT 1 FROM groups WHERE id = ${groupId} FOR UPDATE`);
 }
 
+/** The week as a round reads it, or null where the organizer set up no team, bus or tour. */
+async function readWeek(db: Db, groupId: string): Promise<Week | null> {
+  const groupings = await db.select({ id: cohortGroupings.id, kind: cohortGroupings.kind }).from(cohortGroupings).where(eq(cohortGroupings.groupId, groupId));
+  if (!groupings.length) return null;
+  const [group] = await db.select({ zone: groups.timezone }).from(groups).where(eq(groups.id, groupId));
+  const moments = await db.select({ id: groupMoments.id, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, groupingId: groupMoments.groupingId })
+    .from(groupMoments).where(and(eq(groupMoments.groupId, groupId), isNull(groupMoments.removedAt)));
+  const memberOf = new Map<string, Set<string>>();
+  for (const row of await db.select({ profileId: cohortGroupingMembers.profileId, groupingId: cohortGroupingMembers.groupingId }).from(cohortGroupingMembers).where(eq(cohortGroupingMembers.groupId, groupId)))
+    memberOf.set(row.profileId, (memberOf.get(row.profileId) ?? new Set()).add(row.groupingId));
+  return { zone: group?.zone ?? 'Asia/Seoul', moments, groupings: new Map(groupings.map((row) => [row.id, row.kind])), memberOf };
+}
+
 /** One round of suggestions. Returns how many were made: none, or a number only when five or more people are in it. */
-export async function suggestMeetings(db: Db, groupId: string): Promise<{ suggested: number | null }> {
+export async function suggestMeetings(db: Db, groupId: string, now: Date = new Date()): Promise<{ suggested: number | null }> {
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db;
     await holdCohort(tx, groupId);
@@ -53,38 +64,17 @@ export async function suggestMeetings(db: Db, groupId: string): Promise<{ sugges
     if (people.length < 2) return { suggested: 0 };
     const before = await tx.select({ first: cohortMeetings.firstProfileId, second: cohortMeetings.secondProfileId })
       .from(cohortMeetings).where(eq(cohortMeetings.groupId, groupId));
-    const met = new Set(before.map((row) => `${row.first}:${row.second}`));
-    const count = new Map<string, number>();
-    for (const row of before) for (const id of [row.first, row.second]) count.set(id, (count.get(id) ?? 0) + 1);
     const affinity = await readCohortAffinity(tx, groupId, people);
-
-    /* Strongest pairs first; a person already matched this round waits for
-       the next. Among equal pulls, whoever has had fewer suggestions first,
-       then a draw, so nobody is left out by the alphabet or the clock. */
-    const round = `${groupId}:${before.length}`;
-    const candidates: Array<{ first: string; second: string; pull: number; fewest: number; draw: number }> = [];
-    for (let i = 0; i < people.length; i += 1) {
-      for (let j = i + 1; j < people.length; j += 1) {
-        const first = people[i]!; const second = people[j]!;
-        if (met.has(`${first}:${second}`)) continue;
-        const pull = affinity.between(first, second);
-        if (pull < MEETING_MIN_PULL) continue;
-        candidates.push({ first, second, pull, fewest: (count.get(first) ?? 0) + (count.get(second) ?? 0), draw: draw(round, `${first}:${second}`) });
-      }
-    }
-    candidates.sort((a, b) => b.pull - a.pull || a.fewest - b.fewest || a.draw - b.draw);
-    const taken = new Set<string>();
-    const pairs: Array<[string, string]> = [];
-    for (const pair of candidates) {
-      if (taken.has(pair.first) || taken.has(pair.second)) continue;
-      taken.add(pair.first); taken.add(pair.second);
-      pairs.push([pair.first, pair.second]);
-    }
+    const input = { people, between: affinity.between, before: before.map((row) => [row.first, row.second] as const), round: `${groupId}:${before.length}` };
+    const week = await readWeek(tx, groupId);
+    const pairs: Array<{ first: string; second: string; chance?: Chance | null }> = week
+      ? nearRound({ ...input, week, now, mutual: await readMutualPairs(tx, groupId) }) : strongestRound(input);
     if (pairs.length) {
-      await tx.insert(cohortMeetings).values(pairs.map(([first, second]) => ({ groupId, firstProfileId: first, secondProfileId: second })))
+      await tx.insert(cohortMeetings).values(pairs.map(({ first, second, chance }) => ({ groupId, firstProfileId: first, secondProfileId: second,
+        chanceMomentId: chance?.momentId ?? null, chanceEveningAt: chance?.kind === 'evening' ? chance.at : null })))
         .onConflictDoNothing();
     }
-    return { suggested: tooFew(new Set(pairs.flat()).size) ? null : pairs.length };
+    return { suggested: tooFew(2 * pairs.length) ? null : pairs.length };
   });
 }
 
@@ -115,6 +105,29 @@ export async function readMyMeetings(db: Db, groupId: string, profileId: string)
     mine: row.mine ?? null,
     both: Boolean(row.both),
   }));
+}
+
+/**
+ * The chance to meet each of my meetings was chosen for, where it still
+ * stands: not once its moment is off the schedule, nor once either of the two
+ * is no longer in the tour, bus or team it belonged to. A moment's time is the
+ * schedule's now, not the one it had then; an evening is what it was.
+ *
+ * SERVED TO NOBODY YET. How a match is shown is not decided, and a chance says
+ * something of the other person too (the bus they are on), which the notice
+ * they said yes to does not speak of.
+ */
+export async function readMeetingChances(db: Db, groupId: string, profileId: string): Promise<Map<string, Chance | null>> {
+  const rows = await db.execute(sql`
+    SELECT m.id, gm.id AS moment_id, coalesce(gm.starts_at, m.chance_evening_at) AS at,
+      CASE WHEN gm.id IS NULL THEN 'evening' ELSE coalesce(cg.kind, 'everyone') END AS kind
+    FROM cohort_meetings m
+    LEFT JOIN group_moments gm ON gm.id = m.chance_moment_id AND gm.group_id = m.group_id AND gm.removed_at IS NULL
+      AND (gm.grouping_id IS NULL OR (SELECT count(*) FROM cohort_grouping_members p
+        WHERE p.grouping_id = gm.grouping_id AND p.profile_id IN (m.first_profile_id, m.second_profile_id)) = 2)
+    LEFT JOIN cohort_groupings cg ON cg.id = gm.grouping_id
+    WHERE m.group_id = ${groupId} AND (m.first_profile_id = ${profileId} OR m.second_profile_id = ${profileId})`) as unknown as Array<{ id: string; moment_id: string | null; at: string | Date | null; kind: ChanceKind }>;
+  return new Map(rows.map((row) => [row.id, row.at === null ? null : { kind: row.kind, momentId: row.moment_id, at: new Date(row.at) }]));
 }
 
 /**

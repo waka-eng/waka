@@ -6,6 +6,8 @@ import { parseAppLink } from '../lib/platform/links';
 import { useAuth } from '../lib/auth-context';
 import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
+import { listenForNotices, noticesFor } from '../lib/notices';
+import { useBackLeavesHome } from '../lib/platform/android-back';
 import { currentKeep, endKeep, keepFor } from '../lib/onboarding-answers';
 
 /** The session was adopted; ask for it a few times (never sleeping after
@@ -21,7 +23,8 @@ async function refreshWithPatience(refresh: () => Promise<unknown>, stopped: () 
 export function MobileShell() {
   const navigate = useNavigate();
   const navigation = useRef(navigate); navigation.current = navigate;
-  const { refresh } = useAuth();
+  const { refresh, unanswered, profile } = useAuth();
+  const person = profile?.type === 'human' ? profile.id : null;
   const refreshAuth = useRef(refresh); refreshAuth.current = refresh;
   const diagnosticFailure = useRef(false);
   const [connected, setConnected] = useState<boolean | null>(null);
@@ -102,7 +105,22 @@ export function MobileShell() {
     }).catch(() => { if (!stopped) setConnected(false); });
     return () => { stopped = true; release?.(); };
   }, []);
-  if (!isMobileBuild || connected !== false) return null;
+  useBackLeavesHome();
+  /* Who may be told things on this phone, looked at again when they come back to it. */
+  useEffect(() => {
+    if (!isMobileBuild) return;
+    const look = () => { if (document.visibilityState === 'visible') void noticesFor(person); };
+    look(); document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [person]);
+  useEffect(() => {
+    if (!isMobileBuild) return;
+    let stopped = false, release: (() => void) | undefined;
+    void listenForNotices(path => { if (!stopped) navigation.current(path); }).then(end => { if (stopped) end(); else release = end; });
+    return () => { stopped = true; release?.(); };
+  }, []);
+  /* The waiting page says it already, and asks again by itself. */
+  if (!isMobileBuild || connected !== false || unanswered) return null;
   const locale = readStoredLocale();
   return <div role="status" style={{ position: 'fixed', zIndex: 20000, top: 'env(safe-area-inset-top, 0px)', left: 0, right: 0, padding: '12px 16px', background: '#171c26', color: '#e9e5db', fontSize: 14, textAlign: 'center' }}>
     <span>{t(locale, 'mobileConnectionUnavailable')}</span>{' '}
