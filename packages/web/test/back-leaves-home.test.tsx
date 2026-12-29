@@ -15,7 +15,8 @@ const PHONE = vi.hoisted(() => ({ os: 'android', back: new Set<(event: { canGoBa
 vi.mock('../src/lib/platform', async original => ({ ...await original<typeof import('../src/lib/platform')>(), isMobileBuild: true }));
 vi.mock('@capacitor/core', async original => ({ ...await original<object>(), Capacitor: { getPlatform: () => PHONE.os } }));
 vi.mock('@capacitor/app', () => ({ App: { minimizeApp: PHONE.away, addListener: async (_name: string, run: (event: { canGoBack: boolean }) => void) => { PHONE.back.add(run); return { remove: async () => { PHONE.back.delete(run); } }; } } }));
-import { useBackLeavesHome, useNativeBack } from '../src/components/SurfaceHeader';
+import { useNativeBack } from '../src/components/SurfaceHeader';
+import { useBackLeavesHome } from '../src/lib/platform/android-back';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const surfaceBack = vi.fn();

@@ -7,7 +7,7 @@ import { useAuth } from '../lib/auth-context';
 import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
 import { listenForNotices, noticesFor } from '../lib/notices';
-import { useBackLeavesHome } from './SurfaceHeader';
+import { useBackLeavesHome } from '../lib/platform/android-back';
 import { currentKeep, endKeep, keepFor } from '../lib/onboarding-answers';
 
 /** The session was adopted; ask for it a few times (never sleeping after
