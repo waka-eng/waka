@@ -20,7 +20,7 @@ import {createConversation,fetchConversation,fetchConversationReply,listConversa
 import {ConversationPanel} from '../src/components/ConversationPanel';
 import {WeekOutboxFlush} from '../src/components/WeekOutboxFlush';
 import {forgetChatOutbox} from '../src/lib/chat-outbox';
-import {leftUnsent} from '../src/lib/conversation-drafts';
+import {leftUnsent,storeConversationDraft} from '../src/lib/conversation-drafts';
 const scope={accountId:me.account.id,profileId:me.profile.id},id='33333333-3333-4333-8333-333333333333';
 let root:Root,host:HTMLDivElement,online:boolean,refuses:boolean;const kept=new Map<string,string>();
 const chat=(at=id):ApiConversation=>({id:at,profileId:scope.profileId,revision:kept.size,createdAt:'2026-12-28T00:00:00Z',updatedAt:'2026-12-28T00:00:00Z',generationEnabled:false,messages:[...kept].map(([message,content],n)=>({id:message,content,role:'user',profileId:scope.profileId,conversationId:at,position:n+1,createdAt:'2026-12-28T00:00:00Z'}))} as unknown as ApiConversation);
@@ -92,4 +92,13 @@ it('closed with a message waiting while the chat went on elsewhere: it goes into
   const keep=vi.mocked(saveConversationMessage).getMockImplementation()!;
   vi.mocked(saveConversationMessage).mockImplementation(async(...call)=>{if(call[2].revision!==7)throw new ApiError({status:409,code:'conversation_moved',message:'New messages arrived.'});return keep(...call);});
   await back();expect([...kept.values()]).toEqual(['늦게 가는 말']);expect(drafts()).toEqual([]);
+});
+it('a photo waiting in a closed chat that was deleted elsewhere is not lost without a word: the new chat is marked, and says so (2026-12-29)',async()=>{
+  const photo={id:crypto.randomUUID(),type:'image' as const,name:'x.png',contentType:'image/png',size:9};
+  storeConversationDraft(scope,id,{id:crypto.randomUUID(),writer:crypto.randomUUID(),updatedAt:Date.now(),content:'',revision:3,pending:true,attachments:[photo]});
+  vi.mocked(saveConversationMessage).mockImplementation(async()=>{throw new ApiError({status:404,message:'gone'});});
+  await show(false);await back();
+  expect(leftUnsent(scope,undefined,undefined,true)).toMatchObject({journal:'new:general',value:{content:'',photoLeft:true}});
+  await show(null);expect(host.textContent).toContain('지운 대화에 있던 사진이나 파일은 못 옮겼어요. 다시 추가해 주세요.');
+  await show(false);expect(drafts()).toEqual([]);
 });

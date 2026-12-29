@@ -32,7 +32,7 @@
  */
 import { createInspiration, fetchInspiration, fetchInspirationSaveRequest, type ApiInspiration, type CreateInspirationRequest } from "./api";
 import { ApiError } from "./api/http";
-import { placeInCohort } from "./api/cohorts";
+import { forgetCohortPlacements, placeSaveInCohort } from "./cohort-placement";
 import { DraftProblem } from "./draft-problem";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
 import { clearInspirationDrafts, loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
@@ -102,6 +102,18 @@ function tell(news: OutboxNews): void { for (const watcher of [...watching]) wat
 /** How many saves are still waiting to be sent (never shown as a number). */
 export function weekOutboxWaiting(scope: ProfileStorageScope): number {
   return read(scope).filter((row) => !row.refused).length;
+}
+/** Everyone on this account something waits for, them first: an agent's memory
+    has a line of its own, and nobody signs in as an agent to send it. */
+export function outboxOwners(first: ProfileStorageScope): ProfileStorageScope[] {
+  const mine = `waka.profile:${encodeURIComponent(first.accountId)}:`, end = ":weekOutbox", owners = [first];
+  try {
+    for (const name of Object.keys(localStorage)) {
+      const profileId = name.startsWith(mine) && name.endsWith(end) ? decodeURIComponent(name.slice(mine.length, -end.length)) : "";
+      if (profileId && profileId !== first.profileId) owners.push({ accountId: first.accountId, profileId });
+    }
+  } catch { /* nothing readable waits */ }
+  return owners.filter((owner) => weekOutboxWaiting(owner) > 0);
 }
 /** The oldest save the server refused, until it is opened. */
 export function refusedSave(scope: ProfileStorageScope): string | null {
@@ -304,15 +316,16 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
     made = await within(signal, (own) => createInspiration(body, { ...owner, requestId: entry.requestId, signal: own }));
     id = made.id;
   }
-  /* Recorded before the placement, so a placement that fails is retried
-     against this save and never makes a second one. */
+  /* Recorded before the placement, so a placement that fails never makes a
+     second save. */
   if (!entry.inspirationId) { await mark({ inspirationId: id }); await settleFiles(scope, entry, id); }
   if (made) landed(made);
-  if (entry.placement) {
-    const place = entry.placement;
-    try { await within(signal, (own) => placeInCohort(id!, place.groupId, place.momentId, own)); }
-    catch (error) { if (!(error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status))) throw error; /* the save stays, private */ }
-  }
+  /* It waits with every other press about where a save stands, one for each
+     save: kept here too, this older one could go after a later "make it
+     private" (2026-12-29). Refused, the save stays, private. It is written
+     down at once and not waited for: one that never answers must not hold back
+     the saves behind this one. */
+  if (entry.placement) void placeSaveInCohort(scope, id, entry.placement.groupId, entry.placement.momentId).catch(() => undefined);
 }
 
 /**
@@ -335,6 +348,7 @@ export async function reopenRefused(scope: ProfileStorageScope, requestId: strin
 
 /** The account is gone: so is everything of it that was waiting here. */
 export async function forgetWaitingSaves(scope: ProfileStorageScope): Promise<void> {
+  forgetCohortPlacements(scope);
   await change(scope, () => []);
   await clearInspirationDrafts(scope, { waitingToo: true });
 }

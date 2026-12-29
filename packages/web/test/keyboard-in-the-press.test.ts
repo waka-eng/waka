@@ -44,3 +44,14 @@ it('opens home\'s own note in the press, and waits only for a wall still winding
   expect(now).toBeGreaterThan(0);
   expect(now).toBeLessThan(press.indexOf('setNewInspirationRequested(true)'));
 });
+it('gives over what was typed however long home took, and forgets a press with nothing typed', () => {
+  pointer(false);
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  handToHome({ kind: 'write' });
+  (document.activeElement as HTMLInputElement).value = '빵집 앞';
+  now.mockReturnValue(1_040_000);
+  expect(takeHandedToHome()).toEqual({ kind: 'write', words: '빵집 앞' });
+  handToHome({ kind: 'write' }); now.mockReturnValue(1_080_000);
+  expect(takeHandedToHome()).toBeNull();
+  now.mockRestore();
+});

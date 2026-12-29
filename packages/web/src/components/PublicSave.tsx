@@ -8,9 +8,8 @@
 import { useEffect, useState } from "react";
 
 import { readPlacement } from "../lib/api/cohorts";
-import { ApiError } from "../lib/api/http";
 import type { CohortSeat } from "../lib/cohort-membership";
-import { placementWaits, placeSaveInCohort, takeSaveOutOfCohort } from "../lib/cohort-placement";
+import { keyOf, placeSaveInCohort, pressKept, takeSaveOutOfCohort, useKeptPresses } from "../lib/cohort-placement";
 import { t, type MessageKey, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { momentAt } from "../lib/week-moment";
@@ -24,34 +23,29 @@ export function PublicSave({ id, savedMs, scope, seat, locale, onFailed }: {
   const [placed, setPlaced] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const { accountId, profileId } = scope;
+  const key = keyOf({ what: "save", groupId: seat.id, id });
+  const tell = (words: MessageKey | null) => onFailed(words ? t(locale, words) : "");
+  const waits = useKeptPresses(scope, ({ press, now }) => {
+    if (press.what !== "save" || keyOf(press) !== key) return;
+    if (now === "landed") { setPlaced(press.in); tell(null); }
+    if (now === "refused") { setPlaced(!press.in); tell(press.in ? "cohortPutFailed" : "cohortTakeOutFailed"); }
+    if (now === "waits") tell("worldSendsItself");
+  });
   useEffect(() => {
-    if (placementWaits({ accountId, profileId }, id, seat.id)) { setPlaced(true); return; }
+    /* Pressed before, and not gone yet: going in, it is shown public so it can
+       be taken back; made private, it still is public, and says why. */
+    if (pressKept({ accountId, profileId }, key)) { setPlaced(true); const said = waits(key); if (said) tell(said); return; }
     const asked = new AbortController();
     readPlacement(id, seat.id, asked.signal).then((is) => { if (!asked.signal.aborted) setPlaced(is); }, () => undefined);
     return () => asked.abort();
-  }, [id, seat.id, accountId, profileId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once for each save opened
+  }, [id, key, seat.id, accountId, profileId]);
   if (placed === null) return null;
   const press = async () => {
-    const say = (key: MessageKey) => onFailed(t(locale, key));
-    setBusy(true); onFailed("");
-    let sent = false;
-    try {
-      if (placed) { await takeSaveOutOfCohort(scope, id, seat.id); setPlaced(false); }
-      else {
-        await placeSaveInCohort(scope, id, seat.id, momentAt(seat.moments, savedMs)?.id ?? null);
-        sent = true;
-        /* A refusal is dropped without a word there: what is said here is
-           what the server holds, or that it still waits for the network. */
-        const is = placementWaits(scope, id, seat.id) || await readPlacement(id, seat.id);
-        setPlaced(is);
-        if (!is) say("cohortPutFailed");
-      }
-    } catch (error) {
-      /* Sent, and nobody could say how it ended: shown as in, so it can be
-         taken out. Never "only you" when it may not be. */
-      if (sent && !(error instanceof ApiError)) setPlaced(true);
-      else say(placed ? "cohortTakeOutFailed" : "cohortPutFailed");
-    }
+    setBusy(true); tell(null);
+    /* On its way: what became of it is told above. */
+    await (placed ? takeSaveOutOfCohort(scope, id, seat.id) : placeSaveInCohort(scope, id, seat.id, momentAt(seat.moments, savedMs)?.id ?? null)).catch(() => undefined);
+    if (pressKept(scope, key)) setPlaced(true);
     setBusy(false);
   };
   return <PublicChoice on={placed} onChange={() => void press()} scope={scope} locale={locale} disabled={busy} />;

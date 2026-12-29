@@ -1,5 +1,5 @@
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
-import { mayGoYet, useAgainByItself, usePressGoes } from "../lib/again-by-itself";
+import { mayGoYet, useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import {askAhead} from '../lib/opening-ahead';
 import { sameWords } from '../lib/same-words';
 import {chatOnSubject} from '../lib/chat-subjects';
@@ -7,10 +7,11 @@ import { startJourney } from '../lib/journey-performance';
 import { AskWords, ReadingBubbleText, BubbleFoot, type BubbleRow } from '../components/ReadingBubbleText';
 import { PrincipleQuestion, type PrincipleOnward } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
+import { pastedFiles } from '../lib/pasted';
 import { takeHandedToHome } from '../lib/bar-handoff';
 import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/cohort-placement';
 import { enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
-import { useSaveOutbox } from '../lib/use-save-outbox';
+import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
 import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
@@ -923,7 +924,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const pick = viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple ? null : viewNavigation.view?.principleId ?? null;
   /* Which of them stand in the person's cohort (phase 5). Read again when a
      sentence or what it wins over changes: a rewrite takes it out. */
-  const principleCohort = usePrincipleCohort(memoryProfileId, useMemo(() => principles.map(row => `${row.id}:${row.statementRevision ?? ""}:${row.chosenOver ?? ""}`).join("|"), [principles]), pick !== null);
+  const principleCohort = usePrincipleCohort(storageScope, useMemo(() => principles.map(row => `${row.id}:${row.statementRevision ?? ""}:${row.chosenOver ?? ""}`).join("|"), [principles]), pick !== null);
   /* `over`: what they say these words win over, typed by them or empty
      (principles-find-people, phase 4). Opened with their own earlier answer
      and never with anything WAKA wrote. */
@@ -1940,7 +1941,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      has nothing beside it and no dot, and stands until it is opened; whatever
      answers a save just made is said first. */
   const outbox = useSaveOutbox(storageScope);
-  const refused = atWall.kind === 'self' ? outbox.refused : null;
+  const refusedSave = atWall.kind === 'self' ? outbox.refused : null;
+  /* SO IS AN EDIT THAT WILL NOT GO BY ITSELF (2026-12-29): changed on another
+     device too, or refused. It was dropped from what waits with no word, and
+     signing out deleted it. It is opened where it is, with both versions in it. */
+  const editToSee = useEditToLookAt(storageScope?.accountId);
+  const refused = refusedSave ?? (atWall.kind === 'self' && editToSee ? `edit:${editToSee.id}` : null);
   const correcting = notQuite !== null || hunchStep !== null;
   /* ═══ WHAT WAKA SAID OF THE NEWEST SAVE IS A LINE OF ITS OWN (founder law:
      the world never moves unless the person moved it; found by walking a first
@@ -6175,6 +6181,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
       startNewInspiration();
     } catch { setMouthNote(say('worldDraftKeepFailed')); }
   };
+  const openStuck = () => {
+    if (refusedSave) { void openRefused(refusedSave); return; }
+    if (!editToSee) return;
+    const { id, profileId } = editToSee, nav = viewNavigationRef.current;
+    nav.write({ ...EMPTY_VIEW, wallId: profileId === storageScope?.profileId ? null : profileId, open: 'saves', note: id });
+  };
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
   const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
@@ -6289,7 +6301,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!press) return;
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
-    else handedRef.current.startNewInspiration(press.words);
+    else {
+      /* TYPED WHILE HOME WAS COMING, OVER WORDS ALREADY THERE (2026-12-29):
+         they go on the line after them. They were thrown away. */
+      const typed = press.words?.trim(), before = draftRef.current.trimEnd();
+      if (typed && before.trim()) { draftRef.current = `${before}\n${typed}`; setDraft(draftRef.current); }
+      handedRef.current.startNewInspiration(typed);
+    }
   }, [phase, composerDraft.ready]);
 
   /* ═══ THE SAVE RULE, SAID ONCE, AND NOW ACTUALLY ONCE ═════════════════
@@ -7714,24 +7732,28 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [principlesStale, setPrinciplesStale] = useState(false);
   const rereadPrinciples = useCallback(() => reloadPrinciples().then(() => setPrinciplesStale(false), () => setPrinciplesStale(true)), [reloadPrinciples]);
   useAgainByItself(principlesStale, rereadPrinciples);
-  const principleGoes = usePressGoes(), principleWaits = useRef(false);
+  /* ONE FOR EACH PRINCIPLE (2026-12-29): an act on another took this one's place, and it never went. */
+  const principleGoes = usePressesGo(), principleWaits = useRef(new Set<string>());
   /* SAID WHERE IT WAS PRESSED. A principle's page has no creature on it, so
      what went wrong with an act there was said in a bubble nobody could see. */
-  const [pSays, setPSays] = useState<{ id: string; words: string } | null>(null);
+  const [pSays, setPSays] = useState<Readonly<Record<string, string>>>({});
+  const sayOfPrinciple = (id: string, words = '') => setPSays(was => ({ ...was, [id]: words }));
+  /** They went on to something else about this one: what they pressed before is not theirs any more. */
+  const forgetPrinciplePress = (id: string) => { principleGoes.forget(id); principleWaits.current.delete(id); sayOfPrinciple(id); };
   const actOnPrinciple = useCallback((id: string, work: () => Promise<unknown>, refused: string, wrote = false) => {
-    setPBusy(true); setPSays(null);
-    void principleGoes.go(async () => {
+    setPBusy(true); sayOfPrinciple(id);
+    void principleGoes.go(id, async () => {
       try { await work(); }
       catch (err) {
         const moved = (err as { status?: number })?.status === 409;
         if (moved) void rereadPrinciples();
-        principleWaits.current = mayGoYet(err);
-        const words = mayGoYet(err) ? say('worldSendsItself') : moved ? say('worldPrincipleChangedElsewhere') : wrote && (err as { status?: number })?.status === 400 ? say('worldPrincipleTooLong') : whyFailed(err, refused);
-        setPSays({ id, words }); setCharSay(words);
+        if (mayGoYet(err)) principleWaits.current.add(id); else principleWaits.current.delete(id);
+        const words = mayGoYet(err) ? say('worldSendsWhileOpen') : moved ? say('worldPrincipleChangedElsewhere') : wrote && (err as { status?: number })?.status === 400 ? say('worldPrincipleTooLong') : whyFailed(err, refused);
+        sayOfPrinciple(id, words); setCharSay(words);
         throw err;
       }
-      setPSays(null);
-      if (principleWaits.current) { principleWaits.current = false; setCharSay(''); }
+      sayOfPrinciple(id);
+      if (principleWaits.current.delete(id)) setCharSay('');
       await rereadPrinciples();
     }).finally(() => setPBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -8921,15 +8943,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
      a card used to leave the page for a second list of the same sentences
      on another ground (docs/six-laws.md). `above` and `below` are the cards
      beside it on the page, which is what the arrows move it past. */
-  const dropPDraft = () => { principleGoes.forget(); setPSays(null); if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
-  const writePDraft = (next: { id: string; text: string; over: string }) => { principleGoes.forget(); setPSays(null); setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
+  const dropPDraft = () => { if (pDraft) forgetPrinciplePress(pDraft.id); if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
+  const writePDraft = (next: { id: string; text: string; over: string }) => { forgetPrinciplePress(next.id); setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
   /** "<" and Escape while one is being edited: out of the edit, and with words typed it asks. */
   const leavePDraft = () => {
     if (pBusy) return;
     const was = principles.find(row => row.id === pDraft?.id);
     if (pDraft && was && (pDraft.text !== was.statement || pDraft.over !== (was.chosenOverByOwner ? was.chosenOver ?? "" : ""))) setPLeaving(true); else dropPDraft();
   };
-  const principleSaid = (pr: ApiPrinciple) => pSays?.id === pr.id ? <span className="jar-principle-ask" role="status" data-principle-said>{pSays.words}</span> : null;
+  const principleSaid = (pr: ApiPrinciple) => {
+    const out = principleCohort.said(pr.id), words = pSays[pr.id] || (out ? say(out) : "");
+    return words ? <span className="jar-principle-ask" role="status" data-principle-said>{words}</span> : null;
+  };
   const editPrinciple = (pr: ApiPrinciple) => pDraft?.id !== pr.id ? null : (
     <>
       <textarea
@@ -9037,7 +9062,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {pPutting !== pr.id && atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision ? (
         principleCohort.isIn(pr.id)
           ? <PublicWord on locale={locale} who={say("principlePublicWho")} data-principle-cohort="out" disabled={pBusy} onPress={() => {
-              actOnPrinciple(pr.id, () => principleCohort.takeOut(pr.id), say("worldNotSaved"));
+              /* Kept on the device, so nothing pressed next can lose it. A share of it still waiting is over. */
+              forgetPrinciplePress(pr.id);
+              void principleCohort.takeOut(pr.id).catch(() => undefined);
             }} />
           : <PublicWord on={false} locale={locale} data-principle-cohort="in" disabled={pBusy} onPress={() => { setPGoing(null); setPPutting(pr.id); }} />
       ) : null}
@@ -9096,7 +9123,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
         {principleSaid(pr)}
         <span className="jar-ask jar-principle-actions">
-          <button type="button" className="jar-principle-quiet" onClick={() => { principleGoes.forget(); setPSays(null); setPGoing(null); }}>{say("worldCancel")}</button>
+          <button type="button" className="jar-principle-quiet" onClick={() => { forgetPrinciplePress(pr.id); setPGoing(null); }}>{say("worldCancel")}</button>
           <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>{pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}</button>
         </span>
       </> : pPutting === pr.id ? <>
@@ -9105,7 +9132,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
         {principleSaid(pr)}
         <span className="jar-ask jar-principle-actions">
-          <button type="button" className="jar-principle-quiet" onClick={() => { principleGoes.forget(); setPSays(null); setPPutting(null); }}>{say("worldCancel")}</button>
+          <button type="button" className="jar-principle-quiet" onClick={() => { forgetPrinciplePress(pr.id); setPPutting(null); }}>{say("worldCancel")}</button>
           <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
             actOnPrinciple(pr.id, () => principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale).then(() => setPPutting(null)), say("worldNotSaved"));
           }}>{say("publicYes")}</button>
@@ -9552,7 +9579,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     };
     const pasted = (event: ClipboardEvent) => {
       if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
-      const files = [...(event.clipboardData?.files ?? [])];
+      const files = pastedFiles(event.clipboardData);
       const words = files.length ? '' : plainListText(event.clipboardData?.getData('text/plain') ?? '').trim();
       if (!files.length && !(words && arrivals.current.takesWords)) return;
       event.preventDefault();
@@ -10857,11 +10884,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   void addInspirationFiles([...event.dataTransfer.files]);
                 }}
                 onPaste={event => {
-                  if (!event.clipboardData.files.length) return;
+                  const files = pastedFiles(event.clipboardData);
+                  if (!files.length) return;
                   event.preventDefault();
                   setCharSay('');
                   setDrawerOpen(true);
-                  void addInspirationFiles([...event.clipboardData.files]);
+                  void addInspirationFiles(files);
                 }}
               />
 
@@ -11730,7 +11758,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading"><BreathWords text={say('worldSaveRefused')} /></span>
                 <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => void openRefused(refused)}>{say('worldSaveRefusedOpen')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={openStuck}>{say('worldSaveRefusedOpen')}</button>
                 </span>
               </span>
             </div>

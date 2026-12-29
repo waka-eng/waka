@@ -304,3 +304,15 @@ it('draws a picture on the note from the one left edge, in the note being writte
   expect(saved).toMatch(/border-radius: var\(--r-row\);/);
   expect(css, 'the opened save lets a picture stand taller than the note did').toMatch(/\.waka-note-picture \.waka-note-picture-open \{ width: min\(100%, max\(68dvh \* var\(--pic-ratio, 1\), \(68dvh \* var\(--pic-ratio, 1\) - 94%\) \* 999\)\); \}/);
 });
+
+/* EXCEL AND POWERPOINT PUT A PICTURE OF THE WORDS BESIDE THEM (2026-12-29): home opened its page on the picture. */
+it('opens on the words when what was copied is words with a picture of them, and leaves them to a field', async () => {
+  await home();
+  let event!: Event;
+  await act(async () => { event = pasteInto(document.body, 'A line from a slide.', [shot('image.png')]); });
+  expect(event.defaultPrevented).toBe(true); await wait();
+  expect(words()!.value).toBe('A line from a slide.');
+  expect(world!.container.querySelector('.jar-inspiration-composer .jar-tile')).toBeNull();
+  await act(async () => { event = pasteInto(words()!, 'more', [shot('image.png')]); });
+  expect(event.defaultPrevented, 'the field was not left its words').toBe(false);
+});

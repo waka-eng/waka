@@ -76,6 +76,7 @@ import { discardHeldAnswers } from './onboarding-answers';
 import { clearInspirationDrafts } from './inspiration-draft-store';
 import { forgetSearches } from './list-view-state';
 import { dropSharedPictures } from './shared-pictures';
+import { forgetAllBytes } from './staged-bytes';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 /**
@@ -136,15 +137,20 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
      fingerprints only, but this account's all the same. */
   clearDraftLineageRecords(scope);
   forgetSearches(scope);
+  forgetAllBytes();
   for (const prefix of UNSENT_KEY_PREFIXES) {
     try { clearPrefix(scope, prefix); } catch { /* best effort */ }
   }
 
   // Saved-note edits can belong to any agent this account administers. One
-  // they saved and that waits to be sent was submitted, as a waiting save was.
+  // they saved, and that waits to be sent or needs a look, was submitted, as a
+  // waiting save was: it stays, and home says so when they are back.
   try {
     const accountPrefix = `waka.profile:${encodeURIComponent(scope.accountId)}:`;
-    for (const key of Object.keys(localStorage)) if (key.startsWith(accountPrefix) && key.slice(accountPrefix.length).includes(':noteEdit:') && !JSON.parse(localStorage.getItem(key) ?? 'null')?.send) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) if (key.startsWith(accountPrefix) && key.slice(accountPrefix.length).includes(':noteEdit:') ) {
+      const row = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (!row?.send && !row?.look) localStorage.removeItem(key);
+    }
   } catch { /* logout still completes if device storage is unavailable */ }
 
   /* Everything above has already happened by the time this promise exists. */

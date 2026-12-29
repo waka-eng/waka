@@ -67,7 +67,7 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
       vi.mocked(createFeedback).mockRejectedValueOnce(new ApiError({ status: 0, message: 'none' }));
       answered.mockRejectedValueOnce(new Error('list'));
       await mount(variant); await press('yes');
-      expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. It will send itself.');
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. Leave this page open and it will send itself.' /* REPLACES 'Not sent yet. It will send itself.': it is held by this page alone, so it goes only while the page is open (2026-12-29) */);
       await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
       expect(createFeedback).toHaveBeenCalledTimes(2); expect(heard).toHaveBeenCalledTimes(1);
       expect(host.querySelector('[role="alert"]')).toBeNull();
@@ -155,7 +155,7 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
   it('an answer that did not save says so and stays a question', async () => {
     vi.mocked(createFeedback).mockRejectedValueOnce(new Error('offline'));
     await mount(variant); await press('yes');
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. It will send itself.' /* REPLACES 'Couldn’t save your answer.': it goes by itself (2026-12-29) */);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. Leave this page open and it will send itself.' /* REPLACES 'Not sent yet. It will send itself.': it is held by this page alone, so it goes only while the page is open (2026-12-29) */);
     expect(answered).not.toHaveBeenCalled();
     expect(principleQuestion([row('a', 1)], 'p1')?.id, 'a failed answer ended the visit').toBe('a');
   });
@@ -239,7 +239,7 @@ describe('after a yes: I knew this / I hadn\'t seen this', () => {
   it('a second answer that did not save says so and can be pressed again', async () => {
     vi.mocked(answerFeedbackNovelty).mockRejectedValueOnce(new Error('offline'));
     await saidYes(); await press('new');
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. It will send itself.' /* REPLACES 'Couldn’t save your answer.': it goes by itself (2026-12-29) */);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. Leave this page open and it will send itself.' /* REPLACES 'Not sent yet. It will send itself.': it is held by this page alone, so it goes only while the page is open (2026-12-29) */);
     await press('new');
     expect(answerFeedbackNovelty).toHaveBeenCalledTimes(2);
     expect(principleQuestion([], 'p1')).toBeNull();

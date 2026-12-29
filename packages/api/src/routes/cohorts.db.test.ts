@@ -164,8 +164,14 @@ describe('two students, one cohort', () => {
     expect(await othersRead()).toContain(MIXED);
     expect((await placement(b))[0], 'a classmate reads it in the field, never through the owner\'s door').toBe(404);
 
-    /* and out again */
-    expect((await appFor(a).request(at, { method: 'DELETE' })).status).toBe(200);
+    /* and out again. A press the phone kept says whose it is: sent while
+       somebody else is signed in, it is not answered "done" (it takes nothing
+       out), so it goes on waiting for the one who pressed it (2026-12-29). */
+    const kept = `${at}?as=${a.profileId}`, elsewhere = await appFor(b).request(kept, { method: 'DELETE' });
+    expect([elsewhere.status, ((await elsewhere.json()) as { code?: string }).code]).toEqual([409, 'another_account']);
+    expect((await appFor(b).request(`/api/groups/${cohort.id}/pod-yes?as=${a.profileId}`, put({ city: null }))).status, 'a yes to a pod under another person').toBe(409);
+    expect((await placement(a))[1]).toEqual({ inCohort: true, momentId });
+    expect((await appFor(a).request(kept, { method: 'DELETE' })).status).toBe(200);
     expect(await placement(a)).toEqual([200, { inCohort: false, momentId: null }]);
     expect(await othersRead()).not.toContain(mine);
     expect(await othersRead()).not.toContain('big company');

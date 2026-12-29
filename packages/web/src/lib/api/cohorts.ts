@@ -63,9 +63,12 @@ export async function listCohortMoments(groupId: string, signal?: AbortSignal): 
   return (await getJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), "Could not read the schedule", signal)).moments;
 }
 
+/** Whose press it is. One sent long after it was pressed must never land on whoever is signed in by then: the server refuses it (`another_account`). */
+const pressedAs = (profileId?: string) => (profileId ? `?as=${encodeURIComponent(profileId)}` : "");
+
 /** Put one of my saves in the cohort, under a moment or none. Repeating it is harmless. */
-export function placeInCohort(inspirationId: string, groupId: string, momentId: string | null, signal?: AbortSignal): Promise<void> {
-  return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}`), "PUT",
+export function placeInCohort(inspirationId: string, groupId: string, momentId: string | null, signal?: AbortSignal, as?: string): Promise<void> {
+  return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}${pressedAs(as)}`), "PUT",
     momentId ? { momentId } : {}, "Could not put it in the cohort", signal);
 }
 
@@ -116,8 +119,8 @@ export function takeDownTalkRecording(groupId: string, momentId: string): Promis
 }
 
 /** Take one of my saves out of the cohort; it stays mine. Works with the flag off. */
-export function takeOutOfCohort(inspirationId: string, groupId: string): Promise<void> {
-  return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}`), "DELETE", undefined, "Could not take it out");
+export function takeOutOfCohort(inspirationId: string, groupId: string, as?: string): Promise<void> {
+  return requestVoid(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}${pressedAs(as)}`), "DELETE", undefined, "Could not take it out");
 }
 
 /** Leave: the seat, the consent and every save in the cohort go. Works with the flag off. */
@@ -163,13 +166,13 @@ export function readPodStanding(groupId: string, signal?: AbortSignal): Promise<
 }
 
 /** Say yes to a pod, with a city if I like. Its partner is `sayNoToPod`. */
-export function sayYesToPod(groupId: string, city: string | null): Promise<ApiPodStanding> {
-  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes`), { city }, "Could not say yes");
+export function sayYesToPod(groupId: string, city: string | null, as?: string): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes${pressedAs(as)}`), { city }, "Could not say yes");
 }
 
 /** Take back my yes: out of anything still waiting. Works with the flag off. */
-export function sayNoToPod(groupId: string): Promise<void> {
-  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes`), "DELETE", undefined, "Could not say no");
+export function sayNoToPod(groupId: string, as?: string): Promise<void> {
+  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-yes${pressedAs(as)}`), "DELETE", undefined, "Could not say no");
 }
 
 /* ═══ MEETINGS DURING THE WEEK (Phase 9) ═════════════════════════════════ */
@@ -190,8 +193,8 @@ export function readMyMeetings(groupId: string, signal?: AbortSignal): Promise<A
 }
 
 /** My one press after meeting; pressing the other one changes it. */
-export function answerMeeting(groupId: string, meetingId: string, answer: ApiMeetingAnswer): Promise<ApiMeeting[]> {
-  return putJson<{ meetings: ApiMeeting[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings/${encodeURIComponent(meetingId)}/answer`), { answer }, "Could not answer").then((r) => r.meetings);
+export function answerMeeting(groupId: string, meetingId: string, answer: ApiMeetingAnswer, as?: string): Promise<ApiMeeting[]> {
+  return putJson<{ meetings: ApiMeeting[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings/${encodeURIComponent(meetingId)}/answer${pressedAs(as)}`), { answer }, "Could not answer").then((r) => r.meetings);
 }
 
 export interface ApiMeetingTotals { suggested: number; answered: number; mutual: number; people: number }
@@ -341,6 +344,6 @@ export function putPrincipleInCohort(groupId: string, principleId: string, state
 }
 
 /** One press, at once. */
-export function takePrincipleOutOfCohort(groupId: string, principleId: string): Promise<void> {
-  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/principles/${encodeURIComponent(principleId)}`), "DELETE", undefined, "The cohort still holds it");
+export function takePrincipleOutOfCohort(groupId: string, principleId: string, as?: string): Promise<void> {
+  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/principles/${encodeURIComponent(principleId)}${pressedAs(as)}`), "DELETE", undefined, "The cohort still holds it");
 }
