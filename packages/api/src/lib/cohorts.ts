@@ -336,8 +336,10 @@ export interface AdminCohortSummary {
   joinCode: string;
   /** Number of non-owner members in this cohort. Never names or ids anyone. */
   people: number;
-  /** Whether the calling admin holds a seat in this cohort (decides if Open list works). */
+  /** Whether the calling admin holds any seat in this cohort (decides if Open list works). */
   seated: boolean;
+  /** Whether the calling admin holds the `owner` seat in this cohort (decides if Manage program works). */
+  runs: boolean;
   talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
 }
 
@@ -369,8 +371,12 @@ async function hydrateAdminCohorts(
 
   const peopleByCohort = new Map<string, number>();
   const seatedCohorts = new Set<string>();
+  const ownedCohorts = new Set<string>();
   for (const m of members) {
-    if (m.profileId === adminProfileId) seatedCohorts.add(m.groupId);
+    if (m.profileId === adminProfileId) {
+      seatedCohorts.add(m.groupId);
+      if (m.role === 'owner') ownedCohorts.add(m.groupId);
+    }
     if (m.role !== 'owner') {
       peopleByCohort.set(m.groupId, (peopleByCohort.get(m.groupId) ?? 0) + 1);
     }
@@ -396,6 +402,7 @@ async function hydrateAdminCohorts(
     joinCode: row.joinCode,
     people: peopleByCohort.get(row.id) ?? 0,
     seated: seatedCohorts.has(row.id),
+    runs: ownedCohorts.has(row.id),
     talks: talksByCohort.get(row.id) ?? [],
   }));
 }

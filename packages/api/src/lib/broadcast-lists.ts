@@ -19,6 +19,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 import { z } from 'zod';
 
 import {
+  accounts,
   broadcastItemDismissals,
   broadcastItemSaves,
   broadcastItems,
@@ -28,25 +29,35 @@ import {
   groupMembers,
   groupMoments,
   groups,
+  profiles,
   reflections,
   type BroadcastAudience,
   type BroadcastItemKind,
   type BroadcastSourceKind,
   type BroadcastStatus,
 } from '../db/index.js';
+import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'execute'>;
+const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? result : (result as { rows?: T[] }).rows ?? []) as T[];
 
 export const BROADCAST_MAX_ITEMS = 50;
+export const BROADCAST_MAX_COHORTS = 20;
 export const BROADCAST_LIST_LIMIT = 80;
 
 /** Dedicated production-safe gate for the /admin hub (distinct from WAKA_ENABLE_ADMIN_ROUTES). */
 export function adminHubAvailable(env: Record<string, string | undefined> = process.env): boolean {
   return env.WAKA_ADMIN_HUB === '1';
+}
+
+function sha256UuidV5(material: string): string {
+  const hex = createHash('sha256').update(material).digest('hex');
+  const variant = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 /**
@@ -57,11 +68,16 @@ export function adminHubAvailable(env: Record<string, string | undefined> = proc
  * Keep identical to `listSaveRequestId` in `packages/web/src/lib/broadcast-lists.ts`.
  */
 export function listSaveRequestId(itemId: string, revision: number, times: number): string {
-  const hex = createHash('sha256')
-    .update(`list-save\n${itemId.toLowerCase()}\n${revision}\n${times}`)
-    .digest('hex');
-  const variant = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+  return sha256UuidV5(`list-save\n${itemId.toLowerCase()}\n${revision}\n${times}`);
+}
+
+/**
+ * Deterministic UUIDv5-shaped list id for an idempotent multi-program broadcast.
+ * Keyed on `(authorProfileId, requestId, groupId)` so retrying the same send
+ * request never duplicates lists and requires zero schema changes.
+ */
+export function broadcastListIdFor(authorProfileId: string, requestId: string, groupId: string): string {
+  return sha256UuidV5(`broadcast\n${authorProfileId.toLowerCase()}\n${requestId.toLowerCase()}\n${groupId.toLowerCase()}`);
 }
 
 const uuidSchema = z.string().uuid();
@@ -134,6 +150,54 @@ export const revisionActionSchema = z
     expectedRevision: z.number().int().min(1),
   })
   .strict();
+
+const broadcastNewItemSchema = z
+  .object({
+    kind: z.enum(['text', 'link']).default('text'),
+    body: z.string().trim().min(1).max(2000),
+    secondaryText: trimOptional(2000),
+    attribution: trimOptional(160),
+    url: httpUrlSchema.nullable().optional(),
+  })
+  .strict()
+  .superRefine((item, ctx) => {
+    if (item.kind === 'link' && !item.url) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'A link item requires a valid http(s) URL' });
+    }
+    if (item.kind === 'text' && item.url) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'A text item may not carry a URL' });
+    }
+  });
+
+export type BroadcastNewItemInput = z.infer<typeof broadcastNewItemSchema>;
+
+export const broadcastToCohortsSchema = z
+  .object({
+    requestId: uuidSchema,
+    groupIds: z
+      .array(uuidSchema)
+      .min(1)
+      .max(BROADCAST_MAX_COHORTS)
+      .refine((ids) => new Set(ids).size === ids.length, 'Cohort ids must be unique'),
+    title: z.string().trim().min(1).max(160),
+    intro: trimOptional(400),
+    groupMomentId: uuidSchema.nullable().optional(),
+    sourceKind: z.enum(['manual', 'tiro', 'captain', 'external']).optional(),
+    items: z.array(broadcastNewItemSchema).min(1).max(BROADCAST_MAX_ITEMS),
+    publish: z.boolean(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.groupMomentId && data.groupIds.length !== 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['groupMomentId'],
+        message: 'A talk can only be attached when sharing with one program',
+      });
+    }
+  });
+
+export type BroadcastToCohortsInput = z.infer<typeof broadcastToCohortsSchema>;
 
 export interface ReaderBroadcastItem {
   id: string;
@@ -828,9 +892,153 @@ async function checkMomentForTarget(
   const [moment] = await tx
     .select({ id: groupMoments.id })
     .from(groupMoments)
-    .where(and(eq(groupMoments.id, groupMomentId), eq(groupMoments.groupId, target.groupId)))
+    .where(and(eq(groupMoments.id, groupMomentId), eq(groupMoments.groupId, target.groupId), isNull(groupMoments.removedAt)))
     .limit(1);
   return Boolean(moment);
+}
+
+export interface ListReach {
+  couldOpen: number | null;
+  opened: number | null;
+  saved: number | null;
+  couldOpenRaw: number;
+  openedRaw: number;
+  savedRaw: number;
+  itemSavers: Map<string, number | null>;
+}
+
+/**
+ * Counts how many current eligible students could open, opened (`opened ∪ saved`),
+ * and saved from each cohort broadcast list, applying `heldBack` with complement
+ * suppression against every containing whole.
+ *
+ * Population: current non-owner human non-guest members of the list's cohort,
+ * excluding the list's author and any allowlisted admin account.
+ */
+export async function countListReach(
+  db: Pick<Db, 'select'>,
+  listIds: readonly string[],
+): Promise<Map<string, ListReach>> {
+  const uniqueIds = [...new Set(listIds)];
+  const result = new Map<string, ListReach>();
+  if (!uniqueIds.length) return result;
+
+  const listRows = await db
+    .select({
+      id: broadcastLists.id,
+      groupId: broadcastLists.groupId,
+      createdByProfileId: broadcastLists.createdByProfileId,
+    })
+    .from(broadcastLists)
+    .where(and(inArray(broadcastLists.id, uniqueIds), eq(broadcastLists.audience, 'cohort')));
+
+  const groupIds = [...new Set(listRows.flatMap((row) => (row.groupId ? [row.groupId] : [])))];
+  if (!groupIds.length) return result;
+
+  const adminEmails = getAdminEmailAllowlist();
+
+  const memberRows = await db
+    .select({
+      groupId: groupMembers.groupId,
+      profileId: groupMembers.profileId,
+      role: groupMembers.role,
+      email: accounts.email,
+      guestExpiresAt: accounts.guestExpiresAt,
+      profileType: profiles.type,
+    })
+    .from(groupMembers)
+    .innerJoin(profiles, eq(profiles.id, groupMembers.profileId))
+    .innerJoin(accounts, eq(accounts.id, profiles.accountId))
+    .where(inArray(groupMembers.groupId, groupIds));
+
+  const studentsByGroup = new Map<string, Set<string>>();
+  for (const row of memberRows) {
+    if (row.role === 'owner' || row.profileType !== 'human' || row.guestExpiresAt !== null) continue;
+    if (row.email && adminEmails.has(row.email.trim().toLowerCase())) continue;
+    const set = studentsByGroup.get(row.groupId) ?? new Set<string>();
+    set.add(row.profileId);
+    studentsByGroup.set(row.groupId, set);
+  }
+
+  const eligibleByList = new Map<string, Set<string>>();
+  for (const row of listRows) {
+    const base = row.groupId ? studentsByGroup.get(row.groupId) : undefined;
+    const eligible = new Set<string>();
+    if (base) {
+      for (const profileId of base) {
+        if (profileId !== row.createdByProfileId) eligible.add(profileId);
+      }
+    }
+    eligibleByList.set(row.id, eligible);
+  }
+
+  const readRows = await db
+    .select({ listId: broadcastListReads.listId, profileId: broadcastListReads.profileId })
+    .from(broadcastListReads)
+    .where(and(inArray(broadcastListReads.listId, uniqueIds), isNotNull(broadcastListReads.firstOpenedAt)));
+
+  const openedByList = new Map<string, Set<string>>();
+  for (const row of readRows) {
+    const eligible = eligibleByList.get(row.listId);
+    if (!eligible?.has(row.profileId)) continue;
+    const set = openedByList.get(row.listId) ?? new Set<string>();
+    set.add(row.profileId);
+    openedByList.set(row.listId, set);
+  }
+
+  const saveRows = await db
+    .select({
+      listId: broadcastItems.listId,
+      itemId: broadcastItemSaves.itemId,
+      profileId: broadcastItemSaves.profileId,
+    })
+    .from(broadcastItemSaves)
+    .innerJoin(broadcastItems, eq(broadcastItems.id, broadcastItemSaves.itemId))
+    .where(inArray(broadcastItems.listId, uniqueIds));
+
+  const savedByList = new Map<string, Set<string>>();
+  const savedByListItem = new Map<string, Map<string, Set<string>>>();
+  for (const row of saveRows) {
+    const eligible = eligibleByList.get(row.listId);
+    if (!eligible?.has(row.profileId)) continue;
+    const oset = openedByList.get(row.listId) ?? new Set<string>();
+    oset.add(row.profileId);
+    openedByList.set(row.listId, oset);
+
+    const lset = savedByList.get(row.listId) ?? new Set<string>();
+    lset.add(row.profileId);
+    savedByList.set(row.listId, lset);
+
+    const listItemMap = savedByListItem.get(row.listId) ?? new Map<string, Set<string>>();
+    const iset = listItemMap.get(row.itemId) ?? new Set<string>();
+    iset.add(row.profileId);
+    listItemMap.set(row.itemId, iset);
+    savedByListItem.set(row.listId, listItemMap);
+  }
+
+  for (const row of listRows) {
+    const couldOpenRaw = eligibleByList.get(row.id)?.size ?? 0;
+    const openedRaw = openedByList.get(row.id)?.size ?? 0;
+    const savedRaw = savedByList.get(row.id)?.size ?? 0;
+    const itemMap = new Map<string, number | null>();
+    const rawItems = savedByListItem.get(row.id);
+    if (rawItems) {
+      for (const [itemId, set] of rawItems) {
+        itemMap.set(itemId, heldBack(set.size, savedRaw, openedRaw, couldOpenRaw));
+      }
+    }
+    result.set(row.id, {
+      couldOpenRaw,
+      openedRaw,
+      savedRaw,
+      couldOpen: heldBack(couldOpenRaw),
+      opened: heldBack(openedRaw, couldOpenRaw),
+      saved: heldBack(savedRaw, openedRaw, couldOpenRaw),
+      itemSavers: itemMap,
+    });
+  }
+
+  return result;
 }
 
 async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: string): Promise<AuthoredBroadcastList[]> {
@@ -860,71 +1068,34 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
 
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
-  const authorByList = new Map(rows.map((row) => [row.id, row.createdByProfileId]));
 
-  /* Program owners are excluded from reader counts just like the list's own author,
-     so an owner inspecting an admin-published list never counts as a student. */
-  const ownerRows = await db
-    .select({ profileId: groupMembers.profileId })
-    .from(groupMembers)
-    .where(and(eq(groupMembers.groupId, target.groupId), eq(groupMembers.role, 'owner')));
-  const ownerIds = new Set(ownerRows.map((r) => r.profileId));
-
-  const itemRows = await db
-    .select({
-      id: broadcastItems.id,
-      listId: broadcastItems.listId,
-      position: broadcastItems.position,
-      kind: broadcastItems.kind,
-      body: broadcastItems.body,
-      secondaryText: broadcastItems.secondaryText,
-      attribution: broadcastItems.attribution,
-      url: broadcastItems.url,
-      revision: broadcastItems.revision,
-    })
-    .from(broadcastItems)
-    .where(and(inArray(broadcastItems.listId, ids), isNull(broadcastItems.removedAt)))
-    .orderBy(asc(broadcastItems.listId), asc(broadcastItems.position), asc(broadcastItems.id));
-
-  /* Distinct openers per list, excluding the list author and program owners. */
-  const readRows = await db
-    .select({ listId: broadcastListReads.listId, profileId: broadcastListReads.profileId })
-    .from(broadcastListReads)
-    .where(and(inArray(broadcastListReads.listId, ids), isNotNull(broadcastListReads.firstOpenedAt)));
-
-  const openersByList = new Map<string, Set<string>>();
-  for (const row of readRows) {
-    if (authorByList.get(row.listId) === row.profileId || ownerIds.has(row.profileId)) continue;
-    const set = openersByList.get(row.listId) ?? new Set<string>();
-    set.add(row.profileId);
-    openersByList.set(row.listId, set);
-  }
-
-  /* Distinct savers per list and per item, excluding the list author and program owners. */
-  const saveRows = await db
-    .select({
-      listId: broadcastItems.listId,
-      itemId: broadcastItemSaves.itemId,
-      profileId: broadcastItemSaves.profileId,
-    })
-    .from(broadcastItemSaves)
-    .innerJoin(broadcastItems, eq(broadcastItems.id, broadcastItemSaves.itemId))
-    .where(inArray(broadcastItems.listId, ids));
-
-  const saversByList = new Map<string, Set<string>>();
-  const saversByItem = new Map<string, Set<string>>();
-  for (const row of saveRows) {
-    if (authorByList.get(row.listId) === row.profileId || ownerIds.has(row.profileId)) continue;
-    const lset = saversByList.get(row.listId) ?? new Set<string>();
-    lset.add(row.profileId);
-    saversByList.set(row.listId, lset);
-    const iset = saversByItem.get(row.itemId) ?? new Set<string>();
-    iset.add(row.profileId);
-    saversByItem.set(row.itemId, iset);
-  }
+  const [itemRows, reachByList] = await Promise.all([
+    db
+      .select({
+        id: broadcastItems.id,
+        listId: broadcastItems.listId,
+        position: broadcastItems.position,
+        kind: broadcastItems.kind,
+        body: broadcastItems.body,
+        secondaryText: broadcastItems.secondaryText,
+        attribution: broadcastItems.attribution,
+        url: broadcastItems.url,
+        revision: broadcastItems.revision,
+      })
+      .from(broadcastItems)
+      .where(and(inArray(broadcastItems.listId, ids), isNull(broadcastItems.removedAt)))
+      .orderBy(asc(broadcastItems.listId), asc(broadcastItems.position), asc(broadcastItems.id)),
+    countListReach(db, ids),
+  ]);
 
   const itemsByList = new Map<string, AuthoredBroadcastItem[]>();
   for (const item of itemRows) {
+    const reach = reachByList.get(item.listId);
+    const savers = reach
+      ? (reach.itemSavers.has(item.id)
+          ? reach.itemSavers.get(item.id)!
+          : heldBack(0, reach.savedRaw, reach.openedRaw, reach.couldOpenRaw))
+      : 0;
     const arr = itemsByList.get(item.listId) ?? [];
     arr.push({
       id: item.id,
@@ -935,36 +1106,62 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
       attribution: item.attribution,
       url: item.url,
       revision: item.revision,
-      savers: heldBack(saversByItem.get(item.id)?.size ?? 0),
+      savers,
     });
     itemsByList.set(item.listId, arr);
   }
 
-  return rows.map((row) => ({
-    id: row.id,
-    audience: row.audience,
-    groupId: row.groupId,
-    groupMomentId: row.groupMomentId,
-    momentTitle: row.momentTitle ?? null,
-    title: row.title,
-    intro: row.intro,
-    status: row.status,
-    sourceKind: row.sourceKind,
-    revision: row.revision,
-    publishedAt: row.publishedAt?.toISOString() ?? null,
-    archivedAt: row.archivedAt?.toISOString() ?? null,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-    counts: {
-      openers: heldBack(openersByList.get(row.id)?.size ?? 0),
-      savers: heldBack(saversByList.get(row.id)?.size ?? 0),
-    },
-    items: itemsByList.get(row.id) ?? [],
-  }));
+  return rows.map((row) => {
+    const reach = reachByList.get(row.id);
+    return {
+      id: row.id,
+      audience: row.audience,
+      groupId: row.groupId,
+      groupMomentId: row.groupMomentId,
+      momentTitle: row.momentTitle ?? null,
+      title: row.title,
+      intro: row.intro,
+      status: row.status,
+      sourceKind: row.sourceKind,
+      revision: row.revision,
+      publishedAt: row.publishedAt?.toISOString() ?? null,
+      archivedAt: row.archivedAt?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      counts: {
+        openers: reach ? reach.opened : 0,
+        savers: reach ? reach.saved : 0,
+      },
+      items: itemsByList.get(row.id) ?? [],
+    };
+  });
 }
 
 export async function listAuthoredLists(db: Db, target: AuthorTarget): Promise<AuthoredBroadcastList[]> {
   return hydrateAuthoredLists(db, target);
+}
+
+async function insertBroadcastItemsForList(
+  tx: Pick<Db, 'insert'>,
+  listId: string,
+  items: readonly BroadcastItemInput[],
+  now: Date,
+): Promise<void> {
+  if (!items.length) return;
+  await tx.insert(broadcastItems).values(
+    items.map((item, position) => ({
+      listId,
+      position,
+      kind: item.kind,
+      body: item.body,
+      secondaryText: item.secondaryText ?? null,
+      attribution: item.attribution ?? null,
+      url: item.kind === 'link' ? item.url ?? null : null,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+    })),
+  );
 }
 
 export async function createBroadcastList(
@@ -1000,29 +1197,270 @@ export async function createBroadcastList(
       })
       .returning({ id: broadcastLists.id });
     const listId = inserted!.id;
-    const items = input.items ?? [];
-    if (items.length) {
-      await tx.insert(broadcastItems).values(
-        items.map((item, position) => ({
-          listId,
-          position,
-          kind: item.kind,
-          body: item.body,
-          secondaryText: item.secondaryText ?? null,
-          attribution: item.attribution ?? null,
-          url: item.kind === 'link' ? item.url ?? null : null,
-          revision: 1,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      );
-    }
+    await insertBroadcastItemsForList(tx, listId, input.items ?? [], now);
     return listId;
   });
 
   if (!createdId) return { ok: false, reason: 'invalid_moment' };
   const [list] = await hydrateAuthoredLists(db, input.target, createdId);
   return { ok: true, list: list! };
+}
+
+export interface BroadcastToCohortsResult {
+  requestId: string;
+  replayed: boolean;
+  /** Distinct non-owner cohort members across all targeted cohorts. */
+  people: number;
+  results: Array<{
+    groupId: string;
+    groupName: string;
+    listId: string;
+    status: BroadcastStatus;
+    people: number;
+  }>;
+}
+
+class BroadcastConflictRollback extends Error {
+  constructor() {
+    super('broadcast_conflict_rollback');
+  }
+}
+
+function sameBroadcastContent(
+  existing: {
+    groupId: string | null;
+    createdByProfileId: string | null;
+    title: string;
+    intro: string | null;
+    groupMomentId: string | null;
+    sourceKind: BroadcastSourceKind;
+    publishedAt: Date | null;
+  },
+  existingItems: ReadonlyArray<{
+    kind: BroadcastItemKind;
+    body: string;
+    secondaryText: string | null;
+    attribution: string | null;
+    url: string | null;
+  }>,
+  targetGroupId: string,
+  input: {
+    authorProfileId: string;
+    title: string;
+    intro?: string | null;
+    groupMomentId?: string | null;
+    sourceKind?: BroadcastSourceKind;
+    items: readonly BroadcastNewItemInput[];
+    publish: boolean;
+  },
+): boolean {
+  if (existing.groupId !== targetGroupId) return false;
+  if (existing.createdByProfileId !== input.authorProfileId) return false;
+  if (existing.title !== input.title) return false;
+  if ((existing.intro ?? null) !== (input.intro ?? null)) return false;
+  if ((existing.groupMomentId ?? null) !== (input.groupMomentId ?? null)) return false;
+  if (existing.sourceKind !== (input.sourceKind ?? 'manual')) return false;
+  if (Boolean(existing.publishedAt) !== input.publish) return false;
+  if (existingItems.length !== input.items.length) return false;
+  for (let i = 0; i < input.items.length; i += 1) {
+    const a = existingItems[i]!;
+    const b = input.items[i]!;
+    if (a.kind !== b.kind) return false;
+    if (a.body !== b.body) return false;
+    if ((a.secondaryText ?? null) !== (b.secondaryText ?? null)) return false;
+    if ((a.attribution ?? null) !== (b.attribution ?? null)) return false;
+    if ((a.url ?? null) !== (b.kind === 'link' ? b.url ?? null : null)) return false;
+  }
+  return true;
+}
+
+/**
+ * Atomically creates (and optionally publishes) one independent cohort list per
+ * targeted cohort in a single transaction, using deterministic list ids so
+ * retries with the same `requestId` are idempotent and content mismatches fail
+ * with 409 (`already_sent`). Never writes an `audience = 'everyone'` row.
+ */
+export async function broadcastToCohorts(
+  db: Db,
+  input: {
+    authorProfileId: string;
+    requestId: string;
+    groupIds: string[];
+    title: string;
+    intro?: string | null;
+    groupMomentId?: string | null;
+    sourceKind?: BroadcastSourceKind;
+    items: BroadcastNewItemInput[];
+    publish: boolean;
+  },
+): Promise<
+  | { ok: true; data: BroadcastToCohortsResult }
+  | { ok: false; reason: 'missing_cohorts'; missing: string[] }
+  | { ok: false; reason: 'invalid_moment' | 'already_sent' }
+> {
+  const momentId = input.groupMomentId ?? null;
+  const sortedGroupIds = [...input.groupIds].sort();
+  try {
+    return await db.transaction(async (tx) => {
+      const lockedRows = rowsOf<{ id: string; name: string; kind: string }>(
+        await tx.execute(sql`
+          SELECT id, name, kind
+          FROM groups
+          WHERE id = ANY(ARRAY[${sql.join(sortedGroupIds.map((id) => sql`${id}::uuid`), sql`, `)}])
+          ORDER BY id
+          FOR SHARE
+        `),
+      );
+
+      const cohortNameById = new Map<string, string>();
+      for (const row of lockedRows) {
+        if (row.kind === 'cohort') cohortNameById.set(row.id, row.name);
+      }
+
+      const missing = input.groupIds.filter((id) => !cohortNameById.has(id));
+      if (missing.length > 0) {
+        return { ok: false as const, reason: 'missing_cohorts' as const, missing };
+      }
+
+      if (momentId) {
+        if (input.groupIds.length !== 1 || !(await checkMomentForTarget(tx, { groupId: input.groupIds[0]! }, momentId))) {
+          return { ok: false as const, reason: 'invalid_moment' as const };
+        }
+      }
+
+      const now = new Date();
+      const targetsSorted = sortedGroupIds.map((groupId) => ({
+        groupId,
+        groupName: cohortNameById.get(groupId)!,
+        listId: broadcastListIdFor(input.authorProfileId, input.requestId, groupId),
+      }));
+
+      const inserted = await tx
+        .insert(broadcastLists)
+        .values(
+          targetsSorted.map((t) => ({
+            id: t.listId,
+            audience: 'cohort' as const,
+            groupId: t.groupId,
+            groupMomentId: momentId,
+            createdByProfileId: input.authorProfileId,
+            title: input.title,
+            intro: input.intro ?? null,
+            status: (input.publish ? 'published' : 'draft') as BroadcastStatus,
+            sourceKind: input.sourceKind ?? 'manual',
+            revision: 1,
+            publishedAt: input.publish ? now : null,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        )
+        .onConflictDoNothing({ target: broadcastLists.id })
+        .returning({ id: broadcastLists.id, status: broadcastLists.status });
+
+      let replayed = false;
+      const statusByListId = new Map<string, BroadcastStatus>();
+
+      if (inserted.length === targetsSorted.length) {
+        for (const t of targetsSorted) {
+          await insertBroadcastItemsForList(tx, t.listId, input.items, now);
+        }
+        for (const row of inserted) {
+          statusByListId.set(row.id, row.status);
+        }
+      } else if (inserted.length === 0) {
+        const listIds = targetsSorted.map((t) => t.listId);
+        const existingLists = await tx
+          .select({
+            id: broadcastLists.id,
+            groupId: broadcastLists.groupId,
+            createdByProfileId: broadcastLists.createdByProfileId,
+            title: broadcastLists.title,
+            intro: broadcastLists.intro,
+            groupMomentId: broadcastLists.groupMomentId,
+            sourceKind: broadcastLists.sourceKind,
+            status: broadcastLists.status,
+            publishedAt: broadcastLists.publishedAt,
+          })
+          .from(broadcastLists)
+          .where(inArray(broadcastLists.id, listIds));
+
+        if (existingLists.length !== targetsSorted.length) {
+          throw new BroadcastConflictRollback();
+        }
+
+        const existingItems = await tx
+          .select({
+            listId: broadcastItems.listId,
+            position: broadcastItems.position,
+            kind: broadcastItems.kind,
+            body: broadcastItems.body,
+            secondaryText: broadcastItems.secondaryText,
+            attribution: broadcastItems.attribution,
+            url: broadcastItems.url,
+          })
+          .from(broadcastItems)
+          .where(and(inArray(broadcastItems.listId, listIds), isNull(broadcastItems.removedAt)))
+          .orderBy(asc(broadcastItems.listId), asc(broadcastItems.position), asc(broadcastItems.id));
+
+        const existingById = new Map(existingLists.map((row) => [row.id, row]));
+        const itemsByListId = new Map<string, typeof existingItems>();
+        for (const item of existingItems) {
+          const arr = itemsByListId.get(item.listId) ?? [];
+          arr.push(item);
+          itemsByListId.set(item.listId, arr);
+        }
+
+        for (const t of targetsSorted) {
+          const existing = existingById.get(t.listId);
+          if (!existing || !sameBroadcastContent(existing, itemsByListId.get(t.listId) ?? [], t.groupId, input)) {
+            throw new BroadcastConflictRollback();
+          }
+          statusByListId.set(t.listId, existing.status);
+        }
+        replayed = true;
+      } else {
+        /* Partial conflict: roll back the inserted subset so nothing partial persists. */
+        throw new BroadcastConflictRollback();
+      }
+
+      const memberRows = await tx
+        .select({ groupId: groupMembers.groupId, profileId: groupMembers.profileId })
+        .from(groupMembers)
+        .where(and(inArray(groupMembers.groupId, sortedGroupIds), sql`${groupMembers.role} <> 'owner'`));
+
+      const distinctPeople = new Set<string>();
+      const peopleByGroup = new Map<string, number>();
+      for (const row of memberRows) {
+        distinctPeople.add(row.profileId);
+        peopleByGroup.set(row.groupId, (peopleByGroup.get(row.groupId) ?? 0) + 1);
+      }
+
+      const targetByGroupId = new Map(targetsSorted.map((t) => [t.groupId, t]));
+      return {
+        ok: true as const,
+        data: {
+          requestId: input.requestId,
+          replayed,
+          people: distinctPeople.size,
+          results: input.groupIds.map((groupId) => {
+            const t = targetByGroupId.get(groupId)!;
+            return {
+              groupId,
+              groupName: t.groupName,
+              listId: t.listId,
+              status: statusByListId.get(t.listId)!,
+              people: peopleByGroup.get(groupId) ?? 0,
+            };
+          }),
+        },
+      };
+    });
+  } catch (error) {
+    if (error instanceof BroadcastConflictRollback) {
+      return { ok: false, reason: 'already_sent' };
+    }
+    throw error;
+  }
 }
 
 export async function updateBroadcastList(
