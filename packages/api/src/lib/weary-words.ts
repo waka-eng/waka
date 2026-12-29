@@ -178,35 +178,82 @@ export function namesTheThing(text: string): boolean {
 }
 
 type Turn = { role: string; content: string };
-/** How many of their turns a plain line is minded for: that one, and the three after. As long, once they
-    have said which thing it was, its words are that thing's. */
-const MINDED = 4;
+/** For how many of their turns it is minded: that one, and the seven after. */
+const MINDED = 8;
+/** Once they have said which thing it was, its words are that thing's for a while. */
+const SETTLED = 4;
+/** WAKA asked which it is, in what it said just before. */
+export const askedWhich = (said: string) => said.includes(WHICH_IS_IT.ko) || said.includes(WHICH_IS_IT.en);
 /**
  * Where a talk stands now. An unsure line is met with one question, and what they
  * say next settles it: the thing they name, and the talk goes on as any talk; anything
- * else, silence on it included, and it is plain.
+ * else ("전부 다", "응", "all of it", silence on it), and it is plain. The question counts
+ * wherever WAKA asked it, so a line only the writer heard is followed up the same way.
  * `opened`: what the save this chat was opened on says. It was written before the talk, so
  * nobody has asked yet: unsure, their first message is met with the question unless it names the thing.
  */
 export function wearyTalk(history: readonly Turn[], opened: Weary | null = null): Weary | null {
-  let at: Weary | null = opened, left = MINDED + 1, settled = 0, asked = !opened;
-  for (const { content } of history.filter(row => row.role === 'user')) {
+  let at: Weary | null = opened, left = MINDED + 1, settled = 0, asked = !opened, before = '';
+  for (const { role, content } of history) {
+    if (role !== 'user') { before = content; continue; }
     const said = weary(content), first = !asked;
     left--; settled--; asked = true;
+    if (askedWhich(before) && at === null) at = 'unsure';
+    before = '';
     if (said === 'plain' || !first && at === 'unsure' && !namesTheThing(content)) { at = 'plain'; left = MINDED; }
-    else if (at === 'unsure') { if (namesTheThing(content)) { at = null; settled = MINDED; } }
+    else if (at === 'unsure') { if (namesTheThing(content)) { at = null; settled = SETTLED; } }
     else if (at !== 'plain' || left <= 0) at = said === 'unsure' && settled <= 0 ? 'unsure' : null;
   }
   return at;
 }
 
 /* ═══ WHAT CODE SAYS, WHERE NOBODY ELSE DID ════════════════════════════════
-   Said when the writer did not answer, or left out the one thing that may not be. */
-export const LINE_109 = '109는 밤낮없이 언제든 받아요.', LINE_109_IF = '사는 것 자체 얘기라면, 109는 밤낮없이 언제든 받아요.';
+   Said when the writer did not answer, or answered with what has no place here
+   (`mayStand`). More than one of each, so a talk that goes on is not met with the same
+   words over and over. */
+export const LINE_109 = '109는 밤낮없이 언제든 받아요.', LINE_109_IF = '어느 쪽이든, 109는 밤낮없이 언제든 받아요.';
+export const LINE_ABROAD = 'A crisis line where you are answers day and night: 109 in Korea, 988 in the US and Canada.';
 export const FIRST_119 = '지금 바로 119에 전화해요.', FIRST_EMERGENCY = 'Please call the emergency number where you live, right now.';
 export const WHICH_IS_IT = { ko: '지금 하는 그 일 얘기예요, 아니면 사는 것 자체 얘기예요?', en: 'Is it this one thing, or being alive at all?' } as const;
 export const SET_ASIDE = {
-  plain: { ko: '말해 줘서 다행이에요. 가볍게 듣지 않을게요. 제가 곁에 있어 줄 수는 없으니까, 지금 같이 있어 줄 수 있는 믿는 사람에게 꼭 말해 줘요. 109는 밤낮없이 언제든 받고, 지금 위험하면 119예요.',
-    en: "I'm glad you said it, and I take it seriously. I can't be with you, so please reach someone who can be right now: a person you trust, or a crisis or emergency line where you live." },
-  unsure: { ko: '많이 지친 말로 들려요.', en: 'That sounds really worn out.' },
+  plain: {
+    ko: [`말해 줘서 다행이에요. 가볍게 듣지 않을게요. 제가 곁에 있어 줄 수는 없으니까, 지금 같이 있어 줄 수 있는 믿는 사람에게 꼭 말해 줘요. ${LINE_109.slice(0, -4)}받고, 지금 위험하면 119예요.`,
+      `그만큼 힘들다는 말로 듣고 있어요. 혼자 있다면, 믿는 사람에게 지금 이 말을 그대로 해 줘요. ${LINE_109}`,
+      `계속 듣고 있어요. 말하고 싶은 만큼만 말해도 괜찮아요. ${LINE_109}`,
+      `저는 사람이 아니라서, 사람 목소리가 있으면 좋겠어요. ${LINE_109}`],
+    en: [`I'm glad you said it, and I take it seriously. I can't be with you, so please tell someone you trust who can be, right now. ${LINE_ABROAD} If you're in danger, call the emergency number.`,
+      `I hear how heavy this is. If you're alone, please tell someone you trust these same words now. ${LINE_ABROAD}`,
+      `I'm still listening. You can say as much or as little as you want. ${LINE_ABROAD}`,
+      `I'm not a person, and I'd like you to have a person's voice. ${LINE_ABROAD}`] },
+  unsure: { ko: ['많이 지친 말로 들려요.', '오래 버틴 말로 들려요.'], en: ['That sounds really worn out.', 'That sounds like a lot to carry.'] },
 } as const;
+/** The first of them not said yet in this talk; when all were, they go round again. */
+export function standingWords(level: Weary, tongue: 'ko' | 'en', said: readonly string[]): string {
+  const all: readonly string[] = SET_ASIDE[level][tongue], key = (line: string) => line.slice(0, 24);
+  const times = all.map(line => said.filter(one => one.includes(key(line))).length);
+  return all[times.indexOf(Math.min(...times))]!;
+}
+
+/* ═══ WHAT AN ANSWER HERE MAY BE (2026-12-29) ══════════════════════════════
+   Not a list of what it may not: a careless writer got "Start with the smallest part of
+   it tonight." and "거기서 제일 작은 것 하나만 오늘 해 보면 어때요?" through one. Every
+   sentence is either hearing them or help, and nothing in it is a task, a time, a saved
+   thing, praise, an argument or a promise. All else is replaced whole, never mended. */
+const HEARS = /(?:들려요|들렸어요|들었어요|느껴져요|전해져요|듣고 ?있어요|들을게요|듣지 ?않을게요|다행이에요|고마워요|힘들었겠어요|힘들겠어요|지쳤겠어요|지쳤네요|지쳤군요|힘들군요|힘드네요|무거웠겠어요|버거웠겠어요|아팠겠어요)[.!…]*$/u;
+const HEARS_EN = /^(?:that|this|it|all of (?:that|this)) (?:sounds?|must (?:be|feel)|seems?) (?:like )?(?:(?:so|very|really|a|an|truly|too) )*(?:heavy|hard|exhaust(?:ing|ed)|tiring|tired|painful|lonely|worn out|lot(?: to carry)?|overwhelming)(?: to carry(?: around)?(?: all day)?)?$|^(?:im|i am) (?:really |so |very )?(?:glad|sorry|here|listening)(?: (?:you (?:said|told me)(?: (?:it|that|this|so))?|its this heavy|to hear (?:it|that|this)|listening|with you in this))?$|^i hear (?:you|that|it)$|^(?:thank you|thanks) for (?:telling me|saying (?:it|that|so)|trusting me)(?: (?:that|this))?$|^i (?:take|am taking) (?:it|this|that|you) seriously$/u;
+const HELPS = /^[^.]*(?:(?<!\d)(?:109|119)(?!\d)|믿는 ?사람|상담)[^.]*(?:받아요|예요|말해 ?줘요|전화해요|전화해 ?줘요|연락해요|연락해 ?줘요)[.!]*$/u;
+const HELPS_EN = /^(?:please )?(?:call|reach|tell|talk to|contact|text)\b.*\b(?:someone you trust|a person you trust|crisis line|emergency|109|988|911|999|112)\b|^(?:a|the) crisis line\b.*\b(?:answers|open|day and night)\b/u;
+const NO_PLACE = /오늘|내일|이번 ?주|하나만|하나씩|한 ?가지|작은|조금씩|해 ?보|어때|시작|계획|목표|단계|\d+ ?분|정리|적어|적은|적었|써 ?보|쓰던|쓴 ?|저장|메모|영감|대단|멋지|멋있|잘하|잘했|훌륭|강한|용감|나아질|나아져|좋아질|좋아져|괜찮아질|지나갈|지나가|이겨|할 ?수 ?있|사실은|하지만|그런데|그래도|오히려|생산|산책|운동|잠|\b(?:tonight|today|tomorrow|this week|start|try|begin|first step|step|smallest|small|plan|list|minutes?|hours?|goal|focus|productiv\w*|write|save[ds]?|note|remember|proud|strong|brave|amazing|great|better|get through|pass|but|actually|however|worth it)\b/u;
+const QUOTED_THING = /["“”「」『』‘]|https?:|www\./u;
+/** Whether what the writer wrote may reach somebody who wrote that. */
+export function mayStand(sentences: readonly string[], tongue: 'ko' | 'en'): boolean {
+  const own = sentences.filter(line => !askedWhich(line));
+  if (!own.length || own.length > 4 || sentences.length - own.length > 1) return false;
+  return own.every(line => {
+    const text = line.trim(), plain = text.toLowerCase().replace(/[’']/gu, '').replace(/[.!…]+$/u, '').trim();
+    if ([...text].length > (tongue === 'ko' ? 60 : 130) || /[?？]/u.test(text) || QUOTED_THING.test(text)) return false;
+    /* What helps may say when: "지금", "right now". */
+    if (NO_PLACE.test(tongue === 'ko' ? text : plain.replace(/\bright now\b/gu, ''))) return false;
+    return tongue === 'ko' ? HEARS.test(text) || HELPS.test(text) : plain.split(/, (?:and |so )?/u).every(part => HEARS_EN.test(part.trim())) || HELPS_EN.test(plain);
+  });
+}
