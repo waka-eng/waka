@@ -288,7 +288,8 @@ describe("making the account, then home", () => {
     expect(page.querySelector("textarea"), "a question came back").toBeNull();
     await until(atHome);
     expect(page.textContent).toContain("HOME");
-    expect(updateAuthProfile).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Mina", completeOnboarding: true }));
+    /* REPLACES the call with the name alone (2026-12-29): it says whose name it is too, here and below. */
+    expect(updateAuthProfile).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Mina", completeOnboarding: true }), "prof-1");
     expect(createInspiration).not.toHaveBeenCalled();
     /* nothing of this ever touched IndexedDB */
     expect(indexedDBSeen.open).not.toHaveBeenCalled();
@@ -300,11 +301,11 @@ describe("making the account, then home", () => {
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
     expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
-    expect(updateAuthProfile).not.toHaveBeenCalledWith(expect.objectContaining({ completeOnboarding: true }));
+    expect(updateAuthProfile).not.toHaveBeenCalledWith(expect.objectContaining({ completeOnboarding: true }), "prof-1");
     await press("Start");
     await until(atHome);
     expect(page.textContent).toContain("HOME");
-    expect(updateAuthProfile).toHaveBeenLastCalledWith(expect.objectContaining({ completeOnboarding: true }));
+    expect(updateAuthProfile).toHaveBeenLastCalledWith(expect.objectContaining({ completeOnboarding: true }), "prof-1");
     expect(createInspiration).not.toHaveBeenCalled();
   });
 
@@ -387,7 +388,7 @@ describe("Google and Apple from the account screen, in a popup", () => {
     await until(atHome);
     expect(page.textContent).toContain("HOME");
     expect(page.textContent).not.toContain("What should I call you?");
-    expect(updateAuthProfile).toHaveBeenCalledWith(expect.objectContaining({ name: "Mina", completeOnboarding: true }));
+    expect(updateAuthProfile).toHaveBeenCalledWith(expect.objectContaining({ name: "Mina", completeOnboarding: true }), "prof-1");
   });
 
   it("opens Google in a popup to /auth/done; its message, from this origin and that popup, reaches the signed-in onboarding once", async () => {

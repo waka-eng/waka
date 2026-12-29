@@ -3,7 +3,7 @@
  * (goal `the-week-comes-home`). Everything behind it answers "not available"
  * while `WAKA_COHORTS` is unset on the server.
  */
-import { ApiError, apiPath, getJson, postJson, putJson, requestVoid } from "./http";
+import { ApiError, apiPath, getJson, postJson, putJson, requestVoid, pressedAs } from "./http";
 import type { SupportedLocale } from "../locales";
 
 export interface ApiCohortJoinPreview {
@@ -56,15 +56,13 @@ export async function getWhoElse(inspirationId: string, signal?: AbortSignal): P
   }
 }
 
-export interface ApiCohortMoment { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; /** the program's recording is in (plan F3) */ recording?: boolean }
+export interface ApiCohortMoment { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; /** the program's recording is in (plan F3) */ recording?: boolean;
+  /** off the schedule, and still here because this person wrote in it: nobody else is shown it */ removed?: boolean }
 
 /** The cohort's schedule, in order. */
 export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {
   return (await getJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), "Could not read the schedule", signal)).moments;
 }
-
-/** Whose press it is. One sent long after it was pressed must never land on whoever is signed in by then: the server refuses it (`another_account`). */
-const pressedAs = (profileId?: string) => (profileId ? `?as=${encodeURIComponent(profileId)}` : "");
 
 /** Put one of my saves in the cohort, under a moment or none. Repeating it is harmless. */
 export function placeInCohort(inspirationId: string, groupId: string, momentId: string | null, signal?: AbortSignal, as?: string): Promise<void> {
@@ -144,13 +142,13 @@ export interface ApiPodStanding {
 }
 
 /** We met today: the pod's, by any member; false takes it back. */
-export function setPodMet(groupId: string, met: boolean, how?: "in_person" | "online"): Promise<ApiPodStanding> {
-  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-met`), { met, ...(how ? { how } : {}) }, "Could not keep that you met");
+export function setPodMet(groupId: string, met: boolean, how: "in_person" | "online" | undefined, as: string): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-met${pressedAs(as)}`), { met, ...(how ? { how } : {}) }, "Could not keep that you met");
 }
 
 /** The pod's Done / Not for me, pressed by any member; pressing the other one changes it. */
-export function answerPodStep(groupId: string, answer: "done" | "not_for_me"): Promise<ApiPodStanding> {
-  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-step/answer`), { answer }, "Could not answer");
+export function answerPodStep(groupId: string, answer: "done" | "not_for_me", as: string): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-step/answer${pressedAs(as)}`), { answer }, "Could not answer");
 }
 
 /** The organizer's: a step for every approved pod that has none. */
@@ -197,15 +195,20 @@ export function answerMeeting(groupId: string, meetingId: string, answer: ApiMee
   return putJson<{ meetings: ApiMeeting[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings/${encodeURIComponent(meetingId)}/answer${pressedAs(as)}`), { answer }, "Could not answer").then((r) => r.meetings);
 }
 
+/** The server sends null for a figure about fewer than five people (`heldBack`). Such a figure is not in the
+ * list at all: no row, so no blank to wonder about and no 0 that would be untrue. */
+const toldOnly = <K extends string>(figures: Record<K, number | null>) =>
+  Object.fromEntries(Object.entries(figures).filter(([, count]) => count !== null)) as Record<K, number>;
 export interface ApiMeetingTotals { suggested: number; answered: number; mutual: number; people: number }
 
 export function readMeetingTotals(groupId: string, signal?: AbortSignal): Promise<ApiMeetingTotals> {
-  return getJson<ApiMeetingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/meeting-totals`), "Could not read the totals", signal);
+  return getJson<Record<keyof ApiMeetingTotals, number | null>>(apiPath(`/groups/${encodeURIComponent(groupId)}/meeting-totals`), "Could not read the totals", signal).then(toldOnly);
 }
 
 /** The organizer asks for one round of suggestions. */
-export function suggestMeetings(groupId: string): Promise<{ suggested: number; totals: ApiMeetingTotals }> {
-  return postJson<{ suggested: number; totals: ApiMeetingTotals }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), {}, "Could not suggest");
+export function suggestMeetings(groupId: string): Promise<{ /** Null: some, for too few people to say how many. */ suggested: number | null; totals: ApiMeetingTotals }> {
+  return postJson<{ suggested: number | null; totals: Record<keyof ApiMeetingTotals, number | null> }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), {}, "Could not suggest")
+    .then((round) => ({ ...round, totals: toldOnly(round.totals) }));
 }
 
 /* ═══ THE ORGANIZER'S CONSOLE (task G1) ══════════════════════════════════ */
@@ -289,8 +292,8 @@ export function askWeekReading(groupId: string): Promise<{ outcome: ApiWeekOutco
 }
 
 /** One answer per reading, kept on the server; pressing again replaces it. */
-export function answerWeekReading(groupId: string, readingId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null): Promise<ApiWeekReading | null> {
-  return putJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/${encodeURIComponent(readingId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.reading);
+export function answerWeekReading(groupId: string, readingId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null, as: string): Promise<ApiWeekReading | null> {
+  return putJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/${encodeURIComponent(readingId)}/answer${pressedAs(as)}`), { verdict, novelty }, "Could not answer").then((r) => r.reading);
 }
 
 /* ── tonight's line (plan F1): mine only, written in the evening ─────── */
@@ -305,15 +308,15 @@ export function readTonightLine(groupId: string, signal?: AbortSignal): Promise<
 }
 
 /** One answer per line, kept on the server; pressing again replaces it. */
-export function answerTonightLine(groupId: string, lineId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null = null): Promise<ApiTonightLine | null> {
-  return putJson<{ line: ApiTonightLine | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/tonight/${encodeURIComponent(lineId)}/answer`), { verdict, novelty }, "Could not answer").then((r) => r.line);
+export function answerTonightLine(groupId: string, lineId: string, verdict: ApiWeekVerdict, novelty: "knew" | "new" | null, as: string): Promise<ApiTonightLine | null> {
+  return putJson<{ line: ApiTonightLine | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/tonight/${encodeURIComponent(lineId)}/answer${pressedAs(as)}`), { verdict, novelty }, "Could not answer").then((r) => r.line);
 }
 
 export interface ApiReadingTotals { eveningsRead: number; eveningsSaid: number; eveningsTrue: number; eveningsPartly: number; eveningsNotTrue: number; minSaves: number; students: number; saves: number; readSaves: number; days: number; keepers: number; read: number; answered: number; true: number; partly: number; notTrue: number; knew: number; new: number }
 
 /** The organizer's: outcome 1 counted, nobody named. */
 export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {
-  return getJson<ApiReadingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal);
+  return getJson<Record<keyof ApiReadingTotals, number | null>>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal).then(toldOnly);
 }
 
 /* ── A principle its owner put in the cohort (goal `principles-find-people`, phase 5) ── */

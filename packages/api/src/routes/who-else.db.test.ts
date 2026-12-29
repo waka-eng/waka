@@ -222,7 +222,10 @@ describe('who else kept this', () => {
       /* so is every read of what was attached: a link, or what was read off a photo */
       const attached = [...s.matchAll(/\bFROM attachments(?: (a))? WHERE (\w+)\.inspiration_id = (o|gi)\.inspiration_id AND \2\.profile_id = \3\.profile_id\b/g)];
       expect(attached.length).toBe((s.match(/\b(?:FROM|JOIN) attachments\b/g) ?? []).length);
-      const tables = new Set([...s.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1]));
+      /* An answer given under a save is private: the one thing asked of it is
+         whether there is one, to leave that placement's vector out (2026-12-29). */
+      expect((s.match(/\breflections\b/g) ?? []).length).toBe((s.match(/ NOT EXISTS \(SELECT 1 FROM reflections r WHERE r\.inspiration_id = c\.inspiration_id AND r\.profile_id = c\.profile_id AND NOT r\.skipped AND coalesce\(btrim\(r\.answer\), ''\) <> ''\)/g) ?? []).length);
+      const tables = new Set([...s.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1]).filter((table) => table !== 'reflections'));
       const allowed = new Set(['group_inspirations', 'groups', 'profiles', 'attachments', 'inspiration_embeddings', 'inspirations',
         'mine', 'others', 'my_vector', 'candidates']);
       for (const table of tables) expect(allowed.has(table!), `reads ${table}`).toBe(true);

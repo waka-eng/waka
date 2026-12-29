@@ -4676,8 +4676,8 @@ said nothing, while something else was true.
   is found again where it stands. A late answer never wipes what was typed. It
   goes from any page, so it says "It will send itself" again.
 - **The server keeps whatever text arrives last.** Another device's lines are
-  read first and put with these. Two devices sending within the same ten
-  seconds: the later one stands. Only the server can close that.
+  read first and put with these. (Two devices within the same ten seconds:
+  closed by the next entry.)
 - **Sign out with no network** cleared the page and left the session good. It
   is owed now (`lib/sign-out-owed`): ended before anybody is asked for, and it
   never ends a new session or holds the door shut.
@@ -4691,6 +4691,102 @@ said nothing, while something else was true.
 Where to look next: any `catch` that sets a state about the PERSON (not a
 member, not found, signed out) without reading what the failure was; and
 anything sent later that carries a copy of more than it is about.
+
+### Law 1 and Law 2, again: a seat, a note and a share that went without a word (2026-12-29)
+
+No founder words. A second independent review proved six faults, each with a
+failing test. In all of them something of the person's was gone, and nothing on
+the page had said it would be.
+
+- **Law 1, one press on Google and the seat was gone.** An address used at
+  password sign-up is proven by nobody, so when Google or Apple proved it, the
+  account was made safe by emptying it: seat, public saves, password, sessions.
+  A student who had signed up inside KakaoTalk did that to themselves. The
+  protection stands whole. What changed is that it asks first: one page,
+  `/login/password`, one act, the password typed once, and nothing is lost.
+  Whoever does not know it is told in a sentence what happens, before it does.
+  From the KakaoTalk page a password student is sent to the e-mail form and
+  told so, since pressing Google was a habit. Held by
+  `auth-password-first.db`, `password-first`, `home-screen`.
+- **Law 2, a talk taken off the schedule took the notes in it.** They were in
+  the database and reachable from nowhere. The talk now stays for whoever wrote
+  in it, and for nobody else; the organizer is answered the same either way, so
+  they do not learn that somebody wrote. A save pressed while it stood goes in.
+  Held by `talk-off-schedule.db`, `week-page`.
+- **Law 2, a share was taken out of storage as it was drawn.** A reload, or a
+  second share, and the first was gone. It stays until it is saved or put
+  away, one at a time, and says when another waits. REPLACES "ten minutes, so
+  that nothing is met later as a surprise": it is still that before anybody is
+  signed in. Held by `share-lands-in-notepad`, `share-pictures`, `share-worker`.
+- **Law 1, a page left open told yesterday's truth.** Home and the week read
+  the talks once, so an afternoon's save went under a morning's talk; the talks
+  page stood on a talk that was over. Both look again on coming back. Nothing
+  moves under a finger: a change that arrives after a touch waits for the
+  person's next turn, and somebody writing is left where they are. Held by
+  `seat-again`, `week-page`, `cohort-place`.
+- **Law 1, "only a picture, a link or words", said to words.** They were too
+  long, and it says that. Held by `share-door.db`.
+
+**The class: something is removed, and the only one who could object is not
+asked.** Where to look next: every `delete` and every `ON DELETE` that one
+person's act can set off in another person's things; and anything read once
+when a page opens and used hours later.
+## What is theirs (2026-12-29)
+
+No founder words. An independent review read the cohort evening, Trash and the export.
+
+**The boundary: "Nothing about a person reaches another person unless they chose to share that exact
+thing."** A pod's step is read by every podmate, and its writer was given the private answer under each
+inspiration, the words read in its picture, its transcript and its page. **The class: a sentence others
+read may be made only from what others are shown.** One function says what a cohort shows
+(`lib/cohort-shown`), the page and the writer both read it, and a word hidden in every private column is
+looked for in every answer. A private answer had also moved whose name was offered. Steps stored
+before are served to nobody. Held by `cohort-shown`, `cohort-shown-scope`.
+
+**Law 2, a choice forgotten.** Left out of memory, deleted and brought back, it was in memory again and
+read again. What comes back comes back as it was; only its place in a cohort is theirs to choose
+again. And a yes both had said, taken back, told the other: once both said it, it stands. Held by
+`inspirations-deleted`, `meetings`, `cohort-place`.
+
+**Law 2, "everything" that was not.** The export refused anyone past about 700, and left out what WAKA
+said and what they answered. It comes in parts now, and every table is in it or named with why not.
+Trash stopped at two hundred and did not say so: it goes on. Held by `export`, `profile-export`,
+`whole-export`, `settings-one-frame`.
+
+**Names or hues, never a count, for whoever organizes too.** "2 suggested, 1 answered" beside six names is
+about somebody. No figure about fewer than five, and figures that add up are shown together or not at
+all. Held by `organizer-totals`.
+
+**Look next** at any new table, model call or total: each now fails a test until somebody says whose it is
+and who reads it. And at `cohort-shown`'s list when an inspiration gets a new column.
+
+### Law 1, again: whose it is, and what it was begun from (2026-12-29)
+
+Everything the app sends later by itself is sent into a place that may have
+changed: another device wrote there, or another person signed in.
+
+- **A text says what it was begun from.** `PUT /notes/moment/:id` takes `was`.
+  Where the server holds another text it writes nothing and answers with what
+  it holds; the phone puts the two together and sends again. Two tabs the same:
+  a tab whose words were written over puts them back.
+- **What is sent says whose it is.** `?as=<profile id>` is one check in
+  `middleware.ts`, asked on every signed-in route. Another person's session
+  answers `another_account`, and what waited goes on waiting for its writer.
+- **"There is no such thing" is not "it was deleted".** To another person's
+  session everything of the first is 404. An edit became a new inspiration and
+  a message moved to a new chat on that word alone. The server is asked who is
+  here before anything is taken for deleted (`lib/whose-session`).
+- **A deleted account** left waiting recordings in the browser's database, and
+  its agents' drafts. Every database is in one list (`DEVICE_STORES`), read
+  against the source by `device-keys.test.ts`.
+- **Made private in one tab**, the other went on saying public. Every tab is
+  told what became of a press.
+- **Law 4:** the door said it could not connect, and the way in that was
+  pressed said it again under itself. One place says it.
+
+Where to look next: any write with no `was` where two devices can hold the same
+thing open (a principle's words has its revision; a name has nothing); and any
+404 that is read as "deleted".
 
 ### Law 1, again: a picture of home is home (2026-12-29)
 

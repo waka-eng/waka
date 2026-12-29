@@ -58,10 +58,10 @@ questions · 9 what to tell students · 10 sources and what could not be verifie
 | G16 | Admin allow-list trusts an unproven email (the cohort route fixed the same flaw; admin did not). Latent: no deployed stage sets the list. See 5.2. | `packages/api/src/lib/admin-auth.ts:36-42` |
 | G17 | Account deletion needs only the word `DELETE`, no fresh proof of identity; a session lasts 30 days. **Since 2026-12-27:** an account with a password must give it again (`routes/auth-password.ts`, `refusalWithoutCurrentPassword`), counted by the sign-in limiter. An account with no password (Google, Apple, passkey) still deletes on its session. | `packages/api/src/routes/auth-me.ts:85-89`; `lib/auth.ts:51` |
 | G18 | Saves accept any `image/*` (SVG included) and any `text/*` (HTML included). They are served from S3's own host with a five-minute link, so the app's origin is not exposed, but a file can still carry script for whoever opens it. No malware scan. | `packages/api/src/lib/inspiration-attachment-input.ts:66` |
-| G19 | The organizer's older totals have no minimum group size, so a count of one can identify a student. | `docs/goals/the-week-comes-home.md:1590`; `/reading-totals`, `/meeting-totals` in `routes/cohorts.ts:439-460` |
+| G19 | The organizer's older totals have no minimum group size, so a count of one can identify a student. **Closed 2026-12-29**: held back by the outcomes report's rule (`routes/organizer-totals.db.test.ts`). | `docs/goals/the-week-comes-home.md:1590`; `/reading-totals`, `/meeting-totals` in `routes/cohorts.ts:439-460` |
 | G20 | Transport headers: HSTS is 30 days without subdomains; the CSP has no `script-src`. | `sst.config.ts` (`PublicResponseHeaders`) |
 | G21 | One log line prints a validation error's detail for model output, which can include short model-written values. | `packages/api/src/queue/gemini.ts:538-540` |
-| G22 | Export omits week readings and tonight's lines (the goal document records this). | `docs/goals/the-week-comes-home.md:1457`; `packages/api/src/lib/profile-export.ts` |
+| G22 | Export omits week readings and tonight's lines (the goal document records this). **Closed 2026-12-29**: both are in it, and `lib/profile-export.test.ts` fails on a table that is neither exported nor left out with a reason. | `docs/goals/the-week-comes-home.md:1457`; `packages/api/src/lib/profile-export.ts` |
 
 ### LATER (only if the trigger happens)
 
@@ -194,8 +194,9 @@ A cohort keeps one nameless count. Covered by `account-erasure.db.test.ts` and
 
 **Export** (`GET /api/export`, `lib/profile-export.ts`): one JSON bundle of the
 person's own rows, consents, placement events and read-ledger lines (reader
-shown as a seat, not a name). It leaves out vectors, sessions, other people's
-content, file bytes, week readings and tonight's lines. Proven by
+shown as a seat, not a name). It leaves out vectors, sessions and keys, other people's
+content and file bytes; every table left out is named with its reason in
+`LEFT_OUT`. It is read in parts, so no archive is too large. Proven by
 `routes/export.db.test.ts` (every row of the profile, none of another's).
 
 **Logs, analytics, error tracking.** Server logs print error names, codes,
@@ -334,7 +335,7 @@ well explained; the gaps are organisational more than technical.
 | Secrets | SST secrets (SSM), linked per function; model keys not given to web, cleanup or monitoring | `sst.config.ts`; `docs/operations/model-routing.md` |
 | Rotation | `JwtSecret` also keys the sign-in counters and OAuth cookies; rotating it signs everyone out. No written procedure | `routes/auth-google.ts:106`; G9 |
 | Google | state cookie, PKCE, `aud`/`iss`/`exp` checked, `email_verified` required, token fetched server to server | `routes/auth-google.ts:286-330, 398-484` |
-| Account takeover by pre-registration | handled: when Google or Apple proves an address that a password account never proved, the password and everything it minted are dropped | `lib/account-reproof.ts`, `lib/provider-account.ts` |
+| Account takeover by pre-registration | handled: when Google or Apple proves an address that a password account never proved, nothing changes and nobody is signed in until the password is typed once (everything is kept, the provider is linked) or they come in without it (the password and everything it minted are dropped). The waiting state is a signed 10-minute httpOnly cookie tied to one identity and one account; wrong passwords count in the sign-in limits | `lib/password-first.ts`, `lib/account-reproof.ts`, `lib/provider-account.ts` |
 | Email verification, reset | **none** | G10 |
 | New accounts | production default `closed`; Turnstile mode available; hourly ceiling | `lib/signup-admission.ts`; `.github/workflows/deploy.yml:50` |
 | Cross-site requests | same-origin API under `/api`, Lax cookie, JSON bodies; native app must use a bearer token and is refused if it sends a cookie | `lib/mobile-cors.ts` |
@@ -687,7 +688,7 @@ opened unless stated. Law firm pages are secondary sources.
 
 ### In this repository
 
-`sst.config.ts`; `packages/api/src/lib/{auth,session,login-throttle,signup-admission,account-reproof,provider-account,admin-auth,middleware,account-erasure,deleted-shelf,attachment-sweep,profile-export,read-ledger,cohort-notice,cohorts,signal-enrichment,prompt-fence,openrouter-http,openai-http,image-description,audio-transcription,model-budget,share-door}.ts`;
+`sst.config.ts`; `packages/api/src/lib/{auth,session,login-throttle,signup-admission,account-reproof,password-first,provider-account,admin-auth,middleware,account-erasure,deleted-shelf,attachment-sweep,profile-export,read-ledger,cohort-notice,cohorts,signal-enrichment,prompt-fence,openrouter-http,openai-http,image-description,audio-transcription,model-budget,share-door}.ts`;
 `packages/api/src/routes/{auth-password,auth-google,auth-me,attachments,cohorts,admin-background-jobs}.ts`;
 `packages/web/src/lib/analytics.ts`; `packages/web/src/pages/LegalDocument.tsx` and `legal/*.md`;
 `docs/goals/the-week-comes-home.md`; `docs/operations/{model-routing,production-readiness,the-week-runbook}.md`;

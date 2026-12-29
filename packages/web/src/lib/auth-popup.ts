@@ -30,6 +30,8 @@
  * line shows only after it has read true for three seconds with no answer,
  * and a late answer is still taken.
  */
+import { PASSWORD_FIRST_PATH } from './password-first';
+
 const AUTH_DONE_PATH = '/auth/done';
 const CHANNEL = 'waka-auth-done';
 const POPUP_NAME = 'waka-auth-';
@@ -59,6 +61,9 @@ export function openAuthPopup(url: string, attempt: string): Window | null {
 export function returnPageAttempt(path = window.location.pathname, search = window.location.search): string | null {
   const params = new URLSearchParams(search);
   if (path === AUTH_DONE_PATH) return params.get('attempt') ?? '';
+  /* the way back stops for a password (`pages/PasswordFirst.tsx`): the popup
+     is still on its way, and goes on to `/auth/done` from there */
+  if (path === PASSWORD_FIRST_PATH) return null;
   const returnTo = params.get('returnTo');
   if (path === '/login' && params.get('error') && returnTo) {
     try {

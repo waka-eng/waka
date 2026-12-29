@@ -68,6 +68,8 @@ import { guestCreationReady } from "../lib/first-visit.js";
 import { mobileAuthRoutes } from './auth-mobile.js';
 import { googleAuthRoutes, handleGoogleCallback } from "./auth-google.js";
 import { appleAuthRoutes } from "./auth-apple.js";
+import { passwordFirstRoutes } from "./auth-password-first.js";
+import { dropWaiting } from "../lib/password-first.js";
 import {
   eraseAccountHandler,
   meHandler,
@@ -132,6 +134,7 @@ async function logoutHandler(c: Context<AuthEnv>): Promise<Response> {
   }
 
   c.header("Set-Cookie", buildSessionClearCookie());
+  dropWaiting(c);
   return c.json({ ok: true });
 }
 
@@ -149,6 +152,8 @@ authRoutes.route("/google", googleAuthRoutes);
 authRoutes.get("/callback/google", handleGoogleCallback);
 /* Apple, a peer of Google; 404 throughout when unconfigured. */
 authRoutes.route("/apple", appleAuthRoutes);
+/* Either one, at an address whose account was made with a password. */
+authRoutes.route("/password-first", passwordFirstRoutes);
 authRoutes.route("/cli", cliAuthRoutes);
 authRoutes.route('/mobile', mobileAuthRoutes);
 

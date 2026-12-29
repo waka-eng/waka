@@ -151,7 +151,7 @@ describe("a share that arrived before onboarding", () => {
       await until(() => Boolean(page.textContent?.includes("HOME")));
       expect(page.textContent).toContain("HOME");
       expect(completions()).toHaveLength(1);
-      const waiting = JSON.parse(sessionStorage.getItem("waka:shared") ?? "null");
+      const waiting = JSON.parse(sessionStorage.getItem("waka:shared") ?? "[]")[0];
       expect(waiting?.text).toBe("Words shared from a page");
       expect(waiting?.at).toBeGreaterThanOrEqual(began);
     } finally { sessionStorage.clear(); }

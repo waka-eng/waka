@@ -27,6 +27,7 @@ import { MAX_TONIGHT_LINE_SAVES } from '../queue/gemini.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveTalks } from './save-talks.js';
+import { allOrNone, heldBack } from './outcomes-report.js';
 import { eachOnce } from './shared-words.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { inventedSpecifics, restatesOneSave, saveShares } from './wow-judge.js';
@@ -54,7 +55,7 @@ export async function tonightDue(db: Pick<Db, 'execute'>, profileId: string, sav
       SELECT g.id, coalesce(g.timezone, 'Asia/Seoul') AS zone, min(m.starts_at) AS first, max(m.ends_at) AS last
       FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
       JOIN profiles p ON p.id = gm.profile_id AND p.type = 'human'
-      JOIN group_moments m ON m.group_id = g.id
+      JOIN group_moments m ON m.group_id = g.id AND m.removed_at IS NULL
       WHERE gm.profile_id = ${profileId} AND gm.role = 'member' GROUP BY g.id
     ), evenings AS (
       SELECT id, zone, first, last,
@@ -170,13 +171,28 @@ export async function answerTonightLine(db: Pick<Db, 'update'>, input: {
   return updated.length > 0;
 }
 
-/** The organizer's: how many evenings were read, said and answered. Nobody named. */
+/** The organizer's: how many evenings were read, said and answered. Nobody named, and nothing about fewer than five people (`outcomes-report.ts`). */
 export async function readTonightTotals(db: Pick<Db, 'execute'>, groupId: string) {
-  const [row] = await db.execute(sql`
-    SELECT count(*)::int AS "eveningsRead", count(body)::int AS "eveningsSaid",
+  /* Beside each count of evenings, the people behind it: thirteen evenings can be two people. */
+  const [n] = await db.execute(sql`
+    SELECT (SELECT count(*) FROM group_members gm WHERE gm.group_id = ${groupId} AND gm.role = 'member')::int AS students,
+      count(*)::int AS "eveningsRead", count(body)::int AS "eveningsSaid",
       count(*) FILTER (WHERE verdict = 'true')::int AS "eveningsTrue",
       count(*) FILTER (WHERE verdict = 'partly')::int AS "eveningsPartly",
-      count(*) FILTER (WHERE verdict = 'not_true')::int AS "eveningsNotTrue"
-    FROM tonight_lines WHERE group_id = ${groupId}`) as unknown as Array<Record<'eveningsRead' | 'eveningsSaid' | 'eveningsTrue' | 'eveningsPartly' | 'eveningsNotTrue', number>>;
-  return row!;
+      count(*) FILTER (WHERE verdict = 'not_true')::int AS "eveningsNotTrue",
+      count(DISTINCT profile_id)::int AS people,
+      count(DISTINCT profile_id) FILTER (WHERE body IS NOT NULL)::int AS said,
+      count(DISTINCT profile_id) FILTER (WHERE body IS NULL)::int AS silent,
+      count(DISTINCT profile_id) FILTER (WHERE verdict = 'true')::int AS "true",
+      count(DISTINCT profile_id) FILTER (WHERE verdict = 'partly')::int AS partly,
+      count(DISTINCT profile_id) FILTER (WHERE verdict = 'not_true')::int AS "notTrue",
+      count(DISTINCT profile_id) FILTER (WHERE body IS NOT NULL AND verdict IS NULL)::int AS unanswered
+    FROM tonight_lines WHERE group_id = ${groupId}`) as unknown as Array<Record<'students' | 'eveningsRead' | 'eveningsSaid' | 'eveningsTrue' | 'eveningsPartly' | 'eveningsNotTrue'
+      | 'people' | 'said' | 'silent' | 'true' | 'partly' | 'notTrue' | 'unanswered', number>>;
+  const read = heldBack(n!.people, n!.students) === null ? 1 : 0; // held, and so is all that is part of it
+  return {
+    ...allOrNone({ eveningsRead: n!.eveningsRead }, read),
+    ...allOrNone({ eveningsSaid: n!.eveningsSaid }, read, n!.said, n!.silent),
+    ...allOrNone({ eveningsTrue: n!.eveningsTrue, eveningsPartly: n!.eveningsPartly, eveningsNotTrue: n!.eveningsNotTrue }, read, n!.silent, n!.true, n!.partly, n!.notTrue, n!.unanswered),
+  };
 }

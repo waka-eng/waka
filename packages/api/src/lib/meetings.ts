@@ -23,6 +23,7 @@ import { and, eq, or, sql } from 'drizzle-orm';
 import { cohortMeetingAnswers, cohortMeetings, type MeetingAnswer } from '../db/index.js';
 import { readCohortAffinity } from './cohort-affinity.js';
 import type { getDb } from './db.js';
+import { allOrNone, heldBack, tooFew } from './outcomes-report.js';
 import { hueOf } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -36,8 +37,8 @@ async function holdCohort(tx: Db, groupId: string): Promise<void> {
   await tx.execute(sql`SELECT 1 FROM groups WHERE id = ${groupId} FOR UPDATE`);
 }
 
-/** One round of suggestions. Returns how many were made. */
-export async function suggestMeetings(db: Db, groupId: string): Promise<{ suggested: number }> {
+/** One round of suggestions. Returns how many were made: none, or a number only when five or more people are in it. */
+export async function suggestMeetings(db: Db, groupId: string): Promise<{ suggested: number | null }> {
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db;
     await holdCohort(tx, groupId);
@@ -83,7 +84,7 @@ export async function suggestMeetings(db: Db, groupId: string): Promise<{ sugges
       await tx.insert(cohortMeetings).values(pairs.map(([first, second]) => ({ groupId, firstProfileId: first, secondProfileId: second })))
         .onConflictDoNothing();
     }
-    return { suggested: pairs.length };
+    return { suggested: tooFew(new Set(pairs.flat()).size) ? null : pairs.length };
   });
 }
 
@@ -117,18 +118,31 @@ export async function readMyMeetings(db: Db, groupId: string, profileId: string)
 }
 
 /**
- * My one press after a meeting. Pressing the other one changes it; there is
- * nothing to take back, because nobody else ever reads it.
+ * My one press after a meeting. Pressing the other one changes it, for as long
+ * as nobody else has read anything from it.
+ *
+ * ONCE BOTH SAID YES, IT STANDS (review, 2026-12-29). Both read "you both want
+ * to keep talking" then, so a later "not now" would have shown one of them that
+ * the other took it back: a one-sided no, the thing the page promises never to
+ * show. It is quietly not taken: the answer is accepted (a press kept on a
+ * phone since the talk must land and be done), and what is read back is what is
+ * true, that both said yes. It obliges nobody to anything; leaving the cohort
+ * still takes it all away. The meeting's row is held for the length of the
+ * press, so two presses at the same moment are read one after the other.
  */
 export async function answerMeeting(db: Db, input: { groupId: string; meetingId: string; profileId: string; answer: MeetingAnswer }): Promise<boolean> {
-  const [meeting] = await db.select({ id: cohortMeetings.id }).from(cohortMeetings).where(and(
-    eq(cohortMeetings.id, input.meetingId), eq(cohortMeetings.groupId, input.groupId),
-    or(eq(cohortMeetings.firstProfileId, input.profileId), eq(cohortMeetings.secondProfileId, input.profileId)),
-  ));
-  if (!meeting) return false;
-  await db.insert(cohortMeetingAnswers).values({ meetingId: meeting.id, groupId: input.groupId, profileId: input.profileId, answer: input.answer })
-    .onConflictDoUpdate({ target: [cohortMeetingAnswers.meetingId, cohortMeetingAnswers.profileId], set: { answer: input.answer, answeredAt: new Date() } });
-  return true;
+  return db.transaction(async (tx) => {
+    const [meeting] = await tx.select({ id: cohortMeetings.id }).from(cohortMeetings).where(and(
+      eq(cohortMeetings.id, input.meetingId), eq(cohortMeetings.groupId, input.groupId),
+      or(eq(cohortMeetings.firstProfileId, input.profileId), eq(cohortMeetings.secondProfileId, input.profileId)),
+    )).for('update');
+    if (!meeting) return false;
+    const said = await tx.select({ answer: cohortMeetingAnswers.answer }).from(cohortMeetingAnswers).where(eq(cohortMeetingAnswers.meetingId, meeting.id));
+    if (said.length === 2 && said.every((one) => one.answer === 'keep_talking')) return true;
+    await tx.insert(cohortMeetingAnswers).values({ meetingId: meeting.id, groupId: input.groupId, profileId: input.profileId, answer: input.answer })
+      .onConflictDoUpdate({ target: [cohortMeetingAnswers.meetingId, cohortMeetingAnswers.profileId], set: { answer: input.answer, answeredAt: new Date() } });
+    return true;
+  });
 }
 
 /** Pairs who BOTH said keep talking: the only answers the pod former reads. */
@@ -140,20 +154,46 @@ export async function readMutualPairs(db: Db, groupId: string): Promise<Array<[s
   return rows.map((row) => [row.first_profile_id, row.second_profile_id]);
 }
 
+/** Everything the organizer's totals are made of, by meetings and by the people in them. Never served: `readMeetingTotals` is. */
+export async function countMeetings(db: Db, groupId: string) {
+  const [row] = await db.execute(sql`
+    WITH met AS (
+      SELECT m.first_profile_id, m.second_profile_id,
+        CASE WHEN (SELECT count(*) FROM cohort_meeting_answers a WHERE a.meeting_id = m.id AND a.answer = 'keep_talking') = 2 THEN 'mutual'
+          WHEN EXISTS (SELECT 1 FROM cohort_meeting_answers a WHERE a.meeting_id = m.id) THEN 'answered' ELSE 'waiting' END AS part
+      FROM cohort_meetings m WHERE m.group_id = ${groupId}
+    ), who AS (SELECT part, p FROM met, LATERAL (VALUES (first_profile_id), (second_profile_id)) AS v(p))
+    SELECT (SELECT count(*) FROM group_members gm WHERE gm.group_id = ${groupId} AND gm.role = 'member')::int AS students,
+      (SELECT count(*) FROM met)::int AS suggested,
+      (SELECT count(*) FROM met WHERE part <> 'waiting')::int AS answered,
+      (SELECT count(*) FROM met WHERE part = 'mutual')::int AS mutual,
+      (SELECT count(DISTINCT p) FROM who)::int AS people,
+      (SELECT count(DISTINCT p) FROM who WHERE part <> 'waiting')::int AS "peopleAnswered",
+      (SELECT count(DISTINCT p) FROM who WHERE part = 'waiting')::int AS "peopleWaiting",
+      (SELECT count(DISTINCT p) FROM who WHERE part = 'mutual')::int AS "peopleMutual",
+      (SELECT count(DISTINCT p) FROM who WHERE part = 'answered')::int AS "peopleNotMutual"`) as unknown as Array<Record<
+      'students' | 'suggested' | 'answered' | 'mutual' | 'people' | 'peopleAnswered' | 'peopleWaiting' | 'peopleMutual' | 'peopleNotMutual', number>>;
+  return row!;
+}
+
 /**
  * The organizer's totals, for outcome 2: suggested, answered by at least one
  * (the meeting happened), both said keep talking, and how many classmates
  * have had at least one suggestion. Totals only, never a person.
+ *
+ * AND NONE SMALL ENOUGH TO NAME ONE (review, 2026-12-29): "one meeting, not
+ * answered" on a page that also lists six names is about somebody. The rule of
+ * the outcomes report (`heldBack`), counted in people, not meetings: null when
+ * fewer than five are behind a figure or left out of it, and when one figure
+ * taken from another would leave fewer than five.
  */
 export async function readMeetingTotals(db: Db, groupId: string) {
-  const [row] = await db.execute(sql`
-    SELECT
-      (SELECT count(*) FROM cohort_meetings m WHERE m.group_id = ${groupId})::int AS suggested,
-      (SELECT count(*) FROM cohort_meetings m WHERE m.group_id = ${groupId}
-        AND EXISTS (SELECT 1 FROM cohort_meeting_answers a WHERE a.meeting_id = m.id))::int AS answered,
-      (SELECT count(*) FROM cohort_meetings m WHERE m.group_id = ${groupId}
-        AND (SELECT count(*) FROM cohort_meeting_answers a WHERE a.meeting_id = m.id AND a.answer = 'keep_talking') = 2)::int AS mutual,
-      (SELECT count(DISTINCT p) FROM cohort_meetings m, LATERAL (VALUES (m.first_profile_id), (m.second_profile_id)) AS v(p)
-        WHERE m.group_id = ${groupId})::int AS people`) as unknown as Array<{ suggested: number; answered: number; mutual: number; people: number }>;
-  return { suggested: row?.suggested ?? 0, answered: row?.answered ?? 0, mutual: row?.mutual ?? 0, people: row?.people ?? 0 };
+  const n = await countMeetings(db, groupId), people = heldBack(n.people, n.students);
+  if (people === null) return { suggested: null, answered: null, mutual: null, people };
+  return {
+    suggested: n.suggested,
+    ...allOrNone({ answered: n.answered }, n.peopleAnswered, n.peopleWaiting),
+    ...allOrNone({ mutual: n.mutual }, n.peopleMutual, n.peopleNotMutual, n.peopleWaiting),
+    people,
+  };
 }

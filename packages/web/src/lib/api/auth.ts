@@ -18,8 +18,7 @@ import {
   patchJson,
   postJson,
   type ApiFieldErrors,
-  type ApiProfileType,
-} from "./http";
+  type ApiProfileType, pressedAs } from "./http";
 import { apiFetch, nativeSession, revokeRetiredNativeSessions } from './transport';
 import { isMobileBuild, platformServices } from '../platform';
 
@@ -147,7 +146,13 @@ export async function changePassword(input: { currentPassword: string; newPasswo
   if (result?.ok !== true) throw new ApiError({ status: 0, message: 'Password change could not be confirmed' });
 }
 
-async function authenticate(path: string, input: SignupRequest | LoginRequest, message: string): Promise<AuthSessionResponse> {
+/** The installed app's answer to `password_first` (`lib/password-first.ts`): the
+    session comes in the body and is adopted as a sign-in's is. */
+export async function finishPasswordFirstInApp(waiting: string, answer: { password: string } | { without: true }): Promise<AuthSessionResponse> {
+  return authenticate('/auth/password-first', { ...answer, waiting }, 'Sign-in did not finish');
+}
+
+async function authenticate(path: string, input: unknown, message: string): Promise<AuthSessionResponse> {
   const version = isMobileBuild ? nativeSession.beginChange() : 0;
   if (isMobileBuild) await (await platformServices()).credentials.remove('auth.authorization');
   const response = await postJson<AuthSessionResponse>(apiPath(path), input, message);
@@ -269,9 +274,10 @@ export interface UpdateAuthPreferencesRequest {
  */
 export async function updateAuthPreferences(
   input: UpdateAuthPreferencesRequest,
+  /** Whose it is: it may be sent again later. */ as?: string,
 ): Promise<ApiViewer> {
   return patchJson<ApiViewer>(
-    apiPath("/auth/me/preferences"),
+    apiPath(`/auth/me/preferences${pressedAs(as)}`),
     input,
     "Failed to update preferences",
   );
@@ -295,9 +301,10 @@ export interface UpdateAuthProfileRequest {
  */
 export async function updateAuthProfile(
   input: UpdateAuthProfileRequest,
+  /** Whose it is: it may be sent again later. */ as?: string,
 ): Promise<ApiViewer> {
   return patchJson<ApiViewer>(
-    apiPath("/auth/me/profile"),
+    apiPath(`/auth/me/profile${pressedAs(as)}`),
     input,
     "Failed to update profile",
   );

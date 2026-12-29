@@ -43,6 +43,10 @@ export const groupMoments = pgTable('group_moments', {
   /** The program's one recording of this moment (ruling 7); task F3 fills it. */
   recordingAttachmentId: uuid('recording_attachment_id'),
   transcriptStatus: text('transcript_status').$type<GroupMomentTranscriptStatus>().notNull().default('none'),
+  /** Off the schedule. The row stays, for whoever wrote a note in it: the note
+      is found by its talk (`lib/cohorts.ts`, `listMoments`). To everybody else,
+      the organizer too, the talk is gone, and nothing says why it was kept. */
+  removedAt: timestamp('removed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({

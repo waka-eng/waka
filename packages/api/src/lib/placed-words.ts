@@ -38,6 +38,19 @@ export function placedReadings(row: 'gi' | 'o'): SQL {
         OR (attachments.type IN ('image', 'audio') AND ${effectiveAttachmentStatus} = 'ready' AND ${effectiveAttachmentText} IS NOT NULL)))`;
 }
 
+/**
+ * A save's vector is made of everything it holds, the answer its owner gave
+ * privately under it included (`inspiration-embedding-source.ts`). One save of
+ * mine that is close to that answer named its owner to me: "also kept by". So
+ * a save with an answer under it is matched by its words alone, never by its
+ * vector. `row` is the placement row's alias.
+ */
+export function noAnswerUnder(row: 'gi' | 'c'): SQL {
+  const placed = sql.raw(row);
+  return sql`NOT EXISTS (SELECT 1 FROM reflections r WHERE r.inspiration_id = ${placed}.inspiration_id AND r.profile_id = ${placed}.profile_id
+    AND NOT r.skipped AND coalesce(btrim(r.answer), '') <> '')`;
+}
+
 /** What was typed, and what was read off the photo, heard in the voice note or named by the link. The picture's description is WAKA's, so it is not counted. */
 export function placedWords(typed: string | null, readings: readonly PlacedReading[] | null): Set<string> {
   const words = wordsIn(typed ?? '');

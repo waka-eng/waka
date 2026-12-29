@@ -147,3 +147,19 @@ it('gives no operator standing to a password sign-up on an allow-listed address 
   expect((await ask()).status).toBe(200);
   expect(await me()).toBe(true);
 });
+
+/* The app sends a name or a language again by itself once there is a network; another person can be signed in by then (2026-12-29). */
+it('a name or a language one person chose is not taken as another person\'s, who is signed in now', async () => {
+  const person = async () => { const email = randomUUID() + '@example.test'; const { token, profile } = await (await send('/signup', email, 'synthetic password')).json() as { token: string; profile: { id: string } }; return { token, id: profile.id }; };
+  const chose = await person(), now = await person();
+  const patch = (path: string, token: string, body: unknown) => app.request(path, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const stands = async (id: string) => (await fixture.sql`SELECT name, preferred_locale FROM profiles WHERE id = ${id}`)[0];
+  const before = await stands(now.id);
+  for (const [path, body] of [['/me/profile', { name: '고른 이름', preferredLocale: 'ko-KR' }], ['/me/preferences', { preferredLocale: 'ko-KR' }]] as const) {
+    const wrong = await patch(`${path}?as=${chose.id}`, now.token, body);
+    expect([wrong.status, (await wrong.json() as { code?: string }).code]).toEqual([409, 'another_account']);
+    expect((await patch(`${path}?as=${chose.id}`, chose.token, body)).status).toBe(200);
+  }
+  expect(await stands(now.id)).toEqual(before);
+  expect(await stands(chose.id)).toMatchObject({ name: '고른 이름', preferred_locale: 'ko-KR' });
+});

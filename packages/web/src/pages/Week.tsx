@@ -47,10 +47,13 @@ import { cohortSeat, forgetCohortMembership, forgetSeat, seatSeen, type CohortSe
 import { forgetCohortPlacements } from "../lib/cohort-placement";
 import { readStoredLocale, t } from "../lib/i18n";
 import { EMPTY_VIEW, viewHref } from "../lib/view-location";
+import { readSeatAgain, sameSeat } from "../lib/seat-again";
 import { supportedRecordingType } from "../lib/use-audio-recording";
 import { dictationAvailable } from "../lib/use-dictation";
 
 type Seat = { kind: "asking" } | { kind: "away" } | ({ kind: "in" } & CohortSeat);
+
+const asSeat = ({ id, timezone, moments }: CohortSeat): CohortSeat => ({ id, timezone, moments });
 
 export default function Week() {
   const { account, profile } = useAuth();
@@ -74,6 +77,32 @@ export default function Week() {
     void cohortSeat(scope).then((found) => { if (live) setSeat(found ? { kind: "in", ...found } : { kind: "away" }); });
     return () => { live = false; };
   }, [scope]);
+  /* READ AGAIN, AND NOTHING MOVES UNDER A FINGER (2026-12-29). A schedule that
+     changed is laid down as they come back to the page. If they are already
+     touching it by the time the answer is here, it waits for the next time the
+     page moves at their hand: coming back again, or opening a talk. */
+  const held = useRef<CohortSeat | null>(null);
+  const layDown = useCallback(() => {
+    const seat = held.current; held.current = null;
+    if (seat) setSeat((was) => (was.kind === "in" && !sameSeat(asSeat(was), seat) ? { kind: "in", ...seat } : was));
+  }, []);
+  useEffect(() => {
+    if (!scope) return;
+    let touched = true;
+    const touch = () => { touched = true; };
+    const back = () => { if (document.visibilityState !== "hidden") { touched = false; layDown(); } };
+    for (const how of ["pointerdown", "keydown", "wheel"] as const) window.addEventListener(how, touch, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", back);
+    const stop = readSeatAgain(scope, (seat) => {
+      if (!seat) { setSeat((was) => (was.kind === "in" ? { kind: "away" } : was)); return; }
+      held.current = seat;
+      if (!touched) layDown();
+    });
+    return () => {
+      stop(); held.current = null; document.removeEventListener("visibilitychange", back);
+      for (const how of ["pointerdown", "keydown", "wheel"] as const) window.removeEventListener(how, touch, { capture: true });
+    };
+  }, [layDown, scope]);
 
   /* HOME'S BAR, AWAY FROM HOME: each door hands its press to home, which
      opens the one note screen (`lib/bar-handoff`). */
@@ -112,7 +141,7 @@ export default function Week() {
     <main className="waka-cohort-week" lang={locale === "ko-KR" ? "ko" : "en"} data-week>
       <h1 className="sr-only">{say("weekPlaceCohort")}</h1>
       <div className="waka-week-column">
-        <CohortPlace scope={scope} cohortId={seat.id} moments={seat.moments} timezone={seat.timezone} locale={locale} saidKnown={saidKnown}
+        <CohortPlace scope={scope} cohortId={seat.id} moments={seat.moments} timezone={seat.timezone} locale={locale} saidKnown={saidKnown} onTurn={layDown}
           said={<WeekSaid cohortId={seat.id} profileId={scope.profileId} locale={locale} onOpenSave={openSave} onKnown={() => setSaidKnown(true)}
             first={week?.line} from={Boolean(week?.from)} onFrom={(line) => navigate("/week", { state: { line, from: true } })} onBack={() => navigate(-1)} />}
           onLeft={() => { forgetCohortPlacements(scope, seat.id); forgetCohortMembership(); forgetSeat(scope); setSeat({ kind: "away" }); }} />

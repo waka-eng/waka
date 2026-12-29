@@ -32,7 +32,7 @@ import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { onboardingExit } from "../lib/onboarding-progress";
 import { safeInAppPath } from "../lib/sign-in-destination";
 import { currentKeep } from "../lib/onboarding-answers";
-import { pendingShare } from "./ShareArrival";
+import { sharesAtTheDoor } from "../lib/shares-waiting";
 import { LoadingHome } from "./LoadingHome";
 import { readStoredLocale, t } from "../lib/locales";
 import { inACohort, seatSeen } from "../lib/cohort-membership";
@@ -85,8 +85,8 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
        (they are somebody who was signed in). A share handed in is sign-in only where
        somebody has signed in before: from anyone else it is a first visit,
        which gets the same front door, and what they shared waits in this tab
-       through it (`pendingShare`; 2026-12-28). */
-    const arriving = from === "/" && !owner && !serverUnreachable && !(pendingShare() && hasSignedInHere());
+       through it (`sharesAtTheDoor`; 2026-12-28). */
+    const arriving = from === "/" && !owner && !serverUnreachable && !(sharesAtTheDoor().length && hasSignedInHere());
     if (arriving) return <Navigate to="/onboarding" replace />;
     return <Navigate to="/login" replace state={owner ? { from, owner } : { from }} />;
   }

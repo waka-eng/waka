@@ -53,6 +53,16 @@ async function link(email: string, oauth = { state: 'test-state', cookies: 'waka
   });
 }
 
+/** The same, at an address whose password nobody proved: the page asks for it,
+    and they come in without it (`auth-password-first.db.test.ts` has the rest). */
+async function linkWithout(email: string) {
+  const asked = await link(email);
+  expect(asked.headers.get('Location')).toBe('http://localhost:5173/login/password');
+  expect(asked.headers.get('set-cookie')).not.toContain('waka_session=');
+  const waiting = asked.headers.getSetCookie().map(cookie => cookie.split(';', 1)[0]!).find(cookie => /^waka_password_first=.+/.test(cookie))!;
+  return app.request('/api/auth/password-first', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: waiting }, body: JSON.stringify({ without: true }) });
+}
+
 async function startGoogle(path: string, mobileCookie?: string) {
   const start = await app.request(path, { headers: mobileCookie ? { Cookie: mobileCookie } : {} });
   expect(start.status).toBe(302);
@@ -133,8 +143,10 @@ it('revokes every old profile credential and sign-in code, while preserving othe
     VALUES(${victim.profileId},'Synthetic pre-link material') RETURNING id`;
   expect((await request('/api/public/profiles/previous-handle-0')).status).toBe(200);
 
-  const [linked, concurrent] = await Promise.all([link(victim.email), link(victim.email)]);
-  expect(linked.status).toBe(302);
+  /* two at once: one comes in, the other finds it done and begins again */
+  const both = await Promise.all([linkWithout(victim.email), linkWithout(victim.email)]);
+  expect(both.map(answer => answer.status).sort()).toEqual([200, 410]);
+  const linked = both.find(answer => answer.status === 200)!, concurrent = await link(victim.email);
   expect(concurrent.status).toBe(302);
   expect(await t.sql`SELECT public_handle,public_profile_enabled,public_top_of_mind_enabled
     FROM profiles WHERE id = ANY(${protectedProfiles}::uuid[])`).toEqual(
@@ -188,7 +200,7 @@ it.each(['profile', 'password'] as const)('holds an already-admitted %s request 
   try {
     await Promise.race([beforeTransaction, Promise.resolve(inFlight).then(() => { throw new Error('Expected guarded transaction'); })]);
     state.db = real;
-    expect((await link(victim.email)).status).toBe(302);
+    expect((await linkWithout(victim.email)).status).toBe(200);
   } finally {
     state.db = real;
     resume();
@@ -244,7 +256,7 @@ it('rolls back the identity link and every earlier revocation if revoking keys f
   await t.sql`CREATE FUNCTION reject_key_revocation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected revocation failure'; END $$`;
   await t.sql`CREATE TRIGGER reject_key_revocation BEFORE UPDATE ON agent_keys FOR EACH ROW EXECUTE FUNCTION reject_key_revocation()`;
   try {
-    const linked = await link(victim.email);
+    const linked = await linkWithout(victim.email);
     expect(linked.status).toBe(500);
     expect(linked.headers.get('set-cookie') ?? '').not.toContain('waka_session=');
     const [account] = await t.sql`SELECT password_hash,google_sub FROM accounts WHERE email=${victim.email}`;

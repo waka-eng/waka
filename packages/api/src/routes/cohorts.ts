@@ -60,7 +60,7 @@ import {
 } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { normalizeSupportedLocale } from '../lib/locales.js';
-import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { humanSessionsOnly, onlyWhoPressed, requireAuth, type AuthEnv } from '../lib/middleware.js';
 
 const NOT_AVAILABLE = { error: 'Cohorts are not available' } as const;
 const NOT_FOUND = { error: 'Cohort not found' } as const;
@@ -130,15 +130,6 @@ async function whoElseShown(db: Parameters<typeof noteWhoElseShown>[0], input: P
 }
 
 /** Mounted at `/api/groups`. */
-/* A PRESS SENT LATER IS THE ONE WHO PRESSED IT'S (2026-12-29). The app keeps a
-   press it could not send and sends it by itself; another person can be signed
-   in by then, and taking out what is not theirs answered "done". */
-const onlyWhoPressed: MiddlewareHandler<AuthEnv> = async (c, next) => {
-  const as = c.req.query('as');
-  if (as && as !== c.get('session')?.profile.id) return c.json({ error: 'Pressed by somebody else', code: 'another_account' }, 409);
-  await next();
-};
-
 export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
@@ -233,7 +224,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await seat(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+    return c.json({ moments: await listMoments(getDatabase(), membership.groupId, me(c)) });
   });
 
   routes.put('/:groupId/moments', async (c) => {
@@ -245,7 +236,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!body) return c.json({ error: 'Invalid schedule' }, 400);
     const result = await replaceMoments(getDatabase(), membership.groupId, body.moments);
     if (!result.ok) return c.json({ error: result.reason === 'moment_has_saves' ? 'These moments hold saves and stay' : 'Unknown moment', ids: result.ids }, 409);
-    return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+    return c.json({ moments: await listMoments(getDatabase(), membership.groupId, me(c)) });
   });
 
   /* The place's people (task E4): names and hues, never a count. */

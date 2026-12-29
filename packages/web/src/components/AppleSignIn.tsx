@@ -27,7 +27,8 @@ import { ApiError, apiPath, fetchAppleWays, type ApiViewer, type AppleWays } fro
 import { useAuth } from '../lib/auth-context';
 import { readStoredLocale, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { isMobileBuild } from '../lib/platform';
-import { DEFAULT_REDIRECT } from '../lib/sign-in-destination';
+import { holdInApp, PASSWORD_FIRST_PATH } from '../lib/password-first';
+import { DEFAULT_REDIRECT, safeInAppPath } from '../lib/sign-in-destination';
 import { setOffToSignIn, signOutOwed } from '../lib/sign-out-owed';
 
 export function appleLoginUrl(returnTo: string, locale: SupportedLocale = readStoredLocale(), keep = false): string {
@@ -96,8 +97,10 @@ function AppleMark({ className = 'btn-apple__icon' }: { className?: string }): J
  * trip (the first visit uses it to save the guest's name first and to keep).
  */
 export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFAULT_REDIRECT, needsVerification = false, disabled = false,
-  className = 'btn-apple', onPress, onFailed, onSignedIn }: {
+  className = 'btn-apple', onPress, onUnreached, onFailed, onSignedIn }: {
   locale?: SupportedLocale; returnTo?: string; needsVerification?: boolean; disabled?: boolean; className?: string; onPress?: () => void;
+  /** See `GoogleSignInButton`: the page says it, once. */
+  onUnreached?: (now: boolean) => void;
   /** The app's own sheet ended without an account (cancelled or failed). */
   onFailed?: () => void;
   /** The app's own sheet made or found the account: the surface takes it from here. */
@@ -115,8 +118,8 @@ export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFA
     if (!isMobileBuild) {
       const go = () => window.location.assign(appleLoginUrl(returnTo, locale));
       if (!signOutOwed()) { go(); return; }
-      setBusy(true); setError(null);
-      void setOffToSignIn().then((may) => { if (may) go(); else setError('loginNetworkError'); }).finally(() => setBusy(false));
+      setBusy(true); setError(null); onUnreached?.(false);
+      void setOffToSignIn().then((may) => { if (may) go(); else if (onUnreached) onUnreached(true); else setError('loginNetworkError'); }).finally(() => setBusy(false));
       return;
     }
     setBusy(true); setError(null);
@@ -126,6 +129,12 @@ export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFA
         const viewer = await refresh();
         if (onSignedIn && viewer) onSignedIn(viewer); else navigate(destination);
       } catch (reason) {
+        /* they made this account with a password: the page asks for it once */
+        if (reason instanceof ApiError && reason.code === 'password_first' && reason.waiting) {
+          holdInApp({ waiting: reason.waiting.token, email: reason.waiting.email, destination: safeInAppPath(returnTo) ?? DEFAULT_REDIRECT });
+          navigate(PASSWORD_FIRST_PATH);
+          return;
+        }
         onFailed?.();
         if (reason instanceof native.AppleSignInCancelled) return;
         const code = reason instanceof ApiError ? reason.code : undefined;

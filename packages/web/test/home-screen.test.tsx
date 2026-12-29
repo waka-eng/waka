@@ -15,10 +15,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const STATE = vi.hoisted(() => ({ signedIn: true }));
+const STATE = vi.hoisted(() => ({ signedIn: true, hasPassword: true }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = () => STATE.signedIn
-    ? { isLoading: false, isAuthenticated: true, account: { id: 'a', email: 'mina+one@example.test' }, profile: { id: 'p', type: 'human', name: 'Mina', preferredLocale: 'ko-KR' } }
+    ? { isLoading: false, isAuthenticated: true, account: { id: 'a', email: 'mina+one@example.test', hasPassword: STATE.hasPassword }, profile: { id: 'p', type: 'human', name: 'Mina', preferredLocale: 'ko-KR' } }
     : { isLoading: false, isAuthenticated: false, account: null, profile: null, serverUnreachable: false, login: vi.fn() };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useAuth: session, useOptionalAuth: session };
 });
@@ -33,7 +33,7 @@ const DESK = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTM
 let host: HTMLDivElement, root: Root, lib: typeof Lib;
 const set = new Set<string>();
 const say = (name: string, value: unknown) => { set.add(name); Object.defineProperty(window.navigator, name, { value, configurable: true }); };
-beforeEach(async () => { vi.resetModules(); localStorage.clear(); localStorage.setItem('waka.ui.locale', 'ko-KR'); STATE.signedIn = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); lib = await import('../src/lib/home-screen'); lib.watchForHomeScreen(); });
+beforeEach(async () => { vi.resetModules(); localStorage.clear(); localStorage.setItem('waka.ui.locale', 'ko-KR'); STATE.signedIn = true; STATE.hasPassword = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); lib = await import('../src/lib/home-screen'); lib.watchForHomeScreen(); });
 afterEach(() => { act(() => root.unmount()); host.remove(); for (const name of set) delete (window.navigator as unknown as Record<string, unknown>)[name]; set.clear(); });
 
 let at = '';
@@ -95,6 +95,12 @@ it('inside KakaoTalk it opens itself outside, with their address after the # and
   expect(writeText.mock.calls[0]![0]).toMatch(/\/home-screen\?by=email$/);
 });
 
+it('says nothing of a password for an account that has none', async () => {
+  STATE.hasPassword = false; say('userAgent', KAKAO); await open('/home-screen');
+  const url = new URL(new URL(host.querySelector<HTMLAnchorElement>('[data-act="open-elsewhere"]')!.href).searchParams.get('url')!);
+  expect(url.pathname + url.search + url.hash).toBe('/home-screen');
+});
+
 it('and there only the password is asked, in fields a password manager knows', async () => {
   say('userAgent', SAFARI); STATE.signedIn = false;
   await open('/home-screen?by=email#email=mina%2Bone%40example.test');
@@ -102,6 +108,7 @@ it('and there only the password is asked, in fields a password manager knows', a
   const field = (name: string) => host.querySelector<HTMLInputElement>(`.onb-unfold:not([hidden]) input[name="${name}"]`)!;
   expect(field('email').value).toBe('mina+one@example.test'); expect(field('email').autocomplete).toBe('username');
   expect(field('password').autocomplete).toBe('current-password');
+  expect(host.textContent, 'the one thing this page knows was not said').toContain('쓰던 이메일과 비밀번호로 로그인하면 돼요.');
   /* from a copied address: nothing but that email is the way in */
   act(() => root.unmount()); root = createRoot(host); await open('/home-screen?by=email');
   expect(field('email').value).toBe('');

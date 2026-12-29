@@ -221,7 +221,9 @@ it('does not accept a Google grant without initiation binding or with changed PK
 });
 it('preserves verified-email Google recovery/missing-human repair while challenge config is unavailable',async()=>{
  await t.sql`INSERT INTO accounts(email,password_hash) VALUES(${claims.email},'unverified-hash')`;vi.stubEnv('WAKA_SIGNUP_ADMISSION','closed');vi.stubEnv('WAKA_TURNSTILE_SECRET','');
- const r=await callback(await googleStart());expect(new URL(r.headers.get('location')!).pathname).toBe('/');expect((await t.sql`SELECT password_hash FROM accounts WHERE email=${claims.email}`)[0].password_hash).toBeNull();expect(await t.sql`SELECT id FROM profiles`).toHaveLength(1);expect(verifyCalls).toBe(0);
+ /* REPLACES one step (2026-12-29): the password nobody proved is asked about first, and nothing changes until it is answered. Both the asking and the answer work with sign-up closed. */
+ const start=await googleStart(),r=await callback(start);expect(new URL(r.headers.get('location')!).pathname).toBe('/login/password');expect((await t.sql`SELECT password_hash FROM accounts WHERE email=${claims.email}`)[0].password_hash).toBe('unverified-hash');expect(await t.sql`SELECT id FROM profiles`).toHaveLength(0);
+ const done=await request('password-first',jar(r,start.cookie),{without:true});expect(done.status).toBe(200);expect(new URL((await done.json() as {next:string}).next).pathname).toBe('/');expect((await t.sql`SELECT password_hash FROM accounts WHERE email=${claims.email}`)[0].password_hash).toBeNull();expect(await t.sql`SELECT id FROM profiles`).toHaveLength(1);expect(verifyCalls).toBe(0);
 });
 
 it('reserves creation capacity across clients even before the first identity commits',async()=>{
