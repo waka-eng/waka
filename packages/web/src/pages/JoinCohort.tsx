@@ -21,7 +21,8 @@ import { alreadyIn, declineCohort, getCohortJoinPreview, joinCohort, type ApiCoh
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
-import { insideKakaoTalk } from "../lib/in-app-browser";
+import { insideAnApp } from "../lib/in-app-browser";
+import { OpenElsewhere } from "../components/OpenElsewhere";
 import { readStoredLocale, t } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 
@@ -85,13 +86,13 @@ export default function JoinCohort() {
   /* ONE THING ON EACH SCREEN (founder, 2026-12-25: "too messy"). A stranger
      with the link meets the invitation. The notice is read on the screen that
      asks for the yes, whole and open, and nobody can say yes anywhere else.
-     "With email" is said only inside KakaoTalk, where Google refuses: in a real
+     "With email" is said only inside another app, where Google refuses: in a real
      browser the next page leads with Google, and a password forgotten cannot be
      reset (rehearsal, 2026-12-28). */
   if (!isAuthenticated) return (
     <Door lang={lang} say={{ key: "invited", line: preview.name, lineLang: textLang(preview.name), note: t(locale, "cohortJoinInvited"), titleId: "join-title" }}
-      above={insideKakaoTalk() ? <p className="onb-ways-hint" data-kakao-hint>{t(locale, "loginKakaoOpenInBrowser")}</p> : null}
-      act={<Link to={`/login?signup=1&returnTo=${encodeURIComponent(back)}`} state={{ from: back }} className="onb-peb onb-peb--lit" data-act="sign-up">{t(locale, insideKakaoTalk() ? "cohortJoinSignUp" : "loginCreateAccount")}</Link>}
+      above={<OpenElsewhere locale={locale} />}
+      act={<Link to={`/login?signup=1&returnTo=${encodeURIComponent(back)}`} state={{ from: back }} className="onb-peb onb-peb--lit" data-act="sign-up">{t(locale, insideAnApp() ? "cohortJoinSignUp" : "loginCreateAccount")}</Link>}
       quiet={<Link to={`/login?returnTo=${encodeURIComponent(back)}`} state={{ from: back }} className="onb-quiet" data-act="sign-in">{t(locale, "cohortJoinSignIn")}</Link>} />
   );
   return (
