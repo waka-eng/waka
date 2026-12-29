@@ -577,7 +577,11 @@ did nothing where dropped words opened the notepad.
 **The rule:** a class names one thing; what home takes by hand, a chat takes too,
 and a page with no place for it refuses it by the pointer itself.
 **Held by** `desk-walk`, `home-drop`, `chat-composer-attachments`.
-**Look next** at 내 영감: it refuses a picture today; it could save it.
+내 영감 refused a picture too, the very thing it is made of: it opens the
+notepad with it now, a link and words as well, and its days' lights answer
+while something is held. An open inspiration keeps what is dropped on it.
+**Look next** at Principles: it refuses a picture; that is right only while a
+principle is words.
 
 ## Law 4 — Don't print what the person can already see or already knows
 

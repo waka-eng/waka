@@ -6717,6 +6717,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-home-bar[data-dropping] .waka-home-bar-pill { box-shadow: var(--mat-raised-shadow), var(--act-ring); }
 .waka-home-bar-pill { transition: box-shadow var(--bar-handoff) var(--ease-settle); }
 .jar[data-dropping] .jar-creature { filter: brightness(1.35); }
+/* over the list (2026-12-29) the days' own lights answer, on whichever days are on screen */
+.jar[data-dropping] .waka-days-knot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--moon-warm) 34%, transparent), 0 0 26px 4px color-mix(in srgb, var(--mat-warm) 90%, transparent); }
 .jar .jar-creature { transition: filter var(--bar-handoff) var(--ease-settle); }
 @media (prefers-reduced-motion: reduce) { .waka-home-bar-pill, .jar .jar-creature { transition: none; } }
 

@@ -11,6 +11,7 @@
  *     draws), and a drag that leaves the window, or ends, unmarks it and
  *     changes nothing else;
  *   - a pasted picture, and pasted words, do the same as dropped ones;
+ *   - 내 영감 takes all three as home does, unless an inspiration is open;
  *   - a file over any other page is refused, never left to the browser;
  *   - a file that is not a picture goes through the note's file button's
  *     door: a PDF is taken, and what that button refuses is refused with
@@ -157,11 +158,62 @@ it('opens the notepad with pasted words, as it does with dropped ones, and leave
   expect(event.defaultPrevented, 'home took a paste meant for the field').toBe(false);
 });
 
-it('refuses a file over a page that has no place for it, so the browser does not open it over WAKA', async () => {
+const list = () => world!.container.querySelector('.waka-days-card');
+async function theList(): Promise<void> {
   await home();
   await act(async () => { world!.container.querySelector<HTMLElement>('.waka-home-bar-saves')!.click(); });
   await wait();
-  expect(world!.container.querySelector('.waka-days-card'), 'the list did not open').not.toBeNull();
+  expect(list(), 'the list did not open').not.toBeNull();
+}
+const pasteInto = (target: EventTarget, text: string, files: File[] = []) => {
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: { files, getData: (type: string) => type === 'text/plain' ? text : '' } });
+  target.dispatchEvent(event);
+  return event;
+};
+
+it('opens the notepad with a picture dropped on the list of what was saved, lit while it is held', async () => {
+  await theList();
+  await act(async () => { drag('dragover', { files: [shot()] }); });
+  expect(root().hasAttribute('data-dropping'), 'the list says nothing while a picture is held over it').toBe(true);
+  await act(async () => { drag('drop', { files: [shot()] }); });
+  await wait();
+  expect(list(), 'the list stands over the notepad').toBeNull();
+  expect(notepad(), 'the drop did not open the notepad').not.toBeNull();
+  expect(notepad()!.querySelector('img, .jar-tile'), 'the picture is not on the page').toBeTruthy();
+});
+
+it.each(['dropped', 'pasted'])('opens the notepad with words %s on the list', async how => {
+  await theList();
+  await act(async () => { if (how === 'dropped') drag('drop', { text: 'https://example.com/a-thing' }); else pasteInto(document.body, 'https://example.com/a-thing'); });
+  await wait();
+  expect(list()).toBeNull();
+  expect(notepad()!.outerHTML + (words()?.value ?? '')).toContain('example.com/a-thing');
+});
+
+it('leaves words let go in the list\'s search to the search', async () => {
+  await theList();
+  const field = document.createElement('input'); list()!.append(field);
+  let dropped!: Event;
+  await act(async () => { dropped = drag('drop', { text: 'rain' }, { target: field }); });
+  await wait(8);
+  expect(dropped.defaultPrevented).toBe(false);
+  expect(notepad()).toBeNull();
+});
+
+it('starts nothing new over an inspiration that is open with its own field', async () => {
+  await theList();
+  await act(async () => { list()!.querySelector<HTMLElement>('.waka-list-row')!.click(); });
+  await wait();
+  await act(async () => { pasteInto(document.body, 'A line I copied.'); drag('drop', { text: 'another' }); });
+  await wait(8);
+  expect(notepad(), 'a new page opened over the open inspiration').toBeNull();
+});
+
+it('refuses a file over a page that has no place for it, so the browser does not open it over WAKA', async () => {
+  world = await mountWorld(facts, { initialEntries: ['/?open=principles'] });
+  await wait();
+  expect(world.container.querySelector('.waka-over, .waka-held'), 'the page did not open').toBeTruthy();
   let over!: Event, dropped!: Event;
   await act(async () => { over = drag('dragover', { files: [shot()] }); dropped = drag('drop', { files: [shot()] }); });
   expect([over.defaultPrevented, dropped.defaultPrevented]).toEqual([true, true]);

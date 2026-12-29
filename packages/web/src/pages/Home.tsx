@@ -9323,15 +9323,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
      brightens and the pill, where the page will open, lights its edge. No
      box, no banner, no word. A drag that leaves the window, or ends
      anywhere else, puts everything back exactly.
-     ONLY HOME AT REST. With the notepad open its own page takes the drop
-     (`InspirationComposer`), and a chat puts it on the message being written
+     HOME AT REST, AND THE LIST OF WHAT WAS SAVED (2026-12-29: 내 영감 refused
+     the very thing it is made of): the list gives way to the notepad, as its
+     own "save" does. With the notepad open its own page takes the drop
+     (`InspirationComposer`), an opened inspiration's page takes it for that
+     one, and a chat puts it on the message being written
      (`ConversationPanel`). Anywhere else a file is refused by the pointer
      itself: left alone, the browser opened the picture in WAKA's place
      (2026-12-29). A drag begun inside this window (a link, selected words)
      is not an arrival and is left alone. A phone has no drag and is not
      listened to. While a save is being prepared the drop is refused in the
      creature's words, never taken and lost. */
-  const takesDrop = phase === 'ready' && homeChromeShown && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
+  const atTheList = viewNavigation.view?.open === 'saves' && !viewNavigation.view.note && !savedNoteOpen && conversationProfile?.type === 'human';
+  const takesDrop = phase === 'ready' && (homeChromeShown || atTheList) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
   const [dropOver, setDropOver] = useState(false);
   const arrivals = useRef({ takes: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
@@ -9343,7 +9347,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       draftRef.current = next; setDraft(next); setCharSay('');
       startNewInspiration();
     },
-    refuse: () => setCharSay(say('worldDropWhileSaving')),
+    /* said by the creature, so where the creature is */
+    refuse: () => { if (atTheList) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
   useEffect(() => { if (!takesDrop) setDropOver(false); }, [takesDrop]);
   useEffect(() => {
@@ -9352,6 +9357,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const types = [...(event.dataTransfer?.types ?? [])];
       return types.includes('Files') || types.includes('text/plain') || types.includes('text/uri-list');
     };
+    /* Words let go in a field (the list's search) are that field's. */
+    const intoField = (event: DragEvent) => isEditableTarget(event.target) && ![...(event.dataTransfer?.types ?? [])].includes('Files');
     /* A file nothing here takes: "not here", never the browser's own page. */
     const refuse = (event: DragEvent) => {
       if (arrivals.current.touch || !event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return;
@@ -9360,7 +9367,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const started = () => { own = true; };
     const ended = () => { own = false; setDropOver(false); };
     const over = (event: DragEvent) => {
-      if (own || event.defaultPrevented || !carries(event)) return;
+      if (own || event.defaultPrevented || !carries(event) || intoField(event)) return;
       if (!arrivals.current.takes) { refuse(event); return; }
       event.preventDefault();
       setDropOver(true);
@@ -9370,7 +9377,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const left = (event: DragEvent) => { if (!event.relatedTarget) setDropOver(false); };
     const dropped = (event: DragEvent) => {
       setDropOver(false);
-      if (own || event.defaultPrevented || !carries(event)) return;
+      if (own || event.defaultPrevented || !carries(event) || intoField(event)) return;
       if (!arrivals.current.takes) { refuse(event); return; }
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
