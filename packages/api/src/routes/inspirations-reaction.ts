@@ -223,7 +223,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     if (save.excluded && !reaction) return c.json({ phase: "none" as const }, 200);
     /* Nothing is looked for over words like these, and nothing clever is said of them (`weary-words.ts`): it is saved, and that is all. */
     const tired = weary(save.text);
-    if (tired) return c.json({ phase: "none" as const, ...(tired === "plain" ? { help: hurtJustNow(save.text) ? "now" as const : "any" as const } : {}) }, 200);
+    if (tired) return c.json({ phase: "none" as const, still: true as const, ...(tired === "plain" ? { help: hurtJustNow(save.text) ? "now" as const : "any" as const } : {}) }, 200);
     if (reaction) {
       const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
         () => standingThought(db, target.profileId, id, reaction), () => readReactionAsks(db, target.profileId, id, reaction.line));
