@@ -5174,10 +5174,12 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 @media (prefers-reduced-motion: reduce) { .jar-char-bubble > .waka-said-whole { animation: none; } }
 .jar-char-bubble-body:has(> .waka-kept-doing, > .waka-said-back, .jar-char-bubble-reaction) { box-sizing: border-box; width: var(--bubble-max); }
 .jar-char-bubble-thinking.waka-kept-lights { align-items: center; min-height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
-.waka-said-room.waka-said-room { display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); transition: height 1.2s var(--ease-settle), margin 1.2s var(--ease-settle); }
+.waka-said-room.waka-said-room { display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
 /* over: the gap over it goes too, and the bubble is the size of what it says */
-.waka-said-room.waka-said-room[data-over] { height: 0; margin: calc(-1 * var(--sp-6)) 0 0; }
-@media (prefers-reduced-motion: reduce) { .waka-said-room.waka-said-room { transition: none; } }
+.waka-said-room.waka-said-room[data-over] { height: 0; margin: calc(-1 * var(--sp-6)) 0 0; animation: waka-room-closes 1.2s var(--ease-settle) backwards; }
+.waka-said-room[data-over="row"] { --room-more: calc(var(--bubble-text) * var(--bubble-lh)); }
+@keyframes waka-room-closes { from { height: calc(var(--bubble-act-h) + var(--room-more, 0px)); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); } }
+@media (prefers-reduced-motion: reduce) { .waka-said-room.waka-said-room[data-over] { animation: none; } }
 .jar-char-bubble-of.waka-share-site {
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
   overflow-wrap: anywhere;

@@ -151,7 +151,7 @@ import { giveToWaka, GIVE_MS } from '../lib/give-to-waka';
 import { FIRST_FEW, ownWords } from '../lib/own-words';
 import { isHard } from '../lib/hard-words';
 import { useLineFromBefore } from '../lib/line-from-before';
-import { readingOf, SaidBack, SaidWhole } from '../components/SaidBack';
+import { LightsRow, readingOf, SaidBack, SaidWhole } from '../components/SaidBack';
 import { DUR, prefersStillness } from '../lib/motion';
 import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
@@ -7335,8 +7335,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
      found nothing, make clear what happened ... the light should make clear
      what its trying to do". So what follows "Saved" is ONE thing
      (`savedMoment`, lib/kept-bubble.ts): an earlier save of their own, shown
-     as that save, with one line why when one stood; or one plain line that
-     there is nothing like it yet. The reaction's own line is no longer said.
+     as that save, with one line why when one stood. With nothing to say it
+     is "Saved" and settles: "nothing like this yet, I'll tell you when something
+     connects" was said of anything, and so of the worst thing somebody ever
+     wrote, and no list of words can keep it from that (2026-12-29).
      The lights come on only once the server has earlier saves to look
      through, and the sentence says so. */
   const savedWord = say(visibleInspiration?.came ? 'worldSavedAfterWait' : 'worldBubbleKept');
@@ -7387,10 +7389,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
      seconds, and then asked for one more. Words of pain are never shown back, on
      any of them: that is "Saved" and nothing else. */
   const theirWords = useMemo(() => savedUp && visibleInspiration && atWall.kind === 'self' ? { hard: isHard(visibleInspiration.own), words: ownWords(visibleInspiration.own) } : null, [savedUp, visibleInspiration?.id, visibleInspiration?.own, atWall.kind]);
-  const nothingBetter = !keptMoment || keptMoment.kind === 'looking' || keptMoment.kind === 'first';
+  const nothingBetter = !keptMoment || keptMoment.kind === 'looking';
   const saysQuietly = Boolean(theirWords?.hard) && nothingBetter;
   const saysBack = theirWords && !theirWords.hard && nothingBetter && savedCount !== null && savedCount <= FIRST_FEW ? theirWords : null;
-  const keptReaction = saysQuietly || saysBack ? null : keptLink?.why ?? (keptLink ? keptLink.again ? wroteThen(keptLink.save, locale) : comesToMind(keptLink.save, keptLink.kept, locale) : keptMoment?.kind === 'thought' ? keptMoment.line : keptMoment?.kind === 'first' ? say('worldBubbleFirstOfKind') : null);
+  const keptReaction = saysQuietly || saysBack ? null : keptLink?.why ?? (keptLink ? keptLink.again ? wroteThen(keptLink.save, locale) : comesToMind(keptLink.save, keptLink.kept, locale) : keptMoment?.kind === 'thought' ? keptMoment.line : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
@@ -7418,6 +7420,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   /** What it is doing, in the one sentence that says it is saved. */
   const keptLooking = keptMoment?.kind === 'looking' && !saysQuietly && !saysBack ? `${savedWord.replace(/[.]$/, '')}.\n${say(keptMoment.at === 'comparing' ? 'worldBubbleComparing' : keptMoment.at === 'reading' ? readingOf(visibleInspiration?.attachments ?? []) : 'savedThinking')}` : null;
+  /* It looked, and nothing came: the bubble closes to "Saved", once and slowly. */
+  const lookedFor = useRef<number | null>(null); if (keptLooking && visibleInspiration) lookedFor.current = visibleInspiration.beat;
+  const settlesToSaved = savedUp && !saysBack && !saysQuietly && !keptMoment && visibleInspiration?.done === true && lookedFor.current === visibleInspiration.beat;
   /** Opens the earlier save as the days card opens one: its own address
       (`?open=saves&note=`), so Back steps to the days and the browser's
       Back returns here. The press is counted. */
@@ -12163,7 +12168,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       "Saved" was "so ugly" (2026-12-22). It is one sentence
                       now, one ink, one size, and the lights under it stand
                       where the answer's row will, so nothing moves. */}
-                  <span className="jar-char-bubble-thinking waka-kept-lights" aria-hidden="true"><span className="chat-thinking-dots"><i/><i/><i/></span></span>
+                  <LightsRow doing over={false} />
+                </> : settlesToSaved ? <>
+                  <span className="jar-char-bubble-reading waka-kept-doing">{savedWord}</span>
+                  <LightsRow doing={false} over rowLess />
                 </> : <>
                 <span className="jar-char-bubble-reading">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder

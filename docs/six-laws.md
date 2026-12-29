@@ -4562,7 +4562,7 @@ week's guess was followed by the next thing WAKA wanted; it is answered first (L
 `inspiration-composer`, `compose-page`, `line-page`.
 
 **Law 12, a refrain.** "이런 건 처음이네요" was said of every save in a row. It is said once, and
-again only after something else was; the others are "저장했어요". Held by `kept-lines`.
+again only after something else was; the others are "저장했어요". Held by `kept-lines` (Since then it is not said at all: "in the first minute", below.)
 
 LEFT AS IT WAS, the next day with nothing new. What else is true of them already takes turns at
 the first line (above); in a first week there is one reading and nothing to take turns with. The
@@ -5056,8 +5056,10 @@ answered with a receipt.**
   여기 넣어 둘게요." First three only. A first build also quoted the end of it in the bubble, the same words twice a
   centimetre apart, with sixty lines of rule to pick a good end. *"instead of rereading what I say…"* and *"1번이랑 2번
   똑같은데?"* had already refused that: **showing the words is the proof; repeating them is an echo.**
-- **Pain is never said back**, on any save: "저장했어요" and no more. "이런 건 처음이네요, 이어지는 게 생기면
-  알려 줄게요" used to follow it.
+- **Pain is never shown back**: "저장했어요" and no more, where the words are ones we know.
+- **And nothing found is not said, to anybody.** "이런 건 처음이네요. 이어지는 게 생기면 알려 줄게요." met 181 of
+  184 invented painful lines, because it fits anything. No list closes that, so the line is gone: with no thought,
+  "저장했어요", and the bubble settles. **The class: a cheerful line said because there was nothing to say.**
 - **Where it went is named once**, by the light the bar already had, and stays until they do the next thing.
 - **The next day home opens on the thought that landed overnight, and with none on their line**, once, with the
   way to it. It used to ask them for photos. Their top of mind, once there is one, still comes first.

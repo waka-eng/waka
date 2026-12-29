@@ -3224,9 +3224,10 @@ alone as `thought` when no line why stands. Whether there is a link is decided i
 
 1. *Cheap check, no model* (`readLinkCandidates`, `lib/save-close.ts`): the
    nearest earlier saves by stored vectors, leaving out the same sitting. None:
-   the outcome is `first_of_kind`, one fixed catalogue line, and the app shows
-   no lights (on a person's first three it says that it heard,
-   instead, `SaidBack`; no model). Some: the app shows its lights with those saves passing dim
+   the outcome is `first_of_kind`, which is kept and not said (2026-12-29:
+   "Nothing like this yet" fits anything, so it was said of painful words too):
+   the app shows no lights and "Saved" stands; on a person's first three it says
+   that it heard (`SaidBack`). Some: the app shows its lights with those saves passing dim
    under them, so a looking always ends in a save.
 2. *The line why* comes from the same single call that writes the reaction
    (`links`, at most `SAVE_LINKS_OFFERED`; no extra call). Of the eight earlier
@@ -3251,11 +3252,11 @@ stood in its place or nothing was known), the id of the person's own earlier
 save it showed, and when the screen reported it shown and pressed. Never a
 line: the table has no column for one.
 
-*It does not need the line.* "Nothing like this yet. I'll keep it close." is
-said from the cheap check, with no model, so the moment is not stored on the
+*It does not need the line.* `first_of_kind` is known
+from the cheap check, with no model, so the moment is not stored on the
 reaction row (which requires a line; 0128 put it there, and a save whose call
-failed or whose line was refused twice could then never make or keep the
-promise it had been told). It is written:
+failed or whose line was refused twice could then never be come
+back to). It is written:
 
 - when the screen reports it shown (`POST /:id/reaction/said`), whether or not
   the job has written anything yet. That freezes it: what the person saw is
