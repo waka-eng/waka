@@ -127,7 +127,8 @@ const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const AdminHub = lazy(() => import("./pages/AdminHub"));
 const ShareSetup = lazy(() => import("./pages/ShareSetup"));
 const PasswordFirst = lazy(() => import("./pages/PasswordFirst"));
-/* In the build only where it is asked for (`vite.config.ts`); elsewhere neither the page nor its address is there. */
+/* Each is in the build only where it is asked for (`vite.config.ts`); elsewhere neither the page nor its address is there. */
+const SeasonFilm = import.meta.env.VITE_SEASON_FILM === "1" ? lazy(() => import("./pages/SeasonFilm")) : null;
 const FilmTry = import.meta.env.VITE_FILM_TRY === "1" ? lazy(() => import("./pages/FilmTry")) : null;
 const SecretTry = import.meta.env.VITE_WAKA_SECRET === "1" ? lazy(() => import("./pages/SecretTry")) : null;
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
@@ -320,6 +321,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/admin/c/:groupId/people" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program-people" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/share-setup" element={<RequireAuth cohortPlace><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
+          {SeasonFilm ? <Route path="/season-film" element={<RequireAuth><SurfaceBoundary surface="the film of a season"><Suspense fallback={<LoadingHome />}><SeasonFilm /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
           {FilmTry ? <Route path="/season-film/try" element={<SurfaceBoundary surface="trying the film on this phone"><Suspense fallback={<LoadingHome />}><FilmTry /></Suspense></SurfaceBoundary>} /> : null}
           {SecretTry ? <Route path="/secret/try" element={<SurfaceBoundary surface="trying the secret on this phone"><Suspense fallback={<LoadingHome />}><SecretTry /></Suspense></SurfaceBoundary>} /> : null}
           <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />

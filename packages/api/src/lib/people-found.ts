@@ -28,7 +28,7 @@
  */
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
-import { peopleChats, peopleFinding, peopleFound, peopleFoundSides, peoplePairs, PEOPLE_LINE_MAX, topOfMindEntries, topOfMinds, type PeopleKind, type PeopleReportReason } from "../db/index.js";
+import { peopleFinding, peopleFound, peopleFoundSides, peoplePairs, PEOPLE_LINE_MAX, topOfMindEntries, topOfMinds, type PeopleKind, type PeopleReportReason } from "../db/index.js";
 import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
 import { hiddenLiveLines } from "./hidden-lines.js";
 import { checkThemeLine, namePartsOf, themeTouchesName, type MaterialIndex } from "./introduction-leak-check.js";
@@ -36,7 +36,8 @@ import { closeness, MATCH_FLOOR, MIN_SIGNALS, preparePerson, prepareThemes, them
 import { INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
 import { everIntroduced, lockPeople, meaningReady, POOL_LIMIT, readMaterialIndex, readNames, readThemeVectors, VECTORS_PER_PERSON, type ThemeEmbedder } from "./introductions.js";
 import { comeIn, openChat, turnAwayFound } from "./people-chats.js";
-import { all, drawColour, GONE, HELD_DAYS, holdChat, inOne, no, one, peopleAvailable, REPORT_DAYS, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
+import { all, DEALT_DAYS, drawColour, GONE, HELD_DAYS, holdChat, inOne, no, one, peopleAvailable, REPORT_DAYS, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
+import { checkWords, nameShown } from "./people-held.js";
 import { standingLines } from "./people-lines.js";
 import { tell } from "./people-tellings.js";
 import { colourView, plainWords, topicView, type ColourView, type PeopleLocale } from "./people-words.js";
@@ -80,9 +81,12 @@ export async function readFinding(db: Db, profileId: string): Promise<FindingSta
 export interface FindingChange { on: boolean; /** Absent: leave the line as it is. */ line?: string | null; /** The thought it was begun from. */ from?: string | null; revision: number; nightFrom: number | null }
 /** The thought under the line is one they refused, or its inspirations are gone. */
 class ThoughtFell extends Error {}
-export async function setFinding(db: Db, profileId: string, change: FindingChange): Promise<{ ok: true; look: boolean } | Refusal> {
+export async function setFinding(db: Db, profileId: string, change: FindingChange): Promise<{ ok: true; look: boolean; help: boolean } | Refusal> {
   const line = change.line === undefined || change.line === null ? change.line : plainWords(change.line, PEOPLE_LINE_MAX);
   if (change.line && !line) return no(400, "line_invalid");
+  /* Read by people who have never written to them. */
+  const said = line ? checkWords(line, false) : { ok: true as const, help: false };
+  if (!said.ok) return said;
   let entryId: string | null = null;
   if (line) {
     /* A line that says a thought of theirs is that thought's, whether or not the page said so. */
@@ -100,7 +104,7 @@ export async function setFinding(db: Db, profileId: string, change: FindingChang
     if (line && !(await standingLines(tx, [profileId])).has(profileId)) throw new ThoughtFell();
     /* Turned off: whatever was open is a no, which nobody is told. Talks they are in go on. */
     if (!change.on) await tx.execute(sql`UPDATE people_found_sides s SET answer = 'no', answered_at = now() FROM people_found f WHERE f.id = s.found_id AND s.profile_id = ${profileId}::uuid AND f.opened_at IS NULL AND s.answer IS DISTINCT FROM 'no'`);
-    return { ok: true as const, look: change.on && !row?.enabled };
+    return { ok: true as const, help: said.help, look: change.on && !row?.enabled };
   }).catch((error: unknown) => { if (error instanceof ThoughtFell) return no(400, "thought_not_found"); throw error; });
 }
 
@@ -138,8 +142,8 @@ async function foundView(db: Reader, side: Side, found: Found, locale: PeopleLoc
       FROM people_found_sides s JOIN profiles p ON p.id = s.profile_id WHERE s.found_id = ${found.id}::uuid AND s.id <> ${side.id}::uuid`));
     const line = other?.mayRead ? (await standingLines(db, [other.id])).get(other.id) ?? null : null;
     /* A name stands beside a line, and only while both are in the program: with the line gone, an account erased and a line taken away are one page. */
-    const named = other && line && await stillShare(db, found.programId, [side.profileId, other.id]) ? other.name.trim() : "";
-    view.person = { colour: colourView(side.facing!, locale), name: named || null, line };
+    const named = other && line && await stillShare(db, found.programId, [side.profileId, other.id]) ? nameShown(other.name) : null;
+    view.person = { colour: colourView(side.facing!, locale), name: named, line };
   }
   return view;
 }
@@ -307,17 +311,26 @@ async function readTopOfMindVectors(db: Reader, ids: readonly string[]): Promise
   return out;
 }
 
-/** The daily run: who is due a look, and what has passed is let go. */
-export async function sweepPeople(db: Db, look: (profileId: string, tx: Pick<Db, "execute">) => Promise<unknown>): Promise<{ queued: number; gone: number }> {
+/** What has passed is let go. Whatever the switches say: the feature may close, and nobody's words are held longer for it. */
+export async function clearPeople(db: Db): Promise<number> {
   const gone = all(await db.execute(sql`DELETE FROM people_found f WHERE f.closes_at < now() RETURNING f.id`)).length;
   await db.execute(sql`DELETE FROM people_link_tries WHERE hour < now() - interval '2 days'`);
   await db.execute(sql`DELETE FROM people_links WHERE expires_at < now()`);
   /* A talk that is over: its words after a week, itself once nobody has it on their list, or after a month. */
   const heldTo = sql.raw(`now() - interval '${HELD_DAYS} days'`);
   for (const table of ["people_messages", "people_asks"]) await db.execute(sql`DELETE FROM ${sql.raw(table)} w USING people_chats c WHERE c.id = w.chat_id AND c.ended_at < ${heldTo}`);
-  await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < ${heldTo} AND NOT EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.left_at IS NULL)`);
-  await db.execute(sql`DELETE FROM people_reports WHERE dealt_at IS NULL AND created_at < ${sql.raw(`now() - interval '${REPORT_DAYS} days'`)}`);
-  await db.delete(peopleChats).where(sql`${peopleChats.endedAt} < now() - interval '30 days'`);
+  await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < ${heldTo} AND NOT EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.left_at IS NULL) AND NOT ${REPORTED}`);
+  await db.execute(sql`UPDATE people_reports SET copy = NULL, words = NULL WHERE dealt_at IS NULL AND copy IS NOT NULL AND created_at < ${sql.raw(`now() - interval '${REPORT_DAYS} days'`)}`);
+  await db.execute(sql`DELETE FROM people_reports WHERE dealt_at < ${sql.raw(`now() - interval '${DEALT_DAYS} days'`)}`);
+  await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < now() - interval '30 days' AND NOT ${REPORTED}`);
+  return gone;
+}
+/** A report about it waits: who was in it is still needed, so that none of them reads it. (Its words went after the week.) */
+const REPORTED = sql`EXISTS (SELECT 1 FROM people_reports r WHERE r.chat_id = c.id AND r.dealt_at IS NULL)`;
+
+/** The daily run: what has passed is let go, and who is due a look. */
+export async function sweepPeople(db: Db, look: (profileId: string, tx: Pick<Db, "execute">) => Promise<unknown>): Promise<{ queued: number; gone: number }> {
+  const gone = await clearPeople(db);
   const due = all<{ id: string }>(await db.execute(sql`SELECT f.profile_id AS id FROM people_finding f WHERE f.enabled AND (f.last_pass_at IS NULL OR f.last_pass_at < now() - interval '20 hours') AND (${FREE(sql`f.profile_id`, "two")} OR ${FREE(sql`f.profile_id`, "group")}) ORDER BY f.last_pass_at NULLS FIRST, f.profile_id LIMIT 5000`));
   for (const { id } of due) await look(id, db);
   return { queued: due.length, gone };

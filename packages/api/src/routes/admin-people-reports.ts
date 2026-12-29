@@ -2,8 +2,9 @@
  * /api/admin/people-reports: what was reported between people, for the two who read
  * it (`lib/people-reports.ts`).
  *
- *   GET  /        { reports: [ReportView], more }     what waits, oldest first
- *   GET  /waiting { waiting, late }                    whether any does, with no words
+ *   GET  /        { reports: [ReportView], more, unreadable }     what waits, oldest first
+ *   GET  /waiting { waiting, late, unreadable }        whether any does, with no words
+ *                 (unreadable: one waits that no named reader may see)
  *   POST /:id     { act: "nothing" | "ended" | "stopped" }     { ok: true }
  *
  * TO ANYBODY ELSE THERE IS NO SUCH ADDRESS: 404, whatever they are (an admin who is
@@ -20,7 +21,7 @@ import { peopleAvailable } from "../lib/people-base.js";
 import { dealWithReport, mayReadReports, readReports, reportsWaiting } from "../lib/people-reports.js";
 
 const ACT = z.object({ act: z.enum(peopleReportActs) }).strict();
-const SAID: Record<string, string> = { not_found: "Not found", dealt_already: "Somebody dealt with this already", nothing_to_end: "This talk is over already", person_gone: "They erased their account" };
+const SAID: Record<string, string> = { not_found: "Not found", dealt_already: "Somebody dealt with this already", nothing_to_end: "This talk is over already", person_gone: "They erased their account", words_gone: "Its words are gone" };
 
 export interface PeopleReportRouteDependencies { getDatabase?: typeof getDb; authMiddleware?: MiddlewareHandler<AuthEnv>; available?: () => boolean }
 export function createPeopleReportRoutes(deps: PeopleReportRouteDependencies = {}): Hono<AuthEnv> {
@@ -31,7 +32,7 @@ export function createPeopleReportRoutes(deps: PeopleReportRouteDependencies = {
     if (!available() || session.guest || session.keyScoped || session.profile.type !== "human" || !mayReadReports(session.account)) return c.notFound();
     await next();
   });
-  routes.get("/", async (c) => c.json(await readReports(db(), c.get("session").account.id)));
+  routes.get("/", async (c) => c.json(await readReports(db(), { accountId: c.get("session").account.id, profileId: c.get("session").profile.id })));
   routes.get("/waiting", async (c) => c.json(await reportsWaiting(db(), c.get("session").account.id)));
   routes.post("/:id", async (c) => {
     const id = z.string().uuid().safeParse(c.req.param("id")), body = ACT.safeParse(await c.req.json().catch(() => null));

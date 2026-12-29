@@ -117,6 +117,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'broadcastDraft:': 'goes',
   /* The cohort's name for them and its talks: read again when they are back. */
   weekSeat: 'goes', weekSeats: 'goes',
+  /* The lines they picked for their film, and the one they wrote; and which program's evening was answered. */
+  filmPicks: 'goes', 'filmAnswered:': 'stays',
   /* That they were asked their team, tour or bus, and passed. */
   'groupingsAsked:': 'stays',
   /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */
@@ -125,7 +127,7 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */
   'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
-  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays',
+  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays', 'list:named': 'stays', 'line:said': 'stays',
   /* Retired surfaces. */
   'reflectionDraft:': 'goes', 'reviewDialogue:': 'goes', 'reviewSelection:': 'goes',
 };

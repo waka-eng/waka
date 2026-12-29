@@ -46,8 +46,10 @@ export const GONE = no(404, "not_found");
 export const WINDOW_DAYS = 14;
 /** How long the words of an ended talk are held where only a report can copy them, and how long somebody who went may still report. */
 export const HELD_DAYS = 7;
-/** An undealt report goes after this, whatever it holds. */
+/** The words of a report nobody dealt with go after this. The report itself stands, empty, until somebody has seen it. */
 export const REPORT_DAYS = 90;
+/** And what is left of one that was dealt with (which act, who, when, about whom), after this. */
+export const DEALT_DAYS = 365;
 export const MESSAGES_PER_MINUTE = 12, MESSAGES_PER_DAY = 300, GROUPS_PER_DAY = 3, LINKS_PER_DAY = 10, REPORTS_PER_DAY = 20;
 
 export const one = <T>(rows: unknown): T | undefined => (rows as T[])[0];

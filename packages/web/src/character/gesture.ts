@@ -7,6 +7,7 @@
  * nothing here starts by itself:
  *
  *   catch   something was saved: up on its toes, caught, looked at, taken in
+ *   keep    it was words of pain: taken into its hands and held, and that is all
  *   chew    that thing is being read, for exactly as long as it is
  *   gulp    the reading is over
  *   offer   it was not saved: held out, back to the person
@@ -49,7 +50,7 @@ export interface BodyPose {
   /** 0…1: the eyes and the hands are as large as the body has become, and stay round (`featureScale`). */
   whole: number;
 }
-export type Gesture = "catch" | "chew" | "gulp" | "offer" | "poke" | "roll" | "shy" | "hide" | "cower" | "nod" | "lean" | Shape;
+export type Gesture = "catch" | "keep" | "chew" | "gulp" | "offer" | "poke" | "roll" | "shy" | "hide" | "cower" | "nod" | "lean" | Shape;
 /** What it does with its whole body when it shows its secret. */
 export type Shape = "melt" | "grow" | "headstand" | "stretch" | "shrink" | "peek";
 /** What a person answered. One feeling, one move, whatever control they said it with. */
@@ -78,6 +79,8 @@ export function along(t: number, ...keys: Array<[number, number, Ease?]>): numbe
 export const arc = (u: number) => Math.sin(Math.PI * clamp01(u));
 export const wave = (t: number, perSecond: number) => Math.sin((t / 1000) * Math.PI * 2 * perSecond);
 
+/** When a caught thing reaches it, in ms. */
+export const CAUGHT_MS = 480;
 export interface Way { picture: boolean; short: boolean; x: number; y: number;
   /** The screen, in bodies: how wide and tall it is, how much of it is above the body's middle, and how much to its right. */
   wide?: number; tall?: number; above?: number; right?: number }
