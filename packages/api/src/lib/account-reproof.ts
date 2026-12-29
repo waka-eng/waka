@@ -28,6 +28,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from '../db/index.js';
 import { leaveEveryGroup } from './group-departure.js';
 import { revokeIntroductionConsent } from './introductions.js';
+import { leaveEverything } from './people-chats.js';
 import { enqueueIntroductionMatch } from './queue.js';
 import type { getDb } from './db.js';
 
@@ -47,6 +48,8 @@ export async function applyReproof(tx: Tx, accountId: string, current: { passwor
        its open matches go, and each partner freed is asked for a match pass
        in this transaction, as turning introductions off does. */
     for (const followUp of await revokeIntroductionConsent(tx, ownedIds)) await enqueueIntroductionMatch(followUp, tx);
+    /* and the newer door: finding is off, nothing said yes to stands, and every talk with people is left */
+    await leaveEverything(tx, ownedIds);
   }
   /* one write to the account: what the caller proves (`also`, a Google
      or Apple subject), the proof itself, and the password it drops */

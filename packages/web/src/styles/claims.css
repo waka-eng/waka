@@ -6842,6 +6842,53 @@ button.waka-phrases-one[aria-pressed="true"], button.waka-phrases-one:focus-visi
 .waka-phrase-photo { appearance: none; display: block; width: 100%; aspect-ratio: 3 / 4; margin: 0; padding: 0; border: 0; border-radius: var(--save-card-r); overflow: hidden; background: var(--save-card-fill); cursor: pointer; }
 .waka-phrase-photo > .waka-saved-photo { display: block; width: 100%; height: 100%; }
 button.waka-phrase-photo:focus-visible { outline: none; box-shadow: var(--ask-ring); }
+/* ═══ THE FILM OF THEIR SEASON (`components/FilmStage`) ═══
+   The film stands on the same night it is drawn on, its edges let go into it, so
+   there is no box round it on any width. Under it, WAKA's own bar. */
+.waka-film { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font-family: var(--waka-face); }
+.waka-film-stage { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.waka-film-stage > canvas { display: block; width: auto; height: 100%; max-width: 100%; aspect-ratio: 9 / 16; object-fit: contain;
+  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent), linear-gradient(black 93%, transparent); mask-composite: intersect; }
+.waka-film-foot { flex: none; display: flex; flex-direction: column; align-items: center; padding: 0 var(--sp-12) var(--bar-bottom); }
+.waka-film-said { min-height: var(--sp-24); margin: 0; color: var(--ink-soft); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
+/* Its height is there while the film plays, so the picture does not move when the words come. */
+.waka-film-asides { display: flex; gap: var(--sp-20); min-height: var(--sp-44); }
+.waka-film-asides > button { all: unset; box-sizing: border-box; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--t-ui); }
+.waka-film-asides > button:is(:hover, :focus-visible) { color: var(--ink); }
+.waka-film-bar { display: flex; align-items: center; gap: var(--bar-gap); width: 100%; max-width: 460px; margin-inline: auto; min-height: var(--bar-height); }
+/* The way back stays where it was while the film plays: the acts come in on WAKA's own line. */
+.waka-film-bar > .waka-film-acts { flex: 1; justify-content: center; margin-inline-end: calc(var(--bar-height) + var(--bar-gap)); }
+/* MEASURED at 320: with the empty third place the pair was wider than what was left. */
+@media (max-width: 359px) { .waka-film-bar > .waka-film-acts { margin-inline-end: 0; } }
+.waka-film-acts { display: flex; gap: var(--sp-8); }
+.waka-film-acts > button { all: unset; box-sizing: border-box; min-height: var(--sp-48); padding-inline: var(--sp-20); display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8); border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); transition: opacity var(--dur-slow) var(--ease-settle); }
+.waka-film-acts > button > svg { flex: none; }
+.waka-film-acts > button[aria-disabled] { opacity: var(--act-off); cursor: default; }
+.waka-film :is(.waka-film-acts, .waka-film-asides) > button:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 2px; }
+.waka-film[data-over] :is(.waka-film-acts, .waka-film-asides) { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards; }
+/* With less motion: the last picture, and the lines to read under it. */
+.waka-film[data-still] .waka-film-stage { flex-direction: column; justify-content: flex-start; align-items: center; overflow-y: auto; }
+.waka-film[data-still] .waka-film-stage > canvas { flex: none; height: min(82%, 178vw); }
+.waka-film-words { box-sizing: border-box; width: min(100%, 420px); padding: var(--sp-16) var(--sp-20) var(--sp-24); text-align: center; }
+.waka-film-words h1 { margin: 0 0 var(--sp-12); font-size: var(--t-body); font-weight: 500; }
+.waka-film-words ul { margin: 0; padding: 0; list-style: none; }
+.waka-film-words li { padding-block: var(--sp-4); color: var(--ink-soft); font-size: var(--t-body); line-height: 1.5; }
+/* A page of words round it. */
+.waka-film--lines { overflow-y: auto; }
+.waka-film-column { box-sizing: border-box; width: min(100%, 460px); margin: 0 auto; padding: var(--sp-32) var(--sp-20) var(--sp-24); }
+.waka-film-column h1 { margin: 0; font-size: var(--t-body); font-weight: 500; }
+.waka-film-column p { margin: var(--sp-4) 0 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.5; }
+.waka-film--lines > .waka-film-bar { position: sticky; bottom: 0; flex: none; box-sizing: border-box; margin-top: auto; margin-bottom: 0; padding: var(--sp-20) var(--sp-12) var(--bar-bottom); background: linear-gradient(transparent, var(--bg) 20%); }
+.waka-film-column > .waka-film-tried { display: grid; gap: var(--sp-8); margin-block: var(--sp-24); color: var(--ink); font-size: var(--t-body); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+/* MEASURED at 844x390: under the foot the film was 200px tall. On its side the film takes the whole height with its words beside it. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .waka-film-foot { position: absolute; inset: 0; justify-content: flex-end; align-items: flex-end; pointer-events: none; }
+  .waka-film-foot > *, .waka-film-foot button { pointer-events: auto; }
+  .waka-film-foot > .waka-film-said, .waka-film-foot > .waka-film-asides { box-sizing: border-box; width: 30%; justify-content: center; }
+  .waka-film-foot > .waka-film-bar { max-width: none; }
+  .waka-film-foot > .waka-film-bar > .waka-film-acts { flex: none; width: 30%; margin-inline: auto 0; }
+}
+@media (prefers-reduced-motion: reduce) { .waka-film[data-over] :is(.waka-film-acts, .waka-film-asides) { animation: none; } .waka-film-acts > button { transition: none; } }
 /* The pill's answer to a tap on the creature: its edge lights twice and
    settles. Light only, never a fill, so the buttons stay unfilled. */
 .waka-home-bar-beckon {
@@ -9367,6 +9414,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    stands alone; beside a pill it is still the quiet mark. On the past chats
    and on a line's page too (Law 3); here, not in chat.css, because the week
    opens a line's page and never loads the chat's sheet. */
+.waka-film-bar > .waka-back:is(.waka-back, #waka-back),
 .waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back),
 .chat-bar.chat-list-bar > .chat-back-now:is(.waka-back, #waka-back) {
   width: var(--bar-height); height: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
