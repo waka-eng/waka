@@ -26,12 +26,12 @@ export function turn(body: HTMLElement, was: Standing, onward: boolean): void {
   if (still || typeof body.animate !== 'function' || !came || !keep || came === keep || !was.keep || !was.from || !was.gone) return;
   const ease = 'cubic-bezier(0.22, 1, 0.36, 1)', side = onward ? 1 : -1, now = keep.getBoundingClientRect();
   keep.animate([{ transform: `translate(${was.keep.left + was.keep.width / 2 - now.left - now.width / 2}px, ${was.keep.top - now.top}px)` }, { transform: 'none' }], { duration: 420, easing: ease });
-  came.animate([{ opacity: 0, transform: `translateX(${side * 56}px)` }, { opacity: 1, transform: 'none' }], { duration: 460, delay: 60, easing: ease, fill: 'backwards' });
+  came.animate([{ opacity: 0, transform: `translateX(${side * 56}px)` }, { opacity: 1, transform: 'none' }], { duration: 440, delay: 150, easing: ease, fill: 'backwards' });
   const left = was.gone, over = body.parentElement;
   if (!over) return;
   left.removeAttribute('data-ground-save'); left.setAttribute('aria-hidden', 'true'); left.tabIndex = -1; left.setAttribute('data-leaving', '');
   Object.assign(left.style, { position: 'fixed', left: `${was.from.left}px`, top: `${was.from.top}px`, width: `${was.from.width}px`, pointerEvents: 'none' });
   over.append(left);
-  const going = left.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${side * -56}px)` }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+  const going = left.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${side * -56}px)` }], { duration: 180, easing: 'ease-in', fill: 'forwards' });
   going.onfinish = going.oncancel = () => left.remove();
 }

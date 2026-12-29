@@ -9499,15 +9499,30 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-over--line[data-arrives] .waka-line-said { animation: waka-line-comes 600ms 900ms var(--ease) backwards; }
 /* Another one put beside it (`line-turn.ts`): the same light between them and
    what it made of them, sooner, for these two. */
-.waka-over--line[data-turned] .waka-line-light { animation: waka-line-comes 400ms 160ms var(--ease) backwards; }
-.waka-over--line[data-turned] .waka-lit { animation: waka-line-lights 400ms 320ms var(--ease) backwards; }
-.waka-over--line[data-turned] .waka-line-stem { transform-origin: top; animation: waka-line-down 260ms 400ms var(--ease) backwards; }
-.waka-over--line[data-turned] .waka-line-said { animation: waka-line-comes 400ms 480ms var(--ease) backwards; }
+.waka-over--line[data-turned] .waka-line-light { animation: waka-line-comes 400ms 260ms var(--ease) backwards; }
+.waka-over--line[data-turned] .waka-lit { animation: waka-line-lights 400ms 420ms var(--ease) backwards; }
+.waka-over--line[data-turned] > [data-leaving] .waka-lit { animation: none; }
+.waka-over--line[data-turned] .waka-line-stem { transform-origin: top; animation: waka-line-down 260ms 480ms var(--ease) backwards; }
+.waka-over--line[data-turned] .waka-line-said { animation: waka-line-comes 400ms 560ms var(--ease) backwards; }
 @keyframes waka-line-comes { from { opacity: 0; } }
 @keyframes waka-line-lights { from { color: inherit; text-shadow: none; } }
 @keyframes waka-line-down { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .waka-over--line[data-arrives] :is(.waka-line-light, .waka-lit, .waka-line-stem, .waka-line-said) { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .waka-over--line[data-turned] :is(.waka-line-light, .waka-lit, .waka-line-stem, .waka-line-said) { animation: none; } }
+/* TWO ARE SEEN TOGETHER ON A SHORT PHONE. MEASURED at 320x568 and 390x664 (390x844 is
+   untouched): beside a photo the one that stays was wholly under the fold. The
+   photo, the light and the line down give the room; their words do not. */
+@media (max-height: 700px) and (max-width: 599px) {
+  .waka-over--line[data-pair] { --pair-h: clamp(var(--sp-72), 100dvh - 568px, 150px); }
+  .waka-over--line[data-pair] .waka-line-column { padding: var(--sp-8) 0; }
+  .waka-over--line[data-pair] .waka-line-photo > img { max-height: var(--pair-h); }
+  .waka-over--line[data-pair] .waka-line-column .waka-saved-photo.waka-line-photo:has(> .waka-photo-instead) { min-height: var(--pair-h); }
+  .waka-over--line[data-pair] .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: calc(var(--sp-6) * -1) 0; }
+  .waka-over--line[data-pair] .waka-line-from { gap: 0; padding-block: var(--sp-4); }
+  .waka-over--line[data-pair] .waka-line-stem { height: var(--sp-16); margin: 0 0 var(--sp-8); }
+  .waka-over--line[data-pair] .waka-line-made { padding-bottom: var(--sp-8); }
+  .waka-over--line[data-pair] .waka-line-asks { padding: var(--sp-4) 0; }
+}
 /* MEASURED at 844x390 (390x664 upright is untouched): two stand side by side
    with the light between them, so all of it is seen at once. */
 @media (max-height: 500px) and (min-width: 600px) {

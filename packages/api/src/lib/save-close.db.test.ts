@@ -222,7 +222,8 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
 
     const asVoice = await beside(4, '도서관 가는 길');
     expect(asVoice).toMatchObject({ id: voice.id, kind: 'audio', wordsAre: 'read', photoId: null, words: '도서관 가는 길에 생각났는데', savedAt: '2026-09-18T03:00:00.000Z' });
-    expect(texts(asVoice.words, asVoice.lit)).toEqual(['도서관 가는']);
+    /* 가는 is in any two sentences, and is thin as well as going. */
+    expect(texts(asVoice.words, asVoice.lit)).toEqual(['도서관']);
   });
 
   it('privacy: spans come only from the signed-in person\'s own saves in memory; a left-out, deleted or another person\'s save is never shown or lit', async () => {

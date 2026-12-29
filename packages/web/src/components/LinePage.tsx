@@ -143,7 +143,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
   const said = content ? <>{content.old ? <del className="waka-line-old" lang={textLang(content.old)}>{content.old}</del> : null}<p key={id} className="waka-line-said" lang={textLang(content.line)}>{content.line}</p></> : null;
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
-      aria-label={content?.first ? content.line : say(saves.length ? 'worldFromYourSaves' : 'worldNowTitle')} data-way-out="line" data-first={content?.first ? '' : undefined} data-arrives={once && !turned.current ? '' : undefined} data-turned={turned.current || undefined} onClose={onBack}>
+      aria-label={content?.first ? content.line : say(saves.length ? 'worldFromYourSaves' : 'worldNowTitle')} data-way-out="line" data-first={content?.first ? '' : undefined} data-pair={pair && !content?.first ? '' : undefined} data-arrives={once && !turned.current ? '' : undefined} data-turned={turned.current || undefined} onClose={onBack}>
       {content?.first ? null : title}
       <div ref={body} className="waka-line-body">{!content ? <span className="waka-line-column" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span>
         : content.field ? <div className="waka-line-column waka-line-field">{content.field}</div>
