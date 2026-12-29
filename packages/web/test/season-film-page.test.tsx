@@ -12,7 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useFilmIsThere } from "../src/lib/season-film";
+import { forgetFilmPick, useFilmIsThere } from "../src/lib/season-film";
 import type { FilmLine, FilmLines } from "../src/lib/report-parts";
 
 const served = vi.hoisted(() => ({ lines: null as unknown, reads: 0, refuses: null as { status?: number } | null }));
@@ -21,7 +21,7 @@ vi.mock("../src/lib/auth-context", () => {
   return { useAuth: () => who };
 });
 vi.mock("../src/lib/api/report", () => ({ readFilmLines: async () => { served.reads += 1; if (served.refuses) throw served.refuses; return served.lines; } }));
-vi.mock("../src/film/photos", () => ({ filmPhotosOf: async () => new Map() }));
+vi.mock("../src/film/photos", () => ({ readPhotos: () => new Map(), sheetsOf: async () => [] }));
 vi.mock("../src/film/draw", async original => ({ ...await original<object>(), filmFace: async () => undefined, filmOn: () => ({ lastsMs: 0, draw: () => undefined }) }));
 vi.mock("../src/film/make-film", () => ({ FILM: { width: 1080, height: 1920, fps: 30 }, makeFilm: async () => new Blob(["film"], { type: "video/mp4" }) }));
 
@@ -103,6 +103,13 @@ describe("the film of their season", () => {
     await open(given({ lines: SEOI.filter(one => one.from !== "c") })); await press("다음");
     expect(lit()).toEqual([]);
     expect(JSON.stringify({ ...localStorage })).not.toContain("꽃집");
+  });
+
+  it("forgets a pick the moment its inspiration is deleted, and only that one", async () => {
+    await open(); await press("빈 강의실", "엄마가 전화를 안 받는다", "다음", "밤 열한 시에 여는 꽃집"); await close();
+    for (const gone of ["b", "c"]) forgetFilmPick({ accountId: "account-a", profileId: "profile-a" }, gone);
+    const kept = JSON.stringify({ ...localStorage });
+    expect([kept.includes("빈 강의실"), kept.includes("엄마"), kept.includes("꽃집")]).toEqual([true, false, false]);
   });
 
   it("asks about somebody named once, before it plays; saying no takes the line out", async () => {

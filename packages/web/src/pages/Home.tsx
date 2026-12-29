@@ -195,7 +195,7 @@ import { HomeScreenOffer } from "../components/HomeScreenOffer";
 import { NoticesOffer } from "../components/NoticesOffer";
 import { useNoticesOffer } from "../lib/notices";
 import { FilmOffer } from "../components/FilmOffer";
-import { SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
+import { forgetFilmPick, SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -8645,6 +8645,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     deleteInspiration(serverId)
       .then(() => {
         inspirationRemovedFromView(serverId, id);
+        forgetFilmPick(storageScope, serverId);
         settled();
         /* `forget` is per memory: if the reader has moved to another one
            while this was in flight, that one's state is not ours to reset. */
@@ -8659,7 +8660,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         setDeleteFailed(current => new Set(current).add(id));
         settled();
       });
-  }, [panelId, panelBall, deleting, inspirationRemovedFromView]);
+  }, [panelId, panelBall, deleting, inspirationRemovedFromView, storageScope]);
 
   /** Open the answers already on this save. A read, with nothing to write. */
   const openReflections = useCallback(() => {

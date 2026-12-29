@@ -96,7 +96,7 @@ import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationD
 import { textLang } from "../lib/text-lang";
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
-import { useFilmIsThere } from '../lib/season-film';
+import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { SaveBecame } from "./SaveBecame";
 
@@ -621,6 +621,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
       // The clip can land again once this profile restores its inspiration.
       .then(() => {
         finishInspirationDelete(scope, pending.row.id);
+        forgetFilmPick(scope, pending.row.id);
         /* an edit still waiting for it goes with it, or it would come back as a new one */
         try { clearNoteEdit(scope, pending.row.id, readNoteEdit(scope, pending.row.id)?.revision ?? null); } catch { /* storage refused */ }
         markDeleting(pending.row.id, profileId ?? null, false);

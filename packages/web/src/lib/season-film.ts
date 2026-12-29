@@ -71,4 +71,9 @@ export function readFilmPicks(scope: ProfileStorageScope | null): FilmPicks {
     return { goBy: Array.isArray(kept?.goBy) ? kept.goBy.filter(isPick) : [], last: isPick(last) || last?.from === null && typeof last.words === "string" ? last : null };
   } catch { return NOTHING_PICKED; }
 }
+/** An inspiration they deleted takes its words with it from here too. */
+export function forgetFilmPick(scope: ProfileStorageScope | null, inspirationId: string): void {
+  const { goBy, last } = readFilmPicks(scope);
+  if (goBy.some(one => one.from === inspirationId) || last?.from === inspirationId) keepFilmPicks(scope, { goBy: goBy.filter(one => one.from !== inspirationId), last: last?.from === inspirationId ? null : last });
+}
 export const keepFilmPicks = (scope: ProfileStorageScope | null, picks: FilmPicks): void => writeProfileText(scope, "filmPicks", JSON.stringify(picks));

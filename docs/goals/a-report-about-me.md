@@ -83,10 +83,13 @@ nobody had picked, and no screen asked for it. Its last commit is 66e717f6.
   then one is picked, or written, for the last scene. One question at a time on one list. A
   circle on every line, and both questions on one page, were drawn and lost: two things to
   press in a row, and the same lines twice.
-- Somebody named in a picked or written line is asked about once, before it plays, from the
-  words themselves (`web/src/lib/names-someone.ts`).
-- What they picked stays on that device, each with its inspiration: gone there, gone here, as
-  soon as the page is opened.
+- **The lines they press and the film never leave the phone unless they post it**
+  (`season-film-stays.test`). Even the photos are asked for before anything is pressed, the same
+  ones whatever is, so a request does not say which line it was.
+- The picks stay on that device until they sign out, each with its inspiration: deleted there,
+  forgotten here.
+- Somebody else in a line: the rule for a name knows few of them, so the page says it over every
+  line, and one it does know is asked about once more before it plays (`names-someone.ts`).
 - What they watch and what they post are one drawing (`film/draw.ts`), made from a clock. The
   phone's own encoder makes the file (`film/make-film.ts`) and a small writer of ours puts it in
   an mp4 (`film/mp4.ts`); no package. It is begun when they have watched it, because an iPhone

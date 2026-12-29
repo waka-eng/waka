@@ -6798,6 +6798,29 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines), .waka-picture-act { transition: none; }
   .waka-picture-around, .waka-picture-bar { animation: none; }
 }
+/* ═══ THE PICTURE WITH THEIR WORDS IN IT (founder, 2026-12-29; `PhrasePicture`) ═══
+   The way to it stands over the bar: an outline on the night, as any ask is. */
+.waka-dress-ask, .waka-phrases-acts > button {
+  appearance: none; box-sizing: border-box; min-height: var(--sp-44); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--r-pill);
+  background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.3; cursor: pointer;
+}
+.waka-dress-ask { position: absolute; left: 50%; bottom: calc(100% + var(--sp-16)); width: max-content; max-width: 100%; transform: translateX(-50%); background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.waka-phrases {
+  position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-12);
+  padding: calc(env(safe-area-inset-top) + var(--sp-16)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-16));
+  background: var(--bg);
+}
+.waka-phrases-stage { flex: 1; min-height: 0; width: 100%; container-type: size; display: grid; place-items: center; }
+.waka-phrases-sheet { position: relative; width: min(100cqw, 100cqh * var(--phrases-ratio)); aspect-ratio: var(--phrases-ratio); border-radius: var(--save-card-r); overflow: hidden; }
+.waka-phrases-sheet > canvas { display: block; width: 100%; height: 100%; }
+.waka-phrases-one { appearance: none; position: absolute; margin: 0; padding: 0; border: 0; background: none; border-radius: var(--save-card-r); cursor: grab; touch-action: none; }
+.waka-phrases-one:active { cursor: grabbing; }
+button.waka-phrases-one[aria-pressed="true"], button.waka-phrases-one:focus-visible { outline: none; box-shadow: var(--ask-ring); }
+.waka-phrases-hint { flex: none; margin: 0; color: var(--muted); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; transition: opacity var(--dur-slow) var(--ease-settle); }
+.waka-phrases-hint[data-done] { opacity: 0; }
+.waka-phrases[aria-busy="true"] > .waka-phrases-hint { opacity: 0; }
+.waka-phrases-acts { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-8); min-height: var(--sp-44); }
+@media (prefers-reduced-motion: reduce) { .waka-phrases-hint { transition: none; } }
 /* ═══ THE FILM OF THEIR SEASON (`pages/SeasonFilm`) ═══
    The film stands on the same night it is drawn on, its edges let go into it, so
    there is no box round it on any width. Under it, WAKA's own bar. */
@@ -6836,7 +6859,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-film-column p { margin: var(--sp-4) 0 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.5; }
 .waka-film-column ul { margin: var(--sp-16) 0 0; padding: 0; list-style: none; }
 .waka-film-column .waka-film-line { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-48); padding: var(--sp-8) 0; display: flex; align-items: center; border-radius: var(--save-card-r); cursor: pointer; color: var(--muted); font-size: var(--t-read); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; transition: color var(--dur-slow) var(--ease-settle), text-shadow var(--dur-slow) var(--ease-settle); }
-.waka-film-column .waka-film-line[aria-pressed="true"] { color: var(--ink); text-shadow: 0 0 5px rgba(255, 236, 200, 0.5), 0 0 18px rgba(255, 226, 170, 0.7); }
+.waka-film-column .waka-film-line[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit), var(--glow-lit); }
 .waka-film-under { position: sticky; bottom: 0; flex: none; margin-top: auto; padding: var(--sp-8) var(--sp-12) var(--bar-bottom); background: linear-gradient(transparent, var(--bg) 24%); }
 .waka-film--lines > .waka-film-bar { position: sticky; bottom: 0; flex: none; box-sizing: border-box; margin-top: auto; margin-bottom: 0; padding: var(--sp-20) var(--sp-12) var(--bar-bottom); background: linear-gradient(transparent, var(--bg) 20%); }
 .waka-film-ask { display: grid; gap: var(--sp-12); }

@@ -53,5 +53,6 @@ async function savesOf(db: Db, profileId: string): Promise<ReportSave[]> {
 export async function readLinesToPick(db: Db, profileId: string, now = new Date()): Promise<FilmLines> {
   const [[person], saves] = await Promise.all([db.select({ zone: profiles.seasonZone }).from(profiles).where(eq(profiles.id, profileId)).limit(1), savesOf(db, profileId)]);
   const zone = person?.zone;
+  /* THE ONE PLACE to leave out an inspiration known to be tender: take it from `saves` here, and none of its lines or its photo is offered. */
   return { season: zone === 'north' || zone === 'south' ? seasonOf(now, zone) : 'lately', quiet: hardStretch(saves, now), lines: linesToPick(saves) };
 }

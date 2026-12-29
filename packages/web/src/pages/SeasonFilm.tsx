@@ -10,8 +10,12 @@
  * every line for the last scene (two things to press in a row, and at 320 the lines
  * wrapped round it), and both questions on one page (the same lines twice).
  *
- * WHAT IS PICKED STAYS ON THIS DEVICE. The server is asked for lines and told nothing.
- * Somebody named in a picked line is asked about once, just before it plays.
+ * THE LINES THEY PRESS AND THE FILM NEVER LEAVE THE PHONE UNLESS THEY POST IT. The
+ * server is asked for lines and for the photos of those offered, before anything is
+ * pressed, and is told nothing (`season-film-stays.test`).
+ *
+ * SOMEBODY ELSE. The rule for a name knows few of them, so the page says it over every
+ * line, and one it does know is asked about once more just before it plays.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -21,7 +25,7 @@ import { Door } from "../components/Door";
 import { FilmStage } from "../components/FilmStage";
 import { LoadingHome } from "../components/LoadingHome";
 import { useNativeBack } from "../components/SurfaceHeader";
-import { filmPhotosOf } from "../film/photos";
+import { readPhotos, sheetsOf, type PhotoFiles } from "../film/photos";
 import { filmScript, naming, photosOf, pressed, same, SCENE_MAX, standing, without, type FilmPicks } from "../film/pick";
 import type { FilmScript } from "../film/script";
 import { readFilmLines } from "../lib/api/report";
@@ -63,15 +67,14 @@ function FilmPicking({ found, name, locale, scope, onLeave }: { found: FilmLines
   const back = () => { setFull(false); if (step === "film" || step === "naming" || step === "write" && lines.length) setStep(lines.length ? "last" : "write"); else if (step === "last") setStep("lines"); else onLeave(); };
   useNativeBack(back, "season-film");
 
-  /* Read while they choose the last scene, so the film is not waited for. */
-  const wanted = photosOf(picks, lines).join(" "), photos = useMemo(() => step === "last" || step === "write" ? filmPhotosOf(wanted ? wanted.split(" ") : []) : null, [step === "last" || step === "write", wanted]), ready = useRef(photos);
-  if (photos) ready.current = photos;
+  const photos = useRef<PhotoFiles>(new Map());
+  useEffect(() => { const off = new AbortController(); photos.current = readPhotos(lines, off.signal); return () => off.abort(); }, [lines]);
   const play = (chosen: FilmPicks) => {
     if (naming(chosen).some(words => !fine.current.includes(words))) { setStep("naming"); return; }
     const script = filmScript(found, chosen, name, locale);
     if (!script) return;
     setFilm(null); setStep("film");
-    void Promise.resolve(ready.current).then(come => setFilm({ script, pictures: photosOf(chosen, lines).flatMap(id => come?.get(id) ?? []) }));
+    void sheetsOf(photosOf(chosen, lines), photos.current).then(pictures => setFilm({ script, pictures }));
   };
 
   const home = <button type="button" className="onb-quiet" onClick={back}>{say("worldGoBack")}</button>;
