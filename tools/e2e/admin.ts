@@ -14,6 +14,10 @@
  *   5. /admin/analytics renders small (<5) vs larger (6+) programs with
  *      "Held back" / "비공개" suppression and zero PII, saving screenshots for
  *      human inspection when `--shots <dir>` is passed.
+ *   6. /admin/c/:groupId/people adds existing accounts manually and in bulk
+ *      without user confirmation, reports added / already in / unmatched, lets
+ *      newly added accounts immediately read broadcasts, and removes non-owners
+ *      with a 2-tap confirm.
  *
  * Usage:
  *   WAKA_ADMIN_HUB=1 WAKA_ADMIN_EMAILS=admin-console@e2e.waka.test \
@@ -133,6 +137,10 @@ async function main() {
     }
     const betaStudent = await joinAs("Beta Student", p2.joinCode);
     const gammaStudent = await joinAs("Gamma Student", p3.joinCode);
+    // Two existing WAKA accounts NOT yet in any program, for manual/bulk placement
+    const manualOne = await signUp({ baseUrl, name: "Manual Student 1" });
+    const manualTwo = await signUp({ baseUrl, name: "Manual Student 2" });
+    made.push(manualOne, manualTwo);
 
     const origin = new URL(baseUrl);
     const cookieDomain = origin.hostname;
@@ -229,6 +237,56 @@ async function main() {
         await page.locator('[data-act="save-draft"]').click();
         await page.locator(`[data-authored-list="${alphaListId}"]`).filter({ hasText: "Opening Notes Revised" }).waitFor({ timeout: 8_000 });
 
+        // 3b. /admin/c/:groupId/people — manual & bulk add existing WAKA accounts + 2-tap remove
+        step("3b. /admin/c/:id/people bulk-adds existing accounts, reports unmatched, and removes with 2-tap confirm");
+        await page.locator('[data-act="open-people"]').click();
+        await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 360 EN");
+        await snap(page, "06b-admin-people-360-en");
+
+        await page
+          .locator('[data-add-people] textarea')
+          .fill(
+            [
+              `Manual Student 1\t${manualOne.email}`,
+              `Manual Student 2 <${manualTwo.email.toUpperCase()}>`,
+              alphaStudents[0]!.email,
+              "nobody-yet@snu.ac.kr",
+            ].join("\n"),
+          );
+        await page.locator("[data-parsed-preview]").filter({ hasText: "4 emails ready" }).waitFor({ timeout: 5_000 });
+        await page.locator('[data-act="add-members"]').click();
+        await page.locator("[data-add-confirm]").waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-act="confirm-add-members"]').click();
+        await page.locator("[data-add-result]").waitFor({ state: "visible", timeout: 8_000 });
+
+        const addedText = await page.locator("[data-result-added]").innerText();
+        assert.ok(addedText.includes(manualOne.email) && addedText.includes(manualTwo.email), "Added group must list both new students");
+        const alreadyText = await page.locator("[data-result-already]").innerText();
+        assert.ok(alreadyText.includes(alphaStudents[0]!.email), "Already-in group must list existing student");
+        const missingText = await page.locator("[data-result-not-found]").innerText();
+        assert.ok(missingText.includes("nobody-yet@snu.ac.kr"), "Unmatched group must list missing email");
+        await snap(page, "06c-admin-people-result-360-en");
+
+        // Newly added accounts immediately see Alpha's broadcast feed
+        const manualOneFeed = await call<{ shared: Array<{ groupId: string }> }>(manualOne, "GET", "/api/lists/items");
+        assert.equal(manualOneFeed.status, 200);
+        assert.ok(
+          manualOneFeed.json.shared.some((item) => item.groupId === p1.id),
+          "Manually added student must immediately receive cohort broadcasts",
+        );
+
+        // Remove manualTwo with 2-tap confirmation -> broadcast feed disappears
+        await page.locator(`[data-member-row="${manualTwo.profileId}"] [data-act="remove-member"]`).click();
+        await page.locator(`[data-member-row="${manualTwo.profileId}"] [data-act="confirm-remove-member"]`).click();
+        await page.locator(`[data-member-row="${manualTwo.profileId}"]`).waitFor({ state: "detached", timeout: 8_000 });
+        const manualTwoFeed = await call<{ shared: Array<{ groupId: string }> }>(manualTwo, "GET", "/api/lists/items");
+        assert.equal(manualTwoFeed.status, 200);
+        assert.ok(
+          !manualTwoFeed.json.shared.some((item) => item.groupId === p1.id),
+          "Removed student must no longer see cohort broadcasts",
+        );
+
         await page.goto(`${baseUrl}/admin/c/${p2.id}`, { waitUntil: "networkidle" });
         await page.locator(`[data-authored-list="${betaListId}"] [data-act="take-down-list"]`).click();
         await page.locator(`[data-authored-list="${betaListId}"] [data-act="confirm-take-down"]`).click();
@@ -296,6 +354,11 @@ async function main() {
         assert.ok(koAnalytics.includes("비공개"), "KO analytics should show 비공개 for held-back figures");
         await snap(page, "09-admin-analytics-360-ko");
 
+        await page.goto(`${baseUrl}/admin/c/${p1.id}/people`, { waitUntil: "networkidle" });
+        await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 360 KO");
+        await snap(page, "09b-admin-people-360-ko");
+
         // Simulate cohorts-off status on /admin -> stays open with Analytics only
         await page.route("**/api/admin/analytics/status", async (route) => {
           const real = await route.fetch();
@@ -329,12 +392,17 @@ async function main() {
         await page.locator("[data-send-program-list]").waitFor({ state: "visible", timeout: 8_000 });
         await assertNoHorizontalOverflow(page, "/admin/send 1280 EN");
         await snap(page, "13-admin-send-1280-en");
+
+        await page.goto(`${baseUrl}/admin/c/${p1.id}/people`, { waitUntil: "networkidle" });
+        await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 1280 EN");
+        await snap(page, "13b-admin-people-1280-en");
       } finally {
         await ctx.close();
       }
     }
 
-    console.log("  ✓ e2e:admin passed all 5 scenarios (360px + 1280px, EN + KO, cohorts on + off)");
+    console.log("  ✓ e2e:admin passed all 6 scenarios (360px + 1280px, EN + KO, cohorts on + off, bulk member placement)");
   } finally {
     await browser.close();
     for (const s of made.reverse()) {

@@ -117,6 +117,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'broadcastDraft:': 'goes',
   /* The cohort's name for them and its talks: read again when they are back. */
   weekSeat: 'goes', weekSeats: 'goes',
+  /* That they were asked their team, tour or bus, and passed. */
+  'groupingsAsked:': 'stays',
   /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */
   sharedIn: 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',

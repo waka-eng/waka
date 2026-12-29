@@ -70,6 +70,16 @@ saves those words (keyed by the message, never twice), the mark lights and
 stays lit, and the message stays in the chat. This closes the item the
 one-box piece logged as open under this law.
 
+2026-12-29, broadcasted inspirations ("All caught up." said while more waited):
+tapping Home's broadcast bubble opened only the single newest list, and deciding
+the last card of a list skipped any earlier undecided cards — so the end screen
+said "All caught up." while other broadcasts or earlier cards in the same list
+were still waiting. **Closed here:** Home's bubble and Shared cards now open
+`/lists/waiting`, one queue across all waiting broadcasts; deciding the final
+card wraps to the first undecided card; `/lists/waiting` checks once more before
+saying "All caught up."; and scoped views (`/lists/:id` direct links and
+Archived cards) end with "That's all of this one." instead.
+
 2026-12-26, *"one box, save by default; a question mark or an open chat sends
 to chat"*, after *"Audit e2e experience against ... How easy it is to save
 and chat"*: home had one place to type a thought and a different door, with
@@ -4893,9 +4903,21 @@ on the schedule, both still in it, and no evening where the schedule fills it
 or the week is over. Held by `meeting-round`, `cohort-groupings.db`.
 
 **Look next** at whatever shows a match: the chance says where the other one
-will be, and nobody has been asked about that. And at a save made while two
-tours run at once: the clock alone still picks the talk (`save-talks`, the
-phone's own guess), and may now pick the wrong tour.
+will be, and nobody has been asked about that.
+
+### Law 1, for a clock: the first in the list is not an answer (2026-12-29)
+
+Found by building it. With two tours on at once, three clocks each took one by
+its place in the schedule: the web's, the share button's and the week's reading.
+A save made at one was filed under the other, and nobody was told. **The class:
+where two things could be true, picking one is making it up.** Their own word
+settles it; without it there is none, and WAKA asks while the tour is on, once.
+The same hour given to two talks for everybody is nobody's either. Held by
+`moment-clock`, `week-moment`, `cohort-groupings.db`, `grouping-ask`.
+
+**Look next** at every `find` over the schedule, and at a save already filed:
+saying the tour later corrects what the week reads, not a save made public
+under no talk meanwhile.
 
 ### Law 2, again: the line went before it was enjoyed (2026-12-29)
 
