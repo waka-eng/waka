@@ -36,7 +36,7 @@
  */
 import { act } from 'react';
 import { useLocation } from 'react-router-dom';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { comesToMind, bubbleStayMs, KEPT_STAY_MS, LINE_STAY_MS, lookedEnough, momentSettled, REACTION_WAIT_MS, reactionLooks, savedMoment } from '../src/lib/kept-bubble';
@@ -236,6 +236,26 @@ it('answers a save with its one line and the way to the two of them, which stay 
 });
 
 const dots = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
+
+/* 2026-12-29: how to keep WAKA on the phone, once, and never in front of what WAKA said of the save. */
+it('on a phone, the way to keep WAKA on the home screen is the dot behind it, and "No thanks" is the last word', async () => {
+  const agent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1');
+  onTestFinished(() => agent.mockRestore());
+  world = await mountWorld(FACTS); await settle();
+  expect(dots(), 'it was offered before anything had landed').toHaveLength(0);
+  await saveWords('Glued the chair myself.'); await settle(400, 6);
+  expect(bubble(), 'it stood in front of the thought').toBe(REACTION);
+  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual([null, 'true', null]);
+  await act(async () => dots()[2]!.click()); await settle();
+  expect(bubble()).toContain('On your home screen, WAKA opens like an app.');
+  await settle(500, 60);
+  expect(bubble(), 'it left by itself').toContain('On your home screen');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('[data-home-screen="no"]')!.click()); await settle();
+  expect(bubble()).not.toContain('home screen'); expect(dots()).toHaveLength(2);
+  world.unmount(); world = await mountWorld(FACTS); await settle();
+  await saveWords('Sat by the water.'); await settle(400, 6);
+  expect(dots(), 'asked again after a no').toHaveLength(2);
+});
 
 it('comes back from the page it leads to, and is gone once they leave home another way', async () => {
   world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();

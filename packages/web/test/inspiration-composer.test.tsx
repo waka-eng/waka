@@ -182,7 +182,9 @@ it('keeps an unsupported browser preview saveable and gives the failed file its 
   await mount();
   await act(async () => host.querySelector('img')!.dispatchEvent(new Event('error')));
   expect(host.querySelectorAll('.jar-tile')).toHaveLength(1);
-  expect(host.querySelector('.jar-tile-name')?.textContent).toBe('Photo.heic');
+  expect(host.querySelector('.jar-tile svg')).not.toBeNull();
+  expect(host.querySelector('.jar-tile')!.textContent).toContain('The original can still be saved.');
+  expect(host.querySelector('.jar-tile')!.textContent).not.toContain('.heic');
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Try uploading Photo.heic again"]')!.click());
   expect(props.onRetryFile).toHaveBeenCalledWith('photo'); expect(props.onSubmit).not.toHaveBeenCalled();
   /* THAT IT IS STILL SAVEABLE is the point of the case and is now asserted
@@ -613,7 +615,7 @@ it('moves focus into More, and Escape or a press outside closes only the menu', 
 it('pastes from More at the field and caret written in before the menu opened', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.media = []; props.text = 'before after'; await mount();
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [], readText: async () => 'PASTED ' } });
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [{ types: ['text/plain'], getType: async () => ({ text: async () => 'PASTED ' }) }] } });
   const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field')!;
   await act(async () => { field.focus(); field.setSelectionRange(7, 7); });
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
@@ -637,7 +639,7 @@ it('returns focus to Done after the leave question while listening', async () =>
 it('pastes at the end of the field when its words changed after More opened', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.media = []; props.text = 'before after'; await mount();
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [], readText: async () => ' PASTED' } });
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [{ types: ['text/plain'], getType: async () => ({ text: async () => ' PASTED' }) }] } });
   const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field')!;
   await act(async () => { field.focus(); field.setSelectionRange(7, 7); });
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());

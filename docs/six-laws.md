@@ -486,6 +486,21 @@ button stays, the words say to press again, and if the first press had made the 
 second one signs in to it with the password in the box. A check the server uses up, a full
 day and a closed door are held as they were. Held by `signup-way-on` and `signup-admission`.
 
+### The second day: a way back to WAKA itself (2026-12-29)
+
+Found by walking six ways in and coming back the next day, not said by the founder. **Law 2,
+for the product and not a page of it.** Somebody who signed up inside KakaoTalk was signed in
+only there; in Safari the next day it took an address they had to remember, five presses and a
+password typed once in a hurry. **The class: a way out was drawn on every page and a way back
+in on none.** Behind the thought WAKA says of an inspiration, the creature now says once what
+the home screen gives, with one act and "괜찮아요"; any answer is the last, and it never stands
+on arrival, first, or in front of a thought. `/home-screen` says how for the browser it stands
+in; inside another app it opens itself outside with the fields open and, from KakaoTalk on an
+iPhone, the address filled in. Settings keeps the same row. No date, no count, no "you haven't".
+**Law 9, beside it:** WAKA cannot reset a password and nobody could read the one they were
+typing. It can be shown now, on both forms, and both name their fields for a password manager.
+Held by `home-screen`, `kept-bubble` and `browser-locale`.
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*
@@ -4332,6 +4347,45 @@ is told when somebody else will answer.
 `principle-question`. **Look next** at a share taken in from another app, and at
 any new "I'm doing X" line: if X has a place on the screen, WAKA faces it; if it
 has none, leave it facing them.
+
+### Law 9, again: checked in a browser nobody here holds (2026-12-29)
+
+Found by walking the whole app in a real WebKit, the engine of every browser on
+an iPhone; no founder words. The class: a press that works in Chromium and ends
+in nothing on the phone in their hand. A photo or a recording could not be
+saved in a private tab. A link opened inside KakaoTalk, Instagram or Threads
+led to a lit Google button that Google refuses there. The pencil opened the
+note with no keyboard. Paste pasted nothing. An iPhone was asked for HEIC and
+gave it, which no laptop's Chrome draws. A chat box stayed one line before iOS
+26.2. What was tapped last stayed lit, from 104 rules that said `:hover` bare.
+
+Each is fixed where its class lives, not where it was seen: one field-grower,
+one place that knows an app's browser, one list of picture kinds, one step in
+the build for every hover there is or will be. **Held by** `in-app-browser`,
+`keyboard-in-the-press`, `read-clipboard`, `picture-ask`, `field-grows`,
+`hover-for-a-pointer`, `inspiration-draft-store`, `note-bar-trouble-line`.
+**Look next** at any field opened through state or an effect that sets state
+(the caret must arrive inside the tap), and at any second ask of the clipboard,
+the share sheet or the microphone in one press.
+
+### Law 9, again: a photo only its own phone could show (2026-12-29)
+
+No founder words: found by asking what the picker's fix left behind. The iPhone
+stopped handing over HEIC, but every one already saved, and every one that
+still comes by a share, a drag or a file, was a blank tile and "Couldn't open"
+in any browser but Safari. The class: a thing kept safely and shown to nobody
+but the device that made it.
+
+The browser is asked whether it draws HEIC, by handing it a tiny one, and only
+when there is one to show. If it cannot, the server makes one JPEG beside the
+photo, once, and every place that shows a picture is given that address.
+Download, export and files stay the original, and what deletes the photo
+deletes both. Many at once wait their turn and come by themselves. One that has
+no other form says so and offers the original. One still held, not saved, goes
+nowhere to be looked at: it shows the photo's mark and that it still saves.
+**Held by** `heif-image`, `heif-image-guards`, `attachment-seen`,
+`heic-anywhere`. **Look next** at
+recordings: a voice note made on one phone and silent on another is this law.
 
 ### Law 2, again: trouble is never the end of the page (2026-12-29)
 

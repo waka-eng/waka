@@ -1617,6 +1617,9 @@ button.jar-tile-face,
 
 .jar-tile-clock { color: var(--w-muted); font-variant-numeric: tabular-nums; }
 
+/* A photo held here that this browser cannot draw: its mark, and once in a row that it still saves. */
+.jar-tile .jar-tile-undrawn { min-height: 7rem; background: color-mix(in srgb, var(--w-muted) 8%, transparent); color: var(--w-muted); text-align: center; text-wrap: balance; }
+.jar-tile:has(> .jar-tile-undrawn) ~ .jar-tile > .jar-tile-undrawn > span { display: none; }
 .jar-tile-link { text-decoration: underline; text-underline-offset: 2px; }
 
 /* A FILE'S TILE: the page glyph, then a name held to two lines so a long

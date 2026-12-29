@@ -51,6 +51,8 @@ export interface SettingsPanelProps {
   onArchiveChanged?: () => void;
   /** The doors saves from other apps come in by (`SettingsBringIn`). */
   bringIn?: BringIn;
+  /** How to keep WAKA on this phone's home screen; absent where it is there already, or cannot be. */
+  onHomeScreen?: () => void;
   /** Opens the notepad, from the end of How WAKA works. */
   onSaveOne?: () => void;
 }
@@ -202,6 +204,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         </SettingsGroup>
         <SettingsGroup label={say("settingsThings")}>
           {props.bringIn ? row("bring", say("settingsBringIn")) : null}
+          {props.onHomeScreen ? <button type="button" className="waka-settings-row" data-settings-home-screen onClick={props.onHomeScreen}><span>{say("homeScreenPut")}</span></button> : null}
           {/* EMPTY IS SAID ON THE ROW, and then there is nowhere to go. */}
           {!props.activeProfileId ? null : trash.items?.length === 0
             ? <div className="waka-settings-row waka-settings-still" data-settings-empty="trash"><span>{say("worldDeletedShelf")}</span><RowState>{say("settingsTrashEmpty")}</RowState></div>

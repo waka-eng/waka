@@ -31,6 +31,7 @@
  * still renders for a draft that was restored carrying one, so nothing a
  * person already typed is stranded by a button going away.
  */
+import { readClipboard } from '../lib/read-clipboard';
 import { useMediaQuery } from '../lib/use-media-query';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { DialogSurface } from './DialogSurface';
@@ -95,7 +96,7 @@ import type { useAudioRecording } from '../lib/use-audio-recording';
  */
 function MediaTile({
   item, name, disabled, recording, uploading, onRemove, onRetry,
-  removeLabel, retryLabel, playLabel, pauseLabel, uploadFailedLabel, problemLabel,
+  removeLabel, retryLabel, playLabel, pauseLabel, uploadFailedLabel, problemLabel, previewFailed,
 }: {
   item: InspirationDraftMedia;
   /** What to call it: its own name, or "Photo" / "File" / "Recording" when
@@ -126,6 +127,8 @@ function MediaTile({
      the same reason: Korean puts the verb last. */
   playLabel: string;
   pauseLabel: string;
+  /** A photo this browser cannot draw: that, and that it still saves. */
+  previewFailed: string;
   /** What a failed upload says, already in the reader's language. */
   uploadFailedLabel: string;
   /** Why this file cannot be kept (`validationError`), already said in the
@@ -206,10 +209,13 @@ function MediaTile({
           {name}
         </a>
       ) : (
-        /* A FILE THIS BROWSER CANNOT DRAW — a HEIC on a browser with no
-           decoder for it, most often. It still uploads and still saves, so
-           the tile says what it is rather than disappearing. */
-        <span className="jar-tile-face jar-tile-name">{name}</span>
+        /* A PHOTO THIS BROWSER CANNOT DRAW — a HEIC anywhere but Safari, most
+           often. The mark a list gives such a photo, and that it still saves;
+           never its file name, and it goes nowhere to be looked at. */
+        <span className="jar-tile-face jar-tile-undrawn">
+          {failedPreview || !item.blob ? <HomeActionIcon kind="photo" /> : null}
+          {failedPreview ? <span>{previewFailed}</span> : null}
+        </span>
       )}
 
       {retryable ? (
@@ -486,14 +492,8 @@ export function InspirationComposer(props: {
       else if (target) field.setSelectionRange(field.value.length, field.value.length);
     }
     try {
-      const items = await navigator.clipboard.read();
-      const files: File[] = [];
-      for (const item of items) for (const type of item.types) if (type.startsWith('image/')) {
-        const blob = await item.getType(type);
-        files.push(new File([blob], '', { type }));
-      }
-      if (files.length) { props.onFiles(files); return; }
-      const words = (await navigator.clipboard.readText()).trim();
+      const { pictures, words } = await readClipboard();
+      if (pictures.length) { props.onFiles(pictures); return; }
       if (words && field) {
         field.focus();
         const at = field.selectionStart, end = field.selectionEnd;
@@ -690,6 +690,7 @@ export function InspirationComposer(props: {
           retryLabel={formatMessage(props.locale, 'worldComposerRetryFile', { name })}
           playLabel={formatMessage(props.locale, 'worldComposerPlayFile', { name })}
           pauseLabel={formatMessage(props.locale, 'worldComposerPauseFile', { name })}
+          previewFailed={say('worldComposerPhotoPreviewFailed')}
           uploadFailedLabel={say('worldComposerUploadFailed')}
           /* stored as a key; a draft from before that still holds a sentence */
           problemLabel={!item.validationError ? '' : isMessageKey(item.validationError) ? say(item.validationError) : item.validationError}

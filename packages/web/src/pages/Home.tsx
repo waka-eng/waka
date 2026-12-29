@@ -181,6 +181,8 @@ import { bubbleStayMs, comesToMind, momentSays, momentShown, savedMoment, wroteT
 import { keptKey, useKeptLines, type KeptKey } from "../lib/kept-lines";
 import { PairToFind } from "../components/PairToFind";
 import { usePairToFind } from "../lib/pair-to-find";
+import { useHomeScreenOffer, useHomeScreenWay } from "../lib/home-screen";
+import { HomeScreenOffer } from "../components/HomeScreenOffer";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -1182,7 +1184,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
   /** Counts the saves said, so each "Saved" has its own stay. What follows it is `lib/kept-lines`. */
   const [keptSaves, setKeptSaves] = useState(0);
-  type CompanionPrompt = 'reading' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'refused' | `line:${string}`;
+  type CompanionPrompt = 'reading' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'refused' | `line:${string}`;
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -1986,6 +1988,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     return isTheSameSentence(monthsHeld.closer ?? monthsHeld.sentence, lines) || isTheSameSentence(monthsHeld.question, lines)
       || !monthsHeld.closer && [monthsHeld.sentence, monthsHeld.question].some(said => isTheSameSentence(said, refusedWords)) ? null : monthsHeld; }, [monthsHeld, lead, linesBehind, refusedWords]);
   const asksOfMonths = Boolean(monthsAsked);
+  /* WAKA ON THE HOME SCREEN, ONCE (2026-12-29; `lib/home-screen`): only after a
+     thought of theirs has landed, and behind it. In the visit it landed in, its
+     dot is the next one; on a later day it is the last of them. */
+  const screenOffer = useHomeScreenOffer(), screenWay = useHomeScreenWay();
+  const offersHomeScreen = Boolean(screenOffer) && atWall.kind === 'self' && !offline
+    && (hasLead || keptStands.some(row => row.moment?.kind === 'thought' || row.moment?.kind === 'link'));
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     /* What the first line says already is not said again behind it. An early guess
@@ -1993,11 +2001,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
     const next = says.filter(row => !row.after).map(keptKey);
     if (refused) return ['refused', ...next];
-    return [...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(asksOfMonths ? ['months' as const] : []),
+    return [...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []),
       ...says.filter(row => row.after).map(keptKey), ...(visits ? ['visit' as const] : []), ...(asksPrinciple ? ['asked' as const] : []),
-      ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : [])];
-  }, [correcting, refused, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths]);
+      ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : [])];
+  }, [correcting, refused, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? promptLines[0]! : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2631,7 +2639,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      phone an opened line used to shut itself while it was read). */
   useEffect(() => {
     /* A pair to find is being remembered over, and a question thought about: both wait as long as they do. */
-    if (companionPrompt === 'reading' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'refused' || !atNowView || reviewing) return;
+    if (companionPrompt === 'reading' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'refused' || !atNowView || reviewing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -5503,16 +5511,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       standingAway(nav.view) ? { replace: true } : {});
   }, []);
 
-  /** The shortcut returns to the present wall before putting the pen in hand. */
-  const startNewInspiration = useCallback((/** Written in for them, when nothing is written yet. */ words?: unknown) => {
-    if (typeof words === 'string' && words.trim() && !draftRef.current.trim()) { draftRef.current = words.trim(); setDraft(words.trim()); }
-    if (!atNow && dial) windTo(dial.end);
-    simApiRef.current?.toTop();
-    setNewInspirationRequested(true);
-  }, [atNow, dial, windTo]);
-  useEffect(() => {
-    if (!newInspirationRequested || !atNow || inField || inSky) return;
-    setNewInspirationRequested(false);
+  const penInHand = useCallback(() => {
     if (mouthOpen) {
       /* The notepad is already open UNDER whatever overlay asked (the empty
          archive's "save" in Saves): close the overlay first, or the focus
@@ -5524,7 +5523,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
       } else setMouthNote("");
       mouthFieldRef.current?.focus();
     } else openMouth();
-  }, [newInspirationRequested, atNow, inField, inSky, mouthOpen, openMouth, leaveOpen]);
+  }, [mouthOpen, openMouth, leaveOpen]);
+  /** The shortcut returns to the present wall before putting the pen in hand. */
+  const startNewInspiration = useCallback((/** Written in for them, when nothing is written yet. */ words?: unknown) => {
+    if (typeof words === 'string' && words.trim() && !draftRef.current.trim()) { draftRef.current = words.trim(); setDraft(words.trim()); }
+    simApiRef.current?.toTop();
+    /* IN THE PRESS ITSELF WHERE THE WALL IS ALREADY HERE (2026-12-29): an
+       iPhone raises its keyboard only for a field that takes the caret inside
+       the tap. Asked for through state, it came one turn later: the page
+       opened with a caret and no keys, and wanted a second tap. */
+    if (atNow && !inField && !inSky) { penInHand(); return; }
+    if (!atNow && dial) windTo(dial.end);
+    setNewInspirationRequested(true);
+  }, [atNow, inField, inSky, penInHand, dial, windTo]);
+  useEffect(() => {
+    if (!newInspirationRequested || !atNow || inField || inSky) return;
+    setNewInspirationRequested(false);
+    penInHand();
+  }, [newInspirationRequested, atNow, inField, inSky, penInHand]);
   /* ═══ A SHARE ARRIVING FROM OUTSIDE ═════════════════════════════════
      `/share` (the phone's share menu, the bookmarklet) left what was shared
      in this tab's session. ANY PAGE ON THE WEB can open `/share` with words
@@ -6211,6 +6227,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const settingsDoors = {
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
+    ...(screenWay ? { onHomeScreen: () => navigate('/home-screen') } : {}),
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
       /* The bar's photo button is not on that page; its two doors are. */
@@ -6270,7 +6287,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!press) return;
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
-    else handedRef.current.startNewInspiration();
+    else handedRef.current.startNewInspiration(press.words);
   }, [phase, composerDraft.ready]);
 
   /* ═══ THE SAVE RULE, SAID ONCE, AND NOW ACTUALLY ONCE ═════════════════
@@ -11714,6 +11731,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 <ReadingBubbleText key={monthsAsked.id} text={monthsAsked.closer ?? monthsAsked.sentence} old={monthsAsked.closer ? monthsAsked.sentence : undefined} locale={locale}
                   row={{ label: say('worldAskedOpens'), run: () => openLine(monthsLine(monthsAsked)) }} />
               </span>
+            </div>
+          ) : null}
+          {bubbleFree && companionPrompt === 'home-screen' && screenOffer ? (
+            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <span className="jar-char-bubble-body"><HomeScreenOffer way={screenOffer} locale={locale} onHow={() => navigate('/home-screen')} /></span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'pair' && pairGame ? (

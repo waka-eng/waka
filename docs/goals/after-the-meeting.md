@@ -116,6 +116,36 @@ only if a person told nothing would see what WAKA noticed.
 waits for the words to arrive. Whether 10 is worth lifting "no previews on home".
 **Not checked:** a real iPhone.
 
+## The second day (2026-12-29)
+
+A student signs up inside KakaoTalk, saves one thing and closes it. The next
+day, how do they get back? Each browser keeps its own sign-in.
+
+1. **WAKA on the home screen, said once, behind a thought.** Built. An iPhone
+   and Samsung Internet are shown how; Chrome on Android asks in one press.
+2. **From KakaoTalk to a real browser with the address filled in.** Built.
+3. **A password that can be read as it is typed.** Built.
+4. **Long press on the icon, 저장하기.** Built: a few lines of the manifest.
+   Android and computers only; an iPhone does not read it.
+5. A link that opens already signed in. One press fewer, and whoever holds the
+   link is that person; a link to somebody else's account would take in what
+   they write. Not without a security decision.
+6. A link to send yourself in KakaoTalk. The link that brought them is already
+   in that chat and opens where they are signed in. A second one is a chore.
+7. Opening from the home screen with the note open. It would hide what WAKA has
+   to say; the note is one press from home, and 4 is there for who wants it.
+8. WAKA in the iPhone's share menu. The page exists and waits for the Shortcut
+   only a person can build. It gives saving, not coming back, so it stays apart.
+9. A code to scan from a laptop. The phone's address is as short as the code.
+10. A passkey made after signing up. One look and in, but not inside KakaoTalk,
+   where it is needed; and one more thing to read on the first day.
+11. Asking on arrival, in a banner, or again after a no. Never.
+
+**For the founders:** a password reset by email; sign-in with Kakao; the
+Shortcut; whether a sign-in should last past thirty days while WAKA is in use
+(today it ends on the thirtieth, on every phone, however often it is opened).
+**Not checked:** any real phone.
+
 ## Log
 
 - 2026-12-28, part 1. Built (`SavesMeet`). The server had sent which words two

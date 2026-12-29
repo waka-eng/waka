@@ -34,8 +34,10 @@ import { hasSignedInHere, useAuth } from "../../lib/auth-context";
 import { currentKeep, endKeep, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
 import { authDoneDestination, openAuthPopup, watchAuthPopups } from "../../lib/auth-popup";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
+import { insideAnApp } from "../../lib/in-app-browser";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
+import { OpenElsewhere } from "../OpenElsewhere";
 import { Fine, QuietLine, Said, Unfolding } from "./Skeleton";
 
 
@@ -66,7 +68,13 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const { serverUnreachable } = useAuth();
   const code = useReturnedError();
   const passkeys = usePasskeysHere();
-  const [open, setOpen] = useState(false);
+  /* inside another app Google refuses, so email is the way in (`OpenElsewhere`) */
+  const inApp = insideAnApp() !== null;
+  /* Opened from inside another app by somebody who is signed in there (`pages/HomeScreen`):
+     email is how they signed up, and their address came with them where it could. */
+  const carried = (location.state as { email?: unknown } | null)?.email;
+  const byEmail = typeof carried === "string";
+  const [open, setOpen] = useState(inApp || byEmail);
   const returnTo = resolveRedirect(location);
   /* NOTHING IN THE CORNERS (founder, 2026-11-30): no back arrow. The way
      back to the first screen is "New here? Begin" in the foot, Escape, and
@@ -86,7 +94,7 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const target = event.target;
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (escape.current.open) { setOpen(false); return; }
+      if (escape.current.open && !inApp) { setOpen(false); return; }
       escape.current.toFirstScreen();
     };
     window.addEventListener("keydown", onKey);
@@ -107,20 +115,21 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
       <div className="onb-stage">
         <Said sayKey={`signin-${code ?? ""}`} line={line} note={note} />
         <div className="onb-ways">
+          <OpenElsewhere locale={locale} path={`/login?${new URLSearchParams({ returnTo })}`} />
           <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
           {/* ONE MAIN WAY, ONE QUIET DOOR TO THE REST (founder, 2026-12-06,
               of four ways in a column: "so many buttons. dont make it
               overwhelming"). Google (and Apple where it is offered) stand
               alone, lit; a passkey and email wait behind "Other ways". */}
-          <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
+          {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />}
           <Unfolding open={open}>
             <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
-            <LoginForm locale={locale} />
+            <LoginForm locale={locale} email={byEmail ? carried : ""} />
           </Unfolding>
           <QuietLine>
-            <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
               {t(locale, open ? "entryFewerOptions" : "entryOtherWays")}
-            </button>
+            </button>}
             <button type="button" className="onb-quiet" onClick={toFirstScreen}>{t(locale, "entryNewHere")}</button>
           </QuietLine>
           <Fine />
@@ -144,7 +153,9 @@ export function RememberScreen({ locale, onNotNow }: {
   onNotNow: () => void;
 }): JSX.Element {
   const { login, refresh } = useAuth();
-  const [open, setOpen] = useState(false);
+  /* inside another app Google refuses, so email is the way in (`OpenElsewhere`) */
+  const inApp = insideAnApp() !== null;
+  const [open, setOpen] = useState(inApp);
   const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<MessageKey | null>(null);
@@ -234,11 +245,12 @@ export function RememberScreen({ locale, onNotNow }: {
                 onSignedIn={signedIn} onFailed={endKeep} />
               {/* the app's sheet comes back to onboarding itself, so the page
                   (and an upload) is never navigated away */}
-              <GoogleSignInButton locale={locale} className="onb-peb onb-peb--lit" returnTo="/onboarding"
+              <OpenElsewhere locale={locale} stay />
+              {inApp ? null : <GoogleSignInButton locale={locale} className="onb-peb onb-peb--lit" returnTo="/onboarding"
                 needsVerification={code !== null && GOOGLE_VERIFY.has(code)}
                 onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale))}
                 onNativeStarted={() => { freshAttempt(); keepNative(); }}
-                onNativeEnded={() => { if (currentKeep()?.state === "native") endKeep(); }} />
+                onNativeEnded={() => { if (currentKeep()?.state === "native") endKeep(); }} />}
               <Unfolding open={open}>
                 <SignupForm locale={locale} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
                   onSubmitting={() => { freshAttempt(); keepPending(); }} onFailed={endKeep} onSignedIn={signedIn}
@@ -249,9 +261,9 @@ export function RememberScreen({ locale, onNotNow }: {
                   the line Sign in and the language share on the first page,
                   and the legal links are the fine print under it. */}
               <QuietLine>
-                <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
                   {t(locale, open ? "entryFewerOptions" : "entryUseEmail")}
-                </button>
+                </button>}
                 <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
               </QuietLine>
               <Fine><LegalLinks locale={locale} /></Fine>

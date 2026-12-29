@@ -52,8 +52,8 @@ export function applyDocumentLocale(locale: SupportedLocale): void {
   if (typeof document === "undefined") return;
   document.documentElement.lang = locale;
   const manifest = document.head?.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-  /* `v=2`: the first ones were held for a year, so a phone would not have learned that WAKA takes pictures. */
-  const href = locale === "ko-KR" ? "/manifest.ko.webmanifest?v=2" : "/manifest.webmanifest?v=2";
+  /* `v=2`: the first ones were held for a year, so a phone would not have learned that WAKA takes pictures. `v=3`: what a long press on the icon offers. */
+  const href = locale === "ko-KR" ? "/manifest.ko.webmanifest?v=3" : "/manifest.webmanifest?v=3";
   if (manifest && manifest.getAttribute("href") !== href) manifest.setAttribute("href", href);
 }
 

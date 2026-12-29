@@ -81,6 +81,7 @@ import { inspirationShareTarget, type ShareTarget } from "../lib/share-target";
 import { loadInspiration, loadInspirations, type Inspiration } from "../lib/data";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
+import { useFieldGrows } from "../lib/use-field-grows";
 import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
@@ -1143,6 +1144,9 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      pasted beside the words has its own card under them, so it stands in the
      field only once the field is pressed. With no card it is never left out. */
   const resting = loaded && writing !== open?.id && draft === stored?.text && Boolean(open?.attachments.some(item => item.type === "link"));
+  const page = useRef<HTMLTextAreaElement>(null);
+  const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
+  useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);
   const keepState: KeepReadiness = {
     /* `hasWords` MEANS "THERE IS SOMETHING TO KEEP", and on a note that is
        already stored that means the words have CHANGED. An unchanged note has
@@ -1670,12 +1674,17 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                      ... we should just show loading"). A failed read still
                      falls back to the preview below. */
                   : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
+<<<<<<< HEAD
                   : <textarea
                   className="jar-panel-text waka-note-page" dir="auto"
+=======
+                  : <textarea ref={page}
+                  className="jar-panel-text waka-note-page"
+>>>>>>> origin/dev
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
-                  value={resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments)}
+                  value={pageWords}
                   onFocus={() => setWriting(open.id)}
                   readOnly={saving || !loaded}
                   {...(onlyLinks(loaded ? draft : open.preview, open.attachments) ? { "data-only-link": "" } : {})}

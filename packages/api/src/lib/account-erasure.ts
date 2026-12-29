@@ -41,7 +41,7 @@ import { cancelBackgroundJobWakes } from './background-job-wake.js';
  */
 
 import { unreferencedAttachmentKeys } from "./conversation-attachments.js";
-import { attachmentKeyHash, attachmentStorageScope, deleteAttachmentObjectBatch } from './attachment-sweep.js';
+import { attachmentKeyHash, attachmentStorageScope, deleteAttachmentObjectBatch, withSeenCopies } from './attachment-sweep.js';
 import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import {
@@ -110,7 +110,7 @@ export async function eraseAccount(
     const bound = await db.select({ hash: attachmentObjects.keyHash }).from(attachmentObjects)
       .where(and(inArray(attachmentObjects.keyHash, keys.map(attachmentKeyHash)),eq(attachmentObjects.storageScope,scope)));
     if (bound.length !== new Set(keys).size) throw new Error('Attachment storage scope must be verified before account erasure');
-    const failed = await deleteAttachmentObjectBatch(keys);
+    const failed = await deleteAttachmentObjectBatch(await withSeenCopies(db, keys));
     if (failed.length) throw new Error(`Failed to erase ${failed.length} attachment object(s)`);
   });
   const initialProfiles = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, accountId));

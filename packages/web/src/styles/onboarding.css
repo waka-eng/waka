@@ -437,6 +437,13 @@
   font-size: var(--t-input); pointer-events: none;
 }
 .onb .onb-unfold .login-form > .field > .field-input { height: 56px; padding: 0 var(--sp-24) 0 108px; border-radius: 999px; }
+/* the word that shows the password, inside its pebble at the end (`ShowPassword`) */
+.onb .onb-unfold .field-show {
+  position: absolute; top: var(--sp-6); right: var(--sp-6); height: 44px; min-width: 44px; padding: 0 var(--sp-14); border: 0; border-radius: 999px;
+  background: none; color: var(--onb-quiet-ink); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer;
+}
+.onb .onb-unfold .field-show:focus-visible { box-shadow: var(--onb-rim); }
+.onb .onb-unfold .login-form > .field:has(> .field-show) > .field-input { padding-right: 76px; }
 /* what is wrong stands in air already kept for it, so nothing moves */
 .onb .onb-unfold .login-form > .btn-primary { margin-top: var(--sp-22); }
 .onb .onb-unfold .login-form:has(> .field-error) > .btn-primary { margin-top: 0; }
@@ -447,14 +454,14 @@
    word brings them back. They stay where the words say to use them: under
    "WAKA can't reset passwords yet". What Google hands over is said wherever
    Google can be pressed. */
-.onb .onb-ways:has(> .onb-unfold:not([hidden])):not(:has(.login-recover)) > :is(.onb-peb--lit, .onb-peb--apple, .onb-ways-hint:not([data-kakao-hint])) { display: none; }
+.onb .onb-ways:has(> .onb-unfold:not([hidden])):not(:has(.login-recover)) > :is(.onb-peb--lit, .onb-peb--apple, .onb-ways-hint:not([data-in-app])) { display: none; }
 /* THE OTHER WAY IN COMES AFTER THE WORDS THAT OFFER IT (2026-12-28). Google
    came back ABOVE the fields, with a paragraph between the two, and pushed
    the last line off a phone. What was wrong is said under the fields as
    every other trouble is; then the words, then Google. */
 .onb .onb-unfold .login-recover { margin: var(--sp-8) 0 0; color: var(--onb-ink-soft); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
 .onb .onb-ways:has(.login-recover) > .onb-unfold { order: -1; }
-.onb .onb-ways:has(.login-recover) > .onb-ways-hint:not([data-kakao-hint]) { display: none; }
+.onb .onb-ways:has(.login-recover) > .onb-ways-hint:not([data-in-app]) { display: none; }
 .onb-well-label { display: block; width: 100%; }
 /* the air the email form keeps between its last field and its pebble */
 form > .onb-well-label { margin-bottom: var(--sp-22); }
@@ -485,8 +492,20 @@ form > .onb-well-label { margin-bottom: var(--sp-22); }
    left edge of the content, never centred over the act). */
 .onb .onb-read-trouble { flex: none; margin: var(--sp-12) 0 0; color: var(--onb-ink); font-size: var(--t-body); line-height: 1.5; text-align: start; }
 .onb .onb-read-steps > li { display: flex; flex-direction: column; gap: var(--sp-12); }
+/* WHAT TO PRESS, IN ORDER (`pages/HomeScreen.tsx`): under the creature that says
+   it, one line each, and where to look under the one that is hard to find. */
+.onb-steps { display: flex; flex-direction: column; gap: var(--sp-14); margin: 0; padding: 0 0 0 var(--sp-24); color: var(--onb-ink); font-size: var(--t-body); line-height: 1.5; text-align: start; }
+.onb .onb-steps > li::marker { color: var(--onb-quiet-ink); }
+.onb .onb-steps p { margin: 0; }
+.onb .onb-steps svg { width: 22px; height: 22px; margin-left: var(--sp-2); vertical-align: -5px; }
+.onb .onb-steps .onb-steps-where { color: var(--onb-quiet-ink); font-size: var(--t-ui); }
 /* a few quiet words above the pebble, for the one browser that needs them */
 .onb .onb-ways-hint { margin: 0; color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
+/* inside another app (`OpenElsewhere`): why, the way out, and what follows the press */
+.onb .onb-ways-hint > p { margin: 0; }
+.onb .onb-ways-hint > .onb-peb + p:not(:empty) { margin-top: var(--sp-12); }
+.onb .onb-ways-hint > .onb-quiet { display: inline-flex; align-items: center; min-height: 44px; color: var(--onb-ink); }
+.onb .onb-address { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; color: var(--onb-ink-soft); }
 /* a group inside what unfolds (the two faces of `/login?signup=1`) lays out as the unfolding itself */
 .onb-unfold-group { display: contents; }
 /* the pebble as a link */

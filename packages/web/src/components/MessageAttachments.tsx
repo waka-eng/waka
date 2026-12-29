@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { fetchAttachmentUrl, type ApiMessageAttachment } from '../lib/api';
+import { fetchAttachmentUrl, fetchOriginalUrl, isOnlyOriginal, type ApiMessageAttachment } from '../lib/api';
 import { fileSizeWords } from '../lib/api/file-accept';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { HomeActionIcon } from './HomeActionIcon';
@@ -40,17 +40,17 @@ function sendTab(tab: Window, url: string) {
   } catch { tab.location.href = url; }
 }
 
-function useAttachmentUrl(id: string) {
-  const [state, setState] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false });
+function useAttachmentUrl(id: string, read = fetchAttachmentUrl) {
+  const [state, setState] = useState<{ url: string | null; failed: boolean; onlyOriginal?: boolean }>({ url: null, failed: false });
   const readAt = useRef(0), click = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     setState({ url: null, failed: false });
-    void fetchAttachmentUrl(id, controller.signal)
+    void read(id, controller.signal)
       .then(url => { if (controller.signal.aborted) return; readAt.current = Date.now(); setState({ url, failed: false }); })
-      .catch(() => { if (!controller.signal.aborted) setState({ url: null, failed: true }); });
+      .catch((error: unknown) => { if (!controller.signal.aborted) setState({ url: null, failed: true, onlyOriginal: isOnlyOriginal(error) }); });
     return () => { controller.abort(); click.current?.abort(); };
-  }, [id]);
+  }, [id, read]);
   /* Read again, then open — for a click before the first read landed, after
      it failed, or after it went stale. Synchronous up to `openBlankTab`, so
      it must be called from the click itself; the tab it opened closes again
@@ -61,7 +61,7 @@ function useAttachmentUrl(id: string) {
     const controller = new AbortController();
     click.current = controller;
     const tab = openBlankTab();
-    void fetchAttachmentUrl(id, controller.signal).then(url => {
+    void read(id, controller.signal).then(url => {
       if (controller.signal.aborted) { tab?.close(); return; }
       readAt.current = Date.now();
       setState({ url, failed: false });
@@ -70,7 +70,7 @@ function useAttachmentUrl(id: string) {
       tab?.close();
       if (!controller.signal.aborted) setState({ url: null, failed: true });
     });
-  }, [id]);
+  }, [id, read]);
   const onLinkClick = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
     if (Date.now() - readAt.current < STALE_AFTER_MS) return;
     event.preventDefault();
@@ -81,9 +81,11 @@ function useAttachmentUrl(id: string) {
 }
 
 function PhotoTile({ item, locale }: { item: ApiMessageAttachment; locale: SupportedLocale }) {
-  const { url, failed, onLinkClick, markFailed } = useAttachmentUrl(item.id);
+  const { url, failed, onlyOriginal, onLinkClick, markFailed } = useAttachmentUrl(item.id);
   const [shown, setShown] = useState(false);
   const label = item.name ? formatMessage(locale, 'worldChatAttachmentPhoto', { name: item.name }) : t(locale, 'worldChatAttachmentPhotoUnnamed');
+  /* A photo that can be shown nowhere but where it came from is a file to open. */
+  if (onlyOriginal) return <FileTile item={item} locale={locale} />;
   if (failed) {
     return <span className="chat-attachment-photo" data-state="failed" role="img" aria-label={label}>
       <span className="chat-attachment-note">{t(locale, 'worldChatAttachmentFailed')}</span>
@@ -97,7 +99,7 @@ function PhotoTile({ item, locale }: { item: ApiMessageAttachment; locale: Suppo
 }
 
 function FileTile({ item, locale }: { item: ApiMessageAttachment; locale: SupportedLocale }) {
-  const { url, failed, openFresh, onLinkClick } = useAttachmentUrl(item.id);
+  const { url, failed, openFresh, onLinkClick } = useAttachmentUrl(item.id, item.type === 'image' ? fetchOriginalUrl : fetchAttachmentUrl);
   const name = item.name || t(locale, 'worldChatAttachmentFileUnnamed');
   /* The chip's words for the same file (`fileSizeWords`), so a size does not
      change on the way from the box into the transcript. */

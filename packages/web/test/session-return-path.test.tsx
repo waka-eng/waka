@@ -168,11 +168,9 @@ describe('resolveRedirect', () => {
   });
 });
 
-/* THE DOOR INSIDE KAKAOTALK (goal `the-week-comes-home`, task C). A student
-   sent here by a cohort link, inside KakaoTalk, is told how to reach a real
-   browser BEFORE Google, which KakaoTalk's browser refuses. Nobody else sees
-   it, so it stays unreachable while cohorts are not available. Mixed fixture:
-   the line is Korean and names Google in English. */
+/* THE DOOR INSIDE KAKAOTALK (goal `the-week-comes-home`, task C). Google
+   refuses to sign in there, so it is not offered; the way to a real browser is,
+   and it leads back to where this visit was going. */
 describe('the door inside KakaoTalk', () => {
   const KAKAO = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 KAKAOTALK 10.4.5';
   let agent: PropertyDescriptor | undefined;
@@ -186,17 +184,19 @@ describe('the door inside KakaoTalk', () => {
   afterEach(() => {
     if (agent) Object.defineProperty(window.navigator, 'userAgent', agent); else delete (window.navigator as { userAgent?: string }).userAgent;
   });
-  const order = () => [...host.querySelectorAll('[data-kakao-hint], [data-google-return]')].map((node) => node.hasAttribute('data-kakao-hint') ? 'kakao' : 'google');
+  const order = () => [...host.querySelectorAll('[data-in-app], [data-google-return]')].map((node) => node.hasAttribute('data-in-app') ? 'kakao' : 'google');
 
-  it('from a cohort link: the browser line comes before Google, and Google returns to the link', async () => {
+  const out = () => new URL(decodeURIComponent(host.querySelector('[data-act="open-elsewhere"]')!.getAttribute('href')!.split('url=')[1]!));
+
+  it('from a cohort link: the way out returns to the link, and Google is not a press that fails', async () => {
     await mountAt(`/login?signup=1&returnTo=${encodeURIComponent('/join/ABCD2345')}`);
-    expect(order()).toEqual(['kakao', 'google']);
-    expect(host.querySelector('[data-kakao-hint]')?.textContent).toContain('Google 로그인');
-    expect(googleReturn()).toBe('/join/ABCD2345');
+    expect(order()).toEqual(['kakao']);
+    expect(out().pathname + out().search).toBe(`/login?signup=1&returnTo=${encodeURIComponent('/join/ABCD2345')}`);
   });
 
-  it('from anywhere else: no line', async () => {
+  it('from anywhere else: the same (it was a dead end: Google stood there, lit)', async () => {
     await mountAt('/login');
-    expect(order()).toEqual(['google']);
+    expect(order()).toEqual(['kakao']);
+    expect(out().pathname).toBe('/login');
   });
 });

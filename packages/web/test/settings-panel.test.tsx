@@ -78,6 +78,13 @@ afterEach(async () => {
   host.remove();
 });
 
+it("has the way to the home screen only where this phone can hold WAKA", async () => {
+  const onHomeScreen = vi.fn(), way = () => document.querySelector<HTMLButtonElement>("[data-settings-home-screen]");
+  await render({}); expect(way()).toBeNull();
+  await render({ onHomeScreen }); expect(way()?.textContent).toBe("Add to home screen");
+  await act(async () => way()!.click()); expect(onHomeScreen).toHaveBeenCalledTimes(1);
+});
+
 it("keeps the name field typeable while its own write is in flight", async () => {
   await renderNaming({ nameBusy: true });
   expect(nameField().disabled).toBe(false);

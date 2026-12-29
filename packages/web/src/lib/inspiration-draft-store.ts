@@ -52,8 +52,16 @@ interface StoredMedia extends InspirationDraftMedia {
 // WKWebView can restore a large IndexedDB Blob's metadata and preview while
 // leaving its upload body unreadable after relaunch. Store native draft bytes
 // inline and recreate the Blob on read; web drafts retain their current format.
+//
+// A PRIVATE TAB ON AN IPHONE REFUSES A BLOB HERE ("Error preparing Blob/File
+// data to be stored in object store") and takes the same bytes (found in a real
+// WebKit, 2026-12-29: a photo or a recording could not be saved at all there).
+// So once a store has refused one, this page keeps bytes. Not from the start:
+// MEASURED in WebKit with six 3 MB photos, a write is 7ms with Blobs and
+// 172ms with bytes, and every word typed under them is a write.
+let blobsRefused = false;
 async function storeMedia(item: InspirationDraftMedia): Promise<StoredMedia> {
-  if (!isMobileBuild || !item.blob) return item;
+  if (!(isMobileBuild || blobsRefused) || !item.blob) return item;
   const { blob, ...rest } = item;
   return { ...rest, bytes: await blob.arrayBuffer(), contentType: blob.type };
 }
@@ -168,6 +176,16 @@ export async function loadInspirationDraft(scope: ProfileStorageScope, id?: stri
 }
 /** Compare-and-swap prevents another tab's newer words/files being overwritten. */
 export async function writeInspirationDraft(scope: ProfileStorageScope, draft: InspirationDraft, previousRevision: number): Promise<void> {
+  try { await putInspirationDraft(scope, draft, previousRevision); }
+  catch (reason) {
+    const holdsBlob = Boolean(draft.recordingCandidate?.blob) || draft.media.some(item => item.blob);
+    if (reason instanceof InspirationDraftConflict || isMobileBuild || blobsRefused || !holdsBlob) throw reason;
+    blobsRefused = true;
+    try { await putInspirationDraft(scope, draft, previousRevision); }
+    catch (again) { blobsRefused = false; throw again; }
+  }
+}
+async function putInspirationDraft(scope: ProfileStorageScope, draft: InspirationDraft, previousRevision: number): Promise<void> {
   const owner = ownerKey(scope);
   // Read bytes before opening the IDB transaction so it cannot expire mid-read.
   const media = await Promise.all(draft.media.map(storeMedia));

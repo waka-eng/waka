@@ -9,6 +9,7 @@
  * `profile_id`, the link matches (profile, conversation, staged message, id),
  * and once linked the composite FK holds the row to its message.
  */
+import { photoOf } from './seen-key.js';
 import { and, asc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import { attachments, deletedInspirations } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -150,8 +151,10 @@ export function attachmentSearchText(list: ReadonlyArray<Pick<MessageAttachment,
  * rows must remain inventoried until external deletion succeeds.
  */
 export async function unreferencedAttachmentKeys(db: Reader, keys: string[], removedProfileIds: string[] = []) {
-  const unique = [...new Set(keys.filter((key) => key.length > 0))];
-  if (!unique.length) return [];
+  const asked = [...new Set(keys.filter((key) => key.length > 0))];
+  if (!asked.length) return [];
+  /* The JPEG of a photo no other browser draws is held by its photo. */
+  const unique = [...new Set(asked.map(photoOf))];
   const held = new Set((await db.select({ s3Key: attachments.s3Key }).from(attachments).where(and(inArray(attachments.s3Key, unique),
     removedProfileIds.length ? notInArray(attachments.profileId, removedProfileIds) : undefined)))
     .map((row) => row.s3Key));
@@ -159,7 +162,7 @@ export async function unreferencedAttachmentKeys(db: Reader, keys: string[], rem
     .where(and(or(...unique.map(key => sql`${deletedInspirations.attachments} @> ${JSON.stringify([{ s3Key: key }])}::jsonb`)),
       removedProfileIds.length ? notInArray(deletedInspirations.profileId, removedProfileIds) : undefined));
   for (const copy of copies) for (const key of copy.keys) if (key) held.add(key);
-  return unique.filter((key) => !held.has(key));
+  return asked.filter((key) => !held.has(photoOf(key)));
 }
 
 /**
