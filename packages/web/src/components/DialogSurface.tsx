@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type HTMLAttributes, type KeyboardEvent } from "react";
 import { keyboardUp } from "../lib/use-page-follows-keyboard";
+import { focusQuietly, pressedControl } from "../lib/press-origin";
 import { PAGE_LEAVING_EVENT } from "../lib/veil";
 
 interface DialogSurfaceProps extends HTMLAttributes<HTMLDivElement> {
@@ -208,7 +209,9 @@ export const DialogSurface = forwardRef<HTMLDivElement, DialogSurfaceProps>(func
   { active = true, modal = true, focusFirst = true, escapeLeavesAsModal = true, motion, onClose, onKeyDown, children, role, ...props }, forwardedRef,
 ) {
   const surface = useRef<HTMLDivElement>(null);
-  const opener = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  /* An iPhone does not focus the button it taps: then it is the press that opened this. */
+  const opener = useRef(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : pressedControl());
+  const tapped = useRef(document.activeElement === document.body);
   useImperativeHandle(forwardedRef, () => surface.current!, []);
   useLayoutEffect(() => {
     const node = surface.current, viewport = window.visualViewport;
@@ -243,7 +246,7 @@ export const DialogSurface = forwardRef<HTMLDivElement, DialogSurfaceProps>(func
     return () => {
       if (opener.current?.isConnected &&
         (node.contains(document.activeElement) || document.activeElement === document.body)) {
-        opener.current.focus({ preventScroll: true });
+        if (tapped.current) focusQuietly(opener.current); else opener.current.focus({ preventScroll: true });
       }
     };
   }, [active]);

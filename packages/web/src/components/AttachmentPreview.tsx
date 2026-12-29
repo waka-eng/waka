@@ -20,6 +20,7 @@
  * — it was passing it to its OWN strings while handing these children none,
  * which is how the gap survived a reading of that file.
  */
+import { textLang } from "../lib/text-lang";
 import { linkWords } from '../lib/link-words';
 import { useEffect, useRef, useState } from 'react';
 import { attachmentPreviewImageUrl, fetchAttachmentDetails, retryAttachmentAnalysis, type ApiAttachmentDetails, type ApiAttachmentSummary } from '../lib/api';
@@ -112,9 +113,9 @@ function Preview({ item,locale,readOnly,quiet }: { item: ApiAttachmentSummary;lo
     : item.type === 'link' ? say('worldAttachmentNoLinkPreview') : say('worldAttachmentNoImageDescription');
   const card = item.type === 'link' ? <>
     {data?.previewImageAvailable && !imageFailed ? <img className="jar-link-thumbnail" src={attachmentPreviewImageUrl(item.id)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> : null}
-    <h3>{original ? <a href={original} target="_blank" rel="noreferrer">{title} <span aria-hidden="true">↗</span></a> : title}</h3>
-    {where && where !== title ? <p className="jar-link-site">{where}</p> : null}
-    {link?.description ? <p className="jar-link-description">{link.description}</p> : null}
+    <h3 lang={textLang(title)}>{original ? <a href={original} target="_blank" rel="noreferrer">{title} <span aria-hidden="true">↗</span></a> : title}</h3>
+    {where && where !== title ? <p className="jar-link-site" lang={textLang(where)}>{where}</p> : null}
+    {link?.description ? <p className="jar-link-description" lang={textLang(link.description)}>{link.description}</p> : null}
   </> : null;
   const label = say(item.type === 'link' ? 'worldAttachmentLinkPreview' : 'worldAttachmentImageDescription');
   if (quiet) return data || (loadError && item.type === 'link') ? <section className="jar-attachment-preview" aria-label={label}>{card}</section> : null;

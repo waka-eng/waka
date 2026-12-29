@@ -49,6 +49,7 @@ import { cardLocale } from "../lib/text-lang";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
 import { FACE } from "../lib/face";
 import type { ShareTarget } from "../lib/share-target";
+import { textLang } from "../lib/text-lang";
 
 /** The one design: the first one, dark and square. */
 const CARD_LOOK = { appearance: "dark", format: "square" } as const;
@@ -335,7 +336,7 @@ export function ShareSheet({ target, locale, onClose }: {
                     className={live ? "jar-share-inline jar-share-inline--live" : "jar-share-inline"}
                     data-touch-scale={f !== 1 ? f.toFixed(3) : undefined}
                     style={inline}
-                    aria-label={say("worldShareWords")}
+                    aria-label={say("worldShareWords")} lang={textLang(words)}
                     maxLength={2000}
                     value={words}
                     disabled={busy}

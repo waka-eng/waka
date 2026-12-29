@@ -328,8 +328,13 @@
    the bubble's own 229,218,199). It is left out HERE, so no rule is added
    to the unlayered few, and says focus with a halo of its own light in its
    layer (`claims.css`, "a review sitting is said in the bubble"). */
+/* AND A HALO, FOR WHAT IS ALREADY WHITE (2026-12-29). Brightening the bar's
+   near-white marks changed nothing anybody could see (MEASURED: 1.2 to 1 at
+   most on Save, on the photo mark and on ⋯), so the keyboard's place was lost on
+   the controls used most. `--focus-halo` is `material.css`'s, for presses
+   only: a field says where you are with its caret. */
 .jar :focus-visible:not(.jar-pick-slip) {
-  filter: brightness(1.75);
+  filter: brightness(1.75) var(--focus-halo, brightness(1));
 }
 /*
  * BUT NOT A WHOLE PAGE. A surface that opens over the world takes focus
@@ -352,6 +357,7 @@
  * page exception, so the unlayered count does not grow.
  */
 .jar [tabindex="-1"]:focus-visible,
+.jar [data-focus-quiet]:focus-visible,
 .jar .jar-share-inline:focus-visible {
   filter: none;
 }

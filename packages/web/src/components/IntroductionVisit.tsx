@@ -61,7 +61,7 @@ export function IntroductionBubble({ intro, locale }: { intro: Introductions; lo
           <span className="waka-intro-fine">{say("introAskFine")}</span>
           <span className="jar-char-bubble-acts">{act(say("introTurnOn"), intro.turnOn)}{act(say("introNotNow"), intro.declineAsk)}</span>
         </> : <>
-          <span className="jar-char-bubble-reading" role="status">{say(stage === "on" ? "introOn" : "introOff")}</span>
+          <span className="jar-char-bubble-reading">{say(stage === "on" ? "introOn" : "introOff")}</span>
           <span className="jar-char-bubble-acts">{act(say("introDone"), intro.done)}</span>
         </>}
       </span>

@@ -15,6 +15,7 @@ import { SETTLE_IN_MS } from "../character/walk";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
 import { fetchPrinciples, type ApiPrinciple } from "../lib/api";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
+import { textLang } from "../lib/text-lang";
 import { monthTag } from "../lib/words";
 import { useOptionalAuth } from "../lib/auth-context";
 import { BreathWords } from "./BreathWords";
@@ -426,7 +427,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
                   <li key={row.id} data-principle-id={row.id}
                     className={`waka-held-one${arriving && index === 0 ? " waka-held-one--arriving" : ""}`}>
                     <button type="button" className="waka-held-open" onClick={() => onOpen(row.id)}>
-                      <span className={`waka-held-words${row.state === "contested" ? " jar-values-value--contested" : ""}`}>{row.statement}</span>
+                      <span className={`waka-held-words${row.state === "contested" ? " jar-values-value--contested" : ""}`} lang={textLang(row.statement)}>{row.statement}</span>
                     </button>
                     {agent ? (
                       <span className="waka-held-foot">

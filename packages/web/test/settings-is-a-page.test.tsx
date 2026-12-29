@@ -102,7 +102,7 @@ describe("one list, the five looks (SET-02)", () => {
     expect(family.length).toBeGreaterThan(10);
     /* the title's one size, the row's (`--t-body`; a field's `--t-input` is the same step, floored for iOS), and the small step */
     const sizes = new Set(family.flatMap((hit) => [.../font-size:\s*([^;]+);/g[Symbol.matchAll](hit[2]!)].map((size) => size[1]!.trim())));
-    expect([...sizes].sort()).toEqual(["clamp(18px, 1.5vw, 20px)", "var(--t-body)", "var(--t-input)", "var(--t-ui)"]);
+    expect([...sizes].sort()).toEqual(["clamp(1.125rem, 1.5vw, 1.25rem)", "var(--t-body)", "var(--t-input)", "var(--t-ui)"]);
   });
 });
 

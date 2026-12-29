@@ -125,7 +125,7 @@ it("keeps no stylesheet for the dark slip, and no width of its own", () => {
 
 it("does not turn the focused card white: it takes a halo, not the world's brightness", () => {
   const layers = bare(read("styles/layers.css"));
-  expect(layers).toMatch(/\.jar :focus-visible:not\(\.jar-pick-slip\) \{\s*filter: brightness\(1\.75\);/);
+  expect(layers).toMatch(/\.jar :focus-visible:not\(\.jar-pick-slip\) \{\s*filter: brightness\(1\.75\)/);
   expect(claims).toMatch(/\.jar \.jar-pick-slip:focus-visible \{ filter: drop-shadow\(/);
 });
 

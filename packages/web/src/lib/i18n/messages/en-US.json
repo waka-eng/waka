@@ -510,6 +510,7 @@
   "worldPersonalReadingLoading": "Loading your reading…",
   "worldPersonalReadingNotReady": "I’m looking at how these connect.\nI’ll tell you when I see something.",
   "worldFirstReadStill": "I’m still reading what you told me.",
+  "worldPhotoOfDay": "Photo from {day}",
   "worldPhotoSpoken": "A photo",
   "worldPhotoEmpty": "This file is empty.",
   "worldPhotoTooLarge": "This photo is over 25 MB. Choose a smaller copy.",

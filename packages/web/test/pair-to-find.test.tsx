@@ -166,9 +166,12 @@ it('shows the one save as itself and the two as buttons, with nothing lit and no
 it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.pairMine]])('meets %s with a line of its own and why, and one row to the two together', async (_, picked, line) => {
   await open();
   const status = $('.waka-pair-says')!;
-  expect(status.getAttribute('role')).toBe('status');
+  /* 2026-12-29: home's one region says it (`BubbleHeard`); this element is only where it is read from */
+  const heard = document.querySelector('[data-heard][role="status"]')!;
+  expect(heard).not.toBeNull();
   await press(picked);
-  expect($('.waka-pair-says'), 'the region that is announced was replaced, so nothing would be').toBe(status);
+  expect($('.waka-pair-says'), 'the words were drawn as a new element').toBe(status);
+  expect(document.querySelector('[data-heard][role="status"]'), 'the region that is announced was replaced, so nothing would be').toBe(heard);
   expect(says()).toBe(`${line} ${WHY}`);
   expect(choices()).toHaveLength(0);
   expect($('.jar-char-bubble [data-ground-save], .waka-pair-own'), 'a card stood in or under what was said').toBeNull();

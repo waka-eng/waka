@@ -98,7 +98,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
     return <li><button type="button" className="waka-line-from" data-ground-save={save.id} disabled={save.id.startsWith('words:')} onClick={() => onOpen(save.id)}>
       {last ? null : day}
       {save.photoId ? <SavedPhoto small={many} id={save.photoId} className="waka-line-photo" instead={save.words || say('worldSavePreviewPhoto')} /> : null}
-      {save.words && !save.photoId ? <SaveWords text={save.words} lit={save.lit} /> : <span className="sr-only">{save.words || say('cohortPhoto')}</span>}
+      {save.words && !save.photoId ? <SaveWords text={save.words} lit={save.lit} /> : <span className="sr-only" lang={textLang(save.words)}>{save.words || say('cohortPhoto')}</span>}
       {last ? day : null}
     </button></li>;
   };

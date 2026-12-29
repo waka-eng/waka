@@ -746,7 +746,7 @@ export interface SimApi {
    * `out` says which, so the bubble keeps its tail only with someone to
    * point at.
    */
-  makeWay: (need: number | null) => 'clear' | 'out';
+  makeWay: (need: number | null, /** It never leaves: where the words need more than there is, it stands as low as the bar lets it, and they scroll (`useSpaceForWords`). */ stay?: boolean) => 'clear' | 'out';
   /**
    * Reviewing with you. Founder, 2026-10-15: "when in the reviewing mode,
    * make the agent wear glasses and the face expression should indicate that
@@ -2017,6 +2017,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /* px down, for home's opened bubble (`makeWay`). */
       wayDown: 0,
       wayNeed: null as number | null,
+      wayStays: false,
       asideNow: 0,
       /* px left of the middle: on a phone on its side it stands beside what
          it says (`measure`), 0 on every other window. */
@@ -3037,6 +3038,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       const down = companion.wayNeed === null || companion.y <= 0 ? 0 : Math.max(0, Math.ceil(companion.wayNeed + 12 + companion.size / 2 - lifted));
       const bar = root!.querySelector<HTMLElement>(".waka-home-bar")?.getBoundingClientRect();
       const foot = bar && bar.height > 0 ? bar.top - root!.getBoundingClientRect().top : view.layout.fieldTop;
+      if (companion.wayStays) { companion.wayDown = Math.min(down, Math.max(0, Math.floor(foot - 36 - companion.size / 2 - lifted))); return companion.y <= 0 ? 'out' : 'clear'; }
       const out = down > 0 && lifted + down + companion.size / 2 + 36 > foot;
       companion.wayDown = out ? Math.ceil(view.h + companion.size * 1.5 - lifted) : down;
       return out || (companion.wayNeed !== null && companion.y <= 0) ? 'out' : 'clear';
@@ -6198,8 +6200,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();
       },
-      makeWay: (need: number | null) => {
+      makeWay: (need: number | null, stay = false) => {
         companion.wayNeed = need;
+        companion.wayStays = stay;
         const place = wayForBubble();
         companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
         root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
