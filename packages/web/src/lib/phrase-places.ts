@@ -110,6 +110,12 @@ export function place(phrase: Phrase & { id: string }, first: boolean, [dx, dy, 
   return best;
 }
 
+/** One more, where it stands best among those that stand. */
+export function beside(phrase: Phrase & { id: string }, scene: Scene, others: Placed[], measure: Measure): Placed | null {
+  const ways = WISHES.slice(1, 5).flatMap((wish, at) => { const one = place(phrase, false, wish, scene, others, measure); return one ? [{ one, cost: one.cost + at + 1 }] : []; });
+  return ways.sort((a, b) => a.cost - b.cost)[0]?.one ?? null;
+}
+
 /** All of them afresh; fewer when there is no place for the last. Empty when not even one has a place. */
 export function arrange(phrases: (Phrase & { id: string })[], scene: Scene, measure: Measure): Placed[] {
   const [first, ...rest] = phrases;

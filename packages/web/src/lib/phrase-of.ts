@@ -49,7 +49,7 @@ const says = (text: string) => (text.match(SAYS)?.length ?? 0) >= 2;
 /** More than half of it stands in quotation marks. */
 const borrowed = (text: string) => [...text.matchAll(QUOTED)].reduce((sum, quote) => sum + quote[0].length, 0) > text.length / 2;
 
-export function phraseOf(saved: string, /** What the thought in the bubble quoted from it. */ quote?: string | null): Phrase | null {
+export function phraseOf(saved: string): Phrase | null {
   let text = besideAddress(saved).trim(), source: string | undefined;
   const signed = SIGNED.exec(text);
   if (signed) { source = signed[1]!.trim(); text = text.slice(0, signed.index).trim(); }
@@ -64,9 +64,8 @@ export function phraseOf(saved: string, /** What the thought in the bubble quote
   const all = sentences(text);
   if (!all.length) return null;
   if (all.length <= 2) { const whole = run(all[0]![0], all.at(-1)![1]); if (whole) return whole; }
-  /* Where the thought touches it first; then what leans on nothing; then in order. */
-  const at = quote ? text.indexOf(quote) : -1, near = ([a, b]: [number, number]) => (at < 0 ? 0 : Math.max(0, Math.min(b, at + quote!.length) - Math.max(a, at)));
-  const order = all.map((place, index) => ({ place, index, near: near(place), leans: LEANS.test(text.slice(...place)) })).sort((a, b) => b.near - a.near || Number(a.leans) - Number(b.leans) || a.index - b.index);
+  /* What leans on nothing; then in order. */
+  const order = all.map((place, index) => ({ place, index, leans: LEANS.test(text.slice(...place)) })).sort((a, b) => Number(a.leans) - Number(b.leans) || a.index - b.index);
   for (const { place: [a, b], index, leans } of order) {
     if (leans) {
       /* It needs the one before it, or it is no phrase. */
