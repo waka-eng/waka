@@ -41,6 +41,7 @@ import { ComposeBlocks, type ComposeActions, type SlashChoice } from './ComposeB
 import { linkLineUrl, type Placement } from '../lib/compose-blocks';
 import { noteStamp } from '../lib/words';
 import { NoteBar, NoteBarAttach } from './NoteBar';
+import { TALLEST } from './NotePicture';
 import { ListeningView } from './ListeningView';
 import type { Dictation } from '../lib/use-dictation';
 import { ReadWordsQuote, type ReadWords } from './ImageWords';
@@ -137,6 +138,9 @@ function MediaTile({
 }) {
   const [url, setUrl] = useState('');
   const [failedPreview, setFailedPreview] = useState(false);
+  /* A whole page saved as one long screenshot shows its top, as it will once
+     it is opened (`NotePicture`); whole, it was a 40px sliver under its own ×. */
+  const [long, setLong] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [seconds, setSeconds] = useState<number | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
@@ -166,9 +170,10 @@ function MediaTile({
        it is — but on the one occasion you DO want it, hovering is where
        the reference puts it. Nothing is shown until you ask. */
     <li className={`jar-tile${wrong ? ' jar-tile--wrong' : ''}${uploading ? ' jar-tile--busy' : ''}`}
-      title={name}>
+      data-goes-on={long && !failedPreview ? '' : undefined} title={name}>
       {item.type === 'image' && url && !failedPreview ? (
-        <img src={url} alt={name} onError={() => setFailedPreview(true)} />
+        <img src={url} alt={name} onError={() => setFailedPreview(true)}
+          onLoad={event => setLong(event.currentTarget.naturalWidth < event.currentTarget.naturalHeight * TALLEST)} />
       ) : item.type === 'audio' && url ? (
         <>
           {/* THE TILE IS THE PLAYER. No `controls`, so the browser draws
@@ -224,7 +229,9 @@ function MediaTile({
       ) : null}
       <button type="button" className="jar-tile-x" disabled={disabled}
         title={wrong || undefined}
-        aria-label={removeLabel} onClick={onRemove}>×</button>
+        aria-label={removeLabel}
+        /* the caret stays in the words, and a phone's keys stay up */
+        onMouseDown={event => event.preventDefault()} onClick={onRemove}>×</button>
     </li>
   );
 }
@@ -311,6 +318,10 @@ function LeaveAsk({ question, keepLabel, discardLabel, stayLabel, failed, failed
    picture no longer stands apart, large, with the rest on a shelf. Every
    picture sits where it was added, several together as a grid, and one on
    its own as a whole soft-cornered image (`ComposeBlocks`). */
+
+/** Room for a picture and its words side by side: the opened page's own
+    condition (`.waka-over-one[data-beside]`, claims.css). */
+const BESIDE_A_PICTURE = '(min-width: 900px), (min-width: 640px) and (max-height: 559px)';
 
 export function InspirationComposer(props: {
   owner?: string;
@@ -574,7 +585,13 @@ export function InspirationComposer(props: {
   const leadsWithPicture = (props.placements ?? []).some(placement => placement.afterChar < 0
       && placement.ids.some(id => props.media.find(item => item.id === id)?.type === 'image'))
     || (!props.text.trim() && props.media.some(item => item.type === 'image'));
-  const grown = wordLines.length > 4 || props.text.length > 220 || extras >= 2 || leadsWithPicture
+  /* ═══ WHERE THE OPENED PAGE HAS TWO COLUMNS, SO HAS THIS ONE (2026-12-29) ═══
+     A photo stood over its words here and beside them once it was saved, so the
+     page rearranged itself between Save and the first look back. The same
+     window, the same two columns; and there a picture opens the page wherever
+     in the words it came, since a saved one is always beside them. */
+  const beside = useMediaQuery(BESIDE_A_PICTURE) && props.media.some(item => item.type === 'image');
+  const grown = beside || wordLines.length > 4 || props.text.length > 220 || extras >= 2 || leadsWithPicture
     || wordLines.some(line => line.startsWith('> ') || Boolean(linkLineUrl(line)));
   /* ═══ ON A PHONE THE NOTE IS THE PAGE FROM THE FIRST KEY (founder,
      2026-12-10, of the quick paper: "terrible design") ═══ A grey box floating
@@ -648,7 +665,7 @@ export function InspirationComposer(props: {
         action bar at the bottom") ═══ The way out is "Back" (founder, 2026-11-30: one exit word everywhere; it was "Later"), in the bar,
         just before Save, on a desk and a phone alike; Escape is Back too.
         The day is the column's own quiet first line. */}
-    <div ref={bodyRef} className="jar-composer-body" data-open={opened ? '1' : undefined}
+    <div ref={bodyRef} className="jar-composer-body" data-open={opened ? '1' : undefined} data-beside={beside ? '' : undefined}
       onFocus={event => { if (event.target instanceof HTMLTextAreaElement && event.target.classList.contains('waka-compose-field')) lastField.current = event.target; }}>
     {/* A PRESS ON THE PAPER'S EMPTY PART WRITES AT ITS END: the line waiting
         under a picture takes no room until it is in use, so the paper
@@ -674,7 +691,7 @@ export function InspirationComposer(props: {
         The words, every line alike, and every
         picture, link, recording and file where it was added. See
         `ComposeBlocks` and `lib/compose-blocks.ts`. */}
-    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} onChatPasted={props.onChatPasted} draftKey={props.draftKey} restoreCaret={props.restoreCaret} locale={props.locale} readOnly={blocked}
+    {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} onChatPasted={props.onChatPasted} draftKey={props.draftKey} restoreCaret={props.restoreCaret} locale={props.locale} beside={beside} readOnly={blocked}
       actions={page}
       inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
       onFiles={files => { if (!blocked) props.onFiles(files); }}
@@ -694,7 +711,12 @@ export function InspirationComposer(props: {
           uploadFailedLabel={say('worldComposerUploadFailed')}
           /* stored as a key; a draft from before that still holds a sentence */
           problemLabel={!item.validationError ? '' : isMessageKey(item.validationError) ? say(item.validationError) : item.validationError}
-          onRemove={() => props.onRemove(item.id)}
+          onRemove={() => {
+            /* pressed from the keyboard, the press goes with its picture: back to the words */
+            const held = document.activeElement?.closest('.jar-tile');
+            props.onRemove(item.id);
+            if (held) page.current?.focus();
+          }}
           onRetry={() => props.onRetryFile(item.id)} />;
       }} />}
     {addingLink ? <div className="jar-composer-link">

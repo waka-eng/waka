@@ -35,7 +35,7 @@ import { SurfaceHeader } from './SurfaceHeader';
 const UNKNOWN_SIZE = { width: 1, height: 2 };
 
 /** The narrowest a phone's own screen is, its bars trimmed or not. */
-const TALLEST = 0.42;
+export const TALLEST = 0.42;
 export function NotePicture({ id, label, locale, size }: { id: string; label: string; locale: SupportedLocale;
   /** Its stored size, so its place is held before it lands and nothing under it jumps. */
   size?: { width: number; height: number } }): JSX.Element {

@@ -7137,6 +7137,10 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   font-size: var(--t-writing); line-height: 1.6; text-wrap: pretty;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
+/* On the save page what is heard stands on the page's own left edge, so Done
+   does not slide the words sideways as it hands them over. */
+.jar-inspiration-composer .waka-listening-page { padding-inline: calc(50% - var(--bar-width) / 2); }
+.jar-inspiration-composer .waka-listening-words { max-width: none; }
 .waka-listening-earlier { color: color-mix(in srgb, var(--ink) 52%, transparent); }
 .waka-listening-recent { color: color-mix(in srgb, var(--ink) 88%, transparent); transition: color 600ms var(--ease-settle); }
 .waka-listening-arriving {
@@ -8693,11 +8697,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* The menu floats under its line, over what follows (the bar included). */
 .jar-inspiration-composer .waka-compose-block { position: relative; }
 .jar-inspiration-composer .waka-compose-slash {
-  position: absolute; z-index: 5; top: 100%; left: 0;
-  display: flex; flex-direction: column; width: min(100%, 17.5rem); padding: var(--sp-8);
+  position: fixed; z-index: 7; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; width: min(calc(100vw - var(--sp-44)), 17.5rem); padding: var(--sp-8);
   border-radius: 18px; background: var(--waka-raised);
 }
-.jar-inspiration-composer .waka-compose-slash[data-up] { top: auto; bottom: 100%; }
 .jar-inspiration-composer .waka-compose-slash-item {
   display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-44); padding: 0 var(--sp-12);
   border: 0; border-radius: 12px; background: none; color: var(--muted); font-size: var(--t-body); text-align: start;
@@ -8855,6 +8858,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .jar-seek.jar-inspiration-composer .waka-compose-more-menu {
   position: absolute; bottom: calc(100% + var(--sp-12)); left: 50%; transform: translateX(-50%); z-index: 6;
   display: flex; flex-direction: column; min-width: 11rem; padding: var(--sp-8); border-radius: 18px; background: var(--waka-raised);
+  box-sizing: border-box; max-height: calc(var(--dialog-visible-height, 100dvh) - var(--bar-height) - var(--sp-24)); overflow-y: auto; overscroll-behavior: contain;
 }
 .jar-seek.jar-inspiration-composer .waka-compose-more-menu button:not(.waka-surface-back) {
   display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-44); padding: 0 var(--sp-12);
@@ -8952,10 +8956,21 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   width: auto; max-width: 100%; height: auto; aspect-ratio: auto; border-radius: var(--r-row); background: none;
 }
 .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img {
-  display: block; width: auto; max-width: 100%; height: auto; max-height: 45vh; object-fit: contain; border-radius: var(--r-row);
+  display: block; width: auto; max-width: 100%; height: auto; max-height: var(--pic-high); object-fit: contain; border-radius: var(--r-row);
 }
 .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile { max-width: 100%; border-radius: var(--r-row); }
-.jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile img { max-height: 45vh; }
+.jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile img { max-height: var(--pic-high); }
+/* One taller than any phone shows its top and goes on, at the shape an opened one has. */
+.jar-seek.jar-inspiration-composer :is(.waka-compose-lead, .waka-compose-pictures[data-count="1"]) .jar-tile[data-goes-on] img {
+  width: calc(var(--pic-high) * 0.42); height: var(--pic-high); object-fit: cover; object-position: top;
+  -webkit-mask-image: linear-gradient(to bottom, var(--bg) 72%, transparent); mask-image: linear-gradient(to bottom, var(--bg) 72%, transparent);
+}
+/* ═══ THE PICTURE BESIDE ITS WORDS, AS ON THE OPENED PAGE (2026-12-29) ═══ Two boxes that are not there until the
+   composer says there is room (`data-beside`). Chosen from four drawn on the real page (words under; photo left; photo
+   right; a small photo beside): it shows the photo largest, the words are at the top where the eye starts, and it is
+   where both stand once saved. The numbers are `.waka-over-one[data-beside]`'s own. REPLACES, for a wide window, the
+   45% a leading picture was held to and the 560 column it stood in (2026-12-27); the one left edge stays. */
+.waka-compose-seen, .waka-compose-said { display: contents; }
 .jar-seek.jar-inspiration-composer .waka-compose-pictures .jar-tile { border-radius: var(--r-row); }
 .jar-seek.jar-inspiration-composer .waka-compose-paper,
 .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page { gap: var(--sp-16); }
@@ -9001,12 +9016,28 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
+  .jar-inspiration-composer .waka-listening-page { padding-inline: calc(50% - var(--bar-width) / 2 + var(--sp-6)); }
   /* ON A PHONE THE PICTURE IS WHAT WAS SAVED (2026-12-28): 45% of the window
      left a screenshot at 176px of a 346px column, too small to read. */
   .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img,
-  .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile img { max-height: 68dvh; }
+  .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile img { max-height: var(--pic-high); }
+  /* and never so tall that the line under it is behind the bar. MEASURED (2026-12-29) at 320x568: 68dvh is 386 and cut
+     that line in half; 364 clears it. At 390x664 it is 451 as it was. */
+  .jar-seek.jar-inspiration-composer .jar-composer-body { --pic-high: min(68dvh, 100dvh - 12.75rem); }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * var(--sp-32) - env(safe-area-inset-left) - env(safe-area-inset-right)); --pic-high: max(calc(var(--dialog-visible-height, 100dvh) - 11rem), 6rem); }
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] > .waka-compose-paper { width: min(var(--wide), var(--beside)); padding-inline: 0; }
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] .waka-compose-page { display: grid; grid-template-columns: fit-content(56%) minmax(0, 1fr); column-gap: var(--sp-40); align-content: start; align-items: start; }
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] :is(.waka-compose-seen, .waka-compose-said) { display: flex; flex-direction: column; gap: var(--sp-16); min-width: 0; max-width: var(--bar-width); }
+.jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] .waka-compose-seen:not(:has(.jar-tile ~ .jar-tile)) { position: sticky; top: 0; }
+/* MEASURED (Playwright, 2026-12-29) at 1000x800 and 1440x900, with the opened page over it: the picture, the words and the "<" stand on the same pixels. */
+@media (min-width: 900px) {
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --back-column: min(var(--wide), var(--beside)); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
+  /* the way back goes out with the paper's edge, not ahead of it */
+  .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back { transition: left var(--compose-ease); }
+}
+@media (prefers-reduced-motion: reduce) { .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back { transition: none; } }
 /* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): Photos,
    Camera, Voice and More (4 x 44px with 4px gaps), Later and the Save pebble
    need 340px inside the bar's padding; at 360 the bar holds 324px. Under
@@ -9014,6 +9045,17 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    Save, and every target stays 44px with the pebble inside. */
 @media (max-width: 374px) {
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; }
+  /* MEASURED (2026-12-29) at 320x318, the keyboard up: More's five rows are 236 and there are 246 over the bar. */
+  .jar-seek.jar-inspiration-composer .waka-compose-more-menu { padding: var(--sp-4); }
+  /* and at 320 the clock had 30 of the 31 it needs, so a recording read "0:…": Save, which waits for it, lends its sides. */
+  .jar-seek.jar-inspiration-composer .waka-note-bar:has(.waka-dock-cancel) .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); }
+}
+/* A PHONE ON ITS SIDE, THE KEYBOARD UP: MEASURED (Playwright, 2026-12-29, 844x390 with 190 left) 118 stand over the bar.
+   More was 192 tall, so Paste and Link were off the top of the glass, and "/" had room for two of its five. Side by
+   side both menus fit whole. */
+@media (max-width: 899px) and (max-height: 430px) {
+  .jar-seek.jar-inspiration-composer .waka-compose-more-menu { display: grid; grid-template-columns: repeat(2, max-content); min-width: 0; padding: var(--sp-4); }
+  .jar-inspiration-composer .waka-compose-slash { display: grid; grid-template-columns: repeat(3, max-content); width: auto; padding: var(--sp-4); }
 }
 /* HOW LONG IT HAS BEEN RECORDING WAS CUT TO "0" (found in a real WebKit,
    2026-12-29). Where a phone has no dictation, or refuses it (Siri off), the
