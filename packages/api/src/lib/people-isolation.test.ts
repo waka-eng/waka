@@ -27,7 +27,7 @@ const NAMED = new RegExp(`\\b(?:${mine.flatMap(([name, table]) => [name, getTabl
 const PEOPLE = ["lib/people-answers.ts", "lib/people-base.ts", "lib/people-chats.ts", "lib/people-found.ts", "lib/people-lines.ts", "lib/people-tellings.ts"];
 
 it("only the people modules and a person's own export name the tables", () => {
-  expect(mine).toHaveLength(15);
+  expect(mine).toHaveLength(16);
   const naming = walk(SRC).filter((path) => NAMED.test(readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""))).map((path) => relative(SRC, path)).sort();
   expect(naming).toEqual(["db/schema-people.ts", "lib/profile-export.ts", ...PEOPLE].sort());
 });

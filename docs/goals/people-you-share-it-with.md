@@ -96,8 +96,27 @@ WAKA will be a phone app, so people are told by a push notification (the founder
 - WAKA's own wish to say something (a thought, a report) does not use it without a new
   decision.
 
-Leaving and blocking erase a talk of two for both. A report keeps a copy of what was
-reported for the person who reads it, until it is dealt with; people are told so.
+Leaving, blocking or erasing an account takes a talk of two off both pages at once.
+**What is held after that, and for how long:**
+
+- The words of a talk that ended are held 7 days where nobody can read them and only a
+  report can copy them, so nobody can write abuse, leave and be out of reach. Then they
+  are gone (the daily run takes them, so up to a day later). Block and report both work
+  in those 7 days, on a talk that ended or that one left oneself.
+- A report keeps a copy of what was reported for the person who reads it. It goes when
+  the report is dealt with, and after 90 days at the very longest. What somebody who
+  erased their account had said stays in an open report until then, with nothing that
+  says who it was. Their words anywhere else go with the account at once, so a talk whose
+  other side erased themselves can no longer be reported with its words.
+- The page where somebody turns it on has to say all of this first (it is not drawn yet).
+- What a meeting left with somebody ("나만 봐요") is theirs: it outlives the talk, is in
+  their export, and goes when they take it away or with their account.
+
+**What cannot be closed fully.** A blocked person who opens the maker's group link signed in
+is told it is not open, as if the maker had left. Signed out, WAKA does not know who they are
+and the link opens. Trying both tells them it is closed to them and not to everyone. Asking
+everybody to sign in before a link says anything would close it, and would cost the invitation
+its first page.
 
 The pale bubble is always WAKA; people's words stand on the dark in their colour.
 In the list, people stand on top, and talks alone with WAKA stay as they are today.
@@ -124,7 +143,9 @@ and a person who never turned it on.
   within a day, and the same day in program week. To be confirmed before `WAKA_PEOPLE`
   is on.
 - **The privacy policy and terms**: chats between people, WAKA reading them, how long
-  they are held, and sharing between strangers, read by the lawyer in Korean.
+  they are held (7 days after a talk ends, 90 days in a report, an erased person's words
+  in an open report), and sharing between strangers, read by the lawyer in Korean
+  (questions 15 to 17 in `docs/operations/privacy-security-compliance.md`).
 - **When it is turned on**, and for whom first.
 
 ## Log
@@ -132,7 +153,14 @@ and a person who never turned it on.
 - 2026-12-29: the ground is built, behind `WAKA_PEOPLE` (off): `/api/people`, migration 0153,
   `people-*.ts`. No screen, no provider for notices, no reader for reports, and no source of
   meeting places joined yet. Erasing an account also takes that person's line off the other's
-  page, which looks the same as a line they took away themselves.
+  page, which looks the same as a line they took away themselves: a name stands on a card only
+  beside a line, so it goes with it.
+- 2026-12-29: an independent reading found no one-sided yes and nothing private reaching
+  anybody, and twelve smaller things, all changed: what is held after a talk ends (above); WAKA
+  takes no turn because somebody looked, only after something both could see or in the daily run;
+  a colour cannot be worked out from a list of people; a block closes the group's link to somebody
+  already inside as well; the card found keeps the line as it was when one of them turned away;
+  one order of locks, erasing an account included.
 - 2026-12-29: DECIDED BY THE FOUNDER: people are told by push notification ("앱으로
   만들거라 push notification 가능!"). Replaces "being told outside the app" in the list above.
 - 2026-12-29: decided FOR the founder by the lead, who was asked to: the line is shown

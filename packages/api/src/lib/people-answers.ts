@@ -24,8 +24,8 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { peopleAnswers, peopleAsks, peopleChatMembers, peopleChats, PEOPLE_ANSWER_MAX, type PeopleAnswerValue, type PeopleAskAbout, type PeopleAskKind, type PeopleAskOutcome } from "../db/index.js";
-import { clockAhead, dayThere, GONE, holdChat, isNight, iso, nightOf, no, one, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
+import { peopleAnswers, peopleAsks, peopleOwnLines, peopleChatMembers, peopleChats, PEOPLE_ANSWER_MAX, type PeopleAnswerValue, type PeopleAskAbout, type PeopleAskKind, type PeopleAskOutcome } from "../db/index.js";
+import { clockAhead, dayThere, all, GONE, holdChat, inOne, isNight, iso, nightOf, no, one, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
 import { standingLines } from "./people-lines.js";
 import { tell, tellOnTheDay, untellDay } from "./people-tellings.js";
 import { askText, PEOPLE_QUESTIONS, PEOPLE_SLOTS, placeView, plainWords, questionText, slotView, type PeopleLocale } from "./people-words.js";
@@ -34,6 +34,12 @@ export type Ask = typeof peopleAsks.$inferSelect;
 export type Answer = typeof peopleAnswers.$inferSelect;
 export type Member = typeof peopleChatMembers.$inferSelect;
 export type Chat = typeof peopleChats.$inferSelect;
+
+/** What meetings left with somebody, for them alone; and taking one away. */
+export const ownLines = async (db: Reader, profileId: string): Promise<Array<{ id: string; text: string; at: string }>> =>
+  (await db.select().from(peopleOwnLines).where(eq(peopleOwnLines.profileId, profileId)).orderBy(asc(peopleOwnLines.createdAt), asc(peopleOwnLines.id))).map((line) => ({ id: line.id, text: line.body, at: iso(line.createdAt) }));
+export const dropOwnLine = async (db: Db, profileId: string, id: string): Promise<{ ok: true } | Refusal> =>
+  (await db.delete(peopleOwnLines).where(and(eq(peopleOwnLines.id, id), eq(peopleOwnLines.profileId, profileId))).returning({ id: peopleOwnLines.id })).length ? { ok: true } : GONE;
 
 /** An ask nobody else met goes after this long. */
 export const ASK_OPEN_DAYS = 7;
@@ -80,13 +86,15 @@ const isPlan = (ask: Ask) => (ask.kind === "times" || ask.kind === "meet") && as
 export async function viewAsks(db: Reader, chat: Chat, me: Member, seen: ReadonlyMap<string, { profileId: string }>, locale: PeopleLocale, now: Date): Promise<{ asks: AskView[]; plan: PlanView | null }> {
   const asks = await db.select().from(peopleAsks).where(eq(peopleAsks.chatId, chat.id)).orderBy(asc(peopleAsks.createdAt), asc(peopleAsks.id));
   const answers = asks.length ? await db.select().from(peopleAnswers).where(eq(peopleAnswers.chatId, chat.id)).orderBy(asc(peopleAnswers.answeredAt), asc(peopleAnswers.memberId)) : [];
+  const own = asks.some((ask) => ask.kind === "after") ? await db.select().from(peopleOwnLines).where(eq(peopleOwnLines.profileId, me.profileId)) : [];
   const shown: AskView[] = [];
   let plan: PlanView | null = null;
   for (const ask of asks) {
     if (isPlan(ask)) { plan = planView(ask, locale, now); continue; }
     if (!open(ask, now)) continue;
     const given = answers.filter((answer) => answer.askId === ask.id && fresh(ask, answer, now));
-    const mine = given.find((answer) => answer.memberId === me.id)?.value ?? null;
+    const kept = ask.kind === "after" ? own.find((line) => line.askId === ask.id) : undefined;
+    const mine = kept ? { text: kept.body } : given.find((answer) => answer.memberId === me.id)?.value ?? null;
     /* A name already shown (a shared program, or both chose) is not asked about. */
     if (ask.kind === "names" && ask.metAt !== null) continue;
     const view: AskView = { id: ask.id, kind: ask.kind, text: textOf(ask, locale), at: iso(ask.createdAt), mine };
@@ -153,7 +161,7 @@ export interface TurnOptions { now?: Date; chanceFor?: ChanceFor }
 /** One person's answer. What comes of it is in the talk, read again by whoever looks. */
 export async function giveAnswer(db: Db, profileId: string, chatId: string, askId: string, raw: PeopleAnswerValue, options: TurnOptions = {}): Promise<{ ok: true } | Refusal> {
   const now = options.now ?? new Date();
-  return db.transaction(async (tx): Promise<{ ok: true } | Refusal> => {
+  return inOne(db, async (tx): Promise<{ ok: true } | Refusal> => {
     const chat = await holdChat(tx, chatId);
     const members = chat && !chat.endedAt ? await membersHere(tx, chatId) : [];
     const me = members.find((member) => member.profileId === profileId);
@@ -162,6 +170,11 @@ export async function giveAnswer(db: Db, profileId: string, chatId: string, askI
     if (!ask || !open(ask, now)) return GONE;
     const value = readValue(ask, raw);
     if (!value) return no(400, "answer_invalid");
+    /* What stayed with them is theirs, not the talk's: it is there after the talk is over. */
+    if (ask.kind === "after") {
+      await tx.insert(peopleOwnLines).values({ profileId, askId: ask.id, body: value.text! }).onConflictDoUpdate({ target: [peopleOwnLines.profileId, peopleOwnLines.askId], set: { body: value.text! } });
+      return { ok: true };
+    }
     const before = (await tx.select().from(peopleAnswers).where(and(eq(peopleAnswers.askId, ask.id), inArray(peopleAnswers.memberId, members.map((member) => member.id)))))
       .filter((answer) => fresh(ask, answer, now));
     /* Once met it stands: what is read back is what is true. */
@@ -216,7 +229,7 @@ const askTimes = (tx: Tx, chatId: string, now: Date, byWaka: boolean, because?: 
  */
 export async function sayOfPlan(db: Db, profileId: string, chatId: string, planId: string, did: "met" | "cannot", options: TurnOptions = {}): Promise<{ ok: true } | Refusal> {
   const now = options.now ?? new Date();
-  return db.transaction(async (tx): Promise<{ ok: true } | Refusal> => {
+  return inOne(db, async (tx): Promise<{ ok: true } | Refusal> => {
     const chat = await holdChat(tx, chatId);
     const members = chat && !chat.endedAt ? await membersHere(tx, chatId) : [];
     if (!chat || !members.some((member) => member.profileId === profileId)) return GONE;
@@ -263,7 +276,8 @@ export async function openWithQuestion(tx: Tx, chatId: string, kind: "two" | "gr
 
 /**
  * WAKA's turn, if it has one: the talk's row is held by the caller. Called after
- * something both can see happened, and when somebody opens the talk.
+ * something both can see happened, and by the daily run. NEVER BY A READ: the turn
+ * would come at the moment one of them looked, and the other would know.
  */
 export async function takeTurn(tx: Tx, chatId: string, options: TurnOptions = {}): Promise<"times" | "meet" | "quiet" | null> {
   const now = options.now ?? new Date();
@@ -289,6 +303,13 @@ export async function takeTurn(tx: Tx, chatId: string, options: TurnOptions = {}
     }
   }
   return quietTurn();
+}
+/** The daily run: talks where a turn was put off (it was night), each in its own transaction. */
+export async function takeDueTurns(db: Db, options: TurnOptions = {}): Promise<number> {
+  const due = all<{ id: string }>(await db.execute(sql`SELECT id FROM people_chats WHERE kind = 'two' AND program_id IS NOT NULL AND ended_at IS NULL AND last_person_at > coalesce(last_waka_at, '-infinity') AND last_person_at > now() - interval '3 days' ORDER BY id LIMIT 5000`));
+  let taken = 0;
+  for (const { id } of due) if (await inOne(db, async (tx) => (await holdChat(tx, id) ? takeTurn(tx, id, options) : null))) taken += 1;
+  return taken;
 }
 /** WHEN IT GOES QUIET, a model may one day find what two of them said that meets (docs/goals, "What WAKA says in it", 2). Off: nothing is read and nothing is asked. */
 const quietTurn = (): "quiet" | null => null;

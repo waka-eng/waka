@@ -59,6 +59,7 @@ import {
 import { getDb } from "./db.js";
 import { countErasure } from "./cohort-sharing-record.js";
 import { leaveEveryGroup } from "./group-departure.js";
+import { holdEverythingOf } from "./people-base.js";
 
 type WakaDb = ReturnType<typeof getDb>;
 
@@ -124,6 +125,9 @@ export async function eraseAccount(
     const [account] = await tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, accountId)).for('update');
     if (!account) return [];
     if (deps.eligible && !await deps.eligible(tx)) { refused = true; return []; }
+    /* Talks between people hold a talk, then what points at a profile. The same
+       order here, or a message sent now and this wait for each other. */
+    await holdEverythingOf(tx, (await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.accountId, accountId))).map(row => row.id));
     const currentProfiles = await tx.select({ id: profiles.id }).from(profiles)
       .where(eq(profiles.accountId, accountId)).orderBy(asc(profiles.id)).for('update');
     const profileIds = currentProfiles.map(row => row.id);

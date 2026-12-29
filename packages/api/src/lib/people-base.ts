@@ -5,15 +5,19 @@
  * LOCKS, IN ONE ORDER: people first (`lockPeople`, sorted by key), then a found
  * row, then a talk's row (`holdChat`; more than one in id order), then what hangs
  * from it. Whatever changes a talk holds its row, so leaving, sending, answering
- * and joining happen one after the other.
+ * and joining happen one after the other. Erasing an account keeps the same order
+ * (`holdEverythingOf`), and anything that still meets another way is tried again
+ * (`inOne`).
  */
-import { createHash } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 import { sql } from "drizzle-orm";
 
 import { peopleChats } from "../db/index.js";
+import { getJwtSecret } from "./auth.js";
 import type { getDb } from "./db.js";
 import { eq } from "drizzle-orm";
-import { PEOPLE_COLOURS } from "./people-words.js";
+import { lockPeople } from "./introductions.js";
+import { PEOPLE_COLOURS, PEOPLE_SHADES } from "./people-words.js";
 
 export type Db = ReturnType<typeof getDb>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -28,6 +32,10 @@ export const no = (status: Refusal["status"], code: string): Refusal => ({ ok: f
 export const GONE = no(404, "not_found");
 
 export const WINDOW_DAYS = 14;
+/** How long the words of an ended talk are held where only a report can copy them, and how long somebody who went may still report. */
+export const HELD_DAYS = 7;
+/** An undealt report goes after this, whatever it holds. */
+export const REPORT_DAYS = 90;
 export const MESSAGES_PER_MINUTE = 12, MESSAGES_PER_DAY = 300, GROUPS_PER_DAY = 3, LINKS_PER_DAY = 10, REPORTS_PER_DAY = 20;
 
 export const one = <T>(rows: unknown): T | undefined => (rows as T[])[0];
@@ -35,18 +43,45 @@ export const all = <T>(rows: unknown): T[] => rows as unknown as T[];
 export const iso = (at: Date | string): string => new Date(at).toISOString();
 export const uuids = (ids: readonly string[]) => sql`ARRAY[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[]`;
 
+/** One act, whole or not at all. Two acts the database could not order are tried again: neither had done anything. */
+export async function inOne<T>(db: Db, act: (tx: Tx) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await db.transaction(act); } catch (error) {
+      const failure = error as { code?: string; cause?: { code?: string } };
+      if ((failure.cause?.code ?? failure.code) !== "40P01" || attempt >= 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1) + randomInt(20)));
+    }
+  }
+}
+/** Before an account's own rows are held to be erased: the person, then every talk they are or were in, in the one order. */
+export async function holdEverythingOf(tx: Tx, profileIds: readonly string[]): Promise<void> {
+  if (!profileIds.length) return;
+  await lockPeople(tx, ...profileIds);
+  await tx.execute(sql`SELECT c.id FROM people_chats c WHERE c.maker_id = ANY(${uuids(profileIds)}) OR EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.profile_id = ANY(${uuids(profileIds)})) ORDER BY c.id FOR UPDATE`);
+}
+
 /** The talk's own row, held to the end of the transaction. */
 export async function holdChat(tx: Tx, chatId: string) {
   const [chat] = await tx.select().from(peopleChats).where(eq(peopleChats.id, chatId)).for("update");
   return chat ?? null;
 }
 
-/** The colours in an order of this talk's and this person's own, so the preview of a link shows the one they will have. */
-export function drawColour(seed: string, taken: ReadonlySet<string>): string | null {
-  const free = Object.keys(PEOPLE_COLOURS).filter((key) => !taken.has(key));
-  if (!free.length) return null;
-  const at = (key: string) => createHash("sha256").update(`${seed}:${key}`).digest("hex");
-  return free.map((key) => [at(key), key] as const).sort(([a], [b]) => (a < b ? -1 : 1))[0]![1];
+/**
+ * A colour nobody in this talk has had. WAKA draws it by chance. Where a link's page
+ * has to say beforehand which one somebody will have (`of`), the draw is keyed with
+ * the server's own secret: from ids alone nobody can work out whose a colour is. A
+ * colour stays with who had it, so once all are given the same ones come paler,
+ * then deeper.
+ */
+export function drawColour(taken: ReadonlySet<string>, of?: { chatId: string; profileId: string }): string | null {
+  for (const shade of PEOPLE_SHADES) {
+    const free = Object.keys(PEOPLE_COLOURS).map((key) => `${key}${shade}`).filter((key) => !taken.has(key));
+    if (!free.length) continue;
+    if (!of) return free[randomInt(free.length)]!;
+    const at = (key: string) => createHmac("sha256", getJwtSecret()).update(`waka.people-colour.v1\0${of.chatId}\0${of.profileId}\0${key}`).digest("hex");
+    return free.map((key) => [at(key), key] as const).sort(([a], [b]) => (a < b ? -1 : 1))[0]![1];
+  }
+  return null;
 }
 
 /* ── night ─────────────────────────────────────────────────────────────────

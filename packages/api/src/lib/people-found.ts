@@ -36,7 +36,7 @@ import { closeness, MATCH_FLOOR, MIN_SIGNALS, preparePerson, prepareThemes, them
 import { INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
 import { everIntroduced, lockPeople, meaningReady, POOL_LIMIT, readMaterialIndex, readNames, readThemeVectors, VECTORS_PER_PERSON, type ThemeEmbedder } from "./introductions.js";
 import { comeIn, openChat, turnAwayFound } from "./people-chats.js";
-import { all, drawColour, GONE, holdChat, no, one, peopleAvailable, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
+import { all, drawColour, GONE, HELD_DAYS, holdChat, inOne, no, one, peopleAvailable, REPORT_DAYS, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
 import { standingLines } from "./people-lines.js";
 import { tell } from "./people-tellings.js";
 import { colourView, plainWords, topicView, type ColourView, type PeopleLocale } from "./people-words.js";
@@ -91,7 +91,7 @@ export async function setFinding(db: Db, profileId: string, change: FindingChang
     if (change.from && !entry) return no(400, "thought_not_found");
     entryId = entry?.id ?? null;
   }
-  return db.transaction(async (tx) => {
+  return inOne(db, async (tx) => {
     await lockPeople(tx, profileId);
     const [row] = await tx.select().from(peopleFinding).where(eq(peopleFinding.profileId, profileId)).for("update");
     if ((row?.lineRevision ?? 0) !== change.revision) return no(409, "line_changed_elsewhere");
@@ -133,10 +133,20 @@ const inChat = async (db: Reader, found: Found, profileId: string) => found.kind
 async function foundView(db: Reader, side: Side, found: Found, locale: PeopleLocale): Promise<FoundView> {
   const view: FoundView = { id: side.id, kind: found.kind, state: side.answer === "yes" ? "waiting" : "asked", person: null, topic: topicView(null, found.topicKey, locale), others: found.asked - 1 };
   if (found.kind === "two") {
-    const other = one<{ id: string; name: string }>(await db.execute(sql`SELECT p.id, p.name FROM people_found_sides s JOIN profiles p ON p.id = s.profile_id WHERE s.found_id = ${found.id}::uuid AND s.id <> ${side.id}::uuid`));
-    view.person = { colour: colourView(side.facing!, locale), name: found.programId && other?.name.trim() ? other.name.trim() : null, line: other ? (await standingLines(db, [other.id])).get(other.id) ?? null : null };
+    /* Their line as it is now, unless they turned away from this one: then only the writing that was there at that moment, for as long as it stands. */
+    const other = one<{ id: string; name: string; mayRead: boolean }>(await db.execute(sql`SELECT p.id, p.name, (s.line_until IS NULL OR s.line_until = (SELECT f.line_revision FROM people_finding f WHERE f.profile_id = p.id)) AS "mayRead"
+      FROM people_found_sides s JOIN profiles p ON p.id = s.profile_id WHERE s.found_id = ${found.id}::uuid AND s.id <> ${side.id}::uuid`));
+    const line = other?.mayRead ? (await standingLines(db, [other.id])).get(other.id) ?? null : null;
+    /* A name stands beside a line, and only while both are in the program: with the line gone, an account erased and a line taken away are one page. */
+    const named = other && line && await stillShare(db, found.programId, [side.profileId, other.id]) ? other.name.trim() : "";
+    view.person = { colour: colourView(side.facing!, locale), name: named || null, line };
   }
   return view;
+}
+
+/** Whether all of these are in that program now. */
+async function stillShare(db: Reader, programId: string | null, profileIds: readonly string[]): Promise<boolean> {
+  return programId !== null && one<{ n: number }>(await db.execute(sql`SELECT count(*)::int AS n FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort' WHERE gm.group_id = ${programId}::uuid AND gm.profile_id = ANY(${uuids(profileIds)})`))!.n === profileIds.length;
 }
 
 /** Everybody a found row is between, then their locks, then the row itself, read again under them. */
@@ -153,7 +163,7 @@ const isOpen = async (tx: Tx, found: Found) => Boolean(one(await tx.execute(sql`
 
 /** Yes, or not now. What comes back is one's own side; a talk only when enough said yes. */
 export async function answerFound(db: Db, profileId: string, handle: string, answer: "yes" | "no", locale: PeopleLocale, now = new Date()): Promise<{ ok: true; found: FoundView | null; chatId: string | null } | Refusal> {
-  return db.transaction(async (tx) => {
+  return inOne(db, async (tx) => {
     const held = await holdFound(tx, profileId, handle);
     if (!held || !(await isOpen(tx, held.found))) return GONE;
     const { found, mine, sides } = held;
@@ -178,14 +188,14 @@ async function openIfEnough(tx: Tx, found: Found, mine: Side, sides: readonly Si
     const chat = found.chatId ? await holdChat(tx, found.chatId) : null;
     if (!chat || chat.endedAt || one(await tx.execute(sql`SELECT 1 FROM people_chat_members m WHERE m.chat_id = ${chat.id}::uuid AND m.left_at IS NULL AND people_apart(m.profile_id, ${mine.profileId}::uuid) LIMIT 1`))) return null;
     const night = (await tx.select({ nightFrom: peopleFinding.nightFrom }).from(peopleFinding).where(eq(peopleFinding.profileId, mine.profileId)))[0]?.nightFrom ?? null;
-    return await comeIn(tx, chat, { profileId: mine.profileId, showsName: found.programId !== null, nightFrom: night }) ? chat.id : null;
+    return await comeIn(tx, chat, { profileId: mine.profileId, showsName: await stillShare(tx, found.programId, [mine.profileId]), nightFrom: night }) ? chat.id : null;
   }
   const said = sides.filter((side) => side.answer === "yes");
   if (said.length < (found.kind === "two" ? 2 : GROUP_OPENS_AT)) return null;
   const nights = new Map((await tx.select().from(peopleFinding).where(inArray(peopleFinding.profileId, said.map((side) => side.profileId)))).map((row) => [row.profileId, row]));
   if (said.some((side) => !nights.get(side.profileId)?.enabled)) return null;
   if (one(await tx.execute(sql`SELECT 1 FROM unnest(${uuids(said.map((side) => side.profileId))}) a(id), unnest(${uuids(said.map((side) => side.profileId))}) b(id) WHERE a.id < b.id AND people_apart(a.id, b.id) LIMIT 1`))) return null;
-  const chatId = await openChat(tx, { kind: found.kind, topicKey: found.topicKey, programId: found.programId, now, comes: said.map((side) => ({ profileId: side.profileId, colour: side.colour, facing: side.facing, nightFrom: nights.get(side.profileId)!.nightFrom })) });
+  const chatId = await openChat(tx, { kind: found.kind, topicKey: found.topicKey, programId: await stillShare(tx, found.programId, said.map((side) => side.profileId)) ? found.programId : null, now, comes: said.map((side) => ({ profileId: side.profileId, colour: side.colour, facing: side.facing, nightFrom: nights.get(side.profileId)!.nightFrom })) });
   await tx.update(peopleFound).set({ chatId, openedAt: sql`now()` }).where(eq(peopleFound.id, found.id));
   await tell(tx, chatId, said.filter((side) => side.id !== mine.id).map((side) => side.profileId), "both");
   return chatId;
@@ -193,7 +203,7 @@ async function openIfEnough(tx: Tx, found: Found, mine: Side, sides: readonly Si
 
 /** Their line should not be there: report it. They are apart from then on, and are not told. */
 export async function reportFound(db: Db, profileId: string, handle: string, report: { reason: PeopleReportReason; words: string | null }): Promise<{ ok: true } | Refusal> {
-  return db.transaction(async (tx) => {
+  return inOne(db, async (tx) => {
     const held = await holdFound(tx, profileId, handle), other = held?.sides.find((side) => side.id !== held.mine.id);
     if (!held || held.found.kind !== "two" || held.found.openedAt || held.mine.answer === "no") return GONE;
     if (!other) { await tx.update(peopleFoundSides).set({ answer: "no", answeredAt: sql`now()` }).where(eq(peopleFoundSides.id, handle)); return { ok: true as const }; }
@@ -251,7 +261,7 @@ const metBefore = async (db: Reader, ids: readonly string[]) => new Set(all<{ a:
 /** Written only if it is still so, with everybody's lock held: all on, free, not apart, never brought up before, not in one talk already. */
 async function bringUp(db: Db, kind: PeopleKind, people: readonly PreparedPerson[], topicKey: string | null, options: LookOptions): Promise<boolean> {
   const ids = people.map((person) => person.profileId).sort();
-  return db.transaction(async (tx) => {
+  return inOne(db, async (tx) => {
     await lockPeople(tx, ...ids);
     const [fit] = all<{ ok: boolean; program: string | null }>(await tx.execute(sql`SELECT
       (SELECT count(*) FROM people_finding f WHERE f.enabled AND f.profile_id = ANY(${uuids(ids)}) AND ${FREE(sql`f.profile_id`, kind)}) = ${ids.length}
@@ -263,7 +273,7 @@ async function bringUp(db: Db, kind: PeopleKind, people: readonly PreparedPerson
     const pairs = ids.flatMap((firstId, at) => ids.slice(at + 1).map((secondId) => ({ firstId, secondId, kind })));
     await tx.insert(peoplePairs).values(pairs);
     const [found] = await tx.insert(peopleFound).values({ kind, topicKey, programId: fit.program, asked: ids.length, closesAt: sql`now() + ${DAYS(WINDOW_DAYS)}` }).returning({ id: peopleFound.id });
-    const taken = new Set<string>(), colours = ids.map((id) => { const colour = drawColour(`${found!.id}:${id}`, taken)!; taken.add(colour); return colour; });
+    const taken = new Set<string>(), colours = ids.map(() => { const colour = drawColour(taken)!; taken.add(colour); return colour; });
     await tx.insert(peopleFoundSides).values(ids.map((profileId, at) => ({ foundId: found!.id, profileId, colour: colours[at]!, facing: kind === "two" ? colours[1 - at]! : null })));
     await tx.update(peopleFinding).set({ lastPassAt: sql`now()` }).where(eq(peopleFinding.profileId, people[0]!.profileId));
     await options.beforeCommit?.(tx);
@@ -302,7 +312,11 @@ export async function sweepPeople(db: Db, look: (profileId: string, tx: Pick<Db,
   const gone = all(await db.execute(sql`DELETE FROM people_found f WHERE f.closes_at < now() RETURNING f.id`)).length;
   await db.execute(sql`DELETE FROM people_link_tries WHERE hour < now() - interval '2 days'`);
   await db.execute(sql`DELETE FROM people_links WHERE expires_at < now()`);
-  /* A talk of two that is over and was never put away. */
+  /* A talk that is over: its words after a week, itself once nobody has it on their list, or after a month. */
+  const heldTo = sql.raw(`now() - interval '${HELD_DAYS} days'`);
+  for (const table of ["people_messages", "people_asks"]) await db.execute(sql`DELETE FROM ${sql.raw(table)} w USING people_chats c WHERE c.id = w.chat_id AND c.ended_at < ${heldTo}`);
+  await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < ${heldTo} AND NOT EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.left_at IS NULL)`);
+  await db.execute(sql`DELETE FROM people_reports WHERE dealt_at IS NULL AND created_at < ${sql.raw(`now() - interval '${REPORT_DAYS} days'`)}`);
   await db.delete(peopleChats).where(sql`${peopleChats.endedAt} < now() - interval '30 days'`);
   const due = all<{ id: string }>(await db.execute(sql`SELECT f.profile_id AS id FROM people_finding f WHERE f.enabled AND (f.last_pass_at IS NULL OR f.last_pass_at < now() - interval '20 hours') AND (${FREE(sql`f.profile_id`, "two")} OR ${FREE(sql`f.profile_id`, "group")}) ORDER BY f.last_pass_at NULLS FIRST, f.profile_id LIMIT 5000`));
   for (const { id } of due) await look(id, db);

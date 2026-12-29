@@ -209,6 +209,7 @@ import { together } from './together.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
 import { peopleAvailable } from './people-base.js';
 import { lookForPeople, sweepPeople } from './people-found.js';
+import { takeDueTurns } from './people-answers.js';
 import { dropFallenLines } from './people-lines.js';
 import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
@@ -966,10 +967,11 @@ export async function enqueueLookForPeople(profileId: string, key: "on" | "sweep
   return enqueueKeyedJob({ profileId, type: "match_introductions", payload: { reason: `people:${key}` }, idempotencyKey: `match_introductions:${profileId}:people:${key}` }, transaction);
 }
 /** The daily run for people: lines whose thought fell, what has passed, and who is due a look. */
-export async function sweepPeopleScheduled(): Promise<{ queued: number; gone: number; fell: number } | null> {
+export async function sweepPeopleScheduled(): Promise<{ queued: number; gone: number; fell: number; turns: number } | null> {
   if (!peopleAvailable()) return null;
   const fell = await dropFallenLines(getDb());
-  return { ...await sweepPeople(getDb(), (profileId, tx) => enqueueLookForPeople(profileId, "sweep", tx)), fell };
+  const swept = await sweepPeople(getDb(), (profileId, tx) => enqueueLookForPeople(profileId, "sweep", tx));
+  return { ...swept, fell, turns: await takeDueTurns(getDb()) };
 }
 
 /** The scheduled run's readiness sweep: match passes for every consenting

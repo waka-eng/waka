@@ -15,8 +15,9 @@
  *   POST   /chats/:id/answers        { ask, value }
  *   POST   /chats/:id/plan           { plan, did: "met" | "cannot" }
  *   POST   /chats/:id/leave
- *   POST   /chats/:id/block          { person }
- *   POST   /chats/:id/report         { person, reason, words? }    blocks at once
+ *   POST   /chats/:id/block          { person }                    also a week after it ended
+ *   POST   /chats/:id/report         { person, reason, words? }    blocks at once; the same week
+ *   DELETE /lines/:id                 a line of mine that a meeting left
  *   POST   /chats/:id/link           a new link; the one before stops
  *   DELETE /chats/:id/link
  *   POST   /links/open               { token }                     with or without an account
@@ -24,7 +25,8 @@
  *   PUT    /device                   { installation, platform, token, night? }
  *   DELETE /device                   { installation }
  *
- * WITH `WAKA_PEOPLE` OFF every one of them answers as an address nobody made.
+ * WITH `WAKA_PEOPLE` OFF every one of them answers somebody signed in as an address
+ * nobody made. Signed out, all but `/links/open` ask for a sign-in first (401), on or off.
  *
  * A PERSON AT THEIR OWN SESSION, NEVER AN AGENT OR A KEY (`humanSessionsOnly`); a
  * first visit is refused where every other door refuses it (`guestMayPass`). There
@@ -42,7 +44,7 @@ import { peopleReportReasons } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { cookieSession, requestSource } from "../lib/first-visit.js";
 import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
-import { answerValueSchema, giveAnswer, sayOfPlan, type ChanceFor } from "../lib/people-answers.js";
+import { answerValueSchema, dropOwnLine, giveAnswer, ownLines, sayOfPlan, type ChanceFor } from "../lib/people-answers.js";
 import { peopleAvailable, type Refusal } from "../lib/people-base.js";
 import { beginGroup, changeLink, changeMine, countTry, joinByLink, leaveChat, LINK_TRIES_PER_HOUR, listChats, localeOf, markRead, openLink, readChat, sendMessage, turnAway } from "../lib/people-chats.js";
 import { answerFound, readFinding, readFound, reportFound, setFinding } from "../lib/people-found.js";
@@ -126,7 +128,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
 
   routes.get("/", async (c) => {
     const locale = await localeOf(db(), me(c));
-    return c.json({ ...await readFinding(db(), me(c)), found: await readFound(db(), me(c), locale), chats: await listChats(db(), me(c), locale, now()) });
+    return c.json({ ...await readFinding(db(), me(c)), found: await readFound(db(), me(c), locale), chats: await listChats(db(), me(c), locale, now()), lines: await ownLines(db(), me(c)) });
   });
   routes.put("/finding", async (c) => {
     const input = await body(c, BODIES.finding);
@@ -177,7 +179,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
       const done = await work(chatId, input as z.output<T>, c);
       return !done.ok ? refuse(c, done) : answer === "ok" ? c.json({ ok: true }) : chat(c, chatId);
     });
-  act("read", BODIES.read, (chatId, input, c) => markRead(db(), me(c), chatId, input.upTo, input.night, turn()), "ok");
+  act("read", BODIES.read, (chatId, input, c) => markRead(db(), me(c), chatId, input.upTo, input.night), "ok");
   act("muted", BODIES.muted, (chatId, input, c) => changeMine(db(), me(c), chatId, { muted: input.muted }));
   act("name", BODIES.name, (chatId, input, c) => changeMine(db(), me(c), chatId, { showsName: input.shown }));
   act("answers", BODIES.answer, (chatId, input, c) => giveAnswer(db(), me(c), chatId, input.ask, input.value, turn()));
@@ -204,6 +206,11 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     if (!(await countTry(db(), `open:profile:${me(c)}`, now(), LINK_TRIES_PER_HOUR))) return c.json({ error: "Too many tries. Wait a little.", code: "slow_down" }, 429);
     const done = await joinByLink(db(), me(c), { token: input.token, as: input.as, nightFrom: input.night }, now());
     return done.ok ? chat(c, done.chatId) : refuse(c, done);
+  });
+
+  routes.delete("/lines/:id", async (c) => {
+    const line = id(c), done = line ? await dropOwnLine(db(), me(c), line) : null;
+    return done?.ok ? c.json({ ok: true }) : c.json(NOT_FOUND, 404);
   });
 
   routes.put("/device", async (c) => {

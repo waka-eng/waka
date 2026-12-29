@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { PEOPLE_GROUP_MAX, peopleTellingKinds } from "../db/schema-people.js";
 import { isMet, nextDay } from "./people-answers.js";
 import { clockAhead, dayThere, drawColour, isNight, nightOf } from "./people-base.js";
-import { askText, PEOPLE_COLOURS, PEOPLE_GROUP_OPENED, PEOPLE_PLACES, PEOPLE_QUESTIONS, PEOPLE_SLOTS, PEOPLE_TELLINGS, plainWords } from "./people-words.js";
+import { askText, colourView, PEOPLE_COLOURS, PEOPLE_GROUP_OPENED, PEOPLE_PLACES, PEOPLE_QUESTIONS, PEOPLE_SLOTS, PEOPLE_TELLINGS, plainWords } from "./people-words.js";
 
 const SAID = [PEOPLE_COLOURS, PEOPLE_QUESTIONS, PEOPLE_SLOTS, PEOPLE_PLACES, PEOPLE_TELLINGS, { PEOPLE_GROUP_OPENED }].flatMap((set) => Object.values(set as Record<string, { ko: string; en: string }>));
 it("every line is there in both languages, in plain words", () => {
@@ -19,8 +19,9 @@ it("a locked screen is told one of these sentences and nothing can be put into o
 it("colours: more than twice a group, all apart, and never one that was taken", () => {
   expect(Object.keys(PEOPLE_COLOURS).length).toBe(PEOPLE_GROUP_MAX * 2);
   expect(new Set(Object.values(PEOPLE_COLOURS).map((one) => one.hue)).size).toBe(24); expect(new Set(Object.values(PEOPLE_COLOURS).map((one) => one.ko)).size).toBe(24);
-  const taken = new Set<string>(); for (let i = 0; i < 24; i += 1) { const one = drawColour(`chat:${i}`, taken)!; expect(taken.has(one)).toBe(false); taken.add(one); }
-  expect(drawColour("chat:last", taken)).toBeNull(); expect(drawColour("a:b", new Set())).toBe(drawColour("a:b", new Set()));
+  const taken = new Set<string>(); for (let i = 0; i < 72; i += 1) { const one = drawColour(taken)!; expect(taken.has(one)).toBe(false); expect(one.includes("-"), "a shade only once the plain ones are given").toBe(i >= 24); taken.add(one); }
+  expect(new Set([...taken].map((key) => colourView(key, "ko").name)).size).toBe(72); expect(colourView("coral-deep", "en")).toEqual({ key: "coral-deep", name: "Deep coral", hue: 0, shade: "deep" });
+  expect(drawColour(taken)).toBeNull(); const of = { chatId: "a", profileId: "b" }; expect(drawColour(new Set(), of)).toBe(drawColour(new Set(), of));
 });
 it("night is 22:00 to 09:00 where they are, by one number", () => {
   const seoul = 13 * 60, at = (time: string) => new Date(`2027-03-03T${time}:00Z`);
@@ -38,5 +39,5 @@ it("an ask is met only by enough of the same", () => {
   expect(met("after", { text: "a" }, { text: "b" })).toBe(false);
 });
 it("words are kept as plain text", () => {
-  expect(plainWords(" a\u202eb\u0000\tc \n\n\n\nd ", 20, true)).toBe("abc \n\nd"); expect(plainWords("a\nb", 20)).toBe("a b"); expect(plainWords("\u200b \n", 20)).toBeNull(); expect(plainWords("👩‍🎨👍", 5)).toBe("👩‍🎨👍"); expect(plainWords("x".repeat(6), 5)).toBeNull();
+  expect(plainWords(" a\u202eb\u0000\tc \n\n\n\nd ", 20, true)).toBe("abc \n\nd"); expect(plainWords("a\nb", 20)).toBe("a b"); expect(plainWords("\u200b \n", 20)).toBeNull(); expect(plainWords("a\ud800b\udc00🌙", 5)).toBe("ab🌙"); expect(plainWords("👩‍🎨👍", 5)).toBe("👩‍🎨👍"); expect(plainWords("x".repeat(6), 5)).toBeNull();
 });

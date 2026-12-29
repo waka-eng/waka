@@ -116,6 +116,7 @@ CREATE TABLE "people_found_sides" (
 	"facing" text,
 	"answer" text,
 	"answered_at" timestamp with time zone,
+	"line_until" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "people_found_sides_once" UNIQUE("found_id","profile_id"),
 	CONSTRAINT "people_found_sides_answer_check" CHECK ("people_found_sides"."answer" IS NULL OR "people_found_sides"."answer" IN ('yes', 'no'))
@@ -148,6 +149,16 @@ CREATE TABLE "people_messages" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "people_messages_once" UNIQUE("member_id","request_id"),
 	CONSTRAINT "people_messages_body_check" CHECK (char_length("people_messages"."body") BETWEEN 1 AND 500)
+);
+--> statement-breakpoint
+CREATE TABLE "people_own_lines" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"profile_id" uuid NOT NULL,
+	"ask_id" uuid NOT NULL,
+	"body" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "people_own_lines_once" UNIQUE("profile_id","ask_id"),
+	CONSTRAINT "people_own_lines_body_check" CHECK (char_length("people_own_lines"."body") BETWEEN 1 AND 200)
 );
 --> statement-breakpoint
 CREATE TABLE "people_pairs" (
@@ -203,6 +214,7 @@ ALTER TABLE "people_found_sides" ADD CONSTRAINT "people_found_sides_found_id_peo
 ALTER TABLE "people_found_sides" ADD CONSTRAINT "people_found_sides_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "people_links" ADD CONSTRAINT "people_links_group_fk" FOREIGN KEY ("chat_id","chat_kind") REFERENCES "public"."people_chats"("id","kind") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "people_messages" ADD CONSTRAINT "people_messages_writer_fk" FOREIGN KEY ("chat_id","member_id") REFERENCES "public"."people_chat_members"("chat_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "people_own_lines" ADD CONSTRAINT "people_own_lines_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "people_pairs" ADD CONSTRAINT "people_pairs_first_id_profiles_id_fk" FOREIGN KEY ("first_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "people_pairs" ADD CONSTRAINT "people_pairs_second_id_profiles_id_fk" FOREIGN KEY ("second_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "people_reports" ADD CONSTRAINT "people_reports_reporter_id_profiles_id_fk" FOREIGN KEY ("reporter_id") REFERENCES "public"."profiles"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
@@ -257,16 +269,16 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 CREATE TRIGGER "people_chat_members_fit" BEFORE INSERT OR UPDATE ON "people_chat_members" FOR EACH ROW EXECUTE FUNCTION "people_chat_members_fit"();--> statement-breakpoint
--- NOBODY LEFT IN IT: the talk goes, with every word.
-CREATE OR REPLACE FUNCTION "people_chats_go_when_empty"() RETURNS trigger LANGUAGE plpgsql AS $$
+-- NOBODY LEFT IN IT: the talk is over. Its words are held a week, for a report.
+CREATE OR REPLACE FUNCTION "people_chats_end_when_empty"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  DELETE FROM "people_chats" c WHERE c."id" = NEW."chat_id"
+  UPDATE "people_chats" c SET "ended_at" = now() WHERE c."id" = NEW."chat_id" AND c."ended_at" IS NULL
     AND NOT EXISTS (SELECT 1 FROM "people_chat_members" m WHERE m."chat_id" = c."id" AND m."left_at" IS NULL);
   RETURN NULL;
 END;
 $$;--> statement-breakpoint
-CREATE TRIGGER "people_chats_go_when_empty" AFTER UPDATE OF "left_at" ON "people_chat_members" FOR EACH ROW
-  WHEN (OLD."left_at" IS NULL AND NEW."left_at" IS NOT NULL) EXECUTE FUNCTION "people_chats_go_when_empty"();--> statement-breakpoint
+CREATE TRIGGER "people_chats_end_when_empty" AFTER UPDATE OF "left_at" ON "people_chat_members" FOR EACH ROW
+  WHEN (OLD."left_at" IS NULL AND NEW."left_at" IS NOT NULL) EXECUTE FUNCTION "people_chats_end_when_empty"();--> statement-breakpoint
 -- ONLY SOMEBODY WHO IS IN IT NOW writes or answers. Leaving holds the same row, so
 -- a message sent as somebody leaves is either before it or not there.
 CREATE OR REPLACE FUNCTION "people_words_only_from_members"() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -301,15 +313,15 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 CREATE TRIGGER "people_asks_take_turns" BEFORE INSERT ON "people_asks" FOR EACH ROW EXECUTE FUNCTION "people_asks_take_turns"();--> statement-breakpoint
--- AN ENDED TALK HAS NO WORDS LEFT, for either, and it does not begin again.
+-- AN ENDED TALK DOES NOT BEGIN AGAIN, and nothing of it waits to be told. Its words
+-- are shown to nobody and go after a week (`sweepPeople`).
 CREATE OR REPLACE FUNCTION "people_chats_end"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW."kind" <> OLD."kind" OR (OLD."ended_at" IS NOT NULL AND NEW."ended_at" IS NULL) THEN
     RAISE EXCEPTION 'a talk keeps its kind and does not begin again' USING ERRCODE = 'check_violation';
   END IF;
   IF NEW."ended_at" IS NOT NULL AND OLD."ended_at" IS NULL THEN
-    DELETE FROM "people_messages" WHERE "chat_id" = NEW."id";
-    DELETE FROM "people_asks" WHERE "chat_id" = NEW."id";
+    DELETE FROM "people_links" WHERE "chat_id" = NEW."id";
     DELETE FROM "people_tellings" WHERE "chat_id" = NEW."id";
   END IF;
   RETURN NEW;
@@ -326,18 +338,19 @@ $$;--> statement-breakpoint
 CREATE TRIGGER "people_reports_dealt" BEFORE UPDATE ON "people_reports" FOR EACH ROW EXECUTE FUNCTION "people_reports_dealt"();--> statement-breakpoint
 -- ERASING AN ACCOUNT IS LEAVING. A talk of two ends for the other as any leaving
 -- ends it. In a group their seat goes, and with it (by the foreign keys) every
--- word they wrote; a group they made keeps neither their topic nor their link; one
--- nobody else is in goes whole.
+-- word they wrote; a group they made keeps neither their topic nor their link. With
+-- nobody else in it a talk is over; one nobody else was ever in goes whole.
 CREATE OR REPLACE FUNCTION "people_on_profile_erased"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM 1 FROM "people_chats" c WHERE c."maker_id" = OLD."id" OR EXISTS (SELECT 1 FROM "people_chat_members" m WHERE m."chat_id" = c."id" AND m."profile_id" = OLD."id")
     ORDER BY c."id" FOR UPDATE;
   DELETE FROM "people_links" l USING "people_chats" c WHERE c."id" = l."chat_id" AND c."maker_id" = OLD."id";
   UPDATE "people_chats" SET "topic" = NULL, "maker_id" = NULL WHERE "maker_id" = OLD."id";
-  UPDATE "people_chats" c SET "ended_at" = now() WHERE c."kind" = 'two' AND c."ended_at" IS NULL
-    AND EXISTS (SELECT 1 FROM "people_chat_members" m WHERE m."chat_id" = c."id" AND m."profile_id" = OLD."id");
+  UPDATE "people_chats" c SET "ended_at" = now() WHERE c."ended_at" IS NULL
+    AND EXISTS (SELECT 1 FROM "people_chat_members" m WHERE m."chat_id" = c."id" AND m."profile_id" = OLD."id")
+    AND (c."kind" = 'two' OR NOT EXISTS (SELECT 1 FROM "people_chat_members" m WHERE m."chat_id" = c."id" AND m."profile_id" <> OLD."id" AND m."left_at" IS NULL));
   DELETE FROM "people_chats" c WHERE EXISTS (SELECT 1 FROM "people_chat_members" m WHERE m."chat_id" = c."id" AND m."profile_id" = OLD."id")
-    AND NOT EXISTS (SELECT 1 FROM "people_chat_members" m WHERE m."chat_id" = c."id" AND m."profile_id" <> OLD."id" AND m."left_at" IS NULL);
+    AND NOT EXISTS (SELECT 1 FROM "people_chat_members" m WHERE m."chat_id" = c."id" AND m."profile_id" <> OLD."id");
   RETURN OLD;
 END;
 $$;--> statement-breakpoint
