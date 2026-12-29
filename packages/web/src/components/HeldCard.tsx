@@ -22,6 +22,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { CREATURE_PRESENT } from "../character/sizes";
 import { Companion } from "./Companion";
 import { CreatureStage } from "./onboarding/CreatureStage";
 import { watchFlat } from "../lib/lies-flat";
@@ -35,8 +36,6 @@ import { cardKeepsUpright, keepCardUpright, readCard, setCardHands } from "../li
 /** How long the pressed line stands lit before it turns round, and how long turning takes. */
 export const LIT_MS = 1300, TURN_MS = 950;
 const SETTLED_MS = 500, EDGE = 24;
-/** As the sheet has it (`--card-waka`). */
-const SMALL = () => window.innerHeight <= 640;
 /** A thumb and no mouse: something that can lie on a table between two people. */
 const canLie = () => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
@@ -81,9 +80,8 @@ export default function HeldCard({ scope, locale }: { scope: ProfileStorageScope
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => { head.current?.focus({ preventScroll: true }); }, [mine]);
 
-  const size = SMALL() ? 96 : 160;
   const line = pressed === null ? null : lines[pressed]!, one = lines.length === 1;
-  const waka = <span className="waka-card-waka" data-lit={pressed !== null && !mine || undefined} aria-hidden="true"><Companion size={size} pressable={false} flareKey={pressed === null ? 0 : 1} /></span>;
+  const waka = <span className="waka-card-waka" data-lit={pressed !== null && !mine || undefined} aria-hidden="true"><Companion size={CREATURE_PRESENT} pressable={false} flareKey={pressed === null ? 0 : 1} /></span>;
   return <CreatureStage><main className="waka-card" lang={lang}>
     <div className="waka-card-side" ref={side} data-faces={facesThem ? "them" : "me"}>
       {mine && line ? <div key="mine" className="waka-card-words waka-card-words--mine">
