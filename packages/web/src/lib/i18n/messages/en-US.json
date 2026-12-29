@@ -1406,5 +1406,16 @@
   "stayedEnd": "Weeks later, this one is still here.",
   "stayedNone": "That week was enough as it was.\nIf something catches your eye these days, start there.",
   "stayedDone": "Done for today",
-  "stayedUndo": "You just pressed: {word}. Press to take it back."
+  "stayedUndo": "You just pressed: {word}. Press to take it back.",
+  "consoleGroupMonth": "What stayed from the week",
+  "consoleGroupMonthEarly": "Counted once, about two months after the program ends.",
+  "consoleGroupMonthFew": "Too few students to count.",
+  "consoleGroupMonthCaption": "These are students. Counted once and never again. Nobody can see who chose what.",
+  "consoleCountNeverOpened": "Never opened WAKA in that time",
+  "consoleCountMonthAsked": "Saw the question",
+  "consoleCountMonthAnswered": "Answered at least one",
+  "consoleCountMonthDid": "Did something with at least one",
+  "consoleCountMonthStill": "At least one still moves them",
+  "consoleCountMonthBoth": "Both of those",
+  "consoleCountHeld": "Too few to show"
 }

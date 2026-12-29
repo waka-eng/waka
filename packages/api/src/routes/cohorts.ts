@@ -31,6 +31,7 @@ import { readWhoElse } from '../lib/who-else.js';
 import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
 import { readLedger } from '../lib/read-ledger.js';
 import { readOutcomesReport } from '../lib/outcomes-report.js';
+import { readProgramMonthOn } from '../lib/program-month-on.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { findLostPodStep, answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
@@ -588,6 +589,14 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
     return c.json(await readOutcomesReport(getDatabase(), membership.groupId));
+  });
+
+  /* What stayed of the program: five counts of students, taken once when the question has closed. */
+  routes.get('/:groupId/month-on', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readProgramMonthOn(getDatabase(), membership.groupId));
   });
 
   routes.get('/:groupId/meeting-totals', async (c) => {

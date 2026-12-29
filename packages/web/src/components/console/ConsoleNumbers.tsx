@@ -13,10 +13,12 @@ import {
   listCohortMoments,
   readCohortRoster,
   readMeetingTotals,
+  readProgramMonthOn,
   readReadingTotals,
   type ApiCohortMoment,
   type ApiCohortRoster,
   type ApiMeetingTotals,
+  type ApiProgramMonthOn,
   type ApiReadingTotals,
 } from "../../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
@@ -34,7 +36,7 @@ function NumberGroup({
 }: {
   title: string;
   mark: string;
-  rows: Array<{ label: string; value: number }>;
+  rows: Array<{ label: string; value: number | string }>;
   caption?: string;
   failed?: boolean;
   locale: SupportedLocale;
@@ -82,6 +84,8 @@ export function ConsoleNumbers({
   const [readings, setReadings] = useState<LoadState<ApiReadingTotals>>({ kind: "loading" });
   const [meetings, setMeetings] = useState<LoadState<ApiMeetingTotals>>({ kind: "loading" });
 
+  const [monthOn, setMonthOn] = useState<LoadState<ApiProgramMonthOn>>({ kind: "loading" });
+
   const load = useCallback(
     async (signal?: AbortSignal) => {
       void readCohortRoster(cohortId, signal)
@@ -96,6 +100,9 @@ export function ConsoleNumbers({
       void readMeetingTotals(cohortId, signal)
         .then((data) => { if (!signal?.aborted) setMeetings({ kind: "ok", data }); })
         .catch(() => { if (!signal?.aborted) setMeetings({ kind: "failed" }); });
+      void readProgramMonthOn(cohortId, signal)
+        .then((data) => { if (!signal?.aborted) setMonthOn({ kind: "ok", data }); })
+        .catch(() => { if (!signal?.aborted) setMonthOn({ kind: "failed" }); });
     },
     [cohortId],
   );
@@ -106,6 +113,7 @@ export function ConsoleNumbers({
     setTalks({ kind: "loading" });
     setReadings({ kind: "loading" });
     setMeetings({ kind: "loading" });
+    setMonthOn({ kind: "loading" });
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
@@ -114,7 +122,8 @@ export function ConsoleNumbers({
     roster.kind === "failed" ||
     talks.kind === "failed" ||
     readings.kind === "failed" ||
-    meetings.kind === "failed";
+    meetings.kind === "failed" ||
+    monthOn.kind === "failed";
   useAgainByItself(anyFailed, () => load());
 
   const hasTalks = talks.kind === "ok" ? talks.data.length > 0 : true;
@@ -196,6 +205,21 @@ export function ConsoleNumbers({
         ).flatMap(([key, label]) =>
           key in meetings.data ? [{ label: say(label), value: meetings.data[key] }] : [],
         )
+      : [];
+
+  /* One that is too small to tell says so: these are read together, and beside how many never opened WAKA. */
+  const monthOnRows =
+    monthOn.kind === "ok" && monthOn.data.state === "counted"
+      ? (
+          [
+            ["neverOpened", "consoleCountNeverOpened"],
+            ["asked", "consoleCountMonthAsked"],
+            ["answered", "consoleCountMonthAnswered"],
+            ["did", "consoleCountMonthDid"],
+            ["still", "consoleCountMonthStill"],
+            ["both", "consoleCountMonthBoth"],
+          ] as const
+        ).map(([key, label]) => ({ label: say(label), value: (monthOn.data as Record<typeof key, number | null>)[key] ?? say("consoleCountHeld") }))
       : [];
 
   return (
@@ -282,6 +306,15 @@ export function ConsoleNumbers({
         rows={meetingRows}
         caption={meetings.kind === "ok" && meetingRows.length === 0 ? say("consoleHubMeetingsNone") : undefined}
         failed={meetings.kind === "failed"}
+        locale={locale}
+      />
+
+      <NumberGroup
+        title={say("consoleGroupMonth")}
+        mark="month-on"
+        rows={monthOnRows}
+        caption={monthOn.kind !== "ok" ? undefined : say(monthOn.data.state === "early" ? "consoleGroupMonthEarly" : monthOn.data.state === "too_few" ? "consoleGroupMonthFew" : "consoleGroupMonthCaption")}
+        failed={monthOn.kind === "failed"}
         locale={locale}
       />
     </ConsoleFrame>

@@ -295,7 +295,7 @@ describe('whose it is', () => {
       else if (/\.ts$/u.test(file.name) && !/\.test\.ts$/u.test(file.name) && /\bbrought_back\b|\bbroughtBack\b/u.test(readFileSync(at, 'utf8'))) reads.push(at.slice(root.length + 1));
     } };
     walk(root);
-    expect(reads.sort()).toEqual(['db/schema-brought-back.ts', 'lib/brought-back.ts', 'lib/profile-export.ts']);
+    expect(reads.sort()).toEqual(['db/schema-brought-back.ts', 'lib/brought-back.ts', 'lib/profile-export.ts', 'lib/program-month-on.ts']);
     /* every statement on it in the rules' own file names the person */
     const own = readFileSync(path(root, 'lib/brought-back.ts'), 'utf8');
     for (const found of own.matchAll(/(?:from|update)\(broughtBack\)|FROM brought_back/gu)) expect(own.slice(found.index, found.index + 420), own.slice(found.index, found.index + 80)).toMatch(/profileId, profileId\)|\.where\(mine\)|profile_id = \$\{profileId\}/u);
