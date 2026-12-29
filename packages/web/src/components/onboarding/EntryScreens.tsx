@@ -110,7 +110,7 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const errorKey = cancelled ? "entryCancelledNote" : oauthLine(code);
   /* A picture shared while signed out was not kept (`ShareArrival`). */
   const shareAgain = (location.state as { shareAgain?: unknown } | null)?.shareAgain === true;
-  const note = errorKey ? t(locale, errorKey) : serverUnreachable ? t(locale, "loginNetworkError") : shareAgain ? t(locale, "loginShareAgain") : endedMidWords(location.state) ? t(locale, "loginWordsSafe") : null;
+  const note = errorKey ? t(locale, errorKey) : serverUnreachable ? t(locale, "loginNetworkError") : shareAgain ? t(locale, "loginShareAgain") : byEmail ? t(locale, "loginByPassword") : endedMidWords(location.state) ? t(locale, "loginWordsSafe") : null;
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">

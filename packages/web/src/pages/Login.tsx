@@ -380,7 +380,7 @@ function PasswordForm({
     a phone, by somebody in a hurry, and WAKA cannot reset one: a letter wrong
     here was an account nobody could open the next day. The word comes with the
     first letter; before it there is nothing to show. */
-function ShowPassword({ locale, shown, onFlip, typed }: { locale: SupportedLocale; shown: boolean; onFlip: () => void; typed: boolean }): JSX.Element | null {
+export function ShowPassword({ locale, shown, onFlip, typed }: { locale: SupportedLocale; shown: boolean; onFlip: () => void; typed: boolean }): JSX.Element | null {
   if (!typed) return null;
   /* the keyboard stays: the press takes no focus from the field */
   return <button type="button" className="field-show" data-act="show-password" onPointerDown={event => event.preventDefault()} onClick={onFlip}>{t(locale, shown ? "passwordHide" : "passwordShow")}</button>;
@@ -390,7 +390,7 @@ function ShowPassword({ locale, shown, onFlip, typed }: { locale: SupportedLocal
     sentence under each field: "조잡하고 못생겼는데?"). Two sentences cut the
     one card of two rows in half; the field it is about is where the cursor
     already stands. */
-function FieldTrouble({ form, email, password, said }: { form: "signup" | "login"; email?: string; password?: string; said?: string | null }): JSX.Element | null {
+export function FieldTrouble({ form, email, password, said }: { form: "signup" | "login"; email?: string; password?: string; said?: string | null }): JSX.Element | null {
   const line = email ?? password;
   if (!line && said) return <span className="field-error form-error" role="alert">{said}</span>;
   return line ? <span id={`${form}-${email ? "email" : "password"}-error`} className="field-error" role="alert">{line}</span> : null;

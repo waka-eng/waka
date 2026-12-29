@@ -59,6 +59,7 @@ import {
   recordLoginFailure,
   resolveLoginSource,
 } from "../lib/login-throttle.js";
+import { dropWaiting } from "../lib/password-first.js";
 import { DEFAULT_LOCALE, supportedLocaleSchema } from "../lib/locales.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { isNativeApiOrigin } from "../lib/mobile-cors.js";
@@ -347,6 +348,7 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
     }),
     { append: true },
   );
+  dropWaiting(c);
 
   return c.json(
     {
@@ -529,6 +531,7 @@ export async function loginHandler(c: Context<AuthEnv>): Promise<Response> {
     }),
     { append: true },
   );
+  dropWaiting(c);
 
   return c.json(
     {

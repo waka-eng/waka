@@ -1199,5 +1199,19 @@
   "homeScreenMenu": "브라우저 메뉴를 누르세요.",
   "homeScreenMenuAdd": "‘홈 화면에 추가’나 ‘앱 설치’, ‘현재 페이지 추가’를 누르세요.",
   "passwordShow": "보기",
-  "passwordHide": "가리기"
+  "passwordHide": "가리기",
+  "passwordFirstLine": "이미 비밀번호로 만든 계정이 있어요.",
+  "passwordFirstNote": "비밀번호를 한 번만 입력하면 다 그대로예요.",
+  "passwordFirstGo": "계속하기",
+  "passwordFirstUnknown": "비밀번호를 몰라요",
+  "passwordFirstWithoutLine": "비밀번호 없이 들어오면 저장한 건 모두 비공개로 남고, 프로그램에서는 나가게 돼요.",
+  "passwordFirstWithoutNote": "코드로 다시 들어갈 수 있고, 로그인은 이제 {provider}로 해요.",
+  "passwordFirstWithout": "비밀번호 없이 들어오기",
+  "passwordFirstWrong": "비밀번호가 맞지 않아요.",
+  "passwordFirstOver": "처음부터 다시 로그인해 주세요.",
+  "passwordFirstOverNote": "시간이 지났거나 그사이 계정이 바뀌었어요.",
+  "passwordFirstRetry": "다시 해 보기",
+  "passwordFirstDone": "로그인했어요.",
+  "passwordFirstToApp": "WAKA 앱으로 돌아가기",
+  "loginByPassword": "쓰던 이메일과 비밀번호로 로그인하면 돼요."
 }

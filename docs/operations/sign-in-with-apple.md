@@ -103,9 +103,11 @@ To turn Apple off on a stage, unset the variable and redeploy.
 - An account is found by `accounts.apple_sub` only. Apple sends the name once
   and may send no address on a later sign in.
 - An address links an existing account only when Apple marks it verified and
-  it is not a private relay (`@privaterelay.appleid.com`). Linking drops an
-  unproven password and everything it minted, the same re-proof Google does
-  (`applyReproof`). A relay address never links.
+  it is not a private relay (`@privaterelay.appleid.com`). An account
+  whose password nobody proved is asked for it once before anything changes
+  (`/login/password`; the app gets `password_first` and a waiting token), as
+  with Google; without it, linking drops the password and everything it
+  minted (`applyReproof`). A relay address never links.
 - A new account takes the address Apple proved (relay included), or a
   placeholder nobody can receive at when there is none, or when a relay
   address is already held by another account (never linked, never refused;

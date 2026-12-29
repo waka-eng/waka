@@ -1199,5 +1199,19 @@
   "homeScreenMenu": "Open your browser’s menu.",
   "homeScreenMenuAdd": "Press “Add to Home screen”, “Install app” or “Add page to”.",
   "passwordShow": "Show",
-  "passwordHide": "Hide"
+  "passwordHide": "Hide",
+  "passwordFirstLine": "You already have an account, made with a password.",
+  "passwordFirstNote": "Type it once, and everything stays as it was.",
+  "passwordFirstGo": "Continue",
+  "passwordFirstUnknown": "I don’t know the password",
+  "passwordFirstWithoutLine": "Without it, what you saved stays but turns private, and you leave your program.",
+  "passwordFirstWithoutNote": "The code lets you back in, and from now on you sign in with {provider}.",
+  "passwordFirstWithout": "Go on without it",
+  "passwordFirstWrong": "That’s not the password.",
+  "passwordFirstOver": "Please sign in again from the start.",
+  "passwordFirstOverNote": "It took a while, or the account changed meanwhile.",
+  "passwordFirstRetry": "Try again",
+  "passwordFirstDone": "You’re signed in.",
+  "passwordFirstToApp": "Back to the WAKA app",
+  "loginByPassword": "Sign in with the email and password you already use."
 }

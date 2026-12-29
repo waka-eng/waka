@@ -199,11 +199,16 @@ describe('on the web', () => {
     expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
   });
 
-  it('links an existing account by a proven address, dropping the password nobody proved, as Google re-proof does', async () => {
+  it('links an existing account by a proven address, and drops the password nobody proved when they come in without it', async () => {
     const owner = await passwordOwner();
     expect((await bearer(owner.token)).status).toBe(200);
     const browser = new Browser();
-    expect((await webSignIn(browser, { sub: 'apple-owner', email: owner.email })).status).toBe(303);
+    const asked = await webSignIn(browser, { sub: 'apple-owner', email: owner.email });
+    expect(asked.status).toBe(303);
+    expect(asked.headers.get('Location')).toBe(`${WEB}/login/password`);
+    expect((await t.sql`SELECT apple_sub FROM accounts WHERE email=${owner.email}`)[0]!.apple_sub).toBeNull();
+    expect((await bearer(owner.token)).status).toBe(200);
+    expect((await browser.send('POST', '/api/auth/password-first', { json: { without: true } })).status).toBe(200);
     const [row] = await t.sql`SELECT * FROM accounts WHERE email=${owner.email}`;
     expect(row).toMatchObject({ apple_sub: 'apple-owner', password_hash: null });
     expect(row.email_verified_at).not.toBeNull();
@@ -244,7 +249,9 @@ describe('on the web', () => {
     expect((await bearer(owner.token)).status).toBe(200);
 
     const linked = await passwordOwner();
-    await webSignIn(new Browser(), { sub: 'apple-first', email: linked.email });
+    const first = new Browser();
+    await webSignIn(first, { sub: 'apple-first', email: linked.email });
+    expect((await first.send('POST', '/api/auth/password-first', { json: { password: 'synthetic-password-123' } })).status).toBe(200);
     expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-second', email: linked.email }))).toBe('account_conflict');
     expect((await t.sql`SELECT apple_sub FROM accounts WHERE email=${linked.email}`)[0].apple_sub).toBe('apple-first');
   });
