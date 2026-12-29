@@ -33,7 +33,7 @@ def cut(name: str, inside: str, letters: list[str]) -> None:
     out = web / f"src/fonts/{name}.woff2"
     with tempfile.NamedTemporaryFile(suffix=".ttf") as made:
         subprocess.run(["pyftsubset", str(whole), "--text=" + "".join(letters), f"--output-file={made.name}"], check=True)
-        font = TTFont(made.name)
+        font = TTFont(made.name, recalcTimestamp=False)  # the same letters, the same file
         for record in list(font["name"].names):
             if record.nameID in (1, 3, 4, 6, 16, 25):
                 record.string = inside.replace(" ", "") if record.nameID in (6, 25) else inside

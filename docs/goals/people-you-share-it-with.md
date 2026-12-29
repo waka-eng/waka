@@ -71,7 +71,8 @@ nobody has to write the first line, stays in it, and gets them to meet.
 3. **Toward meeting:** when two have talked, or are about to be in the same place, one
    suggestion with a time and a place, answered by a press. ONLY between people who
    share a program. Outside one, people can talk, and WAKA does not propose meeting. A
-   suggestion may say why the two were matched only with the lines both approved.
+   place is named only where both are already going to be: a bus, a tour or a team both are
+   in, or a moment of the whole program. It never says why these two.
 4. **After:** "만났어요" by either; then what stayed with them, for their own keeping.
 
 Times, places and "same bus" are written by code. Only (2) may ask a model, inside the
@@ -121,6 +122,37 @@ its first page.
 The pale bubble is always WAKA; people's words stand on the dark in their colour.
 In the list, people stand on top, and talks alone with WAKA stay as they are today.
 
+## Words that are not sent
+
+Apple asks any app where people talk to filter bad content. Ours is small and honest: words
+only, in code, on the server, before anything is saved (`people-held.ts`). The lists are one
+file for the founder to read and approve before `WAKA_PEOPLE` is on: `people-held-words.ts`.
+
+- Read: messages, answers, the line others see, what a group is about. A name with a held
+  word in it is shown as a colour. A line of one's own, and a report, are never held.
+- Held: slurs, sexual threats, threats of violence, telling somebody else to hurt themselves.
+  Ordinary swearing is sent; "병신" is held when aimed at a person. The writer keeps their words and reads one plain line; the
+  other is told nothing; only which list it was is counted.
+- **Somebody who writes that they want to die or are being hurt is never refused**, whatever
+  else is in it. It is sent, and `help` comes back to the writer alone: what WAKA says in a
+  chat, with 109 and 119 in Korean. It is not kept, counted or logged. The page has to show it.
+  112 (police) and 1366 (the women's line) are for the founder to check before they go in.
+- For a day after it WAKA proposes nothing in that talk: no meeting, no time, no play. To the
+  other it is the silence of any talk where WAKA has nothing to say.
+- **Hate can be talked about.** Told ("he called me a …"), named ("…라는 말"), or said of
+  oneself, it is sent. Aimed at a person, it is held.
+- **What it stops that it should not**, all known and held by a test: a threat as a joke
+  ("너 내일 발표 망치면 죽여버린다 ㅋㅋ", "I'm gonna kill you lol"), a game ("I'll kill you in
+  mario kart"), a slur quoted in a way it does not know ("인터넷에서 짱깨 짱깨 하는 거 보기
+  싫어"), a name that is also a slur in English (Paki). The writer changes a word and it goes.
+- **What it lets through that it should not**: insults that are nobody's slur ("못생긴 게
+  나대", "whore"), and anything only the person it is said to can hear the meanness in.
+- Wanting to die is read by the one list every reader shares (`weary-words.ts`); being hurt
+  by somebody else is this file's own.
+- A link waits until the other has written back.
+- It misses anything clever. Reporting and blocking protect people, so who reads reports
+  (below) matters more than this list.
+
 ## Order
 
 1. Matching that knows the week (`claude/who-is-near`).
@@ -139,9 +171,11 @@ and a person who never turned it on.
 
 ## Only the founder can decide
 
-- **Who reads reports**, and how fast. Proposed: the founder and the second organizer,
-  within a day, and the same day in program week. To be confirmed before `WAKA_PEOPLE`
-  is on.
+- **The lists of words that are not sent** (`people-held-words.ts`), and the three sentences.
+- **Who reads reports**: the founder and a second organizer, within a day (the founder's rule).
+  Whose addresses those are is still to be filled in, and whether the same day in program week.
+- **How somebody who was stopped comes back**, if they write and are right. There is an address
+  to write to and no way back in the product.
 - **The privacy policy and terms**: chats between people, WAKA reading them, how long
   they are held (7 days after a talk ends, 90 days in a report, an erased person's words
   in an open report), and sharing between strangers, read by the lawyer in Korean
@@ -150,10 +184,31 @@ and a person who never turned it on.
 
 **To turn it on:** `WAKA_PEOPLE` is wired nowhere in `sst.config.ts` today. It must go into the
 shared `runtimeEnvironment`, so the API, the queue and `PrincipleRefresh` (WAKA's put-off turns)
-all get it.
+all get it. Three things hold it off, and the start-up check says which is missing:
+
+- `WAKA_PEOPLE=1`;
+- `WAKA_PEOPLE_WRITE_TO`, the address somebody who was stopped can write to;
+- `WAKA_PEOPLE_REPORT_READERS`, at least two addresses, each also on `WAKA_ADMIN_EMAILS`.
+
+All three belong in the same place, or the queue stays off while the pages are on. The
+program's own notice has to say that WAKA may tell somebody it brought to you which bus, tour
+or team you are both in.
+
+## Reading reports
+
+`/admin/reports`, for the two who are named and nobody else: to anybody else, an admin included,
+there is no such page. The oldest first; the reason, both people's words as copied, never who they
+are. Three acts: nothing wrong, end this talk (a group that goes on), stop this person. An act
+erases the copy and is kept as which, who and when. A reader who is one of the two never sees that
+report; it waits for the other reader. Neither person is told who reported or that anybody did.
+Somebody stopped leaves every talk, cannot come back into one, keeps WAKA alone as it was, and is
+told that and where to write. Nothing outside the page tells a reader that one waits; the door on
+`/admin` says when one has waited more than a day.
 
 ## Log
 
+- 2026-12-29: the page where reports are read, and the week's places joined to the suggestion to
+  meet. A suggestion says no more why two people were brought together.
 - 2026-12-29: the ground is built, behind `WAKA_PEOPLE` (off): `/api/people`, migration 0154,
   `people-*.ts`. No screen, no provider for notices, no reader for reports, and no source of
   meeting places joined yet. Erasing an account also takes that person's line off the other's
@@ -178,5 +233,6 @@ all get it.
 
 - 2026-12-29: drawn (three ways for each moment, one story, a prototype for both sides);
   five rules above changed by what the drawings showed. The terms say 18, not 19.
+- 2026-12-29: words that are not sent, on the server, behind `WAKA_PEOPLE`. No screen shows `say` or `help` yet.
 - 2026-12-29: written. `introductions.ts` (one other person, no names, both approve
   one line, off) and `meetings.ts` (the week) exist and are built upon, not beside.

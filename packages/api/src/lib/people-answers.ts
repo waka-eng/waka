@@ -24,10 +24,11 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { peopleAnswers, peopleAsks, peopleOwnLines, peopleChatMembers, peopleChats, PEOPLE_ANSWER_MAX, type PeopleAnswerValue, type PeopleAskAbout, type PeopleAskKind, type PeopleAskOutcome } from "../db/index.js";
+import { peopleAnswers, peopleAsks, peopleOwnLines, peopleChatMembers, peopleChats, peopleMessages, PEOPLE_ANSWER_MAX, type PeopleAnswerValue, type PeopleAskAbout, type PeopleAskKind, type PeopleAskOutcome } from "../db/index.js";
 import { clockAhead, dayThere, all, GONE, holdChat, inOne, isNight, iso, nightOf, no, one, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
-import { standingLines } from "./people-lines.js";
+import { checkWords, readWords } from "./people-held.js";
 import { tell, tellOnTheDay, untellDay } from "./people-tellings.js";
+import { CHANCE_HOURS, whenTogether } from "./people-week.js";
 import { askText, PEOPLE_QUESTIONS, PEOPLE_SLOTS, placeView, plainWords, questionText, slotView, type PeopleLocale } from "./people-words.js";
 
 export type Ask = typeof peopleAsks.$inferSelect;
@@ -66,8 +67,8 @@ export interface AskView {
   id: string; kind: PeopleAskKind; text: string; at: string;
   /** Times to pick from. */
   slots?: Array<{ key: string; text: string }>;
-  /** When and where, for a suggestion to meet. */
-  meet?: { at: string; place: { key: string; text: string }; label: string | null; why: Array<{ by: string; line: string }> | null };
+  /** When and where, for a suggestion to meet. Never why these two. */
+  meet?: { at: string; place: { key: string; text: string }; label: string | null };
   /** My own answer, or null. */
   mine: PeopleAnswerValue | null;
   /** The others' words, by who. Absent until I may see them; absent is all that is ever said before. */
@@ -90,8 +91,9 @@ export async function viewAsks(db: Reader, chat: Chat, me: Member, seen: Readonl
   const shown: AskView[] = [];
   let plan: PlanView | null = null;
   for (const ask of asks) {
-    if (isPlan(ask)) { plan = planView(ask, locale, now); continue; }
-    if (!open(ask, now)) continue;
+    const at = await chanceAt(db, ask, [...seen.values()].map((one) => one.profileId));
+    if (isPlan(ask)) { plan = at === null && ask.done !== "met" ? null : planView(ask, at, locale, now); continue; }
+    if (at === null || !open(ask, now)) continue;
     const given = answers.filter((answer) => answer.askId === ask.id && fresh(ask, answer, now));
     const kept = ask.kind === "after" ? own.find((line) => line.askId === ask.id) : undefined;
     const mine = kept ? { text: kept.body } : given.find((answer) => answer.memberId === me.id)?.value ?? null;
@@ -99,13 +101,7 @@ export async function viewAsks(db: Reader, chat: Chat, me: Member, seen: Readonl
     if (ask.kind === "names" && ask.metAt !== null) continue;
     const view: AskView = { id: ask.id, kind: ask.kind, text: textOf(ask, locale), at: iso(ask.createdAt), mine };
     if (ask.kind === "times") view.slots = (ask.about.slots ?? []).map((key) => slotView(key, locale));
-    if (ask.kind === "meet" && ask.about.chance) {
-      const others = [...seen].filter(([id]) => id !== me.id), lines = await standingLines(db, [me.profileId, ...others.map(([, who]) => who.profileId)]);
-      const theirs = others.map(([id, who]) => ({ by: id, line: lines.get(who.profileId) }));
-      const both = lines.has(me.profileId) && theirs.length > 0 && theirs.every((one) => one.line);
-      view.meet = { at: ask.about.chance.at, place: placeView(ask.about.chance.kind, locale), label: ask.about.chance.label ?? null,
-        why: both ? [{ by: me.id, line: lines.get(me.profileId)! }, ...theirs.map((one) => ({ by: one.by, line: one.line! }))] : null };
-    }
+    if (ask.kind === "meet" && ask.about.chance) view.meet = { at: at ?? ask.about.chance.at, place: placeView(ask.about.chance.kind, locale), label: ask.about.chance.label ?? null };
     if ((ask.kind === "first" || ask.kind === "small") && mine) {
       const theirs = given.filter((answer) => answer.memberId !== me.id && seen.has(answer.memberId));
       if (theirs.length) view.answers = theirs.map((answer) => ({ by: answer.memberId, value: answer.value }));
@@ -122,8 +118,13 @@ function textOf(ask: Ask, locale: PeopleLocale): string {
   if (ask.kind === "meet") return askText(`meet_${ask.about.chance?.kind}`, locale);
   return askText(ask.kind, locale);
 }
-function planView(ask: Ask, locale: PeopleLocale, now: Date): PlanView | null {
-  const made = ask.outcome;
+/** The time of a suggestion that stands on the program's schedule, as the schedule has it now; null when it does not stand any more; undefined where there is none to ask. */
+const chanceAt = async (db: Reader, ask: Ask, people: readonly string[]): Promise<string | null | undefined> => {
+  const chance = ask.kind === "meet" ? ask.about.chance : undefined;
+  return chance?.momentId ? whenTogether(db, chance.momentId, people) : undefined;
+};
+function planView(ask: Ask, movedTo: string | null | undefined, locale: PeopleLocale, now: Date): PlanView | null {
+  const made = ask.outcome && movedTo && movedTo !== ask.outcome.at ? { ...ask.outcome, at: movedTo, day: undefined } : ask.outcome;
   if (!made || ask.done === "cannot") return null;
   /* A day that passed with nothing said of it is let go. */
   const when = made.at ?? (made.day ? `${made.day}T23:59:59Z` : null);
@@ -159,22 +160,27 @@ function readValue(ask: Ask, raw: PeopleAnswerValue): PeopleAnswerValue | null {
 export interface TurnOptions { now?: Date; chanceFor?: ChanceFor }
 
 /** One person's answer. What comes of it is in the talk, read again by whoever looks. */
-export async function giveAnswer(db: Db, profileId: string, chatId: string, askId: string, raw: PeopleAnswerValue, options: TurnOptions = {}): Promise<{ ok: true } | Refusal> {
+export async function giveAnswer(db: Db, profileId: string, chatId: string, askId: string, raw: PeopleAnswerValue, options: TurnOptions = {}): Promise<{ ok: true; help?: boolean } | Refusal> {
   const now = options.now ?? new Date();
-  return inOne(db, async (tx): Promise<{ ok: true } | Refusal> => {
+  return inOne(db, async (tx): Promise<{ ok: true; help?: boolean } | Refusal> => {
     const chat = await holdChat(tx, chatId);
     const members = chat && !chat.endedAt ? await membersHere(tx, chatId) : [];
     const me = members.find((member) => member.profileId === profileId);
     if (!chat || !me) return GONE;
     const [ask] = await tx.select().from(peopleAsks).where(and(eq(peopleAsks.id, askId), eq(peopleAsks.chatId, chatId)));
     if (!ask || !open(ask, now)) return GONE;
+    const at = await chanceAt(tx, ask, members.map((member) => member.profileId));
+    if (at === null) return GONE;
+    if (at && ask.about.chance) ask.about.chance.at = at;
     const value = readValue(ask, raw);
     if (!value) return no(400, "answer_invalid");
-    /* What stayed with them is theirs, not the talk's: it is there after the talk is over. */
+    /* What stayed with them is theirs, not the talk's: it is there after the talk is over. Nobody else reads it, so nothing in it is held. */
     if (ask.kind === "after") {
       await tx.insert(peopleOwnLines).values({ profileId, askId: ask.id, body: value.text! }).onConflictDoUpdate({ target: [peopleOwnLines.profileId, peopleOwnLines.askId], set: { body: value.text! } });
-      return { ok: true };
+      return { ok: true, help: readWords(value.text!).help };
     }
+    const said = value.text ? checkWords(value.text, await wroteBack(tx, me)) : { ok: true as const, help: false };
+    if (!said.ok) return said;
     const before = (await tx.select().from(peopleAnswers).where(and(eq(peopleAnswers.askId, ask.id), inArray(peopleAnswers.memberId, members.map((member) => member.id)))))
       .filter((answer) => fresh(ask, answer, now));
     /* Once met it stands: what is read back is what is true. */
@@ -189,7 +195,7 @@ export async function giveAnswer(db: Db, profileId: string, chatId: string, askI
       if (chat.kind === "two") await tell(tx, chatId, members.filter((member) => member.id !== me.id).map((member) => member.profileId), "answered");
       await takeTurn(tx, chatId, options);
     }
-    return { ok: true };
+    return { ok: true, help: said.help };
   });
 }
 
@@ -251,17 +257,14 @@ export async function sayOfPlan(db: Db, profileId: string, chatId: string, planI
 export const membersHere = (db: Reader, chatId: string): Promise<Member[]> =>
   db.select().from(peopleChatMembers).where(and(eq(peopleChatMembers.chatId, chatId), isNull(peopleChatMembers.leftAt))).orderBy(asc(peopleChatMembers.id));
 
+/** Somebody else has written here since this one came: from then on they may send a link. */
+export const wroteBack = async (db: Reader, me: Member): Promise<boolean> => Boolean(one(await db.execute(sql`SELECT 1 FROM ${peopleMessages} WHERE chat_id = ${me.chatId}::uuid AND member_id <> ${me.id}::uuid AND place > ${me.joinedAfter} LIMIT 1`)));
+
 /* ── WAKA's turns ──────────────────────────────────────────────────────── */
 
-/**
- * WHERE TWO PEOPLE WILL BOTH BE, SOON. Written against this shape, which is what the
- * week's matching gives (`claude/who-is-near`: a chance is a kind, a moment and a
- * time). Until that lands nothing gives one and WAKA asks for times instead.
- */
-export interface MeetingChance { kind: "bus" | "tour" | "team" | "evening" | "everyone"; at: Date; momentId: string | null; /** The program's own name for it, e.g. "2호차". */ label?: string }
+/** WHERE TWO PEOPLE WILL BOTH BE, SOON (`people-week.ts`). With none, WAKA asks for times instead. */
+export interface MeetingChance { kind: "bus" | "tour" | "team" | "everyone"; at: Date; momentId: string | null; /** The program's own name for it, e.g. "2호차". */ label?: string }
 export type ChanceFor = (db: Reader, between: { programId: string; first: string; second: string; now: Date }) => Promise<MeetingChance | null>;
-/** No nearer than this many hours is a suggestion, no further than this. */
-const CHANCE_HOURS = 36;
 /** Two have talked when each said this much. */
 const TALKED = 2;
 /** One suggestion to meet in this many days, whatever came of it. */
@@ -288,13 +291,14 @@ export async function takeTurn(tx: Tx, chatId: string, options: TurnOptions = {}
     const night = nightOf(member.nightFrom, one<{ locale: string }>(await tx.execute(sql`SELECT preferred_locale AS locale FROM profiles WHERE id = ${member.profileId}::uuid`))?.locale);
     if (night === null || isNight(night, now)) return null;
   }
+  if (await somebodyIsInPain(tx, chatId, now)) return null;
   if (chat.kind === "two" && members.length === 2 && await sharesProgram(tx, chat.programId, members)) {
     const suggested = one(await tx.execute(sql`SELECT 1 FROM people_asks WHERE chat_id = ${chatId}::uuid AND kind IN ('times', 'meet') AND created_at > now() - ${sql.raw(`interval '${MEET_EVERY_DAYS} days'`)} LIMIT 1`));
     if (!suggested) {
       const chance = await options.chanceFor?.(tx, { programId: chat.programId!, first: members[0]!.profileId, second: members[1]!.profileId, now });
       const hours = chance ? (chance.at.getTime() - now.getTime()) / 3_600_000 : -1;
       if (chance && hours > 0 && hours <= CHANCE_HOURS) {
-        const about: PeopleAskAbout = { chance: { kind: chance.kind, at: chance.at.toISOString(), ...(chance.label ? { label: chance.label.slice(0, 40) } : {}) } };
+        const about: PeopleAskAbout = { chance: { kind: chance.kind, at: chance.at.toISOString(), ...(chance.momentId ? { momentId: chance.momentId } : {}), ...(chance.label ? { label: chance.label.slice(0, 40) } : {}) } };
         await tx.insert(peopleAsks).values({ chatId, kind: "meet", about, byWaka: true, closesAt: chance.at });
         return "meet";
       }
@@ -311,6 +315,23 @@ export async function takeDueTurns(db: Db, options: TurnOptions = {}): Promise<n
   for (const { id } of due) if (await inOne(db, async (tx) => (await holdChat(tx, id) ? takeTurn(tx, id, options) : null))) taken += 1;
   return taken;
 }
+/** How long WAKA proposes nothing after it: the rest of that day, wherever they are. */
+const STEPS_ASIDE_HOURS = 24;
+/**
+ * SOMEBODY HERE WROTE THAT THEY WANT TO DIE OR ARE BEING HURT, not long ago. Then WAKA has
+ * no turn, as it steps aside alone with somebody (`heavyTalk`). Read from the words
+ * themselves each time: there is no mark of it to find, in a row, an answer or a log, and
+ * the turn is not used up. To the others it is the silence of any talk in which WAKA has
+ * nothing to say, also when what was written is something only its writer can see.
+ */
+async function somebodyIsInPain(tx: Tx, chatId: string, now: Date): Promise<boolean> {
+  const said = await tx.select({ words: peopleMessages.body }).from(peopleMessages).where(and(eq(peopleMessages.chatId, chatId), sql`${peopleMessages.createdAt} > now() - ${sql.raw(`interval '${STEPS_ASIDE_HOURS} hours'`)}`));
+  const given = await tx.select({ value: peopleAnswers.value }).from(peopleAnswers).where(and(eq(peopleAnswers.chatId, chatId), sql`${peopleAnswers.answeredAt} > ${new Date(now.getTime() - STEPS_ASIDE_HOURS * 3_600_000).toISOString()}::timestamptz`));
+  /* What a meeting left with one of them, read by nobody else. */
+  const kept = await tx.select({ words: peopleOwnLines.body }).from(peopleOwnLines).innerJoin(peopleAsks, eq(peopleAsks.id, peopleOwnLines.askId)).where(and(eq(peopleAsks.chatId, chatId), sql`${peopleOwnLines.createdAt} > now() - ${sql.raw(`interval '${STEPS_ASIDE_HOURS} hours'`)}`));
+  return [...said, ...kept].map((row) => row.words).concat(given.flatMap((row) => row.value.text ?? [])).some((words) => readWords(words).help);
+}
+
 /** WHEN IT GOES QUIET, a model may one day find what two of them said that meets (docs/goals, "What WAKA says in it", 2). Off: nothing is read and nothing is asked. */
 const quietTurn = (): "quiet" | null => null;
 

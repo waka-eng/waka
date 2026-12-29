@@ -211,6 +211,7 @@ import { peopleAvailable } from './people-base.js';
 import { lookForPeople, sweepPeople } from './people-found.js';
 import { takeDueTurns } from './people-answers.js';
 import { dropFallenLines } from './people-lines.js';
+import { weekChance } from './people-week.js';
 import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
@@ -974,7 +975,7 @@ export async function sweepPeopleScheduled(): Promise<{ queued: number; gone: nu
 }
 /** WAKA's turns that night put off. Apart from the sweep above, whose hour nobody chose: this one has to come by day (`principle-refresh.ts`, 17:00 in Seoul). */
 export async function takePeopleTurnsScheduled(now = new Date()): Promise<number | null> {
-  return peopleAvailable() ? takeDueTurns(getDb(), { now }) : null;
+  return peopleAvailable() ? takeDueTurns(getDb(), { now, chanceFor: weekChance }) : null;
 }
 
 /** The scheduled run's readiness sweep: match passes for every consenting
