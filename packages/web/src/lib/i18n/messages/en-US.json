@@ -1378,5 +1378,6 @@
   "passwordFirstToApp": "Back to the WAKA app",
   "loginByPassword": "Sign in with the email and password you already use.",
   "weekTalkOff": "This talk is no longer on the schedule.",
-  "worldShareMore": "There’s more you shared. I’ll ask about it next."
+  "worldShareMore": "There’s more you shared. I’ll ask about it next.",
+  "loginEnded": "You were signed out. Sign in to go on."
 }

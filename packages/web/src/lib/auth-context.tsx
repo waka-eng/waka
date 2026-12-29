@@ -155,10 +155,17 @@ export function rememberedProfileId(): string | null {
  * nobody, so it is not one of the things logout must clear.
  */
 const SEEN_KEY = "waka.auth.seenHere";
+/* The same flag, saying one thing more: the last session here ended by itself
+   (thirty days away, 180 in all, ended from another device), not by a press of
+   "Sign out". The door says so until somebody signs in (2026-12-29). */
+const ENDED = "ended";
+export function sessionEndedHere(): boolean {
+  try { return window.localStorage.getItem(SEEN_KEY) === ENDED; } catch { return false; }
+}
 export function hasSignedInHere(): boolean {
   if (typeof window === "undefined") return false;
   // A cached viewer predates this flag: anyone signed in before it shipped.
-  try { return window.localStorage.getItem(SEEN_KEY) === "1" || window.localStorage.getItem(STORAGE_KEY) !== null; } catch { return false; }
+  try { return ["1", ENDED].includes(window.localStorage.getItem(SEEN_KEY) ?? "") || window.localStorage.getItem(STORAGE_KEY) !== null; } catch { return false; }
 }
 
 /** An erased account is not coming back: "Good to see you again" right after
@@ -167,11 +174,11 @@ export function forgetSignedInHere(): void {
   try { window.localStorage.removeItem(SEEN_KEY); window.localStorage.removeItem(STORAGE_KEY); } catch { /* a blocked store remembers nobody */ }
 }
 
-function writeCachedViewer(viewer: ApiViewer | null): void {
+function writeCachedViewer(viewer: ApiViewer | null, ended = false): void {
   if (typeof window === "undefined") return;
   try {
     // A viewer arriving, or a cached one being cleared, both mean "here before".
-    if (viewer || window.localStorage.getItem(STORAGE_KEY) !== null) window.localStorage.setItem(SEEN_KEY, "1");
+    if (viewer || window.localStorage.getItem(STORAGE_KEY) !== null) window.localStorage.setItem(SEEN_KEY, !viewer && ended && readCachedViewer()?.account.guest === undefined && !signOutOwed() ? ENDED : "1");
     if (viewer && !isMobileBuild) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(viewer));
     } else {
@@ -353,7 +360,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
    * through this so the two never drift.
    */
   const applyViewer = useCallback(
-    (next: ApiViewer | null, options?: { countAsAuthMutation?: boolean; keepHint?: boolean }): void => {
+    (next: ApiViewer | null, options?: { countAsAuthMutation?: boolean; keepHint?: boolean; /** the server said so; nobody pressed Sign out */ ended?: boolean }): void => {
       if (options?.countAsAuthMutation !== false) {
         authMutationRef.current += 1;
       }
@@ -364,7 +371,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       /* What is cached is what is known now, not what the answer happened to
          carry: `/auth/me` and a sign-in say, and a chat begun or deleted since has
          been heard by `chat-stands`. */
-      if (!options?.keepHint) writeCachedViewer(next ? { ...next, hasChat: typeof next.hasChat === "boolean" ? next.hasChat : chatStands(next.profile.id) } : null);
+      if (!options?.keepHint) writeCachedViewer(next ? { ...next, hasChat: typeof next.hasChat === "boolean" ? next.hasChat : chatStands(next.profile.id) } : null, options?.ended);
       if (!next) { forgetChatStands(); forgetChatSubjects(); }
       else if (typeof next.hasChat === "boolean") noteChatStands(next.profile.id, next.hasChat);
       if (next) {
@@ -406,12 +413,29 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       const startedAt = authMutationRef.current;
       void whoIsHere().then(fresh => {
         if (fresh || !aliveRef.current || startedAt !== authMutationRef.current || !viewerRef.current) return;
-        applyViewer(null, { countAsAuthMutation: false });
+        applyViewer(null, { countAsAuthMutation: false, ended: true });
       }).catch(() => undefined).finally(() => { checkingRef.current = false; });
     };
     window.addEventListener('waka:session-check', check);
     return () => window.removeEventListener('waka:session-check', check);
   }, [applyViewer]);
+
+  /* A TAB LEFT OPEN FOR WEEKS IS USED TOO. Only this ask gives a session its
+     next thirty days (`stayLonger`, the API's `lib/session.ts`), and it is
+     otherwise asked only as the page loads: so the first touch, key or return
+     on a new day asks it again. */
+  useEffect(() => {
+    if (isMobileBuild) return;
+    let asked = Date.now();
+    const used = () => {
+      if (document.visibilityState === "hidden" || Date.now() - asked < 86_400_000) return;
+      asked = Date.now();
+      window.dispatchEvent(new Event('waka:session-check'));
+    };
+    const ways = ["visibilitychange", "pointerdown", "keydown"];
+    for (const way of ways) document.addEventListener(way, used, { passive: true });
+    return () => { for (const way of ways) document.removeEventListener(way, used); };
+  }, []);
 
   // Initial hydration: confirm the cached viewer against the server.
   useEffect(() => {
@@ -435,7 +459,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
         setUnanswered(false);
         setOwed(false);
         if (authMutationRef.current === initialAuthMutation) {
-          applyViewer(fresh, { countAsAuthMutation: false });
+          applyViewer(fresh, { countAsAuthMutation: false, ended: true });
         }
       } catch (err) {
         /* A STATUS OF 0 IS THE CLIENT SAYING IT NEVER GOT AN ANSWER — see
@@ -491,7 +515,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       setServerUnreachable(false);
       setUnanswered(false);
       setOwed(false);
-      applyViewer(fresh, { countAsAuthMutation: false });
+      applyViewer(fresh, { countAsAuthMutation: false, ended: true });
     } catch { /* still nobody to ask */ }
   }, [applyViewer]);
   useAgainByItself(unanswered || owed, askAgain);
