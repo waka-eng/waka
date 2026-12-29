@@ -18,6 +18,8 @@ import { inspirations, saveReactions } from '../db/index.js';
 import { readReactionAsks } from './chat-openings.js';
 import type { getDb } from './db.js';
 import { amongFirst, asShown, firstPhotos, litBeside, shownWords, type CloseSave, type OwnShown } from './save-close.js';
+import { readLineWords } from './line-words.js';
+import { lineWordsAvailable } from './line-words-flag.js';
 import { loadSaveMaterials } from './save-material.js';
 import { lineOverEarlier } from './save-thought.js';
 import { isRefused, saidNo } from './said-no.js';
@@ -32,7 +34,7 @@ const BESIDE_READ = 24, BESIDE_SHOWN = 8;
 export interface Beside { id: string; save: CloseSave; why: string; asks: string[] | null }
 
 export async function readBeside(db: Db, profileId: string, inspirationId: string): Promise<{ own: OwnShown | null; beside: Beside[] }> {
-  const rows = await db.select({ id: saveReactions.inspirationId, to: sql<string>`${saveReactions.connectsTo}[1]`, line: saveReactions.line })
+  const rows = await db.select({ id: saveReactions.inspirationId, to: sql<string>`${saveReactions.connectsTo}[1]`, line: saveReactions.line, moment: saveReactions.moment })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.closerAt), sql`cardinality(${saveReactions.connectsTo}) > 0`,
       or(eq(saveReactions.inspirationId, inspirationId), sql`${saveReactions.connectsTo}[1] = ${inspirationId}::uuid`)))
@@ -40,7 +42,7 @@ export async function readBeside(db: Db, profileId: string, inspirationId: strin
   if (!rows.length) return { own: null, beside: [] };
   const others = rows.map(row => row.id === inspirationId ? row.to : row.id);
   const [materials, photos, no, theirs] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, ...others]), firstPhotos(db, profileId, others), saidNo(db, profileId), notAnAgents(db, profileId, [inspirationId, ...others])]);
-  const own = materials.get(inspirationId);
+  const own = materials.get(inspirationId), named = lineWordsAvailable();
   if (!own || !theirs.has(inspirationId)) return { own: null, beside: [] };
   const found: Array<Omit<Beside, 'asks'>> = [];
   for (const [at, row] of rows.entries()) {
@@ -50,7 +52,8 @@ export async function readBeside(db: Db, profileId: string, inspirationId: strin
     /* Two of their first few may meet within one sitting: asked only when it decides. */
     const why = lineOverEarlier(later, earlier, row.line) ?? (await amongFirst(db, profileId, later.id) ? lineOverEarlier(later, earlier, row.line, true) : null);
     const save = why ? asShown(other, photos.get(other.id) ?? null) : null;
-    if (save && why) found.push({ id: row.id, save: litBeside(own, other, save, why), why });
+    const on = named ? readLineWords(row.moment) : null;
+    if (save && why) found.push({ id: row.id, save: litBeside(own, other, save, why, on && later === other ? { own: on.other, other: on.own } : on), why });
   }
   const shown = eachOnce(found, row => row.save.photoId ? null : row.save.words).slice(0, BESIDE_SHOWN);
   const asks = await Promise.all(shown.map(row => readReactionAsks(db, profileId, row.id, row.why)));

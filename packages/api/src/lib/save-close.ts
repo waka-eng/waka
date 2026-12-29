@@ -15,9 +15,10 @@ import { attachments, inspirationEmbeddings, inspirations, saveMoments, saveReac
 import type { getDb } from './db.js';
 import { together } from './together.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
+import type { LineWords } from './line-words.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
-import { onlyLinkTitle, saveExcerptSource, saysNothing, shownExcerpt } from './save-reaction-material.js';
+import { onlyLinkTitle, saveExcerptSource, saysNothing, shownExcerpt, SHOWN_SAVE_CHARS } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { isRefused, saidNo, type SaidNo } from './said-no.js';
 import { countEarlierSaves, earlierSaves, readSaveReaction } from './save-reactions.js';
@@ -28,7 +29,6 @@ type Db = ReturnType<typeof getDb>;
 
 /** A few to follow, never a list to search. */
 export const CLOSE_SAVES_SHOWN = 3;
-const CLOSE_SAVE_CHARS = 600;
 
 /**
  * An earlier save, as the save it is, with everything its card needs so no
@@ -76,7 +76,7 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
   const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, early) : null;
   const saves = eachOnce(ids.flatMap((id) => {
     const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null;
-    return shown ? [opened ? litBeside(opened, save!, shown, id === cited[0] ? stands : null) : shown] : [];
+    return shown ? [opened ? litBeside(opened, save!, shown, id === cited[0] ? stands : null, id === cited[0] ? reaction?.standsOn : null) : shown] : [];
   }), wordsAlone).slice(0, CLOSE_SAVES_SHOWN);
   return { saves, own: opened && saves.length ? { words: shownWords(opened) } : null };
 }
@@ -103,7 +103,7 @@ export async function firstPhotos(db: Db, profileId: string, ids: string[]): Pro
 }
 
 /** The words shown for a save, the same wherever it is shown. */
-export const shownWords = (save: SaveMaterial) => shownExcerpt(save, CLOSE_SAVE_CHARS);
+export const shownWords = (save: SaveMaterial) => shownExcerpt(save, SHOWN_SAVE_CHARS);
 
 /** A save as it is shown from another: its own words, or its picture. */
 export function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {
@@ -120,7 +120,7 @@ export function asShown(save: SaveMaterial, photoId: string | null): CloseSave |
 }
 
 /** `closer`: they put this very line right here, and their words stand over it. */
-interface StoredLine { line: string; closer?: string; /** What they said no to, when it has been read already. */ no?: readonly SaidNo[] }
+interface StoredLine { line: string; /** The words its writer said it stands on (`line-words.ts`). */ standsOn?: LineWords | null; closer?: string; /** What they said no to, when it has been read already. */ no?: readonly SaidNo[] }
 /** What they said no to, for a stored line nobody has answered on its own page (`said-no.ts`). */
 const refusedElsewhere = (db: Db, profileId: string, reaction: StoredLine) => reaction.closer ? [] : reaction.no ?? saidNo(db, profileId);
 
@@ -147,9 +147,9 @@ export async function standingThought(db: Db, profileId: string, inspirationId: 
  * profile by `loadSaveMaterials` (owned, in memory), with no model and no
  * vector. A picture's machine description is never matched by code.
  */
-export function litBeside(own: SaveMaterial, earlier: SaveMaterial, shown: CloseSave, line: string | null): CloseSave {
+export function litBeside(own: SaveMaterial, earlier: SaveMaterial, shown: CloseSave, line: string | null, named?: LineWords | null): CloseSave {
   const pair = litPair({ displayed: shownWords(own), matchable: saveExcerptSource(own) !== 'scene' },
-    { displayed: shown.words, matchable: saveExcerptSource(earlier) !== 'scene' }, line);
+    { displayed: shown.words, matchable: saveExcerptSource(earlier) !== 'scene' }, line, named);
   return pair.from ? { ...shown, lit: pair.earlier, ownLit: pair.own, litFrom: pair.from } : shown;
 }
 
@@ -173,7 +173,7 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   if (!own || !earlier || isRefused(reaction.line, no)) return null;
   const why = lineOverEarlier(own, earlier, reaction.line, early);
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
-  return save && why ? { save: litBeside(own, earlier, save, why), why, own: { words: shownWords(own) } } : null;
+  return save && why ? { save: litBeside(own, earlier, save, why, reaction.standsOn), why, own: { words: shownWords(own) } } : null;
 }
 
 /** The stored words a save's line would be shown as now: the line over an earlier

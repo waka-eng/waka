@@ -121,6 +121,15 @@ export function quoteSpan(displayed: string, quote: string | null | undefined): 
   }
 }
 
+/** Words named by who wrote the line: verbatim, and beginning and ending where
+    words do (a Korean word may still carry its particle, which stays unlit). */
+export function standsSpan(displayed: string, words: string): LitSpan | null {
+  const found = quoteSpan(displayed, words);
+  if (!found || letter(displayed[found.start - 1])) return null;
+  const rest = /^[\p{L}\p{N}]*/u.exec(displayed.slice(found.end))![0];
+  return !rest || (HANGUL.test(found.text.at(-1)!) && KO_TAILS.includes(rest)) ? found : null;
+}
+
 /* ═══ WORDS ═════════════════════════════════════════════════════════════ */
 
 interface Token { start: number; end: number; raw: string; keys: string[] }
@@ -356,7 +365,10 @@ export interface LitPair { own: LitSpan[]; earlier: LitSpan[]; from: LitSource |
  * What to light in a pair of saves: what the stored line names in both, else
  * the words they share, else nothing. Both sides or neither.
  */
-export function litPair(own: LitSide, earlier: LitSide, line?: string | null): LitPair {
+export function litPair(own: LitSide, earlier: LitSide, line?: string | null, named?: { own: string; other: string } | null): LitPair {
+  /* The words its writer said the line stands on (`line-words.ts`): both, or neither. */
+  const a = named && line ? standsSpan(own.displayed, named.own) : null, b = named && line ? standsSpan(earlier.displayed, named.other) : null;
+  if (a && b) return { own: [a], earlier: [b], from: 'quote' };
   if (line) {
     const inOwn = namedSpans(own.displayed, line, earlier.displayed), inEarlier = namedSpans(earlier.displayed, line, own.displayed);
     if (inOwn.length && inEarlier.length) return { own: inOwn, earlier: inEarlier, from: 'line' };
