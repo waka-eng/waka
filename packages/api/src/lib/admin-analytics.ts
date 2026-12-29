@@ -28,7 +28,8 @@ import { countListReach } from './broadcast-lists.js';
 import { spendMonth } from './cohort-spend.js';
 import type { getDb } from './db.js';
 import { COHORT_MODEL_CEILING_USD, MODEL_BUDGET_JOBS_PER_ACCOUNT } from './model-budget.js';
-import { allOrNone, heldBack, OUTCOMES_FLOOR, readOutcomesReport, type OutcomesReport } from './outcomes-report.js';
+import { allOrNone, heldBack, OUTCOMES_FLOOR, readOutcomesReport, tooFew, type OutcomesReport } from './outcomes-report.js';
+import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { readBackgroundJobRecoveryState } from './queue.js';
 import { median } from './seen-evaluation.js';
 import { signupConfiguration, type SignupConfig } from './signup-admission.js';
@@ -91,13 +92,47 @@ export interface AdminRunningSection {
   spend: Array<{ groupId: string; name: string; usd: AnalyticsCount; paceUsd: AnalyticsCount; ceilingUsd: number }>;
 }
 
+export interface AdminDailyPoint {
+  day: string;
+  activeUsers: AnalyticsCount;
+  newAccounts: AnalyticsCount;
+  savedInspirations: AnalyticsCount;
+}
+
 export interface AdminPeopleSection {
+  totalAccounts: AnalyticsCount;
   newAccounts: { yesterday: AnalyticsCount; earlier: AnalyticsCount; week: AnalyticsCount };
   firstDay: { saved: AnalyticsCount; gotLine: AnalyticsCount };
-  active: { yesterday: AnalyticsCount; week: AnalyticsCount };
+  active: { yesterday: AnalyticsCount; week: AnalyticsCount; month: AnalyticsCount };
+  returningWeek: AnalyticsCount;
+  daily: AdminDailyPoint[];
 }
 
 export interface AdminMemorySection {
+  inspirations: {
+    total: AnalyticsCount;
+    week: AnalyticsCount;
+    yesterday: AnalyticsCount;
+    ownWeek: AnalyticsCount;
+    fromListsWeek: AnalyticsCount;
+  };
+  layers: {
+    peopleWithInspirations: AnalyticsCount;
+    peopleWithSignals: AnalyticsCount;
+    activeSignals: AnalyticsCount;
+    peopleWithTopOfMind: AnalyticsCount;
+    peopleWithPrinciples: AnalyticsCount;
+    heldPrinciples: AnalyticsCount;
+  };
+  chats: {
+    peopleWeek: AnalyticsCount;
+    messagesWeek: AnalyticsCount;
+    totalMessages: AnalyticsCount;
+  };
+  mcp: {
+    peopleMonth: AnalyticsCount;
+    readsMonth: AnalyticsCount;
+  };
   savers: AnalyticsCount;
   medianPerSaver: AnalyticsCount;
   waysToSave: Record<'words' | 'link' | 'photo' | 'voice' | 'file' | 'chat', AnalyticsCount>;
@@ -160,10 +195,16 @@ export interface SeoulDayBounds {
   yesterdayStart: Date;
   /** UTC instant of `d0 - 7 days` (start of 7 finished days). */
   weekStart: Date;
-  /** First finished Seoul date (`YYYY-MM-DD`, inclusive). */
+  /** UTC instant of `d0 - 28 days` (start of 28 finished days / 4-week window). */
+  monthStart: Date;
+  /** First finished Seoul date of 7-day window (`YYYY-MM-DD`, inclusive). */
   fromDay: string;
+  /** First finished Seoul date of 28-day window (`YYYY-MM-DD`, inclusive). */
+  monthFromDay: string;
   /** Last finished Seoul date (`YYYY-MM-DD`, yesterday, inclusive). */
   toDay: string;
+  /** Ordered 7 finished Seoul dates (`fromDay` .. `toDay`). */
+  days: string[];
 }
 
 /** Seven finished `Asia/Seoul` calendar days ending at the most recent Seoul midnight. */
@@ -173,13 +214,21 @@ export function seoulDayBounds(now: Date): SeoulDayBounds {
   const todayStart = new Date(seoulTodayStartUtcMs);
   const yesterdayStart = new Date(seoulTodayStartUtcMs - DAY_MS);
   const weekStart = new Date(seoulTodayStartUtcMs - 7 * DAY_MS);
+  const monthStart = new Date(seoulTodayStartUtcMs - 28 * DAY_MS);
   const formatSeoul = (utcDate: Date) => new Date(utcDate.getTime() + SEOUL_OFFSET_MS).toISOString().slice(0, 10);
+  const days: string[] = [];
+  for (let i = 7; i >= 1; i -= 1) {
+    days.push(formatSeoul(new Date(seoulTodayStartUtcMs - i * DAY_MS)));
+  }
   return {
     todayStart,
     yesterdayStart,
     weekStart,
+    monthStart,
     fromDay: formatSeoul(weekStart),
+    monthFromDay: formatSeoul(monthStart),
     toDay: formatSeoul(yesterdayStart),
+    days,
   };
 }
 
@@ -248,41 +297,107 @@ export function deriveNeedsLook(input: {
 
 /** Pure suppression for the People section so every boundary can be unit-tested directly. */
 export function suppressPeopleCounts(raw: {
+  totalAccounts?: number;
   newYesterday: number;
   newEarlier: number;
   firstDaySaved: number;
   firstDayGotLine: number;
   activeYesterday: number;
   activeWeek: number;
+  activeMonth?: number;
+  returningWeek?: number;
+  saversWeek?: number;
+  daily?: ReadonlyArray<{
+    day: string;
+    activeUsers: number;
+    newAccounts: number;
+    savedInspirations: number;
+    savers: number;
+  }>;
 }): AdminPeopleSection {
   const weekRaw = raw.newYesterday + raw.newEarlier;
-  const split = allOrNone(
-    { yesterday: raw.newYesterday, earlier: raw.newEarlier },
-    raw.newYesterday,
-    raw.newEarlier,
-  );
+  const totalRaw = raw.totalAccounts ?? Math.max(weekRaw, raw.activeMonth ?? raw.activeWeek);
+  const activeMonthRaw = raw.activeMonth ?? raw.activeWeek;
+  const returningRaw = raw.returningWeek ?? 0;
+  const saversWeekRaw = raw.saversWeek ?? raw.activeWeek;
+  const newWeek = heldBack(weekRaw, totalRaw);
+  const split =
+    newWeek === null
+      ? { yesterday: null, earlier: null }
+      : allOrNone(
+          { yesterday: raw.newYesterday, earlier: raw.newEarlier },
+          raw.newYesterday,
+          raw.newEarlier,
+        );
+  const rawDaily = raw.daily ?? [];
+  const dailyNewAllowed = newWeek !== null && !rawDaily.some((point) => tooFew(point.newAccounts));
+  const dailySavesAllowed =
+    heldBack(saversWeekRaw, raw.activeWeek, activeMonthRaw, totalRaw) !== null &&
+    rawDaily.every((point) => heldBack(point.savers, saversWeekRaw) !== null);
+  const daily: AdminDailyPoint[] = rawDaily.map((point) => ({
+    day: point.day,
+    activeUsers: heldBack(point.activeUsers, raw.activeWeek, activeMonthRaw, totalRaw),
+    newAccounts: dailyNewAllowed ? heldBack(point.newAccounts, weekRaw, totalRaw) : null,
+    savedInspirations: dailySavesAllowed ? point.savedInspirations : null,
+  }));
   return {
+    totalAccounts: heldBack(totalRaw),
     newAccounts: {
       yesterday: split.yesterday,
       earlier: split.earlier,
-      week: heldBack(weekRaw),
+      week: newWeek,
     },
     firstDay: {
       saved: heldBack(raw.firstDaySaved, raw.newEarlier, weekRaw),
       gotLine: heldBack(raw.firstDayGotLine, raw.firstDaySaved, raw.newEarlier, weekRaw),
     },
     active: {
-      yesterday: heldBack(raw.activeYesterday, raw.activeWeek),
-      week: heldBack(raw.activeWeek),
+      yesterday: heldBack(raw.activeYesterday, raw.activeWeek, activeMonthRaw, totalRaw),
+      week: heldBack(raw.activeWeek, activeMonthRaw, totalRaw),
+      month: heldBack(activeMonthRaw, totalRaw),
     },
+    returningWeek: heldBack(returningRaw, raw.activeWeek, activeMonthRaw, totalRaw),
+    daily,
   };
 }
 
 /** Pure suppression for the Memory section. */
 export function suppressMemoryCounts(raw: {
+  totalAccounts?: number;
+  activeYesterday?: number;
   activeWeek: number;
   savers: number;
   countsPerSaver: readonly number[];
+  inspirations?: {
+    total: number;
+    allTimeSavers: number;
+    week: number;
+    weekSavers: number;
+    yesterday: number;
+    yesterdaySavers: number;
+    ownWeek: number;
+    ownWeekSavers: number;
+    fromListsWeek: number;
+    fromListsWeekSavers: number;
+  };
+  layers?: {
+    peopleWithInspirations: number;
+    peopleWithSignals: number;
+    activeSignals: number;
+    peopleWithTopOfMind: number;
+    peopleWithPrinciples: number;
+    heldPrinciples: number;
+  };
+  chats?: {
+    peopleWeek: number;
+    messagesWeek: number;
+    allTimePeople: number;
+    totalMessages: number;
+  };
+  mcp?: {
+    peopleMonth: number;
+    readsMonth: number;
+  };
   waysToSave: Record<'words' | 'link' | 'photo' | 'voice' | 'file' | 'chat', number>;
   fromSharedLists: number;
   answers: { trueEvents: number; partlyEvents: number; notTrueEvents: number; truePeople: number; partlyPeople: number; notTruePeople: number };
@@ -290,6 +405,8 @@ export function suppressMemoryCounts(raw: {
   weekReadingsAnswered: number;
   putRight: number;
 }): AdminMemorySection {
+  const totalAccounts = raw.totalAccounts ?? raw.activeWeek;
+  const activeYesterday = raw.activeYesterday ?? raw.activeWeek;
   const savers = heldBack(raw.savers, raw.activeWeek);
   const rawMedian = savers === null ? null : median(raw.countsPerSaver);
   const answers = allOrNone(
@@ -302,7 +419,66 @@ export function suppressMemoryCounts(raw: {
     raw.answers.partlyPeople,
     raw.answers.notTruePeople,
   );
+
+  const insp = raw.inspirations;
+  const inspTotalAllowed = insp ? heldBack(insp.allTimeSavers, totalAccounts) !== null : true;
+  const inspWeekAllowed = insp ? heldBack(insp.weekSavers, raw.activeWeek, totalAccounts) !== null : true;
+  const inspYesterdayAllowed = insp
+    ? inspWeekAllowed &&
+      heldBack(insp.yesterdaySavers, insp.weekSavers, activeYesterday, raw.activeWeek, totalAccounts) !== null
+    : true;
+  const inspWeekSplit = insp
+    ? inspWeekAllowed &&
+      heldBack(insp.ownWeekSavers, insp.weekSavers) !== null &&
+      heldBack(insp.fromListsWeekSavers, insp.weekSavers) !== null
+      ? allOrNone(
+          { ownWeek: insp.ownWeek, fromListsWeek: insp.fromListsWeek },
+          insp.ownWeekSavers,
+          insp.fromListsWeekSavers,
+        )
+      : { ownWeek: null, fromListsWeek: null }
+    : { ownWeek: 0, fromListsWeek: 0 };
+
+  const lay = raw.layers;
+  const peopleWithInspirations = lay ? heldBack(lay.peopleWithInspirations, totalAccounts) : 0;
+  const peopleWithSignals = lay ? heldBack(lay.peopleWithSignals, lay.peopleWithInspirations, totalAccounts) : 0;
+  const peopleWithTopOfMind = lay ? heldBack(lay.peopleWithTopOfMind, lay.peopleWithInspirations, totalAccounts) : 0;
+  const peopleWithPrinciples = lay
+    ? heldBack(lay.peopleWithPrinciples, lay.peopleWithSignals, lay.peopleWithInspirations, totalAccounts)
+    : 0;
+
+  const ch = raw.chats;
+  const chatPeopleWeek = ch ? heldBack(ch.peopleWeek, ch.allTimePeople, raw.activeWeek, totalAccounts) : 0;
+  const chatAllTimeAllowed = ch ? heldBack(ch.allTimePeople, totalAccounts) !== null : true;
+
+  const mcp = raw.mcp;
+  const mcpPeopleMonth = mcp ? heldBack(mcp.peopleMonth, totalAccounts) : 0;
+
   return {
+    inspirations: {
+      total: insp ? (inspTotalAllowed ? insp.total : null) : 0,
+      week: insp ? (inspWeekAllowed ? insp.week : null) : 0,
+      yesterday: insp ? (inspYesterdayAllowed ? insp.yesterday : null) : 0,
+      ownWeek: inspWeekSplit.ownWeek,
+      fromListsWeek: inspWeekSplit.fromListsWeek,
+    },
+    layers: {
+      peopleWithInspirations,
+      peopleWithSignals,
+      activeSignals: lay ? (peopleWithSignals === null ? null : lay.activeSignals) : 0,
+      peopleWithTopOfMind,
+      peopleWithPrinciples,
+      heldPrinciples: lay ? (peopleWithPrinciples === null ? null : lay.heldPrinciples) : 0,
+    },
+    chats: {
+      peopleWeek: chatPeopleWeek,
+      messagesWeek: ch ? (chatPeopleWeek === null ? null : ch.messagesWeek) : 0,
+      totalMessages: ch ? (chatAllTimeAllowed ? ch.totalMessages : null) : 0,
+    },
+    mcp: {
+      peopleMonth: mcpPeopleMonth,
+      readsMonth: mcp ? (mcpPeopleMonth === null ? null : mcp.readsMonth) : 0,
+    },
     savers,
     medianPerSaver: rawMedian === null ? null : Math.round(rawMedian * 10) / 10,
     waysToSave: {
@@ -557,10 +733,11 @@ async function readPeopleSection(
   tx: Tx,
   opts: { bounds: SeoulDayBounds; adminEmails: readonly string[] },
 ): Promise<AdminPeopleSection> {
-  const { weekStart, yesterdayStart, todayStart, fromDay, toDay } = opts.bounds;
+  const { weekStart, yesterdayStart, todayStart, fromDay, monthFromDay, toDay, days } = opts.bounds;
   const eligible = eligibleAccountsCte(opts.adminEmails);
 
   const [newRow] = rowsOf<{
+    total_accounts: number;
     new_yesterday: number;
     new_earlier: number;
     first_day_saved: number;
@@ -587,6 +764,7 @@ async function readPeopleSection(
           AND i.created_at < e.created_at + interval '24 hours'
       )
       SELECT
+        (SELECT count(*)::int FROM eligible WHERE created_at < ${todayStart.toISOString()}::timestamptz) AS total_accounts,
         (SELECT count(*)::int FROM eligible WHERE created_at >= ${yesterdayStart.toISOString()}::timestamptz AND created_at < ${todayStart.toISOString()}::timestamptz) AS new_yesterday,
         (SELECT count(*)::int FROM earlier) AS new_earlier,
         (SELECT count(DISTINCT account_id)::int FROM first_day_saves) AS first_day_saved,
@@ -598,25 +776,107 @@ async function readPeopleSection(
     `),
   );
 
-  const [activeRow] = rowsOf<{ active_yesterday: number; active_week: number }>(
+  const [activeRow] = rowsOf<{
+    active_yesterday: number;
+    active_week: number;
+    active_month: number;
+    returning_week: number;
+  }>(
     await tx.execute(sql`
-      WITH eligible AS (${eligible})
+      WITH eligible AS (${eligible}),
+      month_days AS (
+        SELECT aad.account_id, aad.day
+        FROM account_activity_days aad
+        JOIN eligible e ON e.account_id = aad.account_id
+        WHERE aad.day >= ${monthFromDay}::date AND aad.day <= ${toDay}::date
+      ),
+      week_active AS (
+        SELECT DISTINCT account_id FROM month_days WHERE day >= ${fromDay}::date
+      ),
+      prior_active AS (
+        SELECT DISTINCT account_id FROM month_days WHERE day < ${fromDay}::date
+      )
       SELECT
-        count(DISTINCT aad.account_id) FILTER (WHERE aad.day = ${toDay}::date)::int AS active_yesterday,
-        count(DISTINCT aad.account_id)::int AS active_week
-      FROM account_activity_days aad
-      JOIN eligible e ON e.account_id = aad.account_id
-      WHERE aad.day >= ${fromDay}::date AND aad.day <= ${toDay}::date
+        (SELECT count(DISTINCT account_id)::int FROM month_days WHERE day = ${toDay}::date) AS active_yesterday,
+        (SELECT count(*)::int FROM week_active) AS active_week,
+        (SELECT count(DISTINCT account_id)::int FROM month_days) AS active_month,
+        (SELECT count(*)::int FROM week_active w JOIN prior_active p ON p.account_id = w.account_id) AS returning_week
     `),
   );
 
+  const dailyActiveRows = rowsOf<{ day: string; people: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT to_char(aad.day, 'YYYY-MM-DD') AS day, count(DISTINCT aad.account_id)::int AS people
+      FROM account_activity_days aad
+      JOIN eligible e ON e.account_id = aad.account_id
+      WHERE aad.day >= ${fromDay}::date AND aad.day <= ${toDay}::date
+      GROUP BY aad.day
+    `),
+  );
+  const dailyNewRows = rowsOf<{ day: string; people: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT to_char((e.created_at AT TIME ZONE 'Asia/Seoul')::date, 'YYYY-MM-DD') AS day,
+        count(*)::int AS people
+      FROM eligible e
+      WHERE e.created_at >= ${weekStart.toISOString()}::timestamptz
+        AND e.created_at < ${todayStart.toISOString()}::timestamptz
+      GROUP BY (e.created_at AT TIME ZONE 'Asia/Seoul')::date
+    `),
+  );
+  const dailySaveRows = rowsOf<{ day: string; saves: number; savers: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT to_char((i.created_at AT TIME ZONE 'Asia/Seoul')::date, 'YYYY-MM-DD') AS day,
+        count(*)::int AS saves,
+        count(DISTINCT i.profile_id)::int AS savers
+      FROM inspirations i
+      JOIN eligible e ON e.profile_id = i.profile_id
+      WHERE i.source = 'app'
+        AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
+        AND i.created_at >= ${weekStart.toISOString()}::timestamptz
+        AND i.created_at < ${todayStart.toISOString()}::timestamptz
+      GROUP BY (i.created_at AT TIME ZONE 'Asia/Seoul')::date
+    `),
+  );
+  const [weekSaversRow] = rowsOf<{ savers: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT count(DISTINCT i.profile_id)::int AS savers
+      FROM inspirations i
+      JOIN eligible e ON e.profile_id = i.profile_id
+      WHERE i.source = 'app'
+        AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
+        AND i.created_at >= ${weekStart.toISOString()}::timestamptz
+        AND i.created_at < ${todayStart.toISOString()}::timestamptz
+    `),
+  );
+
+  const activeByDay = new Map(dailyActiveRows.map((r) => [r.day, Number(r.people ?? 0)]));
+  const newByDay = new Map(dailyNewRows.map((r) => [r.day, Number(r.people ?? 0)]));
+  const savesByDay = new Map(
+    dailySaveRows.map((r) => [r.day, { saves: Number(r.saves ?? 0), savers: Number(r.savers ?? 0) }]),
+  );
+
   return suppressPeopleCounts({
+    totalAccounts: Number(newRow?.total_accounts ?? 0),
     newYesterday: Number(newRow?.new_yesterday ?? 0),
     newEarlier: Number(newRow?.new_earlier ?? 0),
     firstDaySaved: Number(newRow?.first_day_saved ?? 0),
     firstDayGotLine: Number(newRow?.first_day_got_line ?? 0),
     activeYesterday: Number(activeRow?.active_yesterday ?? 0),
     activeWeek: Number(activeRow?.active_week ?? 0),
+    activeMonth: Number(activeRow?.active_month ?? 0),
+    returningWeek: Number(activeRow?.returning_week ?? 0),
+    saversWeek: Number(weekSaversRow?.savers ?? 0),
+    daily: days.map((day) => ({
+      day,
+      activeUsers: activeByDay.get(day) ?? 0,
+      newAccounts: newByDay.get(day) ?? 0,
+      savedInspirations: savesByDay.get(day)?.saves ?? 0,
+      savers: savesByDay.get(day)?.savers ?? 0,
+    })),
   });
 }
 
@@ -624,18 +884,151 @@ async function readMemorySection(
   tx: Tx,
   opts: { bounds: SeoulDayBounds; adminEmails: readonly string[] },
 ): Promise<AdminMemorySection> {
-  const { weekStart, todayStart, fromDay, toDay } = opts.bounds;
+  const { weekStart, yesterdayStart, todayStart, monthStart, fromDay, toDay } = opts.bounds;
   const fromIso = weekStart.toISOString();
+  const yesterdayIso = yesterdayStart.toISOString();
   const toIso = todayStart.toISOString();
+  const monthIso = monthStart.toISOString();
   const eligible = eligibleAccountsCte(opts.adminEmails);
 
-  const [activeRow] = rowsOf<{ active_week: number }>(
+  const [baseRow] = rowsOf<{ total_accounts: number; active_yesterday: number; active_week: number }>(
     await tx.execute(sql`
       WITH eligible AS (${eligible})
-      SELECT count(DISTINCT aad.account_id)::int AS active_week
-      FROM account_activity_days aad
-      JOIN eligible e ON e.account_id = aad.account_id
-      WHERE aad.day >= ${fromDay}::date AND aad.day <= ${toDay}::date
+      SELECT
+        (SELECT count(*)::int FROM eligible WHERE created_at < ${toIso}::timestamptz) AS total_accounts,
+        (SELECT count(DISTINCT aad.account_id)::int
+          FROM account_activity_days aad
+          JOIN eligible e ON e.account_id = aad.account_id
+          WHERE aad.day = ${toDay}::date) AS active_yesterday,
+        (SELECT count(DISTINCT aad.account_id)::int
+          FROM account_activity_days aad
+          JOIN eligible e ON e.account_id = aad.account_id
+          WHERE aad.day >= ${fromDay}::date AND aad.day <= ${toDay}::date) AS active_week
+    `),
+  );
+
+  const [inspRow] = rowsOf<{
+    total: number;
+    all_time_savers: number;
+    week: number;
+    week_savers: number;
+    yesterday: number;
+    yesterday_savers: number;
+    own_week: number;
+    own_week_savers: number;
+    from_lists_week: number;
+    from_lists_week_savers: number;
+  }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible}),
+      non_import AS (
+        SELECT i.profile_id, i.arrived_via, i.created_at
+        FROM inspirations i
+        JOIN eligible e ON e.profile_id = i.profile_id
+        WHERE i.source = 'app'
+          AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
+          AND i.created_at < ${toIso}::timestamptz
+      )
+      SELECT
+        count(*)::int AS total,
+        count(DISTINCT profile_id)::int AS all_time_savers,
+        count(*) FILTER (WHERE created_at >= ${fromIso}::timestamptz)::int AS week,
+        count(DISTINCT profile_id) FILTER (WHERE created_at >= ${fromIso}::timestamptz)::int AS week_savers,
+        count(*) FILTER (WHERE created_at >= ${yesterdayIso}::timestamptz)::int AS yesterday,
+        count(DISTINCT profile_id) FILTER (WHERE created_at >= ${yesterdayIso}::timestamptz)::int AS yesterday_savers,
+        count(*) FILTER (WHERE created_at >= ${fromIso}::timestamptz AND (arrived_via IS NULL OR arrived_via <> 'list'))::int AS own_week,
+        count(DISTINCT profile_id) FILTER (WHERE created_at >= ${fromIso}::timestamptz AND (arrived_via IS NULL OR arrived_via <> 'list'))::int AS own_week_savers,
+        count(*) FILTER (WHERE created_at >= ${fromIso}::timestamptz AND arrived_via = 'list')::int AS from_lists_week,
+        count(DISTINCT profile_id) FILTER (WHERE created_at >= ${fromIso}::timestamptz AND arrived_via = 'list')::int AS from_lists_week_savers
+      FROM non_import
+    `),
+  );
+
+  const [layerRow] = rowsOf<{
+    people_with_inspirations: number;
+    people_with_signals: number;
+    active_signals: number;
+    people_with_top_of_mind: number;
+    people_with_principles: number;
+    held_principles: number;
+  }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT
+        (SELECT count(DISTINCT i.profile_id)::int
+          FROM inspirations i
+          JOIN eligible e ON e.profile_id = i.profile_id
+          WHERE i.created_at < ${toIso}::timestamptz) AS people_with_inspirations,
+        (SELECT count(DISTINCT s.profile_id)::int
+          FROM signals s
+          JOIN eligible e ON e.profile_id = s.profile_id
+          WHERE s.status = 'active' AND s.created_at < ${toIso}::timestamptz) AS people_with_signals,
+        (SELECT count(*)::int
+          FROM signals s
+          JOIN eligible e ON e.profile_id = s.profile_id
+          WHERE s.status = 'active' AND s.created_at < ${toIso}::timestamptz) AS active_signals,
+        (SELECT count(DISTINCT tom.profile_id)::int
+          FROM top_of_minds tom
+          JOIN eligible e ON e.profile_id = tom.profile_id
+          WHERE tom.profile_id IS NOT NULL AND tom.status = 'live' AND tom.created_at < ${toIso}::timestamptz) AS people_with_top_of_mind,
+        (SELECT count(DISTINCT pr.profile_id)::int
+          FROM principles pr
+          JOIN eligible e ON e.profile_id = pr.profile_id
+          WHERE pr.state IN ('held', 'contested')
+            AND pr.created_at < ${toIso}::timestamptz
+            AND NOT (
+              pr.origin = 'minted'
+              AND pr.locked_at IS NULL
+              AND pr.held_since IS NULL
+              AND pr.unsupported_at IS NULL
+              AND pr.created_at >= ${PRINCIPLE_ASK_SINCE}::timestamptz
+            )) AS people_with_principles,
+        (SELECT count(*)::int
+          FROM principles pr
+          JOIN eligible e ON e.profile_id = pr.profile_id
+          WHERE pr.state IN ('held', 'contested')
+            AND pr.created_at < ${toIso}::timestamptz
+            AND NOT (
+              pr.origin = 'minted'
+              AND pr.locked_at IS NULL
+              AND pr.held_since IS NULL
+              AND pr.unsupported_at IS NULL
+              AND pr.created_at >= ${PRINCIPLE_ASK_SINCE}::timestamptz
+            )) AS held_principles
+    `),
+  );
+
+  const [chatRow] = rowsOf<{
+    people_week: number;
+    messages_week: number;
+    all_time_people: number;
+    total_messages: number;
+  }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT
+        count(DISTINCT m.profile_id) FILTER (WHERE m.created_at >= ${fromIso}::timestamptz)::int AS people_week,
+        count(*) FILTER (WHERE m.created_at >= ${fromIso}::timestamptz)::int AS messages_week,
+        count(DISTINCT m.profile_id)::int AS all_time_people,
+        count(*)::int AS total_messages
+      FROM conversation_messages m
+      JOIN conversations c ON c.id = m.conversation_id AND c.profile_id = m.profile_id AND c.deleted_at IS NULL
+      JOIN eligible e ON e.profile_id = m.profile_id
+      WHERE m.role = 'user'
+        AND m.created_at < ${toIso}::timestamptz
+    `),
+  );
+
+  const [mcpRow] = rowsOf<{ people_month: number; reads_month: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT
+        count(DISTINCT mr.profile_id)::int AS people_month,
+        count(*)::int AS reads_month
+      FROM mcp_reads mr
+      JOIN eligible e ON e.profile_id = mr.profile_id
+      WHERE mr.read_at >= ${monthIso}::timestamptz
+        AND mr.read_at < ${toIso}::timestamptz
     `),
   );
 
@@ -774,9 +1167,41 @@ async function readMemorySection(
   );
 
   return suppressMemoryCounts({
-    activeWeek: Number(activeRow?.active_week ?? 0),
+    totalAccounts: Number(baseRow?.total_accounts ?? 0),
+    activeYesterday: Number(baseRow?.active_yesterday ?? 0),
+    activeWeek: Number(baseRow?.active_week ?? 0),
     savers: saverCounts.length,
     countsPerSaver: saverCounts.map((row) => Number(row.saves ?? 0)),
+    inspirations: {
+      total: Number(inspRow?.total ?? 0),
+      allTimeSavers: Number(inspRow?.all_time_savers ?? 0),
+      week: Number(inspRow?.week ?? 0),
+      weekSavers: Number(inspRow?.week_savers ?? 0),
+      yesterday: Number(inspRow?.yesterday ?? 0),
+      yesterdaySavers: Number(inspRow?.yesterday_savers ?? 0),
+      ownWeek: Number(inspRow?.own_week ?? 0),
+      ownWeekSavers: Number(inspRow?.own_week_savers ?? 0),
+      fromListsWeek: Number(inspRow?.from_lists_week ?? 0),
+      fromListsWeekSavers: Number(inspRow?.from_lists_week_savers ?? 0),
+    },
+    layers: {
+      peopleWithInspirations: Number(layerRow?.people_with_inspirations ?? 0),
+      peopleWithSignals: Number(layerRow?.people_with_signals ?? 0),
+      activeSignals: Number(layerRow?.active_signals ?? 0),
+      peopleWithTopOfMind: Number(layerRow?.people_with_top_of_mind ?? 0),
+      peopleWithPrinciples: Number(layerRow?.people_with_principles ?? 0),
+      heldPrinciples: Number(layerRow?.held_principles ?? 0),
+    },
+    chats: {
+      peopleWeek: Number(chatRow?.people_week ?? 0),
+      messagesWeek: Number(chatRow?.messages_week ?? 0),
+      allTimePeople: Number(chatRow?.all_time_people ?? 0),
+      totalMessages: Number(chatRow?.total_messages ?? 0),
+    },
+    mcp: {
+      peopleMonth: Number(mcpRow?.people_month ?? 0),
+      readsMonth: Number(mcpRow?.reads_month ?? 0),
+    },
     waysToSave,
     fromSharedLists: Number(listRow?.people ?? 0),
     answers: {

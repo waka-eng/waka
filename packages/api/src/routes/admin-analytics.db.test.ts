@@ -279,6 +279,62 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       await t.sql`
         INSERT INTO reflections (profile_id, inspiration_id, question, answer, skipped, created_at)
         VALUES (${p.profileId}, ${listInsp!.id}, 'Why?', ${`${secretWords} reflection`}, false, '2027-01-10T04:00:00.000Z')`;
+      // Older non-window own save (Jan 9) so each earlierStudent has 3 own non-list inspirations for signal promotion
+      const [olderInsp] = await t.sql`
+        INSERT INTO inspirations (profile_id, text, source, created_at)
+        VALUES (${p.profileId}, ${`${secretWords} older ${i}`}, 'app', '2027-01-09T03:00:00.000Z')
+        RETURNING id`;
+      // Layer 2 (2 active signals promoted legitimately via 3 evidence rows + 1 retired signal that must NOT count)
+      for (const label of ['A', 'B'] as const) {
+        const [sig] = await t.sql`
+          INSERT INTO signals (profile_id, statement, status, created_at)
+          VALUES (${p.profileId}, ${`${secretWords} active signal ${label} ${i}`}, 'emerging', '2027-01-16T03:00:00.000Z')
+          RETURNING id`;
+        for (const evidenceInspId of [insp!.id, latInsp!.id, olderInsp!.id]) {
+          await t.sql`
+            INSERT INTO signal_evidence (profile_id, owner_profile_id, signal_id, inspiration_id)
+            VALUES (${p.profileId}, ${p.profileId}, ${sig!.id}, ${evidenceInspId})`;
+        }
+        await t.sql`UPDATE signals SET status = 'active' WHERE id = ${sig!.id}`;
+      }
+      await t.sql`
+        INSERT INTO signals (profile_id, statement, status, created_at)
+        VALUES (${p.profileId}, ${`${secretWords} retired signal ${i}`}, 'retired', '2027-01-17T04:00:00.000Z')`;
+      // Layer 3 (1 live top of mind)
+      await t.sql`
+        INSERT INTO top_of_minds (profile_id, version, status, reason, created_at)
+        VALUES (${p.profileId}, 1, 'live', 'initial', '2027-01-17T05:00:00.000Z')`;
+      // Layer 4 (1 confirmed held principle + 1 unconfirmed minted proposal after PRINCIPLE_ASK_SINCE that must NOT count)
+      await t.sql`
+        INSERT INTO principles (profile_id, statement, rank, state, origin, held_since, created_at)
+        VALUES
+          (${p.profileId}, ${`${secretWords} held principle ${i}`}, 1, 'held', 'minted', '2027-01-18T03:00:00.000Z', '2027-01-18T03:00:00.000Z'),
+          (${p.profileId}, ${`${secretWords} unconfirmed proposal ${i}`}, 2, 'held', 'minted', NULL, '2027-01-18T04:00:00.000Z')`;
+      // Chats (1 active conversation with 2 user messages + 1 assistant reply; 1 soft-deleted conversation that must NOT count)
+      const [conv] = await t.sql`
+        INSERT INTO conversations (id, profile_id, created_at)
+        VALUES (gen_random_uuid(), ${p.profileId}, '2027-01-18T02:00:00.000Z')
+        RETURNING id`;
+      await t.sql`
+        INSERT INTO conversation_messages (id, profile_id, conversation_id, position, role, content, created_at)
+        VALUES
+          (gen_random_uuid(), ${p.profileId}, ${conv!.id}, 1, 'user', ${`${secretWords} chat 1`}, '2027-01-18T02:01:00.000Z'),
+          (gen_random_uuid(), ${p.profileId}, ${conv!.id}, 2, 'assistant', ${`${secretWords} reply`}, '2027-01-18T02:02:00.000Z'),
+          (gen_random_uuid(), ${p.profileId}, ${conv!.id}, 3, 'user', ${`${secretWords} chat 2`}, '2027-01-18T02:03:00.000Z')`;
+      const [deletedConv] = await t.sql`
+        INSERT INTO conversations (id, profile_id, created_at, deleted_at)
+        VALUES (gen_random_uuid(), ${p.profileId}, '2027-01-18T02:00:00.000Z', '2027-01-18T06:00:00.000Z')
+        RETURNING id`;
+      await t.sql`
+        INSERT INTO conversation_messages (id, profile_id, conversation_id, position, role, content, created_at)
+        VALUES (gen_random_uuid(), ${p.profileId}, ${deletedConv!.id}, 1, 'user', ${`${secretWords} deleted chat`}, '2027-01-18T02:05:00.000Z')`;
+      // MCP reads (3 reads in 28-day window)
+      await t.sql`
+        INSERT INTO mcp_reads (profile_id, key_kind, key_id, tool, read_at)
+        VALUES
+          (${p.profileId}, 'keeper', gen_random_uuid(), 'principles', '2027-01-12T03:00:00.000Z'),
+          (${p.profileId}, 'keeper', gen_random_uuid(), 'recall', '2027-01-12T04:00:00.000Z'),
+          (${p.profileId}, 'keeper', gen_random_uuid(), 'signals', '2027-01-12T05:00:00.000Z')`;
     }
 
     for (let i = 0; i < 5; i += 1) {
@@ -318,14 +374,59 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
     }
     await appFor(admin).request('/api/groups/join', json({ code: smallCohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }));
 
-    // Excluded accounts also get activity, saves, and feedback verdicts -> must NOT pollute any counts!
+    // 6 older non-cohort users (created Jan 1 -> totalAccounts = 20 so complement suppression stays clean):
+    // 5 of them active both in the prior 21 days (Jan 5) and this week (Jan 15) -> returningWeek = 5, activeMonth = 15, activeWeek = 15
+    for (let i = 0; i < 6; i += 1) {
+      const p = await seedPerson(`VeteranUser_${i}`, { createdAt: new Date('2027-01-01T00:00:00.000Z') });
+      if (i < 5) {
+        await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${p.accountId}, '2027-01-05'), (${p.accountId}, '2027-01-15')`;
+      }
+    }
+
+    // Post-midnight (Jan 20 Seoul) chat message and MCP read must NOT count in finished-day totals
+    const [todayConv] = await t.sql`
+      INSERT INTO conversations (id, profile_id, created_at)
+      VALUES (gen_random_uuid(), ${yesterdayStudents[0]!.profileId}, '2027-01-19T16:00:00.000Z')
+      RETURNING id`;
+    await t.sql`
+      INSERT INTO conversation_messages (id, profile_id, conversation_id, position, role, content, created_at)
+      VALUES (gen_random_uuid(), ${yesterdayStudents[0]!.profileId}, ${todayConv!.id}, 1, 'user', 'Post-midnight message', '2027-01-19T16:05:00.000Z')`;
+    await t.sql`
+      INSERT INTO mcp_reads (profile_id, key_kind, key_id, tool, read_at)
+      VALUES (${yesterdayStudents[0]!.profileId}, 'keeper', gen_random_uuid(), 'principles', '2027-01-19T16:10:00.000Z')`;
+
+    // Excluded accounts also get activity, saves, signals, principles, chats, MCP reads, and verdicts -> must NOT pollute any counts!
     for (const ex of [admin, owner, guest, agent]) {
       await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${ex.accountId}, '2027-01-19')`;
-      await t.sql`
-        INSERT INTO inspirations (profile_id, text, source, created_at)
-        VALUES (${ex.profileId}, ${`${secretWords} excluded own`}, 'app', '2027-01-19T04:00:00.000Z')`;
+      const exInsps: string[] = [];
+      for (let k = 0; k < 3; k += 1) {
+        const [exInsp] = await t.sql`
+          INSERT INTO inspirations (profile_id, text, source, created_at)
+          VALUES (${ex.profileId}, ${`${secretWords} excluded own ${k}`}, 'app', '2027-01-19T04:00:00.000Z')
+          RETURNING id`;
+        exInsps.push(exInsp!.id as string);
+      }
       const [exSig] = await t.sql`
-        INSERT INTO signals (profile_id, statement) VALUES (${ex.profileId}, 'excluded signal') RETURNING id`;
+        INSERT INTO signals (profile_id, statement, status, created_at)
+        VALUES (${ex.profileId}, 'excluded signal', 'emerging', '2027-01-18T04:00:00.000Z') RETURNING id`;
+      for (const exInspId of exInsps) {
+        await t.sql`
+          INSERT INTO signal_evidence (profile_id, owner_profile_id, signal_id, inspiration_id)
+          VALUES (${ex.profileId}, ${ex.profileId}, ${exSig!.id}, ${exInspId})`;
+      }
+      await t.sql`UPDATE signals SET status = 'active' WHERE id = ${exSig!.id}`;
+      await t.sql`
+        INSERT INTO principles (profile_id, statement, rank, state, origin, held_since, created_at)
+        VALUES (${ex.profileId}, 'excluded principle', 1, 'held', 'minted', '2027-01-18T04:00:00.000Z', '2027-01-18T04:00:00.000Z')`;
+      const [exConv] = await t.sql`
+        INSERT INTO conversations (id, profile_id, created_at)
+        VALUES (gen_random_uuid(), ${ex.profileId}, '2027-01-18T04:00:00.000Z') RETURNING id`;
+      await t.sql`
+        INSERT INTO conversation_messages (id, profile_id, conversation_id, position, role, content, created_at)
+        VALUES (gen_random_uuid(), ${ex.profileId}, ${exConv!.id}, 1, 'user', 'excluded chat', '2027-01-18T04:05:00.000Z')`;
+      await t.sql`
+        INSERT INTO mcp_reads (profile_id, key_kind, key_id, tool, read_at)
+        VALUES (${ex.profileId}, 'keeper', gen_random_uuid(), 'principles', '2027-01-18T04:10:00.000Z')`;
       await t.sql`
         INSERT INTO feedback (profile_id, target_type, target_id, value, correction_text, created_at)
         VALUES (${ex.profileId}, 'signal', ${exSig!.id}, 'not_true', 'excluded fix', '2027-01-19T05:00:00.000Z')`;
@@ -404,18 +505,41 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(smallSpend.paceUsd).toBeNull();
     }
 
-    // People (5 earlier + 5 yesterday = 10; 2 post-midnight excluded; 4 non-eligible excluded)
+    // People (20 total eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded)
     expect(data.people).toEqual({
       state: 'ok',
+      totalAccounts: 20,
       newAccounts: { yesterday: 5, earlier: 5, week: 10 },
       firstDay: { saved: 5, gotLine: 5 },
-      active: { yesterday: 10, week: 10 },
+      active: { yesterday: 10, week: 15, month: 15 },
+      returningWeek: 5,
+      daily: [
+        { day: '2027-01-13', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-14', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-15', activeUsers: 10, newAccounts: 5, savedInspirations: 5 },
+        { day: '2027-01-16', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-17', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-18', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-19', activeUsers: 10, newAccounts: 5, savedInspirations: 10 },
+      ],
     });
 
-    // Memory (10 savers: 5 words + 5 voice, bulk imports ignored; 5 from shared lists in window; 5 true + 5 partly + 0 notTrue;
+    // Memory (25 all-time non-import inspirations, 15 this week, 10 yesterday, 10 own / 5 lists; 4-layer depth, chats, MCP;
+    // 10 savers: 5 words + 5 voice, bulk imports ignored; 5 from shared lists in window; 5 true + 5 partly + 0 notTrue;
     // week readings: 6 given in window, 5 answered in window (6 - 5 = 1 -> answered held back, post-midnight answer excluded); 5 putRight)
     expect(data.memory).toEqual({
       state: 'ok',
+      inspirations: { total: 25, week: 15, yesterday: 10, ownWeek: 10, fromListsWeek: 5 },
+      layers: {
+        peopleWithInspirations: 10,
+        peopleWithSignals: 5,
+        activeSignals: 10,
+        peopleWithTopOfMind: 5,
+        peopleWithPrinciples: 5,
+        heldPrinciples: 5,
+      },
+      chats: { peopleWeek: 5, messagesWeek: 10, totalMessages: 10 },
+      mcp: { peopleMonth: 5, readsMonth: 15 },
       savers: 10,
       medianPerSaver: 1,
       waysToSave: { words: 5, link: 0, photo: 0, voice: 5, file: 0, chat: 0 },

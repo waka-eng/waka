@@ -21,13 +21,47 @@ interface ApiAdminRunningSection {
   spend: Array<{ groupId: string; name: string; usd: AnalyticsCount; paceUsd: AnalyticsCount; ceilingUsd: number }>;
 }
 
+export interface ApiAdminDailyPoint {
+  day: string;
+  activeUsers: AnalyticsCount;
+  newAccounts: AnalyticsCount;
+  savedInspirations: AnalyticsCount;
+}
+
 interface ApiAdminPeopleSection {
+  totalAccounts?: AnalyticsCount;
   newAccounts: { yesterday: AnalyticsCount; earlier: AnalyticsCount; week: AnalyticsCount };
   firstDay: { saved: AnalyticsCount; gotLine: AnalyticsCount };
-  active: { yesterday: AnalyticsCount; week: AnalyticsCount };
+  active: { yesterday: AnalyticsCount; week: AnalyticsCount; month?: AnalyticsCount };
+  returningWeek?: AnalyticsCount;
+  daily?: ApiAdminDailyPoint[];
 }
 
 interface ApiAdminMemorySection {
+  inspirations?: {
+    total: AnalyticsCount;
+    week: AnalyticsCount;
+    yesterday: AnalyticsCount;
+    ownWeek: AnalyticsCount;
+    fromListsWeek: AnalyticsCount;
+  };
+  layers?: {
+    peopleWithInspirations: AnalyticsCount;
+    peopleWithSignals: AnalyticsCount;
+    activeSignals: AnalyticsCount;
+    peopleWithTopOfMind: AnalyticsCount;
+    peopleWithPrinciples: AnalyticsCount;
+    heldPrinciples: AnalyticsCount;
+  };
+  chats?: {
+    peopleWeek: AnalyticsCount;
+    messagesWeek: AnalyticsCount;
+    totalMessages: AnalyticsCount;
+  };
+  mcp?: {
+    peopleMonth: AnalyticsCount;
+    readsMonth: AnalyticsCount;
+  };
   savers: AnalyticsCount;
   medianPerSaver: AnalyticsCount;
   waysToSave: Record<"words" | "link" | "photo" | "voice" | "file" | "chat", AnalyticsCount>;

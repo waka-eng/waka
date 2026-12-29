@@ -10538,7 +10538,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-size: var(--t-ui);
 }
 .waka-adm-funnel-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
-.waka-adm-seg-wrap { position: relative; padding-top: var(--sp-24); margin-top: var(--sp-6); }
+.waka-adm-seg-wrap { position: relative; padding-top: var(--sp-24); margin-top: var(--sp-20); }
 .waka-adm-seg-bar {
   display: flex;
   height: var(--sp-22);
@@ -10561,7 +10561,15 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-variant-numeric: tabular-nums;
 }
 .waka-adm-chart-box { width: 100%; height: 220px; min-width: 0; }
+.waka-adm-trend-box { width: 100%; height: 210px; min-width: 0; }
 .waka-adm-chart-mini { width: 100%; height: 84px; min-width: 0; }
+.waka-adm-layer-row {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr) 150px;
+  align-items: center;
+  gap: var(--sp-12);
+  font-size: var(--t-ui);
+}
 
 /* Programs Matrix Table */
 .waka-adm-table-wrap { width: 100%; overflow-x: auto; }

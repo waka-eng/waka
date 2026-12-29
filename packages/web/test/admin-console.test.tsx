@@ -141,9 +141,20 @@ const SAMPLE_ANALYTICS: ApiAdminAnalytics = {
   running: SAMPLE_STATUS_ON.running,
   people: {
     state: "ok",
+    totalAccounts: 48,
     newAccounts: { yesterday: null, earlier: null, week: 12 },
     firstDay: { saved: 7, gotLine: null },
-    active: { yesterday: 10, week: 15 },
+    active: { yesterday: 10, week: 15, month: 28 },
+    returningWeek: 8,
+    daily: [
+      { day: "2027-01-13", activeUsers: 6, newAccounts: 0, savedInspirations: 14 },
+      { day: "2027-01-14", activeUsers: null, newAccounts: 0, savedInspirations: null },
+      { day: "2027-01-15", activeUsers: 11, newAccounts: 5, savedInspirations: 22 },
+      { day: "2027-01-16", activeUsers: 9, newAccounts: 0, savedInspirations: 18 },
+      { day: "2027-01-17", activeUsers: 8, newAccounts: 0, savedInspirations: 15 },
+      { day: "2027-01-18", activeUsers: 12, newAccounts: 7, savedInspirations: 29 },
+      { day: "2027-01-19", activeUsers: 10, newAccounts: 0, savedInspirations: 21 },
+    ],
   },
   memory: { state: "failed" },
   sharedLists: {
@@ -293,8 +304,19 @@ describe("unified Admin Console (/admin*)", () => {
     await renderAt("/admin/analytics");
     await flush();
 
-    // Failed section shows its own failure message without blanking others
+    // Failed section shows its own failure message without blanking others, and Core KPI strip shows "—" for failed memory while keeping live people numbers
     expect(host.querySelector('[data-group-failed="memory"]')).not.toBeNull();
+    const kpiText = host.querySelector("[data-core-kpis]")?.textContent ?? "";
+    expect(kpiText).toContain("Total users");
+    expect(kpiText).toContain("48");
+    expect(kpiText).toContain("Last 4 weeks28");
+    expect(kpiText).toContain("Returning this week8");
+    expect(host.querySelector("[data-daily-trend-chart]")).not.toBeNull();
+    expect(host.querySelector('[data-trend-series="activeUsers"]')?.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-trend-series="savedInspirations"]')!.click();
+    });
+    expect(host.querySelector('[data-trend-series="savedInspirations"]')?.getAttribute("aria-selected")).toBe("true");
     expect(host.querySelector('[data-analytics-held-note]')?.textContent).toContain("held back");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("Needs a look: Failed work.");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("None late");
@@ -313,6 +335,43 @@ describe("unified Admin Console (/admin*)", () => {
     );
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[1]!.id}"]`)).toBeNull();
     expect(host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[1]!.id}"]`)?.textContent).toContain("Under 5 people");
+
+    // When memory succeeds, Core KPI strip & Four-layer memory depth render real volumes, chats, principles, and MCP reads
+    mocks.fetchAdminAnalytics.mockResolvedValueOnce({
+      ...SAMPLE_ANALYTICS,
+      memory: {
+        state: "ok",
+        inspirations: { total: 420, week: 86, yesterday: 19, ownWeek: 62, fromListsWeek: 24 },
+        layers: {
+          peopleWithInspirations: 36,
+          peopleWithSignals: 22,
+          activeSignals: 95,
+          peopleWithTopOfMind: 18,
+          peopleWithPrinciples: 9,
+          heldPrinciples: 14,
+        },
+        chats: { peopleWeek: 12, messagesWeek: 74, totalMessages: 310 },
+        mcp: { peopleMonth: 6, readsMonth: 45 },
+        savers: 14,
+        medianPerSaver: 3,
+        waysToSave: { words: 12, link: 6, photo: 8, voice: null, file: 0, chat: 5 },
+        fromSharedLists: 7,
+        answers: { true: 15, partly: 6, notTrue: 0 },
+        weekReadings: { given: 12, answered: 8 },
+        putRight: 6,
+      },
+    });
+    await renderAt("/admin/analytics");
+    await flush();
+    const okKpi = host.querySelector("[data-core-kpis]")?.textContent ?? "";
+    expect(okKpi).toContain("420");
+    expect(okKpi).toContain("Own 62 · Lists 24");
+    expect(okKpi).toContain("74");
+    expect(okKpi).toContain("Held principles14");
+    const layersText = host.querySelector("[data-memory-layers]")?.textContent ?? "";
+    expect(layersText).toContain("95 patterns");
+    expect(layersText).toContain("14 principles");
+    expect(layersText).toContain("45 MCP reads");
   });
 
   it("shows Manage program on /admin/c/:groupId ONLY when runs === true, and owner-only note when seated as member", async () => {

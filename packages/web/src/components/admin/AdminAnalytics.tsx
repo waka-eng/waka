@@ -22,6 +22,7 @@ import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 import { Door } from "../Door";
 import {
+  DailyTrendChart,
   formatDuration,
   HeldPill,
   LatencyWhisker,
@@ -138,6 +139,211 @@ export function AdminAnalyticsBody({
         {say("adminAnalyticsHeldBackNote")} ·{" "}
         {formatMessage(locale, "adminAnalyticsWindow", { from: data.days.from, to: data.days.to })}
       </p>
+
+      {/* BAND 0: CORE PRODUCT KPI HERO STRIP (USERS, ACTIVE DAU/WAU/MAU, SAVED INSPIRATIONS, CHATS & PRINCIPLES) */}
+      {people || memory ? (
+        <section className="waka-adm-grid-4" data-core-kpis>
+          <article className="waka-adm-card">
+            <div className="waka-adm-card-head">
+              <h2 className="waka-adm-card-title">{say("adminKpiTotalUsers")}</h2>
+              <span className="waka-adm-card-meta">{say("adminKpiAllTime")}</span>
+            </div>
+            <div className="waka-adm-kpi-num">
+              {!people ? "—" : people.totalAccounts !== undefined ? showCount(people.totalAccounts) : say("broadcastHeldBack")}
+            </div>
+            {people ? (
+              <div className="waka-adm-stack-sm">
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{say("adminKpiThisWeek")}</span>
+                  <span className="waka-adm-kv-val">{showCount(people.newAccounts.week)}</span>
+                </div>
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{say("adminKpiYesterday")}</span>
+                  <span className="waka-adm-kv-val">{showCount(people.newAccounts.yesterday)}</span>
+                </div>
+              </div>
+            ) : null}
+          </article>
+
+          <article className="waka-adm-card">
+            <div className="waka-adm-card-head">
+              <h2 className="waka-adm-card-title">{say("adminKpiActiveUsers")}</h2>
+              <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+            </div>
+            <div className="waka-adm-kpi-num">
+              {people ? showCount(people.active.week) : "—"}
+            </div>
+            {people ? (
+              <div className="waka-adm-stack-sm">
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{say("adminKpiYesterday")}</span>
+                  <span className="waka-adm-kv-val">{showCount(people.active.yesterday)}</span>
+                </div>
+                {people.active.month !== undefined ? (
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminKpiActiveMonth")}</span>
+                    <span className="waka-adm-kv-val">{showCount(people.active.month)}</span>
+                  </div>
+                ) : null}
+                {people.returningWeek !== undefined ? (
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminKpiReturningWeek")}</span>
+                    <span className="waka-adm-kv-val">{showCount(people.returningWeek)}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </article>
+
+          <article className="waka-adm-card">
+            <div className="waka-adm-card-head">
+              <h2 className="waka-adm-card-title">{say("adminKpiSavedInspirations")}</h2>
+              <span className="waka-adm-card-meta">{say("adminKpiAllTime")}</span>
+            </div>
+            <div className="waka-adm-kpi-num">
+              {!memory ? "—" : memory.inspirations ? showCount(memory.inspirations.total) : say("broadcastHeldBack")}
+            </div>
+            {memory?.inspirations ? (
+              <div className="waka-adm-stack-sm">
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{say("adminKpiThisWeek")}</span>
+                  <span className="waka-adm-kv-val">{showCount(memory.inspirations.week)}</span>
+                </div>
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{say("adminKpiYesterday")}</span>
+                  <span className="waka-adm-kv-val">{showCount(memory.inspirations.yesterday)}</span>
+                </div>
+                <p className="waka-adm-card-meta">
+                  {formatMessage(locale, "adminKpiOwnVsLists", {
+                    own: showCount(memory.inspirations.ownWeek),
+                    lists: showCount(memory.inspirations.fromListsWeek),
+                  })}
+                </p>
+              </div>
+            ) : null}
+          </article>
+
+          <article className="waka-adm-card">
+            <div className="waka-adm-card-head">
+              <h2 className="waka-adm-card-title">{say("adminKpiChatsAndPrinciples")}</h2>
+              <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+            </div>
+            <div className="waka-adm-kpi-num">
+              {!memory ? "—" : memory.chats ? showCount(memory.chats.messagesWeek) : say("broadcastHeldBack")}
+            </div>
+            {memory?.chats ? (
+              <div className="waka-adm-stack-sm">
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{say("adminKpiChattersWeek")}</span>
+                  <span className="waka-adm-kv-val">{showCount(memory.chats.peopleWeek)}</span>
+                </div>
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{say("adminKpiTotalMessages")}</span>
+                  <span className="waka-adm-kv-val">{showCount(memory.chats.totalMessages)}</span>
+                </div>
+                {memory.layers ? (
+                  <div className="waka-adm-kv">
+                    <span className="waka-adm-kv-label">{say("adminKpiHeldPrinciples")}</span>
+                    <span className="waka-adm-kv-val">{showCount(memory.layers.heldPrinciples)}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </article>
+        </section>
+      ) : null}
+
+      {/* BAND 0.5: 7-DAY DAILY TREND (RECHARTS) & 4-LAYER MEMORY PROGRESSION */}
+      {(people?.daily && people.daily.length > 0) || memory?.layers ? (
+        <div className="waka-adm-grid-2">
+          {people?.daily && people.daily.length > 0 ? (
+            <article className="waka-adm-card">
+              <div className="waka-adm-card-head">
+                <h2 className="waka-adm-card-title">{say("adminTrendTitle")}</h2>
+                <span className="waka-adm-card-meta">
+                  {data.days.from} → {data.days.to}
+                </span>
+              </div>
+              <DailyTrendChart points={people.daily} locale={locale} />
+            </article>
+          ) : null}
+
+          {memory?.layers ? (
+            <article className="waka-adm-card" data-memory-layers>
+              <div className="waka-adm-card-head">
+                <div>
+                  <h2 className="waka-adm-card-title">{say("adminLayersTitle")}</h2>
+                  <p className="waka-adm-sub">{say("adminLayersSub")}</p>
+                </div>
+              </div>
+              {(() => {
+                const denom = people?.totalAccounts ?? memory.layers.peopleWithInspirations;
+                const rows: Array<{ key: string; label: string; count: AnalyticsCount; artifact?: string }> = [
+                  {
+                    key: "l1",
+                    label: say("adminLayer1"),
+                    count: memory.layers.peopleWithInspirations,
+                  },
+                  {
+                    key: "l2",
+                    label: say("adminLayer2"),
+                    count: memory.layers.peopleWithSignals,
+                    artifact:
+                      memory.layers.activeSignals !== null
+                        ? formatMessage(locale, "adminLayerArtifactsSignals", { count: memory.layers.activeSignals })
+                        : undefined,
+                  },
+                  {
+                    key: "l3",
+                    label: say("adminLayer3"),
+                    count: memory.layers.peopleWithTopOfMind,
+                  },
+                  {
+                    key: "l4",
+                    label: say("adminLayer4"),
+                    count: memory.layers.peopleWithPrinciples,
+                    artifact:
+                      memory.layers.heldPrinciples !== null
+                        ? formatMessage(locale, "adminLayerArtifactsPrinciples", { count: memory.layers.heldPrinciples })
+                        : undefined,
+                  },
+                  ...(memory.mcp
+                    ? [
+                        {
+                          key: "mcp",
+                          label: say("adminLayerMcp"),
+                          count: memory.mcp.peopleMonth,
+                          artifact:
+                            memory.mcp.readsMonth !== null
+                              ? formatMessage(locale, "adminLayerArtifactsMcp", { count: memory.mcp.readsMonth })
+                              : undefined,
+                        },
+                      ]
+                    : []),
+                ];
+                return (
+                  <div className="waka-adm-stack-sm">
+                    {rows.map((row) => (
+                      <div key={row.key} className="waka-adm-layer-row">
+                        <span className="waka-adm-kv-label">{row.label}</span>
+                        <MeterBar
+                          valuePct={pctOf(row.count, denom)}
+                          suppressed={row.count === null}
+                          tone={row.key === "mcp" ? "silver" : "warm"}
+                        />
+                        <span className="waka-adm-funnel-val">
+                          {row.count === null ? <HeldPill locale={locale} /> : row.count}
+                          {row.artifact ? <span className="waka-adm-card-meta"> · {row.artifact}</span> : null}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </article>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* BAND 1: OPERATIONS STRIP */}
       <section className="waka-adm-stack-sm" data-number-group="running">

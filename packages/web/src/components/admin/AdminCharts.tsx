@@ -5,9 +5,10 @@
  * Moonlight SVG/CSS meters. Every privacy-suppressed value (`null`) renders a
  * diagonal-hatched bar + `"Held back"` badge — never `0` or an empty misleading bar.
  */
-import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useState } from "react";
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import type { AnalyticsCount } from "../../lib/api/admin-analytics";
+import type { AnalyticsCount, ApiAdminDailyPoint } from "../../lib/api/admin-analytics";
 import { t, type SupportedLocale } from "../../lib/i18n";
 
 export function formatDuration(ms: number, locale: SupportedLocale): string {
@@ -308,6 +309,124 @@ export function LineResonanceChart({
           </Bar>
         </BarChart>
       </ResponsiveContainer>
+    </div>
+  );
+}
+
+type DailySeriesKey = "activeUsers" | "savedInspirations" | "newAccounts";
+
+function shortDayLabel(isoDay: string): string {
+  // `YYYY-MM-DD` -> `MM-DD` so every axis tick fits cleanly in both EN & KO
+  return isoDay.length >= 10 ? isoDay.slice(5, 10) : isoDay;
+}
+
+export function DailyTrendChart({
+  points,
+  locale,
+}: {
+  points: readonly ApiAdminDailyPoint[];
+  locale: SupportedLocale;
+}): JSX.Element {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const heldText = say("broadcastHeldBack");
+  const [series, setSeries] = useState<DailySeriesKey>("activeUsers");
+
+  if (points.length === 0) return <></>;
+
+  const metricLabel =
+    series === "activeUsers"
+      ? say("adminTrendActive")
+      : series === "savedInspirations"
+        ? say("adminTrendInspirations")
+        : say("adminTrendNewAccounts");
+
+  const maxVisible = Math.max(...points.map((pt) => pt[series] ?? 0), 1);
+  const rows = points.map((pt) => {
+    const raw = pt[series];
+    return {
+      day: pt.day,
+      label: shortDayLabel(pt.day),
+      raw,
+      plotVal: raw === null ? Math.max(1, Math.round(maxVisible * 0.25)) : raw,
+      suppressed: raw === null,
+    };
+  });
+
+  const tabs: Array<{ id: DailySeriesKey; label: string }> = [
+    { id: "activeUsers", label: say("adminTrendActive") },
+    { id: "savedInspirations", label: say("adminTrendInspirations") },
+    { id: "newAccounts", label: say("adminTrendNewAccounts") },
+  ];
+
+  return (
+    <div className="waka-adm-stack-sm" data-daily-trend-chart>
+      <div className="waka-adm-chips" role="tablist" aria-label={say("adminTrendTitle")}>
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={series === tab.id}
+            className={`waka-adm-chip${series === tab.id ? " waka-adm-chip--active" : ""}`}
+            data-trend-series={tab.id}
+            onClick={() => setSeries(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="waka-adm-trend-box">
+        <ResponsiveContainer width="100%" height={204} minWidth={240}>
+          <BarChart data={rows} margin={{ top: 10, right: 12, left: -12, bottom: 2 }}>
+            <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
+            <XAxis
+              dataKey="label"
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: "var(--muted)", fontSize: 11 }}
+            />
+            <YAxis
+              allowDecimals={false}
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: "var(--muted)", fontSize: 11 }}
+            />
+            <Tooltip
+              cursor={{ fill: "color-mix(in srgb, var(--moon-warm) 5%, transparent)" }}
+              contentStyle={{
+                background: "var(--bg)",
+                border: "1px solid var(--line)",
+                borderRadius: 10,
+                color: "var(--ink)",
+                fontSize: 12,
+              }}
+              labelFormatter={(_label, payload) => {
+                const entry = payload?.[0]?.payload as { day?: string } | undefined;
+                return entry?.day ?? String(_label);
+              }}
+              formatter={(_val, _name, entry) => {
+                const row = entry?.payload as { raw: AnalyticsCount } | undefined;
+                return [row?.raw === null ? heldText : String(row?.raw ?? 0), metricLabel];
+              }}
+            />
+            <Bar dataKey="plotVal" radius={[6, 6, 2, 2]} maxBarSize={44} isAnimationActive={false}>
+              {rows.map((entry) => (
+                <Cell
+                  key={entry.day}
+                  fill={
+                    entry.suppressed
+                      ? "color-mix(in srgb, var(--ink) 20%, transparent)"
+                      : series === "savedInspirations"
+                        ? "color-mix(in srgb, var(--moon-warm) 84%, var(--ink))"
+                        : "var(--moon-warm)"
+                  }
+                />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }
