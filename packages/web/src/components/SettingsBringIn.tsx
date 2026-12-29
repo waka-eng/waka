@@ -64,11 +64,10 @@ export function useBringIn(bringIn: BringIn | undefined) {
   const refused: MessageKey | null = found.kind === "others" ? "bringOthers" : found.kind === "many" && !several ? "bringNothing" : null;
   /* A longer paste was cut at the limit without a word (2026-12-29). */
   const long = !several && !refused && words.trim().length > KEEP_WORDS_LIMIT;
-  /* What a file did not bring in is last press's news once something is pasted. */
-  const troubled = bringIn?.trouble.join() ?? "";
-  const [heard, setHeard] = useState("");
-  const trouble = troubled && troubled !== heard ? bringIn!.trouble : [];
-  useEffect(() => { if (!troubled) setHeard(""); }, [troubled]);
+  /* What a file did not bring in is last press's news once something is pasted.
+     The next file's is news again, in the same words or not. */
+  const [heard, setHeard] = useState<MessageKey[]>();
+  const trouble = bringIn && bringIn.trouble !== heard ? bringIn.trouble : [];
   const save = async () => {
     if (!bringIn || busy.current || long || refused || !words.trim()) return;
     if (several) { bringIn.onSeveral({ ...several, ...(several.chat ? {} : { whole: words.trim() }) }); return; }
@@ -78,7 +77,7 @@ export function useBringIn(bringIn: BringIn | undefined) {
     finally { busy.current = false; setSaving(false); }
   };
   const phase = saving || state === "bringing" ? "bringing" as const : saved || (picked && state === "landed") ? "landed" as const : "idle" as const;
-  return { words, setWords: (next: string) => { setWords(next); setFailed(false); setHeard(troubled); }, save, saving, long, several: Boolean(several), refused, failed, trouble, phase };
+  return { words, setWords: (next: string) => { setWords(next); setFailed(false); setHeard(bringIn?.trouble); }, save, saving, long, several: Boolean(several), refused, failed, trouble, phase };
 }
 
 export function BringInGroups({ locale, bringIn, here }: { locale: SupportedLocale; bringIn: BringIn; here: ReturnType<typeof useBringIn> }): JSX.Element {

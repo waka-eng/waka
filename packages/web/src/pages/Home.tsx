@@ -6269,19 +6269,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (rest.length) startImport(rest, door);
       if (notes.length) setToBring({ notes, ...how });
       if (others || nothing) {
-        setImportNotice([others ? 'bringOthers' : 'bringNothing']);
-        importTimers.current.push(window.setTimeout(() => setImportNotice(null), IMPORT_NOTICE_MS));
+        /* each file is told for itself: an earlier one's end does not end this */
+        const said: MessageKey[] = [others ? 'bringOthers' : 'bringNothing'];
+        setImportNotice(said);
+        importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_NOTICE_MS));
       }
     });
   };
+  /* The bar's photo button is not on the bring page; its two doors are. */
+  const importTrouble = useMemo(() => (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'), [importNotice]);
   const settingsDoors = {
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
     ...(screenWay ? { onHomeScreen: () => navigate('/home-screen') } : {}),
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
-      /* The bar's photo button is not on that page; its two doors are. */
-      trouble: (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'),
+      trouble: importTrouble,
       myName, onSeveral: setToBring,
       onPhotos: () => importPhotosRef.current?.click(),
       onFiles: () => importFilesRef.current?.click(),

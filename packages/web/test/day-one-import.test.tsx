@@ -401,6 +401,11 @@ it('takes nothing from a chat with somebody else, pasted or as a file, and says 
   await typeInto(inSettings<HTMLTextAreaElement>('textarea')!, chat);
   expect(inSettings('.waka-settings-line [role="alert"]')?.textContent).toContain('someone else’s words');
   expect(inSettings<HTMLButtonElement>('[data-settings-commit]')!.disabled).toBe(true);
+  /* a second file is told for itself, in the same words as the first */
+  await typeInto(inSettings<HTMLTextAreaElement>('textarea')!, '');
+  expect(inSettings('.waka-settings-line [role="alert"]')).toBeNull();
+  await pick('files', [new File([chat], 'KakaoTalk_Chats_2.txt', { type: 'text/plain' })]); await settle();
+  expect(inSettings('.waka-settings-line [role="alert"]')?.textContent, 'the second file was refused without a word').toContain('someone else’s words');
   expect(document.querySelector('.waka-bring')).toBeNull();
   expect(vi.mocked(createInspiration)).not.toHaveBeenCalled(); expect(vi.mocked(presignAttachment)).not.toHaveBeenCalled();
   expect(waiting()).toEqual([]);
