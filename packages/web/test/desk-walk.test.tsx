@@ -113,8 +113,17 @@ it('lets a photo with no words be its own card, side by side, from 641px up', ()
   expect(css.slice(at, at + 900)).toMatch(/li:has\(> \.waka-days-save--picture\):not\(:has\(\.waka-days-words\)\) \{ flex: 0 0 auto; \}/);
 });
 
-it('does not draw a public page as the small Public word it shares a name with', () => {
-  const at = css.indexOf('.onb.waka-public {');
-  expect(css.slice(0, at).trimEnd().endsWith('@media (min-width: 640px) {')).toBe(true);
-  expect(css.slice(at, at + 200)).toMatch(/justify-self: stretch;[^}]*margin-block: 0;/);
+it('gives the small Public word a name no part of the public page has, and the page no rules to undo it', () => {
+  const names = (file: string) => new Set([...source(file).matchAll(/className="([^"]*)"/g)].flatMap(match => match[1]!.split(' ')).filter(name => name.startsWith('waka-')));
+  const page = names('pages/PublicProfile.tsx');
+  expect(page).toContain('waka-public');
+  expect([...names('components/PublicChoice.tsx')].filter(name => page.has(name))).toEqual([]);
+  expect(css, 'a rule for a control is on the page').not.toMatch(/\.waka-public(?![\w-])/);
+});
+
+it('says the public page\'s line in the bubble home says its lines in', () => {
+  expect(source('pages/PublicProfile.tsx')).toMatch(/<h1 className="jar-char-bubble-of waka-public-title">/);
+  const said = [...css.matchAll(/\.waka-public-bubble[^{]*\{([^}]*)\}/g)].map(rule => rule[1]).join('');
+  expect(said, 'the bubble has a side of its own').not.toMatch(/text-align|align-items/);
+  expect(css).toMatch(/\.waka-public-bubble \{ max-width: min\(320px, 100%\); \}/);
 });

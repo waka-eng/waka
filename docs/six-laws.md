@@ -567,6 +567,9 @@ creature under words, seen at 390 high.
 The small 비공개 / 공개 word took the class a public page already had, and its
 rules landed on the page: at a desk the whole page was 369px against the left
 edge with its sentence cut. Nobody looked at the page when the word shipped.
+The word has a name of its own now (`waka-public-choice`), so the page is right
+at every width, a phone too, and its bubble is home's: same measure, label and
+sentence, centred. No ruling had set it to the left.
 And "drag and drop screenshots right into the Waka surface" (2026-12-27) was
 true of home and the notepad only: over a chat it did nothing, and over any
 other page the browser opened the picture in WAKA's place. Pasted words on home

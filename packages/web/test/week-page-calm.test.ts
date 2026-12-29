@@ -24,7 +24,8 @@ it("centres the words of the bubble that only asks: its row cancels the bubble's
 it("gives the talk's note an edge, lit while it is written in, and stands its two acts side by side", () => {
   expect(rule(".waka-moment-note-paper")).toContain("box-shadow: var(--act-ring-rest)");
   expect(rule(".waka-moment-note-paper:focus-within")).toContain("box-shadow: var(--act-ring)");
-  expect(rule(".waka-moment-note-row > .waka-public")).not.toMatch(/margin-(left|inline):[^;]*auto/);
+  expect(rule(".waka-moment-note-row > .waka-public-choice")).toContain("margin-block: 0");
+  expect(rule(".waka-moment-note-row > .waka-public-choice")).not.toMatch(/margin-(left|inline):[^;]*auto/);
 });
 
 it("puts the way back at the column's start and the save at its end, and holds no circle unseen", () => {
