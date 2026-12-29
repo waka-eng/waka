@@ -25,7 +25,7 @@
  */
 
 import { WeekOutboxFlush } from "./components/WeekOutboxFlush";
-import React, { Suspense, lazy, useEffect, useLayoutEffect } from "react";
+import React, { Suspense, lazy as comesAlone, useEffect, useLayoutEffect } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
@@ -53,6 +53,7 @@ import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 import { letIn, useWayThrough } from './lib/front-door';
+import { dressed } from './lib/dress';
 import { bringTheRest, bringWords, wordsForThisVisit } from './lib/i18n/words';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
@@ -112,6 +113,8 @@ import { startSharpnessReadout } from "./lib/sharpness-readout";
   is worse than no comment — it is a map of a building that has been pulled
   down, and the next person reads it as the current shape of the product.
 */
+/* A page of its own file waits for the app's sheet too, which comes late behind a hello (`lib/dress.ts`). */
+const lazy = <T extends React.ComponentType<any>>(open: () => Promise<{ default: T }>) => comesAlone(() => Promise.all([open(), dressed()]).then(([page]) => page));
 const openHome = () => import("./pages/Home");
 const HomePage = lazy(openHome);
 // Secondary routes load their own screens. Days must not pull its
@@ -133,7 +136,9 @@ const PasswordFirst = lazy(() => import("./pages/PasswordFirst"));
 /* In the build only where it is asked for (`vite.config.ts`); elsewhere neither the page nor its address is there. */
 const FilmTry = import.meta.env.VITE_FILM_TRY === "1" ? lazy(() => import("./pages/FilmTry")) : null;
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
-const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
+/* All but this one: the hello's sheet has its rules. */
+const openWelcome = () => import("./components/onboarding/Welcome");
+const WelcomePage = comesAlone(() => openWelcome().then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
 const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_MOBILE_DIAGNOSTICS === '1' ? lazy(() => import('./pages/MobileChecks')) : null;
@@ -194,7 +199,7 @@ function OnboardingRoute() {
      three questions' page and home were asked for only once the server had said
      yes, and on a hall's line home alone was three seconds more. */
   const newcomer = !isLoading && !isAuthenticated && !unanswered;
-  useEffect(() => { if (newcomer) void openOnboarding().then(openHome).catch(() => undefined); }, [newcomer]);
+  useEffect(() => { if (newcomer) void openWelcome().then(dressed).then(openOnboarding).then(openHome).catch(() => undefined); }, [newcomer]);
   if (isLoading) return <LoadingHome />;
   if (!isAuthenticated && unanswered) return <NotReached askAgain={askAgain} />;
   if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;

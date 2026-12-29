@@ -19,7 +19,8 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The hello is rendered as
  * shipped; `fetch` is spied on only to show it is never called; the
- * stylesheet, the sources and the two catalogues are read as text.
+ * stylesheet, the sources and the two catalogues are read as text,
+ * and `helpers/whole-words` puts every word of both in, as the app has them.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";

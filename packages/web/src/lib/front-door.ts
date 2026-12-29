@@ -18,6 +18,8 @@ export type Way = "account" | "sign-in";
 export interface HelloAhead {
   /** The hello's own sheet is here; false when it could not be had. */
   dressed: Promise<boolean>;
+  /** The app's own, which can wait (`lib/dress.ts`). */
+  sheets: string[];
   /** Asks for the typeface's files, once nothing else wants the line. */
   faces: () => void;
 }

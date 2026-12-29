@@ -16,7 +16,7 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 
 web = Path(__file__).resolve().parent.parent
-KEYS = ["companionLightUp", "loading", "onboardingBegin", "onboardingHello", "onboardingShownFirst", "onboardingShownOf", "onboardingShownSecond", "onboardingSignInLine", "profileLanguageLabel"]
+KEYS = ["companionLightUp", "loading", "notReached", "onboardingBegin", "onboardingHello", "onboardingShownFirst", "onboardingShownOf", "onboardingShownSecond", "onboardingSignInLine", "profileLanguageLabel", "worldRetry"]
 messages = web / "src/lib/i18n/messages"
 hello = {one: {key: words[key] for key in KEYS} for one in ("en-US", "ko-KR") for words in [json.loads((messages / f"{one}.json").read_text("utf8"))]}
 (messages / "hello.json").write_text(json.dumps(hello, ensure_ascii=False, indent=2) + "\n", "utf8")

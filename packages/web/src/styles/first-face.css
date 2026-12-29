@@ -11,7 +11,7 @@
   font-weight: 45 920;
   font-display: swap;
   src: url("../fonts/first-face.woff2") format("woff2-variations");
-  unicode-range: U+20, U+2C, U+2E, U+41, U+42, U+44, U+45, U+49, U+4A, U+4B, U+4C, U+52, U+53, U+54, U+57, U+5B, U+5D, U+61, U+64, U+65, U+67, U+68, U+69, U+6A, U+6B, U+6C, U+6D, U+6E, U+6F, U+70, U+72, U+73, U+74, U+75, U+76, U+77, U+79, U+7B, U+7D, U+B7, U+AC00, U+AC78, U+ACE0, U+AD6D, U+ADF8, U+AE30, U+B294, U+B2E4, U+B300, U+B35C, U+B3C4, U+B450, U+B4E4, U+B514, U+B5A8, U+B77C, U+B78C, U+B7EC, U+B7F0, U+B85C, U+B9AC, U+B9B0, U+B9B4, U+B9CC, U+B9D0, U+BA74, U+BAA9, U+BAB0, U+BC1D, U+BCF4, U+BD88, U+C0AC, U+C11C, U+C18C, U+C2DC, U+C55E, U+C5B4, U+C5B8, U+C5D0, U+C624, U+C694, U+C774, U+C778, U+C791, U+C7A5, U+C800, U+C911, U+C9C0, U+D14C, U+D558, U+D55C, U+D574, U+D788;
+  unicode-range: U+20, U+2C, U+2E, U+41, U+42, U+43, U+44, U+45, U+49, U+4A, U+4B, U+4C, U+52, U+53, U+54, U+57, U+5B, U+5D, U+61, U+63, U+64, U+65, U+67, U+68, U+69, U+6A, U+6B, U+6C, U+6D, U+6E, U+6F, U+70, U+72, U+73, U+74, U+75, U+76, U+77, U+79, U+7B, U+7D, U+B7, U+2019, U+AC00, U+AC78, U+ACB0, U+ACE0, U+AD6D, U+ADF8, U+AE08, U+AE30, U+B294, U+B2E4, U+B300, U+B35C, U+B3C4, U+B450, U+B4E4, U+B514, U+B5A8, U+B77C, U+B78C, U+B7EC, U+B7F0, U+B85C, U+B9AC, U+B9B0, U+B9B4, U+B9CC, U+B9D0, U+BA74, U+BAA9, U+BAB0, U+BC1D, U+BCF4, U+BD88, U+C0AC, U+C11C, U+C18C, U+C218, U+C2DC, U+C55E, U+C5B4, U+C5B8, U+C5C6, U+C5D0, U+C5F0, U+C624, U+C694, U+C740, U+C774, U+C778, U+C791, U+C7A5, U+C800, U+C911, U+C9C0, U+D14C, U+D558, U+D55C, U+D560, U+D574, U+D788;
 }
 /* And the letters of the page its press opens, which comes with the app and
    before the whole typeface: without them its bubble stood a line taller, and
@@ -21,5 +21,5 @@
   font-weight: 45 920;
   font-display: swap;
   src: url("../fonts/next-face.woff2") format("woff2-variations");
-  unicode-range: U+28, U+29, U+2D, U+43, U+46, U+47, U+4F, U+50, U+55, U+59, U+62, U+63, U+66, U+22EF, U+AC1C, U+ACC4, U+AD00, U+B274, U+B3FC, U+B4A4, U+B4E0, U+BA3C, U+BA54, U+BC00, U+BC29, U+BC88, U+BCF5, U+BCFC, U+BD80, U+BE0C, U+BE44, U+C18D, U+C218, U+C548, U+C571, U+C57D, U+C5F4, U+C678, U+C6A9, U+C6B0, U+C744, U+C77C, U+C788, U+C815, U+C8FC, U+CC98, U+CE68, U+D638;
+  unicode-range: U+28, U+29, U+2D, U+46, U+47, U+4F, U+50, U+55, U+59, U+62, U+66, U+22EF, U+AC1C, U+ACC4, U+AD00, U+B274, U+B3FC, U+B4A4, U+B4E0, U+BA3C, U+BA54, U+BC00, U+BC29, U+BC88, U+BCF5, U+BCFC, U+BD80, U+BE0C, U+BE44, U+C18D, U+C548, U+C571, U+C57D, U+C5F4, U+C678, U+C6A9, U+C6B0, U+C744, U+C77C, U+C788, U+C815, U+C8FC, U+CC98, U+CE68, U+D638;
 }
