@@ -13,7 +13,7 @@ import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/c
 import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
 import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
-import { notifyBroadcastFeedChanged, useBroadcastFeed } from '../lib/use-together-door';
+import { isBroadcastSetAside, notifyBroadcastFeedChanged, setAsideBroadcast, useBroadcastFeed } from '../lib/use-together-door';
 import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
@@ -34,6 +34,10 @@ import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { withoutRefused } from '../lib/just-refused';
+import { bodyAnswers } from '../lib/body-answer';
+import { useFeltHere, useReactionDay } from '../lib/felt-here';
+import type { LineReactionKind } from '../lib/line-reactions';
+import { FeelFive, FELT, FeltMark } from '../components/LineReactions';
 import { notPutOff, putOff } from '../lib/put-off';
 import { isTheSameSentence } from '../lib/same-thought';
 import { LEAD_AWAY_MS, useHeldReading, useLeadGlow } from '../lib/held-lead';
@@ -1528,7 +1532,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The patterns they said no to on this page: home says none of them again, not even until the reading is read again. */
   const [refusedHere, setRefusedHere] = useState<{ profileId: string | undefined; words: readonly string[] }>({ profileId: undefined, words: [] });
   const refusedWords = refusedHere.profileId === storageScope?.profileId ? refusedHere.words : NONE_REFUSED;
-  const standingNotes = useMemo(() => withoutRefused(notes, refusedWords), [notes, refusedWords]);
+  /* WHAT THEY FELT AT THE FIRST LINE (`components/LineReactions`). A no is not said again once
+     home is left, and until then it can be taken back where it was pressed. */
+  const refuseFelt = useCallback((words: string, no: boolean) => setRefusedHere(was => { const own = storageScope?.profileId, others = was.profileId === own ? was.words.filter(row => row !== words) : [];
+    return no || others.length !== (was.profileId === own ? was.words.length : 0) ? { profileId: own, words: no ? [...others, words] : others } : was; }), [storageScope?.profileId]);
+  /** What WAKA says it will do about the press just made, or that it did not arrive. */
+  const [feltSays, setFeltSays] = useState<{ body: string; key: MessageKey } | null>(null);
+  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); });
+  const standingNotes = useMemo(() => withoutRefused(feltHere.entries(notes), refusedWords), [notes, refusedWords, feltHere]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
   const { first: heldFirst, behind: linesBehind, allRead } = useHeldReading(standingNotes, { away: leadAway, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
@@ -2013,7 +2024,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     atWall.kind === 'self' && !offline ? storageScope : null,
     cohort.seats.length > 0,
   );
-  const leadSharedItem = atWall.kind === 'self' && !offline ? broadcastFeed.shared[0] ?? null : null;
+  const leadSharedItem = atWall.kind === 'self' && !offline ? broadcastFeed.shared.find((item) => !item.own) ?? null : null;
   const screenOffer = useHomeScreenOffer(), screenWay = useHomeScreenWay();
   const offersHomeScreen = Boolean(screenOffer) && atWall.kind === 'self' && !offline
     && (hasLead || keptStands.some(row => row.moment?.kind === 'thought' || row.moment?.kind === 'link'));
@@ -2031,18 +2042,25 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       ...says.filter(row => row.after).map(keptKey), ...(visits ? ['visit' as const] : []), ...(asksPrinciple ? ['asked' as const] : []),
       ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : []), ...(offersNotices ? ['notices' as const] : [])];
   }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen, offersNotices]);
+  const defaultPrompt =
+    promptLines[0] === 'broadcast' && leadSharedItem && isBroadcastSetAside(promptScope, leadSharedItem.id)
+      ? (promptLines.find((kind) => kind !== 'broadcast') ?? promptLines[0]!)
+      : promptLines[0]!;
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
-    ? promptLines[0]! : promptChoice.kind;
+    ? defaultPrompt : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
-  /* When broadcasted inspirations arrive after initial mount, surface the center
-     character bubble once per visit without overriding a manual dot switch. */
-  const broadcastShownForScope = useRef<string>('');
-  useEffect(() => {
-    if (!leadSharedItem || correcting || refused || mouthOpen || reviewing || charSay) return;
-    if (broadcastShownForScope.current === promptScope) return;
-    broadcastShownForScope.current = promptScope;
-    setPromptChoice({ scope: promptScope, kind: 'broadcast' });
-  }, [leadSharedItem, correcting, refused, mouthOpen, reviewing, charSay, promptScope]);
+  /* Broadcasted inspirations are Home's resting line until the person moves off
+     that exact lead item. Returning from Saves restores it before paint; a new
+     lead item from a later broadcast surfaces once without interrupting kept
+     lines, composing, chat, or another chosen dot. */
+  useLayoutEffect(() => {
+    if (!atNowView || !leadSharedItem || correcting || refused || mouthOpen || reviewing || charSay) return;
+    if (companionPrompt !== 'reading') return;
+    if (isBroadcastSetAside(promptScope, leadSharedItem.id)) return;
+    const chosen = { scope: promptScope, kind: 'broadcast' as const };
+    promptChoiceRef.current = chosen;
+    setPromptChoice(chosen);
+  }, [atNowView, leadSharedItem, correcting, refused, mouthOpen, reviewing, charSay, companionPrompt, promptScope]);
   /* A LINE THAT WENT IS NO LONGER WHAT THEY CHOSE (review, 2026-12-28): the
      choice was kept for a dot that had gone, so the next one of its kind came up
      in the bubble with no press. A pair's dot goes only while something else is
@@ -2576,7 +2594,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     else if (hunch) setHunchStep(was => was ?? { phase: 'asking', old: hunch.body, typed: left.text });
   }, [notes, lead, leadSaid, hunch, standingAsAgent, offline, storageScope]);
   /** The next line, or the one a dot names. */
-  const creatureSpeaks = useCallback((to?: CompanionPrompt) => {
+  const creatureSpeaks = useCallback((to?: CompanionPrompt, opts?: { fromUser?: boolean }) => {
     if (!atNowView || reviewing) return;
     if (notQuiteRef.current?.phase === 'heard') { setNotQuite(null); return; }
     if (reviewRetry) loadClaims();
@@ -2593,6 +2611,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const passImport = askToImportRef.current && noneSavedRef.current;
     /* past the ask, the first line is the reading's (its ask, at none) */
     const next = passImport && promptLines[0] === 'reading' ? 'reading' : to && promptLines.includes(to) ? to : promptLines[((current ? promptLines.indexOf(current) : -1) + 1) % promptLines.length]!;
+    /* Moving off a broadcast via creature tap (only when currently reading it) or
+       pressing another dot sets aside that exact lead item for this page load;
+       programmatic resets to 'reading' never do. */
+    if (((to === undefined && current === 'broadcast') || opts?.fromUser) && next !== 'broadcast' && leadSharedItem) {
+      setAsideBroadcast(promptScope, leadSharedItem.id);
+    }
     pendingLine.current = next;
     /* THE CAPTURED LINE, NOT THE REF AT FIRE TIME. The ref is written back
        to the line on screen at every render, so reading it 480ms later said
@@ -2646,7 +2670,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     document.addEventListener('keydown', away, true);
     setDissolving(true);
     dissolveTimer.current = window.setTimeout(speak, still ? DUR.fade : DUR.dissolve);
-  }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay, breathe, endDissolve, stillBubbles]);
+  }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, leadSharedItem, setCharSay, breathe, endDissolve, stillBubbles]);
   const cancelDissolveRef = useRef(cancelDissolve); cancelDissolveRef.current = cancelDissolve;
   /* A SAVE OPENED FROM A LINE COMES BACK TO THAT LINE (2026-12-28): closed,
      it used to land on the first one, not the one that was pressed. Its own
@@ -5602,6 +5626,33 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => { if (savedNow || sittingOver) principleVisitDone(askingProfileId); }, [savedNow, sittingOver, askingProfileId]);
   const principleAsks = askedPrinciple !== null && notQuite === null && (hasLead ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen);
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
+  /* A line of a reading, this one or an earlier one, as it was written: not a pattern, a principle or their own words over it. */
+  const feelable = leadSaid && !leadSaid.old && (!leadSaid.from || leadSaid.from === 'earlier') && !standingAsAgent && notQuite === null ? leadSaid : null;
+  const leadFelt = feelable ? feltHere.of(feelable.body, feelable.reaction) : null;
+  useReactionDay(readingPlaceFree && !leadAway && atNowView ? feelable?.id ?? null : null, leadFelt);
+  /** Nothing to press that could be lost. */
+  const unheard = useNetworkGone() || offline;
+  const feltFrom = useRef<DOMRect | null>(null);
+  const [feelOpen, setFeelOpen] = useState(false);
+  /** The five are named until they have pressed one, once. */
+  const [feltOnce, setFeltOnce] = useState(false);
+  const feltOnceKey = storageScope?.profileId ? `waka:felt-once:${storageScope.profileId}` : null;
+  useEffect(() => { if (feltOnceKey) try { setFeltOnce(localStorage.getItem(feltOnceKey) !== null); } catch { /* they are named again */ } }, [feltOnceKey]);
+  const feltKnown = feltOnce || Boolean(notes?.some(row => row.reaction || row.also?.some(one => one.reaction)));
+  /* A no stands under their eyes until they leave, so it can be taken back; then it is not said again. */
+  const feltNo = leadFelt?.kind === 'no' ? feelable!.body : null;
+  useEffect(() => { if (!leadAway) return; setFeltSays(null); setFeelOpen(false); if (feltNo) refuseFelt(feltNo, true); }, [leadAway, feltNo, refuseFelt]);
+  const giveFeeling = (kind: LineReactionKind | null, from?: DOMRect) => {
+    if (!feelable) return;
+    feltFrom.current = kind && from ? from : null;
+    feltHere.give(feelable, kind);
+    setFeltSays(kind ? { body: feelable.body, key: FELT[kind].says } : null); setFeelOpen(false);
+    feel('light');
+    if (kind) {
+      pressFlareRef.current?.(); bodyAnswers(simApiRef.current, kind);
+      setFeltOnce(true); if (feltOnceKey) try { localStorage.setItem(feltOnceKey, '1'); } catch { /* they are named again */ }
+    } else window.requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-feel-open')].find(node => node.offsetParent !== null)?.focus({ preventScroll: true }));
+  };
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
     : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree, leadSaid?.id);
@@ -9275,11 +9326,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const pastFrom = useRef(false);
   const openPast = () => { pastFrom.current = false; viewNavigation.write({ ...EMPTY_VIEW, open: 'past' }); };
   const toPast = past.thoughts.length > 1 ? { label: say('pastOpens'), run: openPast } : undefined;
+  const feltAt = (one: ApiPastThought) => one.theirs ? null : feltHere.of(one.text, one.reaction ? { kind: one.reaction, at: one.at, days: [] } : null)?.kind ?? null;
   /** A thought of before, as the page every line has: what it came from, and a chat on it.
       No share yet: a picture is of home (`HomePicture`), and home says today's line. */
   const pastLine = (one: ApiPastThought): LineContent => {
     const entry = { id: one.id, body: one.text, asks: [], chatId: null, groundSaves: one.groundSaves } as unknown as Entry, chat = chatOnEntryNow(entry);
     return { id: one.id, line: one.text, saves: inOrder(pageSaves(one.groundSaves)),
+      acts: !unheard && feltAt(one) ? [{ label: say('feelRemove'), run: () => { feltHere.give({ id: one.id, body: one.text }, null); backPage(); } }] : undefined,
       ask: offline || one.theirs ? undefined : chat ? goOn(chat) : askUnder(one.text, [one.text], words => chatOnEntry(entry, words), aboutEntry(entry)) };
   };
   const entryLine = (entry: Entry): LineContent => {
@@ -9423,6 +9476,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       chat that answers it (its words open the page). Offline it is the page. */
   const entryRow = (entry: Entry): BubbleRow | undefined => { if (entry.from === 'nothing') return undefined;
     const page = entryLine(entry);
+    /* They want to do something about it: the row is the way, and nothing is asked of a model until it is pressed. */
+    if (entry === lead && leadFelt?.kind === 'try' && !unheard) return { chat: true, disabled: talking, label: say('feelTryRow'), run: () => chatOnEntry(entry, say('feelTryAsk'), true) };
     return asksOrOffers(entry.body) && page.ask ? { chat: true, disabled: talking, ...page.ask } : pageRow(page); };
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place, and its one way back is the principle, open as it was. */
@@ -11283,12 +11338,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {promptLines.map((kind, index) => <button key={kind} type="button" className="jar-char-line-go"
                   aria-label={formatMessage(locale, 'worldCreatureLine', { n: index + 1, count: promptLines.length })}
                   aria-current={kind === companionPrompt ? 'true' : undefined}
-                  onClick={() => creatureSpeaks(kind)}>
+                  onClick={() => creatureSpeaks(kind, { fromUser: true })}>
                   <span className={kind === companionPrompt ? 'jar-char-line jar-char-line--on' : 'jar-char-line'} />
                 </button>)}
               </span>
             );
           })() : null}
+          {/* WHAT THEY FELT AT IT, UNDER WAKA, where there was only dark: nothing above it moves for it. */}
+          {feelable && readingPlaceFree && !backgroundHidden && homeChromeShown && !firstLineHeld ? (
+            <div className="waka-feel-under">
+              {!leadFelt && !unheard ? <FeelFive className="waka-feel--under" locale={locale} words={!feltKnown} onFeel={giveFeeling} /> : null}
+              <p className="waka-feel-says" role="status" lang={locale}>{feltSays?.body === feelable.body ? say(feltSays.key) : null}</p>
+            </div>
+          ) : null}
           {introSays ? <IntroductionBubble intro={intro} locale={locale} /> : null}
           {/* The preview rises on Say hello; the chat opens on Start a chat.
               Each is the person's own press answered, over the visit. */}
@@ -11714,7 +11776,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               Share are its page's (`entryLine`). */}
                           <span className="jar-char-bubble-of" role="heading" aria-level={1}>{say('worldTopOfMind')}</span>
                           <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} old={lead.old} locale={locale}
-                            row={lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage ? pageRow(leadPage) : undefined} picture={lead.from === 'nothing' ? undefined : toPicture} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
+                            row={lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage ? pageRow(leadPage) : undefined} picture={lead.from === 'nothing' ? undefined : toPicture} feel={feelable && !leadFelt && !unheard ? { label: say('feelOpen'), open: feelOpen, toggle: () => setFeelOpen(open => !open), five: <FeelFive className="waka-feel--row" locale={locale} onFeel={giveFeeling} /> } : undefined} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
+                          {leadFelt ? <FeltMark kind={leadFelt.kind} locale={locale} from={feltFrom} onTakeBack={unheard ? undefined : () => giveFeeling(null)} /> : null}
                         </>
                       ) : agentSays ? (
                         /* ═══ AND ON ITS WALL, THE AGENT'S OWN ══════════
@@ -11865,7 +11928,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   type="button"
                   className="waka-broadcast-bubble-btn"
                   data-act="open-broadcast"
-                  onClick={() => navigate(`/lists/${leadSharedItem.listId}?item=${encodeURIComponent(leadSharedItem.id)}`, { state: { from: '/' } })}
+                  onClick={() => navigate(`/lists/waiting?item=${encodeURIComponent(leadSharedItem.id)}`, { state: { from: '/' } })}
                 >
                   <span className="jar-char-bubble-of" lang={textLang(leadSharedItem.groupName)}>
                     {leadSharedItem.groupName}
@@ -13681,7 +13744,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
           shared: broadcastFeed.shared,
           archived: broadcastFeed.archived,
           showTabs: broadcastFeed.shared.length > 0 || broadcastFeed.archived.length > 0 || cohort.seats.length > 0,
-          onOpenItem: (item) => navigate(`/lists/${item.listId}?item=${encodeURIComponent(item.id)}`, { state: { from: '/?open=saves' } }),
+          onOpenItem: (item) =>
+            navigate(
+              item.dismissedAt || item.own
+                ? `/lists/${item.listId}?item=${encodeURIComponent(item.id)}`
+                : `/lists/waiting?item=${encodeURIComponent(item.id)}`,
+              { state: { from: '/?open=saves' } },
+            ),
           onSaved: (itemId) => {
             broadcastFeed.markSavedLocally(itemId);
             notifyBroadcastFeedChanged(storageScope.profileId);
@@ -13744,7 +13813,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
       {lineAsked ? <LinePage key={lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} gesture={viewNavigation.href} onBack={pDraft ? leavePDraft : backPage} /> : null}
-      {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} cards={pageSaves} locale={locale} gesture={viewNavigation.href} onBack={backPage}
+      {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
         onOpen={one => { pastFrom.current = true; openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}
         onSave={id => openGroundSave(id)} /> : null}
       {openPrinciple && !principlesCrossing ? <LinePage key={openPrinciple.id} content={openPrinciple} arrives={lineArrives.current} locale={locale} asking={talking}

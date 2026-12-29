@@ -149,12 +149,12 @@ export async function cookieSession(c: Context): Promise<{ session: Authenticate
 
 /**
  * Mint a browser session for a profile and set its cookie. A guest's ends
- * with the guest; every other one lasts the usual thirty days. Pass `tx` to
+ * with the guest; every other one lasts thirty days from its last use. Pass `tx` to
  * make the session row commit with whatever made it valid (a keep).
  */
 export async function issueBrowserSession(c: Context, input: { profileId: string; email: string; expiresAt?: Date },
   tx?: Pick<Db, 'insert'>): Promise<{ token: string; sessionId: string }> {
-  const token = await signSessionToken({ profileId: input.profileId, email: input.email });
+  const token = await signSessionToken({ profileId: input.profileId, email: input.email, ...(input.expiresAt ? {} : { stays: true }) });
   const row = await createSessionRow({ profileId: input.profileId, token, deviceLabel: describeUserAgent(c.req.header('user-agent')),
     ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) }, tx);
   setBrowserSessionCookie(c, token, input.expiresAt);

@@ -31,6 +31,7 @@
  *   - the cohort refuses the placement: the save stays, private.
  */
 import { createInspiration, fetchInspiration, fetchInspirationSaveRequest, type ApiInspiration, type CreateInspirationRequest } from "./api";
+import { addInspirationReflection } from "./api/inspirations";
 import { ApiError } from "./api/http";
 import { forgetTalks } from "./talk-notes";
 import { forgetCohortPlacements, placeSaveInCohort } from "./cohort-placement";
@@ -45,11 +46,21 @@ import { forgetDevice, profileStorageKey, type ProfileStorageScope } from "./pro
 
 export interface WeekPlacement { groupId: string; momentId: string | null }
 type Door = CreateInspirationRequest["arrivedVia"];
+export interface WaitingThought {
+  question: string;
+  answer: string;
+  requestId: string;
+}
+
 export interface WaitingSave {
   text: string; media: InspirationDraftMedia[]; arrivedVia?: Door;
   /** A save that was already being sent goes on under its own id, with the
       exact words it was sent with: it may have reached the server. */
   sent?: { requestId: string; input: CreateInspirationRequest };
+  /** Known server inspiration id when only a follow-up thought still needs delivery. */
+  inspirationId?: string;
+  /** Optional thought written alongside a broadcasted inspiration so it survives leaving offline. */
+  thought?: WaitingThought;
   /** One of many brought in at once: `behind` while more follow it, `last` for the one that speaks for them. */
   among?: "behind" | "last";
   /** Already refused by the server: kept to be opened, never sent. */
@@ -62,6 +73,7 @@ interface OutboxEntry {
   /** The exact body, once it is known; never changed after it was sent. */
   input?: CreateInspirationRequest; arrivedVia?: Door;
   sent?: true; tries?: number; among?: WaitingSave["among"]; refused?: true; inspirationId?: string;
+  thought?: WaitingThought;
 }
 
 function key(scope: ProfileStorageScope): string {
@@ -106,6 +118,16 @@ function tell(news: OutboxNews): void { for (const watcher of [...watching]) wat
 /** How many saves are still waiting to be sent (never shown as a number). `own`: leaving out many brought in at once. */
 export function weekOutboxWaiting(scope: ProfileStorageScope, own = false): number {
   return read(scope).filter((row) => !row.refused && !(own && row.among)).length;
+}
+/** Broadcasted item ids whose save is currently queued in the outbox (excluding refused). */
+export function listItemsWaiting(scope: ProfileStorageScope): Set<string> {
+  const ids = new Set<string>();
+  for (const row of read(scope)) {
+    if (row.refused) continue;
+    const itemId = row.input?.fromList?.itemId;
+    if (typeof itemId === "string" && itemId) ids.add(itemId);
+  }
+  return ids;
 }
 /** Everyone on this account something waits for, them first: an agent's memory
     has a line of its own, and nobody signs in as an agent to send it. */
@@ -155,7 +177,7 @@ export async function enqueueWeekSaves(scope: ProfileStorageScope, pieces: Waiti
   const entries: OutboxEntry[] = [];
   for (const piece of pieces) {
     const entry: OutboxEntry = { requestId: piece.sent?.requestId ?? crypto.randomUUID(), placement, createdAt: Date.now(),
-      ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.refused ? { refused: true as const } : {}), ...(piece.among ? { among: piece.among } : {}) };
+      ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.inspirationId ? { inspirationId: piece.inspirationId } : {}), ...(piece.thought ? { thought: piece.thought } : {}), ...(piece.refused ? { refused: true as const } : {}), ...(piece.among ? { among: piece.among } : {}) };
     if (piece.media.some((item) => item.blob)) {
       const draft = { ...newInspirationDraft(piece.text), media: piece.media.map(({ uploadError: _, ...item }) => item), revision: 1, queued: true as const };
       try { await writeInspirationDraft(scope, draft, 0); entry.draftId = draft.id; }
@@ -310,10 +332,34 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
     made = await within(signal, (own) => createInspiration(body, { ...owner, requestId: entry.requestId, signal: own }));
     id = made.id;
   }
-  /* Recorded before the placement, so a placement that fails never makes a
+  /* Recorded before the placement and thought, so a later failure never makes a
      second save. */
   if (!entry.inspirationId) { await mark({ inspirationId: id }); await settleFiles(scope, entry, id); }
   if (made) landed(made);
+  if (entry.thought) {
+    try {
+      await within(signal, (own) =>
+        addInspirationReflection(
+          id!,
+          { question: entry.thought!.question, answer: entry.thought!.answer },
+          { ...owner, requestId: entry.thought!.requestId, signal: own },
+        ),
+      );
+      await mark({ thought: undefined });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      const verdict = verdictOf(error);
+      const deletedParent =
+        error instanceof ApiError && error.status === 404 && !(await anotherAccountHere(scope.accountId));
+      if (verdict === "refused" || verdict === "gone" || deletedParent) {
+        /* A permanently rejected thought (or one whose parent save was deleted)
+           must not block the outbox line behind it. */
+        await mark({ thought: undefined });
+      } else {
+        throw error;
+      }
+    }
+  }
   /* It waits with every other press about where a save stands, one for each
      save: kept here too, this older one could go after a later "make it
      private" (2026-12-29). Refused, the save stays, private. It is written
@@ -331,9 +377,13 @@ export async function reopenRefused(scope: ProfileStorageScope, requestId: strin
   const entry = read(scope).find((row) => row.requestId === requestId);
   if (!entry) return null;
   const row = entry.draftId ? await loadInspirationDraft(scope, entry.draftId) : null;
-  const text = row?.text || entry.input?.text || "";
+  const baseText = row?.text || entry.input?.text || "";
+  const thoughtText = entry.thought?.answer?.trim() ?? "";
+  const text = thoughtText && !baseText.includes(thoughtText)
+    ? (baseText ? `${baseText}\n\n${thoughtText}` : thoughtText)
+    : baseText;
   try {
-    if (row) await writeInspirationDraft(scope, { ...row, queued: undefined, revision: row.revision + 1, updatedAt: Date.now() }, row.revision);
+    if (row) await writeInspirationDraft(scope, { ...row, text, queued: undefined, revision: row.revision + 1, updatedAt: Date.now() }, row.revision);
     else await writeInspirationDraft(scope, { ...newInspirationDraft(text), revision: 1 }, 0);
   } catch (error) { if (row) throw error; }
   await change(scope, (rows) => rows.filter((one) => one.requestId !== requestId));

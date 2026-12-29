@@ -49,6 +49,7 @@ export interface ApiReaderBroadcastFeedItem {
   saveTimes: number;
   publishedAt: string;
   dismissedAt: string | null;
+  own?: boolean;
 }
 
 export interface ApiReaderBroadcastFeed {

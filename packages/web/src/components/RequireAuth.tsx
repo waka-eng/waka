@@ -27,7 +27,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
-import { hasSignedInHere, useAuth } from "../lib/auth-context";
+import { hasSignedInHere, sessionEndedHere, useAuth } from "../lib/auth-context";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { onboardingExit } from "../lib/onboarding-progress";
 import { safeInAppPath } from "../lib/sign-in-destination";
@@ -81,12 +81,12 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
        here — meets onboarding's first screen, which carries the sign-in
        line. A link that needs an account (any other address, or `/` with a
        view in its query) goes to the sign-in beat with its destination kept,
-       and so does a session that just ended or a server that did not answer
+       and so does a session that has ended or a server that did not answer
        (they are somebody who was signed in). A share handed in is sign-in only where
        somebody has signed in before: from anyone else it is a first visit,
        which gets the same front door, and what they shared waits in this tab
        through it (`sharesAtTheDoor`; 2026-12-28). */
-    const arriving = from === "/" && !owner && !serverUnreachable && !(sharesAtTheDoor().length && hasSignedInHere());
+    const arriving = from === "/" && !owner && !sessionEndedHere() && !serverUnreachable && !(sharesAtTheDoor().length && hasSignedInHere());
     if (arriving) return <Navigate to="/onboarding" replace />;
     return <Navigate to="/login" replace state={owner ? { from, owner } : { from }} />;
   }

@@ -12,13 +12,15 @@
  *                every other total (`outcomes-report.ts`): these add up to the
  *                cohort, so a team of three hides every team's number.
  *
- * Read for one thing, choosing who might meet (`meeting-round.ts`). The rows go
- * when their student leaves or is erased.
+ * Read for two things: choosing who might meet (`meeting-round.ts`), and which of
+ * several moments at one time a student's save was made in (`moment-clock.ts`).
+ * The rows go when their student leaves or is erased.
  */
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { cohortGroupingMembers, cohortGroupings, groupMembers, groupMoments, groups, type CohortGroupingKind } from '../db/index.js';
 import type { getDb } from './db.js';
+import type { Mine } from './moment-clock.js';
 import { heldBack, tooFew } from './outcomes-report.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -32,11 +34,18 @@ const inOrder = <T extends GroupingSeen>(rows: T[]): T[] => rows.sort((a, b) => 
   || a.label.localeCompare(b.label, 'ko', { numeric: true }) || (a.id < b.id ? -1 : 1));
 
 /** The organizer's list, and which of it is mine. Never whose else. */
-export async function listGroupings(db: Db, groupId: string, profileId: string): Promise<Array<GroupingSeen & { mine: boolean }>> {
+export async function listGroupings(db: Pick<Db, 'select'>, groupId: string, profileId: string): Promise<Array<GroupingSeen & { mine: boolean }>> {
   const rows = await db.select({ id: cohortGroupings.id, kind: cohortGroupings.kind, label: cohortGroupings.label, mine: isNotNull(cohortGroupingMembers.profileId).mapWith(Boolean) })
     .from(cohortGroupings).leftJoin(cohortGroupingMembers, and(eq(cohortGroupingMembers.groupingId, cohortGroupings.id), eq(cohortGroupingMembers.profileId, profileId)))
     .where(eq(cohortGroupings.groupId, groupId));
   return inOrder(rows);
+}
+
+/** For a schedule read with somebody in mind: is this team's, bus's or tour's moment theirs (`moment-clock.ts`)? */
+export async function whoseMoments(db: Pick<Db, 'select'>, groupId: string, profileId: string): Promise<(groupingId: string) => Mine> {
+  const every = await listGroupings(db, groupId, profileId), said = new Set(every.filter((one) => one.mine && one.kind !== 'tour').map((one) => one.kind));
+  const known = new Map(every.map((one) => [one.id, one.mine || (said.has(one.kind) ? false : null)]));
+  return (groupingId) => known.get(groupingId) ?? null;
 }
 
 /**

@@ -32,7 +32,7 @@ import { SayBubble } from "./SayBubble";
 
 /** The creature and the one thing it says. `over` stands above its bubble, on
     the night: what the sentence was made from (the hello's example). */
-export function Said({ over, line, lineLang, lineRole, note, sayKey, titleId, noteRole = "status" }: {
+export function Said({ over, line, lineLang, lineRole, note, sayKey, titleId, noteRole = "status", under }: {
   over?: ReactNode;
   line: string;
   /** the language of the line when it is a name somebody else wrote */
@@ -44,6 +44,8 @@ export function Said({ over, line, lineLang, lineRole, note, sayKey, titleId, no
   sayKey: string;
   titleId?: string;
   noteRole?: "status" | "alert";
+  /** What the creature sits on. It takes no place, so nothing moves for it. */
+  under?: ReactNode;
 }): JSX.Element {
   /* A STEP IS A NEW PAGE TO THE EAR (2026-12-29): the button that was pressed
      went with the old one and focus with it, so a screen reader stood on
@@ -64,6 +66,7 @@ export function Said({ over, line, lineLang, lineRole, note, sayKey, titleId, no
       </div>
       <div className="onb-tail-gap" />
       <CreatureSlot size="large" />
+      {under ? <div className="onb-under">{under}</div> : null}
     </div>
   );
 }

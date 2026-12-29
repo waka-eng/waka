@@ -31,7 +31,7 @@ import { useNativeBack } from "../SurfaceHeader";
 import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError, type ApiViewer } from "../../lib/api";
 import { useReturnedError, useReturnedErrorEvent } from "../../lib/returned-error";
-import { hasSignedInHere, useAuth } from "../../lib/auth-context";
+import { hasSignedInHere, sessionEndedHere, useAuth } from "../../lib/auth-context";
 import { currentKeep, endKeep, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
 import { authDoneDestination, openAuthPopup, watchAuthPopups } from "../../lib/auth-popup";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
@@ -107,12 +107,14 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
      (`hasSignedInHere`: a bare yes, naming nobody). This said it to a person
      meeting WAKA for the first time by a link (2026-12-28). */
   const [returning] = useState(hasSignedInHere);
+  /* Not a stranger, and not somebody who left: said under the greeting, until they are in. */
+  const [ended] = useState(sessionEndedHere);
   const line = t(locale, cancelled ? "entryCancelled" : returning ? "loginWelcome" : "loginWelcomeFirst");
   const errorKey = cancelled ? "entryCancelledNote" : oauthLine(code);
   /* A picture shared while signed out was not kept (`ShareArrival`). */
   const shareAgain = (location.state as { shareAgain?: unknown } | null)?.shareAgain === true;
   const cannot = unreached || (serverUnreachable && !errorKey);
-  const note = cannot ? t(locale, "loginNetworkError") : errorKey ? t(locale, errorKey) : shareAgain ? t(locale, "loginShareAgain") : byEmail ? t(locale, "loginByPassword") : endedMidWords(location.state) ? t(locale, "loginWordsSafe") : null;
+  const note = cannot ? t(locale, "loginNetworkError") : errorKey ? t(locale, errorKey) : shareAgain ? t(locale, "loginShareAgain") : byEmail ? t(locale, "loginByPassword") : endedMidWords(location.state) ? t(locale, "loginWordsSafe") : ended ? t(locale, "loginEnded") : null;
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">

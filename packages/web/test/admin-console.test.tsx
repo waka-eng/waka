@@ -5,7 +5,8 @@
  * goal `admin-console`, Phase 3).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (verified admin
- * session), `lib/api/admin-analytics`, and `lib/api/lists` (HTTP client layer).
+ * session), `lib/api/admin-analytics`, `lib/api/lists`, and `lib/api/admin-members`
+ * (HTTP client layer).
  * Mocking at the API client boundary lets this jsdom suite drive every UI state
  * — cohorts off, isolated section failures, null/Held back rendering, owner-only
  * `runs` gating, draft reload/key isolation, 409 non-rearming, and unknown-outcome
@@ -34,6 +35,9 @@ const mocks = vi.hoisted(() => ({
   updateAdminCohortList: vi.fn(),
   publishAdminCohortList: vi.fn(),
   archiveAdminCohortList: vi.fn(),
+  fetchAdminCohortMembers: vi.fn(),
+  addAdminCohortMembers: vi.fn(),
+  removeAdminCohortMember: vi.fn(),
 }));
 
 vi.mock("../src/lib/auth-context", () => ({
@@ -63,6 +67,17 @@ vi.mock("../src/lib/api/lists", async () => {
   };
 });
 
+vi.mock("../src/lib/api/admin-members", async () => {
+  const actual = await vi.importActual<typeof import("../src/lib/api/admin-members")>("../src/lib/api/admin-members");
+  return {
+    ...actual,
+    fetchAdminCohortMembers: (...args: unknown[]) => mocks.fetchAdminCohortMembers(...args),
+    addAdminCohortMembers: (...args: unknown[]) => mocks.addAdminCohortMembers(...args),
+    removeAdminCohortMember: (...args: unknown[]) => mocks.removeAdminCohortMember(...args),
+  };
+});
+
+import { parseBulkEmails } from "../src/lib/api/admin-members";
 import AdminHub from "../src/pages/AdminHub";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -190,6 +205,7 @@ function renderAt(path: string) {
           <Route path="/admin/send" element={<AdminHub view="send" />} />
           <Route path="/admin/programs" element={<AdminHub view="programs" />} />
           <Route path="/admin/c/:groupId" element={<AdminHub view="program" />} />
+          <Route path="/admin/c/:groupId/people" element={<AdminHub view="program-people" />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -463,5 +479,153 @@ describe("unified Admin Console (/admin*)", () => {
     localStorage.setItem(storageKey, JSON.stringify({ title: "Leftover" }));
     await clearUnsentDrafts(scope);
     expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it("parses single, comma, Gmail angle-bracket, full-width, and spreadsheet bulk emails while matching server validation", () => {
+    const parsed = parseBulkEmails(
+      [
+        "Alice Kim\talice@snu.ac.kr",
+        "Bob Park <BOB@snu.ac.kr>, alice@snu.ac.kr",
+        "Dana Lee, dana@snu.ac.kr",
+        "Dr. Kim, drkim@snu.ac.kr",
+        "mailto:o'brien@snu.ac.kr.",
+        "Email:[bracket@snu.ac.kr]\u200B",
+        "홍길동 <hong@snu.ac.kr> extra@snu.ac.kr",
+        "full1@snu.ac.kr，full2@snu.ac.kr；full3@snu.ac.kr、full4@snu.ac.kr",
+        "carol@snu.ac.kr; bad-token",
+        "good@snu.ac.kr, bobsnu.ac.kr",
+        "Eve <broken@nope>",
+        "a..b@snu.ac.kr",
+        "김철수@snu.ac.kr",
+      ].join("\n"),
+    );
+    expect(parsed.valid).toEqual([
+      "alice@snu.ac.kr",
+      "bob@snu.ac.kr",
+      "dana@snu.ac.kr",
+      "drkim@snu.ac.kr",
+      "o'brien@snu.ac.kr",
+      "bracket@snu.ac.kr",
+      "hong@snu.ac.kr",
+      "extra@snu.ac.kr",
+      "full1@snu.ac.kr",
+      "full2@snu.ac.kr",
+      "full3@snu.ac.kr",
+      "full4@snu.ac.kr",
+      "carol@snu.ac.kr",
+      "good@snu.ac.kr",
+    ]);
+    expect(parsed.duplicatesRemoved).toBe(1);
+    expect(parsed.invalid).toEqual(["bad-token", "bobsnu.ac.kr", "broken@nope", "a..b@snu.ac.kr", "김철수@snu.ac.kr"]);
+  });
+
+  it("on /admin/c/:groupId/people: supports single add, bulk add with confirm, unverified/nameless flags, failed refresh preservation, and 2-tap removal (404/409)", async () => {
+    const cohort = SAMPLE_COHORTS[0]!;
+    mocks.fetchAdminCohortMembers.mockResolvedValue({
+      cohort,
+      members: [
+        { profileId: "admin-p", name: "Admin", email: "team@waka.im", role: "owner", joinedAt: "2027-01-01T00:00:00Z", consented: false, verified: true },
+        { profileId: "p-alice", name: "Alice", email: "alice@snu.ac.kr", role: "member", joinedAt: "2027-01-02T00:00:00Z", consented: false, verified: false },
+      ],
+    });
+    mocks.addAdminCohortMembers.mockResolvedValue({
+      added: [{ profileId: "p-bob", email: "bob@snu.ac.kr", name: "", verified: false }],
+      alreadyIn: [{ profileId: "p-alice", email: "alice@snu.ac.kr", name: "Alice", verified: false }],
+      notFound: ["missing@snu.ac.kr"],
+      invalid: [],
+      people: 2,
+    });
+    mocks.removeAdminCohortMember.mockResolvedValue(undefined);
+
+    await renderAt(`/admin/c/${cohort.id}/people`);
+    await flush();
+
+    // Owner row has no Remove button; unverified member row shows badge & descriptive aria-label
+    expect(host.querySelector('[data-member-row="admin-p"] [data-act="remove-member"]')).toBeNull();
+    const aliceRow = host.querySelector('[data-member-row="p-alice"]')!;
+    expect(aliceRow.textContent).toContain("Email not verified");
+    expect(aliceRow.querySelector<HTMLButtonElement>('[data-act="remove-member"]')!.getAttribute("aria-label")).toBe("Remove Alice");
+
+    // Single email submits directly without bulk confirm
+    const box = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Email addresses"]')!;
+    await act(async () => { setInputValue(box, "solo@snu.ac.kr"); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="add-members"]')!.click(); });
+    await flush();
+    expect(mocks.addAdminCohortMembers).toHaveBeenCalledWith(cohort.id, ["solo@snu.ac.kr"]);
+    expect(host.querySelector("[data-add-confirm]")).toBeNull();
+
+    // Paste 3 emails -> live preview + bulk confirmation required before adding (role=group, not status)
+    mocks.addAdminCohortMembers.mockClear();
+    await act(async () => {
+      setInputValue(box, "alice@snu.ac.kr\nBob <bob@snu.ac.kr>\nmissing@snu.ac.kr\nalice@snu.ac.kr\nalice@snu.ac.kr");
+    });
+    expect(host.querySelector("[data-parsed-preview]")?.textContent).toContain("3 emails ready · 2 duplicates skipped");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="add-members"]')!.click();
+    });
+    const confirmBox = host.querySelector("[data-add-confirm]")!;
+    expect(confirmBox.getAttribute("role")).toBe("group");
+    expect(confirmBox.textContent).toContain("Add 3 people to SNU January");
+
+    // Simulate a refresh failure right after a successful add -> result card MUST stay visible with inline retry!
+    mocks.fetchAdminCohortMembers.mockRejectedValueOnce(new ApiError({ status: 0, message: "Offline" }));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="confirm-add-members"]')!.click();
+    });
+    await flush();
+    expect(mocks.addAdminCohortMembers).toHaveBeenCalledWith(cohort.id, [
+      "alice@snu.ac.kr",
+      "bob@snu.ac.kr",
+      "missing@snu.ac.kr",
+    ]);
+    expect(host.querySelector("[data-result-added]")?.textContent).toContain("bob@snu.ac.kr");
+    expect(host.querySelector("[data-result-added]")?.textContent).toContain("Email not verified");
+    expect(host.querySelector("[data-result-added]")?.textContent).toContain("No name yet");
+    expect(host.querySelector("[data-result-already]")?.textContent).toContain("alice@snu.ac.kr");
+    expect(host.querySelector("[data-result-not-found]")?.textContent).toContain("missing@snu.ac.kr");
+    expect(host.querySelector("[data-refresh-error]")).not.toBeNull();
+
+    // 2-tap removal: 404 treats member as already gone and refreshes cleanly
+    mocks.removeAdminCohortMember.mockRejectedValueOnce(new ApiError({ status: 404, message: "Not found" }));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-member-row="p-alice"] [data-act="remove-member"]')!.click();
+    });
+    expect(mocks.removeAdminCohortMember).not.toHaveBeenCalled();
+    const confirmRemove = host.querySelector<HTMLButtonElement>('[data-act="confirm-remove-member"]')!;
+    expect(confirmRemove.textContent).toBe("Confirm remove");
+    expect(confirmRemove.getAttribute("aria-label")).toBe("Confirm removing Alice");
+    await act(async () => {
+      confirmRemove.click();
+    });
+    await flush();
+    expect(mocks.removeAdminCohortMember).toHaveBeenCalledWith(cohort.id, "p-alice");
+    expect(host.querySelector("[data-remove-error]")).toBeNull();
+
+    // 409 owner-protected remove surfaces clear owner error
+    mocks.removeAdminCohortMember.mockRejectedValueOnce(new ApiError({ status: 409, code: "owner", message: "Owner" }));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-member-row="p-alice"] [data-act="remove-member"]')!.click();
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="confirm-remove-member"]')!.click();
+    });
+    await flush();
+    expect(host.querySelector("[data-remove-error]")?.textContent).toContain("owner");
+  });
+
+  it("on /admin/c/:groupId/people: handles seat_required 403 and missing 404 distinctly", async () => {
+    const cohort = SAMPLE_COHORTS[0]!;
+    mocks.fetchAdminCohortMembers.mockRejectedValueOnce(
+      new ApiError({ status: 403, code: "seat_required", message: "Seat required" }),
+    );
+    await renderAt(`/admin/c/${cohort.id}/people`);
+    await flush();
+    expect(host.querySelector("[data-seat-required]")).not.toBeNull();
+    expect(host.querySelector(`a[href="/admin/c/${cohort.id}"]`)).not.toBeNull();
+
+    mocks.fetchAdminCohortMembers.mockRejectedValueOnce(new ApiError({ status: 404, message: "Not found" }));
+    await renderAt(`/admin/c/other-id/people`);
+    await flush();
+    expect(host.querySelector("[data-people-missing]")?.textContent).toContain("This program isn't available right now.");
   });
 });
