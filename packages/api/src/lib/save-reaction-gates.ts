@@ -326,7 +326,7 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
   const connected = cited.length > 0 && kept.some(sentence => RECURS.test(sentence) || countsIn(sentence).length > 0 || saysCitedAgo(sentence));
 
   const said = [...context.recent, ...context.echoes ?? []];
-  const named = cited.filter(id => { const row = said.find(each => each.id.toLowerCase() === id); return Boolean(row?.excerpt && wordsFrom(line, row.excerpt).length); });
+  const named = cited.filter(id => { const row = said.find(each => each.id.toLowerCase() === id); return Boolean(row?.excerpt && (wordsFrom(line, row.excerpt).length || shortWordsFrom(line, row.excerpt, context.ground).length)); });
 
   const korean = lineIsKorean(line, anchor);
   if (line.length > (korean ? SAVE_REACTION_MAX_KO : SAVE_REACTION_MAX_EN)) return no('too_long');
@@ -377,6 +377,16 @@ export function wordsFrom(text: string, ground: string): string[] {
     const word = token.toLowerCase().replace(/['’]s$/u, '');
     return /\p{L}/u.test(word) && word.length >= 4 && !STOP.has(word) && saysWord(ground, word);
   });
+}
+/* What is left of a verb or of 가을, 마을, 노을 once a particle is taken off, and is no word. */
+const NOT_ONE_KO = new Set([...'가오보사쓰자타주하되두서지크마노']);
+/** Korean words of ONE syllable (국, 눈, 책) that `text` takes from this save and
+    not from the `other`: the same syllable in both may be two words (눈 is an eye
+    and snow). Found on a first day, 2026-12-29: a thought that named the earlier
+    inspiration only by its soup stood alone, with no way to see the two together. */
+export function shortWordsFrom(text: string, ground: string, other: string): string[] {
+  const stems = (value: string) => (value.match(/[가-힣]+/gu) ?? []).map(koStem), own = new Set(stems(ground)), theirs = new Set(stems(other));
+  return stems(text).filter(stem => stem.length === 1 && own.has(stem) && !theirs.has(stem) && !COMMON_KO_ONE.has(stem) && !NOT_ONE_KO.has(stem));
 }
 /** Whether `text` names at least one content word that is in the save. */
 const namesSomethingFrom = (text: string, ground: string) => wordsFrom(text, ground).length > 0;
