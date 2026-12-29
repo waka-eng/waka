@@ -95,7 +95,6 @@
   "profileExportDownload": "Save the file",
   "profileExportInBrowser": "Open WAKA to export my data",
   "profileExportBrowserHint": "Sign in on the website, then open Settings to download your data.",
-  "profileExportTooLarge": "This profile is too large to download here. Contact team@waka.im for help exporting it.",
   "profileExportFailed": "Couldn’t prepare your download. Try again.",
   "settingsGroupAccount": "Account",
   "mcpReadPrinciples": "Read your principles",

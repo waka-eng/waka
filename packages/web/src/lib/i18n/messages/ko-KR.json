@@ -95,7 +95,6 @@
   "profileExportDownload": "파일 저장하기",
   "profileExportInBrowser": "WAKA 웹에서 데이터 내보내기",
   "profileExportBrowserHint": "웹에서 로그인한 뒤 설정을 열면 데이터를 다운로드할 수 있어요.",
-  "profileExportTooLarge": "프로필 데이터가 너무 커서 여기서 다운로드할 수 없어요. team@waka.im으로 문의해 주세요.",
   "profileExportFailed": "다운로드를 준비하지 못했어요. 다시 시도해 주세요.",
   "settingsGroupAccount": "계정",
   "mcpReadPrinciples": "원칙을 읽었어요",

@@ -22,6 +22,7 @@
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
@@ -244,19 +245,26 @@ it('once both said keep talking it stands: a later not now is taken, changes not
   expect((await answer(seoyeon, cohort.id, meeting!.id, 'not_now')).status).toBe(404);
 });
 
-it('a yes and a not now pressed at the same moment never show a yes that is then gone', async () => {
+it('a not now pressed while the other one\'s yes is being written waits for it, and is then too late', async () => {
   const { organizer, cohort, people } = await six();
   const [jimin, ben] = people as [Person, Person];
   await appFor(organizer).request(`/api/groups/${cohort.id}/meetings`, json({}));
   const [meeting] = await meetings(jimin, cohort.id);
   await answer(jimin, cohort.id, meeting!.id, 'keep_talking');
-  for (let n = 0; n < 6; n += 1) {
-    const [yes] = await Promise.all([answer(ben, cohort.id, meeting!.id, 'keep_talking'), answer(jimin, cohort.id, meeting!.id, 'not_now')]);
-    const told = (await yes.json() as { meetings: Meeting[] }).meetings[0]!.both;
-    const stands = (await meetings(ben, cohort.id))[0]!.both;
-    if (told) expect(stands).toBe(true);
-    await t.sql`UPDATE cohort_meeting_answers SET answer = CASE WHEN profile_id = ${jimin.profileId} THEN 'keep_talking' ELSE 'not_now' END`;
-  }
+  const url = new URL(process.env.DB_CONNECTION_URL!);
+  url.searchParams.set('options', `-c search_path=${t.schemaName}`);
+  const elsewhere = postgres(url.toString(), { max: 1, prepare: false, onnotice: () => {} });
+  try {
+    let late: Promise<Response> | undefined;
+    await elsewhere.begin(async (sql) => {
+      await sql`SELECT 1 FROM cohort_meetings WHERE id = ${meeting!.id} FOR UPDATE`;
+      late = Promise.resolve(answer(jimin, cohort.id, meeting!.id, 'not_now'));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await sql`INSERT INTO cohort_meeting_answers (meeting_id, group_id, profile_id, answer) VALUES (${meeting!.id}, ${cohort.id}, ${ben.profileId}, 'keep_talking')`;
+    });
+    expect((await late!).status).toBe(200);
+  } finally { await elsewhere.end(); }
+  for (const who of [jimin, ben]) expect((await meetings(who, cohort.id))[0]).toMatchObject({ mine: 'keep_talking', both: true });
 });
 
 it('every statement that reads an answer reads my own, or only whether both said keep talking', async () => {
