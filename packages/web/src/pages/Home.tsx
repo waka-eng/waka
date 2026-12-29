@@ -169,7 +169,7 @@ import { DAY_MS } from "../lib/num";
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { useEditing } from "../space/editing";
 import { deriveAgentChrome } from "../space-kinds/agent";
-import { buildPalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
+import { bakePalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import type { DrawnFrom } from '../components/ThoughtDrawing';
 import { SavesOverlay } from "../components/SavesOverlay";
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
@@ -353,6 +353,8 @@ const NONE_REFUSED: readonly string[] = [];
 const LIT_MS = 1400;
 /** A connection that stalls answers neither way: a correction not answered for
     by then did not go, and its words come back (review, 2026-12-28). */
+/** How long the creature waits for a line that has not answered, before it comes on its own. */
+const LINE_FIRST_MS = 400;
 const CORRECTION_SEND_MS = 30_000;
 function orStalled<T>(sent: Promise<T>): Promise<T> {
   let timer = 0;
@@ -3965,18 +3967,42 @@ const RETRY_READ_LIMIT_MS = 20_000;
      are gone: the three captions a room's dial wore — what happened at the
      stop you parked on, and what happened today — read out of the door
      ledger `groupHistoryEvents` built. A date on your own wall is a date. */
+  /* THE WORDS COME BEFORE THE LIGHT THEY ARE SAID IN (2026-12-29). This ran as
+     the page mounted, under the loading screen, and on a slow phone the line
+     the person came for waited behind every bake. So nothing is baked until
+     home stands and its line is painted, then one bake a frame, so a press is
+     let in between. Where everything stands is measured by the loop from its
+     first frame, with or without a palette, so nothing moves when the creature
+     comes. A reading that is slow to answer does not hold the creature. */
+  const filmRef = useRef<(grainUrl: string | null) => void>(() => undefined);
+  useEffect(() => {
+    if (phase === 'loading' || paletteRef.current) return undefined;
+    let frame = 0, later = 0;
+    const bake = () => {
+      const root = measured.root.current, ctx2d = measured.canvas.current?.getContext("2d");
+      if (!root || !ctx2d) return;
+      const bakes = bakePalette(root, renderScale(window.innerWidth, window.innerHeight), ctx2d);
+      const next = () => {
+        const step = bakes.next();
+        if (!step.done) { frame = requestAnimationFrame(next); return; }
+        paletteRef.current = step.value;
+        filmRef.current(step.value.grainUrl);
+        const bag = ballsRef.current;
+        if (bag) for (const b of bag.list) colorBall(b, TRef.current);
+        simApiRef.current?.wake();
+      };
+      next();
+    };
+    if (readingLoadPhase === 'loading') later = window.setTimeout(bake, LINE_FIRST_MS);
+    /* the frame after the one that paints the words */
+    else frame = requestAnimationFrame(() => { frame = requestAnimationFrame(bake); });
+    return () => { cancelAnimationFrame(frame); clearTimeout(later); };
+  }, [phase, readingLoadPhase]);
   /* ------------- palette: resolve vars once, re-raster sprites ------------- */
   useEffect(() => {
-    const root = measured.root.current;
-    if (!root) return;
-    const canvasEl = measured.canvas.current;
-    const ctx2d = canvasEl ? canvasEl.getContext("2d") : null;
-    if (!ctx2d) return;
-    const dpr = renderScale(window.innerWidth, window.innerHeight);
-    const pal = buildPalette(root, dpr, ctx2d);
-    paletteRef.current = pal;
     /* the film is laid on the DOM layer here — never per frame */
     let laid: string | null = null;
+      const root = measured.root.current;
     const layFilm = (grainUrl: string | null) => {
       const grainEl = measured.grain.current;
       if (grainEl && grainUrl && grainUrl !== laid) {
@@ -3997,10 +4023,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         root!.style.setProperty("--jar-grain-size", `${FILM_CSS_PX}px`);
       }
     };
-    layFilm(pal.grainUrl);
-    const bag = ballsRef.current;
-    if (bag) for (const b of bag.list) colorBall(b, TRef.current);
-    simApiRef.current?.wake();
+    filmRef.current = layFilm;
     /* one surface, so this bakes once — and again only on a DPR change.
        THE WORLD RE-BAKES ITS PALETTE AT A NEW RATIO (`measure` in the
        simulation) AND THE FILM HAS TO FOLLOW IT (founder's iPhone,
