@@ -5677,12 +5677,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
        you are back on your own. */
     if (phase !== 'ready' || !composerDraft.ready || !ownProfile || standingAsAgent || memoryScope?.profileId !== ownProfile) return;
     const { text, url } = sharedText(nextShare);
-    const words = text.split('\n')[0]!.trim(), found = readBrought(nextShare.text, ownName);
+    const found = readBrought(nextShare.text, ownName), several = found.kind === 'many' && found.chat ? found : null;
+    /* A chat's first line is its date or its name: the newest thing said in it is what they would know it by. */
+    const words = (several?.notes.at(-1)?.text ?? text).split('\n')[0]!.trim();
     /* THE PAGE COMES ALONG, AND SAYS SO (audit, 2026-12-06): "Just save it"
        keeps the address too, so under the quoted words the bubble names the
        site it is from, unless the quote already is the address. */
     const offer = { share: nextShare, text, site: url && words !== url ? linkSite(url) : null, preview: words.length > 120 ? `${words.slice(0, 119)}…` : words,
-      fromBookmarklet: nextShare.via === 'bookmarklet' && Boolean(window.opener), several: found.kind === 'many' && found.chat ? found : null };
+      fromBookmarklet: nextShare.via === 'bookmarklet' && Boolean(window.opener), several };
     if (!nextShare.account) { setOfferedShare({ ...offer, pictures: [], trouble: null }); return; }
     let live = true;
     void readSharedOffer(nextShare, text, ownProfile).then(came => { if (live) setOfferedShare({ ...offer, ...came }); });
@@ -6362,7 +6364,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
       trouble: importTrouble,
-      myName, onSeveral: setToBring,
+      myName, onSeveral: setToBring, onShareButton: () => navigate('/share-setup'),
       onPhotos: () => importPhotosRef.current?.click(),
       onFiles: () => importFilesRef.current?.click(),
       onWords: async (words: string) => {

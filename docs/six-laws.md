@@ -5143,6 +5143,19 @@ is asked about first, as the import asks. **What it cannot do:** a picture of a 
 **Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
 at what an AI tool sends in: neither asks.
 
+### 2026-12-29, saving with the iPhone's share button was for a program only, and four steps to set up
+
+**Law 1, a way in that somebody cannot finish is not a way in.** Setting it up was: make a key, copy it, open
+the Shortcut, paste. It said "connected" as soon as a key existed, so whoever stopped half way was told it
+worked and could not go on. And it asked who may see each thing, in the one moment nobody wants a question.
+**The class: a state said from what WAKA did, not from what the person has.** Now one press makes the key,
+copies it and opens the Shortcut; it is connected when something has come through it; what is shared is
+private and nothing is asked. It is for everybody with an account, one row in Settings, 다른 앱에서 가져오기,
+drawn only once the Shortcut's link exists. A key that was ended is told to the phone as a sentence.
+**Not seen on an iPhone:** the copy and the Shortcut's page opening from the one press. If it does not copy,
+the key is shown to copy, and nothing opens over it. **Held by** `share-setup`, `share-door.db`. **Look next**
+at the keys in 개발자, and whether one is called connected before anything has used it.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

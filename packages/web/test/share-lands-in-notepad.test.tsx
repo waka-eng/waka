@@ -233,6 +233,7 @@ it('a chat only one person wrote in is shown note by note and asked about first,
   share('한봄 님과 카카오톡 대화\n\n2026년 3월 1일 오후 3:05, 한봄 : 국이 맑더라\n2026년 3월 2일 오후 3:06, 한봄 : 우산을 두고 왔다');
   world = await mountWorld(FACTS); await settle();
   expect(controls()).toEqual(['Save separately', 'Not this']);
+  expect(bubbleText(), 'known by the newest thing said, not by a date').toContain('“우산을 두고 왔다”');
   await press('Save separately');
   const sheet = document.querySelector('.waka-bring')!;
   expect(sheet.textContent).toContain('Did you write all of these?');

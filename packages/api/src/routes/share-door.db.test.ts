@@ -4,7 +4,8 @@
  * A share key reaches one address and no other. Through it a picture or words
  * become a save of the key's own holder: private unless this share said
  * cohort, under the talk on now, once however often it is pressed. A key of
- * any other kind, a browser, a revoked key and the flag off are all refused.
+ * any other kind, a browser and a revoked key are all refused. The cohort flag
+ * decides nothing but the cohort.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `getDb` returns this file's database
  * (`requireAuth` reads it itself), and the storage's PUT and HEAD are recorded
@@ -21,7 +22,7 @@ const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../lib/db.js', () => ({ getDb: () => state.db }));
 import { mintKeeperKey, type KeeperKeyAccess } from '../lib/keeper-key-auth.js';
 import { keeperKeyMayPass, requireAuth, type AuthEnv } from '../lib/middleware.js';
-import { SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX } from '../lib/share-door.js';
+import { SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, SHARES_AN_HOUR } from '../lib/share-door.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
 import { createInspirationsRoutes } from './inspirations.js';
 import { createKeeperKeyRoutes } from './keeper-keys.js';
@@ -197,7 +198,7 @@ it('the share key opens nothing else', async () => {
   }
 });
 
-it('no other key opens the share door, nor a cookie, nor a revoked key, nor the flag off', async () => {
+it('no other key opens the share door, nor a cookie, nor a revoked key, and what a phone is told is a sentence', async () => {
   for (const access of ['read_capture', 'read_only'] as const) {
     const other = await student(access);
     expect((await share(other.key, 'x')).status, access).toBe(403);
@@ -205,18 +206,17 @@ it('no other key opens the share door, nor a cookie, nor a revoked key, nor the 
   }
   const kim = await student();
   expect((await app().request('/api/share-door', { method: 'POST', headers: { Cookie: `waka_session=${kim.key}` }, body: 'x' })).status).toBe(401);
-  vi.stubEnv('WAKA_COHORTS', '0');
-  expect((await share(kim.key, 'x')).status).toBe(404);
-  vi.stubEnv('WAKA_COHORTS', '1');
   await t.sql`UPDATE keeper_keys SET revoked_at = now()`;
-  expect((await share(kim.key, 'x')).status).toBe(401);
+  const ended = await share(kim.key, 'x');
+  expect([ended.status, await ended.text()]).toEqual([401, 'WAKA와 연결이 끊겨 있어요. 설정에서 다시 연결해 주세요.\nThis is no longer connected to WAKA. Connect it again in Settings.']);
   /* A row edited by hand cannot turn a share key into one that reads. */
   await t.sql`UPDATE keeper_keys SET revoked_at = null, access = 'read_capture'`;
   expect((await app().request('/api/anything', { headers: { Authorization: `Bearer ${kim.key}` } })).status).toBe(401);
   expect(await saves()).toHaveLength(0);
 });
 
-it('a share key is made by the person at a browser, and only while the week is open', async () => {
+/* REPLACES "and only while the week is open" (2026-12-29): saving from another app is for everybody with an account. */
+it('a share key is made by the person at a browser, whether or not cohorts are on; with them off a share is only theirs', async () => {
   const kim = await student();
   const make = () => createKeeperKeyRoutes({ authMiddleware: async (c, next) => { c.set('session', { sessionId: 's', account: { id: kim.accountId, email: 'x@example.test' },
     profile: { id: kim.profileId, accountId: kim.accountId, type: 'human', name: 'x', preferredLocale: 'ko-KR' } }); await next(); } })
@@ -226,6 +226,21 @@ it('a share key is made by the person at a browser, and only while the week is o
   const { key } = await made.json() as { key: { secret: string; access: string } };
   expect(key.access).toBe('share'); expect(key.secret).toMatch(/^waka_share_[0-9a-f]{48}$/);
   expect((await share(key.secret, '새 키로')).status).toBe(201);
-  vi.stubEnv('WAKA_COHORTS', '0');
-  expect((await make()).status).toBe(404);
+  vi.stubEnv('WAKA_COHORTS', '0'); await cohort(kim);
+  expect((await make()).status).toBe(201);
+  const alone = await share(key.secret, '나만 보는 것', '?to=cohort');
+  expect([alone.status, await alone.text()]).toEqual([201, '저장했어요. 나만 볼 수 있어요.']);
+  expect(await placed()).toHaveLength(0);
+});
+
+it('past what may come in an hour it says so and saves nothing; one sent before is still known (2026-12-29)', async () => {
+  const kim = await student(), lee = await student();
+  await t.sql`INSERT INTO inspirations (profile_id, text, arrived_via, created_at) SELECT ${kim.profileId}, 'line ' || n, 'share', now() - interval '10 minutes' FROM generate_series(1, ${SHARES_AN_HOUR}) n`;
+  const more = await share(kim.key, '하나 더');
+  expect([more.status, await more.text()]).toEqual([429, '한 시간에 보낼 수 있는 만큼 다 보냈어요. 나중에 다시 해 주세요.']);
+  expect(await saves()).toHaveLength(SHARES_AN_HOUR);
+  expect((await share(kim.key, 'line 1')).status).toBe(200);
+  expect((await share(lee.key, '하나')).status).toBe(201);
+  await t.sql`UPDATE inspirations SET created_at = now() - interval '2 hours'`;
+  expect((await share(kim.key, '하나 더')).status).toBe(201);
 });

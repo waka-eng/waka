@@ -1,7 +1,10 @@
 /**
  * POST /api/share-door — THE PHONE'S SHARE SHEET (goal `the-week-comes-home`,
- * plan G2). The body is what was shared; `?to=cohort` also puts it in the
- * holder's cohort, and without it the save is private (ruling 1).
+ * plan G2). The body is what was shared, and the save is private (ruling 1). The
+ * Shortcut asks nothing (2026-12-29); `?to=cohort` still puts one in the holder's
+ * cohort while cohorts are on, and nothing WAKA makes sends it.
+ *
+ * FOR EVERYBODY WITH AN ACCOUNT (2026-12-29); it was open only while cohorts were.
  *
  * Opened by one kind of key only, made for this and good for nothing else:
  * `keeperKeyMayPass` lets a `waka_share_` key reach this path and no other,
@@ -23,7 +26,7 @@ import type { AuthenticatedSession } from '../lib/session.js';
 import { momentAt } from '../lib/moment-clock.js';
 import { pictureWithoutMetadata } from '../lib/picture-metadata.js';
 import { readBrought } from '../../../web/src/lib/many-notes.js';
-import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, type PutPicture } from '../lib/share-door.js';
+import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, SHARES_AN_HOUR, sharedThisHour, type PutPicture } from '../lib/share-door.js';
 import { createInspirationsRoutes } from './inspirations.js';
 
 const SAID = {
@@ -36,14 +39,14 @@ const SAID = {
   unsure: { en: 'I can’t tell if you wrote all of this chat, so it was not saved. Open WAKA and paste it under Settings, Bring in from other apps.', ko: '이 대화를 모두 직접 썼는지 알 수 없어서 저장하지 않았어요. WAKA 설정의 ‘다른 앱에서 가져오기’에 붙여 넣어 주세요.' },
   busy: { en: 'Too many pictures this hour. Try again later.', ko: '한 시간에 보낼 수 있는 사진을 다 보냈어요. 나중에 다시 해 주세요.' },
   notSaved: { en: 'That was not saved. Share it again.', ko: '저장하지 못했어요. 다시 공유해 주세요.' },
-  closed: { en: 'This is not open right now.', ko: '지금은 열려 있지 않아요.' },
+  often: { en: 'A lot came in this hour, so this was not saved. Try again later.', ko: '한 시간에 보낼 수 있는 만큼 다 보냈어요. 나중에 다시 해 주세요.' },
+  ended: { en: 'This is no longer connected to WAKA. Connect it again in Settings.', ko: 'WAKA와 연결이 끊겨 있어요. 설정에서 다시 연결해 주세요.' },
   wrongKey: { en: 'Make a new key in WAKA for sharing.', ko: 'WAKA에서 공유용 키를 새로 만들어 주세요.' },
 } as const;
 
 export interface ShareDoorDependencies {
   getDatabase?: typeof getDb;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
-  available?: () => boolean;
   put?: PutPicture;
   attachmentHead?: AttachmentHead;
   now?: () => number;
@@ -55,6 +58,12 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
   const say = (c: Context<AuthEnv>, what: keyof typeof SAID, status: 200 | 201 | 403 | 404 | 413 | 415 | 422 | 429 | 502) =>
     c.text(SAID[what][c.get('session').profile.preferredLocale === 'ko-KR' ? 'ko' : 'en'], status);
 
+  /* A key they ended, or never had: the phone shows whatever is answered, and what
+     `requireAuth` answers is for programs. Nobody is known here, so it is in both languages. */
+  routes.use('*', async (c, next) => {
+    await next();
+    if (c.res.status === 401) c.res = new Response(`${SAID.ended.ko}\n${SAID.ended.en}`, { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'private, no-store' } });
+  });
   routes.use('*', deps.authMiddleware ?? requireAuth);
 
   /* The save, by the ordinary route, as the person: a share from their own
@@ -72,7 +81,6 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
     c.header('Cache-Control', 'private, no-store');
     const session = c.get('session');
     if (!session.keyScoped || session.keeperAccess !== 'share') return say(c, 'wrongKey', 403);
-    if (!(deps.available ?? (() => cohortsAvailable()))()) return say(c, 'closed', 404);
     if (Number(c.req.header('content-length') ?? 0) > SHARE_DOOR_MAX_BYTES) return say(c, 'tooBig', 413);
     const sent = new Uint8Array(await c.req.arrayBuffer());
     if (sent.byteLength > SHARE_DOOR_MAX_BYTES) return say(c, 'tooBig', 413);
@@ -96,6 +104,7 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
 
     let id = await sameShareAlready(db, profileId, picture ? { bytes } : { text: words! }, now);
     const again = Boolean(id);
+    if (!again && await sharedThisHour(db, profileId, now) >= SHARES_AN_HOUR) return say(c, 'often', 429);
     if (!id && picture) {
       const key = sharedPictureKey(profileId, bytes, picture);
       try {
@@ -114,7 +123,7 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
 
     /* Asked for each time and never remembered here. If it cannot be put
        there, the save stands and the answer says only they can see it. */
-    if (c.req.query('to') === 'cohort') {
+    if (cohortsAvailable() && c.req.query('to') === 'cohort') {
       const cohort = (await listCohortsFor(db, profileId))[0];
       if (cohort && await placeInCohort(db, { profileId, inspirationId: id, groupId: cohort.id, momentId: momentAt(await listMoments(db, cohort.id, profileId), now)?.id ?? null }) === 'ok') {
         return say(c, 'inCohort', again ? 200 : 201);

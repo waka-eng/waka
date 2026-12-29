@@ -229,7 +229,9 @@ sheet reaches `POST /api/share-door` and nothing else. It sends one picture or
 some words in as a private save of its holder, and puts that one save in the
 holder's cohort only when that request says so. It reads nothing. The existing
 kinds were deliberately not widened: a key in an MCP config file must not gain
-the power to show classmates a save. It can be made only while cohorts are on.
+the power to show classmates a save. Anybody with an account can make one
+(2026-12-29); it was possible only while cohorts were on. At most sixty saves an
+hour come in by it, and a chat with somebody else's words is refused.
 
 A keeper key can identify and verify its own binding through
 `GET /api/auth/me`, `GET /api/profiles` (self only) and
