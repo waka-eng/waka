@@ -11,7 +11,8 @@
  * must be sent nothing. For home itself, through `helpers/render-home`: `lib/data` (a reading
  * of three lines), `lib/api` (what a mounted home asks for), `lib/auth-context` (a
  * signed-in owner) and the canvas (`helpers/canvas-stub`). The page, the mark, the mode,
- * the share and the drawing's arithmetic are the shipped ones.
+ * the share and the drawing's arithmetic are the shipped ones. For the picture with their
+ * words, `decode` and `toBlob` stand in for a browser that can draw.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -28,11 +29,12 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'bus', text: 'Let one bus go by on purpose.', daysAgo: 4 },
 ] }));
 const LINES = ['You draw the empty row first, then fit the week around it.', 'The best cover came on a Saturday with nothing in it.', 'Were you clearing the waiting away, or looking for something worth it?'];
-const STATE = vi.hoisted(() => ({ entries: [] as unknown[] }));
+const STATE = vi.hoisted(() => ({ entries: [] as unknown[], away: false }));
 vi.mock('../src/lib/home-picture', async original => ({ ...await original<typeof import('../src/lib/home-picture')>(), takeHomePicture: vi.fn() }));
 vi.mock('../src/lib/data', async original => { const read = async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries: STATE.entries });
   return { ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS), loadTopOfMind: read, loadTopOfMindVersion: read }; });
-vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchHunch: vi.fn(async () => null) }));
+vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchHunch: vi.fn(async () => null),
+  fetchInspiration: vi.fn(async (id: string) => { const row = FACTS.inspirations.find(one => one.id === id); if (!row || STATE.away) throw new Error('away'); return row; }) }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
@@ -96,7 +98,8 @@ describe('pressed', () => {
     const view = q<HTMLImageElement>('.waka-picture-view')!;
     expect([view.getAttribute('src'), view.alt, view.style.width, view.style.height]).toEqual(['blob:picture', LINES[0], '390px', '664px']);
     expect(document.querySelector('.waka-share'), 'a card opened over home').toBeNull();
-    expect(mode()!.textContent, 'the picture says more than home did').toBe('Share');
+    /* REPLACES "Share" alone: the way to their own words stands over it (2026-12-29). */
+    expect(mode()!.textContent, 'the picture says more than home did').toBe('Decorate with my wordsShare');
   });
 
   it('Escape and the way back both give home its controls again', async () => {
@@ -144,14 +147,14 @@ describe('sending it', () => {
     for (const [, options] of silent.mock.calls as [string, RequestInit | undefined][]) expect([options?.method ?? 'GET', options?.body ?? null]).toEqual(['GET', null]);
     expect(beacon).not.toHaveBeenCalled(); Reflect.deleteProperty(navigator, 'sendBeacon');
     expect(mode()!.querySelector('[role="status"]')).toBeNull();
-    expect(mode()!.textContent).toBe('Share');
+    expect(mode()!.textContent).toBe('Decorate with my wordsShare');
   });
 
   it('says nothing of a share they called off, and gives the two other ways when a phone refuses', async () => {
     await home(); await take();
     share.mockRejectedValueOnce(new DOMException('', 'AbortError'));
     await act(async () => acts()[0]!.click()); await settle(2);
-    expect(mode()!.textContent).toBe('Share');
+    expect(mode()!.textContent).toBe('Decorate with my wordsShare');
     share.mockRejectedValueOnce(new DOMException('', 'NotAllowedError'));
     await act(async () => acts()[0]!.click()); await settle(2);
     expect(mode()!.querySelector('[role="status"]')?.textContent).toContain('Download');
@@ -244,5 +247,61 @@ describe('the bubble is painted from what the browser computed', () => {
       if (name === 'mix-blend-mode') expect(value).toBe('normal');
     }
     expect([gradients >= 2, shadows >= 9], 'nothing was read').toEqual([true, true]);
+  });
+});
+
+describe('with their own words in it', () => {
+  const WITH_WORDS = new Blob(['a picture with words'], { type: 'image/png' });
+  const press = async (button: HTMLElement) => { await act(async () => button.click()); await settle(3); };
+  const lines = () => [...document.querySelectorAll('.waka-phrases-one')].map(one => one.getAttribute('aria-label'));
+  const ways = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-phrases-acts > button')];
+  const dress = async () => {
+    await import('../src/components/PhrasePicture'); /* its own file: here the clock is ours and would not wait for it */
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => undefined });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => done(WITH_WORDS));
+    vi.mocked(takeHomePicture).mockResolvedValue({ blob: PICTURE, area: { x: 0, y: 0, w: 390, h: 664 }, scale: 3, bubble: { x: 20, y: 140, w: 350, h: 100 }, being: { x: 135, y: 250, w: 120, h: 120 } });
+    await home(); await take();
+    await press(q('.waka-dress-ask')!);
+    if (STATE.away) return;
+    await until(() => lines().length > 0 && !acts()[0]!.disabled);
+  };
+  afterEach(() => { STATE.away = false; Reflect.deleteProperty(HTMLImageElement.prototype, 'decode'); });
+
+  it('stands arranged at one press, and what is sent is the picture on screen', async () => {
+    await dress();
+    expect(lines().sort()).toEqual(['Let one bus go by on purpose.', 'The empty row in the calendar is the one I look at.']);
+    expect(q('.waka-picture-view'), 'two pictures at once').toBeNull();
+    act(() => { acts()[0]!.click(); expect(share).toHaveBeenCalledOnce(); });
+    expect((share.mock.calls[0]![0] as { files: File[] }).files[0]!.size).toBe(WITH_WORDS.size);
+  });
+  it('lets one be moved by the keys, and taken off, and never the last', async () => {
+    await dress();
+    const one = document.querySelector<HTMLButtonElement>('.waka-phrases-one')!, was = one.style.top;
+    await act(async () => { one.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); });
+    expect(acts()[0]!.disabled, 'a picture that is no longer the one on screen could be sent').toBe(true);
+    expect(one.style.top).not.toBe(was);
+    await press(one);
+    expect(ways().map(button => button.textContent), 'no other line of theirs is left to offer').toEqual(['Take off']);
+    await press(ways()[0]!);
+    expect(lines()).toHaveLength(1);
+    await press(document.querySelector<HTMLButtonElement>('.waka-phrases-one')!);
+    expect(ways().map(button => button.textContent)).toEqual(['Other words']);
+  });
+  it('goes back to the plain picture, as it was', async () => {
+    await dress();
+    await press(q<HTMLButtonElement>('.waka-picture-bar .waka-home-bar-back')!);
+    expect([q('.waka-phrases'), Boolean(q('.waka-picture-view'))]).toEqual([null, true]);
+    await act(async () => acts()[0]!.click());
+    expect((share.mock.calls[0]![0] as { files: File[] }).files[0]!.size).toBe(PICTURE.size);
+  });
+  it('says so when their words did not come, and brings them on another press', async () => {
+    STATE.away = true;
+    await dress();
+    await until(() => Boolean(q('.waka-phrases [role="alert"]')));
+    expect(ways().map(button => button.textContent)).toEqual(['Try again']);
+    STATE.away = false;
+    await press(ways()[0]!);
+    await until(() => lines().length === 2);
+    expect(q('.waka-phrases [role="alert"]')).toBeNull();
   });
 });

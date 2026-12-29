@@ -4965,6 +4965,27 @@ Held by `app-hands-over`, `app-opened-offline`, `native-navigation`, `notices`, 
 mobile workspace's `shell`. **Look next** at anything new that calls `window.open`, `download`, `navigator.share`
 or `location.origin`; and at sharing INTO WAKA from another app, which the installed app cannot do yet.
 
+### Law 1, and the picture with their own words (2026-12-29)
+
+The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
+actual phases from their inspirations", and "WAKA arranges, I drag".
+
+Eight ways were drawn and tried on a white beach, a face in the middle, two words, a long line, English,
+three short inspirations and no photo at all. **What stands:** WAKA comes up inside their own photo holding
+one line of theirs, and the photo turns to night round its light. It can be sent as it comes; another line
+and another photo are one press each; WAKA is dragged. With no photo it is home, with up to three lines in
+WAKA's light. **What lost, and why:** shaking the phone (a permission asked first), picking two for WAKA to
+find a third (homework, and nothing to find among three), dragging a light about to find the words (the
+best to do, the worst to look at), WAKA bringing them one at a time (a wait, the second time), a friend
+choosing (nobody shy sends it), more lines on the photo (the eye goes to two places).
+
+**The class: a photo is not paper.** Words laid on a pale sky could not be read and looked like any other
+app's. However light a photo is, it comes down to the same dark and WAKA is the light in it.
+
+**Never:** a sentence cut short; somebody else's words without their name; words beside a link, which may be
+the page's; a line WAKA wrote; a picture that is itself a page or a chat. Held by `phrase-picture` and
+`picture-of-home`. **Look next** at a photo that is a chat whose words were not read: it is offered as a photo.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

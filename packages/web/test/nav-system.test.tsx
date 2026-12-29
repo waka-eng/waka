@@ -333,7 +333,9 @@ describe('the source keeps one system', () => {
 
   it('gives home as a picture its way back in the bar, where home\'s own bar stood', () => {
     const picture = code(readFileSync(join(SRC, 'components/HomePicture.tsx'), 'utf8'));
-    expect(picture).toMatch(/waka-home-bar-back" aria-label=\{say\("worldBack"\)\} onClick=\{onClose\}/);
+    expect(picture).toMatch(/waka-home-bar-back" aria-label=\{say\("worldBack"\)\} onClick=\{back\}/);
+    /* REPLACES `onClose` alone: from the picture with their words, back is the plain one first (2026-12-29). */
+    expect(picture).toMatch(/const back = \(\) => \{ if \(dressing\) \{[^}]*\} else onClose\(\); \}/);
   });
 
   it('reads the corners off one boolean, and that boolean means home', () => {
