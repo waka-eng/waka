@@ -4849,11 +4849,12 @@ draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
 
 The founder: "무조건 인스타에 올리고 싶은 감성 만들어야해", "자랑 가능이 젤 중요한듯". The
 class is a page about somebody that could be about anybody. So every line on one is their
-own words, the title must take a word only they wrote, a page is as large and plain as a
-poster and carries no numeral, and nothing about a hard day or another person is offered
-for posting. Found while drawing it: a three-word title broke into a list ("다 / 풀어도 /
-됨"), and a check for "dead" and "sleepless" also read dough and wind. Held by
-`report-pages`, `report-page`, `report-paper`.
+own words, the title must take a word only they wrote, no numeral stands on it, and
+nothing about a hard day or another person is offered for posting unasked. Its first look,
+coloured papers and a serif, was refused: "아냐 그래도 내 와카 프로덕트 look and feel은
+유지해야해", "이건 너무 그냥 딴판임..". What they post is WAKA's own night too; both are
+taken out whole. Found on the way: a check for "dead" and "sleepless" also read dough and
+wind. Held by `report-pages`, `reports.db`.
 
 ### Law 2, again: what WAKA brings can be put away (2026-12-29)
 

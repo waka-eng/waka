@@ -1,7 +1,8 @@
 /**
  * WHAT A REPORT IS MADE OF: the pages as data, the same on both sides. The API
- * settles them (`api/src/lib/report-pages.ts`) and the web draws them
- * (`report-page.ts`). Nothing of the browser is here, so both can read it.
+ * settles them (`api/src/lib/report-pages.ts`), and whatever is made to be seen,
+ * still or moving, is made of these. Nothing here says how it looks, and
+ * nothing of the browser is here, so both can read it.
  */
 /** `lately` where no season may be named: the tropics, and until their device has said which way seasons run. */
 export type ReportSeason = "winter" | "spring" | "summer" | "autumn" | "lately";

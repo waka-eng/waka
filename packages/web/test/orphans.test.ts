@@ -90,13 +90,12 @@ function importsOf(file: string): string[] {
 }
 
 /**
- * BEING BUILT, AND NOT YET REACHED. Each is named with the page it is for, and
- * the list is held EXACTLY: the day the page asks for one, this fails until
- * its line is taken out, so nothing can live here unnoticed.
- *   the report's pages (docs/goals/a-report-about-me.md): the drawing came
- *   before the server that fills it.
+ * BEING BUILT, AND NOT YET REACHED BY A SCREEN. Held EXACTLY: the day one asks
+ * for it this fails until the line is taken out, so nothing lives here unnoticed.
+ *   what a report is served as (docs/goals/a-report-about-me.md): the API is
+ *   built on it, and how a report looks is still being chosen.
  */
-const NOT_YET_REACHED = ["lib/report-page.ts", "lib/report-paper.ts", "lib/report-parts.ts"];
+const NOT_YET_REACHED = ["lib/report-parts.ts"];
 
 describe("every module in the tree is reachable from the entry point", () => {
   it("has no orphans", () => {

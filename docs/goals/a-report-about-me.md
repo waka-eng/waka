@@ -1,7 +1,8 @@
 # A report about me
 
-Status: **In progress** (2026-12-29): the drawing and the rules are built and joined to
-nothing; no page opens one yet. Next is the server (see Order).
+Status: **In progress** (2026-12-29): the server is built (`/api/report`) and no screen asks
+for it yet. How a report looks, still or moving, is being explored; the coloured papers and
+the serif were refused by the founder and are gone.
 
 The founder, 2026-12-29: "Help me brainstorm how to make this product genuinely fun,
 insightful to understanding themselves and their ambitions. ex) generate report about
@@ -55,19 +56,19 @@ have not said) stays on the private side.
 
 ## What a page is
 
-Chosen for the founder, who may overrule it: the poster set. Each page is a 1080x1920
-picture in one paper colour taken from the photo, with their words very large. The
-posted pages leave the dark; the app around them keeps it. No date, time or numeral. No
-추구미 as a heading: "OO의 겨울" stands.
+Its look is open. What holds: WAKA's own look and feel (the founder, on seeing coloured
+papers and a serif: "아냐 그래도 내 와카 프로덕트 look and feel은 유지해야해", "이건 너무
+그냥 딴판임.."); no date, time or numeral on it; no 추구미 as a heading: "OO의 겨울"
+stands. The server serves words and photos and nothing about how they look:
 
 - `poster` a title, whose winter, up to three things of theirs, one photo.
-- `work` their photo as a work on a wall, with its name. With no photo their words are it.
-- `turn` an earlier line and a later one. `want` an empty frame for what is not there yet.
+- `work` a line of theirs with its photo. With no photo their words are it.
+- `turn` an earlier line and a later one. `want` a thing that is not there yet.
 - `pair` two lines that disagree. Private: never offered for posting.
 
-Built: `web/src/lib/report-paper.ts` (the colour), `report-page.ts` (the drawing),
-`report-parts.ts` (the data, both sides), `api/src/lib/report-pages.ts` (what may stand on
-one). Seen on `packages/web/test/report-pages/` with ordinary invented people.
+Built: `web/src/lib/report-parts.ts` (the data, both sides), `api/src/lib/report-pages.ts`
+(what may stand), `reports.ts` (made, kept and changed), `report-writer-request.ts` (the
+one call, off). `docs/generation.md` has the numbers.
 
 **What may stand.** Every line is cut word for word from what they typed or answered; only
 the title is WAKA's, and it rests on two inspirations and takes a word from one. When no
@@ -85,10 +86,14 @@ post is theirs to choose and never chosen for them.
 
 ## Order
 
-1. ~~The page drawn, and the rules for what stands on it.~~ Done, joined to nothing.
-2. The server: one report kept per person and season, one call, the "아니에요" kept for good.
-3. The page in the app: write it, turn the title, choose the photo, save the picture.
-4. A few real ones, only with the founder's budget.
+1. ~~The rules for what stands on it.~~ Done.
+2. ~~The server: one report kept per person and season, made of their own phrases at once;
+   the one call behind `WAKA_REPORT_WRITER`, off.~~ Done.
+3. How it looks: explored widely, then chosen by the founder.
+4. The page in the app: ask, turn the title, choose the photo, put a word right, take a
+   page out, be asked about anybody else on it, save or share.
+5. A few real drafts read, only with the founder's budget, before the flag is on. The
+   privacy policy must first say WAKA keeps reports.
 
 **Gate:** of ten reports on invented people, nine readers of ten can tell which person
 each is about, and no sentence rests on nothing.
@@ -103,6 +108,6 @@ each is about, and no sentence rests on nothing.
   taste as identity is why Wrapped is shared, and the strange and specific is what was
   missed when it went (Fortune, Fast Company); 추구미, who one is trying to become, is the
   everyday word nearest to ambition (대학내일20대연구소). Read as direction, not proof.
-- 2026-12-29, the poster set and its rules built. 600 made pictures, ugly on purpose, each
-  gave a paper with ink at 4.5 to 1 or more. The title's face adds 2.7 MB to what is
-  shipped and is fetched only when a page is drawn: 60 to 200 KB for a whole report.
+- 2026-12-29, a poster set in coloured papers with a serif title was drawn and refused by
+  the founder: it was not WAKA. Taken out whole.
+- 2026-12-29, the server built, with no writer needed.

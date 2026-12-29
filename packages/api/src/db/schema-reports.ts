@@ -56,7 +56,7 @@ export const reportLines = pgTable('report_lines', {
     AND char_length(${table.words}) BETWEEN 1 AND 240 AND (${table.shown} IS NULL OR char_length(${table.shown}) BETWEEN 1 AND 240)`),
 }));
 
-/** The photo on a page. No row: paper alone. */
+/** The photo on a page. No row: no photo. */
 export const reportPhotos = pgTable('report_photos', {
   profileId: uuid('profile_id').notNull(),
   season: date('season', { mode: 'string' }).notNull(),

@@ -271,7 +271,7 @@ export function ownPhrases(saves: readonly ReportSave[], held: Held = {}, asking
 
 /** Words in their place on a page, and the inspirations they rest on: one, or for a title of WAKA's two. */
 export interface SettledLine { slot: ReportSlot; words: string; from: string[] }
-export interface SettledPage { page: ReportPage; lines: SettledLine[]; /** The inspirations it opens. */ from: string[]; /** An attachment id, or null for paper alone. */ photo: string | null }
+export interface SettledPage { page: ReportPage; lines: SettledLine[]; /** The inspirations it opens. */ from: string[]; /** An attachment id, or null for none. */ photo: string | null }
 export interface SettledReport {
   pages: SettledPage[];
   /** Titles the writer gave that stand and were not used. */
