@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth-context';
 import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
 import { listenForNotices, noticesFor } from '../lib/notices';
+import { useBackLeavesHome } from './SurfaceHeader';
 import { currentKeep, endKeep, keepFor } from '../lib/onboarding-answers';
 
 /** The session was adopted; ask for it a few times (never sleeping after
@@ -104,6 +105,7 @@ export function MobileShell() {
     }).catch(() => { if (!stopped) setConnected(false); });
     return () => { stopped = true; release?.(); };
   }, []);
+  useBackLeavesHome();
   /* Who may be told things on this phone, looked at again when they come back to it. */
   useEffect(() => {
     if (!isMobileBuild) return;
