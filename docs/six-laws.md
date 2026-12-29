@@ -4961,6 +4961,20 @@ Held by `app-hands-over`, `app-opened-offline`, `native-navigation`, `notices`, 
 mobile workspace's `shell`. **Look next** at anything new that calls `window.open`, `download`, `navigator.share`
 or `location.origin`; and at sharing INTO WAKA from another app, which the installed app cannot do yet.
 
+### Law 6, on staying signed in: thirty days of what (2026-12-29)
+
+They did nothing, and were put out. A session ended thirty days after signing in, however often WAKA was opened. A student who
+joined on January's first evening and came every day met the first screen a stranger meets in
+February. **The class: a clock that runs from when something began, over a person who is using
+it.** Now thirty days from the last use, 180 at the longest, moved at most once a day on the
+first thing WAKA asks when it opens; the cookie and the row move together, and signing out, a new
+password and deleting the account end one that was moved as they always did. What was given an
+end of its own keeps it: a connected tool, a first visit. When it does end, the sign-in page
+says "로그인이 풀렸어요" and the first screen is for strangers again. **Held by**
+`stay-signed-in.db`, `session-ended-says-so`. **Look next** at the app on a phone, which still
+opens on the first screen when its session ends, and at the other clocks that run from a
+beginning (a join link, a waiting password sign-up).
+
 ### Law 12, again: an answer can be one press (2026-12-29)
 
 > *"user should be able to react to these top of minds"*

@@ -1572,6 +1572,7 @@
   "consoleGroupingHidden": "How many stays hidden while it could point to just a few people.",
   "consoleTalkFor": "Who it's for",
   "consoleTalkForEveryone": "Everyone",
+  "loginEnded": "You were signed out. Sign in to go on.",
   "feelGroup": "React to this thought",
   "feelOpen": "React",
   "feelMoved": "Love it",
