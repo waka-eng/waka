@@ -211,7 +211,8 @@ function OnboardingRoute() {
  * press that finds somebody already here. */
 function ThroughTheHello() {
   const through = useWayThrough(), navigate = useNavigate(), { pathname } = useLocation(), { isAuthenticated } = useAuth();
-  useEffect(() => { if (through === "sign-in" && !isAuthenticated) navigate("/login"); }, [through, isAuthenticated, navigate]);
+  /* Once only: `navigate` is a new one at every address, and a second step onto /login cost a second Back. */
+  useEffect(() => { if (through === "sign-in" && !isAuthenticated && pathname !== "/login") navigate("/login"); }, [through, isAuthenticated, navigate, pathname]);
   useLayoutEffect(() => { if (through && (isAuthenticated || pathname === "/login")) letIn(); }, [through, isAuthenticated, pathname]);
   return null;
 }
