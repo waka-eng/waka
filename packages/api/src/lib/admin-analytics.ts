@@ -1,0 +1,1053 @@
+/**
+ * Privacy-safe analytics for `/admin/analytics` and `/admin` status
+ * (goal `admin-console`).
+ *
+ * Privacy and operational invariants:
+ * - Zero personal data: returns no names, emails, profile ids, or private text.
+ * - Every people count passes through `heldBack` / `allOrNone` (`OUTCOMES_FLOOR = 5`)
+ *   with complement suppression against every containing whole.
+ * - People metrics exclude guests, agent profiles, allowlisted admin accounts,
+ *   and cohort owners, and count finished `Asia/Seoul` days only.
+ * - Sections run sequentially (respecting Lambda pool max 1), each inside its
+ *   own read-only transaction with a 3-second statement timeout and fault
+ *   isolation so one failing query never blanks the page.
+ * - Delegates cohort outcomes to `readOutcomesReport` and list reach to
+ *   `countListReach` rather than reading private or restricted tables directly.
+ */
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+
+import {
+  broadcastItems,
+  broadcastLists,
+  groupMembers,
+  groups,
+  type BackgroundJobType,
+} from '../db/index.js';
+import { getAdminEmailAllowlist } from './admin-auth.js';
+import { countListReach } from './broadcast-lists.js';
+import { spendMonth } from './cohort-spend.js';
+import type { getDb } from './db.js';
+import { COHORT_MODEL_CEILING_USD, MODEL_BUDGET_JOBS_PER_ACCOUNT } from './model-budget.js';
+import { allOrNone, heldBack, OUTCOMES_FLOOR, readOutcomesReport, type OutcomesReport } from './outcomes-report.js';
+import { readBackgroundJobRecoveryState } from './queue.js';
+import { median } from './seen-evaluation.js';
+import { signupConfiguration, type SignupConfig } from './signup-admission.js';
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? result : (result as { rows?: T[] }).rows ?? []) as T[];
+
+const DAY_MS = 24 * 60 * 60 * 1_000;
+const HOUR_MS = 60 * 60 * 1_000;
+const SEOUL_OFFSET_MS = 9 * HOUR_MS;
+const MAX_ANALYTICS_LISTS = 20;
+const MAX_ANALYTICS_PROGRAMS = 20;
+
+export type AnalyticsCount = number | null;
+export type AnalyticsSection<T> = ({ state: 'ok' } & T) | { state: 'failed' };
+export type AnalyticsCohortSection<T> = AnalyticsSection<T> | { state: 'off' };
+
+export type FailedJobKind = 'reading' | 'replies' | 'lines' | 'pictures' | 'other';
+export type NeedsLookReason = 'waiting' | 'failed' | 'signups' | 'spend';
+
+export const FAILED_JOB_KIND_ORDER: readonly FailedJobKind[] = ['reading', 'replies', 'lines', 'pictures', 'other'];
+
+/** Exhaustive mapping so any new background job type must be classified at compile time. */
+export const FAILED_JOB_KIND: Record<BackgroundJobType, FailedJobKind> = {
+  enrich_attachment: 'reading',
+  derive_signals: 'reading',
+  review_signal_support: 'reading',
+  assess_signal_support: 'reading',
+  refresh_top_of_mind: 'reading',
+  refresh_group_top_of_mind: 'reading',
+  refresh_principles: 'reading',
+  reembed_signal: 'reading',
+  tend_signal_garden: 'reading',
+  index_embedding: 'reading',
+  write_week_reading: 'reading',
+  generate_conversation_reply: 'replies',
+  react_to_save: 'lines',
+  generate_hunch: 'lines',
+  write_tonight_line: 'lines',
+  answer_asked: 'lines',
+  draw_save: 'pictures',
+  generate_reflection_question: 'other',
+  generate_review_question: 'other',
+  derive_review_answer: 'other',
+  match_introductions: 'other',
+  write_pod_steps: 'other',
+  quote_marks: 'other',
+};
+
+export interface AdminRunningSection {
+  needsLook: NeedsLookReason[];
+  waiting: { overdue: number; oldestMs: number; stuck: number };
+  failed: Array<{ kind: FailedJobKind; jobs: number }>;
+  answerTime: Record<'line' | 'reply', { medianMs: AnalyticsCount; p90Ms: AnalyticsCount }>;
+  atHourlyLimit: AnalyticsCount;
+  signups: { mode: 'limited' | 'unlimited' | 'closed'; busiestHour: AnalyticsCount; limit: number | null };
+  spend: Array<{ groupId: string; name: string; usd: AnalyticsCount; paceUsd: AnalyticsCount; ceilingUsd: number }>;
+}
+
+export interface AdminPeopleSection {
+  newAccounts: { yesterday: AnalyticsCount; earlier: AnalyticsCount; week: AnalyticsCount };
+  firstDay: { saved: AnalyticsCount; gotLine: AnalyticsCount };
+  active: { yesterday: AnalyticsCount; week: AnalyticsCount };
+}
+
+export interface AdminMemorySection {
+  savers: AnalyticsCount;
+  medianPerSaver: AnalyticsCount;
+  waysToSave: Record<'words' | 'link' | 'photo' | 'voice' | 'file' | 'chat', AnalyticsCount>;
+  fromSharedLists: AnalyticsCount;
+  answers: Record<'true' | 'partly' | 'notTrue', AnalyticsCount>;
+  weekReadings: { given: AnalyticsCount; answered: AnalyticsCount };
+  putRight: AnalyticsCount;
+}
+
+export interface AdminSharedListsSection {
+  lists: Array<{
+    id: string;
+    groupId: string;
+    programName: string;
+    title: string;
+    couldOpen: AnalyticsCount;
+    opened: AnalyticsCount;
+    saved: AnalyticsCount;
+    lines: Array<{ position: number; savers: AnalyticsCount }>;
+  }>;
+  afterSaving: {
+    savers: AnalyticsCount;
+    withThought: AnalyticsCount;
+    settled: AnalyticsCount;
+    ownSaveWithin7Days: AnalyticsCount;
+  };
+}
+
+export interface AdminProgramsSection {
+  rows: Array<{
+    id: string;
+    name: string;
+    runs: boolean;
+    belowFloor: boolean;
+    students: AnalyticsCount;
+    figures: OutcomesReport['figures'];
+  }>;
+}
+
+export interface AdminAnalytics {
+  asOf: string;
+  days: { from: string; to: string };
+  running: AnalyticsSection<AdminRunningSection>;
+  people: AnalyticsSection<AdminPeopleSection>;
+  memory: AnalyticsSection<AdminMemorySection>;
+  sharedLists: AnalyticsCohortSection<AdminSharedListsSection>;
+  programs: AnalyticsCohortSection<AdminProgramsSection>;
+}
+
+export interface AdminAnalyticsStatus {
+  asOf: string;
+  cohorts: boolean;
+  running: AnalyticsSection<AdminRunningSection>;
+}
+
+export interface SeoulDayBounds {
+  /** UTC instant of `00:00:00+09:00` on `now`'s Seoul calendar date (`d0`). */
+  todayStart: Date;
+  /** UTC instant of `d0 - 1 day` (`yesterday` start). */
+  yesterdayStart: Date;
+  /** UTC instant of `d0 - 7 days` (start of 7 finished days). */
+  weekStart: Date;
+  /** First finished Seoul date (`YYYY-MM-DD`, inclusive). */
+  fromDay: string;
+  /** Last finished Seoul date (`YYYY-MM-DD`, yesterday, inclusive). */
+  toDay: string;
+}
+
+/** Seven finished `Asia/Seoul` calendar days ending at the most recent Seoul midnight. */
+export function seoulDayBounds(now: Date): SeoulDayBounds {
+  const seoulEpochMs = now.getTime() + SEOUL_OFFSET_MS;
+  const seoulTodayStartUtcMs = Math.floor(seoulEpochMs / DAY_MS) * DAY_MS - SEOUL_OFFSET_MS;
+  const todayStart = new Date(seoulTodayStartUtcMs);
+  const yesterdayStart = new Date(seoulTodayStartUtcMs - DAY_MS);
+  const weekStart = new Date(seoulTodayStartUtcMs - 7 * DAY_MS);
+  const formatSeoul = (utcDate: Date) => new Date(utcDate.getTime() + SEOUL_OFFSET_MS).toISOString().slice(0, 10);
+  return {
+    todayStart,
+    yesterdayStart,
+    weekStart,
+    fromDay: formatSeoul(weekStart),
+    toDay: formatSeoul(yesterdayStart),
+  };
+}
+
+/** Classifies failed job counts by kind in deterministic order, dropping zero-count kinds. */
+export function groupFailedJobsByKind(
+  rows: ReadonlyArray<{ type: BackgroundJobType; jobs: number }>,
+): Array<{ kind: FailedJobKind; jobs: number }> {
+  const totals = new Map<FailedJobKind, number>();
+  for (const row of rows) {
+    if (row.jobs <= 0) continue;
+    const kind = FAILED_JOB_KIND[row.type];
+    totals.set(kind, (totals.get(kind) ?? 0) + row.jobs);
+  }
+  return FAILED_JOB_KIND_ORDER.flatMap((kind) => {
+    const jobs = totals.get(kind) ?? 0;
+    return jobs > 0 ? [{ kind, jobs }] : [];
+  });
+}
+
+/** Computes monthly USD spend and projected end-of-month pace; returns nulls below floor. */
+export function computeProgramSpend(
+  input: { students: number; micros: number; ceilingUsd: number },
+  now: Date,
+): { usd: AnalyticsCount; paceUsd: AnalyticsCount; ceilingUsd: number } {
+  if (input.students < OUTCOMES_FLOOR) {
+    return { usd: null, paceUsd: null, ceilingUsd: input.ceilingUsd };
+  }
+  const usdRaw = input.micros / 1_000_000;
+  const monthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const nextMonthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+  const monthLengthMs = nextMonthStartMs - monthStartMs;
+  const elapsedMs = Math.max(now.getTime() - monthStartMs, HOUR_MS);
+  const paceRaw = (usdRaw / elapsedMs) * monthLengthMs;
+  const round2 = (value: number) => Math.round(value * 100) / 100;
+  return {
+    usd: round2(usdRaw),
+    paceUsd: round2(paceRaw),
+    ceilingUsd: input.ceilingUsd,
+  };
+}
+
+/** Decides which operational states need attention, using only already-suppressed figures. */
+export function deriveNeedsLook(input: {
+  waiting: AdminRunningSection['waiting'];
+  failed: AdminRunningSection['failed'];
+  signups: AdminRunningSection['signups'];
+  spend: AdminRunningSection['spend'];
+}): NeedsLookReason[] {
+  const reasons: NeedsLookReason[] = [];
+  if (input.waiting.overdue > 0 || input.waiting.stuck > 0) reasons.push('waiting');
+  if (input.failed.length > 0) reasons.push('failed');
+  if (
+    input.signups.mode === 'closed' ||
+    (input.signups.mode === 'limited' &&
+      input.signups.limit !== null &&
+      input.signups.busiestHour !== null &&
+      input.signups.busiestHour >= input.signups.limit * 0.8)
+  ) {
+    reasons.push('signups');
+  }
+  if (input.spend.some((item) => item.paceUsd !== null && item.paceUsd > item.ceilingUsd)) {
+    reasons.push('spend');
+  }
+  return reasons;
+}
+
+/** Pure suppression for the People section so every boundary can be unit-tested directly. */
+export function suppressPeopleCounts(raw: {
+  newYesterday: number;
+  newEarlier: number;
+  firstDaySaved: number;
+  firstDayGotLine: number;
+  activeYesterday: number;
+  activeWeek: number;
+}): AdminPeopleSection {
+  const weekRaw = raw.newYesterday + raw.newEarlier;
+  const split = allOrNone(
+    { yesterday: raw.newYesterday, earlier: raw.newEarlier },
+    raw.newYesterday,
+    raw.newEarlier,
+  );
+  return {
+    newAccounts: {
+      yesterday: split.yesterday,
+      earlier: split.earlier,
+      week: heldBack(weekRaw),
+    },
+    firstDay: {
+      saved: heldBack(raw.firstDaySaved, raw.newEarlier, weekRaw),
+      gotLine: heldBack(raw.firstDayGotLine, raw.firstDaySaved, raw.newEarlier, weekRaw),
+    },
+    active: {
+      yesterday: heldBack(raw.activeYesterday, raw.activeWeek),
+      week: heldBack(raw.activeWeek),
+    },
+  };
+}
+
+/** Pure suppression for the Memory section. */
+export function suppressMemoryCounts(raw: {
+  activeWeek: number;
+  savers: number;
+  countsPerSaver: readonly number[];
+  waysToSave: Record<'words' | 'link' | 'photo' | 'voice' | 'file' | 'chat', number>;
+  fromSharedLists: number;
+  answers: { trueEvents: number; partlyEvents: number; notTrueEvents: number; truePeople: number; partlyPeople: number; notTruePeople: number };
+  weekReadingsGiven: number;
+  weekReadingsAnswered: number;
+  putRight: number;
+}): AdminMemorySection {
+  const savers = heldBack(raw.savers, raw.activeWeek);
+  const rawMedian = savers === null ? null : median(raw.countsPerSaver);
+  const answers = allOrNone(
+    {
+      true: raw.answers.trueEvents,
+      partly: raw.answers.partlyEvents,
+      notTrue: raw.answers.notTrueEvents,
+    },
+    raw.answers.truePeople,
+    raw.answers.partlyPeople,
+    raw.answers.notTruePeople,
+  );
+  return {
+    savers,
+    medianPerSaver: rawMedian === null ? null : Math.round(rawMedian * 10) / 10,
+    waysToSave: {
+      words: heldBack(raw.waysToSave.words, raw.savers),
+      link: heldBack(raw.waysToSave.link, raw.savers),
+      photo: heldBack(raw.waysToSave.photo, raw.savers),
+      voice: heldBack(raw.waysToSave.voice, raw.savers),
+      file: heldBack(raw.waysToSave.file, raw.savers),
+      chat: heldBack(raw.waysToSave.chat, raw.savers),
+    },
+    fromSharedLists: heldBack(raw.fromSharedLists, raw.activeWeek),
+    answers,
+    weekReadings: {
+      given: heldBack(raw.weekReadingsGiven),
+      answered: heldBack(raw.weekReadingsAnswered, raw.weekReadingsGiven),
+    },
+    putRight: heldBack(raw.putRight),
+  };
+}
+
+/** Pure suppression for the shared-list follow-on funnel. */
+export function suppressAfterSavingCounts(raw: {
+  savers: number;
+  withThought: number;
+  settled: number;
+  ownSaveWithin7Days: number;
+}): AdminSharedListsSection['afterSaving'] {
+  return {
+    savers: heldBack(raw.savers),
+    withThought: heldBack(raw.withThought, raw.savers),
+    settled: heldBack(raw.settled, raw.savers),
+    ownSaveWithin7Days: heldBack(raw.ownSaveWithin7Days, raw.settled, raw.savers),
+  };
+}
+
+function eligibleAccountsCte(adminEmails: readonly string[]) {
+  const emailExclude =
+    adminEmails.length > 0
+      ? sql`AND lower(btrim(coalesce(a.email, ''))) NOT IN (${sql.join(
+          adminEmails.map((email) => sql`${email}`),
+          sql`, `,
+        )})`
+      : sql``;
+  return sql`
+    SELECT a.id AS account_id, p.id AS profile_id, a.created_at
+    FROM accounts a
+    JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
+    WHERE a.guest_expires_at IS NULL
+      ${emailExclude}
+      AND NOT EXISTS (
+        SELECT 1
+        FROM group_members gm
+        JOIN groups g ON g.id = gm.group_id
+        WHERE gm.profile_id = p.id AND gm.role = 'owner' AND g.kind = 'cohort'
+      )
+  `;
+}
+
+function signupLimitInfo(config: SignupConfig): {
+  mode: 'limited' | 'unlimited' | 'closed';
+  limit: number | null;
+  stage: string | null;
+} {
+  if (config.mode === 'closed') return { mode: 'closed', limit: null, stage: null };
+  if (config.mode === 'turnstile') return { mode: 'limited', limit: config.limits.createHour, stage: config.stage };
+  if (config.creation) return { mode: 'limited', limit: config.creation.limits.createHour, stage: config.creation.stage };
+  const rawStage = process.env.WAKA_STAGE;
+  const stage = rawStage && ['development', 'dev', 'production'].includes(rawStage) ? rawStage : null;
+  return { mode: 'unlimited', limit: null, stage };
+}
+
+async function readRunningSection(
+  tx: Tx,
+  opts: { now: Date; cohortsOn: boolean; adminEmails: readonly string[]; signupConfig?: SignupConfig },
+): Promise<AdminRunningSection> {
+  const nowIso = opts.now.toISOString();
+  const since24hIso = new Date(opts.now.getTime() - DAY_MS).toISOString();
+  const since48hIso = new Date(opts.now.getTime() - 2 * DAY_MS).toISOString();
+  const eligible = eligibleAccountsCte(opts.adminEmails);
+
+  const recovery = await readBackgroundJobRecoveryState(tx, opts.now);
+  const waiting = {
+    overdue: recovery.overdue,
+    oldestMs: recovery.oldestOverdueMs,
+    stuck: recovery.exhaustedLeases,
+  };
+
+  const failedRows = rowsOf<{ type: BackgroundJobType; jobs: number }>(
+    await tx.execute(sql`
+      SELECT type::text AS type, count(*)::int AS jobs
+      FROM background_jobs
+      WHERE status = 'failed'
+        AND updated_at >= ${since24hIso}::timestamptz
+        AND updated_at <= ${nowIso}::timestamptz
+      GROUP BY type
+    `),
+  );
+  const failed = groupFailedJobsByKind(failedRows.map((row) => ({ type: row.type, jobs: Number(row.jobs ?? 0) })));
+
+  const [lineLatency] = rowsOf<{ people: number; median_ms: number | null; p90_ms: number | null }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT count(DISTINCT sr.profile_id)::int AS people,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM sr.created_at - i.created_at) * 1000) AS median_ms,
+        percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM sr.created_at - i.created_at) * 1000) AS p90_ms
+      FROM save_reactions sr
+      JOIN inspirations i ON i.profile_id = sr.profile_id AND i.id = sr.inspiration_id
+      JOIN eligible e ON e.profile_id = sr.profile_id
+      WHERE sr.created_at >= ${since24hIso}::timestamptz
+        AND sr.created_at <= ${nowIso}::timestamptz
+        AND sr.created_at >= i.created_at
+    `),
+  );
+
+  const [replyLatency] = rowsOf<{ people: number; median_ms: number | null; p90_ms: number | null }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT count(DISTINCT r.profile_id)::int AS people,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.finished_at - r.created_at) * 1000) AS median_ms,
+        percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM r.finished_at - r.created_at) * 1000) AS p90_ms
+      FROM conversation_reply_requests r
+      JOIN eligible e ON e.profile_id = r.profile_id
+      WHERE r.status = 'ready'
+        AND r.finished_at IS NOT NULL
+        AND r.finished_at >= ${since24hIso}::timestamptz
+        AND r.finished_at <= ${nowIso}::timestamptz
+        AND r.finished_at >= r.created_at
+    `),
+  );
+
+  const toLatency = (row: { people: number; median_ms: number | null; p90_ms: number | null } | undefined) => {
+    const people = Number(row?.people ?? 0);
+    if (people < OUTCOMES_FLOOR || row?.median_ms == null || row?.p90_ms == null) {
+      return { medianMs: null, p90Ms: null };
+    }
+    return { medianMs: Math.round(Number(row.median_ms)), p90Ms: Math.round(Number(row.p90_ms)) };
+  };
+
+  const [limitRow] = rowsOf<{ people: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible}),
+      bursts AS (
+        SELECT r.account_id,
+          count(*) OVER (
+            PARTITION BY r.account_id
+            ORDER BY r.started_at
+            RANGE BETWEEN interval '1 hour' PRECEDING AND CURRENT ROW
+          ) AS in_hour
+        FROM background_job_runs r
+        JOIN eligible e ON e.account_id = r.account_id
+        WHERE r.started_at >= ${since48hIso}::timestamptz
+          AND r.started_at <= ${nowIso}::timestamptz
+      )
+      SELECT count(DISTINCT account_id)::int AS people
+      FROM bursts
+      WHERE in_hour >= ${MODEL_BUDGET_JOBS_PER_ACCOUNT}
+    `),
+  );
+  const atHourlyLimit = heldBack(Number(limitRow?.people ?? 0));
+
+  const signupInfo = signupLimitInfo(opts.signupConfig ?? signupConfiguration());
+  const stageFilter = signupInfo.stage ? sql`AND stage = ${signupInfo.stage}` : sql``;
+  const [signupRow] = rowsOf<{ busiest: number }>(
+    await tx.execute(sql`
+      WITH hourly AS (
+        SELECT count(*) OVER (
+          ORDER BY creation_started_at
+          RANGE BETWEEN interval '1 hour' PRECEDING AND CURRENT ROW
+        ) AS in_hour
+        FROM signup_admissions
+        WHERE flow <> 'guest'
+          AND creation_started_at IS NOT NULL
+          AND creation_started_at >= ${since24hIso}::timestamptz
+          AND creation_started_at <= ${nowIso}::timestamptz
+          ${stageFilter}
+      )
+      SELECT coalesce(max(in_hour), 0)::int AS busiest
+      FROM hourly
+    `),
+  );
+  const signups: AdminRunningSection['signups'] = {
+    mode: signupInfo.mode,
+    busiestHour: heldBack(Number(signupRow?.busiest ?? 0)),
+    limit: signupInfo.limit,
+  };
+
+  let spend: AdminRunningSection['spend'] = [];
+  if (opts.cohortsOn) {
+    const month = spendMonth(opts.now);
+    const spendRows = rowsOf<{ group_id: string; name: string; students: number; micros: string }>(
+      await tx.execute(sql`
+        WITH recent_cohorts AS (
+          SELECT id, name, created_at
+          FROM groups
+          WHERE kind = 'cohort'
+          ORDER BY created_at DESC, id DESC
+          LIMIT ${MAX_ANALYTICS_PROGRAMS}
+        )
+        SELECT c.id AS group_id,
+          c.name,
+          (SELECT count(*)::int FROM group_members gm WHERE gm.group_id = c.id AND gm.role <> 'owner') AS students,
+          coalesce((
+            SELECT sum(cms.micros)
+            FROM cohort_model_spend cms
+            WHERE cms.group_id = c.id AND cms.month = ${month}::date
+          ), 0)::text AS micros
+        FROM recent_cohorts c
+        ORDER BY c.created_at DESC, c.id DESC
+      `),
+    );
+    spend = spendRows.map((row) => ({
+      groupId: row.group_id,
+      name: row.name,
+      ...computeProgramSpend(
+        {
+          students: Number(row.students ?? 0),
+          micros: Number(row.micros ?? 0),
+          ceilingUsd: COHORT_MODEL_CEILING_USD.cohort,
+        },
+        opts.now,
+      ),
+    }));
+  }
+
+  const needsLook = deriveNeedsLook({ waiting, failed, signups, spend });
+  return {
+    needsLook,
+    waiting,
+    failed,
+    answerTime: { line: toLatency(lineLatency), reply: toLatency(replyLatency) },
+    atHourlyLimit,
+    signups,
+    spend,
+  };
+}
+
+async function readPeopleSection(
+  tx: Tx,
+  opts: { bounds: SeoulDayBounds; adminEmails: readonly string[] },
+): Promise<AdminPeopleSection> {
+  const { weekStart, yesterdayStart, todayStart, fromDay, toDay } = opts.bounds;
+  const eligible = eligibleAccountsCte(opts.adminEmails);
+
+  const [newRow] = rowsOf<{
+    new_yesterday: number;
+    new_earlier: number;
+    first_day_saved: number;
+    first_day_got_line: number;
+  }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible}),
+      earlier AS (
+        SELECT account_id, profile_id, created_at
+        FROM eligible
+        WHERE created_at >= ${weekStart.toISOString()}::timestamptz
+          AND created_at < ${yesterdayStart.toISOString()}::timestamptz
+      ),
+      first_day_saves AS (
+        SELECT e.account_id,
+          e.profile_id,
+          e.created_at AS account_created_at,
+          i.id AS inspiration_id
+        FROM earlier e
+        JOIN inspirations i ON i.profile_id = e.profile_id
+        WHERE i.source = 'app'
+          AND i.arrived_via IS DISTINCT FROM 'list'
+          AND i.created_at >= e.created_at
+          AND i.created_at < e.created_at + interval '24 hours'
+      )
+      SELECT
+        (SELECT count(*)::int FROM eligible WHERE created_at >= ${yesterdayStart.toISOString()}::timestamptz AND created_at < ${todayStart.toISOString()}::timestamptz) AS new_yesterday,
+        (SELECT count(*)::int FROM earlier) AS new_earlier,
+        (SELECT count(DISTINCT account_id)::int FROM first_day_saves) AS first_day_saved,
+        (SELECT count(DISTINCT f.account_id)::int
+          FROM first_day_saves f
+          JOIN save_reactions sr ON sr.profile_id = f.profile_id AND sr.inspiration_id = f.inspiration_id
+          WHERE sr.created_at >= f.account_created_at
+            AND sr.created_at < f.account_created_at + interval '24 hours') AS first_day_got_line
+    `),
+  );
+
+  const [activeRow] = rowsOf<{ active_yesterday: number; active_week: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT
+        count(DISTINCT aad.account_id) FILTER (WHERE aad.day = ${toDay}::date)::int AS active_yesterday,
+        count(DISTINCT aad.account_id)::int AS active_week
+      FROM account_activity_days aad
+      JOIN eligible e ON e.account_id = aad.account_id
+      WHERE aad.day >= ${fromDay}::date AND aad.day <= ${toDay}::date
+    `),
+  );
+
+  return suppressPeopleCounts({
+    newYesterday: Number(newRow?.new_yesterday ?? 0),
+    newEarlier: Number(newRow?.new_earlier ?? 0),
+    firstDaySaved: Number(newRow?.first_day_saved ?? 0),
+    firstDayGotLine: Number(newRow?.first_day_got_line ?? 0),
+    activeYesterday: Number(activeRow?.active_yesterday ?? 0),
+    activeWeek: Number(activeRow?.active_week ?? 0),
+  });
+}
+
+async function readMemorySection(
+  tx: Tx,
+  opts: { bounds: SeoulDayBounds; adminEmails: readonly string[] },
+): Promise<AdminMemorySection> {
+  const { weekStart, todayStart, fromDay, toDay } = opts.bounds;
+  const fromIso = weekStart.toISOString();
+  const toIso = todayStart.toISOString();
+  const eligible = eligibleAccountsCte(opts.adminEmails);
+
+  const [activeRow] = rowsOf<{ active_week: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT count(DISTINCT aad.account_id)::int AS active_week
+      FROM account_activity_days aad
+      JOIN eligible e ON e.account_id = aad.account_id
+      WHERE aad.day >= ${fromDay}::date AND aad.day <= ${toDay}::date
+    `),
+  );
+
+  const saverCounts = rowsOf<{ saves: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT count(*)::int AS saves
+      FROM inspirations i
+      JOIN eligible e ON e.profile_id = i.profile_id
+      WHERE i.source = 'app'
+        AND i.arrived_via IS DISTINCT FROM 'list'
+        AND i.created_at >= ${fromIso}::timestamptz
+        AND i.created_at < ${toIso}::timestamptz
+      GROUP BY i.profile_id
+    `),
+  );
+
+  const wayRows = rowsOf<{ way: 'words' | 'link' | 'photo' | 'voice' | 'file' | 'chat'; people: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT way, count(DISTINCT profile_id)::int AS people
+      FROM (
+        SELECT i.profile_id,
+          CASE
+            WHEN i.text ~ '(^|\n)>' THEN 'chat'
+            WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'link') THEN 'link'
+            WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'image') THEN 'photo'
+            WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'audio') THEN 'voice'
+            WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'file') THEN 'file'
+            ELSE 'words'
+          END AS way
+        FROM inspirations i
+        JOIN eligible e ON e.profile_id = i.profile_id
+        WHERE i.source = 'app'
+          AND i.arrived_via IS DISTINCT FROM 'list'
+          AND i.created_at >= ${fromIso}::timestamptz
+          AND i.created_at < ${toIso}::timestamptz
+      ) AS shaped
+      GROUP BY way
+    `),
+  );
+  const waysToSave = { words: 0, link: 0, photo: 0, voice: 0, file: 0, chat: 0 };
+  for (const row of wayRows) {
+    waysToSave[row.way] = Number(row.people ?? 0);
+  }
+
+  const [listRow] = rowsOf<{ people: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT count(DISTINCT i.profile_id)::int AS people
+      FROM inspirations i
+      JOIN eligible e ON e.profile_id = i.profile_id
+      WHERE i.arrived_via = 'list'
+        AND i.created_at >= ${fromIso}::timestamptz
+        AND i.created_at < ${toIso}::timestamptz
+    `),
+  );
+
+  const [answerRow] = rowsOf<{
+    true_events: number;
+    partly_events: number;
+    not_true_events: number;
+    true_people: number;
+    partly_people: number;
+    not_true_people: number;
+  }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible}),
+      all_verdicts AS (
+        SELECT f.profile_id, f.value::text AS verdict
+        FROM feedback f
+        JOIN eligible e ON e.profile_id = f.profile_id
+        WHERE f.created_at >= ${fromIso}::timestamptz AND f.created_at < ${toIso}::timestamptz
+        UNION ALL
+        SELECT w.profile_id, w.verdict
+        FROM week_readings w
+        JOIN eligible e ON e.profile_id = w.profile_id
+        WHERE w.verdict IS NOT NULL
+          AND w.answered_at >= ${fromIso}::timestamptz AND w.answered_at < ${toIso}::timestamptz
+        UNION ALL
+        SELECT t.profile_id, t.verdict
+        FROM tonight_lines t
+        JOIN eligible e ON e.profile_id = t.profile_id
+        WHERE t.verdict IS NOT NULL
+          AND t.answered_at >= ${fromIso}::timestamptz AND t.answered_at < ${toIso}::timestamptz
+      )
+      SELECT
+        count(*) FILTER (WHERE verdict = 'true')::int AS true_events,
+        count(*) FILTER (WHERE verdict = 'partly')::int AS partly_events,
+        count(*) FILTER (WHERE verdict = 'not_true')::int AS not_true_events,
+        count(DISTINCT profile_id) FILTER (WHERE verdict = 'true')::int AS true_people,
+        count(DISTINCT profile_id) FILTER (WHERE verdict = 'partly')::int AS partly_people,
+        count(DISTINCT profile_id) FILTER (WHERE verdict = 'not_true')::int AS not_true_people
+      FROM all_verdicts
+    `),
+  );
+
+  const [weekReadRow] = rowsOf<{ given: number; answered: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible})
+      SELECT
+        count(DISTINCT w.profile_id)::int AS given,
+        count(DISTINCT w.profile_id) FILTER (WHERE w.verdict IS NOT NULL)::int AS answered
+      FROM week_readings w
+      JOIN eligible e ON e.profile_id = w.profile_id
+      WHERE w.written_at >= ${fromIso}::timestamptz
+        AND w.written_at < ${toIso}::timestamptz
+    `),
+  );
+
+  const [putRightRow] = rowsOf<{ people: number }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible}),
+      corrected AS (
+        SELECT f.profile_id
+        FROM feedback f
+        JOIN eligible e ON e.profile_id = f.profile_id
+        WHERE f.correction_text IS NOT NULL
+          AND btrim(f.correction_text) <> ''
+          AND f.created_at >= ${fromIso}::timestamptz
+          AND f.created_at < ${toIso}::timestamptz
+        UNION
+        SELECT m.profile_id
+        FROM conversation_messages m
+        JOIN eligible e ON e.profile_id = m.profile_id
+        WHERE m.corrects_message_id IS NOT NULL
+          AND m.created_at >= ${fromIso}::timestamptz
+          AND m.created_at < ${toIso}::timestamptz
+      )
+      SELECT count(DISTINCT profile_id)::int AS people FROM corrected
+    `),
+  );
+
+  return suppressMemoryCounts({
+    activeWeek: Number(activeRow?.active_week ?? 0),
+    savers: saverCounts.length,
+    countsPerSaver: saverCounts.map((row) => Number(row.saves ?? 0)),
+    waysToSave,
+    fromSharedLists: Number(listRow?.people ?? 0),
+    answers: {
+      trueEvents: Number(answerRow?.true_events ?? 0),
+      partlyEvents: Number(answerRow?.partly_events ?? 0),
+      notTrueEvents: Number(answerRow?.not_true_events ?? 0),
+      truePeople: Number(answerRow?.true_people ?? 0),
+      partlyPeople: Number(answerRow?.partly_people ?? 0),
+      notTruePeople: Number(answerRow?.not_true_people ?? 0),
+    },
+    weekReadingsGiven: Number(weekReadRow?.given ?? 0),
+    weekReadingsAnswered: Number(weekReadRow?.answered ?? 0),
+    putRight: Number(putRightRow?.people ?? 0),
+  });
+}
+
+async function readSharedListsSection(
+  tx: Tx,
+  opts: { bounds: SeoulDayBounds; adminEmails: readonly string[] },
+): Promise<AdminSharedListsSection> {
+  const { weekStart, todayStart } = opts.bounds;
+  const eligible = eligibleAccountsCte(opts.adminEmails);
+
+  const listRows = await tx
+    .select({
+      id: broadcastLists.id,
+      groupId: broadcastLists.groupId,
+      programName: groups.name,
+      title: broadcastLists.title,
+    })
+    .from(broadcastLists)
+    .innerJoin(groups, eq(groups.id, broadcastLists.groupId))
+    .where(and(eq(broadcastLists.audience, 'cohort'), eq(broadcastLists.status, 'published'), eq(groups.kind, 'cohort')))
+    .orderBy(desc(broadcastLists.publishedAt), desc(broadcastLists.createdAt), desc(broadcastLists.id))
+    .limit(MAX_ANALYTICS_LISTS);
+
+  const listIds = listRows.map((row) => row.id);
+  const reachByList = listIds.length ? await countListReach(tx, listIds) : new Map();
+
+  const itemRows = listIds.length
+    ? await tx
+        .select({
+          id: broadcastItems.id,
+          listId: broadcastItems.listId,
+          position: broadcastItems.position,
+        })
+        .from(broadcastItems)
+        .where(and(inArray(broadcastItems.listId, listIds), isNull(broadcastItems.removedAt)))
+        .orderBy(asc(broadcastItems.listId), asc(broadcastItems.position), asc(broadcastItems.id))
+    : [];
+
+  const itemsByList = new Map<string, Array<{ id: string; position: number }>>();
+  for (const item of itemRows) {
+    const arr = itemsByList.get(item.listId) ?? [];
+    arr.push({ id: item.id, position: item.position });
+    itemsByList.set(item.listId, arr);
+  }
+
+  const lists: AdminSharedListsSection['lists'] = listRows.map((row) => {
+    const reach = reachByList.get(row.id);
+    const items = itemsByList.get(row.id) ?? [];
+    return {
+      id: row.id,
+      groupId: row.groupId!,
+      programName: row.programName,
+      title: row.title,
+      couldOpen: reach ? reach.couldOpen : 0,
+      opened: reach ? reach.opened : 0,
+      saved: reach ? reach.saved : 0,
+      lines: items.map((item) => ({
+        position: item.position,
+        savers: reach
+          ? reach.itemSavers.has(item.id)
+            ? reach.itemSavers.get(item.id)!
+            : heldBack(0, reach.savedRaw, reach.openedRaw, reach.couldOpenRaw)
+          : 0,
+      })),
+    };
+  });
+
+  const [followRow] = rowsOf<{
+    savers: number;
+    with_thought: number;
+    settled: number;
+    own_save_within_7d: number;
+  }>(
+    await tx.execute(sql`
+      WITH eligible AS (${eligible}),
+      list_saves AS (
+        SELECT s.profile_id, s.inspiration_id, s.saved_at
+        FROM broadcast_item_saves s
+        JOIN broadcast_items bi ON bi.id = s.item_id
+        JOIN broadcast_lists bl ON bl.id = bi.list_id
+        JOIN eligible e ON e.profile_id = s.profile_id
+        WHERE bl.audience = 'cohort'
+          AND s.saved_at < ${todayStart.toISOString()}::timestamptz
+      ),
+      first_save AS (
+        SELECT profile_id, min(saved_at) AS first_saved_at
+        FROM list_saves
+        GROUP BY profile_id
+      ),
+      settled AS (
+        SELECT profile_id, first_saved_at
+        FROM first_save
+        WHERE first_saved_at < ${weekStart.toISOString()}::timestamptz
+      )
+      SELECT
+        (SELECT count(*)::int FROM first_save) AS savers,
+        (SELECT count(DISTINCT ls.profile_id)::int
+          FROM list_saves ls
+          JOIN reflections r ON r.profile_id = ls.profile_id AND r.inspiration_id = ls.inspiration_id
+          WHERE ls.inspiration_id IS NOT NULL
+            AND r.skipped = false
+            AND r.answer IS NOT NULL
+            AND btrim(r.answer) <> ''
+            AND r.created_at < ${todayStart.toISOString()}::timestamptz) AS with_thought,
+        (SELECT count(*)::int FROM settled) AS settled,
+        (SELECT count(DISTINCT st.profile_id)::int
+          FROM settled st
+          JOIN inspirations i ON i.profile_id = st.profile_id
+          WHERE i.source = 'app'
+            AND i.arrived_via IS DISTINCT FROM 'list'
+            AND i.created_at > st.first_saved_at
+            AND i.created_at <= st.first_saved_at + interval '7 days'
+            AND i.created_at < ${todayStart.toISOString()}::timestamptz) AS own_save_within_7d
+    `),
+  );
+
+  return {
+    lists,
+    afterSaving: suppressAfterSavingCounts({
+      savers: Number(followRow?.savers ?? 0),
+      withThought: Number(followRow?.with_thought ?? 0),
+      settled: Number(followRow?.settled ?? 0),
+      ownSaveWithin7Days: Number(followRow?.own_save_within_7d ?? 0),
+    }),
+  };
+}
+
+async function readProgramsSection(
+  tx: Tx,
+  opts: { adminProfileId: string },
+): Promise<AdminProgramsSection> {
+  const cohortRows = await tx
+    .select({ id: groups.id, name: groups.name })
+    .from(groups)
+    .where(eq(groups.kind, 'cohort'))
+    .orderBy(desc(groups.createdAt), desc(groups.id))
+    .limit(MAX_ANALYTICS_PROGRAMS);
+
+  if (!cohortRows.length) return { rows: [] };
+
+  const ownerRows = await tx
+    .select({ groupId: groupMembers.groupId })
+    .from(groupMembers)
+    .where(
+      and(
+        inArray(
+          groupMembers.groupId,
+          cohortRows.map((row) => row.id),
+        ),
+        eq(groupMembers.profileId, opts.adminProfileId),
+        eq(groupMembers.role, 'owner'),
+      ),
+    );
+  const owned = new Set(ownerRows.map((row) => row.groupId));
+
+  const rows: AdminProgramsSection['rows'] = [];
+  for (const cohort of cohortRows) {
+    const outcomes = await readOutcomesReport(tx, cohort.id);
+    rows.push({
+      id: cohort.id,
+      name: cohort.name,
+      runs: owned.has(cohort.id),
+      belowFloor: outcomes.belowFloor,
+      students: outcomes.students,
+      figures: outcomes.figures,
+    });
+  }
+
+  return { rows };
+}
+
+async function runSection<T>(
+  db: Db,
+  section: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<AnalyticsSection<T>> {
+  try {
+    const data = await db.transaction(async (tx) => {
+      await tx.execute(sql`SET TRANSACTION READ ONLY`);
+      await tx.execute(sql`SET LOCAL statement_timeout = '3000'`);
+      return fn(tx);
+    });
+    return { state: 'ok', ...data };
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : error instanceof Error
+          ? error.name
+          : 'unknown';
+    console.error('[admin-analytics]', section, code);
+    return { state: 'failed' };
+  }
+}
+
+export interface AdminAnalyticsReaders {
+  running?: (tx: Tx) => Promise<AdminRunningSection>;
+  people?: (tx: Tx) => Promise<AdminPeopleSection>;
+  memory?: (tx: Tx) => Promise<AdminMemorySection>;
+  sharedLists?: (tx: Tx) => Promise<AdminSharedListsSection>;
+  programs?: (tx: Tx) => Promise<AdminProgramsSection>;
+}
+
+export interface ReadAdminAnalyticsOptions {
+  now?: Date;
+  cohortsOn: boolean;
+  adminProfileId: string;
+  signupConfig?: SignupConfig;
+  readers?: AdminAnalyticsReaders;
+}
+
+/** Reads the lightweight `/api/admin/analytics/status` payload for `/admin` home. */
+export async function readAdminAnalyticsStatus(
+  db: Db,
+  opts: { now?: Date; cohortsOn: boolean; signupConfig?: SignupConfig; runningReader?: (tx: Tx) => Promise<AdminRunningSection> },
+): Promise<AdminAnalyticsStatus> {
+  const now = opts.now ?? new Date();
+  const adminEmails = [...getAdminEmailAllowlist()];
+  const running = await runSection(
+    db,
+    'running',
+    opts.runningReader ?? ((tx) => readRunningSection(tx, { now, cohortsOn: opts.cohortsOn, adminEmails, signupConfig: opts.signupConfig })),
+  );
+  return {
+    asOf: now.toISOString(),
+    cohorts: opts.cohortsOn,
+    running,
+  };
+}
+
+/** Reads all five analytics sections sequentially, isolating each in its own read-only transaction. */
+export async function readAdminAnalytics(db: Db, opts: ReadAdminAnalyticsOptions): Promise<AdminAnalytics> {
+  const now = opts.now ?? new Date();
+  const bounds = seoulDayBounds(now);
+  const adminEmails = [...getAdminEmailAllowlist()];
+
+  const running = await runSection(
+    db,
+    'running',
+    opts.readers?.running ??
+      ((tx) => readRunningSection(tx, { now, cohortsOn: opts.cohortsOn, adminEmails, signupConfig: opts.signupConfig })),
+  );
+
+  const people = await runSection(
+    db,
+    'people',
+    opts.readers?.people ?? ((tx) => readPeopleSection(tx, { bounds, adminEmails })),
+  );
+
+  const memory = await runSection(
+    db,
+    'memory',
+    opts.readers?.memory ?? ((tx) => readMemorySection(tx, { bounds, adminEmails })),
+  );
+
+  const sharedLists: AnalyticsCohortSection<AdminSharedListsSection> = opts.cohortsOn
+    ? await runSection(
+        db,
+        'sharedLists',
+        opts.readers?.sharedLists ?? ((tx) => readSharedListsSection(tx, { bounds, adminEmails })),
+      )
+    : { state: 'off' };
+
+  const programs: AnalyticsCohortSection<AdminProgramsSection> = opts.cohortsOn
+    ? await runSection(
+        db,
+        'programs',
+        opts.readers?.programs ?? ((tx) => readProgramsSection(tx, { adminProfileId: opts.adminProfileId })),
+      )
+    : { state: 'off' };
+
+  return {
+    asOf: now.toISOString(),
+    days: { from: bounds.fromDay, to: bounds.toDay },
+    running,
+    people,
+    memory,
+    sharedLists,
+    programs,
+  };
+}

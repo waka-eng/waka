@@ -1,0 +1,458 @@
+/**
+ * DB contract tests for `GET /api/admin/analytics` and `GET /api/admin/analytics/status`
+ * (goal `admin-console`, Phase 2).
+ *
+ * Proves:
+ * - Strict 401/403/404 auth matrix + `Cache-Control: private, no-store`
+ * - Works when `WAKA_COHORTS` is OFF (200 with `sharedLists/programs = { state: 'off' }`)
+ * - Per-section fault isolation (each section failing alone leaves the other 4 `ok`)
+ * - Role exclusions (guests, agents, allowlisted admins, cohort owners) & Seoul midnight cutoff
+ * - Zero PII and strict allow-listed response keys across every section
+ * - Passes cleanly over a `max: 1` single-connection Postgres pool (`WAKA_DB_POOL_MAX=1`)
+ */
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { Hono, type MiddlewareHandler } from 'hono';
+import postgres from 'postgres';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import * as schema from '../db/index.js';
+import { readAdminAnalytics, type AdminAnalyticsReaders } from '../lib/admin-analytics.js';
+import { listSaveRequestId } from '../lib/broadcast-lists.js';
+import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
+import type { AuthEnv } from '../lib/middleware.js';
+import type { AuthenticatedSession } from '../lib/session.js';
+import type { SignupConfig } from '../lib/signup-admission.js';
+import { createAdminAnalyticsRoutes } from './admin-analytics.js';
+import { createAdminCohortRoutes } from './admin-cohorts.js';
+import { createCohortRoutes } from './cohorts.js';
+import { createInspirationsRoutes } from './inspirations.js';
+
+let t: TestDatabase;
+let seq = 0;
+let hubOn = true;
+let cohortsOn = true;
+// Fixed clock: 2027-01-20 12:00:00+09:00 === 2027-01-20T03:00:00.000Z
+// Finished 7 Seoul days: 2027-01-13 .. 2027-01-19 (`todayStart` = 2027-01-19T15:00:00.000Z)
+const NOW = new Date('2027-01-20T03:00:00.000Z');
+const ADMIN_EMAIL = 'admin@analytics.test';
+const OWNER_EMAIL = 'owner@analytics.test';
+let signupCfg: SignupConfig = { mode: 'off', creation: { stage: 'production', limits: { createHour: 50 } } };
+
+interface Person {
+  accountId: string;
+  profileId: string;
+  email: string;
+  name: string;
+  session: AuthenticatedSession;
+}
+
+beforeAll(async () => { t = await createTestDatabase(); });
+afterAll(async () => { await t?.cleanup(); });
+beforeEach(async () => {
+  await t.truncateAll();
+  hubOn = true;
+  cohortsOn = true;
+  signupCfg = { mode: 'off', creation: { stage: 'production', limits: { createHour: 50 } } };
+  process.env.WAKA_ADMIN_EMAILS = `${ADMIN_EMAIL},unverified@analytics.test,agent@analytics.test,key@analytics.test`;
+  process.env.WAKA_COHORTS = '1';
+});
+
+async function seedPerson(
+  name: string,
+  opts: {
+    email?: string;
+    type?: 'human' | 'agent';
+    verified?: boolean;
+    keyScoped?: true;
+    guest?: true;
+    createdAt?: Date;
+  } = {},
+): Promise<Person> {
+  seq += 1;
+  const email = opts.email ?? `person-${seq}@analytics.test`;
+  const type = opts.type ?? 'human';
+  const verifiedAt = opts.verified ? NOW.toISOString() : null;
+  const createdAt = (opts.createdAt ?? new Date('2027-01-01T00:00:00.000Z')).toISOString();
+  const [account] = await t.sql`
+    INSERT INTO accounts (email, email_verified_at, guest_expires_at, created_at)
+    VALUES (${email}, ${verifiedAt}, ${opts.guest ? new Date(NOW.getTime() + 86_400_000).toISOString() : null}, ${createdAt})
+    RETURNING id`;
+  const [profile] = await t.sql`
+    INSERT INTO profiles (account_id, type, name)
+    VALUES (${account!.id}, ${type}, ${name})
+    RETURNING id`;
+  const [sessionRow] = await t.sql`
+    INSERT INTO sessions (profile_id, token_hash, expires_at)
+    VALUES (${profile!.id}, ${`aa-hash-${seq}`}, now() + interval '1 hour')
+    RETURNING id`;
+  return {
+    accountId: account!.id as string,
+    profileId: profile!.id as string,
+    email,
+    name,
+    session: {
+      sessionId: sessionRow!.id as string,
+      account: { id: account!.id as string, email, emailVerified: Boolean(opts.verified) },
+      profile: { id: profile!.id as string, accountId: account!.id as string, type, name, preferredLocale: 'en-US' },
+      ...(opts.keyScoped ? { keyScoped: true as const, keeperAccess: 'read_capture' as const } : {}),
+      ...(opts.guest ? { guest: true as const } : {}),
+    },
+  };
+}
+
+function appFor(person: Person | null, readers?: AdminAnalyticsReaders): Hono<AuthEnv> {
+  const auth: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    if (!person) return c.json({ error: 'Authentication required' }, 401);
+    c.set('session', person.session);
+    await next();
+  };
+  const dbDep = () => t.db as never;
+  const app = new Hono<AuthEnv>();
+  app.route(
+    '/api/admin/analytics',
+    createAdminAnalyticsRoutes({
+      getDatabase: dbDep,
+      authMiddleware: auth,
+      hubAvailable: () => hubOn,
+      cohortsOn: () => cohortsOn,
+      now: () => NOW,
+      signupConfig: () => signupCfg,
+      readers,
+    }),
+  );
+  app.route(
+    '/api/admin/cohorts',
+    createAdminCohortRoutes({
+      getDatabase: dbDep,
+      authMiddleware: auth,
+      hubAvailable: () => hubOn,
+      cohortsOn: () => cohortsOn,
+    }),
+  );
+  app.route(
+    '/api/groups',
+    createCohortRoutes({
+      getDatabase: dbDep,
+      authMiddleware: auth,
+      available: () => cohortsOn,
+      mayOrganize: (email) => email === OWNER_EMAIL || email === ADMIN_EMAIL,
+    }),
+  );
+  app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: dbDep, authMiddleware: auth }));
+  return app;
+}
+
+const json = (body: unknown, extraHeaders: Record<string, string> = {}) => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', ...extraHeaders },
+  body: JSON.stringify(body),
+});
+
+describe('/api/admin/analytics auth, cohorts-off, and fault isolation', () => {
+  it('enforces 401/403/404 matrix and serves 200 with cohorts off', async () => {
+    hubOn = false;
+    expect((await appFor(null).request('/api/admin/analytics')).status).toBe(401);
+    expect((await appFor(null).request('/api/admin/analytics/status')).status).toBe(401);
+
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    expect((await appFor(admin).request('/api/admin/analytics')).status).toBe(404);
+    expect((await appFor(admin).request('/api/admin/analytics/status')).status).toBe(404);
+
+    hubOn = true;
+    const unverified = await seedPerson('Unverified', { email: 'unverified@analytics.test', verified: false });
+    const regular = await seedPerson('Regular', { verified: true });
+    const agent = await seedPerson('Agent', { email: 'agent@analytics.test', verified: true, type: 'agent' });
+    const keyUser = await seedPerson('KeyUser', { email: 'key@analytics.test', verified: true, keyScoped: true });
+    const guest = await seedPerson('Guest', { guest: true });
+    for (const caller of [unverified, regular, agent, keyUser, guest]) {
+      expect((await appFor(caller).request('/api/admin/analytics')).status).toBe(403);
+      expect((await appFor(caller).request('/api/admin/analytics/status')).status).toBe(403);
+    }
+
+    // Cohorts OFF -> still 200 with cohort sections `off` and empty spend
+    cohortsOn = false;
+    const statusRes = await appFor(admin).request('/api/admin/analytics/status');
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.headers.get('cache-control')).toBe('private, no-store');
+    expect(await statusRes.json()).toMatchObject({
+      cohorts: false,
+      running: { state: 'ok', needsLook: [], spend: [] },
+    });
+
+    const fullRes = await appFor(admin).request('/api/admin/analytics');
+    expect(fullRes.status).toBe(200);
+    expect(fullRes.headers.get('cache-control')).toBe('private, no-store');
+    const body = await fullRes.json() as Record<string, { state: string }>;
+    expect(body.running!.state).toBe('ok');
+    expect(body.people!.state).toBe('ok');
+    expect(body.memory!.state).toBe('ok');
+    expect(body.sharedLists).toEqual({ state: 'off' });
+    expect(body.programs).toEqual({ state: 'off' });
+  });
+
+  it('isolates each failing section so the remaining four stay ok', async () => {
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    const sections = ['running', 'people', 'memory', 'sharedLists', 'programs'] as const;
+    for (const failing of sections) {
+      const res = await appFor(admin, {
+        [failing]: async () => { throw new Error('boom'); },
+      }).request('/api/admin/analytics');
+      expect(res.status).toBe(200);
+      const body = await res.json() as Record<string, { state: string }>;
+      for (const name of sections) {
+        expect(body[name]!.state, `${name} when ${failing} fails`).toBe(name === failing ? 'failed' : 'ok');
+      }
+    }
+  });
+});
+
+describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundaries, and pool max 1', () => {
+  it('computes accurate suppressed metrics, excludes non-eligible accounts & today Seoul rows, leaks zero PII, and passes with pool max 1', async () => {
+    const admin = await seedPerson('TopSecretAdminName', { email: ADMIN_EMAIL, verified: true, createdAt: new Date('2027-01-19T05:00:00.000Z') });
+    const owner = await seedPerson('TopSecretOwnerName', { email: OWNER_EMAIL, verified: true, createdAt: new Date('2027-01-19T05:00:00.000Z') });
+    const guest = await seedPerson('TopSecretGuestName', { guest: true, createdAt: new Date('2027-01-19T05:00:00.000Z') });
+    const agent = await seedPerson('TopSecretAgentName', { type: 'agent', createdAt: new Date('2027-01-19T05:00:00.000Z') });
+
+    // Create two cohorts: one owned by admin (10 students), one owned by owner (3 students, below floor)
+    const bigRes = await appFor(admin).request('/api/admin/cohorts', json({ name: 'SNU Winter', timezone: 'Asia/Seoul' }));
+    const { cohort: bigCohort } = await bigRes.json() as { cohort: { id: string; joinCode: string } };
+    const smallRes = await appFor(owner).request('/api/groups', json({ name: 'Tiny Pilot', timezone: 'Asia/Seoul' }));
+    const { cohort: smallCohort } = await smallRes.json() as { cohort: { id: string; joinCode: string } };
+
+    // Publish one broadcast list in SNU Winter
+    const listRes = await appFor(admin).request(`/api/admin/cohorts/${bigCohort.id}/lists`, json({
+      title: 'Day One Quotes',
+      items: [{ kind: 'text', body: 'Keep small sharp tools.' }],
+    }));
+    const { list: draft } = await listRes.json() as { list: { id: string; revision: number; items: Array<{ id: string; revision: number }> } };
+    await appFor(admin).request(`/api/admin/cohorts/${bigCohort.id}/lists/${draft.id}/publish`, json({ expectedRevision: draft.revision }));
+    const listItem = draft.items[0]!;
+
+    // Seed 10 eligible students:
+    // - 5 created in `earlier` window (2027-01-15T03:00:00Z = Jan 15 12:00 KST)
+    // - 5 created in `yesterday` window (2027-01-19T03:00:00Z = Jan 19 12:00 KST)
+    // Plus 2 created AFTER Seoul midnight today (2027-01-19T16:00:00Z = Jan 20 01:00 KST) -> must NOT count in finished days!
+    const earlierStudents: Person[] = [];
+    const yesterdayStudents: Person[] = [];
+    const secretWords = 'ZEBRA_PRIVATE_CAPTURE_PHRASE_991';
+
+    for (let i = 0; i < 5; i += 1) {
+      const p = await seedPerson(`EarlierStudent_${i}`, { createdAt: new Date('2027-01-15T03:00:00.000Z') });
+      earlierStudents.push(p);
+      await appFor(p).request('/api/groups/join', json({ code: bigCohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }));
+      // Activity yesterday + week
+      await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${p.accountId}, '2027-01-15'), (${p.accountId}, '2027-01-19')`;
+      // First-day own save (1h after signup) + reaction (10s after save)
+      const [insp] = await t.sql`
+        INSERT INTO inspirations (profile_id, text, source, created_at)
+        VALUES (${p.profileId}, ${`${secretWords} own ${i}`}, 'app', '2027-01-15T04:00:00.000Z')
+        RETURNING id`;
+      await t.sql`
+        INSERT INTO save_reactions (profile_id, inspiration_id, line, created_at)
+        VALUES (${p.profileId}, ${insp!.id}, ${`${secretWords} reaction`}, '2027-01-15T04:00:10.000Z')`;
+      // Recent 24h save + reaction for answerTime latency (5s each)
+      const [latInsp] = await t.sql`
+        INSERT INTO inspirations (profile_id, text, source, created_at)
+        VALUES (${p.profileId}, ${`> quoted ai chat ${secretWords}`}, 'app', '2027-01-20T01:00:00.000Z')
+        RETURNING id`;
+      await t.sql`
+        INSERT INTO save_reactions (profile_id, inspiration_id, line, created_at)
+        VALUES (${p.profileId}, ${latInsp!.id}, 'Short line', '2027-01-20T01:00:05.000Z')`;
+      // Feedback verdict + correction in window
+      await t.sql`
+        INSERT INTO feedback (profile_id, target_type, target_id, value, correction_text, created_at)
+        VALUES (${p.profileId}, 'signal', ${insp!.id}, 'true', ${`${secretWords} fix`}, '2027-01-18T03:00:00.000Z')`;
+      // Week reading given & answered in window
+      await t.sql`
+        INSERT INTO week_readings (group_id, profile_id, body, inspiration_ids, saves_read, written_at, verdict, answered_at)
+        VALUES (${bigCohort.id}, ${p.profileId}, ${`${secretWords} week`}, ARRAY[${insp!.id}]::uuid[], 1, '2027-01-18T03:00:00.000Z', 'partly', '2027-01-18T05:00:00.000Z')`;
+      // Settled list save (10 days ago: Jan 10) + reflection + own save 5 days later (Jan 15 above!)
+      const [listInsp] = await t.sql`
+        INSERT INTO inspirations (profile_id, text, source, arrived_via, created_at)
+        VALUES (${p.profileId}, 'Keep small sharp tools.', 'app', 'list', '2027-01-10T03:00:00.000Z')
+        RETURNING id`;
+      await t.sql`
+        INSERT INTO broadcast_item_saves (profile_id, item_id, inspiration_id, item_revision, times, saved_at)
+        VALUES (${p.profileId}, ${listItem.id}, ${listInsp!.id}, 1, 1, '2027-01-10T03:00:00.000Z')`;
+      await t.sql`
+        INSERT INTO reflections (profile_id, inspiration_id, question, answer, skipped, created_at)
+        VALUES (${p.profileId}, ${listInsp!.id}, 'Why?', ${`${secretWords} reflection`}, false, '2027-01-10T04:00:00.000Z')`;
+    }
+
+    for (let i = 0; i < 5; i += 1) {
+      const p = await seedPerson(`YesterdayStudent_${i}`, { createdAt: new Date('2027-01-19T03:00:00.000Z') });
+      yesterdayStudents.push(p);
+      await appFor(p).request('/api/groups/join', json({ code: bigCohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }));
+      await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${p.accountId}, '2027-01-19')`;
+      // Own save with audio attachment (voice)
+      const [voiceInsp] = await t.sql`
+        INSERT INTO inspirations (profile_id, text, source, created_at)
+        VALUES (${p.profileId}, '', 'app', '2027-01-19T05:00:00.000Z')
+        RETURNING id`;
+      await t.sql`
+        INSERT INTO attachments (profile_id, inspiration_id, type, url, s3_key)
+        VALUES (${p.profileId}, ${voiceInsp!.id}, 'audio', 'https://example.test/v.m4a', ${`k/${i}`})`;
+      // Saved from shared list in window WITHOUT calling PUT /opened (counts as opened via opened∪saved!)
+      const key = listSaveRequestId(listItem.id, listItem.revision, 1);
+      const savedListRes = await appFor(p).request('/api/inspirations', json(
+        { text: 'Keep small sharp tools.', fromList: { itemId: listItem.id, revision: listItem.revision, times: 1 } },
+        { 'Idempotency-Key': key },
+      ));
+      expect(savedListRes.status).toBe(201);
+      await t.sql`UPDATE inspirations SET created_at = '2027-01-19T06:00:00.000Z' WHERE profile_id = ${p.profileId} AND arrived_via = 'list'`;
+      await t.sql`UPDATE broadcast_item_saves SET saved_at = '2027-01-19T06:00:00.000Z' WHERE profile_id = ${p.profileId}`;
+    }
+
+    // 2 post-midnight (Jan 20 Seoul) accounts + activity -> must NOT appear in finished-day People/Active!
+    for (let i = 0; i < 2; i += 1) {
+      const todayPerson = await seedPerson(`TodayStudent_${i}`, { createdAt: new Date('2027-01-19T16:00:00.000Z') });
+      await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${todayPerson.accountId}, '2027-01-20')`;
+    }
+
+    // 3 students in Tiny Pilot (under floor)
+    for (let i = 0; i < 3; i += 1) {
+      const p = await seedPerson(`SmallStudent_${i}`, { createdAt: new Date('2027-01-01T00:00:00.000Z') });
+      await appFor(p).request('/api/groups/join', json({ code: smallCohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }));
+    }
+
+    // Excluded accounts also get activity + saves -> must NOT pollute counts!
+    for (const ex of [admin, owner, guest, agent]) {
+      await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${ex.accountId}, '2027-01-19')`;
+    }
+
+    // Clear jobs auto-enqueued at wall-clock `now()` by POST /api/inspirations so the
+    // 2027-01-20 synthetic clock measures only the explicitly seeded failed job below.
+    await t.sql`DELETE FROM background_jobs`;
+
+    // Ops rows: 1 failed reading job + 5 signup admissions + spend on both cohorts
+    await t.sql`
+      INSERT INTO background_jobs (profile_id, type, payload, status, updated_at)
+      VALUES (${earlierStudents[0]!.profileId}, 'derive_signals', '{}'::jsonb, 'failed', '2027-01-20T02:00:00.000Z')`;
+    for (let i = 0; i < 5; i += 1) {
+      const h = `${i}`.padStart(64, 'a');
+      const tok = `${i}`.padStart(64, 'b');
+      await t.sql`
+        INSERT INTO signup_admissions (nonce_hash, token_hash, stage, flow, state, created_at, expires_at, creation_started_at, consumed_at)
+        VALUES (${h}, ${tok}, 'production', 'password', 'consumed', '2027-01-20T01:00:00.000Z', '2027-01-20T02:00:00.000Z', '2027-01-20T01:10:00.000Z', '2027-01-20T01:10:05.000Z')`;
+    }
+    await t.sql`
+      INSERT INTO cohort_model_spend (group_id, account_id, month, micros)
+      VALUES
+        (${bigCohort.id}, ${earlierStudents[0]!.accountId}, '2027-01-01', 15000000),
+        (${smallCohort.id}, ${owner.accountId}, '2027-01-01', 2000000)`;
+
+    const res = await appFor(admin).request('/api/admin/analytics');
+    expect(res.status).toBe(200);
+    const rawText = await res.text();
+
+    // ZERO PII check: no names, emails, profile IDs, or private words anywhere!
+    for (const secret of [
+      secretWords,
+      admin.name, admin.email, admin.profileId,
+      owner.name, owner.email, owner.profileId,
+      guest.name, agent.name,
+      earlierStudents[0]!.name, earlierStudents[0]!.email, earlierStudents[0]!.profileId,
+      yesterdayStudents[0]!.name, yesterdayStudents[0]!.email, yesterdayStudents[0]!.profileId,
+    ]) {
+      expect(rawText, `leaked ${secret}`).not.toContain(secret);
+    }
+
+    const data = JSON.parse(rawText) as Awaited<ReturnType<typeof readAdminAnalytics>>;
+
+    // Allow-listed top-level & section keys
+    expect(Object.keys(data).sort()).toEqual(['asOf', 'days', 'memory', 'people', 'programs', 'running', 'sharedLists']);
+    expect(data.days).toEqual({ from: '2027-01-13', to: '2027-01-19' });
+
+    // Running
+    expect(data.running).toMatchObject({
+      state: 'ok',
+      needsLook: ['failed'],
+      failed: [{ kind: 'reading', jobs: 1 }],
+      answerTime: { line: { medianMs: 5000, p90Ms: 5000 }, reply: { medianMs: null, p90Ms: null } },
+      atHourlyLimit: 0,
+      signups: { mode: 'limited', busiestHour: 5, limit: 50 },
+    });
+    if (data.running.state === 'ok') {
+      const bigSpend = data.running.spend.find((s) => s.groupId === bigCohort.id)!;
+      const smallSpend = data.running.spend.find((s) => s.groupId === smallCohort.id)!;
+      expect(bigSpend.usd).toBe(15);
+      expect(bigSpend.paceUsd).toBeGreaterThan(20);
+      expect(smallSpend.usd).toBeNull(); // < 5 students -> suppressed
+      expect(smallSpend.paceUsd).toBeNull();
+    }
+
+    // People (5 earlier + 5 yesterday = 10; 2 post-midnight excluded; 4 non-eligible excluded)
+    expect(data.people).toEqual({
+      state: 'ok',
+      newAccounts: { yesterday: 5, earlier: 5, week: 10 },
+      firstDay: { saved: 5, gotLine: 5 },
+      active: { yesterday: 10, week: 10 },
+    });
+
+    // Memory (10 savers: 5 words + 5 voice; 5 from shared lists in window; 5 true + 5 partly + 0 notTrue; 5/5 week readings; 5 putRight)
+    expect(data.memory).toEqual({
+      state: 'ok',
+      savers: 10,
+      medianPerSaver: 1,
+      waysToSave: { words: 5, link: 0, photo: 0, voice: 5, file: 0, chat: 0 },
+      fromSharedLists: 5,
+      answers: { true: 5, partly: 5, notTrue: 0 },
+      weekReadings: { given: 5, answered: 5 },
+      putRight: 5,
+    });
+
+    // Shared lists (10 eligible students in SNU Winter, all 10 saved -> 10 opened via opened∪saved, 10 saved; afterSaving: 10 savers, 5 withThought, 5 settled, 5 ownSaveWithin7Days)
+    expect(data.sharedLists).toMatchObject({
+      state: 'ok',
+      afterSaving: { savers: 10, withThought: 5, settled: 5, ownSaveWithin7Days: 5 },
+    });
+    if (data.sharedLists.state === 'ok') {
+      expect(data.sharedLists.lists).toHaveLength(1);
+      expect(data.sharedLists.lists[0]).toMatchObject({
+        groupId: bigCohort.id,
+        programName: 'SNU Winter',
+        title: 'Day One Quotes',
+        couldOpen: 10,
+        opened: 10,
+        saved: 10,
+        lines: [{ position: 0, savers: 10 }],
+      });
+    }
+
+    // Programs (SNU Winter runs=true, students=10; Tiny Pilot runs=false, belowFloor=true, students=null)
+    expect(data.programs.state).toBe('ok');
+    if (data.programs.state === 'ok') {
+      const bigRow = data.programs.rows.find((r) => r.id === bigCohort.id)!;
+      const smallRow = data.programs.rows.find((r) => r.id === smallCohort.id)!;
+      expect(bigRow.runs).toBe(true);
+      expect(bigRow.belowFloor).toBe(false);
+      expect(bigRow.students).toBe(10);
+      expect(smallRow.runs).toBe(false);
+      expect(smallRow.belowFloor).toBe(true);
+      expect(smallRow.students).toBeNull();
+    }
+
+    // Verify clean sequential execution over a `max: 1` single-connection Postgres pool (`WAKA_DB_POOL_MAX=1`)
+    const singleClient = postgres(process.env.DB_CONNECTION_URL!, {
+      max: 1,
+      connection: { search_path: `${t.schemaName}, public` },
+    });
+    try {
+      const singleDb = drizzle(singleClient, { schema });
+      const singleResult = await readAdminAnalytics(singleDb as never, {
+        now: NOW,
+        cohortsOn: true,
+        adminProfileId: admin.profileId,
+        signupConfig: signupCfg,
+      });
+      expect(singleResult.running.state).toBe('ok');
+      expect(singleResult.people.state).toBe('ok');
+      expect(singleResult.memory.state).toBe('ok');
+      expect(singleResult.sharedLists.state).toBe('ok');
+      expect(singleResult.programs.state).toBe('ok');
+    } finally {
+      await singleClient.end({ timeout: 5 });
+    }
+  });
+});
