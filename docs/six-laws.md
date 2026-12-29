@@ -4869,6 +4869,28 @@ another chat stay there; and the next new chat begins on a line again. **Held by
 `chat-back-to-past-chats`, `chat-from-line`. **Look next** at the day's sitting and
 at home's bubble: each can be passed, neither says how to have it quiet.
 
+### Law 1, again: a light is a claim, so it is never made falsely (2026-12-29)
+
+Found by drawing two of their own side by side: "둘 다 ‘아직’에서 멈췄어요" stood
+under two inspirations that both say 아직, and nothing was lit. 아직 was on the
+list of words any two share, and a verb under two endings was two words. Counting
+thirty invented pairs found worse: eight of twenty Korean pairs lit something
+false (있었다 in both, an apple and an apology, 사이 in 사이다).
+
+The class: what is lit says "this is where they meet". Held by: a small word is
+lit only when the line is about it (quoted, or standing alone in it); a verb is
+one word under its endings (`shared-verbs.ts`); one spelling that is two words, a
+word of any day and a particle never are. Thirty pairs, none lit falsely
+(`test/fixtures/shared-words-pairs.ts`): a new false light is added there first.
+
+And "다른 메모 옆에 놓기" (the founder): one stays, another they are already
+written about with comes beside it. WHICH LEADS: this one, and the next question
+is the first thing behind the ⋯. Law 12: another of their own is brought in one
+press, and a question asks them to go on. When there is no other, the question is
+the row, so going through them ends in it. One row, never two (Law 4). The one
+that stays is never drawn again and never pushed under the fold (Law 6): beside a
+photo at 320 it was, so on a short phone the photo, not their words, gives way.
+
 ### Law 1, again: near is not alike (2026-12-29)
 
 No complaint; from two organizers' talk about how to find somebody's people.
