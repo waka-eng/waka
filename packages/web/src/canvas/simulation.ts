@@ -94,7 +94,7 @@ import { glowLayer as makeGlowLayer, vignetteLayer } from "./light-layers";
 import { mix, rgbCss, VIGNETTE } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
-import { FLOURISH_SETTLE_MS, FlourishPlayer } from "../character/flourish";
+import { FLOURISH_SETTLE_MS, FlourishPlayer, type Flourish } from "../character/flourish";
 import { SETTLE_IN_MS, glowAt, glowRamp, type GlowRamp } from "../character/walk";
 import { BODY_FLOOR, BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, LOOK_DOWN, LOOK_YAW, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses, towards } from "../character/raster";
 import { agentBeing, OWNER_BEING, unit, type Being } from "../character/body";
@@ -729,8 +729,8 @@ export interface SimApi {
   hangRail: () => void;
   /** The companion glows for a beat — a tap was heard. */
   acknowledge: (moment?: Moment) => void;
-  /** A move for a new line: a hop, a twirl, a wiggle... never the last one. */
-  flourish: () => void;
+  /** A move for a new line: a hop, a twirl, a wiggle... never the last one. Named, it is that one. */
+  flourish: (kind?: Flourish) => void;
   /** The world stands still, eyes open, on one drawn frame; off, it goes on from there. */
   hold: (on: boolean) => void;
   /** That same frame drawn again at `scale`, cut to `area` (CSS px on screen):
@@ -4066,9 +4066,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     /* A NEW LINE, A NEW MOVE (founder, 2026-11-20: "the animation should
        also be different every time"). Movement, so not under reduced
        motion; the press's flare still answers there. */
-    function flourish() {
+    function flourish(kind?: Flourish) {
       if (view.reduced) return;
-      companion.flourishes.play(performance.now());
+      if (kind) companion.flourishes.playThis(kind, performance.now()); else companion.flourishes.play(performance.now());
       wake();
     }
     pressFlareRef.current = pressFlare;
