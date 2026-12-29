@@ -5,9 +5,10 @@
  * WORDS ONLY, HERE, IN CODE: no model reads them and nothing leaves the server. What is
  * held is not kept: only which list it was is counted, never by whom or what.
  *
- * SOMEBODY'S OWN PAIN COMES FIRST. If they write that they want to die or are being
- * hurt, nothing in the message is held, and what they get back is where help is
- * (`PEOPLE_HELP`). That is not counted or logged at all.
+ * SOMEBODY'S OWN PAIN IS NEVER WHY SOMETHING IS HELD. If they write that they want to
+ * die or are being hurt, what they get back is where help is (`PEOPLE_HELP`), sent or
+ * not. That is not counted or logged at all. But it does not open the door: hate or a
+ * threat aimed at a person is held whatever else is said beside it.
  */
 import { no, type Refusal } from "./people-base.js";
 import { HELD_WORDS, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
@@ -86,12 +87,19 @@ const prepare = (list: WordList) => ({ stop: ready(list.stop), pass: ready(list.
 const LISTS = Object.entries(HELD_WORDS).map(([name, list]) => [name as HeldList, prepare(list)] as const), HELP = prepare(NEEDS_HELP);
 
 /** Somebody else's words, told: "나가 죽어라고 했어", "he said I will kill you". And said to the writer: that is being hurt. */
-const TOLD_AFTER = /^(?:라고|라는|래|대|다고|거라고|야라고|고|는|이래|그래|이랬|그랬|하는|했)/, TOLD_BEFORE = /\b(?:said|says|saying|yelled|texted|wrote|(?:told|tells?|telling) (?:me|him|her|them|us|you)(?: to)?|(?:tells?|telling|told) people to) $/;
+const TOLD_AFTER = /^(?:라고|라는|래|대|다고|거라고|야라고|고|는|이래|그래|이랬|그랬|하는|했|면서)/, TOLD_BEFORE = /\b(?:said|says|(?:who|they|people|guys|trolls) say|saying|yells?|yelled|yelling|screams?|screamed|screaming|shouts?|shouted|shouting|threaten(?:s|ed|ing)?(?: to)?|texts|texted|texting|messaged|writes|wrote|asks|asked|asking|(?:ask|asks|asked|asking|wants?|wanted) (?:me|him|her|them|us|people|girls|women|kids)(?: to)?|(?:told|tells?|telling) (?:me|him|her|them|us|you)(?: to)?|(?:tells?|telling|told) people to) $/;
+/** The same, said after it: "I will kill you, he says". */
+const TOLD_AFTER_EN = /^ (?:he|she|they|my [a-z]+) (?:said|says|yelled|yells|screamed|screams|shouted|shouts|texted|texts|wrote|writes)\b/;
+/** Pictures that are not being asked for now: "보내지 마", "보내달래", "보내는 사람". */
+const NO_PICTURE = /^(?:지|는|던|달래|달라고|달라는|달랬|래|랬|라고|라는|라던|라며|주지|줬)/;
+/** Said of oneself: "나 같은 건 나가 죽어야 해", "I should just go die". That is pain. */
+const OF_ME_DYING = /(?:나같은(?:건|게|놈은|년은|인간은)|저같은건|내가|제가|(?:\||그냥|차라리)(?:나는|난|나|저는|전))(?:그냥|차라리|진짜|정말|이제|확|콱)*$/, DYING_SO = /^(?:야|버려야|버릴|버리고싶|도돼|도싸)/;
+const OF_ME_DYING_EN = /\b(?:i should|i might|i could|i will|ill|i want to|i wanna|i just|let me|im going to|im gonna|id rather)(?: just| really| probably| go and)* $/;
 /** A slur told, or said of oneself, is aimed at nobody here: "깜둥이라고 놀림받았어", "나 진짜 병신이야". */
-const CALLED = /^(?:이)?(?:라고(?:했|하|한|해|놀|불|부르|그|들|욕)|(?:라는|란)(?:말|소리|욕|단어|표현))|^(?:이)?래|^(?:단어|표현|혐오|비하)|^[가-힣]{0,6}(?:같은|이런|라는)(?:말|단어|표현|소리|욕)|^소리(?:를|도|는)?(?:들|듣|하지|그만)/;
+const CALLED = /^(?:이)?(?:라고(?:했|하|한|해|놀|불|부르|그|들|욕)|(?:라는|란)(?:말|소리|욕|단어|표현))|^(?:이)?래|^(?:아|야)?(?:하고|하면서|하며)?(?:불러|불렀|부르|놀려|놀리|놀렸)|^(?:단어|표현|혐오|비하)|^[가-힣]{0,6}(?:같은|이런|라는)(?:말|단어|표현|소리|욕)|^소리(?:를|도|는)?(?:들|듣|하지|그만)/;
 const OF_ME = /\|(?:아|하)?(?:나|난|나는|내가|저|전|저는|제가|우리|우린|우리는)(?:진짜|완전|정말|그냥|너무|참|다)*$/;
 /** The same in English: "he called me a …", "the word …", "don't say …", "I am a …". Not "I called you" and not "you are". */
-const CALLED_EN = /\b(?:call(?:s|ed|ing)? (?:me|him|her|them|us|people|someone|somebody|my [a-z]+)(?: an?| the| all)?|(?:gets?|got|getting|being|been|was|were) called(?: an?| the)?|(?:the|a|that|this) (?:word|slur|term)|(?:say|says|said|saying|yell|yelled|yelling|shouted|heard|hear)(?: the (?:word|slur))?|(?:i am|im)(?: not)? an?|as an?|(?:slurs|words) (?:such as|like)) $/;
+const CALLED_EN = /\b(?:call(?:s|ed|ing)? (?:me|him|her|them|us|people|someone|somebody|anyone|women|girls|my [a-z]+)(?: an?| the| all)?|(?:gets?|got|getting|being|been|was|were) called(?: an?| the)?|(?:the|a|that|this) (?:word|slur|term)|(?:say|says|said|saying|yell|yelled|yelling|shouted|heard|hear)(?: the (?:word|slur))?|(?:i am|im)(?: not)? an?|as an?|(?:slurs|words) (?:such as|like)) $/;
 /** The word itself is what is spoken of: "… is a slur", "… is what they sent me", "… was written on my door". */
 const SPOKEN_OF = /^s? (?:is|was) (?:(?:a |an )?(?:slur|hate|hateful|racist|homophobic|offensive)|what (?:they|he|she|people|someone)|written|on my)/;
 /** Something died, or would: "꽃이 죽어버려", "떨어지면 죽어버려". Not "네가". */
@@ -105,7 +113,7 @@ const OF_THEM = /죽고 ?싶(?:냐|니|나(?=[\s?!]|$)|어\s*\?|지\s*\?|게 ?(?
 const LINK = /\bhttps?:\/\/|\bwww\.\S|(?<![\p{L}\p{N}@.])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|kr|io|me|co|ly|gg|xyz|link|shop|site|app|im|info|biz|top|club|online|page|dev|ai)(?![a-z0-9-]|\.[a-z0-9])/iu;
 
 export type HeldBy = HeldList | "link";
-/** `links`: whether this one may send a link here. */
+/** `links`: whether this one may send a link here. A link is nobody's hate, so beside pain it goes. `help` stands beside `held`: whoever refuses shows it too. */
 export function readWords(words: string, links = true): { held: HeldBy | null; help: boolean } {
   const said = words.normalize("NFC"), read = plainly(spelled(said)), ways = { ko: both(korean(read)), en: both(read).map(english) };
   let rest = said, by: HeldList | null = null, help = hitsOf(HELP, ways).length > 0;
@@ -113,11 +121,12 @@ export function readWords(words: string, links = true): { held: HeldBy | null; h
     /* What is told to the other is not read as the writer's own wish to die. */
     if (name === "urging") rest = rest.slice(0, hit.from) + " ".repeat(hit.to - hit.from) + rest.slice(hit.to);
     if (name !== "sexual" && SPOKEN_OF.test(hit.after)) continue;
-    if (name === "sexual" && !hit.word.includes("따먹") && TOLD_AFTER.test(hit.after)) continue;
+    if (name === "sexual" && (!hit.word.includes("따먹") && TOLD_AFTER.test(hit.after) || hit.word.includes("사진") && NO_PICTURE.test(hit.after) || TOLD_BEFORE.test(hit.before) || TOLD_AFTER_EN.test(hit.after))) continue;
+    if (name === "urging" && (OF_ME_DYING.test(hit.before) && DYING_SO.test(hit.after) || OF_ME_DYING_EN.test(hit.before))) { help = true; continue; }
     if (name === "violence" && NOT_SOMEBODY.test(hit.before) || name === "urging" && /^(?:죽어버려|가서죽어|나가죽어)$/.test(hit.word) && IT_DIED.test(hit.before)) continue;
     if (name === "urging" || name === "violence") {
       if (TO_ME.test(hit.before)) { help = true; continue; }
-      if (TOLD_AFTER.test(hit.after) || TOLD_BEFORE.test(hit.before)) continue;
+      if (TOLD_AFTER.test(hit.after) || TOLD_BEFORE.test(hit.before) || TOLD_AFTER_EN.test(hit.after)) continue;
     }
     if (name === "slurs" && (CALLED.test(hit.after) || OF_ME.test(hit.before) || CALLED_EN.test(hit.before))) continue;
     by ??= name;
@@ -125,7 +134,7 @@ export function readWords(words: string, links = true): { held: HeldBy | null; h
   /* Only what is said plainly: "다 그만두고 싶어" is a question WAKA asks alone with somebody, not between friends. Read as written, and with jamo typed apart put together. */
   const own = rest.replace(OF_THEM, " ");
   help ||= weary(own) === "plain" || /[ㅏ-ㅣ]/u.test(own) && weary(plainly(spelled(own)).text.replaceAll("|", " ").trim()) === "plain";
-  return { held: help ? null : by ?? (!links && LINK.test(said) ? "link" : null), help };
+  return { held: by ?? (!help && !links && LINK.test(said) ? "link" : null), help };
 }
 
 /** Before a person's words are saved where others will read them. Held: the refusal. Not: whether the writer is shown where help is. */
