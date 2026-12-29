@@ -96,7 +96,7 @@ function importsOf(file: string): string[] {
  *   the report's pages (docs/goals/a-report-about-me.md): the drawing came
  *   before the server that fills it.
  */
-const NOT_YET_REACHED = ["lib/report-paper.ts", "lib/report-parts.ts"];
+const NOT_YET_REACHED = ["lib/report-page.ts", "lib/report-paper.ts", "lib/report-parts.ts"];
 
 describe("every module in the tree is reachable from the entry point", () => {
   it("has no orphans", () => {

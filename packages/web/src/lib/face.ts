@@ -18,3 +18,7 @@ export const FACE = `"${FACE_NAME}", Pretendard, "Apple SD Gothic Neo", "Malgun 
 
 /** What a picture is drawn in when the files did not arrive in time. */
 export const DEVICE_FACE = 'Arial, "Apple SD Gothic Neo", sans-serif';
+
+/** The title of a page of the report (`styles/font-report.css`), drawn and never set in the app. */
+export const REPORT_FACE_NAME = "Noto Serif KR";
+export const REPORT_FACE = `"${REPORT_FACE_NAME}", "Apple SD Gothic Neo", serif`;

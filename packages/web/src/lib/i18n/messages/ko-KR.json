@@ -1377,5 +1377,13 @@
   "passwordFirstToApp": "WAKA 앱으로 돌아가기",
   "loginByPassword": "쓰던 이메일과 비밀번호로 로그인하면 돼요.",
   "weekTalkOff": "일정에서 빠진 강연이에요.",
-  "worldShareMore": "공유한 게 더 있어요. 이어서 물어볼게요."
+  "worldShareMore": "공유한 게 더 있어요. 이어서 물어볼게요.",
+  "reportWinter": "{name}의 겨울",
+  "reportSpring": "{name}의 봄",
+  "reportSummer": "{name}의 여름",
+  "reportAutumn": "{name}의 가을",
+  "reportThen": "그때",
+  "reportNow": "지금",
+  "reportNotYet": "아직 없음",
+  "reportOnlyYou": "나만 보기"
 }

@@ -54,7 +54,7 @@
  * and counts, exactly as `contrast.test.ts` and `hq-pointer.test.ts` do.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -618,7 +618,7 @@ describe("one typeface", () => {
   it("no stylesheet spells a font stack outside the token definitions", () => {
     const literal: string[] = [];
     for (const file of sheets) {
-      if (file === "fonts.css" || file === "font-files.css") continue;
+      if (file === "fonts.css" || file === "font-files.css" || file === "font-report.css") continue;
       let css = read(file);
       if (DEFINES[file]) css = css.replace(DEFINES[file]!, "");
       /* every `font-family` is a token or `inherit` */
@@ -654,7 +654,7 @@ describe("one typeface", () => {
     const lines = (face: string) => ['ascent', 'descent'].map((edge) => Number(new RegExp(`${edge}-override: ([\\d.]+)%`).exec(face)![1]));
     lines(faces[1]!).forEach((edge, at) => expect(edge * adjust).toBeCloseTo(lines(faces[0]!)[at]!, 1));
     /* no other stylesheet declares a face or imports one */
-    for (const file of sheets) if (!/^font(?:s|-files)\.css$/.test(file)) expect(read(file), `${file} loads a font`).not.toMatch(/@font-face|@import[^;]*(?:font|pretendard)/i);
+    for (const file of sheets) if (!/^font(?:s|-files|-report)\.css$/.test(file)) expect(read(file), `${file} loads a font`).not.toMatch(/@font-face|@import[^;]*(?:font|pretendard)/i);
     /* nothing is asked of another host, by the page or by a script */
     const html = readFileSync(resolve(HERE, "../index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, " ");
     expect(html).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net/);
@@ -666,6 +666,27 @@ describe("one typeface", () => {
     }
     expect(Object.keys(JSON.parse(readFileSync(resolve(HERE, "../package.json"), "utf8")).dependencies).filter((name) => /font|pretendard/i.test(name))).toEqual(["pretendard"]);
     expect(readFileSync(resolve(SRC, "main.tsx"), "utf8")).toMatch(/^import "\.\/styles\/fonts\.css";$\n^void import\("\.\/styles\/font-files\.css"\)/m);
+  });
+
+  /* THE ONE OTHER FACE (founder, 2026-12-29: "이쁘고 감각적인거"): the title of
+     a page of the report, which is a picture and never the app. Held here to
+     what makes that true: whole files of our own with their licence beside
+     them, and one script that asks for them, when a page is drawn. */
+  it("the report's title face is drawn, never set in the app, and comes with its licence", () => {
+    const sheet = read("font-report.css"), files = [...sheet.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]!);
+    expect(new Set([...sheet.matchAll(/font-family:\s*'([^']+)'/g)].map((m) => m[1]))).toEqual(new Set(["Noto Serif KR"]));
+    expect(files.length).toBeGreaterThan(100);
+    for (const file of files) { expect(file).toMatch(/^\.\.\/fonts\/noto-serif-kr-black\/[\w-]+\.woff2$/); expect(statSync(resolve(STYLES, file)).size).toBeGreaterThan(0); }
+    expect(readFileSync(resolve(SRC, "fonts/noto-serif-kr-black/LICENSE"), "utf8")).toMatch(/SIL OPEN FONT LICENSE Version 1\.1/);
+    const asks: string[] = [];
+    const walk = (dir: string): void => { for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = resolve(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(?:tsx?|css)$/.test(entry.name) && /font-report\.css["']|REPORT_FACE/.test(readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, " "))) asks.push(path.slice(SRC.length + 1));
+    } };
+    walk(SRC);
+    expect(asks.sort()).toEqual(["lib/face.ts", "lib/report-page.ts"]);
+    expect(readFileSync(resolve(SRC, "lib/report-page.ts"), "utf8")).toMatch(/await import\("\.\.\/styles\/font-report\.css"\)/);
   });
 
   it("no script names a face except the one file that holds it", () => {
