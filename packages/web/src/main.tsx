@@ -123,6 +123,7 @@ const openTogether = () => import("./pages/Together");
 const Together = lazy(openTogether);
 const ListDetail = lazy(() => import("./pages/ListDetail"));
 const CohortConsole = lazy(() => import("./pages/CohortConsole"));
+const AdminHub = lazy(() => import("./pages/AdminHub"));
 const ShareSetup = lazy(() => import("./pages/ShareSetup"));
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
 const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
@@ -294,6 +295,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/principles" element={<Navigate to="/?open=principles" replace />} />
           {/* The week, on a phone (goal `the-week-comes-home`, E): cohort members only; anyone else is sent home. */}
           <Route path="/cohort-console" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the cohort console"><Suspense fallback={<LoadingHome />}><CohortConsole /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/admin" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/share-setup" element={<RequireAuth cohortPlace><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
           <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />

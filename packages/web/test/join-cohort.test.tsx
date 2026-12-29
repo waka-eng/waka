@@ -35,7 +35,7 @@ import { ApiError } from '../src/lib/api/http';
 import { LOCALE_STORAGE_KEY } from '../src/lib/i18n';
 
 const NAME = '창업 캠프 Winter 2027';
-const PREVIEW = { name: NAME, notice: { version: '2026-12-23-draft-1', locale: 'ko-KR', paragraphs: ['저장한 것은 기본적으로 나만 봐요. Only you see a save until you choose.'] } };
+const PREVIEW = { name: NAME, notice: { version: '2026-12-29-draft-2', locale: 'ko-KR', paragraphs: ['저장한 것은 기본적으로 나만 봐요. Only you see a save until you choose.'] } };
 const KAKAO = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.4.5';
 
 let host: HTMLDivElement;
@@ -103,7 +103,7 @@ it('signed in: one press joins with the version of the notice it showed', async 
   /* a yes stands beside a way not to give it */
   expect(act$('not-now')?.getAttribute('href')).toBe('/');
   await act(async () => (act$('join') as HTMLButtonElement).click());
-  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR', undefined);
+  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-29-draft-2', 'ko-KR', undefined);
   expect(host.querySelector('[data-field="name"]')).toBeNull();
   expect(host.textContent).toContain('참여했어요');
   expect(act$('continue')?.getAttribute('href')).toBe('/week');
@@ -123,7 +123,7 @@ it('signed in with no name: the name classmates will see comes first, and the pr
   });
   expect(join.disabled).toBe(false);
   await act(async () => join.click());
-  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-23-draft-1', 'ko-KR', '하린 Harin');
+  expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-29-draft-2', 'ko-KR', '하린 Harin');
 });
 
 it('the notice is shown word for word: a part named by its first words loses none of them', async () => {

@@ -15,13 +15,17 @@
  * Gate (goal Phase 4c): the founder sets up the January schedule and reads
  * join and consent status without a database query.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+import { BroadcastComposer } from "../components/BroadcastComposer";
 import {
   createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, readReadingTotals, replaceCohortMoments, suggestMeetings, writePodSteps,
   type ApiCohortRoster, type ApiMeetingTotals, type ApiReadingTotals, type ApiPodProposal, type ApiPodReview,
 } from "../lib/api/cohorts";
+import {
+  archiveCohortList, createCohortList, fetchCohortLists, publishCohortList, updateCohortList, type BroadcastAuthorApi,
+} from "../lib/api/lists";
 import { Door } from "../components/Door";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { TalkRecording } from "../components/TalkRecording";
@@ -158,6 +162,20 @@ export default function CohortConsole() {
   const [stepSaid, setStepSaid] = useState<"" | "asked" | "none">("");
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
   const timezone = roster?.timezone || "Asia/Seoul";
+  const broadcastApi = useMemo<BroadcastAuthorApi | null>(() => {
+    if (!cohortId) return null;
+    return {
+      list: (signal) => fetchCohortLists(cohortId, signal),
+      create: (input) => createCohortList(cohortId, input),
+      update: (listId, input) => updateCohortList(cohortId, listId, input),
+      publish: (listId, expectedRevision) => publishCohortList(cohortId, listId, expectedRevision),
+      archive: (listId, expectedRevision) => archiveCohortList(cohortId, listId, expectedRevision),
+    };
+  }, [cohortId]);
+  const savedMoments = useMemo(
+    () => talks.filter((talk): talk is TalkRow & { id: string } => Boolean(talk.id)).map((talk) => ({ id: talk.id, title: talk.title })),
+    [talks],
+  );
 
   const load = useCallback(async (id: string) => {
     const [read, pods, moments] = await Promise.all([readCohortRoster(id), readPodReview(id), listCohortMoments(id)]);
@@ -279,6 +297,12 @@ export default function CohortConsole() {
             <button type="button" className="waka-console-button" data-act="copy-link" onClick={() => void (async () => { await navigator.clipboard.writeText(link); setCopied("yes"); })().catch(() => setCopied("no"))}>{say("consoleLinkCopy")}</button>
             {copied ? <span className="waka-cohort-saver" role="status" data-copied>{say(copied === "yes" ? "consoleLinkCopied" : "consoleLinkCopyFailed")}</span> : null}
           </div>
+        </section>
+      ) : null}
+
+      {cohortId && broadcastApi ? (
+        <section data-broadcasts>
+          <BroadcastComposer key={cohortId} locale={locale} api={broadcastApi} moments={savedMoments} />
         </section>
       ) : null}
 

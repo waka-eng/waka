@@ -39,8 +39,10 @@ vi.mock("../src/lib/api/cohorts", async (importOriginal) => ({
   getWhoElse: (...args: unknown[]) => mocks.getWhoElse(...args),
 }));
 
+import { BroadcastComposer } from "../src/components/BroadcastComposer";
 import { HomeBar } from "../src/components/HomeBar";
 import { ListReader } from "../src/components/ListReader";
+import type { ApiAuthoredBroadcastList, BroadcastAuthorApi } from "../src/lib/api/lists";
 import {
   buildListItemSavePayload,
   formatListItemSaveText,
@@ -306,4 +308,118 @@ it("HomeBar linked notice triggers onOpen on text click and onDismiss on × clic
     host.querySelector<HTMLButtonElement>(".waka-home-bar-notice-dismiss")!.click();
   });
   expect(onDismiss).toHaveBeenCalledTimes(1);
+});
+
+it("BroadcastComposer supports Bulk Paste preview, draft creation, publish, take down, and held-back (< 5) counts", async () => {
+  let stored: ApiAuthoredBroadcastList[] = [];
+  const api: BroadcastAuthorApi = {
+    list: vi.fn(async () => stored),
+    create: vi.fn(async (input) => {
+      const made: ApiAuthoredBroadcastList = {
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        audience: "everyone",
+        groupId: null,
+        groupMomentId: input.groupMomentId ?? null,
+        momentTitle: null,
+        title: input.title,
+        intro: input.intro ?? null,
+        status: "draft",
+        sourceKind: "manual",
+        revision: 1,
+        publishedAt: null,
+        archivedAt: null,
+        createdAt: "2026-12-29T01:00:00.000Z",
+        updatedAt: "2026-12-29T01:00:00.000Z",
+        counts: { openers: 0, savers: 0 },
+        items: (input.items ?? []).map((item, i) => ({
+          id: `item-${i}`,
+          position: i,
+          kind: item.kind,
+          body: item.body,
+          secondaryText: item.secondaryText ?? null,
+          attribution: item.attribution ?? null,
+          url: item.url ?? null,
+          revision: 1,
+          savers: 0,
+        })),
+      };
+      stored = [made];
+      return made;
+    }),
+    update: vi.fn(async (_id, input) => {
+      stored[0] = { ...stored[0]!, title: input.title, revision: stored[0]!.revision + 1 };
+      return stored[0]!;
+    }),
+    publish: vi.fn(async () => {
+      stored[0] = {
+        ...stored[0]!,
+        status: "published",
+        revision: stored[0]!.revision + 1,
+        publishedAt: "2026-12-29T01:05:00.000Z",
+        counts: { openers: null, savers: 6 },
+      };
+      return stored[0]!;
+    }),
+    archive: vi.fn(async () => {
+      stored[0] = {
+        ...stored[0]!,
+        status: "archived",
+        revision: stored[0]!.revision + 1,
+        archivedAt: "2026-12-29T01:10:00.000Z",
+      };
+      return stored[0]!;
+    }),
+  };
+
+  await act(async () => {
+    root.render(<BroadcastComposer locale="en-US" api={api} />);
+  });
+  await flush();
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="new-broadcast"]')!.click();
+  });
+
+  const titleInput = host.querySelector<HTMLInputElement>('[aria-label="Title"]')!;
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(titleInput, "January notes");
+    titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  // Bulk paste two items (one text, one link) with live preview before adding
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="toggle-bulk"]')!.click();
+  });
+  const bulkArea = host.querySelector<HTMLTextAreaElement>("[data-bulk-paste] textarea")!;
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    setter.call(bulkArea, "A sharp line to remember.\r\n\r\nhttps://waka.im/story");
+    bulkArea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(host.querySelectorAll("[data-bulk-preview] li").length).toBe(2);
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="apply-bulk"]')!.click();
+  });
+  expect(host.querySelectorAll("[data-draft-item]").length).toBe(2);
+
+  // Save draft then publish
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="save-publish"]')!.click();
+  });
+  await flush();
+
+  expect(api.create).toHaveBeenCalledTimes(1);
+  expect(api.publish).toHaveBeenCalledWith("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 1);
+  expect(host.querySelector("[data-counts]")?.textContent).toContain("Under 5");
+  expect(host.querySelector("[data-counts]")?.textContent).toContain("6");
+
+  // Take down
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="take-down-list"]')!.click();
+  });
+  await flush();
+  expect(api.archive).toHaveBeenCalledWith("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 2);
+  expect(host.querySelector('[data-authored-list]')?.getAttribute("data-status")).toBe("archived");
 });
