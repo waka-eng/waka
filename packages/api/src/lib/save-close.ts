@@ -19,8 +19,8 @@ import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-lin
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
 import { onlyLinkTitle, saveExcerptSource, saysNothing, shownExcerpt } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
-import { isRefused, saidNo } from './said-no.js';
-import { countEarlierSaves, readSaveReaction } from './save-reactions.js';
+import { isRefused, saidNo, type SaidNo } from './said-no.js';
+import { countEarlierSaves, earlierSaves, readSaveReaction } from './save-reactions.js';
 import { eachOnce, litPair, oneWord, type LitSource, type LitSpan } from './shared-words.js';
 import { findRelatedEachSide, findRelatedInspirations } from './signal-derivation.js';
 
@@ -86,6 +86,12 @@ const wordsAlone = (save: CloseSave) => save.photoId ? null : save.words;
 
 /** One of their first few, which may meet each other within one sitting. */
 const amongFirst = async (db: Db, profileId: string, id: string) => await countEarlierSaves(db, profileId, id) < FIRST_SAVES_TOGETHER;
+/** One of their first, with another before it: the reaction being written looks at
+    the two together however close in time (`amongFirst`), so home may say so (2026-12-29). */
+async function comparesFirst(db: Db, profileId: string, id: string): Promise<boolean> {
+  const { all, held } = await earlierSaves(db, profileId, id);
+  return held > 0 && all < FIRST_SAVES_TOGETHER;
+}
 const inMemory = (db: Db, profileId: string, id: string) => db.select({ createdAt: inspirations.createdAt }).from(inspirations)
   .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, id), isNull(inspirations.memoryExcludedAt))).limit(1);
 
@@ -116,9 +122,9 @@ export function asShown(save: SaveMaterial, photoId: string | null): CloseSave |
 }
 
 /** `closer`: they put this very line right here, and their words stand over it. */
-interface StoredLine { line: string; closer?: string }
+interface StoredLine { line: string; closer?: string; /** What they said no to, when it has been read already. */ no?: readonly SaidNo[] }
 /** What they said no to, for a stored line nobody has answered on its own page (`said-no.ts`). */
-const refusedElsewhere = (db: Db, profileId: string, reaction: StoredLine) => reaction.closer ? [] : saidNo(db, profileId);
+const refusedElsewhere = (db: Db, profileId: string, reaction: StoredLine) => reaction.closer ? [] : reaction.no ?? saidNo(db, profileId);
 
 /** The stored line when it is a thought about this save alone: what the
     bubble says when no earlier save is shown with it. A line that rested on
@@ -127,9 +133,10 @@ const refusedElsewhere = (db: Db, profileId: string, reaction: StoredLine) => re
     still held. */
 export async function standingThought(db: Db, profileId: string, inspirationId: string, reaction: StoredLine | null): Promise<string | null> {
   if (!reaction) return null;
-  const [[row], no] = await together(() => db.select({ cited: saveReactions.connectsTo }).from(saveReactions)
-    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1), () => refusedElsewhere(db, profileId, reaction));
-  if (!row || isRefused(reaction.line, no)) return null;
+  if (isRefused(reaction.line, await refusedElsewhere(db, profileId, reaction))) return null;
+  const [row] = await db.select({ cited: saveReactions.connectsTo }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
+  if (!row) return null;
   const materials = await loadSaveMaterials(db, profileId, [inspirationId, ...row.cited]);
   const rests = [inspirationId, ...row.cited].map(id => materials.get(id));
   return rests.every(save => save !== undefined) ? thoughtHolds(rests as SaveMaterial[], reaction.line) : null;
@@ -220,16 +227,15 @@ export async function readLinkCandidates(db: Db, profileId: string, inspirationI
  * looking ends in if no line stands (`link_only`), with whether it keeps a
  * promise. Stored vectors and the two saves' own words; no model.
  */
-export interface Looking { candidates: CloseSave[] | null; own: OwnShown | null; link: { save: CloseSave; why: null; keptPromise?: true } | null;
+export interface Looking { candidates: CloseSave[] | null; /** One of their first: looked at with the ones before (`comparesFirst`). */ comparing: boolean; own: OwnShown | null; link: { save: CloseSave; why: null; keptPromise?: true } | null;
   /** Something of theirs is near it, this sitting's included, shown or not: among the newest five hundred the scan reads. */ near: boolean }
 
 export async function readLooking(db: Db, profileId: string, inspirationId: string): Promise<Looking> {
-  const nothing = (candidates: CloseSave[] | null, near = false): Looking => ({ candidates, own: null, link: null, near });
-  const [[own], ground, mine] = await together(() => inMemory(db, profileId, inspirationId), () => placeByMeaning(db, profileId, inspirationId),
-    () => loadSaveMaterials(db, profileId, [inspirationId]));
-  if (!own) return nothing(null);
-  const made = mine.get(inspirationId);
-  if (!made || saysNothing(made)) return nothing(null);
+  const [[own], ground, mine, amongTheFirst] = await together(() => inMemory(db, profileId, inspirationId), () => placeByMeaning(db, profileId, inspirationId),
+    () => loadSaveMaterials(db, profileId, [inspirationId]), () => comparesFirst(db, profileId, inspirationId));
+  const made = mine.get(inspirationId), readable = Boolean(own && made && !saysNothing(made)), comparing = readable && amongTheFirst;
+  const nothing = (candidates: CloseSave[] | null, near = false): Looking => ({ candidates, comparing, own: null, link: null, near });
+  if (!own || !made || !readable) return nothing(null);
   const { policy, vector } = ground;
   if (!vector) return nothing(null);
   /* Each side has its own few, so a run of saves from this sitting cannot
@@ -245,7 +251,7 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
   }).sort((a, b) => a.tier - b.tier || a.at - b.at), (row) => wordsAlone(row.shown)).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
   const first = candidates[0];
   if (!first) return nothing(candidates, near);
-  return { candidates, near, own: { words: shownWords(made) },
+  return { candidates, comparing, near, own: { words: shownWords(made) },
     link: { save: first, why: null, ...(await promiseKept(db, profileId, inspirationId, first.id) ? { keptPromise: true as const } : {}) } };
 }
 

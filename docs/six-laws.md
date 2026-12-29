@@ -4570,6 +4570,21 @@ could write it again; a no to one kind of line was not known to the others. One 
 let go, for the next draft of the same call, what stood before, or nothing. Held by `stays-refused`,
 `person-answers` 13.
 
+### Law 12, again: understood sooner (2026-12-29)
+
+Three people told nothing could not say what WAKA is; one understood on the page where two of their
+own stand with a light between them. Found by timing four first days: two that relate meet on the
+second save, one press after WAKA's line, which is as early as is true. What was wrong was around it.
+- The meeting was lost when WAKA's line named the earlier one by a word of one syllable (국, 눈): both
+  were said and neither could be opened. Counted now, when only that inspiration says it.
+- The first page told of two and did not look like it. The light stands between them there too.
+- The wait said "잠깐 생각해 볼게요" while the second was being looked at with the first. It says
+  what it is looking for, on the second and third only; finding nothing, it says so once, as before.
+- The row said "이어진 메모 보기" and opened both. It says two (Law 1).
+Tried and dropped: two lights inside WAKA (read as a mouth), the page opening by itself (the world
+moves), their words in the row (a saved card in the bubble). Held by `save-link`, `first-day`,
+`kept-bubble`, `onboarding-intro-skip`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

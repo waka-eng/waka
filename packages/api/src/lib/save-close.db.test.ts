@@ -145,7 +145,7 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
     const looking = await p.moment(now);
     const shown = { id: earlier, words: '끝까지 남는 사람을 믿는다', photoId: null, savedAt: '2026-09-15T03:00:00.000Z', kind: 'note', wordsAre: 'own', litFrom: 'overlap',
       lit: [{ start: 7, end: 9, text: '사람' }], ownLit: [{ start: 6, end: 8, text: '사람' }] };
-    expect(looking).toEqual({ phase: 'pending', candidates: [shown], link: { save: shown, why: null }, own: { words: NEW } });
+    expect(looking).toEqual({ phase: 'pending', comparing: true, candidates: [shown], link: { save: shown, why: null }, own: { words: NEW } });
     expect(texts(looking.own!.words, looking.link!.save.ownLit)).toEqual(['사람']);
     /* The line never lands (no row, the job over): the same pair is where it ends. */
     await t.sql`UPDATE background_jobs SET status='succeeded' WHERE profile_id=${p.profileId}`;
@@ -278,7 +278,7 @@ describe('the moment after a save: a cheap check first, and three endings', () =
 
     const alone = await p.save('전혀 다른 얘기', '2027-01-25T13:00:00Z', 7);
     await waiting(p, alone);
-    expect(await p.moment(alone), 'nothing like it: no saves to look through').toEqual({ phase: 'pending', candidates: [] });
+    expect(await p.moment(alone), 'nothing like it by meaning, and their second: it is looked at with the first (2026-12-29)').toEqual({ phase: 'pending', comparing: true, candidates: [] });
 
     const old = await p.save(BAKER, '2026-12-01T12:00:00Z', 0);
     const today = await p.save('The baker, ovens lit at three.', '2027-01-26T08:00:00Z', 0);

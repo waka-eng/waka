@@ -85,10 +85,12 @@ const day = (at: Date) => at.toISOString().slice(0, 10);
 export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
 
 /** Every save made before this one, in memory or not. */
-export async function countEarlierSaves(db: Reader, profileId: string, inspirationId: string): Promise<number> {
-  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(inspirations)
+export const countEarlierSaves = async (db: Reader, profileId: string, inspirationId: string): Promise<number> => (await earlierSaves(db, profileId, inspirationId)).all;
+/** All the saves before this one, and how many of them are not left out of memory. */
+export async function earlierSaves(db: Reader, profileId: string, inspirationId: string): Promise<{ all: number; held: number }> {
+  const [row] = await db.select({ all: sql<number>`count(*)::int`, held: sql<number>`(count(*) FILTER (WHERE ${inspirations.memoryExcludedAt} IS NULL))::int` }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), madeBefore(db, profileId, inspirationId)));
-  return row?.count ?? 0;
+  return row ?? { all: 0, held: 0 };
 }
 /* Asked of the save itself, so it needs no earlier answer. Their order is the order they were made in, and by id at the same instant. */
 const madeBefore = (db: Reader, profileId: string, inspirationId: string) => sql`(${inspirations.createdAt}, ${inspirations.id}) < (${db.select({ at: sql`made.created_at`, id: sql`made.id` })
