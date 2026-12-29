@@ -11348,7 +11348,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {feelable && readingPlaceFree && !backgroundHidden && homeChromeShown && !firstLineHeld ? (
             <div className="waka-feel-under">
               {!leadFelt && !unheard ? <FeelFive className="waka-feel--under" locale={locale} words={!feltKnown} onFeel={giveFeeling} /> : null}
-              <p className="waka-feel-says" role="status">{feltSays?.body === feelable.body ? say(feltSays.key) : null}</p>
+              <p className="waka-feel-says" role="status" lang={locale}>{feltSays?.body === feelable.body ? say(feltSays.key) : null}</p>
             </div>
           ) : null}
           {introSays ? <IntroductionBubble intro={intro} locale={locale} /> : null}

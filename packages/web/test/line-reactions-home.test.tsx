@@ -3,10 +3,12 @@
  * REACTING TO THE TOP OF MIND, IN THE REAL HOME (founder, 2026-12-29: "so reacting is so
  * easy"): one press, what WAKA says and offers, the way back, and when it is not there.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): what `home-line-alone.test.tsx` does, for the same
- * reasons (one reading over three saves, a signed-in owner, the canvas, a chat panel that
- * records what home hands it), and `reactToLine`, the one request a press makes. Its
- * rules are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
+ * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`, `lib/data` (three
+ * saves and one reading over them), `lib/api` (what a mounted home asks for on boot),
+ * `lib/api/principles` (none, so nothing stands before the line), `lib/auth-context` (a
+ * signed-in owner), the canvas (`helpers/canvas-stub`), `components/ConversationPanel` (a
+ * stand-in that records what home hands the chat), and `lib/api/top-of-mind`, for the one
+ * request a press makes, so that one that fails can be held here. The rules of a press are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
  * the five stand in is in the pictures.
  */
 import { act } from 'react';

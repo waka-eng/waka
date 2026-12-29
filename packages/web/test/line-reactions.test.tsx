@@ -166,7 +166,8 @@ describe('what is pressed', () => {
     expect(new Set(moves).size).toBe(5);
   });
   it('the phone\'s own emoji font is asked first, and none of ours is asked at all', () => {
-    const css = readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8'), rule = /\.waka-emoji \{ font-family: ([^;]+);/.exec(css)![1]!;
+    const css = readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8'), rule = /--emoji-face: ([^;]+);/.exec(css)![1]!;
+    expect(css).toContain('.waka-emoji { font-family: var(--emoji-face);');
     expect(rule.startsWith('"Apple Color Emoji"')).toBe(true); expect(rule).not.toMatch(/Pretendard|WAKA|var\(/);
     expect(css).toContain('.jar[data-picture] :is(.waka-felt, .waka-feel-open, .waka-feel-under) { opacity: 0; visibility: hidden;');
   });

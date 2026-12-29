@@ -7,8 +7,8 @@
 import type { Flourish } from '../character/flourish';
 import type { LineReactionKind } from './line-reactions';
 
-export type Felt = 'yes' | 'no' | 'later';
-export const FELT_AS: Record<LineReactionKind, Felt> = { moved: 'yes', me: 'yes', try: 'yes', think: 'later', no: 'no' };
+type Felt = 'yes' | 'no' | 'later';
+const FELT_AS: Record<LineReactionKind, Felt> = { moved: 'yes', me: 'yes', try: 'yes', think: 'later', no: 'no' };
 
 /** The second beat of a heart. */
 const BEAT_MS = 300;
