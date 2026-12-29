@@ -7,6 +7,7 @@
  * an inspiration; an agent’s page explains its own memory without asking
  * the person to write into it. Generator drafts are never previewed here.
  */
+import { useAgainByItself } from "../lib/again-by-itself";
 import { useEffect, useState, type MutableRefObject } from "react";
 
 import { Companion, type CompanionHandle } from "./Companion";
@@ -66,7 +67,7 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
-    setPhase("loading");
+    setPhase((now) => now === "failed" ? now : "loading");
     const profile = profileId ? { profile: profileId } : {};
     void fetchSignals({ ...profile, status: "active", limit: 20 })
       .then((signals) => {
@@ -86,6 +87,8 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
       alive = false;
     };
   }, [profileId, attempt]);
+
+  useAgainByItself(phase === "failed", () => setAttempt((n) => n + 1));
 
   const lit = Math.min(holding.length, GROUND_SEATS);
 
@@ -109,7 +112,7 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
        nothing, with no way to find out otherwise. */
     return (
       <p className="waka-over-status waka-over-empty" role="alert">{say("worldGroundFailed")}{" "}
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>{say("worldRetry")}</button></p>
+        <button type="button" onClick={() => { setPhase("loading"); setAttempt((n) => n + 1); }}>{say("worldRetry")}</button></p>
     );
   }
 

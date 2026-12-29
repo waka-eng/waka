@@ -21,7 +21,16 @@ const nextRead=(polls:number)=>polls<=10?1000:polls<=20?2000:6000;
 /** A status read slower than this leaves no room for one more before the next. */
 const QUICK_READ_MS=450;
 
-/** Reads resume work; only an explicit stop mutates it. */
+/** Why a reply ended that WAKA can simply write again: the writer did not
+    answer, a save changed while it was being written (they had just saved
+    something), its run was cut off, or the hour was full and has room now. A
+    code that is not here is one that asking again would only repeat. */
+const WRITTEN_AGAIN:ReadonlyArray<string|null>=['provider_failed','memory_changed','outcome_unknown','publication_unconfirmed','budget',null];
+/** A breath before it is asked for again. */
+const AGAIN_MS=4_000;
+
+/** Reads resume work; only an explicit stop mutates it, and a reply that ended
+    with nothing written is asked for once more (`again`, 2026-12-29). */
 export function useConversationReply(profileId:string,id:string|null,enabled:boolean,revision:number,onConversation:(row:ApiConversation)=>void,messageWindowStart?:number){
   const [stored,setStored]=useState<ConversationReplyState|null>(null),[serial,setSerial]=useState(0),[waiting,setWaiting]=useState(false),[error,setError]=useState(false),[busy,setBusy]=useState(false);
   /* ONLY A 404 OR 410 ENDS THE WATCH ('gone': the conversation or its reply no
@@ -35,10 +44,23 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
   /* A 401 stops the watch without ending it: "could not check", not
      "trying again", until Check again (or the session-expired door). */
   const [stopped,setStopped]=useState(false);
+  /* The watch ended with nobody at fault: its minute ran out, or the network or
+     the server was in trouble. Worth a look now and then (`glance`); a refusal
+     (a 4xx, a session that ended) is not. */
+  const [unheard,setUnheard]=useState(false);
   const deliver=useRef(onConversation);deliver.current=onConversation;
   const alive=useRef(true),mutation=useRef<AbortController|null>(null);
   const delivered=useRef('');
   const state=stored?.profileId===profileId&&stored.conversationId===id&&stored.revision>=revision?stored:null;
+  /* ═══ ASKED FOR ONCE MORE BEFORE ANYONE IS TOLD (2026-12-29) ═══ A save
+     landing while WAKA wrote ended the reply with nothing under the message
+     and nothing said, for good; a writer that did not answer said so at the
+     first try. Once for each message, quietly, while the lights go on: the
+     server still counts every try against the message and the hour. A full
+     hour (`retryAfter`) is looked at again when it has passed. */
+  const triedAgain=useRef(new Set<string>());
+  const ended=Boolean(enabled&&state?.messageId&&state.requestId&&(state.phase==='failed'||state.phase==='stale'));
+  const again=Boolean(ended&&state?.canRetry&&WRITTEN_AGAIN.includes(state.failureCode)&&!triedAgain.current.has(state.messageId!));
   /* When answers began coming back older than the screen. Counted in TIME
      (about dev's one-minute window) and kept across focus/visibility
      re-reads, so returning to the tab cannot extend the wait for ever; only
@@ -52,10 +74,10 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
   useEffect(()=>{alive.current=true;mutation.current=null;setBusy(false);olderSince.current=null;return()=>{alive.current=false;mutation.current?.abort();};},[profileId,id]);
   useEffect(()=>{
     if(!id||!enabled)return;const controller=new AbortController();let timer:number|undefined,polls=0,reads=0,failures=0,older=0,clientErrors=0,regularAt=0,landed=0;
-    setWaiting(false);setError(false);setTerminal(null);setBehind(false);setStopped(false);
+    setWaiting(false);setError(false);setTerminal(null);setBehind(false);setStopped(false);setUnheard(false);
     const read=async(early=false)=>{
       if(controller.signal.aborted||document.hidden)return;
-      if(reads>=MAX_STATUS_READS){setWaiting(true);return;}reads++;
+      if(reads>=MAX_STATUS_READS){setWaiting(true);setUnheard(true);return;}reads++;
       const started=performance.now(),request=new AbortController(),abort=()=>request.abort();let earlyDeadline=false,expireEarly:(()=>void)|undefined;
       const earlyExpiry=early?new Promise<never>((_resolve,reject)=>{expireEarly=()=>reject(new Error('Optional probe elapsed'));}):null;
       const withinProbe=<T,>(promise:Promise<T>)=>earlyExpiry?Promise.race([promise,earlyExpiry]):promise;
@@ -102,7 +124,7 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
             const delay=nextRead(polls);regularAt=performance.now()+delay;
             const earlyCheck=polls<=EARLY_READS&&performance.now()-started<=QUICK_READ_MS;
             timer=window.setTimeout(()=>void read(earlyCheck),earlyCheck?500:delay);
-          }else setWaiting(true);
+          }else{setWaiting(true);setUnheard(true);}
         }
       }catch(reason){
         if(controller.signal.aborted||passed||overtaken())return;
@@ -143,7 +165,7 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
            off). The first failure is retried once, quietly. */
         if(!controller.signal.aborted){
           failures+=1;
-          if(failures>=MAX_FAILED_READS){setBehind(false);setError(true);setStopped(true);return;}
+          if(failures>=MAX_FAILED_READS){setBehind(false);setError(true);setStopped(true);setUnheard(true);return;}
           timer=window.setTimeout(()=>void read(),1000);
         }
       }
@@ -153,7 +175,7 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
   /* A phone whose network comes back asks again by itself: two failed reads had stopped the watch until a press (2026-12-28). */
   useEffect(()=>{const resume=()=>{if(!document.hidden)resumeRead();};window.addEventListener('focus',resume);window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);return()=>{window.removeEventListener('focus',resume);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);};},[]);
   const retry=async()=>{
-    if(!id||!state||busy||mutation.current||!enabled||state.phase!=='failed'||!state.canRetry||!state.messageId||!state.requestId)return;
+    if(!id||!state||busy||mutation.current||!enabled||!['failed','stale'].includes(state.phase)||!state.canRetry||!state.messageId||!state.requestId)return;
     const controller=new AbortController();mutation.current=controller;
     const deadline=window.setTimeout(()=>controller.abort(),15000);setBusy(true);setError(false);
     try {
@@ -165,6 +187,23 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
       if(alive.current&&mutation.current===controller){mutation.current=null;setBusy(false);check();}
     }
   };
+  const act=useRef({retry,check});act.current={retry,check};
+  const limitedUntil=ended?state?.retryAfter??null:null;
+  useEffect(()=>{
+    if(!again&&!limitedUntil)return;
+    const messageId=state!.messageId!;
+    /* The wait that ran out is not a try: what it was waiting for may go now. */
+    const run=again?()=>{triedAgain.current.add(messageId);void act.current.retry();}:()=>{triedAgain.current.delete(messageId);act.current.check();};
+    const timer=window.setTimeout(run,again?AGAIN_MS:Math.max(AGAIN_MS,Date.parse(limitedUntil!)-Date.now()+1000));
+    return()=>window.clearTimeout(timer);
+  },[again,limitedUntil,state?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** One look, changing nothing unless the answer has moved on: for a watch
+      that has ended while somebody may still be there. */
+  const glance=async()=>{
+    if(!id||!enabled)return;
+    const next=await fetchConversationReply(profileId,id,AbortSignal.timeout(15000));
+    if(alive.current&&(error||next.revision>revision||!['pending','running'].includes(next.phase)))resumeRead();
+  };
   const stop=async()=>{
     if(!id||!state||busy||mutation.current||!enabled||!state.requestId)return;
     const controller=new AbortController();mutation.current=controller;const deadline=window.setTimeout(()=>controller.abort(),15000);setBusy(true);setError(false);
@@ -174,5 +213,5 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
     }catch{if(alive.current&&mutation.current===controller)setError(true);}
     finally{window.clearTimeout(deadline);if(alive.current&&mutation.current===controller){mutation.current=null;setBusy(false);check();}}
   };
-  return {state,waiting,error,terminal,behind,stopped,busy,check,stop,retry};
+  return {state,waiting,error,terminal,behind,stopped,unheard,busy,again,glance,check,stop,retry};
 }

@@ -67,10 +67,29 @@ it('never goes as another person who signs in on the same phone',async()=>{
   signedIn=other;await show(false);await back();await tick(20_000);
   expect(kept.size).toBe(0);
 });
-it('a chat deleted on another device takes its unsent words with it, so the chat button does not open it for ever; one that only could not be read keeps them',async()=>{
+/* REPLACES "takes its unsent words with it": nothing a person wrote is lost (2026-12-29). */
+it('the words left in a chat deleted on another device wait in a new one, so the chat button does not open the dead one for ever; one that only could not be read keeps them',async()=>{
   await show(id);await write('다 못 쓴 말');await show(false);expect(leftUnsent(scope,undefined,undefined,true)?.journal).toBe(id);
   vi.mocked(fetchConversation).mockImplementation(async()=>{throw new ApiError({status:500,message:'HTTP 500'});});
   await show(id);await show(false);expect(leftUnsent(scope,undefined,undefined,true)?.journal).toBe(id);
   vi.mocked(fetchConversation).mockImplementation(async()=>{throw new ApiError({status:404,message:'no such chat'});});
-  await show(id);await show(false);expect(leftUnsent(scope,undefined,undefined,true)).toBeNull();
+  await show(id);await show(false);expect(leftUnsent(scope,undefined,undefined,true)).toMatchObject({journal:'new:general',value:{content:'다 못 쓴 말',pending:false}});
+});
+it('a message sent into a chat deleted on another device is in a new chat, said once, with the way there; closed with it waiting, too',async()=>{
+  await show(id);await write('지워진 대화에 쓴 말');
+  vi.mocked(saveConversationMessage).mockImplementation(async()=>{throw new ApiError({status:410,message:'This conversation was deleted.'});});
+  await press();
+  expect(host.textContent).toContain('적은 말은 새 대화에 옮겨 뒀어요.');expect([...host.querySelectorAll('button')].filter(one=>one.textContent==='새 대화')).toHaveLength(1);
+  expect(leftUnsent(scope)).toMatchObject({journal:'new:general',value:{content:'지워진 대화에 쓴 말',pending:false}});
+  await show(false);localStorage.clear();
+  await show(id);online=false;await write('닫고 간 말');await press();await show(false);await back();
+  expect(leftUnsent(scope)?.value.content).toBe('닫고 간 말');expect(kept.size).toBe(0);
+});
+it('closed with a message waiting while the chat went on elsewhere: it goes into the chat as it is now, once (2026-12-29)',async()=>{
+  await show(id);online=false;await write('늦게 가는 말');await press();await show(false);
+  const {id:_same,...rest}=await vi.mocked(fetchConversation).getMockImplementation()!('p',id).catch(()=>({id})) as {id:string};void _same;
+  vi.mocked(fetchConversation).mockImplementation(async()=>({...rest,id,revision:7}) as never);
+  const keep=vi.mocked(saveConversationMessage).getMockImplementation()!;
+  vi.mocked(saveConversationMessage).mockImplementation(async(...call)=>{if(call[2].revision!==7)throw new ApiError({status:409,code:'conversation_moved',message:'New messages arrived.'});return keep(...call);});
+  await back();expect([...kept.values()]).toEqual(['늦게 가는 말']);expect(drafts()).toEqual([]);
 });

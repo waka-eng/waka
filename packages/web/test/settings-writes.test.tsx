@@ -23,17 +23,18 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { ApiError } from "../src/lib/api";
 import type { SupportedLocale } from "../src/lib/locales";
 import { useSettingsWrites, type SettingsWritesInput } from "../src/lib/use-settings-writes";
 
-interface Held { args: unknown[]; resolve: (value?: string) => void; reject: () => void }
+interface Held { args: unknown[]; resolve: (value?: string) => void; reject: (reason?: unknown) => void }
 let names: Held[], locales: Held[];
 let hook: ReturnType<typeof useSettingsWrites>;
 let input: SettingsWritesInput;
 let host: HTMLDivElement, root: Root;
 
 const holding = (into: () => Held[]) => (...args: unknown[]) =>
-  new Promise<string | undefined>((resolve, reject) => { into().push({ args, resolve: (value?: string) => resolve(value), reject: () => reject(new Error("refused")) }); });
+  new Promise<string | undefined>((resolve, reject) => { into().push({ args, resolve: (value?: string) => resolve(value), reject: (reason: unknown = new Error("no answer")) => reject(reason) }); });
 
 function Harness() { hook = useSettingsWrites(input); return null; }
 const render = () => act(async () => root.render(<Harness />));
@@ -152,4 +153,19 @@ it("does not carry a language queued behind the rename, which may yet be refused
   names[1]!.resolve(); await flush();
   locales[0]!.reject(); await flush();
   expect(input.updateName).toHaveBeenCalledTimes(2);
+});
+
+it("a rename and a language the network ate go again by themselves; one the server refuses waits, and says which (2026-12-29)", async () => {
+  const wait = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); await flush(); };
+  await type("Bo"); names[0]!.reject(); await flush();
+  expect(hook.said).toBe("worldSendsItself"); expect(hook.name).toBe("Bo");
+  await wait(4_100); expect(names.map(row => row.args[0])).toEqual(["Bo", "Bo"]);
+  names[1]!.resolve("Bo"); await flush(); expect(hook.said).toBeNull(); await wait(60_000); expect(names).toHaveLength(2);
+  await act(async () => hook.onLocale("ko-KR")); await flush(); locales[0]!.reject(new ApiError({ status: 502, message: "bad gateway" })); await flush();
+  expect(hook.said).toBe("worldSendsItself"); await wait(4_100); expect(locales.map(row => row.args[0])).toEqual(["ko-KR", "ko-KR"]);
+  locales[1]!.reject(new ApiError({ status: 400, message: "no" })); await flush();
+  expect(hook.said, "a language was called a name").toBe("worldPressAgain"); await wait(200_000); expect(locales).toHaveLength(2);
+  /* Typed over while it waits: only the newer name goes. */
+  await type("Bob"); names[2]!.reject(); await flush(); await type("Bobby"); await wait(130_000);
+  expect(names.map(row => row.args[0])).toEqual(["Bo", "Bo", "Bob", "Bobby"]);
 });

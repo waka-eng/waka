@@ -254,7 +254,7 @@ it('opens the listening view with no line about where speech goes, even when the
   });
   await settle();
   await cmdEnter();
-  expect(bar(), 'the bar is not holding the line this case is about').toBe('Remove the files marked below.');
+  expect(bar(), 'the bar is not holding the line this case is about').toBe('Take it off to save.');
   expect(savesStarted(), 'a marked file did not stop the save').toBe(0);
 
   await pressMic();

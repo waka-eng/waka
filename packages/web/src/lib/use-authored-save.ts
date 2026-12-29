@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, createInspiration, fetchInspiration, fetchInspirationSaveRequest,
   type ApiInspiration, type ApiInspirationProcessingReceipt, type ApiReflection, type CreateInspirationRequest } from './api';
+import { useAgainByItself } from './again-by-itself';
 import { hashStr } from './num';
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
 
@@ -26,7 +27,7 @@ import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
  */
 export type AuthoredSaveInput = { operation: 'inspiration'; input: CreateInspirationRequest; draft?: { id: string; revision: number } };
 type SavedReference = { inspirationId: string; reflectionId: string | null; processing?: ApiInspirationProcessingReceipt };
-export type AuthoredSaveIntent = AuthoredSaveInput & { version: 1; accountId: string; profileId: string; requestId: string; createdAt: number; checksum: number; acknowledged?: SavedReference; rejected?: boolean; validationMessage?: string };
+export type AuthoredSaveIntent = AuthoredSaveInput & { version: 1; accountId: string; profileId: string; requestId: string; createdAt: number; checksum: number; acknowledged?: SavedReference; rejected?: boolean; };
 export interface AuthoredSaveResult { inspiration: ApiInspiration; reflection: ApiReflection | null; processing?: ApiInspirationProcessingReceipt; recovered: boolean }
 type Phase = 'idle' | 'checking' | 'saving' | 'uncertain' | 'storage_error' | 'unsupported' | 'invalid' | 'removed' | 'rejected';
 
@@ -61,6 +62,8 @@ function persist(prefix: string, intent: AuthoredSaveIntent) {
   localStorage.setItem(key, raw);
   if (localStorage.getItem(key) !== raw) throw new Error('Pending save was not retained');
 }
+/** A phone that keeps nothing has nothing to let go of. */
+function forget(key: string) { try { localStorage.removeItem(key); } catch { /* storage refused */ } }
 
 /* REQUEST IDS THIS TAB CREATED. sessionStorage is per tab and survives a
    reload of that tab only, so a resend is limited to this tab's own saves.
@@ -108,6 +111,8 @@ export function useAuthoredSave(options: {
   const inFlight = useRef<'reading' | 'sending' | 'posted'>('reading');
   /** This page's server has answered in the language of save identities. */
   const honored = useRef(false), asking = useRef(false);
+  /* THIS PHONE KEEPS NOTHING (2026-12-29): full, or storage refused. */
+  const [held, setHeld] = useState(false);
   const isOwn = (intent: AuthoredSaveIntent | null | undefined) => Boolean(intent && own.current?.has(intent.requestId));
 
   const run = useCallback(async (intent: AuthoredSaveIntent, write: boolean, pressed = write, fresh = false) => {
@@ -180,7 +185,7 @@ export function useAuthoredSave(options: {
       current();
       // Cleanup follows matching-draft settlement; a crash before cleanup can
       // only cause a read/replay, never a newly identified copy of these words.
-      localStorage.removeItem(key + intent.requestId);
+      forget(key + intent.requestId);
       if (owns()) { intentRef.current = null; setPending(null); setPhase('idle'); }
       if (owns() && typeof afterSettlement === 'function') afterSettlement();
     } catch (error) {
@@ -189,12 +194,12 @@ export function useAuthoredSave(options: {
         try {
           await Promise.race([Promise.resolve(live.current.onRemoved(intent, current)), cancelled, deadline]);
           current();
-          localStorage.removeItem(key + intent.requestId);
+          forget(key + intent.requestId);
           intentRef.current = null; setPending(null); setPhase('removed');
         } catch { setPhase('storage_error'); }
       } else if (attempted && error instanceof ApiError && error.status === 400 && !intentRef.current?.acknowledged) {
-        const validationMessage = [error.fieldErrors?.text?.[0], error.fieldErrors?.answer?.[0], error.fieldErrors?.question?.[0]].find((value) => typeof value === 'string')?.slice(0, 180);
-        const rejected = { ...intent, rejected: true, validationMessage };
+        /* The server's sentence is for a program, in English: never said (2026-12-29). */
+        const rejected = { ...intent, rejected: true };
         try { persist(key, rejected); } catch { /* the original immutable intent is still retained */ }
         intentRef.current = rejected; setPending(rejected); setPhase('rejected');
       } else setPhase(error instanceof ApiError && error.code === 'save_protocol_unavailable' ? 'unsupported' : 'uncertain');
@@ -218,7 +223,7 @@ export function useAuthoredSave(options: {
       const next = found.intents.find(isOwn) ?? found.intents[0];
       if (next) { intentRef.current = next; setPending(next); void run(next, owed(next), false); }
       else { resendOwed.current = false; if (found.invalid) setPhase('invalid'); }
-    } catch { setPhase('storage_error'); }
+    } catch { resendOwed.current = false; /* storage refused: nothing can be waiting in it, so home says nothing */ }
   }, [run]);
   refresh.current = scan;
 
@@ -249,17 +254,26 @@ export function useAuthoredSave(options: {
     if (!mounted.current || working.current || intentRef.current || at.enabled === false) return false;
     if (!at.scope || !at.prefix) { setPhase('unsupported'); return false; }
     try {
-      const found = readIntents(at.prefix, at.scope, at.operation);
+      let found: ReturnType<typeof readIntents> = { intents: [], invalid: false, invalidKeys: [] };
+      try { found = readIntents(at.prefix, at.scope, at.operation); } catch { /* storage refused: nothing is waiting in it */ }
       if (found.invalid || found.intents.length) { scan(); return false; }
       if (input.operation !== at.operation) throw new Error('Unexpected save target');
       const copy = JSON.parse(JSON.stringify(input)) as AuthoredSaveInput;
       const intent: AuthoredSaveIntent = { ...copy, ...at.scope, version: 1, requestId: crypto.randomUUID(), createdAt: Date.now(), checksum: checksum(copy) };
-      persist(at.prefix, intent); // no request may precede durable ownership/words
+      /* Written down before it is sent, so a closed tab can find it. Where the
+         phone will not write it down it is sent all the same, from this page,
+         under one id for every try: refusing meant a full phone could save
+         nothing at all, with the server right there. */
+      try { persist(at.prefix, intent); setHeld(false); } catch { setHeld(true); }
       resendOwed.current = false; own.current?.add(intent.requestId); writeOwn(own.current ?? new Set([intent.requestId]));
       intentRef.current = intent; setPending(intent); void run(intent, true, true, true);
       return true;
     } catch { setPhase('storage_error'); return false; }
   }, [run, scan]);
+
+  /* Kept on this page only, so this page goes on sending it. */
+  const waitsHere = held && phase === 'uncertain' && !busy && Boolean(pending) && !pending?.rejected;
+  useAgainByItself(waitsHere, () => { const intent = intentRef.current; return intent ? run(intent, true, false) : undefined; });
 
   /** While the words are still being written: ask once, about an identity
       nobody has used, whether this server honors them. A failure is silence;
@@ -281,7 +295,7 @@ export function useAuthoredSave(options: {
     if (!intent?.rejected || working.current || !at.prefix) return;
     try {
       at.onEditRejected?.(intent);
-      localStorage.removeItem(at.prefix + intent.requestId);
+      forget(at.prefix + intent.requestId);
       intentRef.current = null; setPending(null); setPhase('idle');
     } catch { setPhase('storage_error'); }
   };
@@ -291,7 +305,7 @@ export function useAuthoredSave(options: {
   const release = useCallback((requestId: string): boolean => {
     const at = live.current;
     if (!at.prefix || intentRef.current?.requestId !== requestId) return false;
-    localStorage.removeItem(at.prefix + requestId);
+    forget(at.prefix + requestId);
     epoch.current += 1; abort.current?.abort(); working.current = false; resendOwed.current = false;
     intentRef.current = null; setPending(null); setBusy(false); setPhase('idle');
     scan(); /* another left behind by a closed tab, if there is one */
@@ -313,6 +327,6 @@ export function useAuthoredSave(options: {
     } catch { setPhase('storage_error'); }
   };
 
-  return { pending, phase, busy, start, prepare, retry: () => intentRef.current ? run(intentRef.current, true) : Promise.resolve(scan()),
+  return { pending, phase, busy, waitsHere, start, prepare, retry: () => intentRef.current ? run(intentRef.current, true) : Promise.resolve(scan()),
     check: scan, release, editRejected, resetInvalid, dismiss: () => { if (!intentRef.current) setPhase('idle'); } };
 }

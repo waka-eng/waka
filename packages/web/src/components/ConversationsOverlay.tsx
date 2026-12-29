@@ -37,6 +37,7 @@
  * label of everything older; a search field heavier than the three rows
  * under it. Each is answered where it stands below.
  */
+import { useAgainByItself } from "../lib/again-by-itself";
 import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { deleteConversation, listConversations, type ConversationSummary } from "../lib/api/conversations";
@@ -217,7 +218,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   useEffect(() => {
     if (!profileId) return;
     const controller = new AbortController();
-    setPhase("loading"); setNext(null); setMore("idle");
+    setPhase((now) => now === "failed" ? now : "loading"); setNext(null); setMore("idle");
     /* As far as had been read, so coming back to the list lands where it was left. */
     void (search ? listConversations(profileId, controller.signal, search)
       : listConversations(profileId, controller.signal, "", { limit: Math.min(MOST, PAGE * (memory.archivePages ?? 1)) }))
@@ -232,6 +233,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
       });
     return () => controller.abort();
   }, [profileId, attempt, search]);
+
+  useAgainByItself(phase === "failed", () => setAttempt((n) => n + 1));
 
   /* ═══ THE REST AS THE LIST IS READ (2026-12-28) ═══ Every chat came at once,
      however many there were. The end of the list asks for the ones after it as
@@ -376,7 +379,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
              screen, and the only thing that could ever change it was leaving
              and coming back — which is a retry the person has to invent. */
           <p className="waka-over-status waka-over-empty" role="alert">{say("worldChatHistoryFailed")}{" "}
-            <button type="button" onClick={() => setAttempt((n) => n + 1)}>{say("worldRetry")}</button></p>
+            <button type="button" onClick={() => { setPhase("loading"); setAttempt((n) => n + 1); }}>{say("worldRetry")}</button></p>
         ) : rows.length === 0 && search ? (
           <p className="waka-over-status waka-over-empty"><span role="status">{say("worldChatsNoMatches")}</span>
             <button type="button" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button></p>

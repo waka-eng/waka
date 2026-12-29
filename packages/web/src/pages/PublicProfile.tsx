@@ -78,7 +78,8 @@
  * a link to the public page is ever put back into `SettingsPanel`, that
  * defect returns with it unless the way back is built at the same time.
  */
-import { useEffect, useState } from "react";
+import { useAgainByItself } from "../lib/again-by-itself";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { Door } from "../components/Door";
@@ -118,6 +119,7 @@ export default function PublicProfilePage(): JSX.Element {
      try again. */
   const [failed, setFailed] = useState<"missing" | "failed" | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const quietly = useRef(false);
   const isPublicHandleRoute = handle.startsWith("@");
 
   useEffect(() => {
@@ -129,13 +131,13 @@ export default function PublicProfilePage(): JSX.Element {
        seconds is past any honest response and short enough that a person is
        still looking; it ends in the failed state below, which has a retry. */
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
-    setIsLoading(true);
-    setFailed(null);
-    setData(null);
+    /* Asked again by itself: the page keeps saying so until there is one. */
+    if (!quietly.current) { setIsLoading(true); setFailed(null); setData(null); }
+    quietly.current = false;
     (async () => {
       try {
         const next = await fetchPublicProfile(handle, controller.signal);
-        if (!cancelled) setData(next);
+        if (!cancelled) { setFailed(null); setData(next); }
       } catch (err) {
         /* Only a dead connection, a timeout or a 5xx (and 408/429, "try
            later") is retryable; any other answer — a 404, a 400, a response
@@ -153,6 +155,8 @@ export default function PublicProfilePage(): JSX.Element {
       controller.abort();
     };
   }, [handle, isPublicHandleRoute, attempt]);
+
+  useAgainByItself(failed === "failed", () => { quietly.current = true; setAttempt((n) => n + 1); });
 
   /* A one-word address that is not a handle is an address with nothing at
      it. It used to send the visitor home without a word (audit ADDR-01). */

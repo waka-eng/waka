@@ -17,7 +17,7 @@ import {ApiError,createInspiration,fetchInspiration,fetchInspirationSaveRequest,
 import {loadInspirationDraft,newInspirationDraft,writeInspirationDraft} from '../src/lib/inspiration-draft-store';
 import {profileStorageKey} from '../src/lib/profile-storage';
 import {WeekOutboxFlush} from '../src/components/WeekOutboxFlush';
-import {refusedSave,weekOutboxWaiting} from '../src/lib/week-outbox';
+import {enqueueWeekSaves,refusedSave,weekOutboxWaiting} from '../src/lib/week-outbox';
 import {createRoot,type Root} from 'react-dom/client';
 
 const facts=vi.hoisted(()=>({inspirations:[]}));
@@ -186,7 +186,8 @@ it('one save waiting never stops the next: three with no network, then all three
 it('a refused save says so on its own page, which can save again at once',async()=>{
   vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({status:400,message:'Too long',fieldErrors:{text:['That is too long.']}}));
   await open('A deliberate capture.');await act(async()=>save().click());
-  await vi.waitFor(async()=>{await act(async()=>{});expect(document.body.textContent).toContain('That is too long.');expect(save()?.disabled).toBe(false);});
+  /* REPLACES the server's own sentence, which was English under Korean (2026-12-29): WAKA's says it. */
+  await vi.waitFor(async()=>{await act(async()=>{});expect(document.body.textContent).toContain('Couldn’t save this. You can edit the words.');expect(save()?.disabled).toBe(false);});
   expect(field()?.value).toBe('A deliberate capture.');expect([journals().length,weekOutboxWaiting(scope)]).toEqual([0,0]);
   await act(async()=>save().click());
   await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledTimes(2);expect(journals()).toHaveLength(0);});
@@ -217,6 +218,18 @@ it.each([true,false])('a rapid double press saves once and settles the submitted
   expect(vi.mocked(createInspiration).mock.calls[0]).toMatchObject([{text:'A deliberate capture.'},{profile:VIEWER_ID,requestId:expect.any(String)}]);
   if(available)expect(await loadInspirationDraft(scope)).toBeNull();
   expect(localStorage.getItem(profileStorageKey(scope,'draft')!)).toBeNull();
+});
+
+it.each([true,false])('a phone whose storage is full still saves, once, and lets go of the words (IndexedDB: %s)',async available=>{
+  if(!available)vi.stubGlobal('indexedDB',undefined);
+  await open('A deliberate capture.');
+  const full=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new DOMException('full','QuotaExceededError');});
+  try{
+    await act(async()=>{save().click();save().click();});
+    await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledOnce();expect(field()?.value||'').toBe('');});
+    await act(async()=>{await new Promise(done=>setTimeout(done,50));});
+    expect(createInspiration).toHaveBeenCalledOnce();
+  }finally{full.mockRestore();}
 });
 
 it('retains a newer draft with identical words when it is edited during save cleanup',async()=>{
@@ -295,4 +308,34 @@ it('times out slow cleanup without letting its late completion replace a newer d
   expect(field()?.value).toBe('A newer thought must survive.');
   expect((await loadInspirationDraft(scope))?.text).toBe('A newer thought must survive.');
   expect(createInspiration).toHaveBeenCalledOnce();
+});
+
+it('signed out as Save was pressed, coming back does not open an empty page over the words that wait (2026-12-29)',async()=>{
+  network(false);
+  await enqueueWeekSaves(scope,[{text:'Written as the session ended.',media:[]}],null);
+  world=await mountWorld(facts,{initialEntries:['/?compose=1']});
+  await act(async()=>{await new Promise(done=>setTimeout(done,400));});
+  expect(field()).toBeNull();
+  expect(weekOutboxWaiting(scope)).toBe(1);
+});
+it('but words still being written stay open, whatever waits behind them',async()=>{
+  network(false);
+  await enqueueWeekSaves(scope,[{text:'An earlier one.',media:[]}],null);
+  await writeInspirationDraft(scope,{...newInspirationDraft(),revision:1,text:'Half a thought'},0);
+  world=await mountWorld(facts,{initialEntries:['/?compose=1']});
+  await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('Half a thought');});
+  await act(async()=>{await new Promise(done=>setTimeout(done,50));});
+  expect(field()?.value).toBe('Half a thought');
+});
+
+it('the page going away while a save is handed to the line does not leave the same words on the page to be saved again (2026-12-29)',async()=>{
+  let release!:()=>void;storage.hold=new Promise(resolve=>{release=resolve;});
+  vi.mocked(createInspiration).mockRejectedValue(new ApiError({status:401,message:'Unauthorized'}));
+  await open('Written as the session ended.');await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(storage.entered).toBe(true);});
+  world!.unmount();world=undefined;release();
+  await vi.waitFor(async()=>{expect(await loadInspirationDraft(scope)).toBeNull();expect(localStorage.getItem(profileStorageKey(scope,'draft')!)).toBeNull();});
+  world=await mountWorld(facts,{initialEntries:['/?compose=1']});
+  await act(async()=>{await new Promise(done=>setTimeout(done,400));});
+  expect(field()).toBeNull();expect(weekOutboxWaiting(scope)).toBe(1);
 });

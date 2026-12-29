@@ -37,10 +37,18 @@
  *
  * TWO FAILURE FLAGS. A language write succeeding must not hide a rename
  * that is still failed, and the other way round.
+ *
+ * WHAT THE NETWORK ATE GOES AGAIN BY ITSELF (2026-12-29). The field showed
+ * the new name while the account kept the old one, and only typing it again
+ * sent it. Each waits on the shared clock, the newest of its kind only; one
+ * the server refuses waits for the person.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { mayGoYet, useAgainByItself } from "./again-by-itself";
 import type { SupportedLocale } from "./locales";
+
+type Trouble = "waits" | "refused" | null;
 
 export interface SettingsWritesInput {
   accountName: string;
@@ -58,8 +66,9 @@ export function useSettingsWrites(input: SettingsWritesInput) {
   const [confirmed, setConfirmed] = useState<string | null>(null);
   const [nameBusy, setNameBusy] = useState(false);
   const [localeBusy, setLocaleBusy] = useState(false);
-  const [nameFailed, setNameFailed] = useState(false);
-  const [localeFailed, setLocaleFailed] = useState(false);
+  const [nameTrouble, setNameTrouble] = useState<Trouble>(null);
+  const [localeTrouble, setLocaleTrouble] = useState<Trouble>(null);
+  const owedName = useRef<string | null>(null), owedLocale = useRef<SupportedLocale | null>(null);
 
   const live = useRef(input);
   live.current = input;
@@ -94,20 +103,23 @@ export function useSettingsWrites(input: SettingsWritesInput) {
   }, []);
 
   const onName = useCallback((value: string) => {
-    setTyped(value); setNameFailed(false);
+    setTyped(value); setNameTrouble(null); owedName.current = null;
     if (timer.current !== null) window.clearTimeout(timer.current);
     const trimmed = value.trim();
     /* AN EMPTY NAME IS NOT A RENAME. The field may be empty while somebody
        clears it to type a new one; writing that would blank the account
        between two keystrokes. */
     if (!trimmed || trimmed === (lastSent.current ?? confirmedRef.current ?? live.current.accountName)) return;
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
+    timer.current = window.setTimeout(() => { timer.current = null; void sendName(value); }, live.current.settleMs);
+  }, []);
+
+  const sendName = useCallback((value: string): Promise<void> => {
+      const trimmed = value.trim();
       const mine = ++nameToken.current;
       lastSent.current = trimmed;
       namePending.current += 1;
       setNameBusy(true);
-      void enqueue(() => live.current.updateName(trimmed, acceptedLocale.current))
+      return enqueue(() => live.current.updateName(trimmed, acceptedLocale.current))
         .then(
           (serverName) => {
             /* Only the NEWEST rename's landing settles what was sent; an older
@@ -115,45 +127,61 @@ export function useSettingsWrites(input: SettingsWritesInput) {
             if (mine !== nameToken.current) return;
             const landed = serverName ?? trimmed;
             lastSent.current = null;
+            owedName.current = null; setNameTrouble(null);
             confirmedRef.current = landed;
             setConfirmed(landed);
             /* Hand the field back ONLY if it still holds what was sent:
                whatever was typed while the write was out stays. */
             setTyped(current => (current === value ? null : current));
           },
-          () => {
+          (reason: unknown) => {
             if (mine !== nameToken.current) return;
             lastSent.current = null;
-            setNameFailed(true);
+            /* Typing again since then: the words on the way are the newer ones. */
+            if (timer.current !== null) return;
+            owedName.current = mayGoYet(reason) ? value : null;
+            setNameTrouble(owedName.current === null ? "refused" : "waits");
           },
         )
         .finally(() => {
           namePending.current -= 1;
           if (mine === nameToken.current) setNameBusy(false);
         });
-    }, live.current.settleMs);
   }, [enqueue]);
+  useAgainByItself(nameTrouble === "waits", () => (owedName.current === null ? undefined : sendName(owedName.current)));
 
-  const onLocale = useCallback((next: SupportedLocale) => {
+  const sendLocale = useCallback((next: SupportedLocale): Promise<void> => {
     const mine = ++localeToken.current;
     localePending.current += 1;
-    setLocaleBusy(true); setLocaleFailed(false);
-    void enqueue(() => live.current.updateLocale(next).then(
+    setLocaleBusy(true);
+    return enqueue(() => live.current.updateLocale(next).then(
       /* inside the task, so it happens before the queue moves on */
       (result) => { acceptedLocale.current = next; return result; },
     ))
-      .then(undefined, () => { if (mine === localeToken.current) setLocaleFailed(true); })
+      .then(
+        () => { if (mine === localeToken.current) { owedLocale.current = null; setLocaleTrouble(null); } },
+        (reason: unknown) => {
+          if (mine !== localeToken.current) return;
+          owedLocale.current = mayGoYet(reason) ? next : null;
+          setLocaleTrouble(owedLocale.current === null ? "refused" : "waits");
+        },
+      )
       .finally(() => {
         localePending.current -= 1;
         if (mine === localeToken.current) setLocaleBusy(false);
       });
   }, [enqueue]);
+  const onLocale = useCallback((next: SupportedLocale) => { owedLocale.current = null; setLocaleTrouble(null); void sendLocale(next); }, [sendLocale]);
+  useAgainByItself(localeTrouble === "waits", () => (owedLocale.current === null ? undefined : sendLocale(owedLocale.current)));
 
   return {
     name: typed ?? confirmed ?? input.accountName,
     nameBusy,
     localeBusy,
-    failed: nameFailed || localeFailed,
+    failed: nameTrouble !== null || localeTrouble !== null,
+    /** What to say: a refusal first, since only that one waits for them. */
+    said: nameTrouble === "refused" ? "profileSaveError" as const : localeTrouble === "refused" ? "worldPressAgain" as const
+      : nameTrouble || localeTrouble ? "worldSendsItself" as const : null,
     onName,
     onLocale,
   };
