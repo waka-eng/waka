@@ -76,7 +76,7 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
   const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, early) : null;
   const saves = eachOnce(ids.flatMap((id) => {
     const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null;
-    return shown ? [opened ? lit(opened, save!, shown, id === cited[0] ? stands : null) : shown] : [];
+    return shown ? [opened ? litBeside(opened, save!, shown, id === cited[0] ? stands : null) : shown] : [];
   }), wordsAlone).slice(0, CLOSE_SAVES_SHOWN);
   return { saves, own: opened && saves.length ? { words: shownWords(opened) } : null };
 }
@@ -85,7 +85,7 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
 const wordsAlone = (save: CloseSave) => save.photoId ? null : save.words;
 
 /** One of their first few, which may meet each other within one sitting. */
-const amongFirst = async (db: Db, profileId: string, id: string) => await countEarlierSaves(db, profileId, id) < FIRST_SAVES_TOGETHER;
+export const amongFirst = async (db: Db, profileId: string, id: string) => await countEarlierSaves(db, profileId, id) < FIRST_SAVES_TOGETHER;
 /** One of their first, or brought in from another app, with another before it: the
     reaction being written looks at the two together however close in time (`linkTier`),
     so home may say so (2026-12-29). */
@@ -103,7 +103,7 @@ export async function firstPhotos(db: Db, profileId: string, ids: string[]): Pro
 }
 
 /** The words shown for a save, the same wherever it is shown. */
-const shownWords = (save: SaveMaterial) => shownExcerpt(save, CLOSE_SAVE_CHARS);
+export const shownWords = (save: SaveMaterial) => shownExcerpt(save, CLOSE_SAVE_CHARS);
 
 /** A save as it is shown from another: its own words, or its picture. */
 export function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {
@@ -147,7 +147,7 @@ export async function standingThought(db: Db, profileId: string, inspirationId: 
  * profile by `loadSaveMaterials` (owned, in memory), with no model and no
  * vector. A picture's machine description is never matched by code.
  */
-function lit(own: SaveMaterial, earlier: SaveMaterial, shown: CloseSave, line: string | null): CloseSave {
+export function litBeside(own: SaveMaterial, earlier: SaveMaterial, shown: CloseSave, line: string | null): CloseSave {
   const pair = litPair({ displayed: shownWords(own), matchable: saveExcerptSource(own) !== 'scene' },
     { displayed: shown.words, matchable: saveExcerptSource(earlier) !== 'scene' }, line);
   return pair.from ? { ...shown, lit: pair.earlier, ownLit: pair.own, litFrom: pair.from } : shown;
@@ -173,7 +173,7 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   if (!own || !earlier || isRefused(reaction.line, no)) return null;
   const why = lineOverEarlier(own, earlier, reaction.line, early);
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
-  return save && why ? { save: lit(own, earlier, save, why), why, own: { words: shownWords(own) } } : null;
+  return save && why ? { save: litBeside(own, earlier, save, why), why, own: { words: shownWords(own) } } : null;
 }
 
 /** The stored words a save's line would be shown as now: the line over an earlier
@@ -245,7 +245,7 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
   const candidates = eachOnce(ids.flatMap((id, at) => {
     const save = materials.get(id), tier = save ? linkTier({ savedAt: save.createdAt, sharesSignal: null }, own.createdAt) : null;
     const shown = save && tier !== null ? asShown(save, photos.get(id) ?? null) : null;
-    return shown ? [{ shown: lit(made, save!, shown, null), tier: tier!, at }] : [];
+    return shown ? [{ shown: litBeside(made, save!, shown, null), tier: tier!, at }] : [];
   }).sort((a, b) => a.tier - b.tier || a.at - b.at), (row) => wordsAlone(row.shown)).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
   const first = candidates[0];
   if (!first) return nothing(candidates, near);

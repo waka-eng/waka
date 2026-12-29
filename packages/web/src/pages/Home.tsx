@@ -184,6 +184,7 @@ import { bubbleStayMs, comesToMind, momentSays, momentShown, savedMoment, wroteT
 import { keptKey, useKeptLines, type KeptKey } from "../lib/kept-lines";
 import { PairToFind } from "../components/PairToFind";
 import { usePairToFind } from "../lib/pair-to-find";
+import { useBeside } from '../lib/beside';
 import { useHomeScreenOffer, useHomeScreenWay } from "../lib/home-screen";
 import { HomeScreenOffer } from "../components/HomeScreenOffer";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
@@ -7315,6 +7316,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      costs nothing. `picked`: the press, so the row shows what was kept. */
   /** What they might ask next after WAKA's own line: the act, and the chat's first chips. */
   const keptAsks = keptMoment?.kind === 'thought' || keptMoment?.kind === 'link' && keptMoment.why ? keptMoment.asks : undefined;
+  const besideOwn = useBeside(!offline && atWall.kind === 'self' ? storageScope?.profileId ?? null : null, keptLink && !keptLink.again ? visibleInspiration?.id ?? null : pairGame?.picked ? pairGame.pair.own.id : null, atNowView);
   const keptAsk = keptMoment?.kind === 'ask' ? keptMoment.ask : null;
   const [askPicked, setAskPicked] = useState<{ id: string; pick: number } | null>(null);
   const keptPick = askPicked && askPicked.id === visibleInspiration?.id ? askPicked.pick : null;
@@ -9324,23 +9326,41 @@ const RETRY_READ_LIMIT_MS = 20_000;
   })) });
   /** The press on a sentence that is asked; none when nothing it stands on can be shown. */
   const pageFrom = (page: LineContent) => page.saves.length ? () => openLine(page) : undefined;
+  /* ═══ ANOTHER OF THEIRS BESIDE THIS ONE (founder, 2026-12-29) ═══ On the page
+     of an inspiration and the one it met, the next one it is written about
+     with: this one stays where it is, the other comes. Each is an address of
+     its own, so "<" goes back through them as they came, and ends where they began. */
+  const besideLines = useRef(new Map<string, { root: string; page: LineContent }>());
+  const withBeside = (page: LineContent, own: GroundSaveCard, root = page.id, rows = (besideOwn?.beside ?? []).filter(row => row.id !== page.id && !page.saves.some(save => save.id === row.save.id))): LineContent => {
+    const [next, ...rest] = rows;
+    if (!next) return page;
+    return { ...page, beside: () => {
+      const about: OpeningSelection = { locale, text: next.id === own.id ? own.words : next.save.words, source: { kind: 'inspiration', id: next.id, reaction: true } };
+      const beside: LineContent = { id: next.id, line: next.why, saidOf: next.why, saves: [next.save, { ...own, lit: next.save.ownLit }],
+        ask: askUnder(next.why, next.asks, said => chatOn({ ask: next.why, turn: true, quote: about.text, inspirationId: next.id, asks: next.asks ?? undefined, say: said, selection: about }), about),
+        ...(page.aside ? { aside: { label: page.aside.label, run: () => setThingShare({ kind: 'pair', saves: [own as CloseSave, next.save] }) } } : {}) };
+      besideLines.current.set(next.id, { root, page: withBeside(beside, own, root, rest) });
+      viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, open: 'line', line: next.id });
+    } };
+  };
   const keptLine = (): LineContent | null => {
     if (!keptLink || !visibleInspiration || !keptReaction) return null;
     const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? inspirationPreview(own, visibleInspiration.attachments),
       /* The earlier save stands on this page itself, so its words are not said over it again. */
       said = keptLink.why || keptLink.again ? keptReaction : say(keptLink.kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind');
     const about: OpeningSelection = { locale, text: own, source: { kind: 'inspiration', id, reaction: true } };
-    return { id, line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [{ id, words, photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() }] : [])]),
+    const mine: GroundSaveCard = { id, words, photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() };
+    return withBeside({ id, line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [mine] : [])]),
       saidOf: keptLink.why,
-      ask: askUnder(said, keptAsks, next => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next, selection: about }), about) };
+      ask: askUnder(said, keptAsks, next => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next, selection: about }), about) }, mine);
   };
   const pairLine = (): LineContent | null => {
     if (!pairGame?.picked) return null;
     const { own, pair, asks } = pairGame.pair;
     const about: OpeningSelection = { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } };
-    return { id: own.id, line: pair.why, saves: inOrder([{ ...own, lit: pair.save.ownLit }, pair.save]), saidOf: pair.why,
+    return withBeside({ id: own.id, line: pair.why, saves: inOrder([{ ...own, lit: pair.save.ownLit }, pair.save]), saidOf: pair.why,
       ask: askUnder(pair.why, asks, next => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next, selection: about }), about),
-      aside: { label: say('pairAskFriend'), run: () => setThingShare({ kind: 'pair', saves: [own, pair.save] }) } };
+      aside: { label: say('pairAskFriend'), run: () => setThingShare({ kind: 'pair', saves: [own, pair.save] }) } }, own);
   };
   /* WHAT WAS OPENED STAYS WHAT WAS OPENED (review, 2026-12-28): a reading
      that landed while a line's page was read put its own first line on the
@@ -9352,7 +9372,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineArrives = useRef(false);
   const openLine = (page: LineContent | null) => {
     if (!page) return;
-    openedLine.current = page; lineArrives.current = true;
+    openedLine.current = page; lineArrives.current = true; besideLines.current.clear();
     openedEntry.current = [lead, ...linesBehind].find(row => row?.id === page.id) ?? null;
     if (page.id === lead?.id) lineOpened();
     fromKept.current = savedUp && page.id === visibleInspiration?.id;
@@ -9374,9 +9394,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (hunch?.id === lineAsked) return guessLine(hunch);
     /* No longer what home says: still read, and no longer corrected. What was
        said of an inspiration is kept with it, so it can be answered as long as it is read. */
-    if (openedLine.current?.id !== lineAsked) return null;
+    const opened = openedLine.current?.id === lineAsked ? openedLine.current : besideLines.current.get(lineAsked)?.page;
+    if (!opened) return null;
     const begun = chatOnSubject(storageScope?.profileId, lineAsked);
-    return { ...openedLine.current, acts: wrong(lineAsked, openedLine.current.saidOf ?? null), ...(begun ? { ask: goOn(begun) } : {}) };
+    return { ...opened, acts: wrong(lineAsked, opened.saidOf ?? null), ...(begun ? { ask: goOn(begun) } : {}) };
   })();
   /* AN ADDRESS THAT NAMES NOTHING HERE ANY MORE goes home rather than wait on
      nothing. A pair and the moment after a save are named by an inspiration,
@@ -13728,7 +13749,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            after a walk actually drawn home: a close with no walk has no
            walk's last frame to continue from. */
         onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
-      {lineAsked ? <LinePage key={lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} locale={locale} asking={talking}
+      {lineAsked ? <LinePage key={besideLines.current.get(lineAsked)?.root ?? lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} gesture={viewNavigation.href} onBack={pDraft ? leavePDraft : backPage} /> : null}
       {openPrinciple && !principlesCrossing ? <LinePage key={openPrinciple.id} content={openPrinciple} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openPrincipleSave(id); }} gesture={viewNavigation.href} onBack={leavePrinciple} /> : null}
