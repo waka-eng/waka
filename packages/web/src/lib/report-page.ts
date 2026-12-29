@@ -129,9 +129,9 @@ export function paintReportPage(ctx: CanvasRenderingContext2D, page: ReportPage,
     const pw = 396, ph = 528;
     if (has) hang(ctx, has, PAGE_W - LEFT - pw, FOOT - ph, pw, ph);
     /* Whose, and three things of theirs, up from the mark. */
-    const room = has ? WIDE - pw - 48 : WIDE;
+    const beside = has ? WIDE - pw - 48 : WIDE;
     const about = [{ text: formatMessage(locale, SEASON[page.season], { name: page.name }), look: small(700) }, ...page.things.slice(0, 3).map(text => ({ text, look: small() }))]
-      .map(one => ({ ...one, set: fit(one.text, { w: room, h: 100, most: 31, least: 22, lines: 2, leading: 1.4 }, one.look) }));
+      .map(one => ({ ...one, set: fit(one.text, { w: beside, h: 100, most: 31, least: 22, lines: 2, leading: 1.4 }, one.look) }));
     let top = FOOT - 62 - about.reduce((sum, one) => sum + one.set.lines.length * one.set.size * 1.4 + 6, 0);
     for (const one of about) { lines(ctx, one.set, LEFT, top, 1.4, one.look); top += one.set.lines.length * one.set.size * 1.4 + 6; }
     mark(false);

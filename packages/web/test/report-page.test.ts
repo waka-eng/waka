@@ -2,7 +2,9 @@
  * THE PAGES OF THE REPORT, AS DRAWN.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): jsdom has no canvas, so a context that
- * writes down what it is asked to draw, with letters of a known width. How
+ * writes down what it is asked to draw, with letters of a known width; and
+ * of `lib/principle-artifact` only `laySignedGrain`, which reads a canvas
+ * back pixel by pixel. The rest of that module is the real one. How
  * they look is seen on `test/report-pages/`, in a browser with the real face.
  */
 import { describe, expect, it, vi } from "vitest";

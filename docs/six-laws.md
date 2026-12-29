@@ -4845,7 +4845,7 @@ consent summary on Who joined, and read-only grouped Numbers. `/admin` and
 draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
 `broadcast-lists`, and `week-page-calm`.
 
-### Law 1, on the pages of the report (2026-12-29)
+### Law 12, again: a page about them is made of their words (2026-12-29)
 
 The founder: "무조건 인스타에 올리고 싶은 감성 만들어야해", "자랑 가능이 젤 중요한듯". The
 class is a page about somebody that could be about anybody. So every line on one is their
