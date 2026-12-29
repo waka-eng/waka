@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { BreathWords } from './BreathWords';
+import { HomeActionIcon } from './HomeActionIcon';
 import { textLang } from '../lib/text-lang';
 import { t, type SupportedLocale } from '../lib/locales';
 
 /** The one row at the bubble's foot. */
+/** At the row's end: home, as a picture (`HomePicture`). It is about the thought,
+    so it stands with the thought, comes and goes with it, and leaves with the row
+    when the picture is taken. */
+export interface ToPicture { label: string; run: () => void }
 export interface BubbleRow { label: string; run: () => void; /** It opens a chat, not the line's page. */ chat?: boolean; disabled?: boolean }
 
 /**
@@ -19,7 +24,8 @@ export interface BubbleRow { label: string; run: () => void; /** It opens a chat
  * REPLACES the question with ⋯ at its end and the cards it opened (earlier
  * the same day), the accordion before that, and the row of words before that.
  */
-export function ReadingBubbleText({ text, old, locale, row, page, onWhole }: {
+export function ReadingBubbleText({ text, old, locale, row, page, onWhole, picture }: {
+  picture?: ToPicture;
   text: string; locale: SupportedLocale; row?: BubbleRow;
   /** The line they put right, crossed out over `text`, which is their own words. */
   old?: string;
@@ -61,7 +67,7 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole }: {
         /* Words being selected are not a press. */
         onClick={opens ? () => { if (!window.getSelection?.()?.toString()) opens(); } : undefined}><BreathWords text={text} /></span>
     </span>
-    {shown ? <BubbleFoot row={shown} /> : null}
+    {shown || picture ? <BubbleFoot row={shown} picture={picture} /> : null}
   </>;
 }
 
@@ -78,7 +84,8 @@ export function AskWords({ text, locale, from }: { text: string; locale: Support
     : <span className={words} lang={textLang(text)}>{text}</span>;
 }
 
-/** The bubble's one row. */
-export const BubbleFoot = ({ row }: { row: BubbleRow }) => <span className="jar-char-bubble-acts">
-  <button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.label}</button>
+/** The bubble's one row, and at its end the picture of it. */
+export const BubbleFoot = ({ row, picture }: { row?: BubbleRow; picture?: ToPicture }) => <span className="jar-char-bubble-acts" data-picture={picture ? '' : undefined}>
+  {row ? <button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.label}</button> : null}
+  {picture ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--picture" aria-label={picture.label} title={picture.label} onClick={picture.run}><HomeActionIcon kind="share" /></button> : null}
 </span>;

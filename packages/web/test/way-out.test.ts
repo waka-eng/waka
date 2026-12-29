@@ -475,8 +475,9 @@ describe("every surface has a way out you can see", () => {
     expect(code(home)).toMatch(/\(atNowView \|\| \(making && !viewNavigation\.view\?\.open && !viewNavigation\.view\?\.principleId\)\) && !reviewing && !savedNoteOpen/);
     /* and under save or a chat it is stepped back, never live; and in the
        sky, whose "<" back to Principles takes its line (2026-12-07); and
-       under settings, which stands over home (2026-12-29) */
-    expect(code(home)).toContain("<HomeBar locale={locale} away={backgroundHidden || settingsUp || (inSky && !principlesOpen)}");
+       under settings, which stands over home (2026-12-29); and while home
+       is a picture, which has its own "<" in the bar's place */
+    expect(code(home)).toContain("<HomeBar locale={locale} away={backgroundHidden || settingsUp || picturing || (inSky && !principlesOpen)}");
 
     /* AND WHILE REVIEWING, THE WAY OUT IS "LATER" UNDER THE ANSWERS, OR THE
        CREATURE ITSELF (founder, 2026-11-29, over the corner's X): both, Esc
