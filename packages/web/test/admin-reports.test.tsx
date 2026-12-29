@@ -3,7 +3,8 @@
  * What people reported (`/admin/reports`), and its door on `/admin`.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (somebody signed in, in one
- * language) and the HTTP clients the two pages read. Who may read a report, and what an
+ * language) and the HTTP clients the two pages read, `lib/api/people-reports` and
+ * `lib/api/admin-analytics`. Who may read a report, and what an
  * act does, is real SQL in `packages/api/src/routes/people-reports.db.test.ts`; here is
  * what the page shows and what it sends.
  */
@@ -18,12 +19,12 @@ import type { ApiPeopleReport } from "../src/lib/api/people-reports";
 const mocks = vi.hoisted(() => ({ waiting: vi.fn(), list: vi.fn(), deal: vi.fn(), locale: "en-US" }));
 vi.mock("../src/lib/auth-context", () => ({ useAuth: () => ({ profile: { id: "p", accountId: "a", type: "human", name: "Reader", preferredLocale: mocks.locale }, account: { id: "a", isAdmin: true } }) }));
 vi.mock("../src/lib/api/people-reports", () => ({ fetchReportsWaiting: (...a: unknown[]) => mocks.waiting(...a), fetchPeopleReports: (...a: unknown[]) => mocks.list(...a), dealWithPeopleReport: (...a: unknown[]) => mocks.deal(...a) }));
-vi.mock("../src/lib/api/admin-analytics", () => ({ fetchAdminAnalyticsStatus: async () => ({ analytics: true, cohorts: true, runtime: "ok" }) }));
+vi.mock("../src/lib/api/admin-analytics", () => ({ fetchAdminAnalyticsStatus: async () => ({ asOf: "2027-01-24T03:00:00.000Z", cohorts: true, running: { state: "failed" } }) }));
 
 import AdminHub from "../src/pages/AdminHub";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const GONE = () => new ApiError("Not found", 404);
+const GONE = () => new ApiError({ status: 404, message: "Not found" });
 const said = (over: Partial<ApiPeopleReport> = {}): ApiPeopleReport => ({ id: "r1", reason: "pushing", at: "2027-01-24T03:00:00.000Z", late: false, words: "they kept asking", talk: "open", person: "can",
   copy: { said: [{ by: "reported", body: "send me your address", at: "2027-01-24T02:00:00.000Z" }, { by: "reporter", body: "no thank you", at: "2027-01-24T02:01:00.000Z" }] }, ...over });
 
@@ -71,7 +72,7 @@ it("only what can be done is offered: an ended talk, somebody stopped already, s
 it("not reached: it stays and says so; dealt with by the other reader: the list is read again", async () => {
   mocks.list.mockResolvedValue({ reports: [said()], more: false }); mocks.deal.mockRejectedValueOnce(new TypeError("offline")); await open("reports");
   await press('[data-act="report-ended"]'); await press('[data-act="report-sure"]'); expect(q("[data-report-sure] [role=alert]")).toBeTruthy(); expect(q("[data-report]")).toBeTruthy();
-  mocks.deal.mockRejectedValueOnce(new ApiError("dealt", 409)); mocks.list.mockResolvedValue({ reports: [], more: false }); await press('[data-act="report-sure"]'); expect(mocks.list).toHaveBeenCalledTimes(2); expect(q("[data-report]")).toBeNull();
+  mocks.deal.mockRejectedValueOnce(new ApiError({ status: 409, code: "dealt_already", message: "dealt" })); mocks.list.mockResolvedValue({ reports: [], more: false }); await press('[data-act="report-sure"]'); expect(mocks.list).toHaveBeenCalledTimes(2); expect(q("[data-report]")).toBeNull();
 });
 
 it("to anybody else there is nothing at this address; when it could not be read, that is another thing", async () => {
