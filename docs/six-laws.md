@@ -4437,6 +4437,32 @@ said by a creature that is not on its page. A reply written in another language.
 `home-navigation`, `conversation-reply-gates`. **Look next** at every `empty`
 sentence: is it drawn when the read failed?
 
+### Law 3, again: one opened inspiration, on the screen it is opened on (2026-12-29)
+
+Found by the opened page's own walk: every kind of saved thing, opened at 320,
+390, 844x390, 1000 and 1440 wide. No founder words. The class: a page drawn for
+one shape of screen and one shape of thing, so on any other the thing was not
+there to see. A photo on a laptop put its words under the bar and left the
+right half empty; on a phone's side the first screen was its sky. A long
+screenshot was a 40px sliver, on the page and pressed. A drawing at 320 was cut
+with its sentence. A voice note could be played and not read. A link opened on
+its bare address. A photo's empty line could be written on and nothing said so.
+
+Where there is room the picture and what it became are two columns of `--wide`;
+anywhere else the one column stands. Of four pages looked at (one column, two,
+a wide picture over the words, words over the picture) this one alone had all
+of it on one screen; for words alone three others were worse and it stayed,
+with more air before WAKA speaks. REPLACES "a tall picture is held to 68dvh"
+and "the words in the picture's column", for a window with room beside it.
+
+Two more of laws already here. Coming back is to where you were (law 2): the
+list's place now outlives a reload, as its search does. And an act already done
+is not offered: a line that is saved says so, without the choice of who sees it.
+Principles takes a dropped picture; words let go there are left alone.
+**Held by** `opened-beside`, `list-view-state`, `week-page`, `home-drop`,
+`give-to-waka`. **Look next** at the page being written: on a laptop it still
+puts its words under its picture.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

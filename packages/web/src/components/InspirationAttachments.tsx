@@ -3,6 +3,7 @@ import { fetchAttachmentUrl, type ApiAttachmentSummary } from '../lib/api';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { AttachmentTranscript } from './AttachmentTranscript';
 import { AttachmentPreview } from './AttachmentPreview';
+import { HeardWords } from './HeardWords';
 import { NotePicture } from './NotePicture';
 import { HomeActionIcon } from './HomeActionIcon';
 import { shownAttachmentLabel } from '../lib/attachment-label';
@@ -40,7 +41,7 @@ function VoicePlayer({ url, name, locale, onError }: { url: string; name: string
   </div>;
 }
 
-function Attachment({ item, locale,readOnly,quiet }: { item: ApiAttachmentSummary; locale: SupportedLocale;readOnly:boolean;quiet:boolean }) {
+function Attachment({ item, locale,readOnly,quiet,alone }: { item: ApiAttachmentSummary; locale: SupportedLocale;readOnly:boolean;quiet:boolean;alone:boolean }) {
   const [url, setUrl] = useState(''), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
   useEffect(() => {
     if (item.type === 'link' || item.type === 'image') return;
@@ -68,11 +69,12 @@ function Attachment({ item, locale,readOnly,quiet }: { item: ApiAttachmentSummar
   return <div className="jar-saved-attachment">
     {url && item.type === 'audio' ? <VoicePlayer url={url} name={shownAttachmentLabel(locale, item)} locale={locale} onError={() => setFailed(true)} /> : null}
     {item.type === 'audio' && !quiet ? <AttachmentTranscript key={item.id} id={item.id} locale={locale} readOnly={readOnly} /> : null}
+    {item.type === 'audio' && quiet ? <HeardWords key={item.id} id={item.id} locale={locale} alone={alone} /> : null}
     {url && item.type === 'file' ? <a href={url} target="_blank" rel="noreferrer">{shownAttachmentLabel(locale, item)}</a> : null}
     {failed ? <p role="alert">{t(locale, 'worldAttachmentOpenFailed')} <button type="button" onClick={() => setRetry(value => value + 1)}>{t(locale, 'worldRoomHistoryRetry')}</button></p> : null}
     {!url && !failed ? <p role="status">{t(locale, 'worldOpeningAttachment')}</p> : null}
   </div>;
 }
-export function InspirationAttachments({ items, locale,readOnly=false,quiet=false }: { items: ApiAttachmentSummary[]; locale: SupportedLocale;readOnly?:boolean;quiet?:boolean }) {
-  return <div className="jar-saved-attachments">{items.map(item => <Attachment key={item.id} item={item} locale={locale} readOnly={readOnly} quiet={quiet} />)}</div>;
+export function InspirationAttachments({ items, locale,readOnly=false,quiet=false,alone=false }: { items: ApiAttachmentSummary[]; locale: SupportedLocale;readOnly?:boolean;quiet?:boolean;/** Nothing else was saved with them. */alone?:boolean }) {
+  return <div className="jar-saved-attachments">{items.map(item => <Attachment key={item.id} item={item} locale={locale} readOnly={readOnly} quiet={quiet} alone={alone && items.length === 1} />)}</div>;
 }

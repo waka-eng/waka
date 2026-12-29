@@ -1661,6 +1661,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 /* What was read off it, in the same column (declared here, before the
    phone's column rule, for the same reason as the picture). */
 .waka-over--note .waka-note-read { width: 100%; max-width: var(--bar-width); margin-inline: auto; box-sizing: border-box; scroll-margin-bottom: calc(var(--sp-72) + var(--sp-40) + env(safe-area-inset-bottom)); }
+/* Under a recording it is in that column already. */
+.waka-over--note .jar-saved-attachments .waka-note-read.waka-note-read { width: 100%; }
 /* And while the page scrolls under the bar, the ground closes over what
    passes behind it, so the bar never stands on a picture: light going out,
    not a new surface. */
@@ -2274,7 +2276,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 /* WHAT A SAVE BECAME, under its words (`SaveBecame`): the note's column,
    quiet. Every save here is the one save card; WAKA's line over it is the
    size of the words it is about, in its own light (2026-12-28). */
-.waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-24) auto 0; display: grid; gap: var(--sp-16); }
+.waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-40) auto 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
+/* (2026-12-29) 40 over it, where it was 24: at one size, 24px apart, their words
+   and WAKA's read as one paragraph. And its one column may not grow: at 320 a
+   drawing widened it and was cut at the window's edge with its sentence. */
 /* On the centre line, as everything WAKA says and as the drawing's sentence
    that takes its place: at the column's edge, the size of the person's own
    words, it read as their next paragraph (2026-12-28). */
@@ -2393,6 +2398,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-back-act:hover, .waka-moment-note-act:hover, .waka-public-choice:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
 }
 .waka-moment-note-act:focus-visible { text-shadow: var(--glow-lit); }
+.waka-moment-note-act.waka-moment-note-act[aria-disabled] { color: var(--muted); text-shadow: none; cursor: default; }
 .waka-back-act[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
 /* ONE TALK IS THE PAGE (2026-12-28; docs/six-laws.md, Law 5). Four sizes of
    thing and no more: the open talk's title (`--t-read`); what names a part
@@ -6598,12 +6604,15 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    one group" for the one state it was still true in. */
 .waka-home-bar-saves[data-none][data-held] { display: flex; visibility: hidden; }
 /* MEASURED 2026-12-06 at 320px (the smallest phone): the cluster is 313px
-   and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it. */
+   and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it.
+   MEASURED again 2026-12-29, Korean: "저장하기" is 55px and was given 40. The
+   two circles give up 8 each here, and the words' pads 4. */
 @media (max-width: 359px) {
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-6); }
   .waka-home-bar .waka-home-bar-pill { padding-inline: var(--sp-4); }
-  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) var(--sp-4); }
+  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) 0; }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-40); }
+  .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
 }
 /* MEASURED 2026-12-28, Korean, all three standing: at 360 the pill was 184px
    and "저장하기", 55px, was given 46, so it read "저장…"; at 375 and wider it
@@ -6712,7 +6721,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    Both go back the moment the drag leaves the window or ends. */
 .waka-home-bar[data-dropping] .waka-home-bar-pill { box-shadow: var(--mat-raised-shadow), var(--act-ring); }
 .waka-home-bar-pill { transition: box-shadow var(--bar-handoff) var(--ease-settle); }
-.jar[data-dropping] .jar-creature { filter: brightness(1.35); }
+.jar[data-dropping] :is(.jar-creature, .waka-ground-being) { filter: brightness(1.35); }
 /* over the list (2026-12-29) the days' own lights answer, on whichever days are on screen */
 .jar[data-dropping] .waka-days-knot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--moon-warm) 34%, transparent), 0 0 26px 4px color-mix(in srgb, var(--mat-warm) 90%, transparent); }
 .jar .jar-creature { transition: filter var(--bar-handoff) var(--ease-settle); }
@@ -8239,6 +8248,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-note-picture .waka-note-picture-open > img { transition: opacity var(--dur-fade) var(--ease-settle); }
 .waka-note-picture--loading .waka-note-picture-open { background: none; box-shadow: none; }
 .waka-note-picture--loading .waka-note-picture-open > img { opacity: 0; }
+/* It goes on past what is shown: its foot goes out as light. */
+.waka-note-picture[data-goes-on] .waka-note-picture-open { background: none; box-shadow: none; -webkit-mask-image: linear-gradient(to bottom, var(--bg) 72%, transparent); mask-image: linear-gradient(to bottom, var(--bg) 72%, transparent); }
 .waka-note-picture-failed { margin: var(--sp-12) 0; color: var(--muted); font-size: var(--t-ui); }
 /* Try again is a quiet word by the polish pass's standard (2026-11-27): 44
    tall, no ground, no underline, full ink beside the muted sentence. */
@@ -8271,8 +8282,45 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 @media (min-height: 560px) {
   /* 2026-12-28: as tall as the page being written lets it stand, on every
      width. It was held to 45% so the words under it showed; those are folded
-     now. MEASURED (Playwright) at 1440x900: 187x405 at 45%, 283x612 here. */
-  .waka-note-picture .waka-note-picture-open { width: min(100%, calc(68dvh * var(--pic-ratio, 1))); }
+     now. MEASURED (Playwright) at 1440x900: 187x405 at 45%, 283x612 here.
+     ONE THAT ALL BUT FILLS THE COLUMN FILLS IT (2026-12-29): at 390x664 a
+     phone's own 3:4 photo, the commonest there is, stopped 8px short of the
+     edge its words reach. Past 94% the second half is past 100%. */
+  .waka-note-picture .waka-note-picture-open { width: min(100%, max(68dvh * var(--pic-ratio, 1), (68dvh * var(--pic-ratio, 1) - 94%) * 999)); }
+}
+
+/* ═══ BESIDE THE PICTURE, NOT UNDER IT, WHERE THERE IS ROOM (2026-12-29: an
+   opened photo left the right half of a laptop empty and put what it became
+   under the bar) ═══ The picture and its words are two columns of the one wide
+   measure (`--wide`), so all of it is on screen at once. The picture's column
+   is the picture's own width, never more than the bar's; the words take the
+   rest, never more than the bar's. Anywhere narrower the two boxes are not
+   there (`contents`) and the page is the one column it was. A lone picture
+   stays while longer words scroll past it. */
+.waka-note-two, .waka-note-seen, .waka-note-said { display: contents; }
+/* MEASURED (Playwright, 2026-12-29) at 1440x900, a 1500x2000 photo with words, a thought and
+   three close ones: 612 tall and the last two under the bar; now 684 tall and all of it over
+   the bar at 460. At 1000x800 the columns are 448 and 312. At 844x390, a
+   phone on its side, the first screen was the photo's sky; the photo is whole now. */
+@media (min-width: 900px), (min-width: 640px) and (max-height: 559px) {
+  .waka-over-one[data-beside] { --beside: calc(100vw - 2 * var(--sp-32) - env(safe-area-inset-left) - env(safe-area-inset-right)); --pic-high: max(calc(100dvh - 11rem), 9rem); }
+  .waka-over--note .waka-over-one[data-beside] > .waka-note-day { width: 100%; max-width: min(var(--wide), var(--beside)); }
+  .waka-over-one[data-beside] > .waka-note-two {
+    display: grid; grid-template-columns: fit-content(56%) minmax(0, 1fr); column-gap: var(--sp-40); align-items: start;
+    width: 100%; max-width: min(var(--wide), var(--beside)); margin-inline: auto; padding-bottom: var(--sp-24);
+  }
+  .waka-over-one[data-beside] :is(.waka-note-seen, .waka-note-said) { display: flex; flex-direction: column; min-width: 0; }
+  .waka-over--note .waka-over-one[data-beside] :is(.waka-note-seen, .waka-note-said) > * { width: 100%; max-width: var(--bar-width); margin-inline: 0; }
+  .waka-over--note .waka-over-one[data-beside] .waka-note-picture .waka-note-picture-open { width: max(9rem, calc(var(--pic-high) * var(--pic-ratio, 1))); max-width: 100%; }
+  .waka-over-one[data-beside] .waka-note-seen:not(:has(.waka-note-picture ~ .waka-note-picture, [aria-expanded="true"])) { position: sticky; top: var(--sp-20); }
+  /* and WAKA's sentence starts where everything else in its column does; centred, it stood adrift between them */
+  .waka-over-one[data-beside] .waka-became > .waka-back-reading-line { text-align: start; }
+  .waka-over-one[data-beside] .waka-became > .waka-drawing-ask { justify-self: start; }
+  .waka-over--note .waka-over-one[data-beside] > .waka-note-row::before { inset-inline: calc((100% - min(var(--wide), var(--beside))) / 2); }
+}
+/* MEASURED at 1000 and 1440: the "<" stands outside this page's own column, with the 100px a side the list keeps for it. */
+@media (min-width: 900px) {
+  .waka-over-one[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --back-column: min(var(--wide), var(--beside)); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
 }
 
 /* ONE COLUMN ON A SAVED NOTE TOO (2026-12-27): what a save became stands
@@ -8280,7 +8328,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-over--note .waka-became { max-width: var(--bar-width); }
 .waka-note-read .waka-note-read-text { font-size: var(--t-body); line-height: 1.5; text-wrap: pretty; }
 .waka-note-read .waka-note-read-act {
-  flex: none; min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: none;
+  flex: none; min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: none; margin-inline-start: calc(-1 * var(--sp-4));
   color: var(--muted); font-size: var(--t-ui); cursor: pointer;
 }
 .waka-note-read .waka-note-read-act:is(:hover, :focus-visible) { color: var(--ink); }
@@ -8304,6 +8352,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   margin-inline: calc(-1 * max(var(--sp-16), env(safe-area-inset-left))) calc(-1 * max(var(--sp-16), env(safe-area-inset-right)));
   touch-action: none; user-select: none; -webkit-user-select: none;
 }
+/* One long screenshot is read down, at the window's width (2026-12-29). */
+.waka-picture-whole:has(> [data-long]) { touch-action: auto; }
+.waka-picture-whole-stage[data-long] { overflow: hidden auto; overscroll-behavior: contain; touch-action: auto; outline: none; }
+.waka-picture-whole-stage[data-long] > img { position: static; width: min(100%, var(--bar-width)); height: auto; margin-inline: auto; }
 /* The whole view's other corner: this picture's original, as an icon in
    the header's right seat, dim until pressed like every corner control. */
 .waka-picture-whole .waka-picture-whole-download {

@@ -68,6 +68,15 @@ it('carries the picture where there is one', () => {
   expect(copy()!.tagName).toBe('IMG'); expect((copy() as HTMLImageElement).src).toBe('blob:shot');
 });
 
+/* 2026-12-29: at the size it had on the page it stood over WAKA for a third of the way. */
+it('never carries a picture taller than a quarter of the screen, from the middle of where it was', () => {
+  document.querySelector('img')!.src = 'blob:shot';
+  giveToWaka(note(), () => WAKA, home(), vi.fn());
+  const px = (name: 'left' | 'top' | 'width' | 'height') => parseFloat(copy()!.style[name]), tall = window.innerHeight * 0.25;
+  expect(px('height')).toBeCloseTo(tall); expect(px('width') / px('height')).toBeCloseTo(200 / 260);
+  expect([px('left') + px('width') / 2, px('top') + px('height') / 2]).toEqual([120, 210]);
+});
+
 it('goes where WAKA is now: the keyboard going down moves it on the way', () => {
   write('words'); let at = WAKA;
   giveToWaka(note(), () => at, home(), vi.fn()); frame(); frame();

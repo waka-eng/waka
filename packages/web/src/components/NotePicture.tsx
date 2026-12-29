@@ -20,7 +20,7 @@
  *   words read from it are `SavedImageWords`, drawn under it by the page;
  *   a one-picture inspiration's ⋯ downloads the original too (`NoteTools`).
  */
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 import { isOnlyOriginal } from '../lib/api';
@@ -34,6 +34,8 @@ import { SurfaceHeader } from './SurfaceHeader';
     picture's own size was never stored. */
 const UNKNOWN_SIZE = { width: 1, height: 2 };
 
+/** The narrowest a phone's own screen is, its bars trimmed or not. */
+const TALLEST = 0.42;
 export function NotePicture({ id, label, locale, size }: { id: string; label: string; locale: SupportedLocale;
   /** Its stored size, so its place is held before it lands and nothing under it jumps. */
   size?: { width: number; height: number } }): JSX.Element {
@@ -58,12 +60,14 @@ export function NotePicture({ id, label, locale, size }: { id: string; label: st
   </div>;
   const trim = shape?.trim ?? NO_TRIM;
   const held = shape ?? size ?? UNKNOWN_SIZE;
-  const shown = held.height * (1 - trim.top - trim.bottom);
+  /* ONE TALLER THAN ANY PHONE SHOWS ITS TOP (2026-12-29): a whole page saved as
+     one long screenshot was drawn as a 40px sliver nobody could read. */
+  const all = held.height * (1 - trim.top - trim.bottom), shown = Math.min(all, held.width / TALLEST);
   const frame: CSSProperties = {
     aspectRatio: `${held.width} / ${shown}`,
     ['--pic-ratio' as string]: String(held.width / shown),
   };
-  return <figure className={`waka-note-picture${shape ? '' : ' waka-note-picture--loading'}`} data-trimmed={trim.top || trim.bottom ? '' : undefined}>
+  return <figure className={`waka-note-picture${shape ? '' : ' waka-note-picture--loading'}`} data-trimmed={trim.top || trim.bottom ? '' : undefined} data-goes-on={shown < all ? '' : undefined}>
     <button ref={opener} type="button" className="waka-note-picture-open" style={frame} aria-label={say('worldPictureWhole')}
       disabled={!shape} onClick={() => setWhole(true)}>
       {url ? <img key={cors ? 'cors' : 'plain'} src={url} alt={label} crossOrigin={cors ? 'anonymous' : undefined} decoding="async"
@@ -77,7 +81,7 @@ export function NotePicture({ id, label, locale, size }: { id: string; label: st
         }}
         onError={() => { if (cors) setCors(false); else setFailed('opening'); }} /> : null}
     </button>
-    {whole && url ? <PictureWhole id={id} url={url} cors={cors} label={label} locale={locale}
+    {whole && url ? <PictureWhole id={id} url={url} cors={cors} label={label} locale={locale} long={held.width / held.height < TALLEST}
       onClose={() => { setWhole(false); opener.current?.focus({ preventScroll: true }); }} /> : null}
   </figure>;
 }
@@ -103,8 +107,11 @@ const clampScale = (scale: number) => Math.min(MAX_ZOOM, Math.max(1, scale));
  * (and only it: the page under it stays open) and Tab walks its own two
  * controls, never the page behind.
  */
-function PictureWhole({ id, url: first, cors: firstCors, label, locale, onClose }: {
-  id: string; url: string; cors: boolean; label: string; locale: SupportedLocale; onClose: () => void;
+function PictureWhole({ id, url: first, cors: firstCors, label, locale, long, onClose }: {
+  id: string; url: string; cors: boolean; label: string; locale: SupportedLocale;
+  /** Taller than any phone: fitted whole it is a line, and four times that is
+      still too small to read, so it stands at the window's width and scrolls. */
+  long: boolean; onClose: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const surface = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), image = useRef<HTMLImageElement>(null);
@@ -121,12 +128,12 @@ function PictureWhole({ id, url: first, cors: firstCors, label, locale, onClose 
   const [downloadFailed, setDownloadFailed] = useState(false);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ distance: number; mid: { x: number; y: number }; from: View } | null>(null);
-  useEffect(() => { surface.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { (long ? stage : surface).current?.focus({ preventScroll: true }); }, [long]);
   const fit = (next: View) => bound(next, stage.current, image.current);
   /* A TRACKPAD PINCH ARRIVES AS A CTRL-WHEEL; a page zoom must not take it. */
   useEffect(() => {
     const node = stage.current;
-    if (!node) return;
+    if (!node || long) return;
     const wheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
@@ -134,7 +141,7 @@ function PictureWhole({ id, url: first, cors: firstCors, label, locale, onClose 
     };
     node.addEventListener('wheel', wheel, { passive: false });
     return () => node.removeEventListener('wheel', wheel);
-  }, []);
+  }, [long]);
   const toggleAt = (x: number, y: number) => {
     const node = stage.current;
     if (!node) return;
@@ -214,8 +221,8 @@ function PictureWhole({ id, url: first, cors: firstCors, label, locale, onClose 
           onClick={() => { setDownloadFailed(false); void downloadOriginal(id, label).then(ok => setDownloadFailed(!ok)); }}>
           <HomeActionIcon kind="download" />
         </button>} />
-      <div ref={stage} className="waka-picture-whole-stage" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-        onDoubleClick={event => { if (Date.now() - touchZoomAt.current > 500) toggleAt(event.clientX, event.clientY); }}>
+      <div ref={stage} className="waka-picture-whole-stage" {...(long ? { 'data-long': '', tabIndex: 0 } : { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up,
+        onDoubleClick: (event: ReactMouseEvent) => { if (Date.now() - touchZoomAt.current > 500) toggleAt(event.clientX, event.clientY); } })}>
         {lost ? null : <img ref={image} key={`${source.url}:${source.cors}`} src={source.url} alt={label} draggable={false}
           crossOrigin={source.cors ? 'anonymous' : undefined} onError={lapsed}
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} />}
