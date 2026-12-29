@@ -7,7 +7,6 @@
     <meta charset="utf-8" />
     <title>WAKA</title>
     <link rel="icon" type="image/svg+xml" href="/waka-icon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- viewport-fit=cover is required or every env(safe-area-inset-*) in the
          stylesheets resolves to 0 and the composer sits under the home
          indicator.
@@ -20,9 +19,14 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content" />
     <!-- Installable, and a target in the phone's share menu: a shared link or
          text goes to /share and opens in the notepad. -->
-    <link rel="manifest" href="/manifest.webmanifest?v=2" />
+    <link rel="manifest" href="/manifest.webmanifest?v=3" />
     <meta name="theme-color" content="#05080f" />
+    <!-- One icon for the home screen, the one the manifest gives Android. There
+         were two, with two different faces. -->
     <link rel="apple-touch-icon" href="/icon-192.png" />
+    <!-- On an iPhone's home screen the clock is light on the app's own dark
+         ground, above the page and never over it. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <!-- ONE TYPEFACE, FROM THIS ORIGIN (founder, 2026-12-27: "simple design is
          best design … apple style"). No stylesheet or font is asked of
          another host: `src/styles/font-files.css` bundles Pretendard Variable in
