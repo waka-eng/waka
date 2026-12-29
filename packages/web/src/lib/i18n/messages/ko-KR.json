@@ -1118,7 +1118,7 @@
   "consoleMeetConfirm": "지금 새로 제안할까요? 되돌릴 수 없어요.",
   "consoleMeetConfirmYes": "제안하기",
   "consoleMeetDone": "새로 {count}쌍을 이어 줬어요. 지금 바로 볼 수 있어요.",
-  "consoleMeetDoneFew": "새로 만남을 이어 줬어요. 지금 바로 볼 수 있어요.",
+  "consoleMeetDoneFew": "몇 명만 새로 이어 줬어요. 전에 이어 준 적 없는 사이 중에 공개한 메모가 통하는 사람이 아직 적어요. 이어진 사람은 지금 바로 볼 수 있어요.",
   "consoleMeetSoFar": "지금까지",
   "consoleMeetPrivacy": "합계만 보여요. 누가 뭐라고 답했는지는 보이지 않아요.",
   "consoleMeetNotChanged": "만남을 제안하지 못했어요. 다시 해 보세요.",

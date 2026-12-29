@@ -1118,7 +1118,7 @@
   "consoleMeetConfirm": "Suggest a new round now? It can't be taken back.",
   "consoleMeetConfirmYes": "Yes, suggest",
   "consoleMeetDone": "{count} new pairs. They can see it now.",
-  "consoleMeetDoneFew": "New pairs suggested. They can see it now.",
+  "consoleMeetDoneFew": "Only a few people were paired. Among those not paired before, few share something in what they made public yet. The ones who were can see it now.",
   "consoleMeetSoFar": "So far",
   "consoleMeetPrivacy": "You see totals only, never who answered what.",
   "consoleMeetNotChanged": "No meetings were suggested. Try again.",
