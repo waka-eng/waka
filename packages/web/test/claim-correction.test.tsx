@@ -458,7 +458,7 @@ async function press(target: EventTarget, key: string) {
    sentence, what is asked of it, and its answers, with home as it was. */
 const bar = () => [...world.container.querySelectorAll<HTMLButtonElement>(".waka-dock .waka-dock-item, .waka-home-bar-row button")]
   .map((n) => n.getAttribute("aria-label") || n.textContent?.trim());
-const BAR = ["Inspirations", "Save an inspiration", "Save a screenshot", "Save your voice", "Chat"];
+const BAR = ["Inspirations", "New inspiration", "Save a screenshot", "Save your voice", "Chat"];
 it("says the sentence itself with its answers, at the first press and with nothing counted", async () => {
   await mountQueue(CLAIM, SECOND, { ...CLAIM, id: "claim-3", statement: "You finish what you start." });
   expect(asked(), "a claim is lying on home before anyone pressed").toBeNull();

@@ -32,6 +32,7 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchHunch: vi.fn(async () => null),
   listClaims: vi.fn(async () => ({ claims: [], more: false })),
+  createFeedback: vi.fn(async () => ({})),
   presignAttachment: vi.fn(async (input: { filename: string }) => ({ profileId: 'profile-viewer', uploadUrl: `https://bucket.test/${input.filename}`,
     key: `uploads/${input.filename}`, expiresAt: new Date(Date.now() + 60_000).toISOString(), headers: { 'Content-Type': 'image/png', 'Content-Length': '8' } })),
   uploadToPresignedUrl: vi.fn(async () => undefined),
@@ -253,6 +254,18 @@ it('never stands in front of a pattern the bubble is already asking about', asyn
   expect(bubble()).toContain('You keep saving rooms with one big window.');
   expect(bubble(), 'the ask hid the question').not.toContain(ASK);
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the ask stood behind the question').toBeNull();
+});
+
+/* Answered, the ask took its place with not a word to the answer (2026-12-29). */
+it.each([['Yes', 'Good to know. I’ll remember.'], ['Not really', 'Got it. Not you, then.']])('answers %s before it asks for anything else', async (answer, goodbye) => {
+  vi.mocked(listClaims).mockImplementation(async () => ({ more: false, claims: [{
+    id: 'claim-1', statement: 'You keep saving rooms with one big window.', status: 'emerging', confidence: 24, evidenceCount: 1,
+    lastEvidenceAt: '2026-10-01T00:00:00.000Z', locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-10-01T00:00:00.000Z',
+    statementRevision: '1', from: [] }] }) as unknown as Awaited<ReturnType<typeof listClaims>>);
+  world = await mountWorld(FACTS); await settle();
+  await act(async () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(row => row.textContent === answer)!.click());
+  await settle(400);
+  expect(bubble()).toContain(goodbye);
 });
 
 /* THE LASTING DOOR (goal: principles-as-context, Phase 5), FINISHED WHERE IT

@@ -197,7 +197,7 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     await act(async () => backToNow()!.click()); await settle();
     expect(location.pathname, 'Back to now left the chat up').not.toContain('/chat/');
     expect(open(), 'Back to now on a chat went somewhere other than home').toBeNull();
-    expect(homeBarShape(world!.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+    expect(homeBarShape(world!.container), 'home is not back to the home bar').toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
     expect(world!.container.querySelector('.chat-composer'), 'the chat\'s composer outlived the chat').toBeNull();
 
     await pressHomeBar(world!.container, 'Chat'); await settle();
@@ -259,15 +259,15 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
      words are the door to the notepad, and never an input. */
   it('reads Saves, then "Save" with a hidden picture and mic glyph, then the round Chat', async () => {
     world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
-    expect(homeBarShape(world!.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+    expect(homeBarShape(world!.container)).toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
     const named = (name: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-row button')]
       .find(node => (node.getAttribute('aria-label') || node.textContent?.trim()) === name);
     /* The visible words begin with the name, so speech input by the
        visible words still lands. */
-    const thought = named('Save an inspiration');
-    expect(thought, 'no home bar button reads Save an inspiration').toBeTruthy();
-    expect(thought!.textContent!.trim(), 'the pill reads more than its one word').toBe('Save');
-    expect(thought!.querySelector('svg'), 'Save an inspiration carries a glyph').toBeNull();
+    const thought = named('New inspiration');
+    expect(thought, 'no home bar button reads New inspiration').toBeTruthy();
+    expect(thought!.textContent!.trim(), 'the pill reads more than its one word').toBe('New');
+    expect(thought!.querySelector('svg'), 'New inspiration carries a glyph').toBeNull();
     expect(world!.container.querySelector('.waka-home-bar-row textarea, .waka-home-bar-row input:not([type="file"])'), 'home\'s bar holds a field').toBeNull();
     for (const [name, kind] of [['Save a screenshot', 'photo'], ['Save your voice', 'record'], ['Chat', 'bubble']] as const) {
       const button = named(name);

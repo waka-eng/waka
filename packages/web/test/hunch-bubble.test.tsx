@@ -69,7 +69,7 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
   expect(act_('Yes') ?? act_('Not quite'), 'the guess still asks to be marked').toBeUndefined();
   await more(); await act(async () => row_('Not quite')!.click()); await settle();
   /* 2026-12-28: asked once, by the field; the line being corrected stays to be looked at */
-  expect(bubble()).toContain('Two of your saves are about leaving somewhere. Am I close?'); expect(bubble()).not.toContain('What’s closer?');
+  expect(bubble()).toContain('Two of your saves are about leaving somewhere. Am I close?'); expect(bubble()).not.toContain('What fits better?');
   expect(world.container.querySelector('.waka-reading-old')).toBeNull();
   const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
   expect(field, 'the bar did not become the answer box').not.toBeNull();
@@ -100,6 +100,8 @@ it('stops saying it is rethinking when no other guess comes', async () => {
   /* The guess they put right does not come back: their words stand where it was. */
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe('Room to grow.');
   expect(world.container.querySelector('.jar-char-bubble del')).not.toBeNull();
+  /* ...under the name every line of theirs has: a sentence they wrote is no guess (2026-12-29). */
+  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toBe('Top of Mind');
 });
 
 it('gives the words back when the correction of a guess does not go', async () => {
@@ -164,7 +166,7 @@ it('shows the hunch that lands a few seconds after a save', async () => {
   HUNCH.now = null;
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).not.toContain('Am I close?');
-  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  await pressHomeBar(world.container, 'New inspiration'); await settle();
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Glued the chair myself.');
@@ -184,7 +186,7 @@ it('shows the hunch that lands a few seconds after a save', async () => {
    time home is come to. */
 it('does not swap a guess being read for a newer one', async () => {
   world = await mountWorld(FACTS); await settle();
-  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  await pressHomeBar(world.container, 'New inspiration'); await settle();
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'The river again.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle();
@@ -197,7 +199,7 @@ it('does not swap a guess being read for a newer one', async () => {
   await settle(1000); await settle(1000);
   expect(vi.mocked(fetchHunch).mock.calls.length, 'nothing was asked, so this proves nothing').toBeGreaterThan(asked);
   expect(bubble(), 'it changed under them').toContain('Two of your saves are about leaving somewhere');
-  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  await pressHomeBar(world.container, 'New inspiration'); await settle();
   await closeOverlay(world.container); await settle();
   expect(bubble()).toContain('You keep going back to the water');
 });
@@ -205,7 +207,7 @@ it('does not swap a guess being read for a newer one', async () => {
 /* Its page is still looking at it (review, 2026-12-28): the newer one took its place there, and "Not quite" went. */
 it('keeps a guess while its page is open and while it is being corrected, and lets the newer one in once they look away', async () => {
   world = await mountWorld(FACTS); await settle();
-  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  await pressHomeBar(world.container, 'New inspiration'); await settle();
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'The river again.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle();
@@ -225,7 +227,7 @@ it('keeps a guess while its page is open and while it is being corrected, and le
 
 it('a newer guess that lands while they say what is closer does not take the question away', async () => {
   world = await mountWorld(FACTS); await settle();
-  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  await pressHomeBar(world.container, 'New inspiration'); await settle();
   const words = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(words, 'The river again.'); words.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle();

@@ -72,6 +72,13 @@ describe('what it came from, then what WAKA made of it, then one question', () =
     expect(css).toMatch(/\n\.waka-line-made \{ flex: none;/);
   });
 
+  /* The words over them wore the mark of a menu, and could not be pressed (2026-12-29). */
+  it('the words over them have no mark that looks like a press', async () => {
+    await draw();
+    expect($('.waka-line-title')?.textContent).toBe('Your inspirations');
+    expect($('.waka-line-title svg')).toBeNull();
+  });
+
   it('each is a press that opens that one, says its day, and a picture is its picture', async () => {
     await draw();
     const [first, picture] = all<HTMLButtonElement>('.waka-line-from');

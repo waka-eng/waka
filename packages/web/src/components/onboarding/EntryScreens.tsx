@@ -148,9 +148,9 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
    (`keepFor`), and ends the keep on any other outcome. The signed-in
    onboarding then uploads to exactly that account. */
 const CLOSED = "popup_closed";
-export function RememberScreen({ locale, onNotNow }: {
+export function RememberScreen({ locale, onBack }: {
   locale: SupportedLocale;
-  onNotNow: () => void;
+  onBack: () => void;
 }): JSX.Element {
   const { login, refresh } = useAuth();
   /* inside another app Google refuses, so email is the way in (`OpenElsewhere`) */
@@ -257,14 +257,15 @@ export function RememberScreen({ locale, onNotNow }: {
                   onEmailTaken={(credentials) => setTaken(credentials)} />
               </Unfolding>
               {/* GOOGLE IS THE ONE ACT; THE REST IS ONE QUIET LINE (founder,
-                  2026-12-26, of this screen: "off"): email and Not now share
-                  the line Sign in and the language share on the first page,
-                  and the legal links are the fine print under it. */}
+                  2026-12-26, of this screen: "off"): email and the way back
+                  share the line Sign in and the language share on the first
+                  page, and the legal links are the fine print under it.
+                  ONE WAY BACK, AND IT SAYS SO (2026-12-29): "Not now" led to
+                  the first page, whose only way on is back to this one, and
+                  with email open it stood beside a second Back. */}
               <QuietLine>
-                {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-                  {t(locale, open ? "entryFewerOptions" : "entryUseEmail")}
-                </button>}
-                <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
+                {open ? null : <button type="button" className="onb-quiet" aria-expanded={false} onClick={() => setOpen(true)}>{t(locale, "entryUseEmail")}</button>}
+                <button type="button" className="onb-quiet" onClick={open && !inApp ? () => setOpen(false) : onBack}>{t(locale, "entryFewerOptions")}</button>
               </QuietLine>
               <Fine><LegalLinks locale={locale} /></Fine>
             </>

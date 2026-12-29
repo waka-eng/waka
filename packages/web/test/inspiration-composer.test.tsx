@@ -625,6 +625,19 @@ it('pastes from More at the field and caret written in before the menu opened', 
   expect(document.activeElement, 'focus did not go back to the field').toBe(host.querySelector('.waka-compose-field'));
 });
 
+/* It did nothing at all when the browser would not hand the clipboard over (2026-12-29). */
+it('says that Paste was refused, and gives the field back', async () => {
+  const onRefusedPaste = vi.fn();
+  Object.assign(props, { onRefusedPaste });
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  props.media = []; props.text = 'before'; await mount();
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => { throw new Error('denied'); } } });
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
+  expect(onRefusedPaste).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(host.querySelector('.waka-compose-field'));
+});
+
 /* Code review, 2026-11-30: the leave question put away while dictation
    listens gives focus to the listening view's Done, never to the page body. */
 it('returns focus to Done after the leave question while listening', async () => {

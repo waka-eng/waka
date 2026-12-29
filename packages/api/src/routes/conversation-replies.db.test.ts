@@ -112,6 +112,19 @@ it('keeps last-two user selection, request tie order and exact hourly boundaries
     expect(await f.state()).toMatchObject({phase:'idle',messageId:null,requestId:null,canRetry:false,revision:3});
   }finally{vi.useRealTimers();}
 });
+it('says how often a reply was asked for, and offers no press once the hour has had its three',async()=>{
+  const f=await fixture(),other=await fixture();
+  const failed=(profileId:string,id:string,messageId:string,failure='provider_failed')=>t.sql`INSERT INTO conversation_reply_requests(id,profile_id,conversation_id,user_message_id,conversation_revision,context_hash,status,failure_code) VALUES(${randomUUID()},${profileId},${id},${messageId},1,'','failed',${failure})`;
+  /* a second person's tries are theirs */
+  for(let n=0;n<3;n++)await failed(other.profileId,other.id,other.messageId);
+  await failed(f.profileId,f.id,f.messageId);expect(await f.state()).toMatchObject({phase:'failed',tries:1,canRetry:true,retryAfter:null});
+  /* a full hour was never a try */
+  await failed(f.profileId,f.id,f.messageId,'budget');expect(await f.state()).toMatchObject({tries:1,canRetry:true});
+  await failed(f.profileId,f.id,f.messageId);
+  const state=await f.state();expect(state).toMatchObject({phase:'failed',tries:2,canRetry:false,retryAfter:null});
+  expect((await f.request(state.requestId)).status).toBe(429);
+  expect(await other.state()).toMatchObject({tries:3,canRetry:false});
+});
 it('decodes job dates, preserves exhausted-lease behavior and refuses a foreign-profile job in state',async()=>{
   const f=await fixture(),other=await fixture();await f.request();
   const [request]=await t.sql`SELECT job_id FROM conversation_reply_requests WHERE conversation_id=${f.id}`;

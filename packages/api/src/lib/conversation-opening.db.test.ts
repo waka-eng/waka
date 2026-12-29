@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,beforeEach,expect,it} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
-import {conversationHash} from './conversation-context.js';
+import {conversationHash,readConversationContext} from './conversation-context.js';
 import {prepareConversationOpening,projectConversationOpening,resolveConversationOpening} from './conversation-opening.js';
 let t:TestDatabase;
 beforeAll(async()=>{t=await createTestDatabase();});beforeEach(async()=>{await t.truncateAll();});afterAll(async()=>{await t?.cleanup();});
@@ -60,6 +60,31 @@ it('resolves current image words by owned attachment identity without storing th
   expect(await prepareConversationOpening(t.db as never,f.profileId,{...selection,source:{...selection.source,imageId:foreignPhoto.id}})).toBeNull();
   await t.sql`UPDATE attachments SET transcript_correction='Corrected words',transcript_revision=transcript_revision+1 WHERE id=${photo.id}`;
   expect(await projectConversationOpening(t.db as never,f.profileId,binding)).toMatchObject({available:false});
+});
+
+/* A CHAT SAID ITS SAVE WAS CHANGED OR DELETED, AND IT WAS NEITHER (2026-12-29): what was read in its link or its
+   picture afterwards, and an answer added under it, counted as a change to the words the chat began on. */
+it('still opens on a save whose picture was read, or which was answered, after the chat began; not once its own words change, nor once it is deleted',async()=>{
+  const f=await fixture(),other=await fixture(),id=await inspiration(f.profileId,'The potter keeps the crack.');
+  const binding=await prepareConversationOpening(t.db as never,f.profileId,{locale:'en-US',text:'The potter keeps the crack.',source:{kind:'inspiration',id}});if(binding?.kind!=='source')throw Error('fixture');
+  await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,enrichment_status,enrichment_text) VALUES(${f.profileId},${id},'image','synthetic','synthetic/late','ready','Words: Late.\nImage: A synthetic bowl.')`;
+  await t.sql`UPDATE inspiration_revisions SET personal_revision=personal_revision+1 WHERE inspiration_id=${id}`;
+  expect(await projectConversationOpening(t.db as never,f.profileId,binding)).toMatchObject({available:true,quote:'The potter keeps the crack.'});
+  /* what the reply is written from is all of it, still */
+  const resolved=await resolveConversationOpening(t.db as never,f.profileId,binding);expect(resolved?.available&&resolved.context[0]!.text).toContain('A synthetic bowl.');
+  /* somebody else's is not theirs to open */
+  expect(await projectConversationOpening(t.db as never,other.profileId,binding)).toMatchObject({available:false});
+  await t.sql`UPDATE inspirations SET text='The potter hides the crack.' WHERE id=${id}`;
+  expect(await projectConversationOpening(t.db as never,f.profileId,binding)).toMatchObject({available:false});
+  await t.sql`UPDATE inspirations SET text='The potter keeps the crack.' WHERE id=${id}`;await t.sql`DELETE FROM inspirations WHERE id=${id}`;
+  expect(await projectConversationOpening(t.db as never,f.profileId,binding)).toMatchObject({available:false});
+});
+it('still opens a chat begun when a principle was named by its whole row',async()=>{
+  const f=await fixture(),[row]=await t.sql`INSERT INTO principles(profile_id,statement,origin,rank) VALUES(${f.profileId},'Leave the rough part in.','declared',1) RETURNING id`;
+  const now=await prepareConversationOpening(t.db as never,f.profileId,{locale:'en-US',text:'Leave the rough part in.',source:{kind:'principle',id:row.id}});if(now?.kind!=='source')throw Error('fixture');
+  const whole=(await readConversationContext(t.db as never,f.profileId,'',[now.source])).principles[0]!.hash;expect(whole).not.toBe(now.source.hash);
+  const before={...now,source:{...now.source,hash:whole}};before.hash=conversationHash([before.source,false,[],null,null]);
+  expect(await projectConversationOpening(t.db as never,f.profileId,before)).toMatchObject({available:true,ask:'Leave the rough part in.'});
 });
 
 /* 2026-12-28: every screen quotes a save without the address pasted beside its words, so that is what a chat is opened with. */
