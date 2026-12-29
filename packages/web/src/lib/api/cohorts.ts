@@ -58,7 +58,9 @@ export async function getWhoElse(inspirationId: string, signal?: AbortSignal): P
 }
 
 export interface ApiCohortMoment { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; /** the program's recording is in (plan F3) */ recording?: boolean;
-  /** off the schedule, and still here because this person wrote in it: nobody else is shown it */ removed?: boolean }
+  /** off the schedule, and still here because this person wrote in it: nobody else is shown it */ removed?: boolean;
+  /** the one team, bus or tour it is for; without one it is everybody's */ groupingId?: string;
+  /** with it, whether that is mine: false is surely another's, null one I said nothing of */ mine?: boolean | null }
 
 /** The cohort's schedule, in order. */
 export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {

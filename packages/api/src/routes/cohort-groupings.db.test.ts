@@ -34,6 +34,7 @@ import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import { MEETING_MIN_PULL } from '../lib/meeting-round.js';
 import { readMeetingChances, suggestMeetings } from '../lib/meetings.js';
 import type { AuthEnv } from '../lib/middleware.js';
+import { saveTalks } from '../lib/save-talks.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createCohortRoutes } from './cohorts.js';
 
@@ -128,6 +129,22 @@ describe('the database refuses what is not theirs', () => {
 });
 
 describe('the list and one\'s own word', () => {
+  it('tours at the same time: what they saved is their own tour\'s, and nobody\'s before they said one', async () => {
+    const { organizer, id, people: [one, two], of } = await withList(2);
+    const at = (h: number) => new Date(Date.UTC(2027, 0, 20, h)).toISOString(), saved = [{ id: '11111111-1111-4111-8111-111111111111', createdAt: new Date(at(5)) }];
+    await said(send(organizer, 'PUT', `/${id}/moments`, { moments: [['빵 공장 투어', '빵 공장'], ['Kiln tour', 'Kiln']].map(([title, label]) => ({ title, startsAt: at(4), endsAt: at(6), groupingId: of(label!) })) }));
+    const day = async (who: Person) => (await said<{ moments: Array<{ title: string; mine?: boolean | null }> }>(send(who, 'GET', `/${id}/moments`))).moments;
+    const where = async (who: Person) => [...(await saveTalks(t.db as never, who.profileId, id, saved)).values()];
+    expect((await day(one!)).map((moment) => moment.mine)).toEqual([null, null]);
+    expect(await where(one!)).toEqual([]);
+    await said(pick(one!, id, [of('Kiln')]));
+    expect(await where(one!)).toEqual(['Kiln tour']);
+    expect((await day(one!)).map((moment) => [moment.title, moment.mine]).sort()).toEqual([['Kiln tour', true], ['빵 공장 투어', null]]);
+    /* told to nobody else, by the schedule or by where a save stands */
+    for (const who of [two!, organizer]) expect((await day(who)).map((moment) => moment.mine)).toEqual([null, null]);
+    expect(await where(two!)).toEqual([]);
+  });
+
   it('a student picks, reads it back and changes it; nobody else is told', async () => {
     const { organizer, id, people: [one, two], of } = await withList(2);
     const mine = async (who: Person) => (await said<{ groupings: Grouping[] }>(send(who, 'GET', `/${id}/groupings`))).groupings;

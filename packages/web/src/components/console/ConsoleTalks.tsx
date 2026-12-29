@@ -11,7 +11,7 @@ import { useAgainByItself } from "../../lib/again-by-itself";
 import { listCohortMoments, type ApiCohortMoment } from "../../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
-import { momentNow } from "../../lib/week-moment";
+import { isOn } from "../../lib/week-moment";
 import { dateIn, timeIn } from "../../lib/words";
 import { ConsoleFrame } from "./ConsoleFrame";
 
@@ -58,7 +58,6 @@ export function ConsoleTalks({
 
   const base = `/cohort-console/c/${cohortId}`;
   const now = Date.now();
-  const liveId = talks ? momentNow(talks, now)?.id ?? null : null;
 
   const days: Array<{ label: string; items: ApiCohortMoment[] }> = [];
   for (const talk of talks ?? []) {
@@ -118,7 +117,7 @@ export function ConsoleTalks({
                       >
                         <span className="waka-together-row">
                           <span lang={textLang(talk.title)}>{talk.title}</span>
-                          {liveId === talk.id ? (
+                          {isOn(talk, now) ? (
                             <span className="waka-together-now-label" data-talk-now>
                               <span className="waka-door-dot" aria-hidden="true" />
                               {say("togetherNowLabel")}

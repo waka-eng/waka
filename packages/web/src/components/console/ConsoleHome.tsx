@@ -23,7 +23,7 @@ import {
 import { fetchCohortLists, type ApiAuthoredBroadcastList } from "../../lib/api/lists";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
-import { momentNow } from "../../lib/week-moment";
+import { isOn } from "../../lib/week-moment";
 import { ConsoleFrame } from "./ConsoleFrame";
 import { JoinLink } from "./JoinLink";
 
@@ -77,7 +77,7 @@ export function ConsoleHome({
   const talksLine = (() => {
     if (!talks) return BLANK;
     if (talks.length === 0) return say("consoleHubTalksNone");
-    const live = momentNow(talks, Date.now());
+    const live = talks.find((talk) => isOn(talk, Date.now()));
     const countLabel =
       talks.length === 1
         ? say("consoleHubTalksOne")

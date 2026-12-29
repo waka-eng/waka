@@ -21,7 +21,7 @@ const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../lib/db.js', () => ({ getDb: () => state.db }));
 import { mintKeeperKey, type KeeperKeyAccess } from '../lib/keeper-key-auth.js';
 import { keeperKeyMayPass, requireAuth, type AuthEnv } from '../lib/middleware.js';
-import { SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, talkAt } from '../lib/share-door.js';
+import { SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX } from '../lib/share-door.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
 import { createInspirationsRoutes } from './inspirations.js';
 import { createKeeperKeyRoutes } from './keeper-keys.js';
@@ -205,11 +205,4 @@ it('a share key is made by the person at a browser, and only while the week is o
   expect((await share(key.secret, '새 키로')).status).toBe(201);
   vi.stubEnv('WAKA_COHORTS', '0');
   expect((await make()).status).toBe(404);
-});
-
-it('the talk: on now, or the one just ended unless another has begun', () => {
-  const at = (h: number) => new Date(Date.UTC(2027, 0, 18, 0, h * 60)).toISOString();
-  const day = [{ id: 'a', startsAt: at(1), endsAt: at(2) }, { id: 'b', startsAt: at(3), endsAt: at(4) }];
-  const when = (h: number) => talkAt(day, Date.parse(at(h)));
-  expect([0.5, 1, 1.9, 2.5, 3, 4.5, 5.6].map(when)).toEqual([null, 'a', 'a', 'a', 'b', 'b', null]);
 });
