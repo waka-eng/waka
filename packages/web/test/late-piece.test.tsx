@@ -7,7 +7,9 @@
  * WHAT THIS MOCKS, AND WHY (gate G6). `components/PrinciplesOverlay`, once, as a
  * file that never comes. Everywhere else the file is a stand-in promise the
  * test keeps or breaks; `window.location` carries a spy `reload`,
- * and `navigator.onLine` is set, because jsdom has no network to lose. */
+ * and `navigator.onLine` is set, because jsdom has no network to lose.
+ * `requestIdleCallback` and `cancelIdleCallback` are the test's own for one
+ * question, what is asked for before the phone is idle: jsdom has neither. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, type JSX } from 'react';
@@ -110,4 +112,12 @@ it('one lost with the network is asked for when it is back; one a deploy took is
   online(true); await act(async () => lose(GONE));
   await act(async () => window.dispatchEvent(new Event('online'))); expect(load).toHaveBeenCalledTimes(2);
   all = bringAll([List]); keep(Real); await all; expect(load).toHaveBeenCalledTimes(3);
+});
+it('the save page is asked for as soon as home stands, the rest once the phone has a moment', async () => {
+  const pieces = await import('../src/components/home-pieces');
+  const save = vi.spyOn(pieces.InspirationComposer, 'bring').mockResolvedValue(), list = vi.spyOn(pieces.SavesOverlay, 'bring').mockResolvedValue();
+  let quiet: () => void = () => undefined; const idle = vi.fn((run: () => void) => { quiet = run; return 1; });
+  vi.stubGlobal('requestIdleCallback', idle); vi.stubGlobal('cancelIdleCallback', () => undefined);
+  pieces.fetchLatePiecesWhenQuiet(); expect(save).toHaveBeenCalledTimes(1); expect(list).not.toHaveBeenCalled();
+  quiet(); expect(list).toHaveBeenCalledTimes(1); vi.unstubAllGlobals();
 });

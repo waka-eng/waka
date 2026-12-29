@@ -4004,6 +4004,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const next = () => {
         const step = bakes.next();
         if (!step.done) { frame = requestAnimationFrame(next); return; }
+        /* The web view found its real ratio while this was baking: with no palette yet there was
+           nothing for the world to re-bake, and it would stand soft (founder's iPhone, 2026-12-14). */
+        if (step.value.dpr !== renderScale(window.innerWidth, window.innerHeight)) { bake(); return; }
         paletteRef.current = step.value;
         filmRef.current(step.value.grainUrl);
         const bag = ballsRef.current;

@@ -34,8 +34,11 @@ export async function bringAll(pieces: ReadonlyArray<{ bring: () => Promise<void
 }
 export const fetchLatePieces = (): Promise<void> => bringAll(PIECES);
 
-/** After home has painted and the phone has a moment. Returns the way to call it off. */
+/** The save page as soon as home stands, ahead of the rest: an iPhone raises its keyboard only for a
+    field that is there in the press itself. The others after home has painted and the phone has a
+    moment. Returns the way to call those off. */
 export function fetchLatePiecesWhenQuiet(): () => void {
+  void InspirationComposer.bring().catch(() => undefined);
   if (typeof window.requestIdleCallback === 'function') {
     const idle = window.requestIdleCallback(() => { void fetchLatePieces(); }, { timeout: 1500 });
     return () => window.cancelIdleCallback(idle);
