@@ -79,6 +79,21 @@ const ASKS: Readonly<Record<string, Said>> = Object.freeze({
 });
 export const askText = (key: string, locale: PeopleLocale) => say(ASKS[key], locale) ?? "";
 
+/**
+ * WHEN SOMETHING WAS NOT SENT (`people-held.ts`), said to the writer alone. Never which
+ * word: that would teach the way round. A link waits for an answer, and says so.
+ */
+export const PEOPLE_HELD: Readonly<Record<"words_held" | "link_held", Said>> = Object.freeze({
+  words_held: { ko: "이 말은 보낼 수 없어요. 바꿔서 다시 보내 주세요.", en: "This can't be sent. Change the words and try again." },
+  link_held: { ko: "링크는 답장을 받은 다음부터 보낼 수 있어요.", en: "You can send links once they have written back." },
+});
+/** They wrote that they want to die or are being hurt. It was sent; this is for them alone, and is what WAKA says in a chat (`conversation-turn.ts`): in Korean 109 and 119, elsewhere no number. */
+const PEOPLE_HELP: Said = Object.freeze({
+  ko: "말해 줘서 고마워요. 혼자 있지 말고, 믿는 사람이나 109에 지금 연락해요. 밤에도 받아요. 지금 위험하면 119예요. 저는 곁에 있어 줄 수가 없어요.",
+  en: "Thank you for saying it. Don't stay alone with this. Reach someone you trust, or a crisis or emergency line where you are, now. I can't be that for you.",
+});
+export const helpText = (wrote: string, locale: PeopleLocale): string => PEOPLE_HELP[/[가-힣]/.test(wrote) ? "ko" : locale];
+
 export const topicView = (topic: string | null, key: string | null, locale: PeopleLocale): string | null =>
   topic ?? (key ? introductionTheme(key)?.[locale] ?? null : null);
 
