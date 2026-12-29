@@ -69,12 +69,21 @@ it('finds the door by its place when home has another line on it, and leaves foc
   expect(document.activeElement).toBe(host.querySelector('.other'));
 });
 
-it('leaves a phone as it was: no focus moved, and no field that would raise the keyboard', async () => {
+it('gives a phone its place back unseen, from the tap itself, and never a field that would raise the keyboard', async () => {
+  /* 2026-12-29: this said a phone is left as it was. VoiceOver stands where
+     focus is, so it is given back there too; what is held now is that it is
+     never drawn, and that an iPhone's tap (which focuses nothing) is enough. */
   mouse = false;
-  await visit();
+  await act(async () => root.render(<Home />));
+  await act(async () => { door().dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  await act(async () => go({ away: true, still: true }));
+  expect(document.activeElement).toBe(document.body);
   await act(async () => go({ away: false, still: false }));
   await act(async () => { vi.advanceTimersByTime(2000); });
-  expect(document.activeElement).toBe(document.body);
+  expect(document.activeElement).toBe(door());
+  expect(door().hasAttribute('data-focus-quiet'), 'a phone would draw it').toBe(true);
+  door().blur();
+  expect(door().hasAttribute('data-focus-quiet')).toBe(false);
   await act(async () => root.render(<Unfolding open={false}><input name="email" /></Unfolding>));
   await act(async () => root.render(<Unfolding open><input name="email" /></Unfolding>));
   expect(document.activeElement).toBe(document.body);

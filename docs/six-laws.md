@@ -4488,6 +4488,32 @@ there it is drawn beside the words, and the draft still keeps its line.
 **Look next** at several pictures: written they are a set, opened they are a
 column of large ones.
 
+### Law 5, again: the same WAKA to somebody who does not see, press or move as most do (2026-12-29)
+
+Found by walking it with large text, a keyboard, and what a screen reader is
+given; no founder words. Three things WAKA says in light alone had nobody
+saying them any other way. **What home says** was heard in up to five pieces,
+and a new line, "저장했어요" and the thought after it were silence: each was a
+region born already holding its words. One region stands on home and says each
+new thing once, in the voice of its own language (`BubbleHeard`). **Where you
+are** was lost each time a page closed on a phone, and the keyboard's light
+changed nothing on a mark already white; focus now goes back unseen under a
+finger, and a white mark takes a halo. **How large words are** ignored the
+size a person set, because every step was px; the steps are rem, and at twice
+the size no bubble grows off the top of the screen. At the size WAKA is drawn
+at, the pictures before and after are the same but for the legal links under
+the way in, which could not be read (3.3 to 1). Increase Contrast and a
+system palette are answered, and only for who asked.
+
+The same day, the last pass: with larger text WAKA stands lower and its words
+take the empty third under it (`useSpaceForWords`); a question outlasts the
+inspiration quoted over it; the notepad's bar takes a second row where the page
+is zoomed; home is out of reach under settings; "저장하는 중…" is said once; and a
+photo with no words is called by its day.
+
+**Held by** `heard-and-large`, `desk-walk`, `kept-bubble`, `claim-card-one-surface`.
+**Look next** at the iPhone's own text size, which a web page does not hear.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

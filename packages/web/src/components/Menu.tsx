@@ -136,6 +136,8 @@ export interface MenuProps {
   settings?: Omit<SettingsPanelProps, "locale" | "email" | "onSignOut" | "onClose"> | null;
   /** Leaving. Absent on a surface that cannot sign out. */
   onSignOut?: () => void;
+  /** Settings came up, or went: the page under it is put out of reach with it. */
+  onSettings?: (up: boolean) => void;
   /**
    * WHOSE GROUND YOU ARE STANDING ON — the top-left corner's whole job.
    *
@@ -156,7 +158,7 @@ export interface MenuProps {
   hidden?: boolean;
 }
 
-export function Menu({ locale, items, current, left, actions, account, settings, onSignOut, hidden }: MenuProps): JSX.Element | null {
+export function Menu({ locale, items, current, left, actions, account, settings, onSignOut, onSettings, hidden }: MenuProps): JSX.Element | null {
   /* THE SWITCHER'S OWN OPEN STATE IS GONE WITH THE SHEET IT OPENED. The
      three rungs are laid out rather than listed (see `.waka-rungs`), so there
      is nothing to expand, nothing to focus into, nothing to close on Escape
@@ -179,6 +181,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
    * apart.
    */
   const [corner, setCorner] = useState<null | "settings">(null);
+  useEffect(() => { onSettings?.(corner === "settings"); }, [corner, onSettings]);
   const account_open = corner === "settings";
   useEffect(() => {
     if (hidden) setCorner(null);

@@ -32,7 +32,7 @@ it("draws no second card behind the one being asked", () => {
 });
 
 
-it("marks a Korean statement as Korean, and leaves an English one to the page", async () => {
+it("marks a Korean statement as Korean, and an English one as English", async () => {
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host);
   const slip = (label: string) => <ClaimSlip id="c" tone="reading" label={label} labelKeep="Yes" labelNot="Not really"
@@ -40,18 +40,21 @@ it("marks a Korean statement as Korean, and leaves an English one to the page", 
   await act(async () => root.render(slip("사람이 많은 기업은 효율을 내기 어려워질 거라고 생각해요.")));
   expect(host.querySelector(".jar-pick-slip")?.getAttribute("lang")).toBe("ko");
   await act(async () => root.render(slip("Big companies will find it harder to stay efficient.")));
-  expect(host.querySelector(".jar-pick-slip")?.hasAttribute("lang")).toBe(false);
+  /* 2026-12-29: it said nothing, and a Korean voice read it out */
+  expect(host.querySelector(".jar-pick-slip")?.getAttribute("lang")).toBe("en");
   await act(async () => root.unmount()); host.remove();
 });
 
-it("marks a Korean line the creature says as Korean, phrase by phrase", async () => {
+it("marks a Korean line the creature says as Korean, once for the whole sentence", async () => {
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(<span><BreathWords text="두 번 다 자기 손으로 만드는 사람을 남겼어요." /></span>));
   const phrases = [...host.querySelectorAll(".jar-bubble-ph")];
   expect(phrases.length).toBeGreaterThan(0);
-  expect(phrases.every(el => el.getAttribute("lang") === "ko")).toBe(true);
+  /* one element holds the phrases, and is one stop for VoiceOver (2026-12-29) */
+  const whole = phrases[0]!.parentElement!;
+  expect([whole.getAttribute("lang"), whole.getAttribute("role"), whole.children.length]).toEqual(["ko", "text", phrases.length]);
   await act(async () => root.render(<span><BreathWords text="You kept the long way home twice." /></span>));
-  expect([...host.querySelectorAll(".jar-bubble-ph")].some(el => el.hasAttribute("lang"))).toBe(false);
+  expect(host.querySelector(".jar-bubble-ph")!.parentElement!.getAttribute("lang")).toBe("en");
   await act(async () => root.unmount()); host.remove();
 });

@@ -161,7 +161,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   if (said && went && onward) return (
     <span ref={whole} className="waka-ask waka-ask--bubble" data-principle-question={row.id} data-principle-onward="1">
       {onward.of ? <span className="jar-char-bubble-of">{onward.of}</span> : null}
-      <span className="jar-char-bubble-reading waka-ask-words" role="status" lang={textLang(onward.says)}>{onward.says}</span>
+      <span className="jar-char-bubble-reading waka-ask-words" lang={textLang(onward.says)}>{onward.says}</span>
       <BubbleFoot row={{ ...onward.row, run: () => { principleVisitDone(profileId); onward.row.run(); } }} />
     </span>
   );

@@ -1,4 +1,3 @@
-import { Fragment } from 'react';
 import { textLang } from "../lib/text-lang";
 
 /**
@@ -8,8 +7,7 @@ import { textLang } from "../lib/text-lang";
  * The bubble wells up from the creature and what it says comes into focus a
  * phrase at a time, a breath apart, the way something said arrives rather
  * than prints. The text is unchanged: the phrases are inline spans whose
- * text, joined, is exactly `text`, so a screen reader and `textContent` read
- * one sentence. The motion is the stylesheet's (`.jar-bubble-ph`), runs only
+ * text, joined, is exactly `text`, inside one span that is read as one sentence. The motion is the stylesheet's (`.jar-bubble-ph`), runs only
  * for what the person caused, and is off under reduced motion.
  */
 
@@ -54,7 +52,10 @@ export function BreathWords({ text }: { text: string }) {
      려워질" under `<html lang="en">`). What the creature says is often the
      person's own Korean, or WAKA's; tagged here, every bubble line is. */
   const lang = textLang(text);
-  return <Fragment key={text}>{parts.map((part, at) => (
-    <span key={at} className="jar-bubble-ph" lang={lang} style={{ ["--ph" as string]: at }}>{part}</span>
-  ))}</Fragment>;
+  /* ONE SENTENCE TO THE EAR (2026-12-29). VoiceOver stops at every span, so a
+     line was heard in up to five pieces, each its own swipe. `text` is the role
+     that makes one stop of them; where it is not known it changes nothing. */
+  return <span key={text} role="text" lang={lang}>{parts.map((part, at) => (
+    <span key={at} className="jar-bubble-ph" style={{ ["--ph" as string]: at }}>{part}</span>
+  ))}</span>;
 }

@@ -98,9 +98,9 @@ it('a seat this phone has seen draws the word at once; leaving the profile draws
 
 it('in home\'s own file every cohort thing stands behind the seat, and only on the person\'s own ground', () => {
   const home = readFileSync(resolve(__dirname, '../src/pages/Home.tsx'), 'utf8');
-  /* the door: the one link to the week, one word, behind the seat */
+  /* the door: the one link to the week, one word, behind the seat; out of reach while settings stands over it (2026-12-29) */
   expect(home.match(/to="\/week"/g)?.length).toBe(1);
-  expect(home).toContain(`left={cohort.seat && atWall.kind === 'self' ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week">{say('weekPlaceCohort')}</Link> : undefined}`);
+  expect(home).toContain(`left={cohort.seat && atWall.kind === 'self' ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week" {...(settingsUp ? { inert: '' } : {})}>{say('weekPlaceCohort')}</Link> : undefined}`);
   /* the note screen's choice: behind the seat, and off for every save until chosen */
   expect(home).toContain(`cohort={cohort.seat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope } : undefined}`);
   expect(home).toMatch(/const \[noteInCohort, setNoteInCohort\] = useState\(false\);/);
