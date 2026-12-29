@@ -113,6 +113,8 @@ interface Persona {
   closerLine: string;
   /** The dismissed line, said again in other words. */
   paraphrase: (line: string) => string;
+  /** The fake's template said as another sentence altogether, as long as it (the fake judge scores by words). */
+  otherwise: (line: string) => string;
   principle: (a: string, b: string) => string;
   signalWord: RegExp;
   edited: string;
@@ -150,6 +152,7 @@ const ENGLISH: Persona = {
   correction: "It is less the driftwood than who keeps the log.",
   closerLine: "Waves stack the driftwood without counting, while a lighthouse keeper writes down every single ship.",
   paraphrase: (line) => line.replace("turn up in", "show up in").replace("pulls one way", "tugs one way").replace("First it was", "At first it was").replace("belong to", "are part of").replace("writes down every single ship", "writes every single ship down").replace("turn up", "show up"),
+  otherwise: (line) => line.replace(/^(\S+) and (\S+) turn up in .*$/u, "$1 watches the water from above while $2 takes every wave from below, and neither one ever seems to leave the sea alone."),
   principle: (a, b) => `Keep the ${a} before the ${b}.`,
   signalWord: /^Keeps returning to (.+)\.$/u,
   edited: "Keep the log before the weather.",
@@ -186,6 +189,7 @@ const KOREAN: Persona = {
   correction: "유목보다는 누가 기록을 남기느냐에 가까워요.",
   closerLine: "유목더미는 방파제 옆에 세지 않아도 쌓이는데, 등대지기는 지나가는 배마다 손으로 적어요.",
   paraphrase: (line) => line.replace("함께 나와요", "같이 나와요").replace("서로 당기는데", "서로 끌어당기는데").replace("처음엔", "처음에는").replace("한 줄로 이어져요", "한 줄로 묶여요").replace("손으로 적어요", "손으로 적고 있어요"),
+  otherwise: (line) => line.replace(/^(\S+?)와 (\S+?)가 같은 시기에 .*$/u, "$1 위에서 물을 내려다보고 $2 아래에서 파도를 받아 내는데, 둘 다 밤새 바다 곁을 떠나지 않고 지키고 있어요."),
   principle: (a, b) => `${a}보다 ${b} 먼저 살핀다.`,
   signalWord: /^(.+) 쪽으로 자꾸 마음이 간다\.$/u,
   edited: "날씨보다 기록을 먼저 챙긴다.",
@@ -289,7 +293,7 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
 
     /* ── the model: the repo's fake, scripted where the journey needs it ── */
     const fake = createFakeModelProvider();
-    const script: { paraphrase: string | null; only: string | null } = { paraphrase: null, only: null };
+    const script: { paraphrase: string | null; only: string | null; otherwise: boolean } = { paraphrase: null, only: null, otherwise: false };
     const wordOf = (statement: string) => who.signalWord.exec(statement)?.[1] ?? statement;
     setDefaultModelProviderForTests(counted({ ...fake,
       /* A link back to the first save, offered when the new save is one of the two close ones. */
@@ -344,7 +348,9 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
         ? { entries: [{ type: "pattern" as const, body: script.only, citedSignalIds: input.collision!.signalIds }] }
         : script.paraphrase && !input.revision
         ? { entries: [{ type: "pattern" as const, body: script.paraphrase, citedSignalIds: input.signals.slice(0, 2).map((row) => row.id) }] }
-        : fake.synthesizeTopOfMind(input),
+        /* The fake's one template with another noun in it is, to code, the line they put right
+           (`said-no.ts` never forgets one): here it says what it found in another sentence. */
+        : fake.synthesizeTopOfMind(input).then((made) => script.otherwise ? { ...made, entries: made.entries.map((entry) => ({ ...entry, body: who.otherwise(entry.body) })) } : made),
     } as ModelProvider));
 
     /* ── the person ── */
@@ -730,12 +736,14 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
       expect(groundsOf((await lead())!)).toContain(ids.first);
       const beforeLeavingOut = assessments();
       const review = (await ask(`/api/inspiration-relevance/${ids.first}`)).body.item;
+      script.otherwise = true;
       await step("exclude_save", "leaving out of memory a save the line was written from", async () => {
         expect((await ask(`/api/inspiration-relevance/${ids.first}`, "POST", { requestId: randomUUID(), sourceRevision: review.sourceRevision,
           reviewVersion: review.reviewVersion, choice: "not_relevant" })).status).toBe(200);
         /* Before the refresh lands, only saves that still stand are served under the line. */
         await groundSavesStand("the moment a save is left out");
       });
+      script.otherwise = false;
       {
         /* THE PERSON MOVED IT, SO THE LINE IS REWRITTEN NOW, not at the day's
            refresh: the yes no longer holds a sentence about a save they took

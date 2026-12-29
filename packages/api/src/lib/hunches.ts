@@ -13,6 +13,7 @@
 import { profileIsGuest } from './guest-profile.js';
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
+import { isRefused, saidNo, saysItAgain } from './said-no.js';
 import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -20,6 +21,7 @@ import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-m
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
 import type { HunchInput, HunchResult, ModelProvider } from './model-provider.js';
+import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -182,7 +184,11 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
   const said = await theOneThoughtSaid(db, input.profileId, material);
-  const result = said ? { hunch: said.body, inspirationIds: said.inspirationIds } as HunchResult : await provider.writeHunch(material);
+  const wrote = said ? { hunch: said.body, inspirationIds: said.inspirationIds } as HunchResult : await provider.writeHunch(material);
+  /* What they said no to, or put right, is not guessed again, here or in other
+     words (`said-no.ts`): the next thought of the same call, else no guess. */
+  const no = await saidNo(db, input.profileId), result = [wrote, ...(wrote.others ?? [])].find(draft => !saysItAgain(draft.hunch, no));
+  if (!result) return 'skipped';
   /* Several thoughts in one call, the best marked first (`parseHunchDrafts`,
      2026-12-28); when even that one is under the bar there is no guess. */
   if (result.belowBar) return 'skipped';
@@ -214,10 +220,10 @@ export type HunchView = { id: string; body: string; inspirationIds: string[]; st
 /** The hunch the creature says now: the newest pending one, while no reading is live. */
 export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profileId: string): Promise<HunchView | null> {
   if (await hasLiveReading(db, profileId)) return null;
-  const [row] = await db.select({ id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds, status: hunches.status })
+  const [[row], no] = await together(() => db.select({ id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds, status: hunches.status })
     .from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'pending')))
-    .orderBy(desc(hunches.createdAt)).limit(1);
-  if (!row) return null;
+    .orderBy(desc(hunches.createdAt)).limit(1), () => saidNo(db, profileId));
+  if (!row || isRefused(row.body, no)) return null;
   const [opening] = await readStandingOpenings(db, profileId, [openingSubjectHash('hunch', '', row.body)]);
   const chats = await standingChatFor(db, profileId, [{ kind: 'hunch', id: row.id, text: row.body }]);
   return { ...row, status: 'pending', asks: opening?.asks ?? [], chatId: chats.get(row.id) ?? null };

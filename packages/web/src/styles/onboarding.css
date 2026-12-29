@@ -376,14 +376,22 @@
    is over it (a short phone, large text) does it stand lower. */
 .onb-shown { margin-bottom: var(--sp-32); text-align: center; }
 .onb-shown > p { margin: 0 0 var(--sp-12); color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.4; }
-.onb-shown > ul { display: grid; gap: var(--sp-10); margin: 0; padding: 0; list-style: none; }
+.onb-shown > ul { display: grid; justify-items: center; margin: 0; padding: 0; list-style: none; }
 .onb-shown .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { display: block; overflow: visible; white-space: normal; color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.5; text-wrap: balance; }
 .onb-shown .waka-lit { white-space: nowrap; }
-/* First one, then the other, then the word they share, then what joins them. */
+/* First one, then the other, then the light between them and the word they share, then what joins them. */
 .onb-shown[data-tells] > ul > li { animation: jar-bubble-arrive 500ms 250ms var(--ease-settle) backwards; }
-.onb-shown[data-tells] > ul > li + li { animation-delay: 900ms; }
+.onb-shown[data-tells] > ul > li:last-child { animation-delay: 900ms; }
+.onb-shown[data-tells] > ul > .waka-line-light { animation: waka-line-comes 700ms 1300ms var(--ease) backwards; }
 .onb-shown[data-tells] .waka-lit { animation: waka-line-lights 600ms 1500ms var(--ease) backwards; }
 .onb .onb-shown[data-tells] + .onb-entry-bubble { animation: jar-bubble-arrive 500ms 1900ms var(--ease-settle) backwards; }
+/* MEASURED at 390x664 and 320x568: with the light at its full size WAKA stood 24px
+   lower than on the next page and the short one scrolled by 6. It takes its room
+   from around it, and the light is the size a sideways line page has. */
+@media (max-height: 700px) {
+  .onb-shown { margin-bottom: var(--sp-20); }
+  .onb-shown .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: calc(var(--sp-8) * -1) 0; }
+}
 /* MEASURED at 320x568 and 375x553: the page was 4 and 19px taller than the
    window, so it takes its air from over the example. */
 @media (max-height: 620px) { .onb-entry:has(.onb-shown) .onb-stage { padding-top: calc(var(--sp-20) + env(safe-area-inset-top)); } }

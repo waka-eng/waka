@@ -51,7 +51,7 @@ import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { evidenceSupportCurrent } from './signal-support-state.js';
 
-type Db = Pick<ReturnType<typeof getDb>, 'select'>;
+type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
 
 export const EARLIER_DAYS = ANSWER_WINDOW_DAYS;
 /** Newest earlier readings looked at: more than a month of daily ones. */

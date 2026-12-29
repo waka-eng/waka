@@ -24,7 +24,7 @@
  */
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
-import { answerLineKey, isTheSameSentence, loadPersonAnswers, paraphrasesRefusedLine } from './person-answers.js';
+import { answerLineKey, loadPersonAnswers, paraphrasesRefusedLine } from './person-answers.js';
 import { askedBeforeAvailable } from './asked-before-flag.js';
 import { answeringText, judgeAskedAnswer, reallyAsks, saysEnough, tooTender } from './asked-before-gates.js';
 import { askedBefore, attachments, conversations, inspirations, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
@@ -44,7 +44,7 @@ import { firstPhotos } from './save-close.js';
 import { holdStill } from './save-drawings.js';
 import { loadSaveMaterials } from './save-material.js';
 import { RELATED_INSPIRATION_MIN_COSINE } from './signal-derivation-thresholds.js';
-import { refusedStatements } from './signal-refusal.js';
+import { isRefused, saidNo, saysItAgain } from './said-no.js';
 import { loadSignalVectors } from './signal-vectors.js';
 import { cosineSimilarity } from '../scoring/vector.js';
 
@@ -130,12 +130,12 @@ export async function oldQuestions(db: Reader, profileId: string, now = new Date
   if (!kept.length) return [];
   const hashes = new Map(kept.map(row => [openingSubjectHash('top_of_mind_entry', row.id, row.body), row.id]));
   /* The tests of `hidden-lines.ts` that are about the words. Its date is not asked: what was on screen was on screen. */
-  const [takenBack, answers, talked] = [await refusedStatements(db, profileId), await loadPersonAnswers(db, profileId, now, new Date(0)),
+  const [takenBack, answers, talked] = [await saidNo(db, profileId), await loadPersonAnswers(db, profileId, now, new Date(0)),
     /* They said something to it in a chat, deleted since or not: it was answered there. */
     await db.select({ hash: conversations.subjectHash }).from(conversations).where(and(eq(conversations.profileId, profileId), inArray(conversations.subjectHash, [...hashes.keys()]),
       sql`(${conversations.deletedAt} IS NOT NULL OR EXISTS (SELECT 1 FROM conversation_messages m WHERE m.profile_id = ${profileId}::uuid AND m.conversation_id = ${conversations.id} AND m.role = 'user'))`))];
   const answered = new Set(talked.map(row => hashes.get(row.hash ?? '')));
-  return kept.filter(row => !leavesForeignWord(row.body) && !pointsAtNothing(row.body) && !isTheSameSentence(row.body, takenBack) && !answered.has(row.id) && !paraphrasesRefusedLine(row.body, answers.refused)).map(row => ({ entryId: row.id, topOfMindId: row.topOfMindId, bodyRevision: row.bodyRevision,
+  return kept.filter(row => !leavesForeignWord(row.body) && !pointsAtNothing(row.body) && !isRefused(row.body, takenBack) && !answered.has(row.id) && !paraphrasesRefusedLine(row.body, answers.refused)).map(row => ({ entryId: row.id, topOfMindId: row.topOfMindId, bodyRevision: row.bodyRevision,
     body: row.body, shownAt: new Date(row.shownAt!), signals: row.signals, tried: row.tried,
     groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [] }));
 }
@@ -226,6 +226,7 @@ export async function writeAskedAnswer(db: Db, provider: Pick<ModelProvider, 'an
   /* The reason only, never the words. */
   if ('refused' in judged) { console.info('[asked-before] refused; nothing said', { reason: judged.refused }); return 'refused'; }
   const told = judged;
+  if (saysItAgain(told.sentence, await saidNo(db, profileId))) return 'refused';
   return db.transaction(async tx => {
     await input.beforeCommit?.(tx);
     /* Both still say what was read, under locks an edit waits for. */

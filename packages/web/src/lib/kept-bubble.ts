@@ -87,7 +87,9 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
  *
  *   null      nothing yet, or nothing known: "Saved" stands alone, no lights
  *   looking   what it is doing, said, and the lights: `comparing` while it has
- *             earlier inspirations to look through, `reading` while a picture,
+ *             earlier inspirations to look through, and on a person's second and
+ *             third, which are looked at with the ones before (2026-12-29: "I'm
+ *             thinking" hid the one thing no memo app does), `reading` while a picture,
  *             a link or a recording is still being read (founder, 2026-12-28:
  *             "이 과정이 대체 뭘 위한 과정인지가 너무 뭐가 없어서"), `thinking` while
  *             the thought about their words is being written: a first save
@@ -130,7 +132,7 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
   const own = answer.own ? { own: answer.own.words } : {};
   if (answer.phase === 'pending') {
     const [nearest] = answer.candidates ?? [];
-    if (!nearest) return gaveUp || !reading && !answer.candidates && waitedMs < CHECK_MS ? null : { kind: 'looking', at: reading ? 'reading' : 'thinking' };
+    if (!nearest) return gaveUp || !reading && !answer.comparing && !answer.candidates && waitedMs < CHECK_MS ? null : { kind: 'looking', at: reading ? 'reading' : answer.comparing ? 'comparing' : 'thinking' };
     return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', at: 'comparing' };
   }
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;

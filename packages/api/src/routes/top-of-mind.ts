@@ -50,6 +50,7 @@ import { confirmedPrinciples, earlierStatements, putRight } from "../lib/earlier
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { askForNewFromOld, newFromOldAvailable } from "../lib/new-from-old.js";
 import { loadPersonAnswers, theirWordsFor } from "../lib/person-answers.js";
+import { isRefused, saidNo } from "../lib/said-no.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { lineLandingAvailable, markHomeLine } from "../lib/line-landing.js";
@@ -222,12 +223,13 @@ async function loadEntries(
   /* Asked of every line here at once, whether or not it ends up said: which
      still stand, which are hidden, and what a press on each opens. */
   const subjects = selected.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
-  const [projected, hidden, openings, chats, theirs] = await together(
+  const [projected, hidden, openings, chats, theirs, no] = await together(
     () => projectPersonalEntries(db, profileId, selected, includeWithheld, true),
     () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected),
     () => readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text))),
     () => standingChatFor(db, profileId, subjects),
-    () => theirWordsFor(db, profileId, selected));
+    () => theirWordsFor(db, profileId, selected),
+    () => includeWithheld ? [] : saidNo(db, profileId));
   /* A line WAKA wrote under the old rule, or with an English word left in
      its Korean, is not said (`hidden-lines.ts`, founder 2026-12-28); the next
      reading replaces it. Nothing is deleted, and a line the person kept,
@@ -273,7 +275,7 @@ async function loadEntries(
     const said = statedFor({ body: row.body, belief: row.belief, citedSignals: citationsByEntry.get(row.id) ?? [] },
       /* Nor the words of a line they took away, or of one that is not said. */
       entryRows.map((each) => each.body),
-      (cited) => !refused.has(cited.id) && !leavesForeignWord(cited.statement) && !pointsAtNothing(cited.statement));
+      (cited) => !refused.has(cited.id) && !isRefused(cited.statement, no) && !leavesForeignWord(cited.statement) && !pointsAtNothing(cited.statement));
     return said ? [[row.id, said] as const] : [];
   }));
   /* What else can be said first: what they put right here, in their words, before anything they have said
@@ -284,7 +286,7 @@ async function loadEntries(
   const answers = turns ? await loadPersonAnswers(db, profileId, new Date()) : null;
   const right = answers && await putRight(db, profileId, entryRows.map((row) => row.body), answers);
   const standing = [...asking.map((row) => row.body), ...entryRows.map((row) => row.body), ...theirs.values(), ...(right ? [right.after] : [])];
-  const said = answers ? [...answers.refused, ...answers.corrected.flatMap((row) => [row.before, row.after])] : [];
+  const said = answers ? [...no.map((row) => row.words), ...answers.corrected.map((row) => row.after)] : [];
   const [earliers, principlesHeld] = turns ? await together(
     () => earlierStatements(db, profileId, standing, said), () => confirmedPrinciples(db, profileId, standing, said)) : [[], []];
   const rightWords = right && { ...(right.kind === "signal" ? { signalId: right.id } : { entryId: right.id }), text: right.after, old: right.before };
