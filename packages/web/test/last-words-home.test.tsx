@@ -101,9 +101,11 @@ it('is for the first three, and pain is only ever "Saved", whichever it is', asy
   expect($('.waka-said-whole'), 'the fourth was read back').toBeNull();
   world!.unmount(); FACTS.inspirations = [];
   vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null } as SaveReaction);
-  await start(); await save('I want to kill myself');
-  await settle(500, 6);
-  expect(said()).toEqual(['Saved']); expect($('.jar-char-bubble-thinking, .waka-said-whole')).toBeNull();
+  for (const words of ['I want to kill myself', '다 끝내고 싶어']) {
+    await start(); await save(words); await settle(500, 6);
+    expect(said(), words).toEqual(['Saved']); expect($('.jar-char-bubble-thinking, .waka-said-whole'), words).toBeNull();
+    world!.unmount(); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear();
+  }
 });
 
 it('says of a link that it goes to read it only while it does, with nothing over it', async () => {
