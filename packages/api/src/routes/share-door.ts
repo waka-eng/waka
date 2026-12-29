@@ -20,8 +20,9 @@ import { getDb } from '../lib/db.js';
 import type { AttachmentHead } from '../lib/inspiration-attachments.js';
 import { requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
+import { momentAt } from '../lib/moment-clock.js';
 import { pictureWithoutMetadata } from '../lib/picture-metadata.js';
-import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, talkAt, type PutPicture } from '../lib/share-door.js';
+import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, type PutPicture } from '../lib/share-door.js';
 import { createInspirationsRoutes } from './inspirations.js';
 
 const SAID = {
@@ -105,7 +106,7 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
        there, the save stands and the answer says only they can see it. */
     if (c.req.query('to') === 'cohort') {
       const cohort = (await listCohortsFor(db, profileId))[0];
-      if (cohort && await placeInCohort(db, { profileId, inspirationId: id, groupId: cohort.id, momentId: talkAt(await listMoments(db, cohort.id), now) }) === 'ok') {
+      if (cohort && await placeInCohort(db, { profileId, inspirationId: id, groupId: cohort.id, momentId: momentAt(await listMoments(db, cohort.id, profileId), now)?.id ?? null }) === 'ok') {
         return say(c, 'inCohort', again ? 200 : 201);
       }
     }

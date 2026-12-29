@@ -13,6 +13,18 @@ import type { SupportedLocale } from './locales.js';
 
 export const COHORT_NOTICE_VERSION = '2026-12-29-draft-3';
 
+/**
+ * The version of the notice that names teams, buses and tours, and so covers
+ * asking a student which is theirs. None does yet. Until this is the version in
+ * force, no program can be given one (`noticeCoversGroupings`, `PUT
+ * /groups/:groupId/groupings`). Set it in the commit that puts them in both
+ * languages of the text below, and again with any version after that:
+ * `cohort-notice.test.ts` fails when it is set and the text does not name them.
+ */
+export const COHORT_NOTICE_COVERS_GROUPINGS: string | null = null;
+
+export const noticeCoversGroupings = (): boolean => COHORT_NOTICE_COVERS_GROUPINGS === COHORT_NOTICE_VERSION;
+
 const NOTICE: Record<SupportedLocale, string[]> = {
   'ko-KR': [
     '이 기수에 참여하기 전에 읽어 주세요.',

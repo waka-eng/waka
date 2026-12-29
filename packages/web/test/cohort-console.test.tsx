@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * THE ADMIN PROGRAM CONSOLE (`/cohort-console*`, redesigned 2026-12-29):
- * one short hub page per program (JoinLink + 6 doors) and one focused page
- * behind each door (Talks, Talk editor + recording, Shared lists, Who joined,
- * Meetings, Pods, Numbers), rendered through real React Router routes.
+ * one short hub page per program (JoinLink + 7 doors) and one focused page
+ * behind each door (Talks, Talk editor + recording, Teams buses
+ * and tours, Shared lists, Who joined, Meetings, Pods, Numbers), rendered through real React Router routes.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: in `lib/api/cohorts` and
  * `lib/api/lists` the cohort list, roster, schedule, pod review, meeting/reading
@@ -121,6 +121,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
       studentsWhoPlaced: 1,
     },
   }),
+  readGroupingTotals: async () => [], readGroupingDesk: async () => ({ groupings: [], open: false }),
   listCohortMoments: async () => net.moments,
   readPodReview: async () => {
     net.podReadCalls += 1;
@@ -273,7 +274,7 @@ it('handles 0, 1, and 2+ programs, redirects unowned deep links, and never calls
   await open('/cohort-console');
   expect($('[data-console-hub]')).not.toBeNull();
   expect($('[data-link-url]')?.textContent).toBe(`${window.location.origin}/join/ABCD2345`);
-  expect(host.querySelectorAll('[data-console-hub] > li')).toHaveLength(6);
+  expect(host.querySelectorAll('[data-console-hub] > li')).toHaveLength(7);
   expect(net.podReadCalls).toBe(0);
 
   // Copy link works and reports success / failure

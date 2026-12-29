@@ -22,8 +22,6 @@ export type PutPicture = (input: { bucket: string; key: string; contentType: str
 export const SHARE_DOOR_MAX_BYTES = 4 * 1024 * 1024;
 export const SHARED_WORDS_MAX = 8_000;
 const SAME_SHARE_MS = 24 * 60 * 60 * 1000;
-/** As on the web (`lib/week-moment.ts`): a talk holds this long after it ends, if nothing has begun since. */
-const MOMENT_AFTERGLOW_MS = 90 * 60 * 1000;
 
 const ascii = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
 
@@ -48,14 +46,6 @@ export function linksIn(text: string): string[] {
     try { return [new URL(raw.replace(/[.,!?:;)\]]+$/, '')).toString()]; } catch { return []; }
   });
   return [...new Set(found)].filter((url) => url.length <= 2048).slice(0, 5);
-}
-
-/** The talk on now, or the one that ended last if nothing has begun since. */
-export function talkAt(moments: ReadonlyArray<{ id: string; startsAt: string; endsAt: string }>, now: number): string | null {
-  const begun = moments.filter((moment) => Date.parse(moment.startsAt) <= now)
-    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
-  const on = begun.find((moment) => now < Date.parse(moment.endsAt)) ?? begun[0];
-  return on && now - Date.parse(on.endsAt) <= MOMENT_AFTERGLOW_MS ? on.id : null;
 }
 
 const marker = (bytes: Uint8Array) => `share-${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}-`;
