@@ -583,6 +583,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
   const sessionToken = await signSessionToken({
     profileId: identity.profileId,
     email: identity.email,
+    stays: true,
   });
 
   // Persist the matching server-side session row so `/api/auth/logout` can

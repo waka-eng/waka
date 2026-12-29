@@ -19,8 +19,8 @@ import { getCookie } from "hono/cookie";
 
 import { looksLikeAgentKey, lookupAgentKeySession } from "./agent-key-auth.js";
 import { looksLikeKeeperKey, lookupKeeperKeySession } from "./keeper-key-auth.js";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "./auth.js";
-import { type AuthenticatedSession, lookupSession } from "./session.js";
+import { buildSessionCookie, SESSION_COOKIE_NAME, type SessionPayload, verifySessionToken } from "./auth.js";
+import { type AuthenticatedSession, lookupSession, stayLonger } from "./session.js";
 import { firstVisitEnabled } from "./first-visit.js";
 import { getDb } from "./db.js";
 import { chargeCohortSpend, cohortSpendHold } from "./cohort-spend.js";
@@ -53,7 +53,7 @@ function readToken(c: Context): { token: string; source: "header" | "cookie" } |
 }
 
 /** Shared by both middlewares so they cannot drift. */
-async function resolveSessionFromToken(token: string): Promise<AuthenticatedSession | null> {
+async function resolveSessionFromToken(token: string): Promise<{ session: AuthenticatedSession; signed: SessionPayload } | null> {
   /* An agent's standing key, told apart by its prefix rather than by trying
      the JWT verify and falling through — the shapes are disjoint, so the
      cheap check routes the credential without spending a signature check.
@@ -62,7 +62,8 @@ async function resolveSessionFromToken(token: string): Promise<AuthenticatedSess
      keys are a way IN, never a wider set of powers once in). */
   const decoded = await verifySessionToken(token);
   if (!decoded?.sub) return null;
-  return lookupSession(token);
+  const session = await lookupSession(token);
+  return session ? { session, signed: decoded } : null;
 }
 
 /**
@@ -187,6 +188,7 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
      the victim made would land in the attacker's stack. A server-to-server
      credential has no business in a browser channel, so the shape is simply
      not a credential there. */
+  let own: Awaited<ReturnType<typeof resolveSessionFromToken>> = null;
   const session = looksLikeAgentKey(read.token)
     ? read.source === "header"
       ? await lookupAgentKeySession(read.token)
@@ -195,7 +197,7 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
       ? read.source === "header"
         ? await lookupKeeperKeySession(read.token)
         : null
-      : await resolveSessionFromToken(read.token);
+      : (own = await resolveSessionFromToken(read.token))?.session ?? null;
   if (!session) {
     return c.json({ error: "Authentication required" }, 401);
   }
@@ -223,6 +225,20 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
   await meterModelSpend(() => next(),
     async (micros) => { try { await chargeCohortSpend(getDb(), session.profile.id, micros, new Date()); } catch { recordOperationalFault('maintenance'); } },
     async () => (await cohortSpendHold(getDb(), session.account.id, new Date())) !== null);
+  /* THE LAST USE COUNTS (`stayLonger`), asked once the answer is made: signing
+     out, a new password and deleting the account have ended the row by then,
+     and what is not there is not given more days.
+     A browser is given them on `GET /api/auth/me` alone, which every opening
+     of WAKA asks first, because its cookie has to move with the row: an
+     answer that took ten seconds could otherwise put this person's cookie
+     back over the one somebody signed in with meanwhile. The app holds its
+     own token and has no cookie, so there any request counts. */
+  if (own && (read.source === "header" || (c.req.method === "GET" && c.req.path === "/api/auth/me"))) {
+    const until = await stayLonger(session, own.signed);
+    if (until && read.source === "cookie") {
+      c.header("Set-Cookie", buildSessionCookie(read.token, { maxAgeSeconds: (until.getTime() - Date.now()) / 1000 }), { append: true });
+    }
+  }
 };
 
 /**
