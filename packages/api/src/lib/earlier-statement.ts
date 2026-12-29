@@ -146,7 +146,7 @@ export async function confirmedPrinciples(db: Db, profileId: string, standing: r
 }
 
 /** The pattern that stands first on their device, when no question of the reading rests on it any more. */
-export async function standingPattern(db: Db, profileId: string, stands: string, like: string): Promise<{ id: string; statement: string } | null> {
+export async function standingSignal(db: Db, profileId: string, stands: string, like: string): Promise<{ id: string; statement: string } | null> {
   const [row] = await db.select({ id: signals.id, statement: signals.statement }).from(signals)
     .where(and(eq(signals.id, stands), eq(signals.profileId, profileId), personalSignalReadable(profileId))).limit(1);
   return row && saysAsTheyDo(row.statement, like) ? row : null;
