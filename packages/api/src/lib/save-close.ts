@@ -263,14 +263,14 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
  *                   really the nearest, and the person judges with their
  *                   own eyes;
  *   first_of_kind   nothing like it among their newest saves, this sitting's
- *                   too (`findRelatedEachSide`): said plainly, as a beginning;
+ *                   too (`findRelatedEachSide`). Not said since 2026-12-29, only
+ *                   known: one that comes back to it says so (`promiseKept`);
  *   null            its meaning was never read, it says too little to be a
  *                   kind of anything, or only this sitting holds one like
  *                   it: nothing can be said.
  */
 export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
-/** `keptPromise`: the earlier save was told it was the first of its kind
-    ("I'll keep it close"), and this is the save that comes back to it. */
+/** `keptPromise`: the earlier save was the first of its kind, and this is the save that comes back to it. */
 export interface SaveMoment { outcome: SaveMomentOutcome | null; link: { save: CloseSave; why: string | null; keptPromise?: true } | null;
   /** The save itself, in the words `link.save.ownLit` indexes. Only with a link. */
   own?: OwnShown }
@@ -284,11 +284,10 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
   const looking = await readLooking(db, profileId, inspirationId);
   if (!looking.candidates) return { outcome: null, link: null };
   if (looking.link) return { outcome: 'link_only', link: looking.link, ...(looking.own ? { own: looking.own } : {}) };
-  /* "Nothing like this yet. I'll tell you when something connects" fits any
-     one word (2026-12-28). A bare word is only saved. */
+  /* A bare word is not a kind of anything (2026-12-28), so nothing comes back to it. */
   const own = (await loadSaveMaterials(db, profileId, [inspirationId])).get(inspirationId);
   if (own && !own.attachments.length && oneWord(own.text)) return { outcome: null, link: null };
-  /* THE LOOKING LEFT OUT THIS SITTING, SO IT CANNOT SAY "NOTHING LIKE THIS YET"
+  /* THE LOOKING LEFT OUT THIS SITTING, SO IT CANNOT CALL THIS A FIRST
      (2026-12-28, walking a new student's first minutes: two thoughts on one
      thing, ten minutes apart, and the second was called the first of its kind).
      The same scan saw this sitting's too (the newest five hundred of theirs, as

@@ -90,10 +90,10 @@ export function HomeBar(props: {
   notice?: { text: string; onDismiss?: () => void; onOpen?: () => void; waiting?: 'said' | 'light' };
   /** The Saves circle: opens your saves. Absent at none or while unknown:
       the circle then keeps its place, unseen. */
-  pull?: { onOpen: () => void };
+  pull?: { onOpen: () => void; /** It wears its name: the first save just brought it in. */ named?: boolean };
   /** A tap on the creature lit what its line points to: the Save pill or
       Chat. Each new `n` plays the light once. */
-  beckon?: { n: number; to: 'save' | 'chat' };
+  beckon?: { n: number; to: 'save' | 'chat' | 'saves' };
   /** The creature asked something (a reading's "What's closer?"): the bar is
       where the answer is typed, never a new box. Escape or an empty Send
       puts it back. */
@@ -163,7 +163,9 @@ export function HomeBar(props: {
         <button type="button" className="waka-home-bar-round waka-home-bar-saves" aria-haspopup="dialog"
           aria-label={say('worldBarSaves')} title={say('worldBarSaves')}
           {...(props.pull ? { onClick: props.pull.onOpen } : { disabled: true, 'aria-hidden': true, 'data-none': '', ...(props.onChat ? { 'data-held': '' } : {}) })}>
+          {props.beckon?.to === 'saves' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
           <HomeActionIcon kind="saves" />
+          {props.pull?.named && !props.notice ? <span className="waka-home-bar-name" aria-hidden="true">{say('worldBarSaves')}</span> : null}
         </button>
         )}
         {props.answer ? <AnswerPill locale={props.locale} {...props.answer} /> : save ? (

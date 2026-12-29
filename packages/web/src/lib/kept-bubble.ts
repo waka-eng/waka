@@ -81,8 +81,9 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
  * seconds before the thought written about THIS save, so on a first day, when
  * every save is one sitting and none is "earlier", each of the first three was
  * told "Nothing like this yet" and the looking stopped with the real thought
- * unsaid. The plain line waits until there is truly nothing, and "Saved"
- * stands meanwhile. Read from one answer of the
+ * unsaid. AND SINCE 2026-12-29 NOTHING FOUND IS NOT SAID AT ALL: that line fits
+ * anything, so it was said of 181 in 184 invented painful ones, and no list of
+ * words closes that. "Saved" stands. Read from one answer of the
  * server:
  *
  *   null      nothing yet, or nothing known: "Saved" stands alone, no lights
@@ -98,17 +99,15 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
  *             has nothing to say of ends at "Saved" and not at a refusal.
  *             Only while the server says it is being written
  *   link      the earlier save, with its one line why or without. `kept`:
- *             that save had been the first of its kind, told it would be
- *             kept close, and this is the promise kept: the save arrives
- *             lit, and when no why stands the one line says so
+ *             that save had been the first of its kind, and this is
+ *             what it connects to at last: the save arrives lit, and
+ *             when no why stands the one line says so
  *   thought   WAKA's own thought about what they just saved, alone (founder,
  *             2026-12-28: WAKA brings the thought). It goes before an earlier
  *             save with no line of its own, and before the question
  *   help      they wrote, plainly, of not wanting to live: "Saved", and under the
  *             line one row to where somebody answers (2026-12-29). Nothing is
  *             said of the words, and it stands, so it cannot go while it is read
- *   first     nothing like it, and no thought came: one plain line, a
- *             beginning and not a failure
  *   ask       no earlier save, and the one question
  *
  * `gaveUp`: the looking outlasted the bubble's patience. It still ends in
@@ -125,7 +124,6 @@ export type SavedMoment =
   | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; /** These very words, on another day (`wroteBefore`). */ again?: true; asks?: readonly string[] }
   | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
   | { kind: 'help'; now: boolean }
-  | { kind: 'first' }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
 /* Whether there is something to compare is known in a moment. Until then only
@@ -146,7 +144,7 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
   if (answer.link) return { kind: 'link', save: answer.link.save, ...own, why: answer.link.why, kept: answer.link.keptPromise === true, ...(!answer.link.why && wroteBefore(answer.own?.words ?? '', answer.link.save) ? { again: true as const } : {}), ...(answer.link.why ? asks : {}) };
   const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
   if (ask) return { kind: 'ask', ask };
-  return answer.outcome === 'first_of_kind' ? { kind: 'first' } : null;
+  return null;
 }
 
 /** Whether what is shown is final: nothing more is looked for. */
