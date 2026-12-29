@@ -100,6 +100,7 @@ import {ReplyPicture} from './ReplyPicture';
 import {citedOnce} from '../lib/same-words';
 import type {DrawnFrom} from './ThoughtDrawing';
 import {dictationAvailable,useDictation} from '../lib/use-dictation';
+import {useFieldGrows} from '../lib/use-field-grows';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
@@ -329,7 +330,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      scrollHeight, 180))` written here — whose floor contradicted the CSS
      floor and whose cap contradicted the CSS cap. `field-sizing: content`
      between the two CSS bounds does the whole job, so the inline style that
-     fought them is gone rather than reconciled. */
+     fought them is gone rather than reconciled. An iPhone before iOS 26.2
+     does not know it, and is helped there alone (`use-field-grows`). */
   const run=async<T,>(work:(signal:AbortSignal)=>Promise<T>)=>{
     const owner=lifecycle.current,request=new AbortController(),abort=()=>request.abort();owner.signal.addEventListener('abort',abort,{once:true});const timer=window.setTimeout(abort,15000);
     const stopped=()=>rejectStopped(new Error('Conversation request stopped'));let rejectStopped!:(error:Error)=>void;
@@ -857,6 +859,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      spoken over one already typed joins it rather than replacing it. */
   const dictation=useDictation(()=>draftRef.current?.content??'',(text)=>edit(text),locale);
   const first=conversation?.initialPrinciple??focusPrinciple,canCompose=!id||Boolean(conversation);
+  useFieldGrows(editor,draft?.pending?'':draft?.content??'',canCompose&&!dictation.active);
   const lineSaysIt=Boolean(sending&&canCompose&&!limitReached&&reply.terminal!=='gone');
   const unsentWaits=Boolean(draft?.pending&&!busy);
   const full=(conversation?.revision??0)>=(generationEnabled?199:200);

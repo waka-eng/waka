@@ -1652,10 +1652,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    40vh floor an empty page writes on, so its link card stood in the lower
    half under 360px of nothing. With something attached the field is as
    tall as its words (one line when it has none, and it still takes
-   typing). Only where the field grows with its words, as above. */
-@supports (field-sizing: content) {
-  .waka-over--note:has(.jar-attachment-preview, .waka-note-picture, .jar-saved-attachment) .waka-note-page { min-height: 1lh; flex-shrink: 0; }
-}
+   typing). An iPhone before iOS 26.2 is grown by `use-field-grows`. */
+.waka-over--note:has(.jar-attachment-preview, .waka-note-picture, .jar-saved-attachment) .waka-note-page { min-height: 1lh; flex-shrink: 0; }
 /* NOTE-02: several pictures stood with no gap between them and ran on
    under the bar. One gap between them (`--sp-8`); the page's foot keeps
    the bar's height and its offset clear, so the last one ends above it. */
@@ -2287,13 +2285,11 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
 /* THE WORDS, THEN WHAT THEY BECAME (audit, 2026-12-06): an empty saved page
    keeps its 40vh to write on, but under a save that became something the
-   blank space pushed the line and its readings down against the bar. Only
-   where the field grows with its words: an older browser without
-   `field-sizing` keeps the floor rather than a two-row box that scrolls. */
-@supports (field-sizing: content) {
-  /* and it never shrinks for what follows: a tall drawing cut the save's second line in half */
-  .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; flex-shrink: 0; }
-}
+   blank space pushed the line and its readings down against the bar. An
+   older iPhone has no `field-sizing`; `use-field-grows` stands in for it.
+   And it never shrinks for what follows: a tall drawing cut the save's
+   second line in half. */
+.waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; flex-shrink: 0; }
 /* Who else kept this (task D3): each classmate's name in their own light. */
 .waka-who-else { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
 .waka-who-else-name { color: var(--ink-soft); text-shadow: 0 0 12px hsl(var(--who-hue) 70% 60% / 0.55); }
