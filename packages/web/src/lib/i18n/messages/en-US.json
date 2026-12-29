@@ -316,6 +316,8 @@
   "worldConversationTooLong": "Too long for one message. Send it in parts.",
   "worldConversationNew": "New chat",
   "worldConversationMovedOn": "This chat was deleted on another device. Your words are in a new one.",
+  "worldConversationMovedAll": "This chat was deleted on another device. What you were sending is in a new one.",
+  "worldConversationPhotoLeft": "A photo or file in a deleted chat couldn’t come along. Add it again.",
   "worldConversationNotConfirmed": "Couldn’t confirm it was sent. Your message is still here.",
   "worldConversationSendsAgain": "Not sure this sent. It will try again by itself.",
   "worldConversationNotSent": "Couldn’t send. Your words are still here.",

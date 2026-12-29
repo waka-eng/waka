@@ -1750,6 +1750,12 @@
 /* The corner mark keeps its corner: words scroll under the fade below it,
    never under the mark; while typing it steps aside with the saves. */
 .chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-scroll { margin-top: calc(var(--sp-48) + env(safe-area-inset-top)); }
+/* NOR DOES A TROUBLE LINE LIE UNDER IT (2026-12-29). MEASURED at 390: the line
+   that says where a deleted chat's words went took a second row, and its "New
+   chat" stood under this word and could not be pressed. */
+.chat-page[data-paper] > .chat-main:has(> .chat-past) > .chat-notice { margin-top: calc(var(--sp-48) + env(safe-area-inset-top)); }
+.chat-page[data-paper] > .chat-main:has(> .chat-past) > .chat-notice ~ :is(.chat-notice, .chat-scroll) { margin-top: 0; }
+.waka-page[data-keyboard] .chat-page[data-paper] > .chat-main:has(> .chat-past) > .chat-notice { margin-top: var(--sp-8); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-past { display: none; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-scroll { margin-top: 0; }
 /* THE PERSON'S LATEST WORDS, SAVED IN ONE PRESS: one quiet word beside

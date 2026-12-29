@@ -15,6 +15,7 @@ import {createConversation,fetchConversation,saveConversationMessage} from './ap
 import {noteChatOn} from './chat-subjects';
 import {moveToNewChat,clearConversationDraft,pendingConversationDrafts,type PendingConversationDraft} from './conversation-drafts';
 import {clearDraftLineage} from './draft-lineage';
+import {letGoOfBytes} from './staged-bytes';
 import type {ProfileStorageScope} from './profile-storage';
 
 const held=new Map<string,number>(),refused=new Set<string>(),watchers=new Set<()=>void>();
@@ -52,11 +53,11 @@ export async function flushChatMessages(scope:ProfileStorageScope,signal:AbortSi
   for(const row of waiting(scope)){
     if(signal.aborted)return;
     if(held.has(keyOf(scope,row.journal)))continue;
-    try{await send(scope,row,signal);clearConversationDraft(row);clearDraftLineage(scope,row.key);}
+    try{await send(scope,row,signal);clearConversationDraft(row);letGoOfBytes(row.value.attachments);clearDraftLineage(scope,row.key);}
     catch(reason){
       if(signal.aborted||!(reason instanceof ApiError)||reason.status===0||reason.status===401||reason.status===408||reason.status===429&&reason.code!=='conversation_full'||reason.status>=500)return;
       /* its chat is gone: the words wait in a new one, never in a chat nobody can open */
-      if((reason.status===404||reason.status===410)&&!row.journal.startsWith('new:')&&moveToNewChat(scope,row.journal))continue;
+      if((reason.status===404||reason.status===410)&&!row.journal.startsWith('new:')&&await moveToNewChat(scope,row.journal))continue;
       refused.add(row.value.id);
     }
   }
