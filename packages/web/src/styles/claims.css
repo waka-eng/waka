@@ -5123,6 +5123,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-share-pictures { --share-h: clamp(76px, 45dvh - 222px, 160px); display: flex; justify-content: center; gap: var(--sp-6); width: 0; min-width: 100%; margin-block: var(--sp-8) var(--sp-4); }
 .waka-share-pictures > img { display: block; flex: 0 1 76px; min-width: 0; aspect-ratio: 1; border-radius: var(--sp-12); object-fit: cover; }
 .waka-share-pictures[data-one] > img { flex: none; aspect-ratio: auto; height: var(--share-h); min-width: calc(var(--share-h) * 0.8); max-width: 100%; }
+.waka-share-undrawn { display: grid; place-items: center; flex: 0 1 76px; min-width: 0; aspect-ratio: 1; border-radius: var(--sp-12); background: color-mix(in srgb, currentColor 8%, transparent); }
+.waka-share-undrawn > svg { width: 22px; height: 22px; }
 .waka-share-pictures:has(+ .jar-char-bubble-of) { --share-h: clamp(56px, 45dvh - 270px, 112px); }
 .waka-share-pictures + .waka-share-said { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

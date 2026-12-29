@@ -103,7 +103,7 @@ it('one that cannot be converted says so, once, and stays as it was', async () =
 });
 it('a file store that fails for a moment is asked again, never written down as cannot', async () => {
   const me = await person(), mine = await photo(me), bytes = files.get(mine.key)!;
-  files.delete(mine.key); expect((await open(me, mine.id)).status).toBe(503);
+  files.delete(mine.key); expect(await open(me, mine.id)).toMatchObject({ status: 503, code: 'photo_not_yet' });
   files.set(mine.key, bytes); expect((await open(me, mine.id)).status).toBe(200);
 });
 it('one whose maker died is made by the next, once its turn is over', async () => {
@@ -138,15 +138,15 @@ it('erasing the account erases it, and leaves another person’s', async () => {
   expect(await eraseAccount(me.accountId, { db: t.db as never })).toBe(true);
   expect([...files.keys()].sort()).toEqual([theirs.key, seenKey(theirs.key)].sort());
 });
-it('a photo not saved yet is looked at and kept nowhere', async () => {
-  const me = await person(), send = (who: Who, body: Buffer | Uint8Array, type = 'image/heic') => app(who).request('/api/attachments/seen', { method: 'POST', headers: { 'Content-Type': type }, body: new Uint8Array(body) });
-  const ledger = async () => (await t.sql`SELECT count(*)::int AS n FROM attachment_objects`)[0]!.n, was = await ledger();
-  const seen = await send(me, PHOTO);
-  expect([seen.status, seen.headers.get('content-type'), Buffer.from(await seen.arrayBuffer()).subarray(0, 3).toString('hex')]).toEqual([200, 'image/jpeg', 'ffd8ff']);
-  expect((await send(me, new Uint8Array(500))).status).toBe(422);
-  expect((await send(me, PHOTO, 'image/png')).status).toBe(415);
-  expect((await send(me, new Uint8Array(4_400_001))).status).toBe(413);
-  expect((await send({ ...me, extra: { keyScoped: true } }, PHOTO)).status).toBe(403);
-  expect((await send({ ...me, type: 'agent' }, PHOTO)).status).toBe(403);
-  expect(asked).toEqual([]); expect(await ledger()).toBe(was);
+it('eight photos asked for at once: whoever is told "not yet" gets it by asking again, and each is made once', async () => {
+  const me = await person(), photos = []; for (let at = 0; at < 8; at++) photos.push(await photo(me));
+  /* All eight are read from the store before any is handed over, so they reach the line together. */
+  let here = 0, all = () => {}; const together = new Promise<void>(done => { all = done; });
+  before = what => { if (!what.startsWith('GET') || here >= 8) return; if (++here === 8) all(); return together; };
+  const first = await Promise.all(photos.map(one => open(me, one.id)));
+  /* How many are past the line depends on this machine; whichever they are, they are told to ask again. */
+  expect(first.every(one => one.status === 200 || one.status === 503 && one.code === 'photo_not_yet')).toBe(true);
+  let rounds = 0, left = photos.filter((_, at) => first[at]!.status !== 200);
+  while (left.length && ++rounds < 5) { const said = await Promise.all(left.map(one => open(me, one.id))); left = left.filter((_, at) => said[at]!.status !== 200); }
+  expect(left).toEqual([]); for (const one of photos) expect(count(`PUT ${seenKey(one.key)}`)).toBe(1);
 });

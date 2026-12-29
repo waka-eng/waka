@@ -24,10 +24,6 @@ it('carries its colours and nothing about where, when or with what', async () =>
   expect(seen.includes('ICC_PROFILE')).toBe(true);
   expect(Buffer.from(await heifPicture(file('synthetic.heic'))).includes('ICC_PROFILE')).toBe(false);
 });
-it('is made no larger than asked, keeping its shape', async () => {
-  const seen = jpeg.decode(await heifPicture(file('turned.heic'), 48));
-  expect([seen.width, seen.height]).toEqual([32, 48]); expect(at(seen, 16, 5)[0]).toBeGreaterThan(180);
-});
 it('one at a time, a few in line, and a broken one does not stop the next', async () => {
   const photo = file('turned.heic');
   const all = await Promise.allSettled([heifPicture(photo.slice(0, 300)), heifPicture(photo), heifPicture(new Uint8Array(5000)), heifPicture(photo), heifPicture(photo)]);

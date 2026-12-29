@@ -2,13 +2,15 @@
  * THE PICTURES A SHARE BROUGHT, in WAKA's bubble, before anything is saved:
  * exactly what "Just save it" will keep (`ShareArrival`, `share-worker`).
  */
+import { useEffect, useState } from 'react';
+
 import { t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { inspectInspirationPhoto, PhotoRefused } from '../lib/inspiration-photo';
 import { inspirationInputMedia } from '../lib/inspiration-input';
 import { KEEP_FILE_LIMIT } from '../lib/keep-ready';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
-import { usePictureUrl } from '../lib/heic';
 import { takeSharedPictures } from '../lib/shared-pictures';
+import { HomeActionIcon } from './HomeActionIcon';
 import type { SharedPayload } from './ShareArrival';
 
 /**
@@ -33,14 +35,25 @@ export async function takeSharedOffer(payload: SharedPayload, text: string): Pro
 }
 
 export function SharedPictures({ pictures, locale }: { pictures: InspirationDraftMedia[]; locale: SupportedLocale }): JSX.Element | null {
+  const [undrawn, setUndrawn] = useState<ReadonlySet<Blob>>(() => new Set());
   if (!pictures.length) return null;
-  return <span className="waka-share-pictures" data-one={pictures.length === 1 || undefined}>
-    {pictures.map((picture) => <SharedPicture key={picture.id} picture={picture} locale={locale} />)}
-  </span>;
+  return <>
+    <span className="waka-share-pictures" data-one={pictures.length === 1 || undefined}>
+      {pictures.map((picture) => <SharedPicture key={picture.id} picture={picture} locale={locale} undrawn={Boolean(picture.blob && undrawn.has(picture.blob))}
+        onUndrawn={() => { const { blob } = picture; if (blob) setUndrawn(was => new Set([...was, blob])); }} />)}
+    </span>
+    {/* A HEIC in a browser that cannot draw one: it still saves, and that is said once. */}
+    {pictures.some(({ blob }) => blob && undrawn.has(blob)) ? <span className="jar-char-bubble-of">{t(locale, 'worldComposerPhotoPreviewFailed')}</span> : null}
+  </>;
 }
-function SharedPicture({ picture, locale }: { picture: InspirationDraftMedia; locale: SupportedLocale }): JSX.Element | null {
-  const { url, failed, onError } = usePictureUrl(picture.blob);
-  /* One this phone has no way to show: it still saves, and says so. */
-  if (failed) return <span className="jar-char-bubble-of">{t(locale, 'worldComposerPhotoPreviewFailed')}</span>;
-  return url ? <img src={url} alt={t(locale, 'worldPhotoSpoken')} onError={onError} /> : null;
+function SharedPicture({ picture, locale, undrawn, onUndrawn }: { picture: InspirationDraftMedia; locale: SupportedLocale; undrawn: boolean; onUndrawn: () => void }): JSX.Element | null {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!picture.blob) return;
+    const made = URL.createObjectURL(picture.blob);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [picture.blob]);
+  if (undrawn) return <span className="waka-share-undrawn" role="img" aria-label={t(locale, 'worldPhotoSpoken')}><HomeActionIcon kind="photo" /></span>;
+  return url ? <img src={url} alt={t(locale, 'worldPhotoSpoken')} onError={onUndrawn} /> : null;
 }

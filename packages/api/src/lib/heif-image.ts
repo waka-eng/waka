@@ -81,7 +81,7 @@ export async function heifInferenceJpeg(bytes:Uint8Array, byteLimit:number):Prom
  * before it leaves the decoder's memory. */
 const SEEN_PIXELS=50_000_000,SEEN_SIDE=16_384;
 /** As sharp as four times over on a phone; the original stays for the rest. */
-export const SEEN_EDGE=4096;
+const SEEN_EDGE=4096;
 const WAITING_AT_MOST=4;
 let last:Promise<unknown>=Promise.resolve(),waiting=0;
 
@@ -91,15 +91,15 @@ let last:Promise<unknown>=Promise.resolve(),waiting=0;
  * It carries the pixels and, where the photo is in it, the name of its colours:
  * no place, no device, no time.
  */
-export async function heifPicture(bytes:Uint8Array, edge=SEEN_EDGE):Promise<Uint8Array>{
+export async function heifPicture(bytes:Uint8Array):Promise<Uint8Array>{
   if(!bytes.length)throw new HeifImageError(false);
   if(waiting>=WAITING_AT_MOST)throw new HeifImageError(true);
   waiting++;
-  const turn=last.then(()=>drawn(bytes,edge));
+  const turn=last.then(()=>drawn(bytes));
   last=turn.catch(()=>undefined);
   try{return await turn;}finally{waiting--;}
 }
-async function drawn(bytes:Uint8Array,edge:number):Promise<Uint8Array>{
+async function drawn(bytes:Uint8Array):Promise<Uint8Array>{
   /* Its own decoder each time: this memory grows and is never given back while it lives. */
   const heif=await heifModule().catch(()=>{throw new HeifImageError(true);});
   const decoder=new heif.HeifDecoder();
@@ -112,7 +112,7 @@ async function drawn(bytes:Uint8Array,edge:number):Promise<Uint8Array>{
     const result=await heif.heif_js_decode_image2(primary.handle,heif.heif_colorspace.heif_colorspace_RGB,heif.heif_chroma.heif_chroma_interleaved_RGB);
     const plane=result?.channels?.[0];
     if(!plane||result?.code||plane.width!==width||plane.height!==height)throw new HeifImageError(false);
-    const pixels=scaled(plane,edge);
+    const pixels=scaled(plane);
     heif.heif_image_release(result!.image);
     return withColours(jpeg.encode(pixels,85).data,bytes);
   }catch{throw new HeifImageError(false);}
@@ -124,8 +124,8 @@ async function drawn(bytes:Uint8Array,edge:number):Promise<Uint8Array>{
   }
 }
 /** Read straight from the decoder's memory, so the whole photo is never held twice. */
-function scaled({data,width,height,stride}:Channel,edge:number){
-  const by=Math.min(1,edge/Math.max(width,height)),w=Math.max(1,Math.round(width*by)),h=Math.max(1,Math.round(height*by));
+function scaled({data,width,height,stride}:Channel){
+  const by=Math.min(1,SEEN_EDGE/Math.max(width,height)),w=Math.max(1,Math.round(width*by)),h=Math.max(1,Math.round(height*by));
   const out=Buffer.allocUnsafe(w*h*4);
   for(let y=0,o=0;y<h;y++){
     const top=Math.floor(y*height/h),bottom=Math.max(top+1,Math.floor((y+1)*height/h));

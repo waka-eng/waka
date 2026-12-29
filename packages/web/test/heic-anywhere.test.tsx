@@ -1,28 +1,30 @@
 // @vitest-environment jsdom
 /** WHAT THIS MOCKS, AND WHY (gate G6): `Image` is the browser asked whether it
  * draws HEIC (jsdom draws nothing), `fetch` is the wire, answering as the
- * attachments routes do, `URL` has the blob half jsdom lacks, `Blob` and `File` are
+ * attachments routes do (`navigator`'s beacon and `XMLHttpRequest` are watched
+ * beside it), the clock is held where waiting is the question, `URL` has the blob half jsdom lacks, `Blob` and `File` are
  * Node's, whose bytes can be read, and
  * `IntersectionObserver` says everything is on screen. The client, the
- * thumbnail store, the pages, the composer's picture and the download are real.
+ * thumbnail store, the pages, the composer and the download are real.
  * Every place was also walked in a real browser with real HEIC files, by hand. */
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
-import { act, type ReactNode } from 'react';
+import { act, type ComponentProps, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { InspirationComposer } from '../src/components/InspirationComposer';
 import { MessageAttachments } from '../src/components/MessageAttachments';
 import { NotePicture } from '../src/components/NotePicture';
 import { SavedPhoto } from '../src/components/SavedPhoto';
 import { SharedPictures } from '../src/components/SharedPictures';
 import { fetchAttachmentUrl, NOT_THE_ORIGINAL } from '../src/lib/api/attachments';
-import { drawnAs } from '../src/lib/heic';
 import { downloadOriginal, forgetPictureStore, freshPictureUrl } from '../src/lib/picture-download';
 import { ThumbnailProvider } from '../src/lib/thumbnail-reads';
 
+let limit = 99, making = 0;
 let asked: string[], probes: number, draws = false, broken: boolean, host: HTMLElement, root: Root;
 const RealURL = URL;
 beforeEach(() => {
-  asked = []; probes = 0; draws = false; broken = false; forgetPictureStore(); localStorage.clear();
+  limit = 99; making = 0; asked = []; probes = 0; draws = false; broken = false; forgetPictureStore(); localStorage.clear();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal('Image', class { onload?: () => void; onerror?: () => void; naturalWidth = 48;
     set src(value: string) { expect(value).toMatch(/^data:image\/heic;base64,/); probes++; queueMicrotask(() => draws ? this.onload?.() : this.onerror?.()); } });
@@ -31,18 +33,24 @@ beforeEach(() => {
   vi.stubGlobal('URL', class extends RealURL { static createObjectURL(blob: Blob) { return `blob:${blob.type}`; } static revokeObjectURL() {} });
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     const url = String(input); asked.push(`${init.method ?? 'GET'} ${url.replace(/^.*\/api/, '')}`);
-    if (url.endsWith('/attachments/seen')) return broken ? new Response('{}', { status: 422 }) : new Response(new Blob(['small'], { type: 'image/jpeg' }));
     if (url.startsWith('https://bucket.test')) return new Response(new Blob(['the photo'], { type: 'image/heic' }));
     const id = /attachments\/([^/]+)\/url/.exec(url)![1]!, jpeg = url.includes('as=jpeg');
     if (jpeg && broken) return new Response(JSON.stringify({ error: 'no', code: 'photo_only_original' }), { status: 422 });
+    if (jpeg && making >= limit) return new Response(JSON.stringify({ error: 'no', code: 'photo_not_yet' }), { status: 503 });
+    if (jpeg && limit < 99) { making++; await new Promise(done => setTimeout(done, 1_500)); making--; }
     return new Response(JSON.stringify({ attachmentId: id, url: `https://bucket.test/${id}${jpeg ? '.seen.jpg' : ''}`, ...(id.startsWith('plain') ? {} : { heic: true }) }));
   }));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const show = async (what: ReactNode) => { await act(async () => root.render(<ThumbnailProvider owner="a:p">{what}</ThumbnailProvider>)); await act(async () => { await new Promise(done => setTimeout(done, 20)); }); };
 const src = () => host.querySelector('img')?.getAttribute('src') ?? null;
 const heic = () => new File(['a photo'], 'IMG_1.HEIC', { type: 'image/heic' });
+const none = () => {};
+const composer = { text: '', linkText: '', onLinkText: none, locale: 'ko-KR', public: false, ready: true, fileDraftsAvailable: true, busy: false, error: '', uploadingId: null, inputRef: null,
+  save: { phase: 'idle', pending: null, busy: false, start: none, retry: none, check: none, dismiss: none, resetInvalid: none, editRejected: none },
+  recording: { phase: 'idle', seconds: 0, error: '', notice: '', start: none, stop: none, cancel: none },
+  onText: none, onFiles: none, onRetryFile: none, onChooseRecording: none, onRemove: none, onVisibility: none, onClose: none, onBack: none, onSubmit: none, onKeyDown: none, onForkDraft: none, draftConflict: false } as unknown as ComponentProps<typeof InspirationComposer>;
 const message = { id: 'p-1', type: 'image', name: 'a.heic', size: 9, contentType: 'image/heic', conversationId: 'c', messageId: 'm', staged: false, createdAt: '2026-10-16T00:00:00.000Z' } as never;
 
 it('a browser that draws HEIC is asked for nothing more than before', async () => {
@@ -78,13 +86,40 @@ it('one that can be shown nowhere else says so, with the original in reach, and 
   await show(<MessageAttachments attachments={[message]} locale="en-US" />);
   expect(host.querySelector<HTMLAnchorElement>('a.chat-attachment-file')?.href).toBe('https://bucket.test/p-1');
 });
-it('one not saved yet is shown too, asked for once, and what was shown is there for the list', async () => {
-  const blob = heic(), picture = { id: 'one', type: 'image' as const, name: 'IMG_1.HEIC', blob };
-  await show(<SharedPictures pictures={[picture]} locale="en-US" />); expect(src()).toBe('blob:image/jpeg');
-  await show(<SharedPictures pictures={[{ ...picture, id: 'again' }]} locale="en-US" />); expect(src()).toBe('blob:image/jpeg');
-  expect(asked).toEqual(['POST /attachments/seen']); expect(drawnAs(blob).type).toBe('image/jpeg'); expect(blob.type).toBe('image/heic');
+/* NOTHING A PERSON HOLDS LEAVES BEFORE THEY SAVE: no request of any kind, however it is carried. */
+it.each(['the share bubble', 'the composer'])('a photo held and not saved yet goes nowhere: %s', async where => {
+  const beacon = vi.fn(), opened = vi.fn();
+  vi.stubGlobal('navigator', new Proxy(navigator, { get: (from, key) => key === 'sendBeacon' ? beacon : Reflect.get(from, key) as unknown }));
+  vi.spyOn(XMLHttpRequest.prototype, 'open').mockImplementation(opened as never);
+  const picture = { id: 'one', type: 'image' as const, name: 'IMG_1.HEIC', blob: heic() };
+  await show(where === 'the share bubble' ? <SharedPictures pictures={[picture, { ...picture, id: 'two', blob: heic() }]} locale="ko-KR" />
+    : <InspirationComposer {...composer} media={[picture]} />);
+  for (const image of host.querySelectorAll('img')) { expect(image.getAttribute('src')).toBe('blob:image/heic'); await act(async () => image.dispatchEvent(new Event('error'))); }
+  await act(async () => { await new Promise(done => setTimeout(done, 50)); });
+  expect([asked, beacon.mock.calls, opened.mock.calls]).toEqual([[], [], []]);
+  expect(host.querySelector('img')).toBeNull();
+  expect(host.querySelectorAll(where === 'the share bubble' ? '.waka-share-undrawn svg' : '.jar-tile-undrawn svg')).toHaveLength(where === 'the share bubble' ? 2 : 1);
+  expect(host.textContent!.split('원본은 그대로 저장할 수 있어요.')).toHaveLength(2); expect(host.textContent).not.toContain('HEIC');
 });
-it('one not saved yet that has no other form says it will still be saved', async () => {
-  broken = true; await show(<SharedPictures pictures={[{ id: 'one', type: 'image', blob: heic() }]} locale="en-US" />);
-  expect(src()).toBeNull(); expect(host.textContent).toContain('can still be saved');
+it('eight at once past a server that takes a few: every one comes, by itself, and few are asked for', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  try {
+    limit = 1; const ids = Array.from({ length: 8 }, (_, at) => `p-${at}`);
+    await act(async () => root.render(<ThumbnailProvider owner="a:p">{ids.map(id => <SavedPhoto small key={id} id={id} />)}</ThumbnailProvider>));
+    let most = 0, before = 0;
+    for (let second = 0; second < 60; second++) { await act(async () => { await vi.advanceTimersByTimeAsync(1_000); }); most = Math.max(most, asked.length - before); before = asked.length; }
+    expect([...host.querySelectorAll('img')].map(image => /p-\d/.exec(image.src)![0])).toEqual(ids);
+    expect(most, 'three tiles at a time, two questions each').toBeLessThanOrEqual(8); expect(asked.length).toBeLessThanOrEqual(8 * 2 + 20);
+    const settled = asked.length; await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); expect(asked).toHaveLength(settled);
+  } finally { vi.useRealTimers(); }
+});
+it('a server that never gets to it is asked a few times and then left alone', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  try {
+    limit = 0; const read = fetchAttachmentUrl('p-1').catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(120_000); expect(await read).toMatchObject({ code: 'photo_not_yet' }); expect(asked).toHaveLength(8);
+    const leave = new AbortController(), left = fetchAttachmentUrl('p-2', leave.signal).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(100); leave.abort(); await left; const then = asked.length;
+    await vi.advanceTimersByTimeAsync(60_000); expect(asked, 'nobody is there to see it').toHaveLength(then);
+  } finally { vi.useRealTimers(); }
 });

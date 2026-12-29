@@ -4365,8 +4365,11 @@ The browser is asked whether it draws HEIC, by handing it a tiny one, and only
 when there is one to show. If it cannot, the server makes one JPEG beside the
 photo, once, and every place that shows a picture is given that address.
 Download, export and files stay the original, and what deletes the photo
-deletes both. One that has no other form says so and offers the original.
-**Held by** `heif-image`, `attachment-seen`, `heic-anywhere`. **Look next** at
+deletes both. Many at once wait their turn and come by themselves. One that has
+no other form says so and offers the original. One still held, not saved, goes
+nowhere to be looked at: it shows the photo's mark and that it still saves.
+**Held by** `heif-image`, `heif-image-guards`, `attachment-seen`,
+`heic-anywhere`. **Look next** at
 recordings: a voice note made on one phone and silent on another is this law.
 
 ## How to use this
