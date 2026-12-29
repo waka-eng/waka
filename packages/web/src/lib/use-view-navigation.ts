@@ -30,7 +30,14 @@ export function useViewNavigation(scope: string | null) {
   /** Whether a traversal asked from `key` may still land (one that never
       does stops counting, so a close is never a dead press for good). */
   const traversing = (key: string) => Boolean(traversal.current && traversal.current.from === key && Date.now() - traversal.current.at < POP_LIMIT_MS);
-  useEffect(() => { if (traversal.current?.from !== location.key) traversal.current = null; }, [location.key]);
+  /* THE ADDRESS A PRESS ASKED FOR, until the router has drawn it (2026-12-30).
+     The world writes down where it is a moment after anything changes; on a
+     slow phone that came before the note's own address had been drawn, so it
+     PUSHED the note a second time, and closing after the save stepped back
+     onto an empty copy of it: the note stood open and WAKA was never seen
+     (5 of 20 first saves, slowed 2 to 4 times). The press has already said it. */
+  const asked = useRef<{ from: string; at: number } | null>(null);
+  useEffect(() => { if (traversal.current?.from !== location.key) traversal.current = null; if (asked.current?.from !== location.key) asked.current = null; }, [location.key]);
   /** Whether this entry is an open note pushed over the archive's list. */
   const noteOverList = (current: typeof latest.current, before: ViewLocation | null, stored: StoredView | undefined) =>
     Boolean(before?.note && stored?.scope === current.scope && stored.noteFrom === viewHref({ ...before, note: null }));
@@ -41,6 +48,7 @@ export function useViewNavigation(scope: string | null) {
   const write = useCallback((next: ViewLocation, options: WriteOptions = {}) => {
     const current = latest.current;
     if (!current.scope) return;
+    if (options.observed && asked.current?.from === current.location.key && Date.now() - asked.current.at < POP_LIMIT_MS) return;
     next = personalView(next, current.scope?.split(':').at(-1)) ?? EMPTY_VIEW;
     const to = viewHref(next);
     const previous = current.location.pathname + current.location.search;
@@ -58,6 +66,7 @@ export function useViewNavigation(scope: string | null) {
        and the list is on top. */
     if (options.replace && nextNote && noteOverList(current, before, stored) && viewHref({ ...next, note: null }) !== stored!.noteFrom) return;
     own.current = options.observed ? to : null;
+    if (!options.observed) asked.current = { from: current.location.key, at: Date.now() };
     const composerFrom = next.compose ? (!before?.compose && !options.replace ? previous
       : stored?.scope === current.scope ? stored.composerFrom : undefined) : undefined;
     const shareFrom=next.sharePrinciple?(!before?.sharePrinciple&&!options.replace?previous:stored?.scope===current.scope?stored.shareFrom:undefined):undefined;

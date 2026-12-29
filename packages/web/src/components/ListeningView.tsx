@@ -3,9 +3,8 @@
  *
  * "when saving via speech, i want the UI to feel very clearly it's listening
  * and the text shows up subtly (not the same design as typing)". So while
- * the microphone is open the note gives way to this: the creature, a soft
- * light breathing around it (the one motion here, and it explains: the
- * microphone is open), a small "Listening…", and the words arriving in
+ * the microphone is open the note gives way to this: the creature leaning in,
+ * a small "Listening…", and the words arriving in
  * lighter ink — no box, no caret. "Done" is a word, never filled. On Done
  * the words drop into the note as ordinary text.
  *
@@ -14,7 +13,7 @@
  * "space feels so limited i dont feel like i can talk for hours". The words
  * were one short centred line under a 120px creature, pinned to the bottom
  * of the note. Now the words ARE the view: the whole screen between a small
- * header (the creature, still breathing, and "Listening…") and Done at the
+ * header ("Listening…") and, under them, WAKA and Done at the
  * bottom, a left-aligned page at reading size on the product's 640px
  * measure, scrolling as long as you talk. Newest words at the bottom, kept
  * in view as they arrive, unless you have scrolled up to reread: then the
@@ -31,7 +30,7 @@
  * are read on demand, never re-announced with every guess the engine makes.
  *
  * Shared by the notepad, a saved note and a chat. Under reduced motion the
- * light holds still and words appear without fading. (A live level from the
+ * creature holds one pose and words appear without fading. (A live level from the
  * microphone is not drawn: speech recognition does not hand the page the
  * audio, and opening the microphone a second time to measure it would ask
  * for it twice.)
@@ -39,8 +38,27 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { t, type SupportedLocale } from '../lib/locales';
+import '../character/answers';
+import { CREATURE_MARK, CREATURE_PRESENT } from '../character/sizes';
 import { Companion } from './Companion';
 import type { Dictation } from '../lib/use-dictation';
+
+/** THE ONE SWITCH for WAKA answering while they talk (founder, 2026-11-30: "I
+    don't want the creature to react to it just yet"; it leans in since
+    2026-12-30). False: it stands straight and does nothing, everywhere they
+    can talk. Leaning, it is still while they are silent. */
+const WAKA_LISTENS: boolean = true;
+
+/** Where in `words` a press landed, in letters; null where it cannot be told. */
+function letterAt(words: HTMLElement, x: number, y: number): number | null {
+  const page = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null; caretRangeFromPoint?: (x: number, y: number) => Range | null };
+  const spot = page.caretPositionFromPoint?.(x, y), old = spot ? null : page.caretRangeFromPoint?.(x, y);
+  const node = spot?.offsetNode ?? old?.startContainer, offset = spot?.offset ?? old?.startOffset ?? 0;
+  if (!node || !words.contains(node)) return null;
+  const before = document.createRange();
+  before.setStart(words, 0); before.setEnd(node, offset);
+  return before.toString().length;
+}
 
 /** How long an unchanged tail waits before it reads as settled. */
 const SETTLE_MS = 1400;
@@ -76,13 +94,20 @@ export function ListeningView(props: {
   /** The words heard so far — the draft as dictation writes it. */
   words: string;
   onDone: () => void;
+  /** Where the press that ends it is also the save (a new inspiration, 2026-12-30:
+      Done, then Save, was one press too many). Escape still only ends it, and
+      the words stand in the note to be put right. Absent: Done. */
+  onSave?: () => void;
+  /** Their own words pressed: the listening ends and the note opens on them, the
+      caret at that letter (null: at the end). A misheard word is put right
+      before it is saved (2026-12-30). */
+  onMend?: (at: number | null) => void;
   /** Pause, Resume and Discard beside Done, where the session offers them. */
   dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'>;
-  /** False on the save page, where nothing speaks or listens back (founder,
-      2026-11-30: "I don't want the creature to react to it just yet"). */
-  creature?: boolean;
 }): JSX.Element {
   const held = props.dictation?.held ?? false;
+  /* The two sizes it has; the small one where the words need the height. */
+  const [size] = useState(() => window.innerHeight < 480 ? CREATURE_MARK : CREATURE_PRESENT);
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   const root = useRef<HTMLDivElement>(null), done = useRef<HTMLButtonElement>(null);
   const page = useRef<HTMLDivElement>(null), following = useRef(true);
@@ -105,9 +130,10 @@ export function ListeningView(props: {
     return () => clearTimeout(timer);
   }, [seen]);
 
+  const mends = props.words.trim() ? props.onMend : undefined;
   const words = props.words, recent = recentStart(words, settled);
 
-  useEffect(() => { done.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { (done.current?.disabled ? root.current : done.current)?.focus({ preventScroll: true }); }, []);
   /* ═══ A FULL-SCREEN LAYER: EVERYTHING BEHIND IT IS INERT (nav system) ═══
      The view covers the page that opened it, so nothing behind it may be
      reached by Tab or a screen reader while it is open: every sibling on
@@ -152,7 +178,7 @@ export function ListeningView(props: {
   };
 
   return (
-    <div ref={root} className={held ? 'waka-listening waka-listening--held' : 'waka-listening'} role="group" aria-label={say('worldListening')} data-quiet={words.trim() ? undefined : ''}
+    <div ref={root} className={held ? 'waka-listening waka-listening--held' : 'waka-listening'} role="group" tabIndex={-1} aria-label={say('worldListening')} data-quiet={words.trim() ? undefined : ''}
       /* ESCAPE IS DONE (nav system R3), and it stops here: it must not reach
          the page under the view and close the note mid-dictation. */
       onKeyDown={event => {
@@ -160,28 +186,31 @@ export function ListeningView(props: {
         event.preventDefault(); event.stopPropagation(); props.onDone();
       }}>
       <div className="waka-listening-head">
-        {/* THE LIGHT STAYS WHEN THE CREATURE DOES NOT (2026-12-28): without
-            it the save page's microphone was open behind a black screen and
-            one small grey word. */}
-        <span className="waka-listening-being" data-alone={props.creature === false ? "" : undefined} aria-hidden="true">
-          <span className="waka-listening-light" />
-          {props.creature === false ? null : <Companion size={40} label="" pressable={false} />}
-        </span>
         <p className="waka-listening-label" role="status">{say(held ? 'worldListeningPaused' : 'worldListening')}</p>
       </div>
       <div ref={page} className="waka-listening-page" onScroll={onScroll}>
-        <p className="waka-listening-words">
+        <p className="waka-listening-words" data-mends={mends ? '' : undefined}
+          onClick={mends ? event => { if (getSelection()?.isCollapsed !== false) mends(letterAt(event.currentTarget, event.clientX, event.clientY)); } : undefined}>
           {recent > 0 ? <span className="waka-listening-earlier">{words.slice(0, recent)}</span> : null}
           {settled > recent ? <span className="waka-listening-recent">{words.slice(recent, settled)}</span> : null}
           {words.length > settled ? <span key={settled} className="waka-listening-arriving">{words.slice(settled)}</span> : null}
         </p>
+        {/* The same press, for a keyboard and a screen reader: the words stay words to read. */}
+        {mends ? <button type="button" className="sr-only waka-listening-mend" onClick={() => mends(null)}>{say('worldListeningMend')}</button> : null}
       </div>
+      {/* ═══ WAKA LISTENS (2026-12-30) ═══ It stands under the words, leaning
+          up to them, a hand at its ear, and dips at each word that arrives. It
+          hears WORDS and never loudness: the microphone is not opened for it.
+          Paused, it stands straight; `WAKA_LISTENS` turns it off. It takes the place of a light on the save
+          page (founder, 2026-11-30: "I don't want the creature to react to it
+          just yet") and of a small one that stood still in the chats. */}
+      <div className="waka-listening-being" aria-hidden="true" style={{ ['--being' as string]: `${size}px` }}><Companion size={size} label="" pressable={false} hearing={!WAKA_LISTENS || held ? undefined : words.split(/\s+/).filter(Boolean).length} /></div>
       <div className={props.dictation ? 'waka-listening-foot waka-listening-foot--row' : 'waka-listening-foot'}>
         {props.dictation ? <>
           <button type="button" className="waka-listening-act" onClick={props.dictation.discard}>{say('worldListeningDiscard')}</button>
           <button type="button" className="waka-listening-act" onClick={held ? props.dictation.resume : props.dictation.pause}>{say(held ? 'worldListeningResume' : 'worldListeningPause')}</button>
         </> : null}
-        <button ref={done} type="button" className="waka-listening-done" onClick={props.onDone}>{say('worldComposerDictateStop')}</button>
+        <button ref={done} type="button" className="waka-listening-done" disabled={props.onSave ? !words.trim() : undefined} onClick={props.onSave ?? props.onDone}>{say(props.onSave ? 'worldKeep' : 'worldComposerDictateStop')}</button>
       </div>
     </div>
   );

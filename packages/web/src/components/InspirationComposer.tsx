@@ -34,6 +34,7 @@
 import { readClipboard } from '../lib/read-clipboard';
 import { useMediaQuery } from '../lib/use-media-query';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
 import { BackChevron } from './BackChevron';
@@ -419,7 +420,7 @@ export function InspirationComposer(props: {
       why, with Add a note / That's all. It still waits for Save. */
   arrival?: boolean;
   /** The microphone is open: the bar gives way to the listening view. */
-  listening?: { onDone: () => void; dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> };
+  listening?: { onDone: () => void; onSave?: () => void; dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> };
 }) {
   const linkInput = useRef<HTMLInputElement>(null);
   const [discarding, setDiscarding] = useState(false), [discardFailed, setDiscardFailed] = useState(false);
@@ -853,7 +854,9 @@ export function InspirationComposer(props: {
         quiet word on the bar's line, left of the pill, exactly as on a chat
         and the chats list (`ChatBar`); the pill holds only what makes the
         note: its tools, its state and Save. */}
-    {props.listening ? <ListeningView creature={false} locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <div className="chat-bar waka-compose-row">
+    {props.listening ? <ListeningView locale={props.locale} words={props.text} onDone={props.listening.onDone} onSave={props.listening.onSave}
+      /* in the press itself, or a phone does not bring its keyboard */
+      onMend={at => { flushSync(props.listening!.onDone); page.current?.focus(at ?? props.text.length); }} dictation={props.listening.dictation} /> : <div className="chat-bar waka-compose-row">
       {/* BACK, the one way out, keeps the draft (Law 2: always in sight). */}
       <BackChevron locale={props.locale} className="chat-back-now waka-compose-back" onBack={later} />
       <NoteBar
