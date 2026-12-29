@@ -35,6 +35,8 @@ export interface SettingsPanelProps {
   localeBusy: boolean;
   /** True when the last write was refused; silence is the success state. */
   failed: boolean;
+  /** Which of the two did not go, and whether it goes by itself. */
+  said?: MessageKey | null;
   onSignOut: () => void;
   /** Given the current password when the account has one. */
   onDeleteAccount: (currentPassword?: string) => Promise<void>;
@@ -165,7 +167,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const page = (body: ReactNode, line?: ReactNode) => (
     <SettingsFrame key={open} locale={locale} back={{ kind: "back", onBack: stepUp }} titleRef={heading} title={say(TITLE[open!])} line={line}>{body}</SettingsFrame>
   );
-  const trouble = props.failed ? <p className="waka-account-failed" role="alert">{say("profileSaveError")}</p> : null;
+  const trouble = props.failed ? <p className="waka-account-failed" role="alert">{say(props.said ?? "profileSaveError")}</p> : null;
 
   return (
     <div ref={panel} className="waka-settings" role="group" aria-label={say("worldSettingsOpen")}>

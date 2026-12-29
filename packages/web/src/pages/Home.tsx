@@ -3094,6 +3094,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     nameBusy: settingsWrites.nameBusy,
     localeBusy: settingsWrites.localeBusy,
     failed: settingsWrites.failed,
+    said: settingsWrites.said,
     onName: settingsWrites.onName,
     onLocale: settingsWrites.onLocale,
     activeProfileId: memoryScope?.profileId,
