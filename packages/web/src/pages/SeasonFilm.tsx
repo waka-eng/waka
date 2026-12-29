@@ -35,6 +35,7 @@ import type { ProfileStorageScope } from "../lib/profile-storage";
 import type { FilmLine, FilmLines } from "../lib/report-parts";
 import { keepFilmPicks, readFilmPicks } from "../lib/season-film";
 import { textLang } from "../lib/text-lang";
+import { useWholeFace } from "../lib/use-whole-face";
 
 export default function SeasonFilm(): JSX.Element {
   const { account, profile, isLoading } = useAuth(), navigate = useNavigate();
@@ -60,16 +61,20 @@ export default function SeasonFilm(): JSX.Element {
 type Step = "quiet" | "lines" | "last" | "write" | "naming" | "film";
 function FilmPicking({ found, name, locale, scope, onLeave }: { found: FilmLines; name: string; locale: SupportedLocale; scope: ProfileStorageScope; onLeave: () => void }): JSX.Element {
   const lang = locale === "ko-KR" ? "ko" : "en", say = (key: MessageKey) => t(locale, key), { lines } = found, first: Step = lines.length ? "lines" : "write";
-  const [picks, setPicks] = useState<FilmPicks>(() => standing(readFilmPicks(scope), lines)), [step, setStep] = useState<Step>(found.quiet ? "quiet" : first), [full, setFull] = useState(false);
+  const [picks, setPicks] = useState<FilmPicks>(() => standing(readFilmPicks(scope), lines)), [step, setStep] = useState<Step>(found.quiet ? "quiet" : first), [full, setFull] = useState(false), [lacks, setLacks] = useState(false);
   const [film, setFilm] = useState<{ script: FilmScript; pictures: HTMLCanvasElement[] } | null>(null), fine = useRef<string[]>([]);
   /* What stands is what is kept: a pick whose inspiration is gone leaves this device now, not when they next press. */
   useEffect(() => { keepFilmPicks(scope, picks); }, [scope, picks]);
-  const back = () => { setFull(false); if (step === "film" || step === "naming" || step === "write" && lines.length) setStep(lines.length ? "last" : "write"); else if (step === "last") setStep("lines"); else onLeave(); };
+  const back = () => { setFull(false); setLacks(false); if (step === "film" || step === "naming" || step === "write" && lines.length) setStep(lines.length ? "last" : "write"); else if (step === "last") setStep("lines"); else onLeave(); };
   useNativeBack(back, "season-film");
 
+  /* All of the letters before the first is typed, or shown again: a file for each few that turn up would tell the server which they are. */
+  const written = useWholeFace(step === "write" || picks.last?.from === null);
   const photos = useRef<PhotoFiles>(new Map());
   useEffect(() => { const off = new AbortController(); photos.current = readPhotos(lines, off.signal); return () => off.abort(); }, [lines]);
   const play = (chosen: FilmPicks) => {
+    /* Nothing is asked about a film there is none of yet: first which line it ends on. */
+    if (!chosen.last) { setStep(lines.length ? "last" : "write"); setLacks(true); return; }
     if (naming(chosen).some(words => !fine.current.includes(words))) { setStep("naming"); return; }
     const script = filmScript(found, chosen, name, locale);
     if (!script) return;
@@ -77,19 +82,20 @@ function FilmPicking({ found, name, locale, scope, onLeave }: { found: FilmLines
     void sheetsOf(photosOf(chosen, lines), photos.current).then(pictures => setFilm({ script, pictures }));
   };
 
+  if (!written) return <LoadingHome />;
   const home = <button type="button" className="onb-quiet" onClick={back}>{say("worldGoBack")}</button>;
   if (step === "quiet") return <Door lang={lang} say={{ key: "quiet", line: say("filmQuiet") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setStep(first)}>{say("filmWatch")}</button>} quiet={home} />;
   if (step === "write") return <OneLine begins={picks.last?.from === null ? picks.last.words : ""} lang={lang} say={say} quiet={home} onLine={words => { const next: FilmPicks = { ...picks, last: { from: null, words } }; setPicks(next); play(next); }} />;
   if (step === "naming") {
     const named = naming(picks);
     return <Door lang={lang} say={{ key: "naming", line: say("filmSomebody"), note: named.join("\n") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => { fine.current = [...fine.current, ...named]; play(picks); }}>{say("filmSomebodyFine")}</button>}
-      quiet={<button type="button" className="onb-quiet" onClick={() => { const next = without(picks, named); setPicks(next); if (next.last) play(next); else setStep(lines.length ? "last" : "write"); }}>{say("filmSomebodyOut")}</button>} />;
+      quiet={<button type="button" className="onb-quiet" onClick={() => { const next = without(picks, named); setPicks(next); play(next); }}>{say("filmSomebodyOut")}</button>} />;
   }
   if (step === "film") return film ? <FilmStage {...film} locale={locale} onLeave={back} /> : <LoadingHome />;
 
   const last = step === "last", lit = (line: FilmLine) => last ? same(picks.last, line) : picks.goBy.some(one => same(one, line));
   const press = (line: FilmLine) => {
-    if (last) { setPicks({ ...picks, last: { from: line.from, words: line.words } }); return; }
+    if (last) { setLacks(false); setPicks({ ...picks, last: { from: line.from, words: line.words } }); return; }
     const next = pressed(picks, line);
     setFull(next === picks); setPicks(next);
   };
@@ -100,7 +106,7 @@ function FilmPicking({ found, name, locale, scope, onLeave }: { found: FilmLines
       <ul aria-labelledby="film-asks">{lines.map(line => <li key={`${line.from} ${line.words}`}><button type="button" className="waka-film-line" aria-pressed={lit(line)} lang={textLang(line.words)} onClick={() => press(line)}>{line.words}</button></li>)}</ul>
     </div>
     <div className="waka-film-under">
-      <p className="waka-film-said" role="status">{full ? say("filmFull") : null}</p>
+      <p className="waka-film-said" role="status">{last ? lacks ? say("filmLastFirst") : null : full ? say("filmFull") : null}</p>
       <div className="waka-film-bar"><BackChevron locale={locale} className="waka-home-bar-round waka-home-bar-back" onBack={back} />
         <div className="waka-film-acts">{last ? <>
           <button type="button" onClick={() => setStep("write")}>{say("filmWrite")}</button>

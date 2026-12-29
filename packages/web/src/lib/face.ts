@@ -18,3 +18,14 @@ export const FACE = `"${FACE_NAME}", Pretendard, "Apple SD Gothic Neo", "Malgun 
 
 /** What a picture is drawn in when the files did not arrive in time. */
 export const DEVICE_FACE = 'Arial, "Apple SD Gothic Neo", sans-serif';
+
+/**
+ * EVERY SLICE OF IT, for words that are never to leave the phone. The typeface comes in ninety-two
+ * files split by letter, and a browser asks for one when a letter in it is first drawn: so what
+ * somebody writes would say something about itself to whoever serves them. Asked for all together,
+ * the asking is the same whatever is written. About three megabytes, once.
+ */
+export async function wholeFace(): Promise<void> {
+  await import("../styles/font-files.css").catch(() => undefined);
+  document.fonts?.forEach(face => { if (face.family.replace(/['"]/gu, "") === FACE_NAME) void face.load().catch(() => undefined); });
+}

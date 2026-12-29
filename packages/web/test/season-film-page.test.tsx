@@ -124,6 +124,17 @@ describe("the film of their season", () => {
     expect(words().at(-1)).toBe("민수씨랑 바다");
   });
 
+  it("says to press a last line first, with a name lit or none, and never asks about a film there is none of", async () => {
+    await open(); await press("지우 언니가 준 귤", "다음", "보기");
+    expect([asks(), document.querySelector("[role=status]")!.textContent]).toEqual(["마지막 장면은 어떤 줄로 할까요?", "마지막 장면이 될 줄을 하나 눌러 주세요."]);
+    await press("지우 언니가 준 귤");
+    expect(document.querySelector("[role=status]")!.textContent).toBe("");
+    await press("보기", "뺄게요");
+    expect(asks()).toBe("마지막 장면은 어떤 줄로 할까요?");
+    await press("빈 강의실", "보기");
+    expect(words()).toEqual(["빈 강의실"]);
+  });
+
   it("asks somebody with only links for one line, and stands after a hard stretch until they press", async () => {
     await open(given({ lines: [] }));
     await writeLine("작은 부엌");

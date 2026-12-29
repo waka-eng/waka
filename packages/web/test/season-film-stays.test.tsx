@@ -6,7 +6,7 @@
  * here is that the lines somebody presses, the one they write and the film never leave
  * the phone unless they post it. The page asks through its own real way out.
  * `navigator.sendBeacon` and `XMLHttpRequest` are watched for the same reason,
- * `createImageBitmap` is not in this browser, and `IS_REACT_ACT_ENVIRONMENT` is
+ * `createImageBitmap` and `document.fonts` are not in this browser, and `IS_REACT_ACT_ENVIRONMENT` is
  * React's own switch for a test. The person is invented.
  */
 import { act } from "react";
@@ -73,4 +73,19 @@ it("asks the server the same whatever they press and write, says none of it, and
   expect(one.filter(line => !line.startsWith("GET "))).toEqual([]);
   for (const words of [...LINES.map(line => line.words), "봄에는", ...LINES.map(line => line.from)]) expect(decodeURIComponent(one.join("\n"))).not.toContain(words);
   expect(elsewhere).not.toHaveBeenCalled();
+});
+
+it("asks for every file of the letters before the first is typed, so what they write asks for none of its own", async () => {
+  const faces = ["\"Pretendard Variable\"", "Pretendard Variable", "Another"].map(family => ({ family, load: vi.fn(async () => undefined) }));
+  Object.defineProperty(document, "fonts", { configurable: true, value: { forEach: (each: (face: unknown) => void) => faces.forEach(each) } });
+  try {
+    const host = document.body.appendChild(document.createElement("div")), root = createRoot(host), press = async (name: string) => { await act(async () => [...host.querySelectorAll("button")].find(one => one.textContent === name)!.click()); await rest(); };
+    await act(async () => root.render(<MemoryRouter><SeasonFilm /></MemoryRouter>)); await rest();
+    await press("다음");
+    expect(faces.map(face => face.load.mock.calls.length)).toEqual([0, 0, 0]);
+    await press("직접 적기");
+    expect(host.querySelector("input")!.value).toBe("");
+    expect(faces.map(face => face.load.mock.calls.length)).toEqual([1, 1, 0]);
+    await act(async () => root.unmount()); host.remove();
+  } finally { Reflect.deleteProperty(document, "fonts"); }
 });

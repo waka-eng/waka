@@ -11964,7 +11964,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {bubbleFree && companionPrompt === 'film' ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body"><FilmOffer locale={locale} onWatch={() => { film.answered(); navigate(SEASON_FILM_PATH); }} onLater={film.answered} /></span>
+              <span className="jar-char-bubble-body"><FilmOffer locale={locale} onPick={() => { film.answered(); navigate(SEASON_FILM_PATH); }} onLater={film.answered} /></span>
             </div>
           ) : null}
           {bubbleFree && companionPrompt === 'notices' ? (
