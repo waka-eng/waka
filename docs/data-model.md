@@ -2298,6 +2298,35 @@ manifest or live-versus-migration purpose. Newer source words can remain held
 behind an older uncertain dispatch; this does not hide other current memory. Review reservations require current owned review material,
 generation/policy and live claim proofs. They are excluded from bulk indexing.
 
+**An uncertain request ends in one more try, never in silence** (2026-12-30). Several jobs of one
+person write at once after a save, and the first of them wins the row they share. A reading that
+found it held used to throw its paid vectors away; when it came back, its own request counted as
+uncertain, and the save was never read. In an hour of 150 people that was 0 to 1 save with four
+places and 4 to 6 with eight.
+
+- The decision waits for the row, up to about nine seconds, and is written with the vectors in hand
+  (`whileBusy`). No vector is paid twice, and a question already answered ("the same pattern?", "the
+  same as something they took back?") is not asked again (`answered`).
+- When it still cannot be written, the run that holds the vectors gives them up (`stale`), and the
+  job's ordinary next try starts clean. So does work that found its inputs moved (`InputsMovedError`),
+  for the jobs that only read: `derive_signals`, `derive_review_answer`, `review_signal_support`.
+- The daily sweep (`bringBackUnread`) looks for what ended without anybody knowing how, ran out of
+  tries, or was left by a worker that died: a save's reading, a review answer's, and a save's or a
+  pattern's place in the index. Newest first, up to 30 days back, on three days for what is new and
+  once for what was over a week old. **One reading each a day**, at most ten things of one person, and
+  it stops for the day at half a dollar, each counted high (a cent for a reading, three times the estimate). An
+  outage's refusals (429, 5xx) are given up with the uncertain requests, or they would fill the limit
+  of three and the reading would be paid for and lost. Any other refusal stays.
+- The same sweep writes out recordings that met a voice model that was gone (`transcription_http_404`,
+  `_410`), up to 60 days back, once each, by the door of the person's own "try again". Not one that was
+  deleted or left out of memory, nor one whose words they gave. At most five of one person a day, half
+  of their daily hour of sound, inside the same half dollar (four cents each). Such a save is old: it
+  gets no line back and asks for no new guess, as nothing older than a day does when it is read.
+
+So a request for a vector may be paid twice. **A line may not**: `react_to_save`, the chat's reply and
+the top of mind are never brought back by it. A chat's words, a save's why and the introduction themes
+go on without their vector when it is missing, and need no sweep.
+
 The proposed model2 policy is **unvalidated** and cannot activate a profile.
 Its retrieval-only floor is0.80; all nonidentical matching/refusal candidates
 still need a semantic judgment, regardless of cosine. Gardener candidates use

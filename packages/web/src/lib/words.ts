@@ -269,6 +269,11 @@ export function dateIn(ms: number, timeZone: string, locale: WordsLocale = "en-U
   }).format(new Date(ms));
 }
 
+/** A date on the cohort's clock, short enough for a card: "Jan 24", "1월 24일". */
+export function shortDateIn(ms: number, timeZone: string, locale: WordsLocale = "en-US"): string {
+  return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone }).format(new Date(ms));
+}
+
 /** A moment as a `datetime-local` field shows it, read on the cohort's clock:
     `2027-01-24T10:00` (the organizer's console, task G1). */
 export function wallTimeIn(ms: number, timeZone: string): string {
