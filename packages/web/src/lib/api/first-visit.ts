@@ -4,6 +4,7 @@
  * visit's guest and keep calls went with its web screen (2026-12-15). Every call is a JSON
  * fetch with the browser's own cookie; nothing here holds a credential.
  */
+import { inTheirWords } from '../i18n/words';
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import type { ApiViewer } from './auth';
 import { apiPath, deleteJson, getJson, postJson } from './http';
@@ -18,7 +19,7 @@ export const fetchFirstVisitConfiguration = (signal?: AbortSignal) =>
 export async function signInWithPasskey(): Promise<ApiViewer> {
   const { options } = await postJson<{ options: PublicKeyCredentialRequestOptionsJSON }>(apiPath('/auth/passkey/sign-in/options'), {}, 'Passkeys are unavailable');
   const response = await startAuthentication({ optionsJSON: options });
-  return postJson<ApiViewer>(apiPath('/auth/passkey/sign-in/verify'), { response }, 'That passkey did not sign you in');
+  return inTheirWords(postJson<ApiViewer>(apiPath('/auth/passkey/sign-in/verify'), { response }, 'That passkey did not sign you in'));
 }
 
 export type ApiPasskey = { id: string; createdAt: string; lastUsedAt: string | null; synced: boolean };

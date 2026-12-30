@@ -58,8 +58,9 @@ the five-person test" rows of `privacy-security-compliance.md`.
        is `off`; anything else, or nothing, refuses every new person).
 9. [ ] **Decide the hourly limit before the day.** One person's hour of WAKA's work
        is spent by about ten saves (60 jobs; a save now starts six or seven), so
-       after the ten pictures (step 5) the last ones may go unread and anything
-       said to WAKA may wait up to an hour (it did, for two of five). 160 would cover twenty saves and twenty messages.
+       after the ten pictures (step 5) the last ones may be read an hour later.
+       What they say to WAKA is answered all the same: the last ten of the 60 are
+       for that (since 2026-12-30; before it, two of five waited an hour). 160 would cover twenty saves and twenty messages.
        It allows more model spending by every account, and an account in no
        cohort has no dollar ceiling, so it is yours to allow. Until you do it
        stays at 60. That is why the talk (step 4) is before the ten pictures.

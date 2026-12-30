@@ -2,7 +2,8 @@ import { BubbleActs, useUnderWaka } from "./UnderWaka";
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
 import { useAgainByItself } from "../lib/again-by-itself";
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
-import {noteChatOn,noteTried} from '../lib/chat-subjects';
+import {noteChatOn} from '../lib/chat-subjects';
+import {noteTried} from '../lib/note-tried';
 import {textLang} from '../lib/text-lang';
 import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming } from '../lib/journey-performance';
 /**
@@ -1389,8 +1390,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 WAKA has come over and leans in to what they just said, and the
                 one that stood by its own line above is this one: never two. */}
             {/* THE QUESTION DID NOT COME: one line where it would have stood
-                (law 5, "Trouble has one place"), and the field is free. */}
-            {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
+                (law 5, "Trouble has one place"), and the field is free. Not under
+                WAKA's own word that it is gone, which says the same. */}
+            {openerTrouble&&!gone&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
             {waitingVisible&&!reply.state?.held?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-leans" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={AT_THEIRS}/></span>

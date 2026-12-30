@@ -8,6 +8,7 @@
  * phone's own question, token and presses, since there is no phone), and
  * `lib/api/http`'s `getJson` and `requestVoid`, the wire to `/api/people`, whose
  * shape is the server branch's. The rules, the line and the Settings row are the shipped ones.
+ * `helpers/whole-words` only puts the words of both languages in again after a reload.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -29,7 +30,7 @@ const TALK = '3f2b8c1a-6f0e-4a5d-9c7b-1a2b3c4d5e6f', TOKEN = 'a'.repeat(64);
 const WITH_SOMEBODY = { chats: [{ id: TALK, over: false, people: [{ here: true }] }] };
 let host: HTMLDivElement, root: Root, lib: typeof Lib, http: typeof Http;
 async function open(profileId: string | null = 'p1') {
-  vi.resetModules(); lib = await import('../src/lib/notices'); http = await import('../src/lib/api/http');
+  vi.resetModules(); await import('./helpers/whole-words'); lib = await import('../src/lib/notices'); http = await import('../src/lib/api/http');
   const { NoticesOffer, NoticesRow } = await import('../src/components/NoticesOffer');
   function Page() { return <><div id="line">{lib.useNoticesOffer() ? <NoticesOffer locale="ko-KR" /> : null}</div><div id="settings"><NoticesRow locale="ko-KR" /></div></>; }
   await act(async () => { root.render(<Page />); });
@@ -40,7 +41,7 @@ const press = (what: string) => act(async () => { host.querySelector<HTMLElement
 const wire = () => vi.mocked(http.requestVoid).mock.calls.map(([path, method, body]) => [path, method, body]);
 
 beforeEach(async () => {
-  vi.resetModules(); const fresh = await import('../src/lib/api/http'); vi.mocked(fresh.getJson).mockReset().mockResolvedValue(WITH_SOMEBODY); vi.mocked(fresh.requestVoid).mockReset().mockResolvedValue(undefined);
+  vi.resetModules(); await import('./helpers/whole-words'); const fresh = await import('../src/lib/api/http'); vi.mocked(fresh.getJson).mockReset().mockResolvedValue(WITH_SOMEBODY); vi.mocked(fresh.requestVoid).mockReset().mockResolvedValue(undefined);
   localStorage.clear(); localStorage.setItem('waka.ui.locale', 'ko-KR'); vi.clearAllMocks();
   Object.assign(PHONE, { permission: 'ask', says: 'yes', configured: true, token: null, press: null });
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
@@ -50,7 +51,7 @@ const people = async (answer: unknown) => { const { getJson } = await import('..
 
 it('says nothing while there is nobody to hear from, and the phone is never asked by itself', async () => {
   for (const nobody of [{ chats: [] }, { chats: [{ over: true, people: [{ here: false }] }] }, { chats: [{ over: false, people: [] }] }]) {
-    vi.resetModules(); const wireNow = await import('../src/lib/api/http'); vi.mocked(wireNow.getJson).mockResolvedValue(nobody);
+    vi.resetModules(); await import('./helpers/whole-words'); const wireNow = await import('../src/lib/api/http'); vi.mocked(wireNow.getJson).mockResolvedValue(nobody);
     lib = await import('../src/lib/notices'); await lib.noticesFor('p1');
     const { NoticesOffer } = await import('../src/components/NoticesOffer');
     function Page() { return lib.useNoticesOffer() ? <NoticesOffer locale="ko-KR" /> : null; }
@@ -96,7 +97,7 @@ it('the next person on this phone is asked for themselves, though the phone allo
 it('a build or a server that cannot tell anybody asks nobody', async () => {
   await people(WITH_SOMEBODY); PHONE.configured = false; await open(); expect(host.textContent).toBe(''); expect(http.getJson).not.toHaveBeenCalled();
   PHONE.configured = true; const { ApiError } = await import('../src/lib/api/http'); await open();
-  vi.resetModules(); lib = await import('../src/lib/notices'); const again = await import('../src/lib/api/http'); void ApiError;
+  vi.resetModules(); await import('./helpers/whole-words'); lib = await import('../src/lib/notices'); const again = await import('../src/lib/api/http'); void ApiError;
   vi.mocked(again.getJson).mockReset().mockRejectedValue(new again.ApiError({ status: 404, message: 'x' }));
   await lib.noticesFor('p1'); await lib.noticesFor('p1'); expect(again.getJson, 'asked a server with no people again').toHaveBeenCalledTimes(1);
 });

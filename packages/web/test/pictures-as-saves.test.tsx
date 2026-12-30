@@ -4,21 +4,20 @@
  * of the picture-saves board) ═════════════════════════════════════════════
  *
  *   1. The picture is the page: full column width, a tap opens it whole with
- *      the same "<", the words read from it quoted under it with Fix, and no
- *      "Open original image ↗". A picture with no readable words stands
- *      alone and nothing is said about it. The original downloads from ⋯.
+ *      the same "<", nothing read off it repeated under it (2026-12-30), and no
+ *      "Open original image ↗". The original downloads from ⋯.
  *   3. Inspirations rows lead with the picture and its first read line; a
  *      wordless picture is the picture and the date, never a scene.
  *   (4, a sentence's own inspirations, is its page now: `line-page.test.tsx`.)
  *   (2, the trim, is `picture-trim.test.ts`.)
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` (the list and the detail
- * read are fixtures), `lib/api/attachments`' `fetchAttachmentUrl` and
- * `fetchImageWords` (a presigned URL and a words read are network acts) and `lib/picture-download` (a download is the browser's), and
+ * read are fixtures), `lib/api/attachments`' `fetchAttachmentUrl`
+ * (a presigned URL is a network act) and `lib/picture-download` (a download is the browser's), and
  * `URL`'s blob half for the one download case that runs for real. The
  * archive mounts through `helpers/archive` (Home's recorder provider, real)
  * and the ⋯ opens through `helpers/note-actions` (a real press). The real
- * `SavesOverlay`, `NotePicture`, `NoteTools` and `ImageWords` run.
+ * `SavesOverlay`, `NotePicture` and `NoteTools` run.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -37,10 +36,6 @@ const state = vi.hoisted(() => ({
 vi.mock('../src/lib/api/attachments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/api/attachments')>()),
   fetchAttachmentUrl: async (id: string) => `https://bucket.test/${id}`,
-  /* the page reads a picture's words itself (`useImageWords`) */
-  fetchImageWords: async (id: string) => ({ attachmentId: id, inspirationId: 'i', profileId: 'p', correctedAt: null, canEdit: true, canRetry: false, retryAfter: null,
-    read: null, correction: null, revision: '0',
-    ...(id === 'pic-read' ? { status: 'ready', text: 'The smaller step. Most plans fail on the first morning.' } : { status: 'unreadable', text: null }) }),
 }));
 vi.mock('../src/lib/picture-download', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/picture-download')>()),
@@ -53,7 +48,9 @@ vi.mock('../src/lib/data', async (importOriginal) => ({
 }));
 
 const SCENE = 'Rooftops at dusk from a window';
-const read = { id: 'pic-read', type: 'image', label: 'IMG_0012.PNG', readLine: 'The smaller step' };
+const read = { id: 'pic-read', type: 'image', label: 'IMG_0012.PNG', readLine: 'The smaller step',
+  /* the detail carries what was read off it (`enrichment.words`) */
+  words: { status: 'ready', text: 'The smaller step. Most plans fail on the first morning.', read: null, correction: null, revision: '0' } };
 const bare = { id: 'pic-bare', type: 'image', label: 'IMG_0009.JPG' };
 const row = (id: string, attachments: Array<Record<string, unknown>>, preview = inspirationPreview('', attachments as never), day = 26) =>
   ({ id, preview, capturedMs: Date.UTC(2026, 10, day), category: null, attachments });
@@ -114,16 +111,15 @@ describe('Inspirations rows, led by pictures', () => {
 });
 
 describe('the picture is the page', () => {
-  it('shows the picture, one row under it that opens its words, and no "Open original image"', async () => {
+  it('shows the picture, never its words again under it, and no "Open original image"', async () => {
     await renderList();
     await open('The smaller step');
     const picture = host.querySelector('.waka-note-picture')!;
     expect(picture.querySelector('img')?.getAttribute('src')).toBe('https://bucket.test/pic-read');
-    const quote = picture.nextElementSibling!;
-    expect(quote.classList.contains('waka-note-read'), 'the words sit right under the picture').toBe(true);
-    expect(quote.querySelector('.waka-note-read-text')).toBeNull();
-    await act(async () => quote.querySelector<HTMLButtonElement>('.waka-note-read-label')!.click());
-    expect(quote.querySelector('.waka-note-read-text')?.textContent).toContain('Most plans fail on the first morning.');
+    /* What is read off a screenshot is for WAKA to read (founder, 2026-12-30). */
+    expect(host.querySelector('.waka-note-read'), 'the picture is said twice').toBeNull();
+    expect(picture.querySelector('figcaption')?.className, 'its words are on the page').toBe('sr-only');
+    expect(picture.querySelector('figcaption')?.textContent, 'somebody who cannot see it hears nothing of it').toContain('Most plans fail on the first morning.');
     expect([...host.querySelectorAll('a')].some(link => /original/i.test(link.textContent ?? ''))).toBe(false);
     expect(host.textContent).not.toMatch(/Open original/);
   });
@@ -134,7 +130,7 @@ describe('the picture is the page', () => {
     await act(async () => wordless.click());
     await settle();
     expect(host.querySelector('.waka-note-picture img')?.getAttribute('src')).toBe('https://bucket.test/pic-bare');
-    expect(host.querySelector('.waka-note-read')).toBeNull();
+    expect(host.querySelector('.waka-note-read, .waka-note-picture figcaption')).toBeNull();
     expect(host.textContent).not.toContain(SCENE);
   });
 

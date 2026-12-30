@@ -48,7 +48,8 @@ function anchored(input: SaveReactionInput, answer: Answer): SaveReactionResult 
   }
   return { ...answer, anchor: '' };
 }
-const provider = { reactToSave: async (input: SaveReactionInput) => anchored(input, await react(input)) };
+/* The one call also says that it is nothing to leave alone (`tender.ts`), as it does of every ordinary one. */
+const provider = { reactToSave: async (input: SaveReactionInput) => ({ tender: false, ...anchored(input, await react(input)) }) };
 
 beforeAll(async () => {
   t = await createTestDatabase();
@@ -101,6 +102,7 @@ async function person(locale: 'en-US' | 'ko-KR' = 'en-US') {
 }
 async function save(profileId: string, text: string, at: string) {
   const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},${at}::timestamptz) RETURNING id`;
+  await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${row.id}) WHERE id=${row.id}`;
   return row.id as string;
 }
 /** Run only the reaction jobs, as the worker would right after the save. */
@@ -1039,6 +1041,37 @@ describe('right after a save: the earlier save itself, or nothing', () => {
     expect(await write(p, now)).toBe('written');
     expect(react).toHaveBeenCalledTimes(1);
     expect((await p.served(now)).link).toMatchObject({ why: WHY, save: { id: baker } });
+  });
+
+  /* A cheerful post was called "the same worry" as something older (2026-12-30; `borrowed-feeling.ts`). */
+  const COLD = 'Get in the cold water. Thirty seconds and you will laugh out loud. Best part of my day!', EXAM = 'I am worried I will freeze in the oral exam';
+  const SAME = 'Jumping into cold water is the same worry as freezing in the oral exam.';
+  it('gives no inspiration a feeling only the other has: the next thought is said, or it is asked once more with the reason, or nothing', async () => {
+    const p = await person();
+    const exam = await save(p.profileId, EXAM, '2026-11-01T12:00:00Z');
+    const same = { line: SAME, anchor: 'cold water', connectsTo: [exam] }, links = [{ to: exam, line: 'The cold water and the oral exam hold the same worry.' }];
+    const good = { line: 'Maybe the oral exam is only bad for its first answer, as cold water is, so practise that one.', anchor: 'cold water', connectsTo: [exam] };
+    react.mockClear(); react.mockResolvedValue({ ...same, others: [good], links });
+    const first = await save(p.profileId, COLD, '2026-12-20T12:00:00Z');
+    expect(await write(p, first)).toBe('written');
+    expect(react).toHaveBeenCalledTimes(1);
+    expect(await p.served(first)).toMatchObject({ outcome: 'link_with_why', link: { why: good.line, save: { id: exam } } });
+
+    react.mockClear(); react.mockResolvedValue({ ...same, links });
+    const second = await save(p.profileId, COLD, '2026-12-21T12:00:00Z');
+    expect(await write(p, second)).toBe('refused');
+    expect(react).toHaveBeenCalledTimes(2);
+    expect(react.mock.calls[1]![0]).toMatchObject({ refused: 'borrowed_feeling' });
+    expect(await t.sql`SELECT 1 FROM save_reactions WHERE inspiration_id=${second}`).toHaveLength(0);
+  });
+  it('and one written before is not shown, though its row stays; one that is only thin still is', async () => {
+    const p = await person();
+    const exam = await save(p.profileId, EXAM, '2026-11-01T12:00:00Z'), nerves = await save(p.profileId, 'Every cold draft I send scares me', '2026-11-02T12:00:00Z');
+    const old = async (text: string, line: string, to: string) => { const id = await save(p.profileId, text, '2026-12-20T12:00:00Z'); await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${id},${line},${[to]}::uuid[])`; return id; };
+    const untrue = await old(COLD, SAME, exam), thin = await old('Worried my portfolio is too thin to show', 'The cold draft is the same worry as your thin portfolio.', nerves);
+    expect(JSON.stringify(await p.served(untrue))).not.toContain('worry');
+    expect((await p.served(thin)).link).toMatchObject({ why: 'The cold draft is the same worry as your thin portfolio.' });
+    expect(await t.sql`SELECT 1 FROM save_reactions WHERE inspiration_id=${untrue}`).toHaveLength(1);
   });
 
   it('shows nothing once either save no longer holds the line, or the earlier save is gone', async () => {

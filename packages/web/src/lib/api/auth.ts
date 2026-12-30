@@ -11,6 +11,7 @@
  * never fetches, and the second is for machines that are not this app.
  */
 
+import { inTheirWords } from "../i18n/words";
 import type { SupportedLocale } from "../locales";
 import {
   ApiError,
@@ -157,7 +158,7 @@ export async function finishPasswordFirstInApp(waiting: string, answer: { passwo
 async function authenticate(path: string, input: unknown, message: string): Promise<AuthSessionResponse> {
   const version = isMobileBuild ? nativeSession.beginChange() : 0;
   if (isMobileBuild) await (await platformServices()).credentials.remove('auth.authorization');
-  const response = await postJson<AuthSessionResponse>(apiPath(path), input, message);
+  const response = await inTheirWords(postJson<AuthSessionResponse>(apiPath(path), input, message));
   if (isMobileBuild) {
     if (response.profile.type !== 'human' || response.profile.accountId !== response.account.id) {
       throw new ApiError({ status: 403, message: 'Mobile sign-in requires your personal profile.' });
@@ -260,7 +261,7 @@ export async function fetchCurrentViewer(): Promise<ApiViewer | null> {
     throw new ApiError({ status: 403, message: 'Mobile sign-in requires your personal profile.' });
   }
   if (isMobileBuild) void revokeRetiredNativeSessions();
-  return { account: payload.account, profile: payload.profile, ...(typeof payload.hasChat === 'boolean' ? { hasChat: payload.hasChat } : {}) };
+  return inTheirWords(Promise.resolve({ account: payload.account, profile: payload.profile, ...(typeof payload.hasChat === 'boolean' ? { hasChat: payload.hasChat } : {}) }));
 }
 
 export interface UpdateAuthPreferencesRequest {
@@ -278,11 +279,11 @@ export async function updateAuthPreferences(
   input: UpdateAuthPreferencesRequest,
   /** Whose it is: it may be sent again later. */ as?: string,
 ): Promise<ApiViewer> {
-  return patchJson<ApiViewer>(
+  return inTheirWords(patchJson<ApiViewer>(
     apiPath(`/auth/me/preferences${pressedAs(as)}`),
     input,
     "Failed to update preferences",
-  );
+  ));
 }
 
 export interface UpdateAuthProfileRequest {
@@ -305,11 +306,11 @@ export async function updateAuthProfile(
   input: UpdateAuthProfileRequest,
   /** Whose it is: it may be sent again later. */ as?: string,
 ): Promise<ApiViewer> {
-  return patchJson<ApiViewer>(
+  return inTheirWords(patchJson<ApiViewer>(
     apiPath(`/auth/me/profile${pressedAs(as)}`),
     input,
     "Failed to update profile",
-  );
+  ));
 }
 
 /** `currentPassword` is asked of an account that has one (the server says

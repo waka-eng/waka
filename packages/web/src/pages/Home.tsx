@@ -140,7 +140,6 @@ import { useSettingsWrites } from '../lib/use-settings-writes';
 import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-problem';
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
-import type { ReadWords } from '../components/InspirationComposer';
 import { useVisits, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
 import { SecretAsk } from '../components/SecretAsk';
 import { SECRET_ON, useSecret } from '../lib/waka-secret';
@@ -150,7 +149,8 @@ import { usePageMenu } from '../lib/page-menu';
 import { HomeActionIcon } from '../components/HomeActionIcon';
 import { HomeBar } from '../components/HomeBar';
 import { ReadingChanges } from '../components/ReadingChanges';
-import { shareIsDone, sharedText, sharesWaiting, takeSharesIn, type WaitingShare } from '../lib/shares-waiting';
+import { shareIsDone, sharedText, sharesWaiting, type WaitingShare } from '../lib/shares-waiting';
+import { takeSharesIn } from '../lib/shares-come-in';
 import { SharedPictures, readSharedOffer } from '../components/SharedPictures';
 import { inspirationShareTarget, type ShareTarget } from '../lib/share-target';
 import { type CreatureSpot } from '../components/CrossingCompanion';
@@ -258,7 +258,7 @@ import {
   type Ball,
   type BornSeed,
 } from "../space/inspiration/orb";
-import { inventedDataAllowed, showsDebug } from "../lib/dev-build";
+import { showsDebug } from "../lib/dev-build";
 import type { AgentBundle } from "../lib/agent-contract";
 /* THE ONLY TWO IMPORTS IN THE PRODUCT THAT REACH INVENTED DATA, and they are
    deliberately on their own lines so that a grep for `lib/fixture` over `src/`
@@ -1569,7 +1569,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* THEY SAID, OR SAVED, THAT THEY DO NOT WANT TO LIVE (2026-12-29; `lib/still-days`): that day and the
      next, home asks for nothing, offers nothing and plays no game. A thought may stand, with nothing
      under it, and WAKA says one thing, that it is here: under itself, or in the bubble when that is free. */
-  const { still: saysHere, held: stillHeld } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
+  const { still: saysHere, held: stillHeld, more: mayAskForMore } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
   /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
   const stillDays = saysHere || stillHeld;
   /* Then a line that gives them something to do stands aside, for a plain one of the same reading or for none. */
@@ -5830,20 +5830,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
      draft — and not by the notepad merely being closed, which it also is
      while it is on its way open (and may blink through while the page's
      own address settles). */
-  /* "THE WORDS I READ" IN THE NOTEPAD (design E3). The server reads an
-     image's words only AFTER the save (`enrichment.words`), so a draft's
-     photo has none yet: the words land on the "Kept" bubble (`keptWords`)
-     and on the saved note (`SavedImageWords`), and this answers null for a
-     draft. A dev build may preview the states via the window hook below. */
-  const readWordsFor = (media: readonly InspirationDraftMedia[]): ReadWords | null => {
-    void media;
-    /* DEV ONLY, FOR LOOKING AT THE STATES: with no API behind the seam yet,
-       a dev build lets `window.wakaReadWordsPreview` stand in, so the three
-       states can be seen and reviewed. `inventedDataAllowed()` is false in
-       every production build, so a real notepad never reads it. */
-    if (inventedDataAllowed()) return (window as { wakaReadWordsPreview?: ReadWords }).wakaReadWordsPreview ?? null;
-    return null;
-  };
   /** The way out that keeps the words: the page folds, the draft stays. */
   const saveAsDraft = useCallback((then: () => void = () => viewNavigationRef.current.closeToHome()) => {
     if (preparingInspirationRef.current) {
@@ -6253,7 +6239,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineBackShown = lineBack && readingPlaceFree && atNowView ? lineBack.id : null;
   const wasSaid = useRef(before.wasSaid); wasSaid.current = before.wasSaid;
   useEffect(() => lineBackShown ? whenInFront(SAID_MS, () => wasSaid.current()) : undefined, [lineBackShown]);
-  const askToImport = importSetAside || saveUnderway || lineBack || stillDays ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = importSetAside || saveUnderway || lineBack || stillDays || !mayAskForMore ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -7475,6 +7461,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setPromptChoice(promptChoiceRef.current);
     setCharSay('');
   }, [newestStands, charSay, promptScope, say, setCharSay]);
+  /* COME BACK TO, WHAT IS SAID IS ASKED ABOUT AGAIN: a reader may have judged one of them since. */
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') kept.changed(''); };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [kept.changed]);
   const heardMoment = savedUp ? visibleInspiration?.moment ?? null : null;
   /* With no network nothing is being looked for, and it does not say so. */
   const keptMoment = (offline || networkGone) && heardMoment?.kind === 'looking' ? null : heardMoment;
@@ -7490,8 +7482,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ═══ WAKA HEARD (2026-12-29; `lib/own-words`) ═══ On a person's first three,
      before and unless anything better is said: "Saved" stood alone for nine
      seconds, and then asked for one more. Words of pain are never shown back, on
-     any of them: that is "Saved" and nothing else. */
-  const hurts = useMemo(() => Boolean(savedUp && visibleInspiration && isHard(visibleInspiration.own)), [savedUp, visibleInspiration?.id, visibleInspiration?.own]);
+     any of them: that is "Saved" and nothing else. Which are, the lists know at once and
+     the server a moment later (`quiet`), and then they go. */
+  const hurts = useMemo(() => Boolean(savedUp && visibleInspiration && (visibleInspiration.quiet || isHard(visibleInspiration.own))), [savedUp, visibleInspiration?.id, visibleInspiration?.own, visibleInspiration?.quiet]);
   const theirWords = useMemo(() => savedUp && visibleInspiration && atWall.kind === 'self' ? { hard: hurts, words: ownWords(visibleInspiration.own) } : null, [savedUp, visibleInspiration?.id, visibleInspiration?.own, hurts, atWall.kind]);
   const nothingBetter = !keptMoment || keptMoment.kind === 'looking';
   const saysQuietly = Boolean(theirWords?.hard) && nothingBetter;
@@ -12335,7 +12328,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     (founder, 2026-11-12): only words read, or reading. */}
                 {/* A picture's reaction, or the wait for it, outranks its raw
                     words: they show only when no line came (2026-11-28). */}
-                {saysBack && visibleInspiration ? <SaidBack words={saysBack.words !== ''} first={savedCount === 1} attachments={visibleInspiration.attachments} came={visibleInspiration.came === true} doing={keptMoment?.kind === 'looking' ? keptMoment.at : null} locale={locale} /> : keptLooking ? <>
+                {saysBack && visibleInspiration ? <SaidBack words={saysBack.words !== ''} first={savedCount === 1} attachments={visibleInspiration.attachments} came={visibleInspiration.came === true} quiet={stillDays} doing={keptMoment?.kind === 'looking' ? keptMoment.at : null} locale={locale} /> : keptLooking ? <>
                   {/* ═══ IT THINKS ABOUT WHAT YOU SAID; IT DOES NOT READ IT
                       BACK (founder, 2026-12-14: "instead of rereading what I
                       say maybe it should kind of process it and ask me
@@ -12607,7 +12600,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
              reading API is being built separately; until it lands nothing
              answers, so the quote is not drawn. Wire it here — keyed by the
              hero attachment's id — and `InspirationComposer` does the rest. */
-          readWords={readWordsFor(inputMedia)}
           arrival={shareArrived}
           /* SPEECH HAS ITS OWN VIEW (founder, 2026-11-08): while dictation
              listens, the bar gives way to `ListeningView`; Done stops it and

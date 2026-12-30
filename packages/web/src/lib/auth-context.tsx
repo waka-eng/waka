@@ -163,6 +163,9 @@ const ENDED = "ended";
 export function sessionEndedHere(): boolean {
   try { return window.localStorage.getItem(SEEN_KEY) === ENDED; } catch { return false; }
 }
+/** In the installed app, from the press on Sign out until somebody is here again: not a session that ended by itself. */
+let pressedSignOut = false;
+export const signedOutByHand = (): boolean => pressedSignOut;
 export function hasSignedInHere(): boolean {
   if (typeof window === "undefined") return false;
   // A cached viewer predates this flag: anyone signed in before it shipped.
@@ -280,7 +283,7 @@ export interface AuthContextValue {
   refresh: () => Promise<ApiViewer | null>;
   /** Persist and apply the language used by the UI and by generated copy. */
   updatePreferredLocale: (preferredLocale: SupportedLocale, as?: string) => Promise<ApiViewer>;
-  updateProfile: (input: UpdateProfileInput, /** whose it is, for one that may go later */ as?: string) => Promise<ApiViewer>;
+  updateProfile: (input: UpdateProfileInput, /** whose it is, for one that may go later */ as?: string, /** between the server's yes and the page knowing of it */ first?: () => Promise<void>) => Promise<ApiViewer>;
   deleteAccount: (currentPassword?: string) => Promise<void>;
   /** Take a viewer the server just answered with (a first visit begun or
       kept, a passkey sign in) as the session's own. */
@@ -365,7 +368,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       if (options?.countAsAuthMutation !== false) {
         authMutationRef.current += 1;
       }
-      if (next) { setUnanswered(false); setOwed(false); }
+      if (next) { setUnanswered(false); setOwed(false); pressedSignOut = false; }
       setViewer(next);
       viewerRef.current = next;
       setInspirationSnapshotOwner(next?{accountId:next.account.id,profileId:next.profile.id}:null);
@@ -617,7 +620,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     if (isMobileBuild) {
       // Native invalidation is emitted after durable retirement, before the
       // server round trip. A failed secure write must not claim successful logout.
-      await apiLogout();
+      pressedSignOut = true;
+      try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; throw failed; }
       await clearUnsentDrafts(leaving);
       return;
     }
@@ -652,9 +656,10 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   );
 
   const updateProfile = useCallback(
-    async (input: UpdateProfileInput, as?: string): Promise<ApiViewer> => {
+    async (input: UpdateProfileInput, as?: string, first?: () => Promise<void>): Promise<ApiViewer> => {
       const startedAt = authMutationRef.current;
       const updated = await updateAuthProfile(input, as ?? viewerRef.current?.profile?.id);
+      if (first) await first();
       if (aliveRef.current && startedAt === authMutationRef.current) applyViewer(updated);
       return updated;
     },

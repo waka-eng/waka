@@ -73,9 +73,10 @@ import { readBeside } from "../lib/save-beside.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
+import { saysBeingHurt } from "../lib/care-now.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
-import { resolveTargetProfile } from "./inspirations-tenancy.js";
+import { onTheirOwn, resolveTargetProfile } from "./inspirations-tenancy.js";
 import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
 
 export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeof getDb): void {
@@ -213,18 +214,24 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const id = idCheck.data.toLowerCase();
     /* What is asked of one save of theirs, none waiting on another (each names the owner itself).
        The job is read before the line: a line written in between is found, never missed. */
-    const [[save], [job], stored, no, words] = await together(() => db.select({ id: inspirations.id, text: inspirations.text, source: inspirations.source, excluded: inspirations.memoryExcludedAt }).from(inspirations)
+    const [[save], [job], stored, no, words, [reading]] = await together(() => db.select({ id: inspirations.id, text: inspirations.text, source: inspirations.source, excluded: inspirations.memoryExcludedAt, tender: inspirations.tender }).from(inspirations)
       .where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1),
       () => db.select({ status: backgroundJobs.status, later: reactionIsLater(target.profileId) }).from(backgroundJobs)
         .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1),
-      () => readSaveReaction(db, target.profileId, id), () => saidNo(db, target.profileId), () => ownWordsIn(db, target.profileId, id));
+      () => readSaveReaction(db, target.profileId, id), () => saidNo(db, target.profileId), () => ownWordsIn(db, target.profileId, id),
+      () => db.select({ id: backgroundJobs.id }).from(backgroundJobs).where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, `derive_signals:${id}`), inArray(backgroundJobs.status, ["pending", "running"]), sql`${backgroundJobs.runAfter} < now() + interval '1 minute'`)).limit(1));
     const reaction = stored && { ...stored, no };
     if (!save) return c.json({ error: "Inspiration not found" }, 404);
     /* Out of memory: nothing is looked for, and nothing is said. */
     if (save.excluded && !reaction) return c.json({ phase: "none" as const }, 200);
     /* Nothing is looked for over words like these, and nothing clever is said of them (`weary-words.ts`): it is saved, and that is all. */
     const own = [save.text ?? "", ...words], tired = wearyAmong(own);
-    if (tired) return c.json({ phase: "none" as const, still: true as const, ...(tired === "plain" ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) }, 200);
+    /* Or a reader said that it speaks of something WAKA leaves alone (`tender.ts`): the same quiet, and never why. That it is
+       quiet, and the way to somebody, are for the person on their own page; anyone else hears only that no line is coming. */
+    /* Or somebody is hurting them: the way to somebody who answers is there at once, with no reader asked. */
+    const hurt = own.some(saysBeingHurt);
+    if (tired || hurt || save.tender === true) return c.json({ phase: "none" as const, ...(onTheirOwn(c.get("session"), target.profileId)
+      ? { still: true as const, ...(tired === "plain" || hurt ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) } : {}) }, 200);
     if (reaction) {
       const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
         () => standingThought(db, target.profileId, id, reaction), () => readReactionAsks(db, target.profileId, id, reaction.line));
@@ -254,6 +261,8 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       return c.json({ phase: "pending" as const, ...(looking.comparing ? { comparing: true as const } : {}), ...(looking.candidates ? { candidates: looking.candidates } : {}),
         ...(looking.link ? { link: looking.link } : {}), ...(looking.own ? { own: looking.own } : {}) }, 200);
     }
+    /* No line came of it, and nobody has judged it yet: the reader that has it next is waited for, under "Saved" and nothing more. */
+    if (save.tender === null && reading) return c.json({ phase: "pending" as const, saved: true as const }, 200);
     const moment = await readSaveMoment(db, target.profileId, id, null);
     return c.json({ phase: "none" as const, ...(moment.outcome ? moment : {}) }, 200);
   });

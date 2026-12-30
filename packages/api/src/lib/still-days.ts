@@ -15,9 +15,9 @@
  * `updated_at` moves also when a save is edited in some other way or brought back after a delete. Read from what is there and stored nowhere, so it is over by
  * itself, and deleting the words ends it. Whose words, and why, are never in an answer.
  */
-import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
-import { conversationMessages, conversations } from "../db/index.js";
+import { conversationMessages, conversations, inspirations } from "../db/index.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
 import { MINDED_HOURS, ownWordsSince } from "./save-material.js";
@@ -43,4 +43,9 @@ export async function homeIsStill(db: Db, profileId: string, now = new Date()): 
     .where(and(eq(conversationMessages.profileId, profileId), inArray(conversationMessages.conversationId, talks.map(row => row.id))))
     .orderBy(asc(conversationMessages.conversationId), asc(conversationMessages.position));
   return talks.some(({ id }) => saidPlainly(said.filter(row => row.talk === id), since));
+}
+
+/** Something WAKA leaves alone was saved since this time yesterday (`tender.ts`). Home goes on; it does not ask them to bring in more that day. */
+export async function savedSomethingHard(db: Db, profileId: string, now = new Date()): Promise<boolean> {
+  return (await db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), gt(inspirations.createdAt, new Date(now.getTime() - 24 * 3_600_000)), sql`${inspirations.tender} IS TRUE`)).limit(1)).length > 0;
 }

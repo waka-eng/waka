@@ -4,7 +4,7 @@
  * the bubble never says them again. It says that WAKA heard, or what it has gone
  * to do with them; while it does, WAKA chews (`SimApi.read`).
  */
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ApiAttachmentSummary } from '../lib/api';
 import { t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { textLang } from '../lib/text-lang';
@@ -23,16 +23,36 @@ const inHere = (attachments: Kinds): MessageKey => {
   return first?.type === 'image' ? 'saidBackPhoto' : first?.type === 'audio' ? 'saidBackRecording' : first?.type === 'link' ? 'saidBackLink' : 'saidBackHere';
 };
 
-export function SaidBack({ words, first, attachments, doing, came, locale }: {
-  /** Their own words are lit above. */ words: boolean; /** It is the first thing of theirs there is. */ first: boolean; attachments: Kinds; doing: Doing; came: boolean; locale: SupportedLocale;
+/** The first one's own sentence is read before anything follows it. */
+export const HEARD_READ_MS = 6_000;
+
+export function SaidBack({ words, first, attachments, doing, came, quiet = false, locale }: {
+  /** Their own words are lit above. */ words: boolean; /** It is the first thing of theirs there is. */ first: boolean; attachments: Kinds; doing: Doing; came: boolean;
+  /** The quiet days (`lib/still-days`): nothing is announced. */ quiet?: boolean; locale: SupportedLocale;
 }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
   const wait = doing === 'comparing' ? say('worldBubbleComparing') : doing === 'reading' ? say(readingOf(attachments)) : doing === 'thinking' ? say('savedThinking') : null;
+  /* THE FIRST ONE IS TOLD THAT SOMETHING IS COMING (2026-12-30, a hall of 150). Its thought can take
+     half a minute, and "I heard you" alone reads as the end of it: they put the phone away. Once that
+     has been read, and only while the thought is being written, the second line says so. */
+  const mayTell = words && first && !came && !quiet && (doing === 'thinking' || doing === 'comparing');
+  const [told, setTold] = useState(false);
+  useEffect(() => {
+    if (!mayTell) { setTold(false); return undefined; }
+    const later = window.setTimeout(() => setTold(true), HEARD_READ_MS);
+    return () => window.clearTimeout(later);
+  }, [mayTell]);
+  const heard = words && first && !came && doing !== 'reading';
   const line = came ? say('worldSavedAfterWait')
-    : words ? first && doing !== 'reading' ? `${say('saidBackHeard')}\n${say('saidBackHere')}` : wait ?? say('saidBackHere')
+    : words ? wait ?? say('saidBackHere')
     /* a photo and a recording say first that they are in, as they always did */
     : !wait ? say(inHere(attachments)) : wait === say('saidBackReading') ? wait : `${say('worldBubbleKept')}.\n${wait}`;
-  return <span className="jar-char-bubble-reading waka-said-back">{line}</span>;
+  if (!heard) return <span className="jar-char-bubble-reading waka-said-back">{line}</span>;
+  /* `data-next` keeps the room of the longer sentence, so the bubble is one size before and after. */
+  const next = say('savedThinking'), saysNext = told && mayTell;
+  return <span className="jar-char-bubble-reading waka-said-back" data-next={quiet ? undefined : next}>
+    {say('saidBackHeard')}{'\n'}<span key={saysNext ? 'next' : 'here'} className={saysNext ? 'waka-said-next' : undefined}>{saysNext ? next : say('saidBackHere')}</span>
+  </span>;
 }
 
 const ROWS = 3;
