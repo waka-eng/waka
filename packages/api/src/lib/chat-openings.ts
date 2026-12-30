@@ -33,7 +33,7 @@ import { lineIsKorean } from './save-reaction-gates.js';
 import type { ConversationReference } from '../db/index.js';
 import type { ReadyAnswers } from '../db/schema-chat-openings.js';
 import type { ConversationOpenerInput, ConversationReplyInput, ModelProvider, NextQuestionsResult } from './model-provider.js';
-import { hiddenLiveLines } from './hidden-lines.js';
+import { unshownLiveLines } from './old-form.js';
 import { theirWordsFor } from './person-answers.js';
 import { personalEntryReadable, personalPrincipleReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
@@ -56,7 +56,7 @@ export const openingSubjectHash = (kind: OpeningKind, id: string, text: string) 
   conversationHash(['chat_opening', kind, kind === 'inspiration' ? id : text.trim(), ...(kind === 'principle' ? [id] : [])]);
 
 /** The live lines home says, in home's order: pinned, else first. Never one they put right: home says their words there, and nothing is drawn or asked on the old one. */
-export const liveLinesHome = async (db: Reader, profileId: string, limit: number) => { const hidden = (await hiddenLiveLines(db, profileId)).map(line => line.id); const rows = await db.select({ id: topOfMindEntries.id, text: topOfMindEntries.body, lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt }).from(topOfMindEntries)
+export const liveLinesHome = async (db: Reader, profileId: string, limit: number) => { const hidden = (await unshownLiveLines(db, profileId)).map(line => line.id); const rows = await db.select({ id: topOfMindEntries.id, text: topOfMindEntries.body, lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt }).from(topOfMindEntries)
   .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
   .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'), isNull(topOfMindEntries.dismissedAt), personalEntryReadable(profileId), hidden.length ? notInArray(topOfMindEntries.id, hidden) : undefined))
   .orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id));

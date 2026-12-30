@@ -96,6 +96,18 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
   const S = SAYS[locale];
   const questions = (more = {}) => [entry('ask', S.ask, 0, more), entry('offer', S.offer, 1)];
 
+  /* The founder, 2026-12-30, of one in the old form behind the first: what they disliked first they dislike second. */
+  it('a line said the old way is not shown behind the first, never rises to first, and keeps the first place it has', async () => {
+    await open(locale, [entry('states', S.states, 0), entry('old', S.kept, 1, { notBehind: true }), entry('ask', S.ask, 2)]);
+    first(locale, S.states); expect(dots()).toHaveLength(2); await press(1); expect(words()).toBe(S.ask);
+    const old = entry('old', S.kept, 1, { notBehind: true }), state = entry('states', S.states, 0), read = (body: string) => body === S.states ? '2026-12-01' : null;
+    expect(homeLines([state, old], read)).toMatchObject({ first: { body: S.states }, behind: [], allRead: true });
+    expect(homeLines([{ ...old, notBehind: undefined }, state], read).first!.body, 'any other takes its turn').toBe(S.kept);
+    /* The first of the reading, whatever its form, and the one that already stands on this device. */
+    expect(homeLines([{ ...old, sortOrder: 0 }, { ...state, sortOrder: 1 }])).toMatchObject({ first: { body: S.kept }, behind: [{ body: S.states }] });
+    expect(homeLines([old]).first!.body).toBe(S.kept);
+    expect(homeLines([state, old], read, row => row.id === 'old').first!.body).toBe(S.kept);
+  });
   it('with only questions, it is the pattern the first was written from, and each question is a dot behind it', async () => {
     await open(locale, questions(states(locale)));
     first(locale, S.pattern); expect(dots()).toHaveLength(3);

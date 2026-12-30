@@ -1,7 +1,7 @@
 import {and,asc,desc,eq,inArray,isNull,ne,sql} from 'drizzle-orm';
 import {topOfMindEntries,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
-import {hiddenLiveLines} from './hidden-lines.js';
+import { unshownLiveLines } from './old-form.js';
 import {theirWordsFor} from './person-answers.js';
 import {groundNotTender} from './tender.js';
 import {together} from './together.js';
@@ -32,7 +32,7 @@ export async function readConversationReadings(db:Reader,profileId:string,questi
   /* What home no longer says is not offered to a chat. A line named by id is
      still read above: a chat already begun on it keeps the words it began with. */
   /* Nor a line they put right: chat does not begin from a sentence they corrected. */
-  const [hiddenLines,{standing,theirs}]=await together(()=>hiddenLiveLines(db,profileId),async()=>{
+  const [hiddenLines,{standing,theirs}]=await together(()=>unshownLiveLines(db,profileId),async()=>{
     const standing=await selection().where(and(said,eq(topOfMinds.status,'live'))).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id));
     return {standing,theirs:await theirWordsFor(db,profileId,standing.filter(row=>!row.locked).map(row=>({body:row.text})))};
   });

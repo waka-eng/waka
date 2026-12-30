@@ -6190,6 +6190,15 @@ three lines was cut for want of them. On a phone on its side the words now have 
 showed one line of three), and the faces end over the bar. **Held by** `bubble-holds-its-words`. **Look next** at any
 bubble with a field in it.
 
+### Law 12, again: disliked first is disliked second (2026-12-30)
+
+The founder, of a 또 드는 생각 that hedged and gave a riddle for a reason: had any of what they said changed it? **The class: a
+rule for the first line, and the same words under another name one press away.** One that hedges, supposes or permits is no
+longer shown behind the first, nor takes a turn as the first; by its words, so one written tomorrow is held to it too. It is
+stored, stays in 그동안 든 생각, and is left alone when they pinned, kept, rewrote, said yes to or felt something at it. **Whoever
+else says a line asks the same**: the public page, their agents, a chat, the questions written ahead, a line for others.
+**Held by** `old-form` (both). **Look next** at the first line itself: an old one that hedges keeps its place until the new writer.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
