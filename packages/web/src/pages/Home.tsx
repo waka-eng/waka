@@ -20,7 +20,7 @@ import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import type { LineContent } from '../components/LinePage';
 import type { ApiPastThought } from '../lib/api/top-of-mind';
-import { asksOrOffers, guessAsks } from '../lib/line-asks';
+import { asksOrOffers, guessAsks, tellsToDo } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
 import type { GroundSaveCard } from '../components/GroundSaves';
@@ -1561,8 +1561,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
 
   const auth = useOptionalAuth();
   const locale = normalizeSupportedLocale(auth?.profile?.preferredLocale);
+  /* THEY SAID, OR SAVED, THAT THEY DO NOT WANT TO LIVE (2026-12-29; `lib/still-days`): that day and the
+     next, home asks for nothing, offers nothing and plays no game. A thought may stand, with nothing
+     under it, and WAKA says one thing, that it is here: under itself, or in the bubble when that is free. */
+  const { still: saysHere, held: stillHeld } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
+  /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
+  const stillDays = saysHere || stillHeld;
+  /* Then a line that gives them something to do stands aside, for a plain one of the same reading or for none. */
+  const standsNow = useMemo(() => !stillDays || !heldFirst || heldFirst.from === 'nothing' || !tellsToDo(heldFirst.body) ? heldFirst
+    : linesBehind.find(row => row.from !== 'nothing' && !asksOrOffers(row.body) && !tellsToDo(row.body)) ?? null, [heldFirst, linesBehind, stillDays]);
   /* Nothing in the reading can be stated: said plainly, and with no page. */
-  const lead = useMemo(() => heldFirst?.from === 'nothing' ? { ...heldFirst, body: t(locale, 'topOfMindNotYet') } : heldFirst, [heldFirst, locale]);
+  const lead = useMemo(() => standsNow?.from === 'nothing' ? { ...standsNow, body: t(locale, 'topOfMindNotYet') } : standsNow, [standsNow, locale]);
   /** The first line when it is something they can open, be asked about and remember. */
   const leadSaid = lead?.from === 'nothing' ? null : lead;
 
@@ -1918,12 +1927,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      (yours or your agent's) is kept. */
   const [queueLoaded, setQueueLoaded] = useState(false);
   const queueLoadRef = useRef(0);
-  /* THEY SAID, OR SAVED, THAT THEY DO NOT WANT TO LIVE (2026-12-29; `lib/still-days`): that day and the
-     next, home asks for nothing, offers nothing and plays no game. A thought may stand, with nothing
-     under it, and WAKA says one thing, that it is here: under itself, or in the bubble when that is free. */
-  const { still: saysHere, held: stillHeld } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
-  /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
-  const stillDays = saysHere || stillHeld;
   const canOfferReview = queueLoaded && !offline && toReview > 0 && !stillDays;
   /* A QUEUE THAT DID NOT LOAD SHOWS NOTHING, as an empty one does: the
      Actions menu's "Couldn't load reviews · Retry" row went with the menu.
@@ -6238,7 +6241,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THEIR LINE OF THE DAY BEFORE, with nothing better written (`line-from-before`).
      A press of WAKA goes on to what home asks. */
   /** No thought that may stand: WAKA alone. */
-  const hereAlone = stillDays && readingPlaceFree && !standingAsAgent && !importRun && notQuite === null && !lead && !(hunch && !guessAsks(hunch.body));
+  const hereAlone = stillDays && readingPlaceFree && !standingAsAgent && !importRun && notQuite === null && !lead && !(hunch && !guessAsks(hunch.body) && !tellsToDo(hunch.body));
   const lineBack = before.line && !stillDays && !hunch && !saveUnderway && !importRun && hunchAsked && !claimQueue.some(claim => claim.status === 'emerging') ? before.line : null;
   passLineRef.current = lineBack ? before.pass : null;
   const lineBackShown = lineBack && readingPlaceFree && atNowView ? lineBack.id : null;
