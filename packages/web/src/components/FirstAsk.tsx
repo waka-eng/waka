@@ -17,6 +17,7 @@
  * sentence, no acts in the bubble"): there is still one sentence. The act is
  * the answer to it, not a second thing to read.
  */
+import { BubbleActs } from './UnderWaka';
 import { useEffect, useState, type RefObject } from 'react';
 
 import { t, type SupportedLocale } from '../lib/locales';
@@ -39,11 +40,12 @@ export function FirstAsk({ locale, photos, onWrite }: {
     return () => input.removeEventListener('cancel', closed);
   }, [photos]);
   return <>
+    <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>
     <span className="jar-char-bubble-reading"><BreathWords key={closedEmpty ? 'heard' : 'ask'} text={t(locale, closedEmpty ? 'worldFirstHeard' : 'worldEmptyAsk')} /></span>
-    <span className="jar-char-bubble-acts">
+    <BubbleActs>
       <button type="button" className="jar-char-bubble-act" onClick={() => closedEmpty ? onWrite() : photos.current?.click()}>
         {t(locale, closedEmpty ? 'worldFirstHeardWrite' : 'worldFirstLastScreenshot')}
       </button>
-    </span>
+    </BubbleActs>
   </>;
 }

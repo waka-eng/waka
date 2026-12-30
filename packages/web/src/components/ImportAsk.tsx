@@ -12,6 +12,7 @@
  * THE PICKER OPENS INSIDE THE PRESS, as on the bar: a file input may only be
  * clicked from a person's own gesture.
  */
+import { BubbleActs } from './UnderWaka';
 import type { ChangeEvent, RefObject } from 'react';
 
 import { FILE_ACCEPT } from '../lib/api/file-accept';
@@ -31,12 +32,13 @@ export function ImportAsk(props: {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   return (
     <>
+      <span className="jar-char-bubble-of">{say('kindAsks')}</span>
       <span className="jar-char-bubble-reading"><BreathWords text={say('worldImportAsk')} /></span>
-      <span className="jar-char-bubble-acts">
+      <BubbleActs>
         <button type="button" className="jar-char-bubble-act" onClick={props.onPhotos}>{say('worldImportPhotos')}</button>
         <button type="button" className="jar-char-bubble-act" onClick={props.onWords}>{say('worldImportWords')}</button>
         <button type="button" className="jar-char-bubble-act" onClick={props.onNotNow}>{say('worldNotNow')}</button>
-      </span>
+      </BubbleActs>
     </>
   );
 }

@@ -1789,11 +1789,9 @@
 /* ═══ WHAT IT WAS ABOUT IS GONE (2026-12-27) ═══════════════════════════════
    The creature where the empty chat keeps it, its bubble over it (the
    bubble's own material, `.chat-creature-says`), one sentence, and the way
-   on as the word in the bubble's foot. Only the foot's place is set here. */
+   on under the creature (`UnderWaka`). */
 .chat-page[data-paper] .chat-gone { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .chat-page[data-paper] .chat-gone > .chat-gone-line { padding: var(--sp-14) var(--sp-22); text-wrap: balance; }
-.chat-page[data-paper] .chat-gone > .jar-char-bubble-acts { margin: 0; }
-.chat-page[data-paper] .chat-gone .jar-char-bubble-act { color: var(--waka-on-light); font-family: var(--waka-face); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-creature:is([data-gone], [data-greets]) { display: none; }
 
 /* WHAT THE PERSON MIGHT ASK NEXT (2026-12-28). Their own words, so they

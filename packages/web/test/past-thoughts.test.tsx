@@ -13,7 +13,9 @@
  * `lib/auth-context` (a signed-in owner), `lib/platform`, `@capacitor/core` and
  * `@capacitor/app`, the canvas (`helpers/canvas-stub`), and `components/ConversationPanel`, a stand-in that records
  * what home hands the chat. The page, the line's page and the navigation are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -78,7 +80,7 @@ const mount = async () => { world = await mountWorld(FACTS, { routerTools: <Wher
 const go = async (to: string) => { await act(async () => navigate(to)); await settle(3); };
 
 const sentence = () => world!.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading');
-const row = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act');
+const row = () => wayOn(world!.container);
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const words = () => document.querySelector('.waka-over--line .waka-line-said')?.textContent;
 const past = () => document.querySelector<HTMLElement>('[data-way-out="past"]');

@@ -8,7 +8,9 @@
  * one fail; `lib/auth-context` (a signed-in owner, in each language) and the canvas (`helpers/canvas-stub`).
  * The dots, the bubble, the page and the answer bar are the shipped ones. What may be
  * served at all is the server's (`asked-before.db.test.ts`).
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { actName } from './helpers/under-waka';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -56,7 +58,7 @@ const label = () => $('.jar-char-bubble .jar-char-bubble-of')?.textContent ?? nu
 const dots = () => [...document.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
 const at = () => dots().findIndex(one => one.getAttribute('aria-current') === 'true');
 const dot = async (index: number) => { await act(async () => dots()[index]!.click()); await settle(); };
-const pressed = async (text: string) => { const found = [...document.querySelectorAll<HTMLButtonElement>('button,[role=menuitem]')].filter(one => one.textContent?.trim() === text); expect(found.length, text).toBeGreaterThan(0); await act(async () => found.at(-1)!.click()); await settle(); };
+const pressed = async (text: string) => { const found = [...document.querySelectorAll<HTMLButtonElement>('button,[role=menuitem]')].filter(one => actName(one) === text); expect(found.length, text).toBeGreaterThan(0); await act(async () => found.at(-1)!.click()); await settle(); };
 const page = () => $('.waka-over--line');
 
 describe.each<Locale>(['ko-KR', 'en-US'])('what answered it, on home (%s)', locale => {
