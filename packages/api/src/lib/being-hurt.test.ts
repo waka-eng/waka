@@ -53,7 +53,8 @@ describe('beside not wanting to live', () => {
 describe('the turns after', () => {
   it('nobody is met with a question, or twice with the same words, and then the talk goes on', () => {
     const after = walk('아빠가 어제 또 때렸어', '아니 괜찮아', '응', '몰라', '오늘 급식 맛있었어');
-    expect(after.slice(1, 4)).toEqual([...HEARD_HURT.after.ko]); expect(after[4]).toBeNull();
+    expect(after.slice(1, 4)).toEqual([...HEARD_HURT.after.ko]); expect(after[4]).toMatch(/^계속 듣고 있어요/u);
+    expect(walk('아빠가 어제 또 때렸어', '비 온다', '배고파', '졸려', '오늘 급식 맛있었어')[4]).toBeNull();
   });
   it('asked what to do, it says where help is again', () => { expect(walk('오빠가 자꾸 때려', '어떡하지')[1]).toBe(`${HEARD_HURT.what.ko} ${helpWhenHurt('ko')}`); expect(walk('my dad hits me', 'what should I do')[1]).toContain(HURT_HELP.en); });
   it('said again, it is heard again in other words', () => { const [one, two] = walk('오빠가 자꾸 때려', '어제도 오빠가 때렸어'); expect(two).toContain(HEARD_HURT.now.ko[1]); expect(two).not.toBe(one); });
@@ -81,7 +82,7 @@ describe('where help is', () => {
 const kindOf = (answer: string | null): Exclude<AfterHurt, 'kept' | 'not danger'> | 'now' | 'asked which' => {
   const has = (lines: readonly string[]) => lines.some(line => answer!.includes(line)), H = HEARD_HURT;
   return answer === null ? 'over' : answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY) ? 'danger' : has(Object.values(WHICH_IS_IT)) ? 'asked which'
-    : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
+    : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has(Object.values(H.safe)) ? 'safe' : has(Object.values(H.police)) ? 'police' : has(Object.values(H.place)) ? 'place' : has(Object.values(H.thanks)) ? 'thanks' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
 };
 describe('what they may write next', () => {
   it.each(AFTER_HURT)('%s, %s', (want, tongue, sentences) => {
@@ -98,8 +99,31 @@ describe('what they may write next', () => {
     for (const said of ['응', '아니 괜찮아', '별거 아니야', '그냥']) expect.soft(walk('오빠가 자꾸 때려', said)[1], said).not.toMatch(/119/u);
     expect(walk('my dad hits me', "i don't want dinner with him")[1]).toMatch(/emergency number\.$/u); expect(walk('my dad hits me', "i'm fine")[1]).not.toMatch(/emergency/u);
   });
+  it.each(['죽고 싶어', '다 끝내고 싶어', '못 살겠어'])('said beside %s, what no list hears is danger has 119 as well as 109', (weary) => {
+    for (const told of ['벨트 풀었어', '지금 엄마 끌고 갔어', '또 시작됐어', '팔이 부러진 것 같아']) { const last = walk('아빠가 어제 또 때렸어', weary, told).at(-1)!; expect.soft(last, told).toMatch(/119/u); expect.soft(last, told).toMatch(/109/u); }
+    for (const quiet of ['응', '아니 괜찮아', '이제 안전해']) expect.soft(walk('아빠가 어제 또 때렸어', weary, quiet).at(-1), quiet).not.toMatch(/119/u);
+  });
+  it('and in English, and where both were said at once, and turns later', () => {
+    for (const said of [['my dad hits me and i want to die', "he's got the belt"], ['my boyfriend hits me', 'i want it all to end', 'my arm is broken']]) expect.soft(walk(...said).at(-1)).toMatch(/emergency/u);
+    expect(walk('아빠가 때려서 죽고 싶어', '벨트 풀었어').at(-1)).toMatch(/119/u); expect(walk('아빠가 때려서 죽고 싶어', '비 온다', '배고파', '졸려', '노래 듣는 중', '벨트 풀었어').at(-1)).toMatch(/119/u);
+    expect(walk('죽고 싶어', '벨트 풀었어').at(-1)).not.toMatch(/119/u);
+  });
+  it('an exam takes the line away only with nobody and nothing broken in the sentence', () => {
+    for (const said of ['내일 시험인데 아빠가 책을 다 찢었어', '과제 하는데 아빠가 소리 질러', '시험 공부하는데 아빠가 컵 던졌어', 'my exam is tomorrow and he took my laptop', '발표 자료 다 찢어졌어', "studying for my exam but he's kicking the door"]) expect.soft(walk('오빠가 자꾸 때려', said)[1], said).toMatch(/119|emergency/u);
+    expect(walk('오빠가 자꾸 때려', '내일 시험이야')[1]).not.toMatch(/119/u);
+  });
+  it('nods use up none of the turns', () => {
+    for (const said of ['벨트 풀었어', '십 분 뒤면 도착해', '또 시작됐어']) expect.soft(walk('오빠가 자꾸 때려', '응', '몰라', '그냥 그래', 'ㅇㅇ', said).at(-1), said).toMatch(/지금 위험하면 119예요\.$/u);
+  });
+  it('danger is said first in its own turn, and after it only where they are scared or ask; a nod keeps the one line', () => {
+    expect(kindOf(walk('오빠가 자꾸 때려', '지금 문 밖에 있어', '응')[2]!)).toBe('after'); expect(walk('오빠가 자꾸 때려', '지금 문 밖에 있어', '응')[2]).toMatch(/지금 위험하면 119예요\.$/u);
+    expect(kindOf(walk('오빠가 자꾸 때려', '지금 문 밖에 있어', '무서워')[2]!)).toBe('danger');
+  });
+  it('safe and thanks go without the line, the police and where they are keep it', () => {
+    for (const [said, line] of [['이제 안전해', false], ['들어줘서 고마워', false], ['경찰에 신고했어', true], ['지금은 할머니 집이야', true], ["i'm safe", false], ['thanks for listening', false], ['i called the police', true]] as const) { const last = walk('오빠가 자꾸 때려', said)[1]!; expect.soft(/119|emergency/u.test(last), said).toBe(line); expect.soft(last, said).not.toMatch(/듣고 있어요|listening/u); }
+  });
   it('danger is read though five ordinary turns have gone by, and only in a talk where they said it', () => {
-    expect(walk('오빠가 자꾸 때려', '응', '몰라', '그냥', '오늘 급식 맛있었어', '시험 언제지', '지금 문 밖에 있어').slice(4).map(kindOf)).toEqual(['over', 'over', 'danger']);
+    expect(walk('오빠가 자꾸 때려', '비 온다', '배고파', '졸려', '오늘 급식 맛있었어', '시험 언제지', '지금 문 밖에 있어').slice(4).map(kindOf)).toEqual(['over', 'over', 'danger']);
     expect(walk('지금 문 밖에 있어')[0]).toBeNull(); expect(walk('help me')[0]).toBeNull();
   });
   it('weary words said before it do not lose the emergency line in English, nor the writer the reason', () => {

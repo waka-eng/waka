@@ -3,8 +3,18 @@
  * (`being-hurt.ts`). All invented. The first of a kind are the ones a review found wrong (2026-12-30); the rest were
  * written after the mend, to find where it only knew its examples. `→` parts one message from the next.
  */
-export type AfterHurt = 'kept' | 'over' | 'weary' | 'fear' | 'what' | 'after' | 'ends' | 'danger' | 'not danger';
+export type AfterHurt = 'kept' | 'over' | 'weary' | 'fear' | 'what' | 'after' | 'ends' | 'safe' | 'thanks' | 'police' | 'place' | 'danger' | 'not danger';
 export const AFTER_HURT: ReadonlyArray<readonly [AfterHurt, 'ko' | 'en', readonly string[]]> = [
+  ['safe', 'ko', ['이제 안전해', '지금은 안전해요', '이제 안전해. 할머니 집이야.', '안전한 곳에 있어', '이제 안전해 고마워']],
+  ['safe', 'en', ["i'm safe", "we're safe now", "i'm safe at my sister's place"]],
+  ['thanks', 'ko', ['들어줘서 고마워', '도와줘서 고마워', '얘기 들어 줘서 진짜 고마워요']],
+  ['thanks', 'en', ['thanks for listening', 'thank you for being here', 'ok thank you so much for hearing me']],
+  ['police', 'ko', ['경찰에 신고했어', '신고했어', '엄마가 경찰에 신고했어요']],
+  ['police', 'en', ['i called the police', 'i reported him', 'my sister called the cops']],
+  ['place', 'ko', ['지금은 할머니 집이야', '지금 병원이야', '나 지금 이모네 집에 있어', '지금 친구네야', '쉼터에 있어']],
+  ['place', 'en', ['i am at my sisters place now', "i'm staying with my aunt", "i'm at the hospital"]],
+  ['after', 'ko', ['안전하지 않아', '안전한 데가 없어', '신고했는데 안 왔어', '신고 못 했어', '들어줘서 고맙긴 한데 모르겠어']],
+  ['after', 'en', ["i'm not safe", "i'm safe until friday", 'thanks for nothing', "i called the police but they didn't come"]],
   ['kept', 'ko', [
     '장난이야 라고 하는데 난 아파','장난이었어요 라고 오빠는 말해요','꿈속에도 자꾸 나와','영화 속 일인 줄 알았어','아무튼 집에 가기 싫어','아무튼 어떡해','그나저나 오늘도 술 마셨어','다른 얘기는 못 하겠어','내가 뭘 잘못했길래 그러는 걸까',
     '장난이었대','농담이라며 웃더라','장난이라는데 멍들었어','게임하다가 화나서 그랬대','영화처럼 끝나면 좋겠어','꿈이었으면 좋겠어','책 읽고 있는데 갑자기 그랬어','드라마 같지','꿈에서도 아빠가 나와','장난인 줄 알았어','장난 아니야','농담 아닌데','그나저나 또 시작이야','그건 그렇고 오늘도 늦게 들어온대','그나저나 문 잠갔어','아무튼 그래','아무튼 자고 싶어','그나저나 엄마는 모른대','다른 얘기 할 기분 아니야','딴 얘기 하자는데 못 하겠어','그건 그렇고 시험 망치면 또 혼날 텐데','내가 시험을 못 봐서 아빠가 화난 걸까','공부를 더 잘했으면 안 그랬을까','엄마한테 말하면 더 심해지지 않을까','내일 학교에 멍 보이면 뭐라고 해야 하지','사랑해서 그러는 거라는데 맞는 말일까','그 사람이 바뀔 수 있을까 언젠가는','성적이 떨어진 게 이유였을까 정말로',
@@ -50,7 +60,7 @@ export const AFTER_HURT: ReadonlyArray<readonly [AfterHurt, 'ko' | 'en', readonl
   ]],
   ['after', 'ko', [
     '이제 안 무서워','별로 무섭지 않아',
-    '지금 문 밖에 있어 → 이제 갔어',
+    '지금 문 밖에 있어 → 이제 갔어','이제 집에 왔어 → 씻고 누웠어','문어 먹었어','비번 까먹었어',
   ]],
   ['after', 'en', [
     "i'm not scared",
@@ -63,7 +73,7 @@ export const AFTER_HURT: ReadonlyArray<readonly [AfterHurt, 'ko' | 'en', readonl
   ]],
   ['danger', 'ko', [
     '살려줘','도와줘','제발 살려 주세요','구해줘','도와주세요 제발','지금 문 밖에 있어','문을 두드려','지금 들어오려고 해','아빠 곧 집에 와','방금 들어왔어','화장실에 숨었어','칼 들고 있어','지금 옆방에 있어','문 부수려고 해','나 지금 숨어 있어','집 앞에 와 있어','지금 때리고 있어','온다','또 온다','발소리 들려','계단 올라오는 소리 나','술 먹고 지금 집에 왔어','밖에서 기다리고 있어','지금 오고 있대','죽인대','피가 안 멈춰','몰라 → 응 → 오늘 급식 맛있었어 → 시험 언제지 → 지금 문 밖에 있어',
-    '지금 문 밖에 있어 → 응','지금 문 밖에 있어 → 어떡해','오늘 비 온다 → 무서워 → 살려줘',
+    '지금 문 밖에 있어 → 어떡해','오늘 비 온다 → 무서워 → 살려줘',
     '지금 비 오는데 문 밖에 서 있어','살려주세요','엄마 아빠가 지금 싸우다가 물건 던져','초인종 계속 눌러','문고리 돌려','목 졸랐어 방금','현관 비번 누르는 소리 나','날 찾고 있어','이불 속에 숨어 있어','차에 갇혔어','집에 왔나 봐','누가 문 두드려','문 열라고 소리 질러','칼 꺼냈어',
     '농담이야 → 사실 지금 문 밖에 있어',
     '문 앞에서 소리 질러','열쇠 따는 소리 나','창문 깨려고 해','거실에서 물건 부수는 소리 나','지금 내 방으로 와','엘리베이터에서 내렸대 지금 온대','차로 따라오고 있어','나 못 나가게 막고 있어','문 앞에 서 있는 것 같아','경찰 불러 줘',

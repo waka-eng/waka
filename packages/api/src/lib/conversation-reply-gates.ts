@@ -19,7 +19,7 @@
 import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean, wordsFrom } from './save-reaction-gates.js';
 import { borrowsFeeling } from './borrowed-feeling.js';
 import { askedWhich, FIRST_119, FIRST_EMERGENCY, hurtJustNow, LINE_109, LINE_109_IF, LINE_ABROAD, mayStand, standingWords, WHICH_IS_IT, wearyTalk } from './weary-words.js';
-import { answerWhenHurt, helpNotSaid, hurtStands, saysBeingHurt } from './being-hurt.js';
+import { answerWhenHurt, helpNotSaid, hurtStands, namesDanger, nothingTold, saysBeingHurt } from './being-hurt.js';
 import { HURT_HELP } from './hurt-help.js';
 import { askedLast, heavyTalk, openingWords, turnMove, wakaSaid } from './conversation-turn.js';
 import { addressesIn, hideAddressStops, madeUpAddress, showAddressStops } from './made-up-address.js';
@@ -365,7 +365,9 @@ export function setAside(reply: ConversationReplyResult | null, input: Conversat
   const now = input.history.filter(row => row.role === 'user').slice(-2).some(row => hurtJustNow(row.content))
     && (tongue === 'ko' ? at119 < 0 || at109 >= 0 && at109 < at119 : !/emergency|\b(?:911|999|112|000)\b/iu.test(all.slice(0, 120)));
   const answer = [...(hurt.danger ? [HURT_HELP.danger[tongue]] : now ? [tongue === 'ko' ? FIRST_119 : FIRST_EMERGENCY] : []), ...said, ...(asks ? [which] : []), ...help].join(' ');
-  return { kind: 'care', answer: [answer, ...(hurtNow ? helpNotSaid(answer, tongue) : [])].join(' '), followUpQuestion: null, nextAsks: [], citations: [] };
+  /* Said in a talk where somebody hurts them: "벨트 풀었어" is danger that no list hears, and 109 is not whom to call. */
+  const line = hurt.told && !hurtNow && !asks && !nothingTold(latest) && !namesDanger(answer, tongue) ? [HURT_HELP.ifDanger[tongue]] : [];
+  return { kind: 'care', answer: [answer, ...(hurtNow ? helpNotSaid(answer, tongue) : line)].join(' '), followUpQuestion: null, nextAsks: [], citations: [] };
 }
 
 /* ═══ THE OPENING QUESTION ═══════════════════════════════════════════════ */
