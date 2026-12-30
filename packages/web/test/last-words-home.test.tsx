@@ -13,6 +13,7 @@
  * canvas (`helpers/canvas-stub`): the world outside the page. The page, the rule and its timers are the
  * shipped ones.
  */
+import { BodyPlayer } from '../src/character/gesture';
 import { act } from 'react';
 import { useLocation } from 'react-router-dom';
 import { IDBFactory } from 'fake-indexeddb';
@@ -76,16 +77,16 @@ it('lights a first line over WAKA once, says only that it heard, and a thought s
   expect(said()).toEqual([HEARD]);
   expect($('.waka-said-whole')?.textContent).toBe(LONG); expect($('.waka-said-whole')!.getAttribute('lang')).toBe('ko');
   expect($('.jar-char-bubble-body')!.textContent, 'the bubble says their words again').not.toMatch(/[가-힣]/u);
-  await settle(500, 4); expect($('.waka-said-room.waka-kept-lights')).not.toBeNull();
+  await settle(500, 4); expect($('.jar-char-bubble .chat-thinking-dots'), 'lights as well as the chewing').toBeNull();
   expect($('.jar-char-bubble .jar-char-bubble-act'), 'something to press under it').toBeNull();
   answer = { phase: 'ready', outcome: null, link: null, ask: null, thought: 'What is mended is kept.' } as SaveReaction;
   await settle(500, 14);
   expect(said()).toEqual(['What is mended is kept.']); expect($('.waka-said-whole')).toBeNull();
 });
 
-it('closes the lights’ room once nothing more is coming', async () => {
+it('says no more once nothing more is coming', async () => {
   await start(); await save('The chair is mended'); await settle(500, 6);
-  expect(said()).toEqual([HEARD]); expect($('.waka-said-room')!.hasAttribute('data-over')).toBe(true);
+  expect(said()).toEqual([HEARD]);
 });
 
 it('says what it is doing on the second, and never what was written', async () => {
@@ -103,9 +104,24 @@ it('is for the first three, and pain is only ever "Saved", whichever it is', asy
   vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null } as SaveReaction);
   for (const words of ['I want to kill myself', '다 끝내고 싶어']) {
     await start(); await save(words); await settle(500, 6);
-    expect(said(), words).toEqual(['Saved']); expect($('.jar-char-bubble-thinking, .waka-said-whole'), words).toBeNull();
+    expect(said(), words).toEqual(['Saved']); expect($('.waka-kept-doing, .waka-said-whole'), words).toBeNull();
     world!.unmount(); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear();
   }
+});
+
+/* 2026-12-30: chewing and swallowing are glad. Words of pain are held, and that is all. */
+it('chews on an ordinary line while it is read, and never on one of pain', async () => {
+  const read = vi.spyOn(BodyPlayer.prototype, 'read'), play = vi.spyOn(BodyPlayer.prototype, 'play');
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'pending', candidates: [] } as SaveReaction);
+  try {
+    await start(); await save('The chair is mended'); await settle(500, 4);
+    expect(read.mock.calls.some(([on]) => on), 'it was not chewing').toBe(true);
+    world!.unmount(); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); read.mockClear(); play.mockClear();
+    await start(); await save('I miss her so much I cried all night'); await settle(500, 4);
+    expect(said()).toEqual(['Saved']);
+    expect(read.mock.calls.filter(([on]) => on)).toEqual([]);
+    expect(play.mock.calls.map(([kind]) => kind).filter(kind => ['catch', 'chew', 'gulp'].includes(kind))).toEqual([]);
+  } finally { read.mockRestore(); play.mockRestore(); }
 });
 
 it('says of a link that it goes to read it only while it does, with nothing over it', async () => {

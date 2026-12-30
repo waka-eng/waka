@@ -28,7 +28,7 @@
  */
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
-import { peopleChats, peopleFinding, peopleFound, peopleFoundSides, peoplePairs, PEOPLE_LINE_MAX, topOfMindEntries, topOfMinds, type PeopleKind, type PeopleReportReason } from "../db/index.js";
+import { peopleFinding, peopleFound, peopleFoundSides, peoplePairs, PEOPLE_LINE_MAX, topOfMindEntries, topOfMinds, type PeopleKind, type PeopleReportReason } from "../db/index.js";
 import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
 import { hiddenLiveLines } from "./hidden-lines.js";
 import { checkThemeLine, namePartsOf, themeTouchesName, type MaterialIndex } from "./introduction-leak-check.js";
@@ -36,7 +36,7 @@ import { closeness, MATCH_FLOOR, MIN_SIGNALS, preparePerson, prepareThemes, them
 import { INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
 import { everIntroduced, lockPeople, meaningReady, POOL_LIMIT, readMaterialIndex, readNames, readThemeVectors, VECTORS_PER_PERSON, type ThemeEmbedder } from "./introductions.js";
 import { comeIn, openChat, turnAwayFound } from "./people-chats.js";
-import { all, drawColour, GONE, HELD_DAYS, holdChat, inOne, no, one, peopleAvailable, REPORT_DAYS, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
+import { all, DEALT_DAYS, drawColour, GONE, HELD_DAYS, holdChat, inOne, no, one, peopleAvailable, REPORT_DAYS, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
 import { checkWords, nameShown } from "./people-held.js";
 import { standingLines } from "./people-lines.js";
 import { tell } from "./people-tellings.js";
@@ -311,17 +311,26 @@ async function readTopOfMindVectors(db: Reader, ids: readonly string[]): Promise
   return out;
 }
 
-/** The daily run: who is due a look, and what has passed is let go. */
-export async function sweepPeople(db: Db, look: (profileId: string, tx: Pick<Db, "execute">) => Promise<unknown>): Promise<{ queued: number; gone: number }> {
+/** What has passed is let go. Whatever the switches say: the feature may close, and nobody's words are held longer for it. */
+export async function clearPeople(db: Db): Promise<number> {
   const gone = all(await db.execute(sql`DELETE FROM people_found f WHERE f.closes_at < now() RETURNING f.id`)).length;
   await db.execute(sql`DELETE FROM people_link_tries WHERE hour < now() - interval '2 days'`);
   await db.execute(sql`DELETE FROM people_links WHERE expires_at < now()`);
   /* A talk that is over: its words after a week, itself once nobody has it on their list, or after a month. */
   const heldTo = sql.raw(`now() - interval '${HELD_DAYS} days'`);
   for (const table of ["people_messages", "people_asks"]) await db.execute(sql`DELETE FROM ${sql.raw(table)} w USING people_chats c WHERE c.id = w.chat_id AND c.ended_at < ${heldTo}`);
-  await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < ${heldTo} AND NOT EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.left_at IS NULL)`);
-  await db.execute(sql`DELETE FROM people_reports WHERE dealt_at IS NULL AND created_at < ${sql.raw(`now() - interval '${REPORT_DAYS} days'`)}`);
-  await db.delete(peopleChats).where(sql`${peopleChats.endedAt} < now() - interval '30 days'`);
+  await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < ${heldTo} AND NOT EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.left_at IS NULL) AND NOT ${REPORTED}`);
+  await db.execute(sql`UPDATE people_reports SET copy = NULL, words = NULL WHERE dealt_at IS NULL AND copy IS NOT NULL AND created_at < ${sql.raw(`now() - interval '${REPORT_DAYS} days'`)}`);
+  await db.execute(sql`DELETE FROM people_reports WHERE dealt_at < ${sql.raw(`now() - interval '${DEALT_DAYS} days'`)}`);
+  await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < now() - interval '30 days' AND NOT ${REPORTED}`);
+  return gone;
+}
+/** A report about it waits: who was in it is still needed, so that none of them reads it. (Its words went after the week.) */
+const REPORTED = sql`EXISTS (SELECT 1 FROM people_reports r WHERE r.chat_id = c.id AND r.dealt_at IS NULL)`;
+
+/** The daily run: what has passed is let go, and who is due a look. */
+export async function sweepPeople(db: Db, look: (profileId: string, tx: Pick<Db, "execute">) => Promise<unknown>): Promise<{ queued: number; gone: number }> {
+  const gone = await clearPeople(db);
   const due = all<{ id: string }>(await db.execute(sql`SELECT f.profile_id AS id FROM people_finding f WHERE f.enabled AND (f.last_pass_at IS NULL OR f.last_pass_at < now() - interval '20 hours') AND (${FREE(sql`f.profile_id`, "two")} OR ${FREE(sql`f.profile_id`, "group")}) ORDER BY f.last_pass_at NULLS FIRST, f.profile_id LIMIT 5000`));
   for (const { id } of due) await look(id, db);
   return { queued: due.length, gone };

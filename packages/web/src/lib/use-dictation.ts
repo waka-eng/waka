@@ -121,6 +121,9 @@ function engine(): RecognitionClass | null {
    dictation on in Settings and reloading brings it back. */
 let refused = false;
 
+/** How long a save waits for the last words of a listening that was ended. */
+const LAST_WORDS_MS = 1200;
+
 /** Whether this browser can turn speech into text at all. */
 export function dictationAvailable(): boolean {
   return !refused && typeof window !== "undefined" && engine() !== null;
@@ -135,6 +138,9 @@ export interface Dictation {
   error: string;
   start: () => void;
   stop: () => void;
+  /** Stops, and answers once the last words it was still working out are in the
+      note (or it has had `LAST_WORDS_MS`); nothing it sends after that counts. */
+  finish: () => Promise<void>;
   /** Ends the session and drops whatever it still sends (a note closing). */
   abort: () => void;
   /** Turns the microphone off and keeps the view, for `resume`. */
@@ -145,8 +151,27 @@ export interface Dictation {
   discard: () => void;
 }
 
+/** Their note `now`, changed since the engine had written `wrote`, with what it
+    says in `whole` after that. Its last word may be finished where they left it
+    alone; when it heard the sentence again (a capital, a full stop), only the
+    words after its last one are added. An emptied note stays empty. */
+function withTheRest(now: string, wrote: string, whole: string): string {
+  if (!now.trim()) return now;
+  let same = 0, left = 0;
+  while (same < wrote.length && wrote[same] === whole[same]) same += 1;
+  while (left < Math.min(now.length, wrote.length) && now[now.length - 1 - left] === wrote[wrote.length - 1 - left]) left += 1;
+  const after = wrote.length - same;
+  if (after <= left) return now.slice(0, now.length - after) + whole.slice(same);
+  const plain = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const had = wrote.match(/\S+/g) ?? [], has = [...whole.matchAll(/\S+/g)], end = had.length - 1;
+  const last = has.map((word, at) => ({ at, word: plain(word[0]) })).filter(row => row.word === plain(had[end] ?? ""))
+    .sort((a, b) => Math.abs(a.at - end) - Math.abs(b.at - end))[0]?.at ?? end;
+  const rest = has[last + 1] ? whole.slice(has[last + 1]!.index).trimEnd() : "";
+  return rest ? `${now}${/\s$/.test(now) ? "" : " "}${rest}` : now;
+}
+
 /**
- * @param anchor reads the words already in the note, at the moment of start
+ * @param anchor reads the words in the note NOW, what `onText` was last given included
  * @param onText receives the whole note's new text on every result
  */
 export function useDictation(
@@ -186,6 +211,19 @@ export function useDictation(
     heldRef.current = false; setHeld(false);
   }, []);
 
+  /* SAVED AS IT IS SAID (2026-12-30): the note is saved by the press that ends
+     the listening, so that press waits for the engine's last final. A paused
+     one has nothing more to come. */
+  const finish = useCallback(async () => {
+    const live = session.current;
+    if (live) {
+      const ended = new Promise<void>(done => { live.onend = () => done(); });
+      stop();
+      await Promise.race([ended, new Promise<void>(done => setTimeout(done, LAST_WORDS_MS))]);
+    } else stop();
+    run.current += 1;
+  }, [stop]);
+
   /* A NOTE THAT CLOSES ABORTS (review, 2026-11-09). `stop` asks for one
      more final, which would land in the next note opened. Bumping `run`
      makes this session stale, so anything it still sends is dropped; the
@@ -215,6 +253,8 @@ export function useDictation(
     settled.current = "";
     setError("");
 
+    /** What this session last put in the note. */
+    let wrote = base.current;
     live.onresult = (event) => {
       /* A LATE FINAL FROM A SUPERSEDED SESSION IS NOT THIS SESSION'S WORDS.
          Dropped rather than appended: it would otherwise be added to this
@@ -233,7 +273,22 @@ export function useDictation(
          middle of a word is the one outcome nobody wants. */
       const existing = base.current;
       const joiner = !existing || /\s$/.test(existing) ? "" : " ";
-      write.current(`${existing}${joiner}${settled.current}${interim}`.trimStart());
+      const whole = `${existing}${joiner}${settled.current}${interim}`.trimStart();
+      /* ENDED, THE NOTE IS THEIRS (2026-12-30): the last final comes up to a
+         second after, when they may be putting a misheard word right. Words
+         they have changed are never written over, and what it heard after them
+         is still added (`withTheRest`). */
+      if (session.current !== live) {
+        const now = read.current();
+        if (now !== wrote) {
+          const next = withTheRest(now, wrote, whole);
+          wrote = whole;
+          if (next !== now) write.current(next);
+          return;
+        }
+      }
+      wrote = whole;
+      write.current(whole);
     };
 
     live.onerror = (event) => {
@@ -297,5 +352,5 @@ export function useDictation(
     write.current(was);
   }, [abort]);
 
-  return { listening, held, active: listening || held, error, start, stop, abort, pause, resume, discard };
+  return { listening, held, active: listening || held, error, start, stop, finish, abort, pause, resume, discard };
 }

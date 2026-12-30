@@ -25,7 +25,7 @@ import AdminHub from "../src/pages/AdminHub";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const GONE = () => new ApiError({ status: 404, message: "Not found" });
-const said = (over: Partial<ApiPeopleReport> = {}): ApiPeopleReport => ({ id: "r1", reason: "pushing", at: "2027-01-24T03:00:00.000Z", late: false, words: "they kept asking", talk: "open", person: "can",
+const said = (over: Partial<ApiPeopleReport> = {}): ApiPeopleReport => ({ id: "r1", reason: "pushing", at: "2027-01-24T03:00:00.000Z", late: false, words: "they kept asking", talk: "open", person: "can", empty: false,
   copy: { said: [{ by: "reported", body: "send me your address", at: "2027-01-24T02:00:00.000Z" }, { by: "reporter", body: "no thank you", at: "2027-01-24T02:01:00.000Z" }] }, ...over });
 
 let host: HTMLDivElement, root: Root;
@@ -39,7 +39,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); })
 
 it("the door is there only for somebody the server lets in, and says whether one waits, never how many", async () => {
   mocks.waiting.mockRejectedValue(GONE()); await open(); expect(q('[data-door="reports"]')).toBeNull();
-  for (const [found, state] of [[{ waiting: false, late: false }, "none"], [{ waiting: true, late: false }, "waiting"], [{ waiting: true, late: true }, "late"]] as const) {
+  for (const [found, state] of [[{ waiting: false, late: false }, "none"], [{ waiting: true, late: false }, "waiting"], [{ waiting: true, late: true }, "late"], [{ waiting: true, late: true, unreadable: true }, "unreadable"]] as const) {
     await act(async () => root.unmount()); root = createRoot(host); mocks.waiting.mockResolvedValue(found); await open();
     expect(q("[data-reports-state]")?.getAttribute("data-reports-state")).toBe(state); expect(q('[data-door="reports"]')?.textContent).not.toMatch(/\d/); expect(q('[data-door="reports"]')?.getAttribute("href")).toBe("/admin/reports");
   }
@@ -67,6 +67,13 @@ it("only what can be done is offered: an ended talk, somebody stopped already, s
   const of = (id: string) => [...q(`[data-report="${id}"]`)!.querySelectorAll("[data-act]")].map((one) => one.getAttribute("data-act"));
   expect([of("a"), of("b"), of("c")]).toEqual([["report-nothing", "report-stopped"], ["report-nothing"], ["report-nothing", "report-ended"]]);
   expect(q('[data-report="a"] [data-report-talk]')).toBeTruthy(); expect(q('[data-report="b"] [data-report-talk]')).toBeNull(); expect(q('[data-report="c"] [data-report-person]')?.getAttribute("data-report-person")).toBe("gone");
+});
+
+it("one nobody may read is said, and not whose; one whose words are gone says that and offers nothing", async () => {
+  mocks.list.mockResolvedValue({ reports: [], more: false, unreadable: true }); await open("reports");
+  expect(q("[data-reports-unreadable]")?.textContent).toContain("There is a report that nobody here may read."); expect(q("[data-reports-explain]")).toBeNull(); expect(acts()).toEqual([]);
+  await act(async () => root.unmount()); root = createRoot(host); mocks.list.mockResolvedValue({ reports: [said({ empty: true, words: null, copy: {} })], more: false, unreadable: false }); await open("reports");
+  expect(q("[data-report-empty]")).toBeTruthy(); expect(acts()).toEqual([]); expect(q("[data-reports-unreadable]")).toBeNull();
 });
 
 it("not reached: it stays and says so; dealt with by the other reader: the list is read again", async () => {

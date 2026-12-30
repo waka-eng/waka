@@ -246,7 +246,7 @@ describe('a guess and a pattern are thoughts too (2026-12-30)', () => {
     await me.take(me.ids[0]!, GUESS);
     expect(await answers(me.profileId)).toHaveLength(0);
   });
-  it('a pattern takes the yes and the no it always took, and 💓 keeps it on a phone where it never stood', async () => {
+  it('a signal takes the yes and the no it always took, and 💓 keeps it on a phone where it never stood', async () => {
     const me = await person([[NEW]]), [signal] = await t.sql`SELECT id FROM signals WHERE profile_id=${me.profileId}`, id = signal!.id as string;
     expect((await me.give(id, SIGNAL, 'moved')).status).toBe(200);
     expect(await rows(me.profileId)).toMatchObject([{ kind: 'moved' }]);

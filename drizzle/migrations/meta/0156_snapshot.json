@@ -1,5 +1,5 @@
 {
-  "id": "feb6958f-acee-4a75-9be2-dfae9068f8a5",
+  "id": "222a7765-a159-4111-897a-768f5907f833",
   "prevId": "1a80c2d3-c5a1-48fa-a7c4-8261f1f2b0cd",
   "version": "7",
   "dialect": "postgresql",
@@ -10212,16 +10212,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "hunches_profile_id_id_unique": {
-          "name": "hunches_profile_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "profile_id",
-            "id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -13236,6 +13227,107 @@
           "value": "\"people_pairs\".\"first_id\" < \"people_pairs\".\"second_id\" AND \"people_pairs\".\"kind\" IN ('two', 'group'::text)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.people_report_reads": {
+      "name": "people_report_reads",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "report_id": {
+          "name": "report_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reader_id": {
+          "name": "reader_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_DATE"
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "people_report_reads_once_idx": {
+          "name": "people_report_reads_once_idx",
+          "columns": [
+            {
+              "expression": "report_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reader_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "people_report_reads_report_id_people_reports_id_fk": {
+          "name": "people_report_reads_report_id_people_reports_id_fk",
+          "tableFrom": "people_report_reads",
+          "tableTo": "people_reports",
+          "columnsFrom": [
+            "report_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "people_report_reads_reader_id_profiles_id_fk": {
+          "name": "people_report_reads_reader_id_profiles_id_fk",
+          "tableFrom": "people_report_reads",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "reader_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.people_reports": {
@@ -17100,25 +17192,13 @@
           "name": "top_of_mind_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "entry_id": {
           "name": "entry_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "signal_id": {
-          "name": "signal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hunch_id": {
-          "name": "hunch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "body_revision": {
           "name": "body_revision",
@@ -17247,36 +17327,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "line_reactions_signal_fk": {
-          "name": "line_reactions_signal_fk",
-          "tableFrom": "line_reactions",
-          "tableTo": "signals",
-          "columnsFrom": [
-            "profile_id",
-            "signal_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "line_reactions_hunch_fk": {
-          "name": "line_reactions_hunch_fk",
-          "tableFrom": "line_reactions",
-          "tableTo": "hunches",
-          "columnsFrom": [
-            "profile_id",
-            "hunch_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -17287,28 +17337,10 @@
           "columns": [
             "entry_id"
           ]
-        },
-        "line_reactions_signal_unique": {
-          "name": "line_reactions_signal_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "signal_id"
-          ]
-        },
-        "line_reactions_hunch_unique": {
-          "name": "line_reactions_hunch_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "hunch_id"
-          ]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "line_reactions_of_one_check": {
-          "name": "line_reactions_of_one_check",
-          "value": "num_nonnulls(\"line_reactions\".\"entry_id\", \"line_reactions\".\"signal_id\", \"line_reactions\".\"hunch_id\") = 1 AND (\"line_reactions\".\"entry_id\" IS NULL) = (\"line_reactions\".\"top_of_mind_id\" IS NULL)"
-        },
         "line_reactions_kind_check": {
           "name": "line_reactions_kind_check",
           "value": "\"line_reactions\".\"kind\" IN ('moved', 'me', 'try', 'think', 'no')"

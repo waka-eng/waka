@@ -1331,7 +1331,7 @@ agent's relayed excerpt, an agent's own observation.
 
 ### What a person felt at a thought (2026-12-29)
 
-`line_reactions` (migrations 0153 and 0156, `packages/api/src/lib/line-reactions.ts`; the five and
+`line_reactions` (migrations 0153 and 0157, `packages/api/src/lib/line-reactions.ts`; the five and
 what each does are in `packages/web/src/lib/line-reactions.ts`). One press on home,
 at any thought WAKA says there: a line of a reading, a pattern said in the first line's place, or
 the early guess. One row a thought, for the wording it was given to; taken back, the row is deleted.

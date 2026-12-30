@@ -38,6 +38,8 @@ export interface PodCandidate {
   city: string | null;
   /** Classmates with whom both said keep talking. */
   mutual?: readonly string[];
+  /** Never in one pod with these (`people-apart.ts`). */
+  apart?: ReadonlySet<string>;
   /** What they share with each classmate, rare above common, from
       cohort-visible saves (`readCohortAffinity`). When present it replaces
       the plain talk overlap and centroid, which match a hall at chance. */
@@ -80,9 +82,12 @@ export function podCount(n: number): number {
 }
 
 export function formPods(candidates: readonly PodCandidate[]): FormedPods {
-  const people = [...candidates].sort((a, b) => a.profileId.localeCompare(b.profileId));
+  const everyone = [...candidates].sort((a, b) => a.profileId.localeCompare(b.profileId));
+  const isApart = (a: PodCandidate, b: PodCandidate) => Boolean(a.apart?.has(b.profileId) || b.apart?.has(a.profileId));
+  /* Apart from all the others: in no pod, and not counted when they are. */
+  const people = everyone.filter((a) => everyone.length < 2 || everyone.some((b) => a !== b && !isApart(a, b)));
   const k = podCount(people.length);
-  if (!k) return { pods: [], unplaced: people.map((p) => p.profileId) };
+  if (!k) return { pods: [], unplaced: everyone.map((p) => p.profileId) };
   const placed = Math.min(people.length, k * POD_MAX);
   /* Even sizes: the first `placed % k` pods take one more. */
   const sizes = Array.from({ length: k }, (_, i) => Math.floor(placed / k) + (i < placed % k ? 1 : 0));
@@ -111,14 +116,17 @@ export function formPods(candidates: readonly PodCandidate[]): FormedPods {
     /* Like the pod as a whole, not only its seed. */
     let best = -1; let bestScore = -Infinity;
     pods.forEach((pod, p) => {
-      if (pod.length >= sizes[p]!) return;
+      if (pod.length >= sizes[p]! || pod.some((m) => isApart(people[i]!, people[m]!))) return;
       const score = pod.reduce((s, m) => s + pull[i]![m]!, 0) / pod.length;
       if (score > bestScore) { bestScore = score; best = p; }
     });
     if (best < 0) unplaced.push(i); else pods[best]!.push(i);
   }
+  /* Whoever fits only in a pod that is full takes a seat more there; and what is left too small is no pod. */
+  const fits = (i: number) => pods.filter((pod) => pod.length >= POD_MIN && pod.length < POD_MAX && pod.every((m) => !isApart(people[i]!, people[m]!)))[0];
+  if (people.some((a) => a.apart?.size)) for (const i of [...unplaced.splice(0), ...pods.filter((pod) => pod.length < POD_MIN).flatMap((pod) => pod.splice(0))]) { const pod = fits(i); if (pod) pod.push(i); else unplaced.push(i); }
   return {
-    pods: pods.map((pod) => pod.map((i) => people[i]!.profileId).sort()),
-    unplaced: unplaced.map((i) => people[i]!.profileId).sort(),
+    pods: pods.filter((pod) => pod.length).map((pod) => pod.map((i) => people[i]!.profileId).sort()),
+    unplaced: [...unplaced.map((i) => people[i]!.profileId), ...everyone.filter((p) => !people.includes(p)).map((p) => p.profileId)].sort(),
   };
 }
