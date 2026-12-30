@@ -253,6 +253,7 @@ it('one that did not arrive is taken off, and said, and can be pressed again', a
   await settle(60); expect(API.react).toHaveBeenCalledTimes(3);
   expect(mark()).toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('That didn’t reach me. Press it again.');
   expect(all('.waka-home-bar-notice-open'), 'said twice').toHaveLength(0);
+  if (all('.jar-char-line-go')[1]) { await press(all('.jar-char-line-go')[1]!); await settle(4); } expect(all('.waka-home-bar-notice-open'), 'told at the line, and told again').toHaveLength(0);
 });
 it('one that did not arrive after they had pressed on: the bar says so over what they are reading, and a press sends it again (2026-12-30)', async () => {
   API.react.mockRejectedValue(new Error('down')); STATE.second = TODO;

@@ -7772,6 +7772,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     : companionPrompt === 'pair' && pairGame?.picked ? feltKept({ id: pairGame.pair.own.id, line: pairGame.pair.pair.why }) : null;
   const feltOf = (row: { body: string; reaction?: LineReaction | null }) => feltHere.of(row.body, row.reaction);
   const feltNow = feelable ? feltOf(feelable) : null;
+  /* At the line itself it is said there, and is then told. */
+  const toldHere = Boolean(feltGone && feltGone.body === feelable?.body && feltSays?.body === feltGone.body);
+  useEffect(() => { if (toldHere) setFeltGone(null); }, [toldHere]);
   /* What this sentence does, and so what can be said back to it (founder, 2026-12-30: "the reactions should change depending on the thing"). */
   const answers = feelable ? answeredBy(feelable.body, feelable.of, feelable.does) : 'any';
   useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
@@ -14240,7 +14243,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : undefined}
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
             : bringBack && !standingAsAgent ? { text: say('worldConversationNotSent'), onOpen: bringBack }
-            : feltLeft && !standingAsAgent ? { text: say('feelFailedBehind'), onOpen: feltLeft.again }
+            : feltLeft && !standingAsAgent ? { text: say('feelFailedBehind'), onOpen: feltLeft.again, onDismiss: () => setFeltGone(null) }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }
             : standingAsAgent ? undefined
             : importRun === 'bringing' && !importInBubble && !outbox.waiting ? { text: say('worldImportBringing'), waiting: saysWaiting ? 'light' as const : 'said' as const }
