@@ -41,8 +41,8 @@ const CALL_SITES: Record<string, { kind: Kind; calls: number }> = {
   'lib/audio-transcription.ts': { kind: 'pinned', calls: 1 },
   'lib/image-description.ts': { kind: 'pinned', calls: 1 },
   'lib/openrouter-media.ts': { kind: 'pinned', calls: 1 },
-  /* half a minute heard, or a transcript's half minute put into Korean */
-  'lib/talk-passage.ts': { kind: 'pinned', calls: 2 },
+  /* half a minute put into Korean; the hearing goes through audio-transcription */
+  'lib/talk-passage.ts': { kind: 'pinned', calls: 1 },
   'queue/gemini.ts': { kind: 'pinned', calls: 1 },
   'lib/openrouter-model-provider.ts': { kind: 'not hosted', calls: 10 },
   'lib/wow-judge.ts': { kind: 'operator', calls: 1 },

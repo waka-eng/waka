@@ -752,6 +752,7 @@
   "worldTranscriptChangedElsewhere": "다른 곳에서 이 글을 수정했어요. 여기서 고친 내용은 남아 있어요.",
   "worldTranscriptCheck": "다시 확인",
   "worldTranscriptEdit": "수정",
+  "worldTranscriptLater": "오늘 글로 옮길 수 있는 만큼 다 옮겼어요. 이 녹음은 하루 안에 이어서 옮길게요. 지금도 들을 수 있어요.",
   "worldTranscriptLatestSaved": "마지막으로 저장한 내용",
   "worldTranscriptLoadFailed": "녹음을 옮긴 글을 불러오지 못했어요.",
   "worldTranscriptLoading": "불러오는 중…",
