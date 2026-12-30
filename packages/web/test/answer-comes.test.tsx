@@ -106,7 +106,7 @@ describe('an answer that was waited for', () => {
     await wait(6000);
     expect([...host.querySelectorAll('.chat-page .waka-companion')]).toEqual([body]); expect(host.querySelector('.chat-waka')!.getAttribute('data-does')).toBe('rests');
   });
-  it('is all there on a press, and on the first letter they type', async () => {
+  it('is all there on a press', async () => {
     const come = await waiting(); await come({ content: ANSWER }); expect(comes()).toBe(true);
     await act(async () => { host.querySelector('.chat-scroll')!.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
     expect(comes()).toBe(false);
@@ -129,6 +129,14 @@ describe('an answer that was waited for', () => {
     const come = await waiting(); await come({ content: ANSWER }); expect(comes()).toBe(true);
     await look(true); expect(comes()).toBe(false);
   });
+});
+it('when no answer comes WAKA stays where it was listening, the same one', async () => {
+  await waiting(); const body = host.querySelector('.chat-page .waka-companion');
+  vi.mocked(fetchConversationReply).mockResolvedValue({ ...(reply('running') as object), phase: 'failed', failureCode: 'provider', canRetry: true } as never);
+  for (let turn = 0; turn < 60 && host.querySelector('.chat-waiting'); turn += 1) await wait(100);
+  expect(host.querySelector('.chat-waiting')).toBeNull();
+  expect([...host.querySelectorAll('.chat-page .waka-companion')]).toEqual([body]);
+  expect(host.querySelector<HTMLElement>('.chat-waka')!.hidden).toBe(false); expect(host.querySelector('[data-waka-place]')!.closest('.chat-rests')).not.toBeNull();
 });
 it('an answer opened again stands whole, with nothing to wait for', async () => {
   vi.mocked(fetchConversation).mockResolvedValue(talk('책방 얘기', { content: ANSWER, nextAsks: NEXT })); vi.mocked(fetchConversationReply).mockResolvedValue(reply('ready'));
