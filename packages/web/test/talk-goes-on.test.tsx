@@ -109,7 +109,7 @@ it('with something saved, no thought yet and no talk before, says so and hands i
 });
 
 it('a new chat opens on the guess home says, also with no question under it', async () => {
-  GUESS.now = { id: 'h1', body: 'You notice who stays to the end.', inspirationIds: ['00000000-0000-4000-8000-0000000000a1'], status: 'pending', asks: [] };
+  GUESS.now = { id: 'h1', body: 'You notice who stays to the end.', inspirationIds: [], status: 'pending', asks: [] };
   onTestFinished(() => { GUESS.now = null; });
   await arrive(null, false);
   expect(world!.container.querySelector('.jar-char-bubble')?.textContent).toContain('You notice who stays to the end.');
