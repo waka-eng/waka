@@ -52,7 +52,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { id: 'm-1', title: '첫 talk: Founders', speaker: null, startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' },
     { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
   ],
-  readWeekReading: async () => null,
+  readWeekReading: async () => null, readAskedWeek: async () => ({ reading: null, writing: false }),
   readWeekOffer: async () => net.weekOffer,
   readTonightLine: async () => net.tonight,
   listCohortPeople: async () => [
@@ -195,6 +195,7 @@ it('tapping the live Now card opens CohortTalk with MomentNote and photo+mic-onl
   const handed = takeHandedToHome();
   expect(handed?.kind).toBe('photos');
   expect(handed?.groupId).toBe('cohort-1');
+  expect(handed, 'the talk it was pressed on was lost').toMatchObject({ momentId: 'm-1' });
 });
 
 it('Your week row appears only when ready and opens WeekSaid alone on /together/c/:id/week', async () => {

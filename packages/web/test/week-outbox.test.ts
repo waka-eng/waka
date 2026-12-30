@@ -113,6 +113,15 @@ it('keeps saves made offline and sends them, in order, once the network returns'
 /* REPLACES "it stays in this line and is retried against that save" (2026-12-29):
    where a save stands in the cohort waits in one place, by save, so an older
    "public" held here can never go after a later "private". */
+it('a photo and a voice note taken from a talk’s page keep the talk while they wait', async () => {
+  await enqueueWeekSaves(scope, [{ text: '말로 저장', media: [], fromMoment: 'moment-1' },
+    { text: '', media: [{ id: 'one', type: 'image', name: 'one.png', blob: new Blob(['x'], { type: 'image/png' }) as never }], fromMoment: 'moment-1' }], null);
+  net.up = true;
+  await flushWeekOutbox(scope);
+  expect(net.bodies.map((body) => (body as { fromMoment?: string }).fromMoment)).toEqual(['moment-1', 'moment-1']);
+  expect(net.placed, 'it was made public').toEqual([]);
+});
+
 it('a placement that fails after the save landed waits for that save, never a second save; made private meanwhile, it never goes in', async () => {
   net.up = true; net.placeUp = false;
   await enqueueWeekSaves(scope, [{ text: 'In the cohort, 같이 보기', media: [] }], { groupId: 'cohort-1', momentId: null });

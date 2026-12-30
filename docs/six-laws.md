@@ -6149,6 +6149,17 @@ a phone only the first line had the corners kept for it; a long one behind it co
 near, in every window. A claim that ends in a check ("Am I close?", "맞나요?") is a claim in both languages: the faces
 answer it. **Held by** `bubble-holds-its-words` (nine windows, by rule) and `line-asks`.
 
+### Law 1, again: a wait that says nothing, or says the wrong thing (2026-12-30)
+
+Three places on one walk. A week with no sentence in it was read as "still writing", then as "cannot". A photo taken
+from a talk's page went home and the page never had it. On 400 kbit/s the invitation was a black page for ten seconds.
+
+- **A thing that ended says how it ended.** Nothing to say is its own answer, said once and kindly.
+- **What was pressed on a page stands on that page**, whatever it was made of, and only for the one who pressed.
+- **A page on its way shows the app's three lights**, from the document itself, before any of the app is here.
+
+**Held by** `week-said`, `cohort-place`, `pages-ahead`. **Look next** at any wait that is told apart only by a clock.
+
 ### Law 2, again: the way to somebody was there once (2026-12-30)
 
 "사람이 받는 전화 보기" stood under "저장했어요", and an hour later home said "여기 있을게요." with no way to go. **The class: help

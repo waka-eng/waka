@@ -38,7 +38,7 @@ import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { findLostPodStep, answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { together } from '../lib/together.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
-import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue, weekReadingOffered } from '../lib/week-reading.js';
+import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue, weekReadingGoesOn, weekReadingOffered } from '../lib/week-reading.js';
 import { lostPodStepAsked } from '../lib/pod-lasting.js';
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
 import { quoteFromTranscript, takeInTalkTranscript, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
@@ -400,12 +400,16 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     return c.body(null, 204);
   });
 
-  /* The week's reading (plan F2): mine only, with the saves it rests on. */
+  /* The week's reading (plan F2): mine only, with the saves it rests on, and whether the one
+     asked for is still being written. That is read first: a reading written in between is then seen. */
   routes.get('/:groupId/week-reading', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const seen = await seatAnd(c, (groupId) => readWeekReading(getDatabase(), me(c), groupId));
+    const seen = await seatAnd(c, async (groupId) => {
+      const writing = await weekReadingGoesOn(getDatabase(), me(c), groupId);
+      return { reading: await readWeekReading(getDatabase(), me(c), groupId), writing };
+    });
     if (!seen) return c.json(NOT_FOUND, 404);
-    return c.json({ reading: seen.value });
+    return c.json(seen.value);
   });
 
   /* Asked right after a save: is there a reading to offer? No model call. */

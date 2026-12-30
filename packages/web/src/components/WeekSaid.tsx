@@ -37,21 +37,25 @@
  *
  * WAITING NEVER SPEAKS: while a reading is written the creature puts its
  * glasses on and the bubble holds the three lights; the words are for a
- * screen reader.
+ * screen reader. Past a minute it says it is still being written, and only
+ * while it is; one that ended with nothing to say is said at once (January 10
+ * walked, 2026-12-30: both waited a minute and were told "cannot").
  */
 import { BubbleActs, useUnderWaka } from "./UnderWaka";
 import { useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, readWeekOffer, readWeekReading, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
+import { answerTonightLine, answerWeekReading, askWeekReading, readAskedWeek, readTonightLine, readWeekOffer, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import { Companion } from "./Companion";
 import { LinePage } from "./LinePage";
 import { WeekLine } from "./WeekLine";
 import { CREATURE_PRESENT } from "../character/sizes";
 
-type Ask = "idle" | "reading" | "too_few" | "unavailable";
+/** `still`: past the minute and still being written; `nothing`: the writer ended with nothing to say. */
+type Ask = "idle" | "reading" | "still" | "nothing" | "too_few" | "unavailable";
+const SAYS_OF_IT = { still: "backWeekStill", nothing: "backWeekNothing", too_few: "backWeekTooFew", unavailable: "backWeekLater" } as const;
 type Line = "tonight" | "week" | "ask";
 
 const WEEK_READING_LOOK_MS = 3_000;
@@ -84,7 +88,7 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
   /* What there is to say could not be read: it is read again by itself, and
      what stands in the bubble stays until it is (2026-12-29). */
   const [unread, setUnread] = useState(false), [attempt, setAttempt] = useState(0);
-  const live = useRef(true);
+  const live = useRef(true), late = useRef<{ before: string | null } | null>(null);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   useEffect(() => {
@@ -96,11 +100,14 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
        half a second more of a creature with nothing to say. An offer that does
        not answer leaves the press, which says the same when pressed. */
     const offer = readWeekOffer(cohortId, controller.signal).catch(() => true);
-    const week = readWeekReading(cohortId, controller.signal)
-      .then(async (found) => {
+    const week = readAskedWeek(cohortId, controller.signal)
+      .then(async ({ reading: found, writing }) => {
         const enough = found ? true : await offer;
         if (!here()) return;
-        setReading(found); if (!enough) setAsk((now) => now === "idle" ? "too_few" : now);
+        setReading(found);
+        /* Asked for, and the page left: it is still on its way. */
+        if (writing) { late.current = { before: found?.id ?? null }; setAsk((now) => now === "idle" ? "still" : now); }
+        else if (!enough) setAsk((now) => now === "idle" ? "too_few" : now);
       })
       .catch(() => { if (here()) setUnread(true); });
     const evening = readTonightLine(cohortId, controller.signal)
@@ -117,11 +124,12 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
   const land = (found: ApiWeekReading) => { late.current = null; setReading(found); setArrived((was) => ({ id: found.id, nth: (was?.nth ?? 0) + 1 })); setAsk("idle"); setChosen("week"); };
   /* ONE THAT TOOK LONGER THAN THE MINUTE STILL COMES (2026-12-29): asked for
      and not back yet, it is looked for by itself; pressing is never needed. */
-  const late = useRef<{ before: string | null } | null>(null);
-  useAgainByItself(ask === "unavailable", async () => {
+  useAgainByItself(ask === "still", async () => {
     const owed = late.current; if (!owed) return;
-    const found = await readWeekReading(cohortId);
-    if (live.current && late.current === owed && found && found.id !== owed.before) land(found);
+    const { reading: found, writing } = await readAskedWeek(cohortId);
+    if (!live.current || late.current !== owed) return;
+    if (found && found.id !== owed.before) land(found);
+    else if (writing === false) { late.current = null; setAsk("nothing"); }
   });
 
   const read = async () => {
@@ -137,18 +145,19 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
         if (next) setChosen("week");
         return;
       }
-      /* Written by the queue: look again until a new reading lands. None in
-         a minute is "try again soon", never an error. */
+      /* Written by the queue: look again until a new reading lands, or until
+         it is heard that it ended without one. */
       const before = next?.id ?? null;
       for (let tries = 0; tries < WEEK_READING_LOOKS; tries++) {
         await new Promise((done) => setTimeout(done, WEEK_READING_LOOK_MS));
         if (!live.current) return;
-        const found = await readWeekReading(cohortId).catch(() => null);
+        const { reading: found, writing } = await readAskedWeek(cohortId).catch(() => ({ reading: null, writing: undefined }));
         if (!live.current) return;
         if (found && found.id !== before) { land(found); return; }
+        if (writing === false) { setAsk("nothing"); return; }
       }
       late.current = { before };
-      setAsk("unavailable");
+      setAsk("still");
     } catch { if (live.current) setAsk("unavailable"); /* it was pressed, so it answers (2026-12-28): with no network the press did nothing at all */ }
   };
   /* An answer that did not get through is said and goes by itself (2026-12-29). */
@@ -166,7 +175,8 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
   const waiting = ask === "reading";
   const act = "jar-char-bubble-act", [under, wrap] = useUnderWaka();
   /* The press that asks for a reading says nothing itself: no bubble stands empty over it. */
-  const says = waiting || line !== "ask" || ask === "too_few" || ask === "unavailable";
+  const saysOfIt = ask === "idle" || ask === "reading" ? null : SAYS_OF_IT[ask];
+  const says = waiting || line !== "ask" || Boolean(saysOfIt);
   const opened = from && onBack ? line === "tonight" ? tonight : line === "week" ? reading : null : null;
 
   return wrap(
@@ -177,8 +187,8 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
           <span className="jar-char-bubble-reading jar-char-bubble-thinking" role="status" data-reading-now><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("backWeekReading")}</span></span>
         ) : line === "ask" ? (
           <span className="waka-ask waka-ask--bubble" data-reading>
-            {ask === "too_few" || ask === "unavailable" ? <span className="jar-char-bubble-reading" role="status" data-reading-wait>{say(ask === "too_few" ? "backWeekTooFew" : "backWeekLater")}</span> : null}
-            {ask === "too_few" ? null : (
+            {saysOfIt ? <span className="jar-char-bubble-reading" role="status" data-reading-wait>{say(saysOfIt)}</span> : null}
+            {ask === "too_few" || ask === "still" ? null : (
               <BubbleActs>
                 <button type="button" className={act} data-act={reading ? "read-again" : "read-week"} onClick={() => void read()}>{say(reading ? "backWeekAgain" : "backWeekAsk")}</button>
               </BubbleActs>
