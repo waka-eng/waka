@@ -3,6 +3,7 @@ import { ApiError, createInspiration, fetchInspiration, fetchInspirationSaveRequ
   type ApiInspiration, type ApiInspirationProcessingReceipt, type ApiReflection, type CreateInspirationRequest } from './api';
 import { useAgainByItself } from './again-by-itself';
 import { hashStr } from './num';
+import { talkOwed } from './talk-owed';
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
 
 /**
@@ -146,6 +147,8 @@ export function useAuthoredSave(options: {
         const found = await fetchInspirationSaveRequest(intent.requestId, scoped, controller.signal); current();
         if (found.operation !== intent.operation) throw new Error('Unexpected save identity');
         honored.current = true;
+        /* Its answer was lost, and with it whether that server knew of the talk. */
+        if (intent.input.fromMoment) talkOwed(intent.profileId, intent.requestId, intent.input);
         saved = { inspirationId: found.inspirationId, reflectionId: found.reflectionId, processing: found.processing };
       } catch (error) {
         current();

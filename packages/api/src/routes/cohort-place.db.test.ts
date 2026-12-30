@@ -11,13 +11,15 @@
  * the who-else statements and the field read are real. Names and words mix
  * Korean and English.
  */
+import { randomUUID } from 'node:crypto';
+
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
-import { readNote } from '../lib/moment-notes.js';
+import { readNote, tieToTalk } from '../lib/moment-notes.js';
 import { createCohortRoutes } from './cohorts.js';
 import { createInspirationsRoutes } from './inspirations.js';
 
@@ -147,6 +149,47 @@ it('a photo and a voice note taken from a talk\'s page stand on that page for th
   expect(await t.sql`SELECT 1 FROM inspiration_note_origins WHERE inspiration_id = ${theirs}`).toHaveLength(0);
   vi.unstubAllEnvs();
 });
+
+/* The same save sent again, by the page of a new release to the server of the one before and then to the new one (`older-server.ts`, `talk-owed.ts`). */
+it('a save kept without its talk is put on the talk\'s page when the same save comes again with it, and is one save (2026-12-30)', async () => {
+  vi.stubEnv('WAKA_COHORTS', '1'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0');
+  const w = await seedPlace(), id = randomUUID();
+  const send = async (person: Person, body: object, requestId = id) => {
+    const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', person.session); await next(); };
+    const res = await new Hono<AuthEnv>().route('/saves', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware: auth }))
+      .request('/saves', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId }, body: JSON.stringify(body) });
+    return { status: res.status, body: await res.json() as { inspiration: { id: string }; knowsTalks?: true } };
+  };
+  const shown = async () => ((await (await call(w.b, `/${w.groupId}/moments/${w.onNow}/after`)).json()) as { mine: Array<{ inspirationId: string }> }).mine.map((m) => m.inspirationId);
+  const text = '첫차 사진 first train';
+  const first = await send(w.b, { text });
+  expect(first.status).toBe(201); expect(first.body.knowsTalks).toBeUndefined(); expect(await shown()).toEqual([]);
+  for (let again = 0; again < 2; again += 1) {
+    const next = await send(w.b, { text, fromMoment: w.onNow });
+    expect(next.status).toBe(200);
+    expect(next.body).toMatchObject({ inspiration: { id: first.body.inspiration.id }, knowsTalks: true });
+    expect(await shown()).toEqual([first.body.inspiration.id]);
+  }
+  /* and the other way: with it, then without */
+  expect((await send(w.b, { text })).status).toBe(200);
+  expect(await t.sql`SELECT 1 FROM inspirations WHERE profile_id = ${w.b.profileId} AND text = ${text}`).toHaveLength(1);
+  /* other words are still another save */
+  expect((await send(w.b, { text: '다른 말', fromMoment: w.onNow })).status).toBe(409);
+  /* a talk that is not theirs ties nothing the second time either */
+  const other = randomUUID(); await send(w.stranger, { text }, other);
+  expect((await send(w.stranger, { text, fromMoment: w.onNow }, other)).status).toBe(200);
+  expect(await t.sql`SELECT 1 FROM inspiration_note_origins WHERE profile_id = ${w.stranger.profileId}`).toHaveLength(0);
+  vi.unstubAllEnvs();
+});
+
+it('forty lines pressed in a talk leave its page the photo that was taken after them (2026-12-30)', async () => {
+  const w = await seedPlace();
+  for (let i = 0; i < 41; i += 1) await mark(w.b, w.onNow, `줄 line ${i}`);
+  const [shot] = await t.sql`INSERT INTO inspirations (profile_id, text, source) VALUES (${w.b.profileId}, 'taken last', 'app') RETURNING id`;
+  await tieToTalk(t.db as never, { profileId: w.b.profileId, inspirationId: shot!.id as string, momentId: w.onNow, at: new Date(Date.now() + 1_000) });
+  const { mine } = await (await call(w.b, `/${w.groupId}/moments/${w.onNow}/after`)).json() as { mine: Array<{ inspirationId: string }> };
+  expect(mine.map((m) => m.inspirationId)).toEqual([shot!.id]);
+}, 60_000);
 
 it('before the talk ends there is nothing; strangers, agents and the flag off are turned away', async () => {
   const w = await seedPlace();

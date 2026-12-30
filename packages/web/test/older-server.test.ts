@@ -47,6 +47,11 @@ it('a face is given though that server says nothing of why it refused', async ()
   await expect(reactToLine('e', '말', 'moved')).rejects.toMatchObject({ status: 400 });
   expect(sent).toHaveLength(1);
 });
+it('a save refused with no reason given is not sent again without its talk: nothing says that was it', async () => {
+  server(OLD, false);
+  await expect(createInspiration({ text: '말', fromMoment: 'talk-1' }, { profile: 'p', requestId: 'one-id' })).rejects.toMatchObject({ status: 400 });
+  expect(sent).toHaveLength(1);
+});
 it('today’s server is asked once, and what is really wrong is still refused', async () => {
   server([...OLD, 'fromMoment']);
   await createInspiration({ text: '말', fromMoment: 'talk-1' });

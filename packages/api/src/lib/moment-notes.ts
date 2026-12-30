@@ -37,7 +37,8 @@ export async function tieToTalk(tx: Pick<Db, 'select' | 'insert'>, input: { prof
   await tx.insert(notes).values({ profileId: input.profileId, groupMomentId: input.momentId }).onConflictDoNothing({ target: [notes.profileId, notes.groupMomentId] });
   const [note] = await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.profileId, input.profileId), eq(notes.groupMomentId, input.momentId)));
   if (!note) return false;
-  await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: input.inspirationId, noteId: note.id, markedAt: input.at, lineStart: NO_LINE, lineEnd: NO_LINE });
+  await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: input.inspirationId, noteId: note.id, markedAt: input.at, lineStart: NO_LINE, lineEnd: NO_LINE })
+    .onConflictDoNothing({ target: inspirationNoteOrigins.inspirationId });
   return true;
 }
 
