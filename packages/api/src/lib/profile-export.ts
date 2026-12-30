@@ -86,6 +86,7 @@ const mine = (column: Column) => (profileId: string) => eq(column, profileId);
 const mySide = (a: Column, b: Column) => (profileId: string) => sql`CASE WHEN ${table.introductions.profileAId} = ${profileId} THEN ${a} ELSE ${b} END`.mapWith(a);
 
 const t = table;
+const LEFT_ALONE = "WAKA does not bring this one up by itself.";
 /* The order here is the order of the file and of the parts. A new section goes
    where it reads best; an export under way when it lands still finishes. */
 const SECTIONS = {
@@ -99,7 +100,9 @@ const SECTIONS = {
      of work. The inspirations name them by id. */
   experiences: whole(t.experiences, { where: mine(t.experiences.profileId), by: [t.experiences.createdAt, t.experiences.id] }),
   /* The digest and the search index are made from the words, which are here. */
-  inspirations: whole(t.inspirations, { where: mine(t.inspirations.profileId), by: [t.inspirations.createdAt, t.inspirations.id], without: ["evidenceTextHash", "textSearchVector", "textSearchVectorPolicy"] }),
+  /* One WAKA leaves alone (`tender.ts`) says so in words: it is something WAKA made of theirs. Which state of the words was read is not. */
+  inspirations: whole(t.inspirations, { where: mine(t.inspirations.profileId), by: [t.inspirations.createdAt, t.inspirations.id], without: ["evidenceTextHash", "textSearchVector", "textSearchVectorPolicy", "tenderRevision", "tenderTextHash"],
+    map: ({ tender, ...row }) => ({ ...row, ...(tender ? { leftAlone: LEFT_ALONE } : {}) }) }),
   /* Only what is still on the shelf: a copy past its month is gone, even if no
      sweep has reached it yet. */
   deletedInspirations: whole(t.deletedInspirations, { where: (id, now) => and(eq(t.deletedInspirations.profileId, id), gte(t.deletedInspirations.deletedAt, deletedShelfCutoff(now))), by: [t.deletedInspirations.deletedAt, t.deletedInspirations.id] }),

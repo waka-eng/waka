@@ -5,6 +5,7 @@ import {attachments,hunches,inspirations,principles,principleSignals,saveDrawing
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,matchesReference,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
+import {noneTender,reactionSayable} from './tender.js';
 import {together} from './together.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
@@ -63,18 +64,26 @@ async function storedDrawingLine(db:Reader,profileId:string,inspirationId:string
   return row?.line??undefined;
 }
 async function storedReaction(db:Reader,profileId:string,inspirationId:string){
-  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt))).limit(1);
+  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt),reactionSayable(profileId))).limit(1);
   return row?.line;
 }
 /* HOME'S EARLY GUESS OPENS A CHAT AS A LINE OF THE READING DOES (2026-12-28).
    The chat stands on the saves the guess rests on, the first as its source and
    the other beside it, and opens on the guess itself. A guess is named by its
    row and its words: answered or replaced later, the chat already begun on it
-   still opens; deleted with its save, it does not. */
+   still opens; deleted with its save, or resting on something WAKA leaves alone (`tender.ts`), it does not.
+   A PATTERN SAID FIRST IS OPENED THE SAME WAY (2026-12-30), so 🔥 on it leads somewhere too:
+   on its words and the inspirations home shows under it. Its evidence grows, so a chat
+   already begun is asked only that what it was begun on is still under the pattern. */
 const hunchDigest=(body:string)=>conversationHash(['hunch',body]);
-async function storedHunch(db:Reader,profileId:string,id:string){
-  const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id))).limit(1);
-  return row??null;
+async function storedHunch(db:Reader,profileId:string,id:string,begunOn?:string[]){
+  const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id),noneTender(profileId,sql`${hunches.inspirationIds}`))).limit(1);
+  if(row)return row;
+  const [signal]=await db.select({body:signals.statement,under:sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id="signals"."id" AND proof.profile_id=${profileId}::uuid AND proof.owner_profile_id=${profileId}::uuid AND proof.inspiration_id IS NOT NULL)`})
+    .from(signals).where(and(eq(signals.id,id),eq(signals.profileId,profileId),personalSignalReadable(profileId))).limit(1);
+  if(!signal)return null;
+  const on=begunOn??(await loadGroundSaves(db,profileId,[{id,signalIds:[id],min:1}])).get(id)?.map(save=>save.inspirationId)??[];
+  return on.length&&on.every(save=>signal.under.includes(save))?{body:signal.body,inspirationIds:on}:null;
 }
 /** The binding hash: the source proof alone. */
 const sourceHash=(source:unknown,why:boolean,supports:unknown,question:string|null,imageId:string|null)=>
@@ -227,7 +236,7 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     /* The whole proof, asked for at once: what was said, that each source reads as it did, and that the line still rests on them. */
     const prove=()=>together(()=>currentConversationReferences(db,profileId,references),()=>binding.why?whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id)):null);
     const [[sources,witnesses],reactionLine,drawingLine,guess,askedLines]=await together(()=>prove(),()=>binding.reaction?storedReaction(db,profileId,binding.source.id):undefined,
-      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id):undefined,()=>binding.reaction?storedAskedLine(db,profileId,binding.source.id):[]);
+      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id,[binding.source,...binding.supports].map(row=>row.id)):undefined,()=>binding.reaction?storedAskedLine(db,profileId,binding.source.id):[]);
     const line=[reactionLine,drawingLine,...askedLines].find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
     if(binding.hunch&&(!guess||hunchDigest(guess.body)!==binding.hunch.hash||!same(guess.inspirationIds,[binding.source,...binding.supports].map(row=>row.id))))return missing;
     const ask=guess?.body??line??(binding.question?catalogue(binding.locale)[binding.question]:undefined);

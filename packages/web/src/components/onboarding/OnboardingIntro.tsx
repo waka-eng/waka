@@ -51,9 +51,9 @@
  */
 import { Fragment, useEffect, useState } from "react";
 
-import { supportedLocales, t, type SupportedLocale } from "../../lib/locales";
+import { supportedLocales, t, type SupportedLocale } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
-import { SaveWords } from "../GroundSaves";
+import { SaveWords } from "../SaveWords";
 import { Fine, QuietLine, Said } from "./Skeleton";
 
 export interface IntroWelcome {
@@ -71,7 +71,7 @@ function example(written: string) {
    whole of it is simply there. */
 let told = false;
 
-export function OnboardingIntro({ locale, onDone, welcome }: { locale: SupportedLocale; onDone: () => void; welcome?: IntroWelcome }): JSX.Element {
+export function OnboardingIntro({ locale, onDone, welcome, busy = false }: { locale: SupportedLocale; onDone: () => void; welcome?: IntroWelcome; /** Pressed, and what it opens is still coming (`first-hello.tsx`). */ busy?: boolean }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
   const [tells, setTells] = useState(() => !told);
   useEffect(() => { told = true; }, []);
@@ -91,14 +91,14 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
           </div>
         } />
         <div className="onb-ways">
-          <button type="button" className="onb-peb onb-peb--lit" onClick={onDone}>
+          <button type="button" className="onb-peb onb-peb--lit" disabled={busy} aria-busy={busy || undefined} onClick={onDone}>
             {say(welcome ? "onboardingBegin" : "onboardingStart")}
           </button>
           <QuietLine>
-            {welcome ? <button type="button" className="onb-quiet" onClick={welcome.onSignIn}>{say("onboardingSignInLine")}</button> : null}
+            {welcome ? <button type="button" className="onb-quiet" disabled={busy} onClick={welcome.onSignIn}>{say("onboardingSignInLine")}</button> : null}
             {welcome ? supportedLocales.filter(option => option.code !== locale).map(option => (
               /* named in its own words: the language you would switch to */
-              <button key={option.code} type="button" className="onb-quiet" lang={option.code}
+              <button key={option.code} type="button" className="onb-quiet" lang={option.code} disabled={busy}
                 aria-label={`${say("profileLanguageLabel")}: ${option.nativeLabel}`}
                 onClick={() => { setTells(false); welcome.onLocale(option.code); }}>{option.nativeLabel}</button>
             )) : null}

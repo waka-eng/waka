@@ -18,12 +18,14 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeelFive, FELT, FeltMark } from '../src/components/LineReactions';
 import { bodyAnswers } from '../src/lib/body-answer';
+import { onWakaFeels } from '../src/lib/waka-feels';
 import type { Entry } from '../src/lib/data';
 import { useFeltHere, useReactionDay } from '../src/lib/felt-here';
 import { useHeldReading } from '../src/lib/held-lead';
 import { homeLines } from '../src/lib/home-lines';
 import { LINE_REACTIONS, MOVED_DAYS, THINK_DAYS, type LineReaction, type LineReactionKind } from '../src/lib/line-reactions';
-import { openingDay, useLineRead } from '../src/lib/lines-read';
+import { useLineRead } from '../src/lib/lines-read';
+import { openingDay } from '../src/lib/opening-day';
 
 const API = vi.hoisted(() => ({ react: vi.fn(), day: vi.fn() }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: API.react, reportReactionDay: API.day }));
@@ -90,6 +92,15 @@ describe('the press', () => {
     await show(reading({ ...A, reaction: felt('try', new Date()) }));
     expect(said.felt).toBe('try');
   });
+});
+
+it('🔥 holds its place that day over a newer reading, and no longer; nothing is counted (2026-12-30)', async () => {
+  await open(1, reading(A)); await feel('try');
+  const given = felt('try', new Date(2026, 5, 1, 9)), next = reading({ ...B, also: [was(A, given)] });
+  /* on another phone, which has counted no days of its own */
+  localStorage.clear(); expect(await open(1, next, 20)).toBe(A.body);
+  localStorage.clear(); expect(await open(2, next)).toBe(B.body);
+  expect(API.day).not.toHaveBeenCalled();
 });
 
 describe('💓 stays longer', () => {
@@ -161,9 +172,10 @@ describe('what is pressed', () => {
     await act(async () => root.render(<FeltMark kind="moved" locale="en-US" from={from} />));
     expect(mark.disabled, 'offline').toBe(true); expect(mark.getAttribute('aria-label')).toBe('You felt: Love it');
   });
-  it('the body answers each at the press, and a yes, a later and a no are not alike', () => {
-    const moves = LINE_REACTIONS.map(kind => { const flourish = vi.fn(); bodyAnswers({ flourish }, kind); return flourish.mock.calls[0]![0] as string; });
-    expect(new Set(moves).size).toBe(5);
+  it('the body answers each at the press, as it answers the yes, the later or the no it equals', () => {
+    const felt: string[] = [], away = onWakaFeels(feeling => felt.push(feeling));
+    LINE_REACTIONS.forEach(bodyAnswers); away();
+    expect(Object.fromEntries(LINE_REACTIONS.map((kind, at) => [kind, felt[at]]))).toEqual({ moved: 'yes', me: 'yes', try: 'yes', think: 'later', no: 'no' });
   });
   it('the phone\'s own emoji font is asked first, and none of ours is asked at all', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8'), rule = /--emoji-face: ([^;]+);/.exec(css)![1]!;

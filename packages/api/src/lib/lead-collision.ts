@@ -51,6 +51,7 @@ import type { EmbeddingIndexPolicy } from './embedding-policy.js';
 import { embeddingInSpace, readableEmbeddingSpace } from './embedding-provider.js';
 import { GROUND_SAVES_SITTING_MS, RELATED_INSPIRATION_MIN_COSINE, SIGNAL_MATCH_MIN_COSINE } from './signal-derivation-thresholds.js';
 import { COLLISION_REFUSED_SAVE_WEIGHT } from './person-answers.js';
+import { groundNotTender } from './tender.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
@@ -239,7 +240,7 @@ export interface RecentLead { body: string; groundSaveIds: string[] }
 export async function loadRecentLeads(db: Db, profileId: string, limit = COLLISION_RECENT_LEADS): Promise<RecentLead[]> {
   const rows = await db.select({ body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds })
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-    .where(and(eq(topOfMinds.profileId, profileId), isNotNull(topOfMindEntries.groundSaveIds)))
+    .where(and(eq(topOfMinds.profileId, profileId), isNotNull(topOfMindEntries.groundSaveIds), groundNotTender(profileId, topOfMindEntries.groundSaveIds)))
     .orderBy(desc(topOfMinds.version), topOfMindEntries.sortOrder).limit(limit * 12);
   const leads: RecentLead[] = [];
   for (const row of rows) {

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Entry } from './data';
 import { homeLines } from './home-lines';
 import { lineMark } from './line-mark';
-import { openingDay, readBefore, standsOn } from './lines-read';
+import { readBefore, standsOn } from './lines-read';
+import { openingDay } from './opening-day';
 
 /**
  * ═══ A NEW LINE: HELD WHILE YOU LOOK, LIT ONCE WHEN YOU MEET IT ═══════════

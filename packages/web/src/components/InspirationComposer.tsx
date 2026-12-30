@@ -34,6 +34,7 @@
 import { readClipboard } from '../lib/read-clipboard';
 import { useMediaQuery } from '../lib/use-media-query';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
 import { BackChevron } from './BackChevron';
@@ -419,7 +420,7 @@ export function InspirationComposer(props: {
       why, with Add a note / That's all. It still waits for Save. */
   arrival?: boolean;
   /** The microphone is open: the bar gives way to the listening view. */
-  listening?: { onDone: () => void; dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> };
+  listening?: { onDone: () => void; onSave?: () => void; dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> };
 }) {
   const linkInput = useRef<HTMLInputElement>(null);
   const [discarding, setDiscarding] = useState(false), [discardFailed, setDiscardFailed] = useState(false);
@@ -853,13 +854,15 @@ export function InspirationComposer(props: {
         quiet word on the bar's line, left of the pill, exactly as on a chat
         and the chats list (`ChatBar`); the pill holds only what makes the
         note: its tools, its state and Save. */}
-    {props.listening ? <ListeningView creature={false} locale={props.locale} words={props.text} onDone={props.listening.onDone} dictation={props.listening.dictation} /> : <div className="chat-bar waka-compose-row">
+    {props.listening ? <ListeningView locale={props.locale} words={props.text} onDone={props.listening.onDone} onSave={props.listening.onSave}
+      /* in the press itself, or a phone does not bring its keyboard */
+      onMend={at => { flushSync(props.listening!.onDone); page.current?.focus(at ?? props.text.length); }} dictation={props.listening.dictation} /> : <div className="chat-bar waka-compose-row">
       {/* BACK, the one way out, keeps the draft (Law 2: always in sight). */}
       <BackChevron locale={props.locale} className="chat-back-now waka-compose-back" onBack={later} />
       <NoteBar
       /* ONE ROW, TWO SETS (2026-11-30, the J boards). A phone, in the order
-         it reaches for them: Photos, Camera, Voice, Paste, More (Link, File,
-         Quote), then Save. A desk: Photos, Voice, Link, File, then "Open as
+         it reaches for them: Photos, Camera, Voice, More (Paste, Link, File,
+         Quote), Paste while it is empty, then Save. A desk: Photos, Voice, Link, File, then "Open as
          a page" while it is a quick note, or Later once it is a page, then
          Save. The stylesheet shows each set at its width; every press is
          the same element on both. */
@@ -882,8 +885,8 @@ export function InspirationComposer(props: {
                   const at = items.indexOf(document.activeElement as HTMLButtonElement);
                   items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
                 }}>
-                {/* PASTE LIVES HERE ON A PHONE: at 390 the row has room for
-                    four tools, Back and Save, and no more. */}
+                {/* PASTE LIVES HERE ONCE THERE ARE WORDS: at 390 the row has room
+                    for four tools and Save, and a fifth only while the paper is empty. */}
                 {/* On the narrowest phones Camera moves in here too (the bar's is
                     hidden under 375px by the stylesheet; this item is drawn only
                     then, so the menu's first item is always one you can see). */}
@@ -895,6 +898,11 @@ export function InspirationComposer(props: {
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('quote'); }}><HomeActionIcon kind="quote" />{say('worldComposeSlashQuote')}</button>
               </span> : null}
             </span>
+            {/* WHAT THEY COPIED, WHILE THE PAPER IS EMPTY (2026-12-30): one press where More then
+                Paste was two. It stands last, so nothing beside it moves when it goes. More keeps
+                its own, for later and because there the mark has its word. */}
+            {!props.text && !props.media.length && props.recording.phase === 'idle' ? <button type="button" className="waka-dock-tool waka-compose-phone waka-compose-paste" aria-label={say('worldComposePaste')} title={say('worldComposePaste')} disabled={blocked}
+              onMouseDown={event => event.preventDefault()} onClick={() => { pasteTarget.current = null; void pasteFromClipboard(); }}><HomeActionIcon kind="paste" /></button> : null}
           </>}
           onPhotos={props.onFiles} onFiles={props.onDocuments} />
       </> : null}

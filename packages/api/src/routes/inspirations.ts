@@ -75,7 +75,7 @@ import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 
 import { getDb } from "../lib/db.js";
 import { type AuthEnv, requireAuth } from "../lib/middleware.js";
-import { registerCaptureRoutes } from "./inspirations-capture.js";
+import { registerCaptureRoutes, type MayEnter } from "./inspirations-capture.js";
 import { registerEditingRoutes } from "./inspirations-editing.js";
 import { registerRecallRoutes } from "./inspirations-recall.js";
 import { registerReflectionRoutes } from "./inspirations-reflections.js";
@@ -92,6 +92,8 @@ export interface InspirationsRouteDependencies {
   getDatabase?: typeof getDb;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
   attachmentHead?: AttachmentHead;
+  /** Asked first inside the save's own commit; what it throws, nothing is saved (`share-door.ts`). */
+  mayEnter?: MayEnter;
   /** One clock for the delete and the deleted shelf, so a copy's month is
       measured the same way where it is filed and where it lapses. */
   now?: () => Date;
@@ -115,7 +117,7 @@ export function createInspirationsRoutes(
   // matching is order-sensitive. `/:id` is a single segment and cannot swallow
   // `/:id/reflections`, but that is a property of the patterns rather than
   // something to rediscover the next time one changes.
-  registerCaptureRoutes(routes, getDatabase, deps.attachmentHead);
+  registerCaptureRoutes(routes, getDatabase, deps.attachmentHead, deps.mayEnter);
   /* Before recall: `GET /deleted` must not reach `GET /:id`. */
   const now = deps.now ?? (() => new Date());
   registerDeletedRoutes(routes, getDatabase, now);

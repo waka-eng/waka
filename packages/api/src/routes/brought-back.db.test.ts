@@ -214,6 +214,26 @@ describe('which wants stayed', () => {
     await t.sql`UPDATE inspirations SET text = '할머니 장례식에서 못 한 말이 있었으면 좋겠다고 생각했다' WHERE id = ${wish}`;
     for (const day of [5, 21]) { now = after(day); expect(await stands(who)).toBeNull(); }
   });
+  /* As the readers keep it (`keepTender`): of the material as it is now, whatever its words. */
+  const judged = (id: string, yes: boolean) => t.sql`UPDATE inspirations i SET tender = ${yes}, tender_revision = r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id = i.id AND i.id = ${id}`;
+  it('the evening leaves out one judged tender, and asks the word lists only of what was never judged', async () => {
+    const { who, wish } = await student(), hard = await save(who, '할머니 장례식에서 못 한 말이 있었으면 좋겠다고 생각했다', seoul('2027-01-27'));
+    now = seoul('2027-01-29', '20:00'); const ids = async () => (await stands(who))!.items.map(item => item.id);
+    expect(await ids()).toContain(wish); expect(await ids(), 'the lists, while nobody judged it').not.toContain(hard);
+    await judged(wish, true); expect(await ids()).not.toContain(wish);
+    await judged(hard, false); expect(await ids()).toContain(hard);
+    await t.sql`UPDATE inspirations SET text = '할머니 장례식에서 울었으면 좋겠다고 생각했다' WHERE id = ${hard}`;
+    expect(await ids(), 'its words changed, so the no is of something else').not.toContain(hard);
+  });
+  it('one judged tender after they picked it: the quiet days and the three weeks say nothing', async () => {
+    const { who, wish } = await student(); await pick(who, wish);
+    for (const day of [5, 21]) {
+      now = after(day); expect(await stands(who)).toMatchObject({ items: [{ id: wish }] });
+      await judged(wish, true); expect(await stands(who)).toBeNull();
+      expect((await send(who, 'shown', { kind: day === 5 ? 'quiet' : 'stayed', id: wish })).status).toBe(404);
+      await judged(wish, false);
+    }
+  });
   it('gone quiet: still saved and still read, brought up by nothing, until something newer touches it', async () => {
     const { who, wish } = await student(); await pick(who, wish); now = after(35);
     const may = async () => (await t.db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, who.profileId), mayComeBack(who.profileId)))).map(row => row.id);

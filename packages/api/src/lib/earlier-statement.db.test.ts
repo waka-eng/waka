@@ -297,7 +297,7 @@ describe('what else can be said first on a later day', () => {
     await t.sql`DELETE FROM inspirations WHERE id=${who.saves[1]!}`;
     expect(await also(who.profileId)).toEqual([null]);
   });
-  it('after a month with nothing saved, the older ones come back where nothing newer holds; never one refused, from before the bar, or gone quiet', async () => {
+  it('after a month with nothing saved, the older ones come back where nothing newer holds; never one refused, from before the bar, gone quiet or tender', async () => {
     const yes = (profileId: string, id: string) => t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value,created_at) VALUES (${profileId},'top_of_mind_entry',${id},'true',${at(40)})`;
     const quiet = async (lines: string[], saved: number) => {
       const who = await person([{ lines, written: 50, replaced: 40 }], [NEWER], saved);
@@ -311,6 +311,10 @@ describe('what else can be said first on a later day', () => {
     expect(await also(who.profileId), 'one they said no to').toEqual([[THIRD]]);
     await t.sql`INSERT INTO brought_back(profile_id,inspiration_id,kind,answer,answered_at) VALUES (${who.profileId},${who.saves[0]!},'alone','gone_quiet',now())`;
     expect(await also(who.profileId), 'one that rests on what has gone quiet').toEqual([null]);
+    const hard = await quiet([OLD], 45);
+    expect(await also(hard.profileId)).toEqual([[OLD]]);
+    await t.sql`UPDATE inspirations SET tender = true WHERE id = ${hard.saves[0]!}`;
+    expect(await also(hard.profileId), 'one that rests on what WAKA leaves alone').toEqual([null]);
     /* no yes keeps this one, and it is from before the bar */
     const before = await person([{ lines: [OLD], written: 50, replaced: 40 }], [NEWER], 45);
     expect(await also(before.profileId)).toEqual([null]);

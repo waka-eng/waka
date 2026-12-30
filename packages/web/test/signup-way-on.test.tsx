@@ -167,7 +167,7 @@ it("after a wrong password the caret is back in the password at a desk, and a ph
   for (const mouse of [true, false]) {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: mouse && /pointer: fine/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
     await mount("/login");
-    const other = [...host.querySelectorAll("button")].find((b) => b.textContent === t("ko-KR", "entryOtherWays"));
+    const other = [...host.querySelectorAll("button")].find((b) => b.textContent === t("ko-KR", "entryUseEmail"));
     if (other) { await act(async () => other.click()); await settle(); }
     await type("email", "a@example.test"); await type("password", "not-the-one1");
     (document.activeElement as HTMLElement | null)?.blur();

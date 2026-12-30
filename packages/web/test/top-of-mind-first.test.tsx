@@ -19,7 +19,7 @@ import { createFeedback, fetchSaveReaction, fetchUnsaidReaction, listClaims, mar
 import { reportLineMet } from '../src/lib/api/top-of-mind';
 import type { Entry } from '../src/lib/data';
 import { t } from '../src/lib/locales';
-import { openingDay } from '../src/lib/lines-read';
+import { openingDay } from '../src/lib/opening-day';
 import { lineMark } from '../src/lib/line-mark';
 import { homeLines } from '../src/lib/home-lines';
 import { asksOrOffers } from '../src/lib/line-asks';

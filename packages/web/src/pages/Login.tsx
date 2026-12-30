@@ -773,7 +773,7 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
             </Unfolding>
             <QuietLine>
               {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} aria-controls="login-panel" onClick={() => setOpen(!open)}>
-                {t(locale, open ? "entryFewerOptions" : mode === "login" ? "entryOtherWays" : "entryUseEmail")}
+                {t(locale, open ? "entryFewerOptions" : "entryUseEmail")}
               </button>}
               <button type="button" id="login-switch" className="onb-quiet" onClick={flip}>
                 {t(locale, mode === "login" ? "loginSwitchNewHere" : "loginSwitchHaveAccount")} <b>{t(locale, mode === "login" ? "signupTab" : "loginTab")}</b>

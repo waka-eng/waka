@@ -40,6 +40,7 @@ import { broughtBack, inspirations, type BroughtBackAnswer, type BroughtBackKind
 import { fitToShow } from './fit-to-show.js';
 import type { getDb } from './db.js';
 import { letters } from './shared-words.js';
+import { clearOfTender, notTender } from './tender.js';
 import { readWeekReading, WEEK_READING_MIN_SAVES, weekSaves, type WeekReadingView } from './week-reading.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -78,10 +79,10 @@ export const goneQuiet = (profileId: string, id: SQL = sql`"inspirations"."id"`)
 
 /**
  * WHAT MAY COME BACK BY ITSELF, on its own or under an older line. A condition on
- * `inspirations`, and THE ONE PLACE FOR IT: whether an inspiration speaks of something
- * WAKA leaves alone is `lib/tender.ts`'s to say, and goes here beside this one.
+ * `inspirations`, and the one place for it: not gone quiet, and not judged to speak of
+ * something WAKA leaves alone (`tender.ts`), whenever that was judged.
  */
-export const mayComeBack = (profileId: string): SQL => sql`NOT ${goneQuiet(profileId)}`;
+export const mayComeBack = (profileId: string): SQL => sql`(NOT ${goneQuiet(profileId)} AND ${notTender()})`;
 
 /** What they pressed themselves: the ones they picked for an evening. */
 const holds = async (db: Pick<Db, 'select'>, profileId: string): Promise<Set<string | null>> => new Set((await db.select({ id: broughtBack.inspirationId }).from(broughtBack)
@@ -112,10 +113,11 @@ export interface BroughtBackView {
 
 const LINK = /https?:\/\/|www\.|\b[\w-]+\.(?:com|net|org|io|co|kr|me|tv|be)\b/iu;
 /** Whether these words, alone, are theirs to be reminded of: held to what WAKA would hold up in a picture, since a
-    hard night is not to be asked about over three faces, nor offered to be sent. */
-export const canComeBack = (text: string): boolean => {
+    hard night is not to be asked about over three faces, nor offered to be sent. `clear`: judged, as it reads now,
+    to be none of what WAKA leaves alone. The words are the net for what was never judged. */
+export const canComeBack = (text: string, clear = false): boolean => {
   const words = text.trim();
-  return letters(words) >= WORDS_MIN && words.length <= WORDS_MAX && !LINK.test(words) && fitToShow({ text: words });
+  return letters(words) >= WORDS_MIN && words.length <= WORDS_MAX && !LINK.test(words) && (clear || fitToShow({ text: words }));
 };
 /** Something they wished for or meant to do says so in its own words. */
 export const wishes = (text: string): boolean =>
@@ -125,11 +127,11 @@ type Own = { id: string; text: string; createdAt: Date };
 
 /** What they typed themselves, for its own sake, that can stand alone and has not gone quiet; oldest first. */
 async function ownWords(db: Pick<Db, 'select'>, profileId: string, where: SQL | undefined): Promise<Own[]> {
-  const rows = await db.select({ id: inspirations.id, text: inspirations.text, createdAt: inspirations.createdAt }).from(inspirations)
+  const rows = await db.select({ id: inspirations.id, text: inspirations.text, createdAt: inspirations.createdAt, clear: clearOfTender() }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.arrivedVia), isNull(inspirations.prompt),
       isNull(inspirations.memoryExcludedAt), sql`${inspirations.kind} IS DISTINCT FROM 'decision'`, sql`btrim(${inspirations.text}) <> ''`, mayComeBack(profileId), where))
     .orderBy(sql`${inspirations.createdAt} DESC`, asc(inspirations.id)).limit(READ_MOST);
-  return rows.filter(row => canComeBack(row.text)).reverse();
+  return rows.filter(row => canComeBack(row.text, row.clear)).reverse();
 }
 
 /** A wish, then the rest, for somebody looking for one; never two of one day while another day has one. */

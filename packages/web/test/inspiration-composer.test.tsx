@@ -467,18 +467,20 @@ it('asks why about a shared link, with Add a note and That\'s all, and That\'s a
   expect(props.onSubmit).toHaveBeenCalledOnce();
 });
 
-/* ═══ NO CREATURE ON THE SAVE PAGE (founder, 2026-11-30: "The save should
+/* ═══ NO CREATURE WHILE THEY WRITE (founder, 2026-11-30: "The save should
    focus on saving. I don't want the creature to react to it just yet") ═══
-   Not over a share, not over a picture, not while listening. It answers a
-   save on home, afterwards (`kept-bubble.test.tsx`). */
-it('shows no creature anywhere on the save page, listening included', async () => {
+   Not over a share, not over a picture. It answers a save on home, afterwards
+   (`kept-bubble.test.tsx`). While they TALK it listens (2026-12-30: the
+   founder said yes to it), and the press that ends it is the save. */
+it('shows no creature while they write, and one that listens while they talk', async () => {
   props.media = []; props.text = 'https://example.com/a'; props.arrival = true; await mount();
   expect(host.querySelector('.waka-note-creature, .waka-note-says, .waka-listening-being')).toBeNull();
-  props.listening = { onDone: vi.fn() }; await mount();
+  const onSave = vi.fn();
+  props.listening = { onDone: vi.fn(), onSave }; await mount();
   expect(host.querySelector('.waka-listening'), 'the listening view did not open').not.toBeNull();
-  expect(host.querySelector('.waka-listening .waka-companion'), 'the creature listens on the save page').toBeNull();
-  /* The light alone says the microphone is open (2026-12-28: it was a black screen and one grey word). */
-  expect(host.querySelector('.waka-listening-being[data-alone] > .waka-listening-light')).not.toBeNull();
+  expect(host.querySelectorAll('.waka-listening .waka-companion')).toHaveLength(1);
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-listening-done')!.click());
+  expect(onSave).toHaveBeenCalledOnce();
 });
 
 /* A RESTORED PHOTO THE BROWSER CANNOT DRAW IS NOT A BLANK FRAME (founder,
@@ -623,6 +625,34 @@ it('pastes from More at the field and caret written in before the menu opened', 
   await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
   expect(props.onText).toHaveBeenLastCalledWith('before PASTEDafter', 13);
   expect(document.activeElement, 'focus did not go back to the field').toBe(host.querySelector('.waka-compose-field'));
+});
+
+/* PASTE STANDS IN THE BAR WHILE THE PAPER IS EMPTY (2026-12-30): one press, no words added to the page. */
+it('offers Paste in the bar only while the paper is empty, last, so nothing beside it moves', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  const inBar = () => host.querySelector<HTMLButtonElement>('.waka-compose-paste');
+  const tools = () => [...host.querySelectorAll('.waka-note-bar-tools button:not(.waka-compose-desk)')].map(node => node.getAttribute('aria-label'));
+  props.media = []; await mount();
+  expect(tools()).toEqual(['Add photo', 'Take a picture', 'Your voice', 'More', 'Paste']);
+  expect(host.querySelector('.waka-compose-paper')?.textContent, 'the empty paper says something about pasting').not.toMatch(/paste/i);
+  props.text = 'a'; await mount();
+  expect(inBar(), 'it stayed once they wrote').toBeNull(); expect(tools()).toEqual(['Add photo', 'Take a picture', 'Your voice', 'More']);
+  props.text = ''; props.media = [{ id: 'photo', type: 'image', name: 'Photo.png', blob: new Blob(['p'], { type: 'image/png' }) }] as typeof props.media; await mount();
+  expect(inBar(), 'it stayed beside a picture').toBeNull();
+  props.media = []; props.recording = { ...props.recording, phase: 'recording' }; await mount();
+  expect(inBar(), 'it took the clock\'s place').toBeNull();
+});
+
+it('reads the clipboard only when Paste in the bar is pressed, and puts the words on the paper', async () => {
+  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
+  const read = vi.fn(async () => [{ types: ['text/plain'], getType: async () => ({ text: async () => 'PASTED' }) }]);
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { read } });
+  props.media = []; await mount();
+  expect(read, 'it looked at the clipboard before a press').not.toHaveBeenCalled();
+  await act(async () => { host.querySelector<HTMLButtonElement>('.waka-compose-paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(props.onText).toHaveBeenLastCalledWith('PASTED', 6);
+  expect(document.activeElement).toBe(host.querySelector('.waka-compose-field'));
 });
 
 /* It did nothing at all when the browser would not hand the clipboard over (2026-12-29). */

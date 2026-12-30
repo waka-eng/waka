@@ -14,26 +14,27 @@
  */
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import type { Flourish } from '../character/flourish';
+import type { Feeling } from '../character/gesture';
 import type { BroughtAnswer } from '../lib/api/brought-back';
 import type { Brought } from '../lib/brought-back';
 import { feel } from '../lib/haptics';
 import { formatMessage, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { sendToOne } from '../lib/send-to-one';
+import { wakaFeels } from '../lib/waka-feels';
 import { BreathWords } from './BreathWords';
 import { OwnSave } from './GroundSaves';
 import { comesFrom } from './LineReactions';
 
 type Press = Extract<BroughtAnswer, 'did' | 'still' | 'gone_quiet'>;
-const PRESSES: Record<Press, { emoji: string; word: MessageKey; said: MessageKey; body: Flourish }> = {
-  did: { emoji: '🙌', word: 'stayedDid', said: 'stayedDidSaid', body: 'double' },
-  still: { emoji: '💓', word: 'stayedStill', said: 'stayedStillSaid', body: 'pop' },
-  gone_quiet: { emoji: '🌙', word: 'stayedQuiet', said: 'stayedQuietSaid', body: 'nod' },
+const PRESSES: Record<Press, { emoji: string; word: MessageKey; said: MessageKey; body: Feeling }> = {
+  did: { emoji: '🙌', word: 'stayedDid', said: 'stayedDidSaid', body: 'yes' },
+  still: { emoji: '💓', word: 'stayedStill', said: 'stayedStillSaid', body: 'yes' },
+  gone_quiet: { emoji: '🌙', word: 'stayedQuiet', said: 'stayedQuietSaid', body: 'later' },
 };
 const AGAIN_MS = 450;
 const ORDER = ['did', 'still', 'gone_quiet'] as const;
 
-export function WhatStayed({ brought, locale, onOver, onNew, onFelt }: { brought: Brought; locale: SupportedLocale; onOver: () => void; /** The bar's own page for something new. */ onNew: () => void; /** WAKA's body answers the press. */ onFelt: (move: Flourish) => void }): JSX.Element {
+export function WhatStayed({ brought, locale, onOver, onNew }: { brought: Brought; locale: SupportedLocale; onOver: () => void; /** The bar's own page for something new. */ onNew: () => void }): JSX.Element {
   const { back, item, last, lost, press, takeBack, close } = brought, alone = back.kind === 'alone';
   const from = useRef<DOMRect | null>(null), body = useRef<HTMLSpanElement>(null);
   const at = useRef(0);
@@ -61,7 +62,7 @@ export function WhatStayed({ brought, locale, onOver, onNew, onFelt }: { brought
           {ORDER.map(kind => <button key={kind} type="button" className="jar-char-bubble-act" data-answer={kind} onClick={event => {
             if (again()) return;
             from.current = event.currentTarget.querySelector('.waka-emoji')!.getBoundingClientRect();
-            onFelt(PRESSES[kind].body); void feel('light'); press(item, kind);
+            wakaFeels(PRESSES[kind].body); void feel('light'); press(item, kind);
           }}><span className="waka-emoji" aria-hidden="true">{PRESSES[kind].emoji}</span>{t(locale, PRESSES[kind].word)}</button>)}
         </span>
       </> : stayed ? <>

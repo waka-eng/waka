@@ -9,12 +9,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { and, desc, eq, gte, like, sql } from 'drizzle-orm';
 
-import { attachments, inspirations } from '../db/index.js';
+import { attachments, inspirations, profiles } from '../db/index.js';
+import { ANY_LOG, ON_COMPUTER, ON_PHONE, plain } from '../../../web/src/lib/chat-lines.js';
 import { attachmentKeyPrefix } from './attachment-storage.js';
 import type { getDb } from './db.js';
 import { makeAttachmentsS3Client } from './s3-client.js';
 
-type Db = ReturnType<typeof getDb>;
+type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 export type SharedPicture = { contentType: string; extension: string };
 export type PutPicture = (input: { bucket: string; key: string; contentType: string; bytes: Uint8Array }) => Promise<void>;
 
@@ -63,6 +64,37 @@ export async function sameShareAlready(db: Db, profileId: string, shared: { byte
       .where(and(recent, eq(attachments.profileId, profileId), like(attachments.s3Key, `${attachmentKeyPrefix(profileId)}${marker(shared.bytes)}%`)))
       .orderBy(desc(inspirations.createdAt)).limit(1);
   return row?.id ?? null;
+}
+
+/** What came in by this door in the last hour, whichever of the person's keys sent it.
+ * A key kept in a phone can be copied out of it: whoever holds one can add, and not without end. */
+export const SHARES_AN_HOUR = 60;
+export async function sharedThisHour(db: Db, profileId: string, now = Date.now()): Promise<number> {
+  const [row] = await db.select({ many: sql<number>`count(*)::int` }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.arrivedVia, 'share'), gte(inspirations.createdAt, new Date(now - 60 * 60 * 1000))));
+  return row?.many ?? 0;
+}
+
+/** ONE SHARE AT A TIME, FOR ONE PERSON, UNTIL THIS TRANSACTION ENDS (2026-12-30): a hundred sent
+ * together each counted before any was saved, and all came in. Two saves in the app need this row
+ * only to stay (`key share`), and are not kept waiting. */
+export async function oneShareAtATime(tx: Db, profileId: string): Promise<void> {
+  await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, profileId)).for('no key update');
+}
+
+const MINE = new Set(['나', '회원님', 'me', 'you', 'myself']);
+/** A LINE OUT OF A CHAT IN SOMEBODY ELSE'S NAME (2026-12-30): one is enough. The import's reader takes a
+ * line or two for a note that quotes a chat, and there the person looks at it; here nobody does.
+ * Only lines with a time in them: "이름: ..." alone is how a recipe is written too. `own`: the chat is
+ * known to be with oneself, so the name it begins with is theirs, whatever it is there. */
+export function somebodyElsesLine(text: string, myName: string | null | undefined, own: boolean): boolean {
+  const names = plain(text).split('\n').flatMap((raw) => {
+    const line = raw.trim().slice(0, 300);
+    const who = ON_PHONE.exec(line)?.[2] ?? ON_COMPUTER.exec(line)?.[1] ?? ANY_LOG.exec(line)?.slice(1).find(Boolean);
+    return who ? [who.trim().toLowerCase()] : [];
+  });
+  const mine = new Set([...MINE, myName?.trim().toLowerCase(), own ? names[0] : undefined]);
+  return names.some((name) => !mine.has(name));
 }
 
 export const putPicture: PutPicture = async ({ bucket, key, contentType, bytes }) => {

@@ -9,8 +9,12 @@
  * and hands over a JPEG or the PNG it was. Anywhere else the full list stays:
  * there it is what lets a HEIC file be picked at all.
  */
-export function picturesForThisPhone(accept: string, who: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> | undefined = typeof navigator === 'undefined' ? undefined : navigator): string {
-  /* an iPad says it is a Mac, and no Mac has a touch screen */
-  const apple = who && (/\b(?:iPhone|iPad|iPod)\b/.test(who.userAgent) || (/\bMacintosh\b/.test(who.userAgent) && who.maxTouchPoints > 1));
-  return apple ? accept.split(',').filter(one => !/hei[cf]$/.test(one)).join(',') : accept;
+export function picturesForThisPhone(accept: string, who?: Device): string {
+  return onAnIphone(who) ? accept.split(',').filter(one => !/hei[cf]$/.test(one)).join(',') : accept;
+}
+
+type Device = Pick<Navigator, 'userAgent' | 'maxTouchPoints'>;
+/** An iPhone or an iPad. An iPad says it is a Mac, and no Mac has a touch screen. */
+export function onAnIphone(who: Device | undefined = typeof navigator === 'undefined' ? undefined : navigator): boolean {
+  return who !== undefined && (/\b(?:iPhone|iPad|iPod)\b/.test(who.userAgent) || (/\bMacintosh\b/.test(who.userAgent) && who.maxTouchPoints > 1));
 }

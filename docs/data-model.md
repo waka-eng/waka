@@ -226,10 +226,11 @@ on disk must not be the account's admin, however it is presented.
 A third capability, `share` (goal `the-week-comes-home`, plan G2, 2026-12-24),
 is narrower than both: a `waka_share_` + 48-hex key held by the phone's share
 sheet reaches `POST /api/share-door` and nothing else. It sends one picture or
-some words in as a private save of its holder, and puts that one save in the
-holder's cohort only when that request says so. It reads nothing. The existing
-kinds were deliberately not widened: a key in an MCP config file must not gain
-the power to show classmates a save. It can be made only while cohorts are on.
+some words in as a private save of its holder, always, whatever the address
+says (2026-12-29; `?to=cohort` could show it to their program). It reads nothing. Anybody with an account can make one
+(2026-12-29); it was possible only while cohorts were on. At most sixty saves an
+hour come in by it, sent together or not, and one dated line of a chat in somebody
+else's name is enough to refuse it. Signing out does not end the key; its page in Settings says so.
 
 A keeper key can identify and verify its own binding through
 `GET /api/auth/me`, `GET /api/profiles` (self only) and
@@ -1329,24 +1330,27 @@ agent's relayed excerpt, an agent's own observation.
   together. A failed queue insertion cannot leave an accepted but unprocessed
   correction behind.
 
-### What a person felt at a line (2026-12-29)
+### What a person felt at a thought (2026-12-29)
 
-`line_reactions` (migration 0153, `packages/api/src/lib/line-reactions.ts`; the five and
-what each does are in `packages/web/src/lib/line-reactions.ts`). One press on home. One
-row a line, for the wording it was given to; taken back, the row is deleted.
+`line_reactions` (migrations 0153 and 0157, `packages/api/src/lib/line-reactions.ts`; the five and
+what each does are in `packages/web/src/lib/line-reactions.ts`). One press on home,
+at any thought WAKA says there: a line of a reading, a pattern said in the first line's place, or
+the early guess. One row a thought, for the wording it was given to; taken back, the row is deleted.
 
 | Column | |
 | --- | --- |
 | `profile_id`, `top_of_mind_id`, `entry_id` | the line; two composite foreign keys hold it to a reading of the same profile, cascade |
+| `signal_id`, `hunch_id` | or the pattern, or the guess, held to the same profile, cascade. A check holds each row to exactly one of the three |
 | `body_revision` | the wording it was given to: rewritten since, it is not shown |
 | `kind` | `moved`, `me`, `try`, `think` or `no`. A name, never the emoji |
-| `feedback_id` | the yes (`me`) or no (`no`) it filed in `feedback`, cascade. Taking the reaction back deletes that answer and no other |
+| `feedback_id` | the yes (`me`) or no (`no`) it filed in `feedback`, cascade. A guess files its yes on the pattern under it and no row for its no, which `said-no.ts` reads here. Taking the reaction back deletes that answer and no other |
 | `days` | days (theirs, `YYYY-MM-DD`) it stood first since, twelve at most: how every device counts the same six for `moved`, and the one return of `think` |
 
 A line said again in a later reading is a new row with the same words, so a reaction is
 found by its words, and there is one for the words however many rows hold them. Not on
 the entry: a write there moves the generation revision and discards a reading being
-written. Returned with home and with past thoughts, exported whole, erased with the
+written. A `try` is returned with the talk it began that day and what they chose in it
+(`tried-today.ts`), read from the chats and stored nowhere. Returned with home and with past thoughts, exported whole, erased with the
 person. `account_reaction_limits` admits 30 presses a minute and 200 an hour, apart from chats.
 
 ### Which line home chose, and what came of it (2026-12-28)

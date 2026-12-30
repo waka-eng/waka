@@ -97,6 +97,7 @@ import { textLang } from "../lib/text-lang";
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
+import { forgetCardLine } from '../lib/waka-card';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { SaveBecame } from "./SaveBecame";
 
@@ -137,7 +138,7 @@ export interface SavesBroadcastTabs {
   onArchived: (itemId: string) => void;
 }
 
-export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onWaka }: {
+export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onCard, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
   cohort?: { seat: CohortSeat; seats?: CohortSeat[]; scope: ProfileStorageScope };
   /** Broadcasted inspirations (`Shared` unconfirmed + `Archived` passed) for the 3-tab Inspirations UI. */
@@ -156,6 +157,8 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
       Absent for a list that is not the reader's own to add to. */
   /** Their season, watched back: a word on the list's own line. Only on the person's own, and only where it is open. */
   onFilm?: () => void;
+  /** Their card, to hand to somebody: a word on the same line. */
+  onCard?: () => void;
   onNewSave?: (/** What they searched for and did not find: written in, so it is not typed twice. */ words?: string) => void;
   viewState?: ListViewState;
   /**
@@ -471,7 +474,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   const draftNow = useRef(draft); draftNow.current = draft;
   const editNow = useRef(editOpenNote); editNow.current = editOpenNote;
   /* THE MIC WRITES INTO THE NOTE, as it does on the notepad and in a chat. */
-  const dictation = useDictation(() => draftNow.current, (text) => editNow.current(text), locale);
+  const dictation = useDictation(() => draftNow.current, (text) => { draftNow.current = text; editNow.current(text); }, locale);
   const abortDictation = dictation.abort;
   /* A NOTE THAT CLOSES TAKES ITS MICROPHONE WITH IT, by `abort` and not
      `stop` (review, 2026-11-09): stop asks the engine for one more final,
@@ -622,6 +625,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
       .then(() => {
         finishInspirationDelete(scope, pending.row.id);
         forgetFilmPick(scope, pending.row.id);
+        forgetCardLine(scope, pending.row.id);
         /* an edit still waiting for it goes with it, or it would come back as a new one */
         try { clearNoteEdit(scope, pending.row.id, readNoteEdit(scope, pending.row.id)?.revision ?? null); } catch { /* storage refused */ }
         markDeleting(pending.row.id, profileId ?? null, false);
@@ -1593,6 +1597,12 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                   ) : null}
                 </div>
   );
+  /* The words on the top's line: they stay while the field is open at the foot. */
+  const topWords = <>
+    {onCard ? <button type="button" className="waka-days-trash" data-act="card" onClick={onCard}>{say("handCardOpen")}</button> : null}
+    {filmThere ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
+    {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
+  </>;
   const chips = phase === "ready" && showBroadcastTabs ? (
                 <div className="waka-tabs" role="tablist" aria-label={say("worldInspirationsShelves")}>
                   {(["saved", "shared", "archived"] as const).map((tab) => (
@@ -1938,22 +1948,21 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
               <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
                 {nothingYet ? null : shelf !== "saved" ? (
                   <span className="waka-days-tools" aria-hidden="true" />
-                ) : findOpen ? findField : (
+                ) : findOpen ? <>{findField}{pinned && (onCard || filmThere || trashHolds) ? <span className="waka-days-tools">{topWords}</span> : null}</> : (
                   <span className="waka-days-tools">
                   {/* WHERE A DELETED SAVE WENT, SAID ON THE LINE A DELETE COMES BACK
                       TO (2026-12-28). It was the list's last word (audit DEL-01,
                       2026-12-27): months of saves had to be scrolled past, and
                       read on, before it was there. A word, not a can: beside a
                       search glyph a bare can says "delete". Nothing in Trash, no word. */}
-                  {filmThere ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
-                  {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
+                  {topWords}
                   <button type="button" ref={(node) => { if (node && leftFind.current) { leftFind.current = false; node.focus({ preventScroll: true }); } }} className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} title={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>
                   </span>
                 )}
                 {nothingYet ? null : pinned ? (
-                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen} />
+                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={searching} />
                 ) : chips}
               </div>
               {broadcastErr ? <p className="waka-over-status" role="alert">{broadcastErr}</p> : null}

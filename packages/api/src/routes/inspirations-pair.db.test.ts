@@ -52,11 +52,14 @@ async function person(session: Record<string, unknown> = {}) {
   const save = async (text: string, days: number, at: { profile?: string; source?: 'app' | 'agent' } = {}) =>
     (await t.sql`INSERT INTO inspirations(profile_id,text,created_at,source) VALUES (${at.profile ?? profileId},${text},${ago(days)}::timestamptz,${at.source ?? 'app'}) RETURNING id`)[0]!.id as string;
   const join = (id: string, to: string[], line = WHY, of = profileId) => t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${of},${id},${line},${to})`;
-  const get = (query = '') => app.request(`/api/inspirations/pair-to-find${query}`);
+  /** A reader read every one and said no to what WAKA leaves alone (`tender.ts`): nothing else is ever a card. */
+  const judged = () => t.sql`UPDATE inspirations i SET tender=false, tender_revision=r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id=i.id AND i.tender IS NOT TRUE`;
+  const asked = (query = '') => app.request(`/api/inspirations/pair-to-find${query}`);
+  const get = async (query = '') => { await judged(); return asked(query); };
   const pair = async (query = '') => { const res = await get(query); expect(res.status).toBe(200); return (await res.json() as { pair: Pair }).pair; };
   /** The pair, and one other save that is fair beside it. */
   const game = async () => { const old = await save(OLD, 30), own = await save(OWN, 10), other = await save(OTHER, 20); await join(own, [old]); return { old, own, other }; };
-  return { accountId, profileId, profile, save, join, get, pair, game };
+  return { accountId, profileId, profile, save, join, get, asked, pair, game };
 }
 
 it('is one save, the one its line joins it to with what they share lit, and one that is not joined', async () => {
@@ -217,6 +220,22 @@ it('refuses a question it was not asked in full', async () => {
   const p = await person();
   for (const query of ['?day=yesterday', '?day=2026-02-30', '?day=2027-06-01', '?exclude=a,b', '?exclude=', `?exclude=${Array.from({ length: 61 }, () => randomUUID()).join(',')}`, '?profile=me', '?more=1'])
     expect((await p.get(query)).status, query).toBe(400);
+});
+
+it('is never made of one nobody has judged, one judged yes, or one whose words changed since', async () => {
+  const none = async (p: Awaited<ReturnType<typeof person>>) => expect((await (await p.asked()).json() as { pair: Pair }).pair).toBeNull();
+  const p = await person(), g = await p.game();
+  await none(p);
+  expect(await p.pair()).not.toBeNull();
+  for (const id of [g.own, g.old, g.other]) {
+    await t.sql`UPDATE inspirations SET tender=null WHERE id=${id}`;
+    await none(p);
+    expect(await p.pair()).not.toBeNull();
+  }
+  await t.sql`UPDATE inspirations SET text=text||' again' WHERE id=${g.other}`;
+  await none(p);
+  await t.sql`UPDATE inspirations SET tender=true WHERE id=${g.other}`;
+  await none(p);
 });
 
 it('is no game the day somebody wrote of not going on', async () => {

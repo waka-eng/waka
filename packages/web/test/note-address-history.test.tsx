@@ -202,3 +202,17 @@ it.each(['/?open=principles', '/principles/one', '/?open=claims'])('a save press
   await run(() => nav.closeNote());
   expect(here).toBe(page);
 });
+
+/* 2026-12-30: on a slow phone the world wrote down where it was before the
+   note's own address had been drawn, and pushed the note a second time. Closing
+   after the save stepped back onto that empty copy: the note stood open. */
+it('what the world writes down never lands on top of an address a press just asked for', async () => {
+  await mount(['/']);
+  await run(() => {
+    nav.write({ ...EMPTY_VIEW, compose: true });
+    nav.write({ ...EMPTY_VIEW, compose: true }, { observed: true, query: '' });
+  });
+  expect(here).toBe('/?compose=1');
+  await run(() => nav.closeComposer());
+  expect(here, 'the note is still open').toBe('/');
+});
