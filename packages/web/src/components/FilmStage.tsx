@@ -1,7 +1,7 @@
 /**
  * ═══ A FILM PLAYS, AND THEN IT IS THEIRS ═══════════════════════════════════
  *
- * Lines go by like credits, and WAKA writes one on the glass. Then they post it,
+ * Lines go by like credits, then one stands large and WAKA looks over it. Then they post it,
  * keep it or watch it again.
  *
  * NOTHING LEAVES THE PHONE UNTIL THEY SEND IT. The file is made here, from the

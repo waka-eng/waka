@@ -1,4 +1,4 @@
-/** THE WORDS OF A FILM, in the order they are seen: whose it is, the lines that go by, and the one WAKA writes on the glass at the end. */
+/** THE WORDS OF A FILM, in the order they are seen: whose it is, the lines that go by, and the one still to come, said large at the end. */
 export interface FilmRow { heading: string | null; words: string }
 export interface FilmScript { opens: string; label: string; rows: readonly FilmRow[]; scene: string }
 

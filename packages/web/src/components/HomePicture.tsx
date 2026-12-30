@@ -27,6 +27,7 @@ import type { Inspiration } from "../lib/data";
 import { hasPhrase, phraseReader, type PhraseReader } from "../lib/phrase-reads";
 import { spaceForWords } from "../lib/space-for-words";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
+import { BackChevron } from "./BackChevron";
 import { DialogSurface } from "./DialogSurface";
 import { HomeActionIcon } from "./HomeActionIcon";
 
@@ -188,14 +189,15 @@ export function HomePicture({ root, sim, locale, rows, profile, onClose }: {
       style={{ left: taken.area.x, top: taken.area.y, width: taken.area.w, height: taken.area.h }} /> : null}
     {cut ? <div className="waka-picture-around" aria-hidden="true" style={{ clipPath: around(taken.area) }} /> : null}
     {dressing && words ? <Suspense fallback={null}><PhrasePicture reader={words} home={homeForWords} locale={locale} onMade={setDressed} onChoosing={setChoosing} leave={leave} /></Suspense> : null}
-    <div className="waka-home-bar waka-picture-bar">
+    {/* The rows are a page, so its way back is where every page has it, and no row runs under it. */}
+    {dressing && choosing ? <div className="waka-surface-foot"><div className="waka-bar-line"><BackChevron locale={locale} onBack={back} /></div></div> : <div className="waka-home-bar waka-picture-bar">
       {said ? <div className="waka-home-bar-notice" role={failed ? "alert" : "status"}><span>{say(said)}</span></div> : null}
       {taken && dressable && !dressing && !said ? <button type="button" className="waka-dress-ask" onClick={() => { setNotice(null); setChoosing(true); setDressing(true); }}>{say("pictureWordsAdd")}</button> : null}
       <div ref={row} className="waka-home-bar-row">
         <button type="button" className="waka-home-bar-round waka-home-bar-back" aria-label={say("worldBack")} onClick={back}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg>
         </button>
-        <div className="waka-home-bar-pill" data-away={dressing && choosing ? "" : undefined}>
+        <div className="waka-home-bar-pill">
           {failed ? <button type="button" className="waka-home-bar-door waka-picture-act" onClick={() => setRound(n => n + 1)}>{say("worldRetry")}</button>
             : sends ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void share()}><HomeActionIcon kind="share" />{say("worldShare")}</button>
             : <>
@@ -204,6 +206,6 @@ export function HomePicture({ root, sim, locale, rows, profile, onClose }: {
             </>}
         </div>
       </div>
-    </div>
+    </div>}
   </DialogSurface>;
 }

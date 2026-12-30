@@ -1,3 +1,5 @@
+import {TRY_ASKS} from '../../../web/src/lib/tried-today.js';
+
 /**
  * Shared, provider-free preview policy. No generated title or write.
  *
@@ -30,6 +32,8 @@ export const CONVERSATION_STARTERS=[
   '선택을 함께 생각해 보고 싶어요.',
   '요즘 나에게 무엇이 중요한가요?',
   '내 생각은 어떻게 달라졌나요?',
+  /* 🔥's row sends one of these for them (2026-12-30): two talks begun by it stood in "Past chats" under one name. */
+  ...TRY_ASKS,
 ] as const;
 
 export function conversationPreview(messages:ReadonlyArray<{role:string;content:string}>):string {

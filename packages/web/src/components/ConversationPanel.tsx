@@ -1,7 +1,7 @@
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
 import { useAgainByItself } from "../lib/again-by-itself";
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
-import {noteChatOn} from '../lib/chat-subjects';
+import {noteChatOn,noteTried} from '../lib/chat-subjects';
 import {textLang} from '../lib/text-lang';
 import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming } from '../lib/journey-performance';
 /**
@@ -357,7 +357,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      send clears both. Another tab's draft is never linked. */
   const keep=(next:Draft)=>{draftRef.current=next;setDraft(next);try{const before=receipt.current;receipt.current=storeConversationDraft(scope,journal,next,before);recordDraftStored(scope,receipt.current,before);setStorageFailed(false);return true;}catch{setStorageFailed(true);return false;}};
   const observe=(next:ApiConversation)=>{
-    observeReplyTiming(next);
+    observeReplyTiming(next);noteTried(scope.profileId,next);
     if(conversationRef.current?.id===next.id&&conversationRef.current.profileId===next.profileId&&conversationRef.current.revision>next.revision)next=conversationRef.current;
     conversationRef.current=next;setConversation(next);setGenerationEnabled(next.generationEnabled??false);
     /* THE ID IS THE MESSAGE. Ids are chosen here, and the server refuses (409)
@@ -1350,7 +1350,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
                   onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
                 {/* AND THEY SAY WHOSE THEY ARE (founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고"): home's words and mark for the same thing. */}
-                {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldInspirationReviewOriginal')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
+                {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldBarSaves')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
                   <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}>{row.photoId?<SavedPhoto id={row.photoId} small/>:null}<span className={row.photoId?'sr-only':undefined}>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}
               </article>;

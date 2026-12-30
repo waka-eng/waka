@@ -65,6 +65,15 @@ export async function sameShareAlready(db: Db, profileId: string, shared: { byte
   return row?.id ?? null;
 }
 
+/** What came in by this door in the last hour, whichever of the person's keys sent it.
+ * A key kept in a phone can be copied out of it: whoever holds one can add, and not without end. */
+export const SHARES_AN_HOUR = 60;
+export async function sharedThisHour(db: Db, profileId: string, now = Date.now()): Promise<number> {
+  const [row] = await db.select({ many: sql<number>`count(*)::int` }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.arrivedVia, 'share'), gte(inspirations.createdAt, new Date(now - 60 * 60 * 1000))));
+  return row?.many ?? 0;
+}
+
 export const putPicture: PutPicture = async ({ bucket, key, contentType, bytes }) => {
   const client = makeAttachmentsS3Client();
   try { await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: bytes.byteLength, Body: bytes }), { abortSignal: AbortSignal.timeout(20_000) }); }

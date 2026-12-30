@@ -11,7 +11,8 @@ export interface ToPicture { label: string; run: () => void }
 /** At the row's start, where nothing fits under WAKA: a mark that opens the five in the row's place. */
 export interface ToFeel { label: string; open: boolean; toggle: () => void; five: ReactNode }
 /** The one row at the bubble's foot. */
-export interface BubbleRow { label: string; run: () => void; /** It opens a chat, not the line's page. */ chat?: boolean; disabled?: boolean }
+export interface BubbleRow { label: string; run: () => void; /** It opens a chat, not the line's page. */ chat?: boolean; disabled?: boolean;
+  /** Words of theirs of any length: one line of them, so the thought above does not move. */ theirs?: boolean }
 
 /**
  * ═══ HOME SAYS ONE THING (founder, 2026-12-28: "too much going on") ═══════
@@ -94,6 +95,6 @@ const FEEL_MARK = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 
 /** The bubble's one row, and at its end the picture of it. */
 export const BubbleFoot = ({ row, picture, feel }: { row?: BubbleRow; picture?: ToPicture; feel?: ToFeel }) => <span className="jar-char-bubble-acts" data-picture={picture ? '' : undefined}>
-  {feel?.open ? feel.five : row ? <button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.label}</button> : null}
+  {feel?.open ? feel.five : row ? <button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.theirs ? <span className="jar-char-bubble-theirs">{row.label}</span> : row.label}</button> : null}
   {picture ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--picture" aria-label={picture.label} title={picture.label} onClick={picture.run}><HomeActionIcon kind="share" /></button> : null}
 </span>;
