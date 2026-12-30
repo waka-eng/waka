@@ -18,7 +18,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, useLayoutEffect, useState } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -47,8 +47,6 @@ import { forgetCohortMembership } from '../src/lib/cohort-membership';
 import { useCohortSeat } from '../src/lib/use-cohort-seat';
 import {
   forgetTogetherLists,
-  isBroadcastSetAside,
-  setAsideBroadcast,
   useBroadcastFeed,
 } from '../src/lib/use-together-door';
 
@@ -177,7 +175,7 @@ it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via cen
   expect(gate).not.toMatch(/Navigate to="\/week"/);
 });
 
-it('excludes own broadcasts from Home lead, refreshes on online/pageshow (never a timer), picks up a new seat on return, and tracks set-aside per lead item', async () => {
+it('excludes own broadcasts from Home lead, refreshes on online/pageshow (never a timer), picks up a new seat on return', async () => {
   const makeItem = (id: string, body: string, own = false) => ({
     id,
     listId: `list-${id}`,
@@ -211,12 +209,7 @@ it('excludes own broadcasts from Home lead, refreshes on online/pageshow (never 
   expect(host.querySelector('[data-shared-count]')?.textContent).toBe('2');
   expect(host.querySelector('[data-body]')?.textContent).toBe('Broadcast #1');
 
-  // 2. Per-item set-aside: setting aside item-1 keeps item-1 quiet while allowing a newer item-2 to surface
-  setAsideBroadcast('account-a:self', 'item-1');
-  expect(isBroadcastSetAside('account-a:self', 'item-1')).toBe(true);
-  expect(isBroadcastSetAside('account-a:self', 'item-2')).toBe(false);
-
-  // 3. Persisted pageshow (bfcache restore) refreshes feed and picks up Broadcast #2
+  // 2. Persisted pageshow (bfcache restore) refreshes feed and picks up Broadcast #2
   net.feed = { shared: [makeItem('item-2', 'Broadcast #2'), makeItem('item-1', 'Broadcast #1')], archived: [] };
   const ev = new Event('pageshow') as PageTransitionEvent;
   Object.defineProperty(ev, 'persisted', { value: true });
@@ -243,50 +236,4 @@ it('never registers a foreground polling timer for /api/lists/items (fake timers
   } finally {
     vi.useRealTimers();
   }
-});
-
-it('Home resurfacing rule restores bubble after closing Saves, stays quiet on set-aside item, and surfaces a newer broadcast', async () => {
-  const promptScope = `${scope.accountId}:self`;
-  function HomeSurfaceHarness({ leadId, atNow }: { leadId: string | null; atNow: boolean }) {
-    const [kind, setKind] = useState<'reading' | 'broadcast' | 'kept'>('reading');
-    // Mirrors Home.tsx: leaving Home resets to reading without setting aside the lead item
-    useLayoutEffect(() => {
-      if (!atNow) setKind('reading');
-    }, [atNow]);
-    // Mirrors Home.tsx layout effect: restores broadcast before paint unless this exact lead is set aside
-    useLayoutEffect(() => {
-      if (!atNow || !leadId || kind !== 'reading') return;
-      if (isBroadcastSetAside(promptScope, leadId)) return;
-      setKind('broadcast');
-    }, [atNow, leadId, kind]);
-    const tapCreature = () => {
-      const next = kind === 'broadcast' ? 'reading' : 'reading';
-      if (kind === 'broadcast' && leadId) setAsideBroadcast(promptScope, leadId);
-      setKind(next);
-    };
-    return (
-      <div>
-        <span data-kind>{kind}</span>
-        <button type="button" data-tap onClick={tapCreature}>tap</button>
-      </div>
-    );
-  }
-
-  // Starts on broadcast for item-1; opening Saves (atNow=false) and closing (atNow=true) restores broadcast
-  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={true} />));
-  expect(host.querySelector('[data-kind]')?.textContent).toBe('broadcast');
-  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={false} />));
-  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={true} />));
-  expect(host.querySelector('[data-kind]')?.textContent).toBe('broadcast');
-
-  // Tapping creature off item-1 sets it aside; even closing Saves does NOT bring item-1 back
-  await act(async () => host.querySelector<HTMLButtonElement>('[data-tap]')!.click());
-  expect(host.querySelector('[data-kind]')?.textContent).toBe('reading');
-  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={false} />));
-  await act(async () => root.render(<HomeSurfaceHarness leadId="item-1" atNow={true} />));
-  expect(host.querySelector('[data-kind]')?.textContent).toBe('reading');
-
-  // A newer broadcast item-2 arrives -> immediately surfaces!
-  await act(async () => root.render(<HomeSurfaceHarness leadId="item-2" atNow={true} />));
-  expect(host.querySelector('[data-kind]')?.textContent).toBe('broadcast');
 });

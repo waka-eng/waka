@@ -20,16 +20,24 @@ export function spaceForWords(slot: HTMLElement): number | null {
     rows as they take (`styles/under-waka.css`). Where they are laid, and never where they are on their way to. */
 export function underWaka(within: ParentNode): number {
   let end = 0;
-  for (const one of within.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-under-acts > .jar-char-bubble-acts')) end = Math.max(end, one.offsetTop + one.offsetHeight);
+  for (const one of within.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-under-acts > .jar-char-bubble-acts')) if (getComputedStyle(one).visibility !== 'hidden') end = Math.max(end, one.offsetTop + one.offsetHeight);
   return end;
 }
 /** A bubble's foot stands over WAKA's middle by half of it and 12px, and 8px of night over the bar. */
-const FOOT = 12, OVER_BAR = 8;
+const FOOT = 12, OVER_BAR = 8, REST_MS = 900;
 /** The lowest a bubble's foot may stand, so that what is under WAKA is clear of the bar. */
 const lowest = (within: HTMLElement, end: number) => {
   const bar = end ? document.querySelector('.waka-home-bar')?.getBoundingClientRect() : null;
   const over = end + (parseFloat(getComputedStyle(within).getPropertyValue('--jar-char')) || 120) / 2 + FOOT + OVER_BAR;
   return bar && bar.top > over ? bar.top - over : Infinity;
+};
+
+/** Whether the way on has room under the faces while they have their words, over the bar as it is drawn. Where it has
+    not it keeps its place unseen, so that this can be asked again. */
+const wayFits = (within: HTMLElement) => {
+  const way = within.querySelector<HTMLElement>('.waka-under:has(> .waka-feel:not([data-felt]) small) > .waka-under-acts > .jar-char-bubble-acts');
+  const bar = way && document.querySelector('.waka-home-bar')?.getBoundingClientRect(), under = way?.closest('.waka-under')?.getBoundingClientRect();
+  if (way && bar && under) within.toggleAttribute('data-way-waits', under.top + way.offsetTop + way.offsetHeight > bar.top);
 };
 
 /** What a bubble holds back says so: its foot fades until it has been read to the end. A line of `ReadingBubbleText`
@@ -52,12 +60,12 @@ export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boo
   useEffect(() => {
     const within = place.current;
     if (!here || !within || typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
-    let asked = false, seen: Element | null = null, frame = 0;
+    let asked = false, seen: Element | null = null, frame = 0, rest = 0;
     const fit = () => {
       const slot = [...within.querySelectorAll<HTMLElement>('.jar-char-bubble')].at(-1);
       const larger = wordsAreLarger();
       within.toggleAttribute('data-larger', larger);
-      marksMore(within);
+      marksMore(within); wayFits(within);
       const body = slot?.querySelector('.jar-char-bubble-body') ?? null;
       if (body !== seen) { if (seen) sizes.unobserve(seen); seen = body; if (body) sizes.observe(body); }
       if (!larger) { most.current = end.current = 0; if (asked) { asked = false; way(null); } return; }
@@ -66,13 +74,14 @@ export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boo
       most.current = Math.max(most.current, need); end.current = Math.max(end.current, underWaka(within)); asked = true;
       way(Math.min(most.current, lowest(within, end.current)), true);
     };
-    const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
+    /* And once more when WAKA has come to rest: where it stands is where the way on is. */
+    const soon = () => { cancelAnimationFrame(frame); window.clearTimeout(rest); frame = requestAnimationFrame(fit); rest = window.setTimeout(fit, REST_MS); };
     const sizes = new ResizeObserver(soon), drawn = new MutationObserver(soon);
     const again = () => { most.current = end.current = 0; soon(); };
     drawn.observe(within, { childList: true, subtree: true });
     const read = () => marksMore(within);
     window.addEventListener('resize', again); within.addEventListener('scroll', read, true);
-    fit();
-    return () => { cancelAnimationFrame(frame); sizes.disconnect(); drawn.disconnect(); window.removeEventListener('resize', again); within.removeEventListener('scroll', read, true); };
+    fit(); rest = window.setTimeout(fit, REST_MS);
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(rest); sizes.disconnect(); drawn.disconnect(); window.removeEventListener('resize', again); within.removeEventListener('scroll', read, true); };
   }, [here, place, way]);
 }

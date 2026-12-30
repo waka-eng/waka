@@ -1,6 +1,6 @@
 /** Stage configuration inventory. Secrets are accepted only from that stage;
  * neither the report nor the approved-default map contains secret values. */
-export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_APPLE_CLIENT_IDS','WAKA_COHORTS','WAKA_COHORT_ORGANIZERS'];
+export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_APPLE_CLIENT_IDS','WAKA_COHORTS','WAKA_COHORT_ORGANIZERS','WAKA_TIRO'];
 export function stageDefaults(stage) {
   if(!['production','development'].includes(stage))throw Error('Choose production or development');
   const origin=stage==='production'?'https://waka.im':'https://dev.waka.im';
@@ -40,6 +40,11 @@ export function validateStageOptions(env) {
     const refuse=plain=>{throw Object.assign(Error(plain),{plain});};
     if(!organizers.length||organizers.some(one=>!/^[^\s@,;]+@[^\s@,;]+$/.test(one)))refuse('WAKA_COHORTS is on, and WAKA_COHORT_ORGANIZERS is empty or not a list of addresses.');
     if(organizers.some(one=>!admins.has(one)))refuse('WAKA_COHORTS is on, and an address in WAKA_COHORT_ORGANIZERS is not in WAKA_ADMIN_EMAILS.');
+  }
+  if(env.WAKA_TIRO&&env.WAKA_TIRO!=='on')throw Error('Invalid WAKA_TIRO');
+  if(env.WAKA_TIRO==='on'){
+    const tiroKey=env.TIRO_API_KEY??'';
+    if(!/^[\x21-\x7e]{1,128}\.[\x21-\x7e]{8,512}$/.test(tiroKey))throw Error('WAKA_TIRO is on, and TIRO_API_KEY is missing or malformed.');
   }
   // Topology remains deliberately unattested; do not synthesize a hop count.
   // WAKA_TRUSTED_PROXY_HOPS IS REFUSED ON EVERY DEPLOYED STAGE FOR NOW: the

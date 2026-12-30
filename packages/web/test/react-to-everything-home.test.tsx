@@ -16,16 +16,17 @@ import { actName, underWaka } from './helpers/under-waka';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { fetchHunch, fetchPrinciples, fetchUnsaidReaction } from '../src/lib/api';
+import { fetchHunch, fetchPrinciples, fetchUnsaidReaction, listClaims } from '../src/lib/api';
 import { leftPrinciple, reactToLine } from '../src/lib/api/top-of-mind';
 import { feltSave, type LineReaction } from '../src/lib/line-reactions';
 import type { ApiNear } from '../src/lib/felt-near';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'table', text: 'A small table by the window.', daysAgo: 0 }, { id: 'bench', text: 'A bench by the canal.', daysAgo: 30 }, { id: 'stove', text: 'A stove that takes an hour.', daysAgo: 60 }] }));
 const STATE = vi.hoisted(() => ({ locale: 'en-US', lead: true, more: {} as object, night: null as null | object, opener: null as null | Record<string, unknown> }));
+const reading = vi.hoisted(() => () => STATE.lead ? ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: false, entries: [{ id: 'lead', type: 'pattern', body: 'You are after rooms small enough to hear one person.', belief: null, prompt: null,
+    locked: false, pinned: false, dismissed: false, sortOrder: 0, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1 }], ...STATE.more }) : null);
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
-  loadTopOfMind: async () => STATE.lead ? ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: false, entries: [{ id: 'lead', type: 'pattern', body: 'You are after rooms small enough to hear one person.', belief: null, prompt: null,
-    locked: false, pinned: false, dismissed: false, sortOrder: 0, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1 }], ...STATE.more }) : null }));
+  loadTopOfMind: async () => reading(), loadTopOfMindVersion: async (id: string) => ({ ...reading()!, id }) }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reportLineMet: vi.fn(async () => undefined), markAskedSaid: vi.fn(async () => undefined),
   reportReactionDay: vi.fn(async () => undefined), reactToLine: vi.fn(), leftPrinciple: vi.fn(async () => true) }));
 vi.mock('../src/lib/api/inspirations', async original => ({ ...await original<typeof import('../src/lib/api/inspirations')>(), fetchInspiration: vi.fn(async (id: string) => ({ id, text: FACTS.inspirations.find(row => row.id === id)!.text, attachments: [] })) }));
@@ -50,7 +51,7 @@ let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1'); vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   Object.assign(STATE, { locale: 'en-US', lead: true, more: {}, night: null, opener: null });
-  vi.mocked(fetchPrinciples).mockResolvedValue([]); vi.mocked(fetchUnsaidReaction).mockResolvedValue(null); vi.mocked(fetchHunch).mockResolvedValue(null);
+  vi.mocked(fetchPrinciples).mockResolvedValue([]); vi.mocked(fetchUnsaidReaction).mockResolvedValue(null); vi.mocked(fetchHunch).mockResolvedValue(null); vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false } as never);
   vi.mocked(leftPrinciple).mockClear(); vi.mocked(reactToLine).mockReset().mockImplementation(async (_id, _line, kind) => kind && { kind, at: new Date(Date.now()).toISOString(), days: [] });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -117,14 +118,54 @@ describe('a principle they said no to', () => {
     expect(leftPrinciple).toHaveBeenCalledTimes(1); expect(leftPrinciple).toHaveBeenCalledWith('own');
     await goTo(OWN); expect(lit(), 'come back to in the same visit, it can still be taken back').toBe('no');
   });
-  it('stays under the press for as long as they look at it, and only then goes back to the first line', async () => {
+  it('stays under the press for as long as they look at it, whatever they press on the face', async () => {
     KINDS.principle.set(); await open(); await goTo(OWN); await feel('no');
     await settle(150); expect(words(), 'it went by itself').toContain(OWN); expect(leftPrinciple).not.toHaveBeenCalled();
-    await feel('no'); await settle(150); expect(label(), 'nothing holds it once the face is taken back').toBe('Top of Mind'); expect(leftPrinciple).not.toHaveBeenCalled();
+    await feel('no'); await settle(150); expect(words(), 'only they press on (founder, 2026-12-30)').toContain(OWN); expect(leftPrinciple).not.toHaveBeenCalled();
   });
   it('left with the page closed, it is acted on the next time home is opened, and is not said', async () => {
     KINDS.principle.set(); STATE.more = { felt: { told: [{ text: OWN, reaction: felt('no') }], near: [] } }; await open();
     expect(leftPrinciple).toHaveBeenCalledWith('own'); expect(dots()).toHaveLength(0);
+  });
+});
+
+/* THE THOUGHT ON SCREEN CHANGES ONLY BY THEIR PRESS (`stay-on-this-one`), for what came to home in the same days. */
+describe('what they are reading stands while home looks again', () => {
+  const event = async (name: string, on: EventTarget = window) => act(async () => { on.dispatchEvent(new Event(name)); });
+  const looksAgain = async () => {
+    await act(async () => { await vi.advanceTimersByTimeAsync(35_000); });
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'); await event('visibilitychange', document);
+    await world!.step(2_000); await act(async () => { await vi.advanceTimersByTimeAsync(35_000); });
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible'); await event('visibilitychange', document); await event('focus'); await settle(4);
+    const net = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); await event('offline'); await settle(3); expect(words(), 'offline').toContain(reads); net.mockReturnValue(true); await event('online'); await settle(4);
+  };
+  let reads = '';
+  /* A save made on another device: home hears of it when it is come back to, and asks for a guess again. */
+  const savedElsewhere = () => FACTS.inspirations.unshift({ id: 'elsewhere', text: 'A stool under the stairs.', daysAgo: 0 });
+  afterEach(() => { FACTS.inspirations.splice(0, FACTS.inspirations.length, ...FACTS.inspirations.filter(row => row.id !== 'elsewhere')); });
+  const pressWaka = () => click(all('.jar-char-press')[0]);
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
+  it('one a face keeps near, when the server has it no more, and it is gone once they press on', async () => {
+    reads = 'You stay for the last song.'; STATE.more = { felt: { told: [], near: [near('thought', 'song', reads)] } };
+    await open(); await goTo(reads); STATE.more = { id: 'reading-2', version: 2, felt: { told: [], near: [] } };
+    await looksAgain(); expect(words()).toContain(reads); expect(lit()).toBe('moved');
+    await click(dots()[0]); expect(document.body.textContent).not.toContain(reads); expect(dots()).toHaveLength(0);
+  });
+  it('a guess, when a newer one is written', async () => {
+    reads = 'You kept the voice, not the words.'; STATE.lead = false; const guess = (id: string, body: string) => ({ id, body, inspirationIds: ['table'], status: 'pending' as const });
+    vi.mocked(fetchHunch).mockResolvedValue({ ...guess('g1', reads), newest: 'g1', others: [] } as never); await open(); expect(words()).toContain(reads);
+    vi.mocked(fetchHunch).mockResolvedValue({ ...guess('g2', 'You leave by the long road.'), newest: 'g2', others: [guess('g1', reads)] } as never); const asked = vi.mocked(fetchHunch).mock.calls.length; savedElsewhere();
+    await looksAgain(); expect(words()).toContain(reads); expect(vi.mocked(fetchHunch).mock.calls.length, 'it never asked again').toBeGreaterThan(asked);
+  });
+  it('what is asked first, when a guess comes in, and when a reading does', async () => {
+    reads = 'You sit where the door is.'; STATE.lead = false;
+    vi.mocked(listClaims).mockResolvedValue({ claims: [{ id: 'c1', statement: reads, statementRevision: '1', status: 'emerging', confidence: 24, evidenceCount: 1, locked: false, unsupported: false, sharedGroupIds: [], lastEvidenceAt: JUNE, createdAt: JUNE, from: [] }], more: false } as never);
+    await open(); expect(words()).toContain(reads); const name = label();
+    vi.mocked(fetchHunch).mockResolvedValue({ id: 'g1', body: 'You kept the voice.', inspirationIds: ['table'], status: 'pending', newest: 'g1', others: [] } as never);
+    savedElsewhere(); const asked = vi.mocked(fetchHunch).mock.calls.length;
+    await looksAgain(); expect(words()).toContain(reads); expect(label()).toBe(name); expect(vi.mocked(fetchHunch).mock.calls.length, 'it never asked again').toBeGreaterThan(asked);
+    STATE.lead = true; await looksAgain(); expect(words()).toContain(reads); expect(label()).toBe(name);
+    await pressWaka(); await goTo('rooms small enough');
   });
 });
 

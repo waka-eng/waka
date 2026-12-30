@@ -45,7 +45,8 @@ interface Feel { felt?: LineReactionKind | null; onFeel: (kind: LineReactionKind
 
 /** `of`: the words they are held out for; null while nothing said can be felt. The last ones go back in before these come out. */
 export function FeelFive({ of, going = false, ...now }: Feel & { of: string | null; /** The words are leaving, and what comes next is not there yet. */ going?: boolean }) {
-  const [shown, setShown] = useState(of), leaving = shown !== of, since = useRef<number | null>(null);
+  const [shown, setShown] = useState(of), leaving = shown !== of, since = useRef<number | null>(null), came = useRef({ of, at: performance.now() });
+  if (came.current.of !== of) came.current = { of, at: performance.now() };
   /* Sent in with the words, they are in by the time the next are said. */
   useEffect(() => { since.current = leaving || going ? since.current ?? performance.now() : null; }, [leaving, going]);
   useEffect(() => {
@@ -58,7 +59,7 @@ export function FeelFive({ of, going = false, ...now }: Feel & { of: string | nu
   /* What is going keeps the look it had: the next thought's answer is not its own. */
   const stood = useRef(now);
   if (!leaving) stood.current = now;
-  return shown === null ? null : <Five key={shown} {...(leaving ? stood.current : now)} leaving={leaving || going} gone={leaving} />;
+  return shown === null ? null : <Five key={shown} {...(leaving ? stood.current : now)} leaving={leaving || going} gone={leaving} came={came.current.at} />;
 }
 
 const within = (box: DOMRect | null, x: number, y: number) => box !== null && x > box.left && x < box.right && y > box.top && y < box.bottom;
@@ -94,12 +95,13 @@ function useNoPress(waits: boolean) {
   }, []);
 }
 
-/** `gone`: the bubble is already another's. */
-function Five({ felt = null, onFeel, locale, words, unheard, leaving, gone }: Feel & { leaving: boolean; gone: boolean }) {
-  const [ready, setReady] = useState(false), waits = leaving || !ready;
+/** `gone`: the bubble is already another's. `came`: when its words did; faces that had to go in first take no longer for it. */
+function Five({ felt = null, onFeel, locale, words, unheard, leaving, gone, came }: Feel & { leaving: boolean; gone: boolean; came: number }) {
+  const [ready, setReady] = useState(false), waits = leaving || !ready, first = useRef<number | null>(came);
   useEffect(() => {
+    const since = first.current ?? performance.now(); first.current = null;
     if (leaving) { setReady(false); return undefined; }
-    const timer = window.setTimeout(() => setReady(true), READY_MS);
+    const timer = window.setTimeout(() => setReady(true), READY_MS - (performance.now() - since));
     return () => window.clearTimeout(timer);
   }, [leaving]);
   useNoPress(waits);

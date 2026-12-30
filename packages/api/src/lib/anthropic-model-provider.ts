@@ -6,5 +6,5 @@ export function createAnthropicModelProvider() {
   for (const task of Object.keys(TEXT_TASK_ENV) as GenerationTask[]) nativeAnthropicTask(task);
   const apiKey = requireAnthropicApiKey();
   return createDirectModelProvider('anthropic', nativeAnthropicTask,
-    (task, request, _schema, label) => callAnthropicText(task, request, label, {apiKey}));
+    (task, request, _schema, label, signal) => callAnthropicText(task, request, label, {apiKey, signal}));
 }

@@ -12,6 +12,7 @@ import {
 import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type SignalCandidateExtractionResult,type TopOfMindJudgeInput} from './model-provider.js';
 import type {GenerationTask} from './model-routing.js';
 import {buildAskedAnswerRequest,parseAskedAnswer} from './asked-before-request.js';
+import {buildBroadcastExtractionRequest,parseBroadcastExtractionResponse} from './broadcast-extraction.js';
 import type {GeminiShapedRequest} from './generation-schema.js';
 import {emitOperationalMetric} from './operational-metrics.js';
 import {recordOperationalFault} from './operational-fault.js';
@@ -31,16 +32,16 @@ function firstPrincipleOutput(raw: unknown, parsed: { candidates: unknown[] }): 
 export function createDirectModelProvider(
   name: 'openai' | 'anthropic',
   configFor: (task: GenerationTask) => {model: string; effort: 'none' | 'low' | 'medium'},
-  call: (task: GenerationTask, request: GeminiShapedRequest, schema: string, label: string) => Promise<unknown>,
+  call: (task: GenerationTask, request: GeminiShapedRequest, schema: string, label: string, signal?: AbortSignal) => Promise<unknown>,
   pinnedModel?: string,
 ): ModelProvider {
   async function ask<T>(task:GenerationTask,label:string,schema:string,request:GeminiShapedRequest,parse:(value:unknown)=>T,
-    onDeclined?:()=>T, describeFirstOutput?:(raw:unknown,parsed:T)=>FirstPrincipleOutput):Promise<T>{
+    onDeclined?:()=>T, describeFirstOutput?:(raw:unknown,parsed:T)=>FirstPrincipleOutput, signal?:AbortSignal):Promise<T>{
     const config=configFor(task);
     const stage=['development','dev','production','local','test'].includes(process.env.WAKA_STAGE??'')?process.env.WAKA_STAGE:'other';
     const result=(outcome:'accepted'|'declined'|'rejected',firstOutput?:FirstPrincipleOutput)=>emitOperationalMetric({event:'model_result',Stage:stage,Provider:name,
       task,model:config.model,reasoning:config.effort,outcome,...(firstOutput?{firstPrincipleOutput:firstOutput}:{})}); // No EMF, payloads, errors or identifiers.
-    const payload=await call(task,request,schema,label);
+    const payload=await call(task,request,schema,label,signal);
     if(payload===MODEL_DECLINED){result('declined');if(onDeclined)return onDeclined();throw new ModelDidNotAnswerError(label);}
     if(payload===null){result('rejected');throw new ModelDidNotAnswerError(label);}
     try{
@@ -90,5 +91,7 @@ export function createDirectModelProvider(
       try{return await ask('route','declaration routing','declaration_route',buildDeclarationRouteRequest(input),parseDeclarationRoute);}
       catch(error){if(error instanceof ModelDidNotAnswerError)throw new DeclarationNotConsideredError('Declaration routing returned no usable verdict');throw error;}
     },
+    extractBroadcastCards:(input,options)=>ask('extract','broadcast card extraction','broadcast_extraction',
+      buildBroadcastExtractionRequest(input),parseBroadcastExtractionResponse,undefined,undefined,options?.signal),
   };
 }

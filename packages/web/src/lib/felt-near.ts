@@ -4,8 +4,8 @@
  * to it with the emojis"). The page's half of `packages/api/src/lib/felt-near.ts`: what the
  * server says stands near, and every face given outside a reading, by its words.
  *
- * It changes only while home is not being looked at, as the lines of a reading do
- * (`held-lead`): a press never moves what it was pressed on.
+ * What stands here stands until they press on, as the lines of a reading do (`held-lead`;
+ * founder, 2026-12-30): a press never moves what it was pressed on.
  */
 import { useMemo, useRef } from 'react';
 
@@ -33,10 +33,14 @@ export const feltKept = (thought: { id: string; line: string | null; save?: { id
   thought.line ? { id: thought.id, body: thought.line, of: 'thought' } : thought.save ? { id: thought.save.id, body: feltSave(thought.save.id), of: 'save' } : null;
 
 const NOTHING: ApiFelt = { told: [], near: [] };
-/** As it stood when home was last not looked at. */
-export function useHeldFelt(felt: ApiFelt | null | undefined, scope: string | null, away: boolean): ApiFelt {
-  const held = useRef<{ scope: string | null; felt: ApiFelt | null }>({ scope: null, felt: null });
-  if (held.current.scope !== scope || away || !held.current.felt) held.current = { scope, felt: felt ?? null };
+/** As it stood when they last pressed on, or saved. `at`: the dot they pressed, which stands whatever else goes. */
+export function useHeldFelt(felt: ApiFelt | null | undefined, scope: string | null, state: { presses: number; saves: number; at: string }): ApiFelt {
+  const { presses, saves, at } = state, held = useRef<{ scope: string | null; presses: number; saves: number; felt: ApiFelt | null }>({ scope: null, presses, saves, felt: null }), was = held.current;
+  if (was.scope !== scope || was.saves !== saves || !was.felt) held.current = { scope, presses, saves, felt: felt ?? null };
+  else if (was.presses !== presses) {
+    const now = felt ?? NOTHING, stays = was.felt.near.find(row => at === `near:${row.near}:${row.id}` && !now.near.some(one => one.near === row.near && one.id === row.id));
+    held.current = { scope, presses, saves, felt: stays ? { ...now, near: [stays, ...now.near] } : now };
+  }
   return held.current.felt ?? NOTHING;
 }
 

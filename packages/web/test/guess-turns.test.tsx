@@ -41,6 +41,14 @@ it('a guess they are thinking over gives its place when home is come back to, ne
   expect(await open(2, later), 'the next morning').toBeNull();
   expect(await open(9, later), '"a few days", and it never came').toBe(VOICE);
 });
+it('a glance at another window changes nothing; coming back on another day does', async () => {
+  const row = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b'])), now = { [VOICE]: felt('think', 1) }; let seen: DocumentVisibilityState = 'visible';
+  const look = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => seen), turn = async (to: typeof seen) => { seen = to; await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
+  at(1); await draw({ row }); await draw({ row, now });
+  await turn('hidden'); await turn('visible'); expect(await draw({ row, now })).toBe(VOICE);
+  at(2); expect(await draw({ row, now }), 'midnight, under their eyes').toBe(VOICE);
+  await turn('hidden'); await turn('visible'); expect(await draw({ row, now })).toBe(CALL); look.mockRestore();
+});
 it('nobody hears one guess on more than three days: they take turns, of other saves than the last where they can, and are not said again', async () => {
   const row = heard(guess('g3', VOICE, ['a']), guess('g2', 'She kept the message, so the voice stayed.', ['a']), guess('g1', CALL, ['b']), guess('g0', STALL, ['c']));
   const days: Array<string | null> = [];

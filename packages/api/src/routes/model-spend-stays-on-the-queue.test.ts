@@ -70,6 +70,12 @@ const ACKNOWLEDGED: Record<string, string> = {
     "before spending. Atomic account_recall_limits reservations enforce ten " +
     "attempts/minute and sixty/hour independently of the queue job budget. " +
     "This exception remains named so other routes cannot quietly gain inline spend.",
+  "admin-broadcast-extract.ts":
+    "Verified-admin-only synchronous talk extraction (`POST /api/admin/cohorts/broadcast/extract`): " +
+    "gated behind requireAuth + humanSessionsOnly + WAKA_ADMIN_HUB=1 + WAKA_COHORTS=1 + " +
+    "allowlisted verified admin email. One attempt, 40s deadline, no retries, in-memory " +
+    "per-admin limiter (1 in-flight, 6 per 10 minutes), and metered by requireAuth's " +
+    "account/cohort spend ceiling. Isolated in its own file so admin-cohorts.ts remains guarded.",
 };
 
 const SPENDS_THE_SHARED_KEY: Record<string, string> = {
@@ -89,6 +95,7 @@ const SPENDS_THE_SHARED_KEY: Record<string, string> = {
   // The week's reading (goal `the-week-comes-home`): written by the drain only.
   writeWeekReading: "src/lib/week-reading.ts",
   writePodSteps: "src/lib/pod-steps.ts",
+  extractBroadcastCards: "src/lib/broadcast-extraction.ts",
   // Newly exported when signal-derivation.ts was split. It was module-private
   // before, so nothing could reach it and it never needed listing; the split
   // called that "a visibility change, not a behaviour change", and visibility
