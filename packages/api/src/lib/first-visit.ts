@@ -196,9 +196,9 @@ async function countGuestStarts(tx: Pick<Db, 'execute'>, input: { stage: string;
 export async function reserveGuestStart(tx: Tx, input: { stage: string; source: RequestSource }): Promise<void> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.first-visit.guests', 0))`);
   await countGuestStarts(tx, input);
-  /* Bounded pruning: a count only ever needs the last day. */
+  /* Bounded pruning: keep 4 days so finished-Seoul-day analytics always see yesterday intact. */
   await tx.execute(sql`DELETE FROM guest_starts WHERE id IN (SELECT id FROM guest_starts
-    WHERE created_at < clock_timestamp() - interval '2 days' ORDER BY created_at LIMIT 500)`);
+    WHERE created_at < clock_timestamp() - interval '4 days' ORDER BY created_at LIMIT 500)`);
   await tx.insert(guestStarts).values({ stage: input.stage, sourceHash: input.source.hash });
 }
 

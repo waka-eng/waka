@@ -256,6 +256,17 @@ describe('on the web', () => {
     expect((await t.sql`SELECT apple_sub FROM accounts WHERE email=${linked.email}`)[0].apple_sub).toBe('apple-first');
   });
 
+  /* January 23 (2026-12-30): the program's link is carried through Apple too. */
+  it('opens the program\'s own places to somebody who came with its link, when the hour is full', async () => {
+    for (const [key, value] of Object.entries({ WAKA_STAGE: 'production', SST_RESOURCE_App: '{"name":"waka","stage":"production"}', PUBLIC_WEB_URL: 'https://waka.im', WAKA_COHORTS: '1' })) vi.stubEnv(key, value);
+    await t.sql`INSERT INTO groups(name,kind,join_code) VALUES('Synthetic program','cohort','ABCDEFGH')`;
+    await t.sql`INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,expires_at,creation_started_at) SELECT h,h,'production','apple','creating',now()+interval '1 minute',now() FROM (SELECT md5(i::text)||md5(i::text) AS h FROM generate_series(1,50) i) x`;
+    expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-no-link', email: `${randomUUID()}@example.test` }))).toBe('signup_capacity');
+    const back = await webSignIn(new Browser(), { sub: 'apple-with-link', email: `${randomUUID()}@example.test` }, { query: '?returnTo=%2Fjoin%2FABCDEFGH' });
+    expect(back.headers.get('Location')).toBe('https://waka.im/join/ABCDEFGH');
+    expect(await accountBySub('apple-with-link')).toBeDefined();
+  });
+
   it('asks a new account for the same human check as Google when the stage has one', async () => {
     vi.stubEnv('WAKA_SIGNUP_ADMISSION', 'closed');
     expect(errorOf(await webSignIn(new Browser(), { sub: 'apple-new', email: `${randomUUID()}@example.test` }))).toMatch(/^signup_/);

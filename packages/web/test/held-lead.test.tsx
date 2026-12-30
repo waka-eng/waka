@@ -199,12 +199,14 @@ it('with two statements and nothing else, they take turns though both are read e
 it('one they pinned opens every day', async () => {
   expect(new Set(await weeks(reading([{ ...OLD, pinned: true, also: ALSO }, NEW])))).toEqual(new Set([OLD.body]));
 });
-it('an unread line of the reading comes before anything from beyond it, and a pattern under a question before an older line', () => {
+it('an unread line of the reading comes before anything from beyond it, and an older line before a pattern under a question', () => {
   const read = new Map([[OLD.body, '2026-06-01 2026-06-01']]), of = (body: string) => read.get(body) ?? null;
   const asks = { id: 'q', body: 'What if you sang to four people first?', states: { signalId: 's', text: 'I feel most at home in a room with few people.' } };
   expect(homeLines(reading([{ ...OLD, also: ALSO }, asks, NEW]), of).first?.id).toBe(NEW.id);
   const { first, behind } = homeLines(reading([{ ...OLD, also: ALSO }, asks]), of);
-  expect([first?.from, first?.id]).toEqual(['signal', 's']);
+  /* REPLACES "a pattern before an older line" (2026-12-30): one from day 3 opened day 12 as if it were a thought. */
+  expect([first?.from, first?.id]).toEqual(['earlier', 'x1']);
+  expect(homeLines(reading([OLD, asks]), of).first?.id, 'the only other thing there is to say').toBe('s');
   expect(behind.map(row => row.body), 'the line it took the place of is gone').toEqual([OLD.body, asks.body]);
   /* the same thing in the words of the pattern is not another thing to say */
   expect(homeLines(reading([{ ...OLD, also: [{ entryId: 'x3', text: OLD.body }] }]), of).first?.id).toBe(OLD.id);

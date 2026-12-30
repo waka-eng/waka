@@ -1626,6 +1626,14 @@ its save is no answer and never stops it. The lock also keeps
 two overlapping writers (a reclaimed lease) to one pending hunch. Per-save hunch jobs queued before round 4 make
 no call when claimed: they ask the profile's job and settle.
 
+**Guesses take turns, and one more may be asked for** (2026-12-30). `GET /api/hunch` sends the guess it would say
+with the others that still hold (`readCurrentHunch`), and home chooses by what stood first on that device
+(`web/src/lib/guess-turns.ts`): none on more than three days. When every one has had its days home calls
+`POST /api/hunch/another`: what WAKA said of each save becomes a guess, for no call (`offerWhatWasSaid`); when all of
+those are guesses already, the same job runs with `another: true`, at most once in `ANOTHER_HUNCH_DAYS` (7) and not
+within two days of the last guess (`enqueueAnotherHunch`). That run is told its earlier guesses as already said, and
+a draft that says one of them again is dropped.
+
 ### 4. What code enforces after the model answers
 
 | Guarantee | Mechanism |
@@ -2168,9 +2176,10 @@ the words already in the chat, with no model:
   fails with the model. Words of not living (`wearyTalk`) and of being hurt by somebody
   (`readWords().help`, the list people's chats read) are answered then by code: `setAside(null)`
   or `helpText`, no model and no spend. Said (1) in the drain, before waiting work is put
-  off; (2) when a worker ends without an answer; (3) by `GET /:id/reply`, when the answer is
+  off, all chats read in one trip; (2) when a worker ends without an answer; (3) by `GET /:id/reply`, when the answer is
   put off, failed, not begun after 5 s or unwritten after 15 s, so it needs no worker; (4) in
-  the message's own write when it is one too many in a minute. It takes the ordinary answer's
+  the message's own write when it is one too many in a minute; (5) when they press Stop,
+  which is about the answer and not about help. It takes the ordinary answer's
   place, so nobody is answered twice.
 - **Worn out, or not living** (`lib/weary-words.ts`, 2026-12-30). `plain` is the
   line above. `unsure` ("다 끝내고 싶어") sets the job aside too, stays with what
