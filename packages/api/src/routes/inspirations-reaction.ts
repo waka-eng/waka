@@ -225,10 +225,10 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     if (save.excluded && !reaction) return c.json({ phase: "none" as const }, 200);
     /* Nothing is looked for over words like these, and nothing clever is said of them (`weary-words.ts`): it is saved, and that is all. */
     const own = [save.text ?? "", ...words], tired = wearyAmong(own);
-    if (tired) return c.json({ phase: "none" as const, still: true as const, ...(tired === "plain" ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) }, 200);
-    /* A reader said that it speaks of something WAKA leaves alone (`tender.ts`): the same quiet, and never why. `still` is for
-       the person on their own page; a key or an agent hears that no line is coming. */
-    if (save.tender === true) return c.json({ phase: "none" as const, ...(onTheirOwn(c.get("session"), target.profileId) ? { still: true as const } : {}) }, 200);
+    /* Or a reader said that it speaks of something WAKA leaves alone (`tender.ts`): the same quiet, and never why. That it is
+       quiet, and the way to somebody, are for the person on their own page; anyone else hears only that no line is coming. */
+    if (tired || save.tender === true) return c.json({ phase: "none" as const, ...(onTheirOwn(c.get("session"), target.profileId)
+      ? { still: true as const, ...(tired === "plain" ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) } : {}) }, 200);
     if (reaction) {
       const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
         () => standingThought(db, target.profileId, id, reaction), () => readReactionAsks(db, target.profileId, id, reaction.line));

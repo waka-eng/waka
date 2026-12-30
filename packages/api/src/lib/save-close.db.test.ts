@@ -465,6 +465,23 @@ describe('one save goes with another only once a reader has said no', () => {
     await judge(earlier, false); await judge(now, null); expect((await p.moment(now)).link ?? null).toBeNull();
   });
 
+  it('two from before anybody was asked keep their line and its light; one made since does not, as a thought either', async () => {
+    const p = await person(), old = await p.save('할머니 방 시계 이야기', '2026-09-15T03:00:00Z', 0), then = await p.save('시계가 멈춰 있었다', '2026-10-20T12:00:00Z', 0), why = '할머니 방 시계와 멈춰 있던 시계, 같은 시계네요';
+    const line = (id: string, to: string) => t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${id},${why},${[to]})`;
+    await line(then, old); await judge(old, null); await judge(then, null);
+    const kept = await p.moment(then);
+    expect(kept.link).toMatchObject({ why, save: { id: old, litFrom: 'line' } }); expect(texts(kept.own!.words, kept.link!.save.ownLit)).toContain('시계');
+    await judge(old, true); expect(await p.moment(then)).not.toHaveProperty('thought'); expect((await p.moment(then)).link ?? null).toBeNull(); await judge(old, null);
+    const now = await p.save('멈춰 있던 시계를 오늘 고쳤다', '2027-01-26T12:00:00Z', 0); await line(now, old);
+    expect((await p.moment(now)).link?.why).toBe(why);
+    await judge(now, null);
+    const said = await p.moment(now);
+    expect(said.link ?? null).toBeNull(); expect(JSON.stringify(said), 'the pair was hidden and its sentence said').not.toContain(why);
+    /* Nor where the earlier one is the one made since. */
+    const later = await p.save('할머니 방 시계 소리', '2027-01-28T12:00:00Z', 0); await line(later, now);
+    expect(JSON.stringify(await p.moment(later))).not.toContain(why);
+  });
+
   it('of one judged to be left alone it says that it is saved and nothing else, and it is near nothing', async () => {
     const { p, earlier, now } = await pair();
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${now},'시계 이야기네요',${[earlier]})`;

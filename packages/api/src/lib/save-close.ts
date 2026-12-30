@@ -127,6 +127,16 @@ interface StoredLine { line: string; /** The words its writer said it stands on 
 /** What they said no to, for a stored line nobody has answered on its own page (`said-no.ts`). */
 const refusedElsewhere = (db: Db, profileId: string, reaction: StoredLine) => reaction.closer ? [] : reaction.no ?? saidNo(db, profileId);
 
+/** Read by a reader and no. That a new save goes with an earlier one is said only where both are (2026-12-30): when
+    the call that writes the line failed nobody had judged it, and home joined it to another all the same. */
+const judgedNo = (...saves: readonly SaveMaterial[]) => saves.every(save => save.tender === false);
+/** From here every save is judged as its line is written (migration 0158, live by this hour). What was made before is
+    read again by nobody, so it is never judged no: held to that, every pair people already had lost its light. */
+const JUDGED_SINCE = new Date('2026-12-30T03:00:00Z');
+/** Whether a line may name these together: judged no, or from before anybody was asked. `loadLiftable` has already
+    left out a yes, and one our own lists find something in. */
+const maySayTogether = (...saves: readonly SaveMaterial[]) => saves.every(save => save.tender === false || save.tender === undefined && save.createdAt < JUDGED_SINCE);
+
 /** The stored line when it is a thought about this save alone: what the
     bubble says when no earlier save is shown with it. A line that rested on
     a save since deleted or left out of memory may repeat that save's words,
@@ -140,7 +150,9 @@ export async function standingThought(db: Db, profileId: string, inspirationId: 
   if (!row) return null;
   const materials = await loadLiftable(db, profileId, [inspirationId, ...row.cited]);
   const rests = [inspirationId, ...row.cited].map(id => materials.get(id));
-  return rests.every(save => save !== undefined) ? thoughtHolds(rests as SaveMaterial[], reaction.line) : null;
+  if (!rests.every(save => save !== undefined)) return null;
+  /* A line about two is about two said as a thought, too: with the pair hidden, its sentence was not. */
+  return row.cited.length && !maySayTogether(...rests as SaveMaterial[]) ? null : thoughtHolds(rests as SaveMaterial[], reaction.line);
 }
 
 /**
@@ -165,12 +177,6 @@ export function litBeside(own: SaveMaterial, earlier: SaveMaterial, shown: Close
  * memory shows nothing rather than a line the person cannot check. No model
  * and no vectors: the closeness bar was decided when the line was written.
  */
-/** Read by a reader and no. That a new save goes with an earlier one is said only where it is (2026-12-30): when
-    the call that writes the line failed nobody had judged it, and home joined it to another all the same. The
-    earlier one, shown alone, is held to the same. In a written line it may be one nobody has judged, if our lists
-    find nothing in it (`loadLiftable`): what was saved before `tender.ts` is never judged no, and its writer read both. */
-const judgedNo = (...saves: readonly SaveMaterial[]) => saves.every(save => save.tender === false);
-
 export interface ShownSaveLink { save: CloseSave; why: string; own: OwnShown }
 
 export async function readSaveLink(db: Db, profileId: string, inspirationId: string, reaction: StoredLine & { connectsTo: readonly string[] } | null): Promise<ShownSaveLink | null> {
@@ -179,7 +185,7 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   const [materials, photos, early, no] = await together(() => loadLiftable(db, profileId, [inspirationId, to]), () => firstPhotos(db, profileId, [to]), () => amongFirst(db, profileId, inspirationId),
     () => refusedElsewhere(db, profileId, reaction));
   const own = materials.get(inspirationId), earlier = materials.get(to);
-  if (!own || !earlier || !judgedNo(own) || isRefused(reaction.line, no)) return null;
+  if (!own || !earlier || !maySayTogether(own, earlier) || isRefused(reaction.line, no)) return null;
   const why = lineOverEarlier(own, earlier, reaction.line, early);
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
   return save && why ? { save: litBeside(own, earlier, save, why, reaction.standsOn), why, own: { words: shownWords(own) } } : null;
