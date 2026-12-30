@@ -71,8 +71,8 @@ describe.each<Locale>(['ko-KR', 'en-US'])('what answered it, on home (%s)', loca
   });
   it('opens the question with its month, what answered it with those words lit, the sentence, and the next question', async () => {
     await open(locale); await dot(1); await pressed(S.opens);
-    const column = [...page()!.querySelectorAll('.waka-line-asked,.waka-line-light,.waka-line-from,.waka-line-stem,.waka-line-said')].map(node => node.classList[0]);
-    expect(column).toEqual(['waka-line-asked', 'waka-line-light', 'waka-line-from', 'waka-line-stem', 'waka-line-said']);
+    const column = [...page()!.querySelectorAll('.waka-line-asked,.waka-line-from,.waka-line-said')].map(node => node.classList[0]);
+    expect(column).toEqual(['waka-line-said', 'waka-line-asked', 'waka-line-from']);
     expect($('.waka-line-asked')!.textContent).toBe(S.then + ASKED.question);
     expect($('.waka-line-from')!.dataset.groundSave).toBe('sign'); expect($('.waka-line-from .waka-lit')!.textContent).toBe(ASKED.span);
     expect($('.waka-line-said')!.textContent).toBe(ASKED.sentence); expect($('.waka-line-ask')!.textContent).toBe(ASKED.next);
@@ -102,7 +102,7 @@ describe('it is said, and put right', () => {
   });
   it('once put right, asks nothing written for the sentence they crossed out', async () => {
     await open('ko-KR', { questionReports: true, asked: { ...ASKED, closer: '열쇠집이에요.' } }); await dot(1); await pressed(SAYS['ko-KR'].opens);
-    expect($('.waka-line-said')!.textContent).toBe('열쇠집이에요.'); expect($('.waka-line-old')!.textContent).toBe(ASKED.sentence); expect($('.waka-line-ask')).toBeNull();
+    expect($('.waka-line-said')!.textContent).toBe('열쇠집이에요.'); expect($('.waka-line-bubble > .waka-reading-old')!.textContent).toBe(ASKED.sentence); expect($('.waka-line-ask')).toBeNull();
   });
 });
 

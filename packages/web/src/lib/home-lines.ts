@@ -81,7 +81,7 @@ function said(entry: Entry, chosen: ApiStates): Entry | null {
   const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId ?? chosen.guessId;
   if (!id) return null;
   return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : chosen.principleId ? 'principle' : 'guess', saveIds: chosen.saveIds, body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
-    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, reaction: chosen.reaction, asks: [], chatId: chosen.chatId ?? null };
+    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, inCommon: chosen.inCommon, reaction: chosen.reaction, asks: [], chatId: chosen.chatId ?? null };
 }
 
 /** `first`: their top of mind, which never asks; null only with no line at all.
@@ -119,7 +119,7 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const stood = stands && (kept[0] ?? today ?? (newer ? undefined : standing));
   const returns = !stood && back && turns[0] && when.get(turns[0]) !== '' ? back : undefined;
   const first: Entry = (stated[0]?.pinned ? stated[0] : stood ?? newer ?? returns ?? turns[0])
-    ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null, reaction: undefined };
+    ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], inCommon: null, asks: [], chatId: null, reaction: undefined };
   /* A newer reading can say the line that stands again in other words: that is not something new behind it. */
   const again = (row: Entry) => first === stood && row.body !== first.body && askBeyond(first.body, [row.body]) === null;
   const next = first === stood ? turns.find(row => row !== first && when.get(row) === '' && !rests(row) && !again(row)) : undefined;

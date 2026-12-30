@@ -5943,6 +5943,22 @@ With no guess to say, home asks "내 얘기 같아요?" first. Two were waiting,
 at once. **The class: a queue that hears "not now" as "next".** One put off is the last one asked first on that visit;
 the others keep their dot. **Held by** `hunch-bubble`. **Look next** at a review: Later there ends it, and must go on doing so.
 
+### Law 3, again: the page of a thought put the thought last (2026-12-30)
+
+Of the page home's thought opens to: "lets explore better design for this as well". The thought was the last thing on
+it, in the same type as what it came from; nothing said what those had in common; none of them looked like a press; WAKA
+was not there; and on a laptop it was one column of 324 in a night of 1,728. **The class: a page built from where a thing
+came from, and not from the thing.**
+
+- **The thought first, in the bubble it was pressed in.** It stands where home's stood, then goes to its place with WAKA
+  under it, and what it came from follows.
+- **One line says what they have in common**, in the words its writer stored. None is made up here, and one alone has none.
+- **Each is a filled card**, which is what something saved is everywhere else. This takes back "no boxes" (2026-12-28).
+- **What was read off a picture is not shown.** The picture is a small square beside its day.
+- **With room, the two stand side by side**, level.
+
+**Held by** `line-page`. **Look next** at Past thoughts, which still draws what moved a thought on the bare night.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

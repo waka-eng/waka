@@ -185,7 +185,7 @@ it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.p
   await openPage();
   expect(together()).toEqual([id(2), id(1)]);
   expect([...page()!.querySelectorAll('.waka-lit')].map(one => one.textContent)).toEqual(['alone', 'alone']);
-  expect(page()!.querySelectorAll('.waka-line-light')).toHaveLength(1);
+  expect(page()!.querySelectorAll('.waka-line-from')).toHaveLength(2);
   expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(WHY);
 });
 

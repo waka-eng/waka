@@ -50,7 +50,7 @@ const bare = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[
  * quote, the ruled quote, and its "An inspiration you saved · date" footer.
  */
 export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSignals">,
-  cardFor?: (inspirationId: string) => (Pick<GroundSaveCard, "words" | "photoId"> & { attachments?: Parameters<typeof linkCalls>[1] }) | null): GroundSaveCard[] {
+  cardFor?: (inspirationId: string) => (Pick<GroundSaveCard, "words" | "photoId" | "kind"> & { attachments?: Parameters<typeof linkCalls>[1] }) | null): GroundSaveCard[] {
   const said = bare(row.statement);
   const seen = new Set<string>();
   const cards: GroundSaveCard[] = [];
@@ -65,7 +65,7 @@ export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSigna
     const photoId = known?.photoId ?? null;
     if (!words && !photoId) continue;
     if (words && bare(words) === said) continue;
-    cards.push({ id, words, photoId, savedAt: example.createdAt });
+    cards.push({ id, words, photoId, savedAt: example.createdAt, ...(own && photoId ? { theirs: true as const } : {}), ...(!own && known?.kind ? { kind: known.kind } : {}) });
   }
   return cards;
 }
