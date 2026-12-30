@@ -61,6 +61,7 @@ import { inspirations, principles, signals, topOfMindEntries, topOfMinds } from 
 import { mayComeBack } from './brought-back.js';
 import type { getDb } from './db.js';
 import { hiddenLineIds } from './hidden-lines.js';
+import { notBehindIds } from './unshown-lines.js';
 import { answerLineKey, ANSWER_WINDOW_DAYS, isTheSameSentence, type CorrectedLine, type PersonAnswers } from './person-answers.js';
 import { personalEntrySupportCurrent, personalPrincipleReadable, personalSignalReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
@@ -77,7 +78,7 @@ const EARLIER_READINGS = 40;
 /** How many of each are offered: with the reading's own lines, about two weeks of days. */
 const EARLIER_OFFERED = 8, PRINCIPLES_OFFERED = 3;
 
-export interface EarlierStatement { id: string; body: string; signalIds: string[]; groundSaveIds: string[]; /** What it does, in its writer's word. */ does: string | null; /** What its saves share. */ common: string | null }
+export interface EarlierStatement { id: string; body: string; signalIds: string[]; groundSaveIds: string[]; /** What it does, in its writer's word. */ does: string | null; /** What its saves share. */ common: string | null; /** It may be said first on its day, and not behind another (`old-form.ts`). */ notBehind: boolean }
 
 /** The first few that say something neither those standing nor one before them says, and that is not a sentence they
     answered (`said`: refused, or put right and what they said instead), however it was written. */
@@ -102,7 +103,7 @@ export const groundStands = (profileId: string) => sql`${groundNotTender(profile
 /** `standing`: every line of the reading in front of them, the ones that ask first. */
 export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), stands: readonly string[] = [], older = false): Promise<EarlierStatement[]> {
   const since = (older ? new Date(0) : new Date(now.getTime() - EARLIER_DAYS * 86_400_000)).toISOString();
-  const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, does: topOfMindEntries.does, common: topOfMindEntries.common, groundSaveIds: topOfMindEntries.groundSaveIds,
+  const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, does: topOfMindEntries.does, common: topOfMindEntries.common, groundSaveIds: topOfMindEntries.groundSaveIds, sortOrder: topOfMindEntries.sortOrder,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt,
     signalIds: sql<string[]>`ARRAY(SELECT cited.signal_id::text FROM top_of_mind_entry_signals cited WHERE cited.entry_id = "top_of_mind_entries"."id" AND cited.signal_id IS NOT NULL ORDER BY cited.id)` })
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
@@ -132,11 +133,12 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
   /* A save nobody has judged goes by our own word lists, as it does for every writer. Read beside the
      hidden lines, so the page waits for nothing more. */
   const grounds = (row: { groundSaveIds: unknown }) => Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [];
-  const [hidden, liftable] = fits.length ? await Promise.all([hiddenLineIds(db, profileId, fits, now), loadLiftable(db, profileId, fits.flatMap(grounds))]) : [new Set<string>(), new Map<string, unknown>()];
-  const open = fits.filter(row => !hidden.has(row.id) && grounds(row).every(id => liftable.has(id)));
+  const [hidden, old, liftable] = fits.length ? await Promise.all([hiddenLineIds(db, profileId, fits, now), notBehindIds(db, profileId, fits), loadLiftable(db, profileId, fits.flatMap(grounds))]) : [new Set<string>(), new Set<string>(), new Map<string, unknown>()];
+  /* One said the old way that stood behind the first then does not become first now, unless it already stands there. */
+  const open = fits.filter(row => !hidden.has(row.id) && !(old.has(row.id) && row.sortOrder > 0 && !held.includes(row.body)) && grounds(row).every(id => liftable.has(id)));
   const offered = eachNew(open, row => row.body, standing, said, EARLIER_OFFERED, held.map(words => open.find(row => row.body === words)));
   if (!offered.length && !older && !await savedSince(db, profileId, since)) return earlierStatements(db, profileId, standing, said, now, stands, true);
-  return offered.map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds, groundSaveIds: grounds(row), does: row.does, common: row.common }));
+  return offered.map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds, groundSaveIds: grounds(row), does: row.does, common: row.common, notBehind: old.has(row.id) }));
 }
 
 /** The newest thing they put right in the first line's place, or in a reading before this one, that nothing closer has

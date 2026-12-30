@@ -79,7 +79,7 @@ import {
 } from "./model-provider.js";
 import { quoteForEvidence } from "./salience.js";
 import { materialsForLists } from "./save-material.js";
-import { keepTender, listsHear, notTender } from "./tender.js";
+import { holdSaves, keepTender, listsHear, notTender } from "./tender.js";
 import { withdrawFromSignals } from "./withdraw-from-signals.js";
 import {
   MATCH_CANDIDATE_SCAN_LIMIT,
@@ -403,6 +403,7 @@ export async function deriveSignalsForInspiration(
      no reader (`save-material.ts`), so it had no mark at all, and whoever asks only for the mark took it for any other. */
   const leftAlone = await db.transaction(async (tx) => {
     await acquireSignalDerivationLock(tx, profileId);
+    await holdSaves(tx, inspiration.profileId, [inspiration.id]);
     await deps.beforeCommit?.(tx);
     const own = (await materialsForLists(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
     const kept = await keepTender(tx, { profileId: inspiration.profileId, inspirationId: inspiration.id, read: extraction.tender ?? null,
@@ -473,21 +474,6 @@ export async function deriveSignalsForInspiration(
   const answered = new Map();
   const publish = (priorJudgements?: ReadingCitationPlanChangedError["judgements"]) => db.transaction(async (tx) => {
       await acquireSignalDerivationLock(tx, profileId);
-      /**
-       * THE SHELF THE CAPTURE GOES ON.
-       *
-       * Only ever written when the reading named one. A pass that returns
-       * null leaves whatever was there — a capture that was placed once and
-       * re-read later during a model wobble should not quietly lose its
-       * shelf, and "could not place it this time" is not the same fact as
-       * "it belongs nowhere".
-       */
-      if (extraction.category) {
-        await tx
-          .update(inspirations)
-          .set({ category: extraction.category })
-          .where(eq(inspirations.id, inspiration.id));
-      }
       const applied = await applyCandidates(tx, {
         profileId,
         evidenceOwnerProfileId: inspiration.profileId,
@@ -503,6 +489,22 @@ export async function deriveSignalsForInspiration(
         priorJudgements,
         answered,
       });
+      /**
+       * THE SHELF THE CAPTURE GOES ON.
+       *
+       * Only ever written when the reading named one. A pass that returns
+       * null leaves whatever was there — a capture that was placed once and
+       * re-read later during a model wobble should not quietly lose its
+       * shelf, and "could not place it this time" is not the same fact as
+       * "it belongs nowhere". Behind the sources' own locks: it moves this
+       * person's revision, and an answer under way holds the save and waits for that.
+       */
+      if (extraction.category) {
+        await tx
+          .update(inspirations)
+          .set({ category: extraction.category })
+          .where(eq(inspirations.id, inspiration.id));
+      }
       let reading: Awaited<ReturnType<typeof requestReading>> | undefined;
       const changed = applied.matchedSignalIds.length > 0 ||
         applied.mintedSignalIds.length > 0 || applied.promotedSignalIds.length > 0;

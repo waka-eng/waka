@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { inspirationSaveRequests, profiles } from '../db/index.js';
 import { getDb } from './db.js';
 import { together } from './together.js';
+import { onceMore } from './while-busy.js';
 import type { InspirationProcessingReceipt } from './inspiration-processing.js';
 import { lockAttachmentKeys } from './inspiration-attachments.js';
 
@@ -43,7 +44,7 @@ export async function runInspirationSave<T>(db: Database, input: {
   attachmentKeys?: readonly string[];
 }, create: (tx: InspirationSaveTransaction) => Promise<SavedInspirationReference & { response: T }>,
 load: (tx: InspirationSaveTransaction, saved: SavedInspirationReference) => Promise<T>) {
-  return db.transaction(async (tx) => {
+  return onceMore(() => db.transaction(async (tx) => {
     await lockAttachmentKeys(tx, input.attachmentKeys ?? []);
     if (!input.requestId) {
       const made = await create(tx);
@@ -74,7 +75,7 @@ load: (tx: InspirationSaveTransaction, saved: SavedInspirationReference) => Prom
     await tx.insert(inspirationSaveRequests).values({ profileId: input.profileId, requestId: input.requestId,
       operation: input.operation, requestHash, inspirationId: made.inspirationId, reflectionId: made.reflectionId, processing: made.processing });
     return { response: made.response, replayed: false, saveRequest: { requestId: input.requestId, replayed: false } };
-  });
+  }));
 }
 
 /** Row-lock contention is also an ambiguous/in-flight result, never success. */

@@ -6207,6 +6207,9 @@ its bubble, its height is counted when WAKA makes room, and so are the 8px a bub
 three lines was cut for want of them. On a phone on its side the words now have the empty room over them (a thought
 showed one line of three), and the faces end over the bar. **Held by** `bubble-holds-its-words`. **Look next** at any
 bubble with a field in it.
+Walked again on home's own markup, in both languages: a face that had been given lay on up to 64px of the line that says
+what a thought is, and on the arrow that opens it. It had been mended at 320 alone, where it was first seen. That line now
+begins at the side and stops growing where the face's word does, at every width. **Held by** `phone-breakpoints`.
 
 ### Law 6, again: the week was over, and it was asked for more (2026-12-30)
 
@@ -6224,6 +6227,23 @@ yes that only the list gave says so, and goes with the corrected list. **Held by
 lists and the one of being hurt) and `tender.db`. The same evening the mend for
 "난 죽었다" had let go of "누나 죽었다", and two judgements at one moment could write a reader's yes over: they are kept one at a time now.
 **Look next** at the first new word added without its ordinary neighbours.
+
+### What they wrote gave way to our own work (2026-12-30)
+
+Found by review, never seen by anybody: an edit or an answer made in the second WAKA read that save came back as a
+failure, and nothing was kept. **The class: our work and theirs want the same rows in two orders, and theirs is the one
+that is ended.** WAKA takes the save first and claims its work after, or gives way. Should the two still meet, what they
+wrote is written once more by itself. **Held by** `written-while-read.db` and `claim-order`. **Look next** at two saves
+under one guess: one judged hard while the other is edited.
+
+### Law 12, again: disliked first is disliked second (2026-12-30)
+
+The founder, of a 또 드는 생각 that hedged and gave a riddle for a reason: had any of what they said changed it? **The class: a
+rule for the first line, and the same words under another name one press away.** One that hedges, supposes or permits is no
+longer shown behind the first, nor takes a turn as the first; by its words, so one written tomorrow is held to it too. It is
+stored, stays in 그동안 든 생각, and is left alone when they pinned, kept, rewrote, said yes to or felt something at it. **Whoever
+else says a line asks the same**: the public page, their agents, a chat, the questions written ahead, a line for others.
+**Held by** `old-form`, `unshown-lines`. **Look next** at the first line itself: an old one that hedges keeps its place until the new writer.
 
 ## How to use this
 

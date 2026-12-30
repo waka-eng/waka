@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { attachments, inspirations, profiles, type Attachment } from '../db/index.js';
+import { onceMore } from '../lib/while-busy.js';
 import { getDb } from '../lib/db.js';
 import { asAccountProfile, profileAccessError, type AuthEnv, type ProfileOperation } from '../lib/middleware.js';
 import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
@@ -60,7 +61,7 @@ export function createAttachmentTranscriptRoutes(getDatabase: typeof getDb) {
    * embeddings and questions (attachment triggers, migrations 0051/0054);
    * the derivation request re-reads the source with the owner's words. */
   async function correct(row: Attachment, kind: 'audio' | 'image', input: { revision: string; correction: string | null }) {
-    return getDatabase().transaction(async tx => {
+    return onceMore(() => getDatabase().transaction(async tx => {
       const inspirationId = row.inspirationId;
       if (!inspirationId) return null;
       const [parent] = await tx.select({ id: inspirations.id }).from(inspirations)
@@ -75,7 +76,7 @@ export function createAttachmentTranscriptRoutes(getDatabase: typeof getDb) {
         .where(eq(attachments.id, current.id)).returning();
       await requestSignalDerivation({ profileId: current.profileId, inspirationId, reason: 'edited' }, tx);
       return next!;
-    });
+    }));
   }
   routes.patch('/:attachmentId/transcript', async c => {
     const allowed = await access(c, 'write');
