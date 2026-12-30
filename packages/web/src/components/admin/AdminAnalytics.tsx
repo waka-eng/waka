@@ -753,7 +753,7 @@ export function AdminAnalyticsBody({
                           <td>
                             {program.runs ? (
                               <Link
-                                to={`/cohort-console/c/${program.id}/numbers`}
+                                to={`/admin/c/${program.id}/numbers`}
                                 className="waka-analytics-program-link"
                                 data-program-numbers-link={program.id}
                               >

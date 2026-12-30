@@ -4,8 +4,9 @@
  * valuable"; "im sad to lsoe history like this too") ═══
  *
  * Read downward, the way it happened: a thought, what they saved after it, and the
- * thought it became. The one that stands now is at the foot and lit, and the page opens
- * there; further up is further back. Chosen over six others (newest first, one change to
+ * thought it became. The newest is at the foot, and the page opens
+ * there; further up is further back. The one home says first is lit, and is "now": home can keep an
+ * earlier one standing (`home-lines`), and the two said "now" of different thoughts (2026-12-30). Chosen over six others (newest first, one change to
  * a screen, bubbles, the first and the last, by month, the inspiration large): only here
  * is the inspiration between the two where it was in life.
  *
@@ -23,7 +24,7 @@ import type { Entry } from '../lib/data';
 import type { LineReaction } from '../lib/line-reactions';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import type { Past } from '../lib/past-thoughts';
-import { eachOnce } from '../lib/same-words';
+import { eachOnce, sameWords } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
 import { dateWords } from '../lib/words';
 import { ChatBar } from './ChatBar';
@@ -38,8 +39,10 @@ import { useNativeBack } from './SurfaceHeader';
 /** This near the top, what came before is asked for. */
 const NEAR_TOP = 600;
 
-export function PastThoughts({ past, cards, locale, gesture = null, feltAt, onOpen, onSave, onBack }: {
+export function PastThoughts({ past, now: standing, cards, locale, gesture = null, feltAt, onOpen, onSave, onBack }: {
   past: Past;
+  /** What home says first, in its words: that thought is "now", wherever it is in the list. Null while home says none. */
+  now: string | null;
   /** An inspiration as its card is drawn everywhere (`pageSaves`). */
   cards: (saves: Entry['groundSaves']) => GroundSaveCard[];
   locale: SupportedLocale; gesture?: string | null;
@@ -61,6 +64,7 @@ export function PastThoughts({ past, cards, locale, gesture = null, feltAt, onOp
     return () => watch.disconnect();
   }, [thoughts, left]);
   const onScroll = () => { const at = scroller.current!; left.current = Math.max(0, at.scrollHeight - at.clientHeight - at.scrollTop); if (more && state === 'read' && at.scrollTop < NEAR_TOP) older(); };
+  const stands = standing === null ? undefined : thoughts.find(one => sameWords(one.text, standing));
   const downward = [...thoughts].reverse(), day = (ms: string) => new Date(ms).toDateString() === new Date().toDateString() ? say('worldChatsToday') : dateWords(Date.parse(ms), Date.now(), locale);
   const stem = (up = false) => <i className="waka-line-stem" data-up={up ? '' : undefined} aria-hidden="true" />;
   return <div className="waka-page">
@@ -71,7 +75,7 @@ export function PastThoughts({ past, cards, locale, gesture = null, feltAt, onOp
         {state === 'failed' ? <p className="waka-past-says" role="status">{say(thoughts.length ? 'worldCouldntLoadRest' : 'worldDaysFail')}<button type="button" className="waka-line-aside" onClick={older}>{say('worldRetry')}</button></p>
           : state === 'reading' || !thoughts.length && state === 'none' ? <p className="waka-past-says" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></p> : null}
         <ol className="waka-past-all" ref={all}>{downward.map((one, at) => {
-          const moved = cards(one.movedBy).map((card, index) => ({ ...card, lit: undefined, talk: one.movedBy[index]!.talk })), now = at === downward.length - 1 && one.live, felt = feltAt(one), as = felt && saidAs(felt.kind, felt.to);
+          const moved = cards(one.movedBy).map((card, index) => ({ ...card, lit: undefined, talk: one.movedBy[index]!.talk })), now = one === stands, felt = feltAt(one), as = felt && saidAs(felt.kind, felt.to);
           return <li key={one.id} className="waka-past-one" data-apart={!one.follows && at > 0 ? '' : undefined} data-now={now ? '' : undefined}>
             {one.follows ? moved.length ? <>{stem(true)}<ul className="waka-past-moved" aria-label={say('pastBetween')}>{eachOnce(moved).map(save => <li key={save.id}>
               <button type="button" className="waka-line-from" data-ground-save={save.id} onClick={() => onSave(save.id)}>

@@ -12,6 +12,7 @@ import {apiMockFrom,closeOverlay,dataMockFrom,mountWorld,VIEWER_ID,type MountedW
 import {LEAD_GLOW_MS} from '../src/lib/held-lead';
 import type {TopOfMind} from '../src/lib/data';
 import {profileStorageKey} from '../src/lib/profile-storage';
+import {t} from '../src/lib/i18n';
 import {rememberImportAnswer} from '../src/lib/day-one-import';
 const facts=vi.hoisted(()=>({inspirations:[{id:'source-one',text:'A synthetic source',daysAgo:0}],groups:[]}));
 const reads=vi.hoisted(()=>({owner:'profile-viewer',requests:[] as Array<{profile?:string;signal?:AbortSignal;resolve:(value:TopOfMind|null)=>void;reject:(reason:Error)=>void}>}));
@@ -69,9 +70,10 @@ it('shows the real empty state only after the owned response confirms no reading
      about is unchanged — the real empty state appears only once an OWNED
      response has confirmed there is nothing, never while a read is still in
      flight. */
-  /* 2026-12-28 ("아직은 할 많이 없다는게 좀 이상해"): what it is doing and when it
-     will speak, not that it has nothing. */
-  expect(settled()?.textContent).toContain('I’m looking at how these connect.');
+  /* 2026-12-28 ("아직은 할 많이 없다는게 좀 이상해"): not that it has nothing.
+     2026-12-30: nor that it is connecting the only one there is. */
+  expect(settled()?.textContent).toContain('I’ve got it.');
+  expect(settled()?.textContent).not.toContain('looking');
   expect(settled()?.textContent).not.toMatch(/nothing|yet/i);
   /* Never answers a save with a quota (journeys audit M3, 2026-12-06:
      "I just saved. Why is it telling me to save more?"). */
@@ -81,6 +83,30 @@ it('shows the real empty state only after the owned response confirms no reading
      what the founder reported. */
   expect(forming()).toBeNull();
   expect(world.container.textContent).not.toContain('Loading your reading…');expect(refreshTopOfMind).not.toHaveBeenCalled();
+});
+const two=[{id:'source-one',text:'A synthetic source',daysAgo:0},{id:'source-two',text:'Another synthetic source',daysAgo:1}];
+const work=(phase:'processing'|'ready')=>{
+  sessionStorage.setItem(profileStorageKey({accountId:'owner',profileId:VIEWER_ID},'sourceProcessing')!,JSON.stringify({profileId:VIEWER_ID,inspirationId:'source-one'}));
+  vi.mocked(fetchInspirationProcessing).mockResolvedValue({profileId:VIEWER_ID,inspirationId:'source-one',receipt:null,
+    currentMaterialRevision:'1',requestedMaterialRevision:'1',latestDerivedRevision:null,latestCompletedRevision:null,superseded:false,
+    phase,stage:null,runAfter:null,result:phase==='ready'?{kind:'top_of_mind',topOfMindId:null,version:0,outcome:'empty'}:null,unavailableAttachments:0,canRetry:false} as never);
+};
+/* 2026-12-30, found by walking a first save: with one there is nothing to connect, and with two it said it was looking for days. */
+it.each([
+  ['one, while it is read',facts.inspirations,'processing','I’ve got it.'],
+  ['two, with nothing being read',two,null,'I’ve got it.'],
+  ['two, read, with nothing found',two,'ready','I’ve got it.'],
+  ['two, while one is read',two,'processing','I’m looking at how these connect.'],
+] as const)('with no reading yet it says only what is so: %s',async(_name,inspirations,phase,said)=>{
+  rememberImportAnswer({accountId:'owner',profileId:VIEWER_ID},'not_now');
+  facts.inspirations=[...inspirations];if(phase)work(phase);
+  world=await mountWorld(facts);
+  for(let n=0;n<2;n+=1){await act(async()=>reads.requests.at(-1)!.resolve(null));await world.step(4);}
+  expect(settled()?.textContent).toContain(said);
+});
+it('and asks for nothing, in both languages',()=>{
+  expect(t('ko-KR','worldPersonalResting')).toBe('잘 가지고 있을게요.');
+  expect(t('en-US','worldPersonalResting').replace('\n',' ')).toBe('I’ve got it. It’s safe with me.');
 });
 it('does not tell someone to capture their first inspiration until both reads confirm the empty state',async()=>{
   rememberImportAnswer({accountId:'owner',profileId:VIEWER_ID},'not_now');

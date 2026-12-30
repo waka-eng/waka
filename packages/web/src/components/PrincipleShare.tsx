@@ -143,7 +143,7 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
   };
   return <>
     <button className="jar-review-backdrop" type="button" tabIndex={-1} aria-hidden="true" onClick={onClose}/>
-    <DialogSurface className="jar-seek jar-principle-share" aria-label={say('worldSharePrinciple')} onClose={onClose} data-jar-chrome="1">
+    <DialogSurface className="jar-seek jar-principle-share" focusFirst={false} aria-label={say('worldSharePrinciple')} onClose={onClose} data-jar-chrome="1">
       <SurfaceHeader locale={locale} back={{kind:'close',onBack:onClose}} title={say('worldSharePrinciple')}/>
       <div className="jar-share-body">
       {loadFailed?<p role="alert">{say('worldShareLoadFailed')} <button type="button" onClick={()=>setAttempt(value=>value+1)}>{say('worldRoomHistoryRetry')}</button></p>:

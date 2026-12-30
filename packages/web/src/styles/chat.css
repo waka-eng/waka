@@ -1574,9 +1574,11 @@
   box-sizing: content-box; margin: 0; padding-top: calc(var(--page-top) - var(--sp-10) + env(safe-area-inset-top));
 }
 .waka-over--chats .chat-list-title:not(.sr-only) {
-  flex: 1; min-width: 0; margin: 0; color: var(--ink);
-  font-family: var(--waka-face); font-size: clamp(1.125rem, 1.5vw, 1.25rem); font-weight: 400; letter-spacing: -0.01em; text-align: start;
+  /* THE ONE TITLE (2026-12-30): small, quiet and centred, as on every page. The glyph across from it has its mirror. */
+  flex: 1; min-width: 0; margin: 0; color: var(--ink-label);
+  font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.3; text-align: center;
 }
+.chat-list-head:has(> .waka-days-find-open) > .chat-list-title { padding-inline-start: calc(var(--sp-44) + var(--sp-12)); }
 /* its glyph ends at the column's edge and nothing of it stands past it: 12px did, and the list could be dragged (MEASURED 2026-12-28 at 390x844) */
 .chat-list-head > .waka-days-find-open { margin: 0; justify-items: end; justify-content: end; }
 .chat-list-head > .waka-over-find { flex: 1; min-width: 0; height: var(--sp-44); min-height: var(--sp-44); margin: 0; border-radius: var(--sp-14); font-size: var(--t-body); }
@@ -1608,8 +1610,8 @@
   transform: translateY(calc(var(--chat-height, 100dvh) * 0.5 - var(--sp-96)));
 }
 .chat-page[data-paper] .chat-creature-says {
-  position: absolute; bottom: calc(100% - var(--sp-36)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
-  width: max-content; max-width: min(22ch, 80vw); margin: 0; padding: var(--sp-14) var(--sp-22);
+  position: absolute; bottom: calc(100% - var(--sp-20)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
+  width: max-content; max-width: min(var(--bubble-max), 100vw - var(--sp-32)); margin: 0; padding: var(--bubble-pad);
   /* Its fill, glow, shape and caught light are the bubble's own
      (`material.css`, with `.jar-char-bubble-body`); here only its place. */
   isolation: isolate;
@@ -1645,8 +1647,8 @@
    40px body. */
 @media (max-width: 760px) {
   .chat-page[data-paper] .chat-creature > .waka-companion { margin-block: calc(var(--sp-56) * -1); }
-  /* the band is narrower here, so its bubble sits as far over it as on a desk, where it touched the head (2026-12-28) */
-  .chat-page[data-paper] .chat-creature-says { bottom: calc(100% - var(--sp-48)); }
+  /* the band is narrower here, so its bubble sits as far over it as on a desk, where it touched the head (2026-12-28); both drops of its tail stand clear of it (2026-12-30) */
+  .chat-page[data-paper] .chat-creature-says { bottom: calc(100% - var(--sp-32)); }
   .chat-page[data-paper] .chat-creature { padding-top: calc(var(--sp-10) + env(safe-area-inset-top)); }
   .chat-bar > .chat-back-now { padding: 0 var(--sp-4); }
   /* the end padding is home's pill's (MEASURED at 390, 2026-12-26: the send ring stood at 324 here and 322 on home) */
@@ -1691,6 +1693,12 @@
    it. The chats list keeps its three columns. */
 .chat-page .chat-bar { grid-template-columns: minmax(0, 1fr); }
 .chat-page .chat-bar > .chat-back-now { grid-column: 1; grid-row: 1; justify-self: start; align-self: end; position: relative; z-index: 1; width: var(--sp-48); padding: 0; }
+/* ONE "<" IN ONE PLACE (2026-12-30). MEASURED at 390: its mark stood 24px into this pill and 32px in from the same edge on
+   every page where it is a round door. The pill's end is that circle's half, so the mark stands in its middle. */
+@media (max-width: 899px) {
+  .chat-page .chat-bar > .chat-back-now.waka-back:is(.waka-back, #waka-back) { width: var(--bar-height); color: var(--ink); }
+  .chat-page .chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar] { padding-inline-start: calc(var(--bar-height) - var(--sp-4)); }
+}
 .chat-page .chat-bar > .waka-note-bar { grid-column: 1; grid-row: 1; }
 .chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-48); }
 
@@ -1791,8 +1799,8 @@
    The creature where the empty chat keeps it, its bubble over it (the
    bubble's own material, `.chat-creature-says`), one sentence, and the way
    on under the creature (`UnderWaka`). */
-.chat-page[data-paper] .chat-gone { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.chat-page[data-paper] .chat-gone > .chat-gone-line { padding: var(--sp-14) var(--sp-22); text-wrap: balance; }
+.chat-page[data-paper] .chat-gone { display: flex; flex-direction: column; padding: 0; }
+.chat-page[data-paper] .chat-gone > .chat-gone-line { padding: var(--bubble-pad); text-wrap: balance; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-creature:is([data-gone], [data-greets]) { display: none; }
 /* A phone on its side. MEASURED at 844x390: under WAKA the way on stood on the line over the bar. It stands beside it. */
 @media (max-height: 500px) and (min-width: 600px) {

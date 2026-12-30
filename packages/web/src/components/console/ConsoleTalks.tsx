@@ -13,6 +13,7 @@ import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 import { isOn } from "../../lib/week-moment";
 import { dateIn, timeIn } from "../../lib/words";
+import { useConsoleBase } from "./console-base";
 import { ConsoleFrame } from "./ConsoleFrame";
 
 export function ConsoleTalks({
@@ -59,7 +60,7 @@ export function ConsoleTalks({
 
   useAgainByItself(unread, () => load());
 
-  const base = `/cohort-console/c/${cohortId}`;
+  const { base } = useConsoleBase(cohortId);
   const now = Date.now();
 
   const days: Array<{ label: string; items: ApiCohortMoment[] }> = [];

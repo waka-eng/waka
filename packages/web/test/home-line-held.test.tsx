@@ -204,7 +204,7 @@ it('a principle opened from home shows their next question, and the press takes 
   one.asks = ['Who gets the empty hour?', 'What fills it first?'];
   try {
     await mount(); await go('/?open=line&line=principle-one');
-    expect(page()!.querySelector('.waka-line-next')?.textContent).toBe(one.asks[0]);
+    expect(page()!.querySelector('.waka-line-ask')?.textContent).toBe(one.asks[0]);
     await click(page()!.querySelector('.waka-line-ask'));
     expect(STATE.opener).toMatchObject({ ask: 'Leave room for thought.', say: one.asks[0], asks: one.asks, selection: { source: { kind: 'principle', id: 'principle-one' } } });
   } finally { delete one.asks; }

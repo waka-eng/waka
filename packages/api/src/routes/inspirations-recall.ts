@@ -21,6 +21,8 @@ import { findByMeaning, MEANING_FALLBACK } from '../lib/meaning-search.js';
 import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 import { getDb } from "../lib/db.js";
 import { together } from '../lib/together.js';
+import { savedFromProgram } from '../lib/broadcast-lists.js';
+import { cohortsAvailable } from '../lib/cohorts.js';
 import { readEmbeddingIndexPolicy } from '../lib/embedding-index-coordination.js';
 import type { AuthEnv } from "../lib/middleware.js";
 import { validationDetails } from "../lib/validation.js";
@@ -168,7 +170,10 @@ export function registerRecallRoutes(
       filters.push(matched ? sql`(${matched.found} > ${cursor.found} or (${matched.found} = ${cursor.found} and ${older}))` : older);
     }
 
+    /* The session a line was added from, for the person themselves: no agent, no key, nobody else. */
+    const own = target.profileId === session.profile.id && session.profile.type === 'human' && !session.keyScoped;
     const selection={
+        fromProgram: savedFromProgram(target.profileId, own && cohortsAvailable()),
         id: inspirations.id,
         kind: inspirations.kind,
         /* The shelf, so the archive page can group without a second read. */
@@ -303,6 +308,7 @@ export function registerRecallRoutes(
             reflectionCount: reflectionCounts.get(row.id) ?? 0,
           }),
           ...(row.found === FOUND.time ? { foundBy: "time" as const } : row.found === FOUND.words ? { foundBy: "words" as const } : {}),
+          ...(row.fromProgram ? { fromProgram: row.fromProgram } : {}),
           ...(heardIn(row) ? { heard: heardIn(row) } : {}),
         })),
         ...(total !== undefined ? { total } : {}),

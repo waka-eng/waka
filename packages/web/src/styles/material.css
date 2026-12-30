@@ -187,7 +187,8 @@
   opacity: 1;
 }
 /* The tail: a drop of the same light, and a smaller drop beneath it. */
-.jar-char-bubble-body::after {
+.jar-char-bubble-body::after,
+.chat-page[data-paper] .chat-creature-says::after {
   bottom: -8px;
   width: 16px;
   height: 16px;
