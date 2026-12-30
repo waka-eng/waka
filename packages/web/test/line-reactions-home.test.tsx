@@ -9,8 +9,7 @@
  * signed-in owner), the canvas (`helpers/canvas-stub`), `components/ConversationPanel` (a
  * stand-in that records what home hands the chat), and `lib/api/top-of-mind`, for the one
  * request a press makes, so that one that fails can be held here, and `lib/api/still` (whether home may ask), and `useBroadcastFeed` of
- * `lib/use-together-door` (what somebody shared, which stands over the line; what is set
- * aside is the real one). The rules of a press are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
+ * `lib/use-together-door` (what somebody shared). The rules of a press are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
  * the five stand in is in the pictures.
  */
 import { act } from 'react';
@@ -236,11 +235,13 @@ it('offline there is nothing to press, and before there is a thought there is no
 });
 it('while something shared is asked about there are no faces anywhere; past it, on the line, they are back', async () => {
   STATE.shared = [{ id: 'shared-1', listId: 'list-1', listTitle: 'Shared', groupId: 'group-1', groupName: 'Tuesday group', position: 0, kind: 'text', body: 'A quiet hour before the day begins', secondaryText: null, attribution: null, url: null, revision: 1, saveTimes: 0, publishedAt: new Date().toISOString(), dismissedAt: null }];
+  /* 2026-12-30: it waits behind a dot, and is not over the line as home opens. */
   world = await mountWorld(FACTS); await settle();
+  expect(all('[data-broadcast-bubble]')).toHaveLength(0); expect(line()).toBe(LINE);
+  await press(all('.jar-char-line-go')[1]!); await settle(4);
   expect(all('[data-broadcast-bubble]')).toHaveLength(1);
   expect(all('.waka-feel-one')).toHaveLength(0);
-  const dots = all('.jar-char-line-go'), now = dots.findIndex(dot => dot.getAttribute('aria-current') === 'true');
-  await press(dots[now + 1]!); await settle(4);
+  await press(all('.jar-char-line-go')[0]!); await settle(4);
   expect(all('[data-broadcast-bubble]')).toHaveLength(0);
   expect(line()).toBe(LINE); expect(five()).toHaveLength(5);
 });
