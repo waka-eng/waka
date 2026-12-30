@@ -12294,14 +12294,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 Yes / Not really already make it a question.
                                 Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
                             <span className="jar-char-bubble-of">{say('worldPrincipleAsk')}</span>
+                            <span className="jar-char-bubble-all">
                             <AskWords text={tentativeClaim.statement} from={pageFrom(claimLine(tentativeClaim))} />
+                              {answerFailed ? <span className="jar-char-bubble-of" role="alert">{say('worldReviewAnswerFailed')}</span> : null}
+                            </span>
                             <BubbleActs>
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'true'); }}>{say('worldBubbleYes')}</button>
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'not_true'); }}>{say('worldBubbleNotReally')}</button>
                             </BubbleActs>
-                            {answerFailed ? <span className="jar-char-bubble-of" role="alert">{say('worldReviewAnswerFailed')}</span> : null}
                           </>
                         ) : lineBack ? (
                           <>
@@ -12444,6 +12446,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 {offeredShare.text || offeredShare.pictures.length ? <>
                 <span className="jar-char-bubble-of">{say('kindShared')}</span>
+                <span className="jar-char-bubble-all">
                 <span className="jar-char-bubble-reading"><BreathWords text={say(savedCount === 0 ? 'worldShareArrivedFirst' : 'worldShareArrived')} /></span>
                 <SharedPictures pictures={offeredShare.pictures} locale={locale} />
                 {offeredShare.preview ? <span className="jar-char-bubble-of waka-share-said">“{offeredShare.preview}”</span> : null}
@@ -12451,6 +12454,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {offeredShare.trouble ? <span className="jar-char-bubble-of">{say(offeredShare.trouble)}</span> : null}
                 {/* What they shared just now may be the one behind this: it is not lost. */}
                 {shares.length > 1 ? <span className="jar-char-bubble-of" data-more>{say('worldShareMore')}</span> : null}
+                </span>
                 <BubbleActs>
                   {offeredShare.several ? <button type="button" className="jar-char-bubble-act" onClick={() => setToBring({ ...offeredShare.several!, share: offeredShare.share })}>{say('bringApart')}</button> : <>
                   {offeredShare.pictures.length || (!draft.trim() && !composerDraft.draft.media.length)

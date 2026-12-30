@@ -145,9 +145,11 @@ it('no 저장 stands beside what is only an answer, and it stands beside what ha
 it('while the answer comes WAKA leans in by what they said, one WAKA and no lights', async () => {
   vi.mocked(fetchConversationReply).mockResolvedValue({ profileId: VIEWER_ID, conversationId: CHAT, messageId: '22222222-2222-4222-8222-222222222222', requestId: '44444444-4444-4444-8444-444444444444', phase: 'running', revision: 1, failureCode: null, retryAfter: null, runAfter: null, canRetry: false, generationEnabled: true } as never);
   const { host, gone } = await panel(talk(SAID, false, false)); await wait(300);
-  expect(host.querySelectorAll('.chat-waiting .chat-leans .waka-companion')).toHaveLength(1);
+  /* 2026-12-30: one body for the whole thread (`ChatWaka.tsx`), and the last place kept for it is here. */
+  expect(host.querySelectorAll('.chat-page .waka-companion')).toHaveLength(1);
+  expect(host.querySelector('.chat-waka')?.getAttribute('data-does')).toBe('listens');
+  expect([...host.querySelectorAll('[data-waka-place]')].at(-1)?.closest('.chat-waiting')).not.toBeNull();
   expect(host.querySelector('.chat-waiting .chat-thinking-dots')).toBeNull();
-  expect(host.querySelectorAll('.chat-lead-who:not([data-gone-to]) .waka-companion')).toHaveLength(0);
   await gone();
 });
 
@@ -156,7 +158,8 @@ it('WAKA stands by the newest of its own words, once', async () => {
   const row = talk('표 고친 애한테 말 걸어 볼까'), mine = row.messages[0]!;
   const say = (id: number, position: number, role: 'user' | 'assistant', content: string) => ({ ...mine, id: `${id}`.repeat(8) + '-5555-4555-8555-555555555555', position, role, content });
   const { host, gone } = await panel({ ...row, revision: 5, messages: [mine, say(5, 2, 'assistant', '왜 그 애예요?'), say(6, 3, 'user', '표를 고쳤으니까'), say(7, 4, 'assistant', '그럼 표부터 물어봐요.')] });
-  const by = [...host.querySelectorAll('.chat-lead-who')];
+  expect(host.querySelectorAll('.chat-page .waka-companion')).toHaveLength(1);
+  const by = [...host.querySelectorAll('[data-waka-place]')];
   expect(by).toHaveLength(1);
   expect(by[0]!.closest('.chat-message')?.textContent).toContain('그럼 표부터 물어봐요.');
   await gone();

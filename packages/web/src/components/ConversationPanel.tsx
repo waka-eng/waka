@@ -87,7 +87,7 @@ import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming }
  * left; a reply that fails, stops or is rate-limited still prints a sentence
  * saying which. A quiet surface is not the same as a quiet failure.
  */
-import {useEffect,useLayoutEffect,useMemo,useRef,useState,type SyntheticEvent} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type SyntheticEvent} from 'react';
 import {prepareConversationOpening,createConversation,openConversationWithQuestion,fetchConversation,listConversations,saveConversationMessage,type ApiConversation} from '../lib/api/conversations';
 import {profileStorageKey,type ProfileStorageScope} from '../lib/profile-storage';
 import {useConversationReply} from '../lib/use-conversation-reply';
@@ -96,6 +96,9 @@ import {ConversationText} from './ConversationText';
 import {HomeActionIcon} from './HomeActionIcon';
 import {useNativeBack} from './SurfaceHeader';
 import {usePageFollowsKeyboard} from '../lib/use-page-follows-keyboard';
+import {comesFor,standsAtOnce} from '../lib/answer-comes';
+import {TheirWordsStay} from '../lib/their-words-stay';
+import {ChatWaka,WakaPlace} from './ChatWaka';
 import {SavedPhoto} from './SavedPhoto';
 import {shownPreview} from '../lib/inspiration-preview';
 import {timeOf} from '../lib/words';
@@ -121,9 +124,10 @@ import {attachmentLabel} from '../lib/attachment-label';
 import {inspectInspirationPhoto,PhotoRefused} from '../lib/inspiration-photo';
 import {formatMessage,type MessageKey} from '../lib/locales';
 import {CREATURE_MARK} from '../character/sizes';
-import {towards} from '../character/raster';
-/** From WAKA to what was just said to it: across the page and a row up. */
-const AT_THEIRS=towards(3,-2);
+/** What stands where the answer will be. */
+const WRITING={still_writing:'worldConversationWaitLong',writing:'worldConversationWaitWriting',thinking:'worldConversationWaitThinking'} as const;
+/** After the last word: its inspirations, then what to ask next. */
+const AFTER_WORDS=800;
 
 
 /* ═══ ONE PHOTO OR FILE ON ITS WAY INTO A MESSAGE ═════════════════════════
@@ -275,6 +279,18 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   // Capture geometry immediately, persist at most once per frame, and flush
   // before leave/visibility changes. Each snapshot carries its original owner key.
   const lastTop=useRef(0);
+  /* ═══ WHAT THEY SAID STANDS STILL, AND THE ANSWER COMES IN UNDER IT
+     (founder, 2026-12-30: "갑자기 답이 갑자기 나타나서 … disoriented") ═══ `stands` keeps the
+     page by their words (`lib/their-words-stay`), and `coming` is the answer being said
+     now (`lib/answer-comes`). Only one that was waited for on this page comes in:
+     opened again, or arrived while they looked away, it stands whole. */
+  const stands=useRef<TheirWordsStay|null>(null),[coming,setComing]=useState<{id:string;whole:string;since:number}|null>(null),comingRef=useRef(coming);comingRef.current=coming;
+  const waitedFor=useRef(false),[wereSaid,setWereSaid]=useState<ReadonlySet<string>>(()=>new Set());
+  /* They looked away while it was being written: what is there when they are back stands whole. */
+  const wasAway=useRef(false);
+  /* A press, or a word typed: all of it is there, and the page stays where it is. */
+  const sayRest=()=>{stands.current?.touched();if(comingRef.current)setComing(null);};
+  const toEnd=(node:HTMLElement)=>{if(stands.current?.holds)stands.current.end();else node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;};
   const scrollWrite=useRef<number|null>(null),scrollSnapshot=useRef<{key:string;raw:string}|null>(null);
   const flushScroll=()=>{
     if(scrollWrite.current!==null){window.cancelAnimationFrame(scrollWrite.current);scrollWrite.current=null;}
@@ -290,7 +306,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
        and that was taken for someone reading older words. So the distance is
        counted from the last place that was the end, and a few pixels are not
        a move. */
-    if(node.scrollHeight-node.scrollTop-node.clientHeight<80){nearBottom.current=true;lastTop.current=node.scrollTop;}
+    stands.current?.moved();
+    if((stands.current?.holds?stands.current.below():node.scrollHeight-node.scrollTop-node.clientHeight)<80){nearBottom.current=true;lastTop.current=node.scrollTop;}
     else if(Math.abs(node.scrollTop-lastTop.current)>8)nearBottom.current=false;
     /* The soft top fade only once something has scrolled under it. */
     node.toggleAttribute('data-scrolled',node.scrollTop>4);
@@ -339,7 +356,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      keyboard and desktop has none, so for both the difference is ~0 and
      nothing is written. */
   usePageFollowsKeyboard(root,viewport=>{const node=root.current;if(!node)return;node.style.setProperty('--chat-height',`${viewport.height}px`);node.style.setProperty('--chat-top',`${viewport.offsetTop}px`);
-    if(nearBottom.current&&body.current){body.current.scrollTop=body.current.scrollHeight;lastTop.current=body.current.scrollTop;}});
+    if(nearBottom.current&&body.current)toEnd(body.current);});
   /* THE TEXTAREA SIZES ITSELF, AND ONLY ONE THING DECIDES HOW. Four
      mechanisms used to fight over this element: a CSS `min-height`, a CSS
      `max-height`, `field-sizing: content`, and a `Math.max(52, Math.min(
@@ -362,6 +379,11 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const observe=(next:ApiConversation)=>{
     observeReplyTiming(next);noteTried(scope.profileId,next);
     if(conversationRef.current?.id===next.id&&conversationRef.current.profileId===next.profileId&&conversationRef.current.revision>next.revision)next=conversationRef.current;
+    const shown=conversationRef.current,came=next.messages.at(-1);
+    if(came?.role==='assistant'&&waitedFor.current&&!wasAway.current&&!document.hidden&&shown?.id===next.id&&!shown.messages.some(message=>message.id===came.id)){
+      const asked=next.messages.filter(message=>message.role==='user').slice(-3).map(message=>message.content).join('\n');
+      if(!standsAtOnce(came,asked,Boolean(next.still)))setComing({id:came.id,whole:[came.content,came.followUpQuestion].filter(Boolean).join('\n'),since:performance.now()});
+    }
     conversationRef.current=next;setConversation(next);setGenerationEnabled(next.generationEnabled??false);
     /* THE ID IS THE MESSAGE. Ids are chosen here, and the server refuses (409)
        a second write under one id with different words, so a message under
@@ -447,12 +469,17 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      moment the page may send. Refused, the words are in the field, never lost. */
   const [saying,setSaying]=useState<string|null>(()=>!id?requestedOpener?.say?.trim()||null:null);
   const waitingVisible=Boolean(saying||busy&&sending||(awaitingReply||openerPending||openerAsking||lineExpectsQuestion)&&!reply.error);
+  waitedFor.current=waitingVisible;if(!waitingVisible)wasAway.current=false;
+  /* ONE WAKA, ONE PLACE FOR IT (`ChatWaka.tsx`): where the answer will be, where none came, or by its newest words. */
+  const wakaWaits=waitingVisible&&!reply.state?.held,wakaRests=!wakaWaits&&(latestMessage?.role==='user'||Boolean(sending)||saying!==null);
   const [writingBeat,setWritingBeat]=useState(false);
   useEffect(()=>{setWritingBeat(false);if(!waitingVisible)return;const timer=window.setTimeout(()=>setWritingBeat(true),1200);return()=>window.clearTimeout(timer);},[waitingVisible]);
   const [longWait,setLongWait]=useState(false);
   useEffect(()=>{setLongWait(false);if(!waitingVisible)return;const timer=window.setTimeout(()=>setLongWait(true),8000);return()=>window.clearTimeout(timer);},[waitingVisible]);
   const sendInFlight=Boolean(saying||busy&&sending);
+  const lastStage=useRef<keyof typeof WRITING>('writing');
   const writingStage=longWait||reply.waiting?(sendInFlight?'thinking':'still_writing'):!sendInFlight&&(reply.state?.phase==='running'||writingBeat)?'writing':'thinking';
+  if(waitingVisible)lastStage.current=writingStage;
   // The send guards as they stand now, for code that resumes after an await.
   const guards=useRef({loading,awaitingReply,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,focusFailed,conversation,focusPrinciple};
   useLayoutEffect(()=>{const node=body.current;if(!node||!conversation&&!sending&&!waitingVisible)return;const saved=restoredScroll.current;
@@ -462,8 +489,33 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
        button that used to appear when a reply landed above your scroll
        position went with the other controls; the rule it existed to announce
        did not. If you are reading older words, nothing moves. */
+    else if(stands.current?.settle()){lastTop.current=node.scrollTop;return;}
     else if(nearBottom.current){node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;}
   },[conversation?.messages.length,sending?.id,waitingVisible]);
+  /* THEIR PRESS MAKES THE ROOM. From here to the next press nothing that arrives
+     moves what they said. A new chat is drawn again when it gets its address, and
+     goes on from the same place (`resumes`). */
+  const pressedWords=saying??(busy?sending?.content:undefined)??null,wasPressed=useRef<string|null>(null),heldFor=useRef<string|null>(null);
+  useLayoutEffect(()=>{const node=body.current;if(!node)return;const held=stands.current??=new TheirWordsStay(node);
+    if(pressedWords!==null){if(wasPressed.current===null){sayRest();nearBottom.current=true;held.pressed(pressedWords);lastTop.current=node.scrollTop;}}
+    else if(!held.holds&&latestMessage?.role==='user'&&held.resumes(latestMessage.content)){nearBottom.current=true;restoredScroll.current=null;lastTop.current=node.scrollTop;}
+    /* said from somewhere else, while they were at the end of the thread */
+    else if(held.holds&&wasPressed.current===null&&latestMessage?.role==='user'&&latestMessage.id!==heldFor.current&&nearBottom.current){held.let();node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;}
+    if(latestMessage?.role==='user')heldFor.current=latestMessage.id;
+    wasPressed.current=pressedWords;
+  },[pressedWords,latestMessage?.id]);
+  useEffect(()=>{stands.current?.stays();return()=>stands.current?.leave();},[]);
+  /* It is followed only as far as it has been said, and once the last word is out, to its end. */
+  useLayoutEffect(()=>{
+    if(!coming)return;const held=stands.current,answer=body.current?.querySelector<HTMLElement>('.chat-message[data-comes]'),page=body.current?.firstElementChild;
+    const words=[...answer?.querySelectorAll<HTMLElement>('.chat-piece')??[]].map(piece=>({piece,at:Number(piece.dataset.at)})),ends=comesFor(coming.whole)+AFTER_WORDS;
+    if(nearBottom.current)held?.follow(()=>{const now=performance.now()-coming.since;if(!answer?.isConnected||!page||now>ends+AFTER_WORDS)return null;
+      return now>=ends-AFTER_WORDS/2?'end':([...words].reverse().find(word=>word.at<=now)?.piece??answer).getBoundingClientRect().bottom-page.getBoundingClientRect().top;});
+    const timer=window.setTimeout(()=>setComing(now=>now===coming?null:now),Math.max(0,ends-(performance.now()-coming.since)));
+    return()=>window.clearTimeout(timer);
+  },[coming]);
+  useEffect(()=>{if(coming)setWereSaid(said=>new Set(said).add(coming.id));},[coming]);
+  useEffect(()=>{const away=()=>{if(document.hidden){wasAway.current=true;sayRest();}};document.addEventListener('visibilitychange',away);return()=>document.removeEventListener('visibilitychange',away);},[]);
   /* THE LATEST STAYS IN VIEW WHILE THE TRANSCRIPT SETTLES (2026-11-30, Law
      6): a picture that loads after the jump to the bottom grew the page under
      it, so the last reply opened cut in half. The transcript's height is
@@ -476,8 +528,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      and held until this has seen the change once, so loading older messages
      never snaps to the bottom. */
   useEffect(()=>{const node=body.current,inner=node?.firstElementChild;if(!node||!inner||typeof ResizeObserver!=='function')return;
-    const watch=new ResizeObserver(()=>{if(prepended.current){prepended.current=false;return;}if(nearBottom.current){node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;}});
-    watch.observe(inner);watch.observe(node);return()=>watch.disconnect();},[]);
+    const watch=new ResizeObserver(()=>{if(prepended.current){prepended.current=false;stands.current?.settle();return;}if(stands.current?.settle()){lastTop.current=node.scrollTop;return;}if(nearBottom.current){node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;}});
+    /* what is in the thread and not the thread: the room under it is ours to change */
+    for(const part of inner.children)watch.observe(part);watch.observe(node);
+    /* what to ask next comes and goes at the end of it */
+    const ends=new MutationObserver(()=>{if(stands.current?.settle()||nearBottom.current&&(node.scrollTop=node.scrollHeight,true))lastTop.current=node.scrollTop;});ends.observe(node,{childList:true});
+    return()=>{watch.disconnect();ends.disconnect();};},[]);
   /* THE LIST ITSELF LIVES IN THE CORNER. What this still reads it for is
      `generationEnabled` — whether replies are connected at all, which the
      composer's own state depends on and which this endpoint happens to
@@ -1032,6 +1088,13 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      own next questions stand where the first ones stood. */
   const newest=conversation?.messages.at(-1),asksOffered=wakaFirst&&!conversation?.messages.length?[]:!id&&!conversation||goesOn&&conversation&&!conversation.messages.length?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?newest.nextAsks??[]:[];
   const asksShown=!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?asksOffered:[];
+  /* UNDER AN ANSWER THEY ARE THE END OF THE THREAD (2026-12-30): they stand over the bar
+     while there is room, and under the last word where there is none. MEASURED at 390x664:
+     kept over the bar they lay across the inspirations the answer came from. */
+  const asksUnder=Boolean(asksShown.length&&conversation?.messages.length);
+  const asksRow=asksShown.length?<div className="chat-asks" data-comes={coming&&coming.id===newest?.id?'1':undefined} style={coming?{'--ends':`${comesFor(coming.whole)}ms`} as CSSProperties:undefined} role="group" aria-label={say('worldAsksLabel')}>
+    {asksShown.map(ask=><button key={ask} type="button" className="chat-ask" lang={textLang(ask)} onClick={()=>{nearBottom.current=true;setSaying(ask);}}>{ask}</button>)}
+  </div>:null;
   const gone=openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
   const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);
@@ -1096,7 +1159,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       .then(next=>{if(!mine(owner)||draftRef.current)return;onCreated?.(next);onChoose(next.id);},reason=>{if(mine(owner))setOpenerOff(reason instanceof ApiError&&reason.status!==409?'trouble':'quiet');})
       .finally(()=>{if(mine(owner))setOpenerAsking(false);});
   },[id,generationEnabled,loading,openingBusy,openingView,focusPrinciple,detached]);
-  return wrap(<main ref={root} className="chat-page" data-paper="1"
+  return wrap(<main ref={root} className="chat-page" data-paper="1" onInput={sayRest}
     onDragStart={()=>{ownDrag.current=true;}} onDragEnd={()=>{ownDrag.current=false;}}
     onDragOver={event=>{if(!attachOff&&!ownDrag.current&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}
     onDrop={event=>arrived(event,[...event.dataTransfer.files])} onPaste={event=>arrived(event,pastedFiles(event.clipboardData))}>
@@ -1173,7 +1236,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {id&&!conversation&&!movedOn&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
       {loading&&!subjectText?<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatLoading')}</span></div>:null}
       {focusFailed?<p className="chat-notice" role="alert">{say('worldPrincipleUnavailable')} <button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button></p>:null}
-      <div className="jar-conversation-body chat-scroll" ref={body} onScroll={onScroll}>
+      <div className="jar-conversation-body chat-scroll" ref={body} onScroll={onScroll} onPointerDown={()=>{stands.current?.touched();sayRest();}} onWheel={()=>stands.current?.touched()}>
         <div className="chat-transcript">
           {/* WHOSE MEMORY THIS CHAT READS is said once, by the creature's line in
               the empty chat ("This chat only uses what {name} kept"); the
@@ -1266,13 +1329,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 stays where it is when they answer; WAKA stands by it, small, so it
                 reads as sent by someone and not as a caption. REPLACES the bubble before
                 the first word and the title over the talk after it. */}
-            {/* AND IN A CHAT THAT BEGAN EMPTY IT STAYS (2026-12-29): it stood in the middle and
-                was gone the moment something was sent, while a chat opened from home kept it. */}
-            {!subjectText&&!hasOpeningQuote&&!opener?.ask&&!opener?.sources?.length&&(conversation?.messageWindowStart??1)===1&&(conversation?.messages.length||sending||saying)&&!standsBy?
-              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>:null}
             {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              {standsBy?null:<span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>}
+              {standsBy||wakaWaits||wakaRests?null:<WakaPlace/>}
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
                 {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
@@ -1330,15 +1389,18 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                  about. One neighbour test is the whole of what it changes. */
               const before=all[at-1],after=all[at+1]??(sending?{role:'user' as const}:undefined);
               const run=`${before?.role===message.role?'m':'f'}${after?.role===message.role?'m':'l'}`;
-              return <article key={message.id} className="chat-message" data-role={message.role} data-run={run}>
+              const comes=coming?.id===message.id,whole=[message.content,message.followUpQuestion].filter(Boolean).join('\n'),pieced=comes||wereSaid.has(message.id);
+              return <article key={message.id} className="chat-message" data-role={message.role} data-run={run} data-comes={comes?'1':undefined} style={comes?{'--ends':`${comesFor(whole)}ms`} as CSSProperties:undefined}>
                 <p className="chat-said">{say(message.role==='user'?'worldConversationYou':'worldConversationWaka')}</p>
-                {message.id===standsBy?<span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>:null}
+                {message.id===standsBy&&!wakaWaits&&!wakaRests?<WakaPlace/>:null}
+                {/* the label it stood in for goes as the first words come, never a blank between */}
+                {comes?<span className="chat-writing-gone" aria-hidden="true">{say(WRITING[lastStage.current])}</span>:null}
                 {/* WHAT WAS SENT WITH IT IS ON THE SAME PAPER (2026-11-30): your
                     message is one sheet, its words and then its pictures, as
                     on the save page. A photo-only turn is a sheet of pictures;
                     a reply never has any. */}
                 {message.content||message.followUpQuestion||message.attachments?.length?<div className="chat-bubble">
-                  {message.content?<ConversationText text={message.content}/>:null}{message.followUpQuestion?<ConversationText text={message.followUpQuestion}/>:null}
+                  {message.content?<ConversationText text={message.content} comes={pieced?{whole,before:''}:undefined}/>:null}{message.followUpQuestion?<ConversationText text={message.followUpQuestion} comes={pieced?{whole,before:message.content}:undefined}/>:null}
                   <MessageAttachments attachments={message.attachments??[]} locale={locale}/>
                 </div>:null}
                 {/* ═══ THE METADATA ROW, ON THE LAST BUBBLE OF A RUN ══════
@@ -1398,10 +1460,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 (law 5, "Trouble has one place"), and the field is free. Not under
                 WAKA's own word that it is gone, which says the same. */}
             {openerTrouble&&!gone&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
-            {waitingVisible&&!reply.state?.held?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
-              <span className="chat-said" aria-hidden="true">WAKA</span>
-              <div className="chat-thinking"><span className="chat-leans" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={AT_THEIRS}/></span>
-                <span key={writingStage} className="chat-writing-label" aria-hidden="true">{say(writingStage==='still_writing'?'worldConversationWaitLong':writingStage==='writing'?'worldConversationWaitWriting':'worldConversationWaitThinking')}</span>
+            {wakaWaits?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
+              <span className="chat-said" aria-hidden="true">WAKA</span><WakaPlace/>
+              <div className="chat-thinking">
+                <span key={writingStage} className="chat-writing-label" aria-hidden="true">{say(WRITING[writingStage])}</span>
                 {/* SAID ONCE (founder's iPhone, 2026-12-10: "sending showing in
                     2 places"). While your message is on its way, its own line
                     says so under the bubble; this row says it only to a screen
@@ -1410,6 +1472,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 <span className="sr-only">{say(busy&&sending?(longWait?'worldConversationSendWaiting':'worldChatSending'):reply.waiting?'worldConversationReplyWaiting':longWait?'worldConversationLongWait':'worldConversationThinking')}</span>
               </div>
             </div>:null}
+            {/* No answer came, or none can: WAKA stands where it was listening. */}
+            {wakaRests?<div className="chat-rests"><WakaPlace/></div>:null}
+            {empty||gone?null:<ChatWaka does={wakaWaits?'listens':coming?'says':'rests'}/>}
           </div>
           {/* THE ONE OTHER CONTROL ON THE SURFACE, AND IT IS HERE RATHER THAN
               IN THE FOOTER ON PURPOSE: it interrupts this sentence, so it
@@ -1427,14 +1492,13 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               — a button inside one gets re-announced on every phase. */}
 
         </div>
+        {asksUnder?asksRow:null}
       </div>
       {/* A WAY OUT IN EVERY STATE (review, 2026-11-30): while it loads, when
           it cannot be read, when it is gone, the bar stands with "Back to
           now" even when there is nothing to write into yet. */}
       {canCompose||onClose?<footer className="chat-composer">
-        {asksShown.length?<div className="chat-asks" role="group" aria-label={say('worldAsksLabel')}>
-          {asksShown.map(ask=><button key={ask} type="button" className="chat-ask" lang={textLang(ask)} onClick={()=>{nearBottom.current=true;setSaying(ask);}}>{ask}</button>)}
-        </div>:null}
+        {asksUnder?null:asksRow}
         {/* ═══ THE COMPOSER, ON THE ANATOMY THE REFERENCE SPELLS OUT ══════
             Founder, with a screenshot of the old one: "this is really ugly.
             So can you research some actual components that are used to

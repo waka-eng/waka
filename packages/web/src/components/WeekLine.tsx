@@ -32,9 +32,11 @@ export function WeekLine({ kind, said, arriving = false, locale, trouble, onAnsw
   const all = (
     <>
       <BubbleOf open={fromRow(locale, from)}>{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</BubbleOf>
+      <span className="jar-char-bubble-all">
       <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)} {...wordsOpen(from)}><BreathWords text={said.body} /></span>
-      {answers}
       {trouble ? <span className="jar-char-bubble-reading" role="status" data-answer-waits>{say(trouble)}</span> : null}
+      </span>
+      {answers}
     </>
   );
   /* On home the words are the bubble's own, so that larger ones scroll in it as every other line's do. */
