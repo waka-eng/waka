@@ -120,7 +120,7 @@ it('has no dot when there is no pair, or when the asking fails', async () => {
 it('is asked and shown on the person\'s own wall only', () => {
   const home = readFileSync(resolve(process.cwd(), 'src/pages/Home.tsx'), 'utf8');
   expect(home).toMatch(/usePairToFind\(storageScope,\s*phase === 'ready' && atWall\.kind === 'self' && /);
-  expect(home).toMatch(/const pairAsks = Boolean\(pairGame\) && atWall\.kind === 'self' && !charSay;/);
+  expect(home).toMatch(/const pairAsks = Boolean\(pairGame\) && !stillDays && atWall\.kind === 'self' && !charSay;/);
 });
 
 /* 2026-12-28, REPLACES "stands down when one is": the line about a save is a dot

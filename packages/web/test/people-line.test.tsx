@@ -7,6 +7,7 @@
  * person's answer as the server would, so the real page, client and words run.
  * `matchMedia`, which this page does not have, says reduced motion.
  */
+import { readFileSync } from 'node:fs';
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -100,4 +101,8 @@ it("ten at night here, and a light for every colour that can be told from the gr
   expect(nightHere({ getTimezoneOffset: () => -540 } as Date)).toBe(780); expect(nightHere({ getTimezoneOffset: () => 480 } as Date)).toBe(360);
   for (let hue = 0; hue < 360; hue += 15) for (const shade of [null, "pale", "deep"] as const) { const [r, g, b] = colourLight({ hue, shade }); expect(0.2126 * r + 0.7152 * g + 0.0722 * b, `${hue} ${shade}`).toBeGreaterThan(110); }
   expect(colourLight({ hue: 270, shade: null })).toBe(colourLight({ hue: 270, shade: null }));
+});
+
+it("nobody is at the door on the days home asks for nothing (`still-days`)", () => {
+  expect(readFileSync("src/pages/Home.tsx", "utf8")).toMatch(/atDoor = !stillDays && Boolean\(intro\.stage === 'people'/);
 });

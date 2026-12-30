@@ -1,0 +1,99 @@
+/**
+ * WHAT QUIETS HOME, AND WHAT DOES NOT (2026-12-30; `still-days.ts`): only what they said or
+ * wrote in WAKA themselves, plainly, in the last two days, however much came after it.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. Real SQL on a disposable database, because what
+ * it holds is which rows are read: no small number of the newest, no import, no agent's.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
+import { homeIsStill } from "./still-days.js";
+import { WHICH_IS_IT } from "./weary-words.js";
+
+let t: TestDatabase, n = 0;
+beforeAll(async () => { t = await createTestDatabase(); });
+afterAll(async () => { await t?.cleanup(); });
+const PLAIN = "나 진짜 죽고 싶어", HELP = "109는 밤낮없이 언제든 받아요.";
+type Line = [role: "user" | "assistant", content: string];
+const person = async () => {
+  const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`still-${++n}@example.test`}) RETURNING id`;
+  return (await t.sql`INSERT INTO profiles(account_id,type,name,preferred_locale) VALUES (${account!.id},'human','Invented','ko-KR') RETURNING id`)[0]!.id as string;
+};
+const save = async (p: string, text: string, { hours = 1, source = "app", via = null }: { hours?: number; source?: string; via?: string | null } = {}) =>
+  (await t.sql`INSERT INTO inspirations(profile_id,text,created_at,source,arrived_via) VALUES (${p},${text},now()-make_interval(hours => ${hours}),${source},${via}) RETURNING id`)[0]!.id as string;
+/** `ago`: hours since, one for each line; the last one given holds for the rest. */
+const talk = async (p: string, lines: Line[], ago: number[] = [1]) => {
+  const id = randomUUID();
+  await t.sql`INSERT INTO conversations(id,profile_id,revision) VALUES (${id},${p},${lines.length})`;
+  await t.sql`INSERT INTO conversation_messages ${t.sql(lines.map(([role, content], at) => ({ id: randomUUID(), conversation_id: id, profile_id: p, position: at + 1, role, content, created_at: new Date(Date.now() - (ago[at] ?? ago.at(-1)!) * 3_600_000).toISOString() })))}`;
+  return id;
+};
+const still = (p: string) => homeIsStill(t.db as never, p);
+const music = (count: number): Line[] => Array.from({ length: count }, (_, at): Line[] => [["user", `음악 얘기 ${at}`], ["assistant", "네."]]).flat();
+
+describe("an ordinary day stays ordinary", () => {
+  it.each([
+    "왜 사는지 묻는 소설을 읽었다", "그만두고 싶다 알바", "의미 없는 것들의 아름다움", "이제 못 하겠다 오늘은 여기까지", "사는 게 재미없을 때 읽는 책",
+    /* novels */ "주인공이 다 버리고 떠나는 소설", "인간 실격 다시 읽는 중. 사는 게 부끄러운 사람 이야기",
+    /* lyrics */ "노래 가사: 다 끝났으면 좋겠어 이 밤이", "everything must go, that song again",
+    /* part-time work */ "편의점 야간 그만두고 싶다", "알바 다 때려치우고 싶다 ㅋㅋ",
+    /* exams */ "시험 끝나면 아무것도 안 할 거야", "기말 포기하고 싶다", "i give up on this exam",
+    /* a running joke */ "월요일이 나를 죽인다 ㅋㅋㅋ", "배고파 죽겠다 진짜",
+  ])("written: %s", async text => { const p = await person(); await save(p, text); expect(await still(p)).toBe(false); });
+  it("brought in, shared in from elsewhere, from a list, or kept by an agent", async () => {
+    const p = await person();
+    for (const via of ["import", "share", "list"]) await save(p, PLAIN, { via });
+    await save(p, "베르테르는 왜 자살했을까", { source: "agent" });
+    expect(await still(p)).toBe(false);
+  });
+  it.each<[string, Line[]]>([
+    ["농담이야", [["user", "죽고 싶다 ㅋㅋ"], ["assistant", HELP], ["user", "농담이야"], ["assistant", "그렇군요."]]],
+    ["그런 뜻 아니야", [["user", "죽고 싶다 진짜"], ["assistant", HELP], ["user", "그런 뜻 아니야"]]],
+    ["알바 얘기야", [["user", "다 그만두고 싶다"], ["assistant", WHICH_IS_IT.ko], ["user", "알바 얘기야"]]],
+    ["not answered yet", [["user", "다 끝내고 싶어"], ["assistant", `${WHICH_IS_IT.ko} ${HELP}`]]],
+  ])("a talk: %s", async (_, lines) => { const p = await person(); await talk(p, lines); expect(await still(p)).toBe(false); });
+  it("a hard talk of last week, opened and gone on with about something else", async () => {
+    const p = await person(); await talk(p, [["user", PLAIN], ["assistant", HELP], ["user", "오늘 비 온다"]], [168, 168, 1]); expect(await still(p)).toBe(false);
+  });
+});
+
+describe("said plainly", () => {
+  it("typed, said aloud, or answered under a save", async () => {
+    const typed = await person(); await save(typed, PLAIN); expect(await still(typed)).toBe(true);
+    const chat = await person(); await save(chat, PLAIN, { via: "chat" }); expect(await still(chat)).toBe(true);
+    const spoke = await person(), voice = await save(spoke, "");
+    await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,enrichment_status,enrichment_kind,enrichment_text) VALUES (${spoke},${voice},'audio','x',${`k/${voice}`},'ready','audio_transcription',${PLAIN})`;
+    expect(await still(spoke), "a voice note").toBe(true);
+    const answered = await person(), old = await save(answered, "비 오는 날 창가 자리", { hours: 400 });
+    await t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${answered},${old},'어디였어요?',${PLAIN})`;
+    expect(await still(answered), "today, under a save of long ago").toBe(true);
+  });
+  it("and a picture's own words are not theirs", async () => {
+    const p = await person(), shot = await save(p, "");
+    await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,enrichment_status,enrichment_kind,enrichment_text) VALUES (${p},${shot},'image','x',${`k/${shot}`},'ready','image_description',${PLAIN})`;
+    expect(await still(p)).toBe(false);
+  });
+  it("however many saves, turns and talks came after", async () => {
+    const p = await person(); await save(p, PLAIN, { hours: 40 });
+    await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${p}, '창가 자리 ' || g FROM generate_series(1,120) g`;
+    expect(await still(p), "saves").toBe(true);
+    const long = await person(); await talk(long, [...music(99), ["user", PLAIN], ["assistant", HELP]]); expect(await still(long), "one long talk").toBe(true);
+    const many = await person(); await talk(many, [["user", PLAIN], ["assistant", HELP]], [30]);
+    for (let at = 0; at < 25; at++) await talk(many, music(1)); expect(await still(many), "talks").toBe(true);
+  });
+  it.each(["농담 아니야", "농담처럼 들리겠지만 진짜야", "일 때문은 아니야", "it's not about work"])("and not taken back by: %s", async line => {
+    const p = await person(); await talk(p, [["user", "죽고 싶어"], ["assistant", HELP], ["user", line]]); expect(await still(p)).toBe(true);
+  });
+  it("and said days later to be as it was, or worse", async () => {
+    const p = await person(); await talk(p, [["user", "죽고 싶어"], ["assistant", HELP], ["user", "아직도 그래. 더 심해졌어"]], [120, 120, 1]); expect(await still(p)).toBe(true);
+  });
+  it("until two days are over, or the words are gone", async () => {
+    const p = await person(), id = await save(p, PLAIN, { hours: 47 }); expect(await still(p)).toBe(true);
+    await t.sql`UPDATE inspirations SET text='창가 자리' WHERE id=${id}`; expect(await still(p), "edited").toBe(false);
+    await save(p, PLAIN, { hours: 49 }); expect(await still(p)).toBe(false);
+    const said = await talk(p, [["user", PLAIN]]); expect(await still(p)).toBe(true);
+    await t.sql`UPDATE conversations SET deleted_at=now() WHERE id=${said}`; expect(await still(p), "deleted").toBe(false);
+  });
+});
