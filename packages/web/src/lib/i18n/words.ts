@@ -31,10 +31,23 @@ export function bringWords(locale: SupportedLocale): Promise<void> {
 }
 
 /** The language of this visit: the one chosen here, and the one an address asks for (`Login`). */
-export function wordsForThisVisit(): Promise<unknown> {
+function wordsForThisVisit(): Promise<unknown> {
   const asked = new URLSearchParams(window.location.search).get("lang");
   return Promise.all([bringWords(readStoredLocale()), isSupportedLocale(asked) ? bringWords(asked) : undefined]);
 }
+
+/** A file can hang and never fail. This long, and it is not waited for by itself any more. */
+export const PATIENCE_MS = 8_000;
+function inTime<T>(coming: Promise<T>): Promise<T> {
+  return new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error("The words did not come in time")), PATIENCE_MS);
+    void coming.then(done, fail).finally(() => clearTimeout(timer));
+  });
+}
+/** The first of the two languages to come, whichever it is. */
+export const anyWords = (): Promise<void> => Promise.any(supportedLocaleValues.map(bringWords));
+/** The words this visit needs; when they are late or cannot be had, the first that come. Rejects when neither did. */
+export const wordsToStandOn = (): Promise<unknown> => inTime(wordsForThisVisit()).catch(() => inTime(anyWords()));
 
 /** How long after the app the other language is asked for: past an account, a name and home's first opening. */
 const OTHER_AFTER_MS = 30_000;
@@ -44,9 +57,10 @@ export function bringTheRest(draw: () => void): void {
   setTimeout(() => { for (const one of supportedLocaleValues) void bringWords(one).catch(() => undefined); }, OTHER_AFTER_MS);
 }
 
-/** An answer about who somebody is, once their language can be spoken. No words never means no way in. */
+/** An answer about who somebody is, once their language can be spoken. Words that do not come, or hang, never
+ * mean no way in: what waits on the device is sent only once it is known whose it is. */
 export async function inTheirWords<T extends { profile: { preferredLocale?: unknown } }>(answer: Promise<T>): Promise<T> {
   const viewer = await answer, theirs = viewer.profile?.preferredLocale;
-  if (isSupportedLocale(theirs) && !speaks(theirs)) await bringWords(theirs).catch(() => undefined);
+  if (isSupportedLocale(theirs) && !speaks(theirs)) await inTime(bringWords(theirs)).catch(() => undefined);
   return viewer;
 }

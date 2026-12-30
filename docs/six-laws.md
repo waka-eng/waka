@@ -5503,9 +5503,11 @@ line failed it stood for good, or the same hello came back with nothing said. **
 that has only a dimmed button to show for it.** What it opens now comes before everything else
 (the account page before the app's whole sheet, one language, then home). WAKA hops as it is
 pressed, and the lights stand where the press was. It ends in the page, in one reload that brings
-the press along, or in a sentence and Try again. **Held by** `first-hello`, `dress`,
-`one-language`, `pages-ahead`. **Look next** at every other button that only dims while something
-is fetched.
+the press along, or in a sentence and Try again. A blank page is the same class with no button at
+all: a language file that hangs is waited for eight seconds, then WAKA stands in the other one,
+and with neither there is one line in both and a press. **Held by** `first-hello`, `dress`,
+`one-language`, `words-hang`, `pages-ahead`. **Look next** at every other button that only dims
+while something is fetched.
 
 ## How to use this
 

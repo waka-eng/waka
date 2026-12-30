@@ -26,7 +26,6 @@
 
 import { WeekOutboxFlush } from "./components/WeekOutboxFlush";
 import React, { Suspense, lazy as comesAlone, useEffect, useLayoutEffect } from "react";
-import ReactDOM from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { arriveAtTodaysAddress } from "./lib/old-addresses";
@@ -55,7 +54,7 @@ import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 import { letIn, pageIsHere, useWayThrough } from './lib/front-door';
 import { dressed } from './lib/dress';
-import { bringTheRest, bringWords, wordsForThisVisit } from './lib/i18n/words';
+import { standUp } from './lib/stand-up';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // The one typeface, from the app's own origin, for the web and the phone
@@ -245,15 +244,6 @@ if (remembered) {
   const going = window.location.pathname;
   if (going === "/") { void openHome().catch(() => undefined); readHomeAhead(remembered); }
   if (going === "/week" || going === "/together" || going.startsWith("/together/")) void openTogether().catch(() => undefined);
-}
-
-/** Draws the app once its language is here, which left with the document
- * (`lib/i18n/words.ts`). If that one cannot be had, in the other. */
-async function standUp(at: HTMLElement, app: () => JSX.Element): Promise<void> {
-  await wordsForThisVisit().catch(() => Promise.any([bringWords("ko-KR"), bringWords("en-US")]));
-  const root = ReactDOM.createRoot(at), draw = () => root.render(app());
-  draw();
-  bringTheRest(draw);
 }
 
 const root = document.getElementById("root");
