@@ -1639,7 +1639,7 @@
   "stayedLabel": "What stayed from that week",
   "stayedEnd": "Weeks later, this one is still here.",
   "stayedNone": "That week was enough as it was.\nIf something catches your eye these days, start there.",
-  "stayedDone": "Done for today",
+  "stayedDone": "Done",
   "stayedUndo": "You just pressed: {word}. Press to take it back.",
   "consoleGroupMonth": "What stayed from the week",
   "consoleGroupMonthEarly": "Counted once, about two months after the program ends.",
