@@ -200,6 +200,7 @@ import { useHomeScreenOffer, useHomeScreenWay } from "../lib/home-screen";
 import { HomeScreenOffer } from "../components/HomeScreenOffer";
 import { NoticesOffer } from "../components/NoticesOffer";
 import { useNoticesOffer } from "../lib/notices";
+import { forgetCardLine, forgetGoneCardLines, WAKA_CARD_OPEN, WAKA_CARD_PATH } from "../lib/waka-card";
 import { FilmOffer } from "../components/FilmOffer";
 import { forgetFilmPick, forgetGoneFilmPicks, SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
@@ -2031,8 +2032,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const offersNotices = useNoticesOffer() && atWall.kind === 'self' && !offline;
   /* The evening a program of theirs ended, once, and before anything else is said. */
   const film = useSeasonFilmOffer(atWall.kind === 'self' && !offline ? storageScope : null, cohort.seats), offersFilm = film.offered;
-  const ownFieldThere = SEASON_FILM_OPEN && phase === 'ready' && atWall.kind === 'self' && !offline;
-  useEffect(() => { if (ownFieldThere && storageScope) void forgetGoneFilmPicks(storageScope, () => loadInspirations(undefined, { scope: storageScope })); }, [ownFieldThere, storageScope]);
+  const ownFieldThere = (SEASON_FILM_OPEN || WAKA_CARD_OPEN) && phase === 'ready' && atWall.kind === 'self' && !offline;
+  useEffect(() => {
+    if (!ownFieldThere || !storageScope) return;
+    const everything = () => loadInspirations(undefined, { scope: storageScope });
+    void forgetGoneFilmPicks(storageScope, everything); void forgetGoneCardLines(storageScope, everything);
+  }, [ownFieldThere, storageScope]);
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     /* What the first line says already is not said again behind it. An early guess
@@ -8723,6 +8728,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       .then(() => {
         inspirationRemovedFromView(serverId, id);
         forgetFilmPick(storageScope, serverId);
+        forgetCardLine(storageScope, serverId);
         settled();
         /* `forget` is per memory: if the reader has moved to another one
            while this was in flight, that one's state is not ours to reset. */
@@ -9458,6 +9464,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         acts: [
           ...(entry.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
           { label: say('worldShare'), run: backHomeTo(() => setPicturing(true)) },
+          ...(WAKA_CARD_OPEN && atWall.kind === 'self' ? [{ label: say('handCardOpen'), run: () => navigate(WAKA_CARD_PATH) }] : []),
         ] } : {}) };
   };
   /** The old question, what they saved since, and what the one says of the other. */
@@ -13869,7 +13876,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='saves'?<SavesOverlay
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? erased => { if (erased) momentLost(erased); refreshPersonalArchive(); } : undefined}
-        onNoteOpen={savedNoteChanged} onNoteEdited={kept.changed}
+        onNoteOpen={savedNoteChanged} onNoteEdited={id => { kept.changed(id); forgetCardLine(conversationScope, id); }}
         broadcast={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId ? {
           shared: broadcastFeed.shared,
           archived: broadcastFeed.archived,
@@ -13901,6 +13908,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         locale={locale} profileId={conversationScope.profileId}
         title={say('worldMenuField')}
         onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
+        onCard={WAKA_CARD_OPEN && conversationProfile.type === 'human' ? () => navigate(WAKA_CARD_PATH) : undefined}
         onFilm={SEASON_FILM_OPEN && conversationProfile.type === 'human' ? () => navigate(SEASON_FILM_PATH) : undefined}
         /* The question under what WAKA says of an inspiration begins a chat on it. */
         onWaka={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
