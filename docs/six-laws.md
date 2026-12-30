@@ -6102,7 +6102,8 @@ they are back. A save changed in between, or a later day, opens it anew.
 **Two more of the same day.** Home never asks two things at once: each question had a rule of its own, so a new one
 stood beside the others (`one-ask.test` holds the table of who sees what). And the first one is their own (founder:
 "the first one should always say top of mind"): what came in from others stands behind it, also where the thought
-of a save stands for the first line.
+of a save stands for the first line, and so does what is asked. That there is nothing to say is said only when there is
+nothing. An offer (the film, the home screen, notices) is an ask too, and waits for the others.
 
 ### Two that lay on each other, and one more that moved: the way on under the faces, and what came to home the same week (2026-12-30)
 

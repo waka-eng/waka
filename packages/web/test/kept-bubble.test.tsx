@@ -247,10 +247,11 @@ it('answers a save with its one line and the way to the two of them, which stay 
   /* REPLACES "then go" (twenty seconds), 2026-12-28: it went in the middle of being read. */
   await settle(500, 120); // a minute on, untouched
   expect(bubble(), 'it left by itself').toBe(REACTION);
-  expect(dots().map(one => one.getAttribute('aria-current')), 'its dot is not the one behind the first').toEqual([null, 'true']);
-  await act(async () => dots()[0]!.click()); await settle();
-  expect(bubble(), 'pressing on did not move it').not.toBe(REACTION);
+  /* REPLACES "the one behind the first" (founder, 2026-12-30: "the first one should always say top of mind"): the ask for screenshots stood before it. */
+  expect(dots().map(one => one.getAttribute('aria-current')), 'an ask stood before their own thought').toEqual(['true', null]);
   await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble(), 'pressing on did not move it').not.toBe(REACTION);
+  await act(async () => dots()[0]!.click()); await settle();
   expect(bubble(), 'its dot does not bring it back').toBe(REACTION);
   expect(vi.mocked(markReactionSaid), 'read twice, it was reported twice').toHaveBeenCalledTimes(1);
 });
@@ -265,16 +266,20 @@ it('on a phone, the way to keep WAKA on the home screen is the dot behind it, an
   expect(dots(), 'it was offered before anything had landed').toHaveLength(0);
   await saveWords('Glued the chair myself.'); await settle(400, 6);
   expect(bubble(), 'it stood in front of the thought').toBe(REACTION);
-  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual([null, 'true', null]);
-  await act(async () => dots()[2]!.click()); await settle();
+  /* The ask for screenshots is an ask: the offer waits until it has its answer (founder, 2026-12-30: "NEVER two asks on home"). */
+  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]);
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble()).toContain('Got screenshots');
+  await act(async () => [...world!.container.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent === 'Not now')!.click()); await settle();
+  expect(dots()).toHaveLength(2); await act(async () => dots()[1]!.click()); await settle();
   expect(bubble()).toContain('On your home screen, WAKA opens like an app.');
   await settle(500, 60);
   expect(bubble(), 'it left by itself').toContain('On your home screen');
   await act(async () => world!.container.querySelector<HTMLButtonElement>('[data-home-screen="no"]')!.click()); await settle();
-  expect(bubble()).not.toContain('home screen'); expect(dots()).toHaveLength(2);
+  expect(bubble()).not.toContain('home screen'); expect(bubble()).toBe(REACTION); expect(dots()).toHaveLength(0);
   world.unmount(); world = await mountWorld(FACTS); await settle();
   await saveWords('Sat by the water.'); await settle(400, 6);
-  expect(dots(), 'asked again after a no').toHaveLength(2);
+  for (let turn = 0; turn < Math.max(1, dots().length); turn += 1) { if (dots().length) { await act(async () => dots()[turn]!.click()); await settle(); } expect(bubble(), 'asked again after a no').not.toContain('home screen'); }
 });
 
 it('comes back from the page it leads to, and from any other (founder, 2026-12-30)', async () => {
@@ -607,7 +612,7 @@ it('says the thought about a save made while a pattern is being asked, and keeps
     await settle(50, 6);
     expect(bubble()).toBe(thought);
     expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
-    await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-line-go')!.click()); await settle();
+    await act(async () => dots()[1]!.click()); await settle();
     expect(bubble(), 'the question was lost to the save').toContain('Keeps returning to repair.');
   } finally { vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false }); }
 });
@@ -813,12 +818,11 @@ const LATE = { inspirationId: '55555555-5555-4555-8555-555555555555', text: 'A g
 it('shows a link that landed after they left, once, on the next visit home, as the same save, and marks it said', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();
-  expect(bubble(), 'home opened on it').not.toBe(LATE_LINE);
+  /* REPLACES "home opened on it", where no top of mind stands (founder, 2026-12-30: "the first one should always say top
+     of mind"): the ask for screenshots stood before their own thought. Behind a top of mind it still waits (`top-of-mind-first`). */
+  expect(bubble(), 'an ask stood before their own thought').toBe(LATE_LINE);
   await settle(500, 20);
-  expect(dots().map(one => one.getAttribute('aria-current')), 'it is not the next dot').toEqual(['true', null]);
-  expect(vi.mocked(markReactionSaid), 'said before it was seen').not.toHaveBeenCalled();
-  await act(async () => dots()[1]!.click()); await settle();
-  expect(bubble(), 'the late line was not said when it was pressed').toBe(LATE_LINE);
+  expect(dots().map(one => one.getAttribute('aria-current')), 'it is not the first dot').toEqual(['true', null]);
   bare(); expect(acts(), 'there is no way to the earlier one').toEqual(['See the two together']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'it was not marked said').toEqual([LATE.inspirationId]);
   expect(vi.mocked(fetchSaveReaction), 'it asked again for a line it already had').not.toHaveBeenCalled();
@@ -845,21 +849,16 @@ it('opens the page of the two on a press, counts it, and each opens from there a
 
 /* REPLACES "opens a later day on a thought nobody has seen" (founder, 2026-12-29: "the first one should always
    say top of mind"): the day opens on the first line, and the thought, stated or asked, is the dot after it. */
-it('has a thought nobody has seen as the dot after the first on a later day, and does not open on it', async () => {
+it('opens on a thought nobody has seen on a later day, where no top of mind stands', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'A mended chair says someone stayed.', ask: null, before: true });
   world = await mountWorld(FACTS); await settle();
   expect(vi.mocked(fetchUnsaidReaction).mock.calls[0]![0], 'their day was not sent').toMatchObject({ today: new Date(new Date().setHours(0, 0, 0, 0)).toISOString() });
-  expect(bubble()).not.toContain('A mended chair');
-  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]);
-  expect(vi.mocked(markReactionSaid), 'said before it was seen').not.toHaveBeenCalled();
-  await act(async () => dots()[1]!.click()); await settle();
+  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]); await settle(500, 6);
   expect(said(), 'another line wore the first one\'s name').toBe('From what you saved | A mended chair says someone stayed.');
   expect(vi.mocked(markReactionSaid)).toHaveBeenCalledTimes(1);
   world.unmount();
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'What if the chair was never broken?', ask: null, before: true });
   world = await mountWorld(FACTS); await settle();
-  expect(bubble()).not.toContain('What if');
-  await act(async () => dots()[1]!.click()); await settle();
   expect(said()).toBe('From what you saved | What if the chair was never broken?');
 });
 
@@ -873,7 +872,6 @@ it('asks again when home, left open, is come back to on a later day', async () =
   const clock = vi.spyOn(Date, 'now').mockReturnValue(today + 86_400_000);
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'A mended chair says someone stayed.', ask: null, before: true });
   await back(); await settle();
-  await act(async () => dots()[1]!.click()); await settle();
   expect(said()).toBe('From what you saved | A mended chair says someone stayed.');
   clock.mockRestore();
 });
@@ -915,8 +913,7 @@ it('speaks at once, whether or not a line landed while they were away, and does 
 
 it('does not say it again on a later visit, once it has been said', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
-  world = await mountWorld(FACTS); await settle();
-  await act(async () => dots()[1]!.click()); await settle();
+  world = await mountWorld(FACTS); await settle(); await settle(500, 6);
   expect(bubble()).toBe(LATE_LINE);
   world.unmount();
   world = await mountWorld(FACTS); await settle();
@@ -979,18 +976,17 @@ it('a save that arrives by itself is one more dot behind the line being read, an
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue(thinks('What waited was a chair by the door.'));
   world = await mountWorld(FACTS); await settle();
-  await act(async () => dots()[1]!.click()); await settle();
   expect(bubble()).toBe(LATE_LINE); expect(dots()).toHaveLength(2);
   await lands();
   expect(bubble(), 'it was said over a line nobody pressed away').toBe(LATE_LINE);
   await settle(500, 80);
   expect(bubble()).toBe(LATE_LINE);
-  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual([null, 'true', null]);
+  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null, null]);
   expect(reported()).toEqual([[LATE.inspirationId, LATE_LINE]]);
   await act(async () => dots()[2]!.click()); await settle();
   expect(bubble()).toBe('What waited was a chair by the door.');
   expect(reported().at(-1)).toEqual(['was-waiting', 'What waited was a chair by the door.']);
-  await act(async () => dots()[1]!.click()); await settle();
+  await act(async () => dots()[0]!.click()); await settle();
   expect(bubble(), 'the line that stood was lost').toBe(LATE_LINE);
 });
 
@@ -1002,13 +998,13 @@ it('a save that arrives while their own is thought about waits for it, and is sa
   expect(bubble()).toBe('Saved.\nLet me think about it.');
   vi.mocked(fetchSaveReaction).mockImplementation(async id => thinks(id === 'was-waiting' ? 'Of the one that waited.' : 'Of their own.'));
   await settle(500, 12);
-  expect(bubble()).toBe('Of their own.'); expect(dots()).toHaveLength(3);
+  expect(bubble()).toBe('Of their own.'); expect(dots(), 'that there is nothing to say has a dot beside two thoughts').toHaveLength(2);
   world.unmount();
   world = await mountWorld(FACTS); await settle(); await lands(); await settle(500, 8);
   expect(bubble(), 'with nothing standing it is said').toBe('Of the one that waited.');
 });
 
-it('a line that lands on a hidden page is not said, waits as the dot after the first the next morning, and is over the morning after', async () => {
+it('a line that lands on a hidden page is not said, is said the next morning, and is over the morning after', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.'); await settle(50, 6);
@@ -1018,9 +1014,7 @@ it('a line that lands on a hidden page is not said, waits as the dot after the f
   expect(reported(), 'said to nobody').toEqual([]);
   const start = Date.now(), clock = vi.spyOn(Date, 'now');
   clock.mockReturnValue(start + 86_400_000); await visible('visible'); await settle();
-  expect(bubble(), 'the morning did not open on the first line').not.toBe('A thought never seen.');
-  expect(reported(), 'said before it was seen').toEqual([]);
-  await act(async () => dots()[1]!.click()); await settle();
+  await settle(500, 6);
   expect(bubble(), 'it was cleared unseen').toBe('A thought never seen.');
   expect(reported()).toEqual([['new-save', 'A thought never seen.']]);
   await visible('hidden'); clock.mockReturnValue(start + 2 * 86_400_000); await visible('visible'); await settle();
