@@ -1,6 +1,25 @@
 -- WHATEVER WAKA SAYS ON HOME CAN BE FELT (2026-12-30, `packages/api/src/lib/line-reactions.ts`):
 -- the thought after a save, a memo brought up, a principle, the answer to an old question
 -- and last night's line, in the one table that held a line, a pattern and a guess.
+-- Every lock together, or none (0164 says why); held already where 0164 runs in the same transaction.
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+DO $$
+DECLARE began timestamptz := clock_timestamp();
+BEGIN
+  LOOP
+    BEGIN
+      PERFORM set_config('lock_timeout', '200ms', true);
+      LOCK TABLE line_reactions, tonight_lines IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE inspirations, profiles, save_reactions, principles, asked_before IN SHARE ROW EXCLUSIVE MODE;
+      EXIT;
+    EXCEPTION WHEN lock_not_available THEN
+      IF clock_timestamp() > began + interval '15 seconds' THEN RAISE; END IF;
+      PERFORM pg_sleep(0.1);
+    END;
+  END LOOP;
+  PERFORM set_config('lock_timeout', '5s', true);
+END;
+$$;--> statement-breakpoint
 ALTER TABLE "tonight_lines" ADD CONSTRAINT "tonight_lines_profile_id_id_unique" UNIQUE("profile_id","id");--> statement-breakpoint
 ALTER TABLE "line_reactions" DROP CONSTRAINT "line_reactions_of_one_check";--> statement-breakpoint
 ALTER TABLE "line_reactions" ADD COLUMN "thought_id" uuid;--> statement-breakpoint

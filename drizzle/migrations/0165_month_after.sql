@@ -1,3 +1,21 @@
+-- Every lock together, or none (0164 says why); held already where 0164 runs in the same transaction.
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+DO $$
+DECLARE began timestamptz := clock_timestamp();
+BEGIN
+  LOOP
+    BEGIN
+      PERFORM set_config('lock_timeout', '200ms', true);
+      LOCK TABLE inspirations, profiles, group_members, groups IN SHARE ROW EXCLUSIVE MODE;
+      EXIT;
+    EXCEPTION WHEN lock_not_available THEN
+      IF clock_timestamp() > began + interval '15 seconds' THEN RAISE; END IF;
+      PERFORM pg_sleep(0.1);
+    END;
+  END LOOP;
+  PERFORM set_config('lock_timeout', '5s', true);
+END;
+$$;--> statement-breakpoint
 CREATE TABLE "brought_back" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"profile_id" uuid NOT NULL,

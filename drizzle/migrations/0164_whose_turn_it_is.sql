@@ -1,5 +1,26 @@
--- Nothing can be saved or claimed while this is built (0.2 s at 135,000 jobs), or while it waits for a
--- write that is under way. After five seconds of that it gives up, and the deploy is run again.
-SET lock_timeout = '5s';--> statement-breakpoint
-CREATE INDEX "background_jobs_turn_idx" ON "background_jobs" USING btree ("profile_id","type","started_at") WHERE "background_jobs"."started_at" IS NOT NULL;--> statement-breakpoint
-RESET lock_timeout;
+-- EVERY LOCK TOGETHER, OR NONE. The migrator runs what is new in one transaction, so a lock taken here is
+-- held until the last of them is done: this index, then 0165 and 0166. Taken one after another they met a
+-- save that had its inspiration and wanted its job, and the save failed; and whoever waits long for a lock
+-- stops everybody behind it. So all that the three touch is asked for here. If any of it cannot be had in
+-- a fifth of a second, all is let go, whoever was waiting goes first, and it is asked for again, for
+-- fifteen seconds; then this fails with nothing changed, and the deploy is run again. The limit is LOCAL,
+-- so it ends with the transaction: a RESET here would leave the later ones without one.
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+DO $$
+DECLARE began timestamptz := clock_timestamp();
+BEGIN
+  LOOP
+    BEGIN
+      PERFORM set_config('lock_timeout', '200ms', true);
+      LOCK TABLE line_reactions, tonight_lines IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE inspirations, profiles, group_members, groups, save_reactions, principles, asked_before, background_jobs IN SHARE ROW EXCLUSIVE MODE;
+      EXIT;
+    EXCEPTION WHEN lock_not_available THEN
+      IF clock_timestamp() > began + interval '15 seconds' THEN RAISE; END IF;
+      PERFORM pg_sleep(0.1);
+    END;
+  END LOOP;
+  PERFORM set_config('lock_timeout', '5s', true);
+END;
+$$;--> statement-breakpoint
+CREATE INDEX "background_jobs_turn_idx" ON "background_jobs" USING btree ("profile_id","type","started_at") WHERE "background_jobs"."started_at" IS NOT NULL;
