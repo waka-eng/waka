@@ -2299,7 +2299,7 @@ export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
     for it for three seconds, so it cannot wait behind the derivation the
     same save asked for. One single-attempt job per save with words, so it
     cannot starve the kinds behind it. */
-const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.waited_on DESC, fair.last_started ASC NULLS FIRST, fair.run_after ASC, fair.created_at ASC`;
+const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.waited_on DESC, fair.last_started ASC NULLS FIRST, fair.run_after ASC, fair.created_at ASC, fair.id ASC`;
 
 /**
  * Read the head of the queue and whose account owns it, taking nothing.
