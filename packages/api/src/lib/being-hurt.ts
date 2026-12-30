@@ -51,10 +51,10 @@ const OTHER_TALK = /(?:다른|딴) ?(?:얘기|이야기)(?:를|나|로)? ?(?:하
 const WHAT_NOW = new RegExp(`어떡|어떻(?:게|하)(?<!${DAY_KO}(?:은|는|을|를|도)? ?어떻(?:게|하)) ?(?:해|하|되|돼)|어쩌|어찌|뭘? ?(?:해야|할 ?수)|어디(?:로|에|다)? ?(?:가야|갈|전화|연락|말)|누구(?:한테|에게)|\\b(?:what (?:should|do|can|am|could) i|what now|who (?:can|do|should|could) i|where (?:can|do|should|could) i)\\b`, 'u');
 const FEAR = /(?<!(?:안|하나도|별로) ?)(?:무서(?!운 ?(?:영화|얘기|이야기))|무섭(?!지 ?않)|두려(?!워하지)|두렵(?!지 ?않)|겁(?:이)? ?(?:나(?=$|[요서\s.!ㅠㅜ])|난|났))|(?<!\b(?:not|isnt|arent|never|no longer) (?:really |even )?)\b(?:scared|afraid|frightened|terrified|scares? me)\b/u;
 /** They ask to be helped, and not with an essay. */
-const CALLS = /(?:살려|도와|구해) ?(?:줘(?!서|야|[가-힣]?도)|주세|주라|달)|(?:경찰|119|112) ?(?:좀 ?)?(?:불러|에 ?(?:신고|전화|연락)(?:해|좀)) ?(?:줘(?!서)|주세)|\b(?:(?<!^you )(?<!\byou (?:really|always|did|do) )help me|save me|(?:please|pls|someone|somebody) help|i need (?:help|the police)|send help|(?<=^(?:please |pls |someone |somebody |can you |can someone )*)call (?:the )?(?:police|cops|911|999|112))\b(?! (?:with|write|study|find|pick|choose|plan|understand|think|to (?:write|study|understand)))|^help\W*$/u;
+const CALLS = /(?:살려|도와|구해) ?(?:줘(?!서|야|[가-힣]?도)|주세|주라|달)|(?:경찰|119|112) ?(?:좀 ?)?(?:불러|에 ?(?:신고|전화|연락)(?:해|좀)) ?(?:줘(?!서)|주세)|\b(?:(?<!^you )(?<!\b(?:here|there|came|coming) to )(?<!\byou (?:really|always|did|do) )help me|save me|(?:please|pls|someone|somebody) help|i need (?:help|the police)|send help|(?<=^(?:please |pls |someone |somebody |can you |can someone )*)call (?:the )?(?:police|cops|911|999|112))\b(?! (?:with|write|study|find|pick|choose|plan|understand|think|to (?:write|study|understand)))|^help\W*$/u;
 /** Still with it: a person, home, fault, what is usual, a blow, a door, drink. Korean leaves out who, so this is wide: in doubt the turns are kept. */
 const OF_PEOPLE = new RegExp(`${HURT_BY.ko.who}|${HURT_BY.ko.friends}|${HURT_BY.ko.near}|${HURT_BY.ko.stranger}|걔|쟤|그 ?(?:사람|인간|놈|새끼|애|분|남자|여자)|가족|식구|\\b(?:${HURT_BY.en.who}|he|hes|hed|hell|him|his|she|shes|her|they|theyre|them|someone|somebody|anyone|people|family)\\b`, 'u');
-const STAYS = new RegExp(`(?<![편수모])집(?!중|합|필|계)|잘못|탓|때문|부족|못해서|못나서|정상|평범|원래|보통|다들|(?<![미기예논])술|숨|도망|나가|들어[오와온]|(?<![질논주신본작의전영한소지명])문 ?(?:밖|앞|을|이|잠|열|두드)|혼나|혼날|화 ?(?:내|나|났|냈|풀)|들[키켰킬]|멍|아파(?!트)|아프|아픈|울[었고어]|피가|피나|때리|때려|때렸|때릴|찢|던[져졌지]|부수|부숴|부쉈|깨[졌뜨트]|뺏|빼앗|소리 ?[지질]|맞|참[아았으는]|견디|버티|용서|사과|신고|경찰|밤|또|왜|이유|그러[는니지냐]|그런 ?(?:걸까|거|건)|그랬|사랑|헤어|이혼|싫|망[치하]|죽|성적|그만|멈추|얼굴|부은|부었|부어|부러|쓰러|묶|벨트|안 ?움직|못 ?걷|앞이 ?안|상처|흉터|가리|병원|다쳤|다친|다치|통증|몸이|잠을 ?못|`
+const STAYS = new RegExp(`(?<![편수모])집(?!중|합|필|계)|잘못|탓|때문|부족|못해서|못나서|정상|평범|원래|보통|다들|(?<![미기예논])술|숨|도망|나가|들어[오와온]|(?<![질논주신본작의전영한소지명때])문 ?(?:밖|앞|을|이|잠|열|두드)|혼나|혼날|화 ?(?:내|나|났|냈|풀)|들[키켰킬]|멍|아파(?!트)|아프|아픈|울[었고어]|피가|피나|때리|때려|때렸|때릴|찢|던[져졌지]|부수|부숴|부쉈|깨[졌뜨트]|뺏|빼앗|소리 ?[지질]|맞|참[아았으는]|견디|버티|용서|사과|신고|경찰|밤|또|왜|이유|그러[는니지냐]|그런 ?(?:걸까|거|건)|그랬|사랑|헤어|이혼|싫|망[치하]|죽|성적|그만|멈추|얼굴|부은|부었|부어|부러|쓰러|묶|벨트|안 ?움직|못 ?걷|앞이 ?안|상처|흉터|가리|병원|다쳤|다친|다치|통증|몸이|잠을 ?못|`
   + `\\b(?:home|house|room|door|fault|normal|usual|wrong|deserved?|blame|why|because|leave|stay|loves?|drunk|drinks?|drinking|again|hurts?|hits?|hitting|angry|mad|safe|police|report|tell|hide|hiding|forgive|apologi[sz]\\w*|sorry|bruises?|fail(?:s|ed)?|grades?|cry|crying|die|bad enough|face|arms?|legs?|eyes?|cover|marks?|swollen|pain|hospital|wounds?|worse|broken|belt|bleeding|passed out|cant (?:walk|move|see)|threw|throws?|broke|ripped|tore|smash\\w*|took my|did i|am i|was i|if i|what if)\\b`, 'u');
 /** A thing asked for, "뭐부터", "how do i start", and not "did I make it worse". */
 const FOR_A_THING = /뭐|뭘|무엇|무슨|어느|어떤|언제|어떻게|몇|^(?:(?:so|ok|okay|and|but),? )?(?:what|which|when|how|can you|could you)\b/u;
@@ -65,22 +65,44 @@ const elsewhere = (text: string): boolean => { const said = plainly(text); retur
    read only there; and it is read there however long ago they said it. */
 const NOW_KO = '(?:지금(?!도|까지|껏)|방금|곧|이제|금방)';
 const DANGER = new RegExp([
-  '(?:(?<![질논주신본작의전영한소지명])문|현관|방|집|창문|학교|회사|기숙사) ?(?:바로 )?(?:밖|앞|뒤)(?:에|에서|까지|으로)? ?(?:지금 |또 |계속 |와 ?|서 ?|찾아 ?)*(?:있(?!었)|왔|서성|기다|소리)', '(?<![질논주신본작의전영한소지명])문(?:을|를|이)? ?(?:막 |계속 |자꾸 |세게 |쾅쾅 |발로 )*(?:두드|두들|부수|부숴|부서|따고|따려|열려고|흔들|차고|걷어)',
+  '(?:(?<![질논주신본작의전영한소지명때])문|현관|방|집|창문|학교|회사|기숙사) ?(?:바로 )?(?:밖|앞|뒤)(?:에|에서|까지|으로)? ?(?:지금 |또 |계속 |와 ?|서 ?|찾아 ?)*(?:있(?!었)|왔|서성|기다|소리)', '(?<![질논주신본작의전영한소지명때])문(?:을|를|이)? ?(?:막 |계속 |자꾸 |세게 |쾅쾅 |발로 )*(?:두드|두들|부수|부숴|부서|따고|따려|열려고|흔들|차고|걷어)',
   '(?:들어오|올라오|찾아오|쫓아오|따라오)(?:려고|고 ?있|는 ?중)|(?:쫓아|따라) ?(?:와|온다|오고)|(?:이쪽|여기|집)으?로 ?(?:오고|온다|온대|와(?=$|[\\s.!요]))', `${NOW_KO} ?와(?=$|[\\s.!요])`, '^(?:또 |막 |야 |아 )*(?:온다|왔다|왔어|오고 있어|와)[\\s.!ㅠㅜ]*$|발소리|(?:올라|들어|다가)오는 ?(?:소리|거|것)|밖에서? ?(?:지금 |계속 |날 |나 )*[^.!?]{0,8}(?:기다|서성|소리|부르|불러|욕|서 ?있|지켜|안 ?가)|(?:앞|옆)에서 ?안 ?가|안 ?가고 ?(?:있|버)|(?:날|나를|나) ?찾(?:았|아(?=$|[\\s.!요]))', `${NOW_KO}[^.!?]{0,12}(?:들어[와온왔]|올라[와온왔]|온다|온대|왔어|왔다|도착|(?:에|로) ?와(?=$|[\\s.!요])|오는 ?중|오고 ?있|올 ?(?:거|것|시간))`,
   `${NOW_KO}[^.!?]{0,12}(?:때리|때려|맞고 ?있|맞는 ?중|죽이|죽일|부수|던지|던져|소리 ?(?:지르|질러)|옆에|옆방|거실|같이 ?있|찾고 ?있|찾아다|노려|위험)`, '숨어 ?있|숨었어|숨는 ?중|숨어서|(?:화장실|옷장|방|베란다|차)에 ?(?:숨|갇)|갇혔|갇혀|못 ?나가게|문 ?잠그고 ?있|문 ?잠갔',
   '(?:칼|가위|망치|몽둥이|방망이|병)(?:을|를)? ?(?:들|가지고|꺼냈|꺼내|휘두)', '목(?:을)? ?(?:조르|졸라|졸랐)|피가? ?(?:나|많이|안 ?멈)|죽일 ?(?:거|것|듯)|죽인(?:대|다고)|때리려고',
-  '(?<![질논주신본작의전영한소지명])문(?![장제자화서의득답법단명맥어구과학항])(?:고리)?(?:을|를|이|도)?(?![^.!?]*(?:면|까|하나|안 ?(?:열|와)))|초인종|벨 ?(?:누르|눌러|울)|고함|난동|난리|도망(?:쳤|치고|나왔|가고 ?있)|쫓아왔|걸어[와온오]|머리채|끌고 ?(?:가|나)|(?:따는|부수는|부서지는|깨지는|깨는) ?소리|깨려고|(?:비밀 ?번호|비번)[^.!?]{0,6}(?:누르|눌러|치고|맞추|뚫)|찾(?:고 ?있|아다니|으러)|집에 ?(?:왔|온 ?(?:것|거)|들어왔)',
+  '(?<![질논주신본작의전영한소지명때])문(?![장제자화서의득답법단명맥어구과학항])(?:고리)?(?:을|를|이|도)?(?! ?닫)(?![^.!?]*(?:면|까|하나|안 ?(?:열|와)))|초인종|벨 ?(?:누르|눌러|울)|고함|난동|난리|도망(?:쳤|치고|나왔|가고 ?있)|쫓아왔|걸어[와온오]|머리채|끌고 ?(?:가|나)|(?:따는|부수는|부서지는|깨지는|깨는) ?소리|깨려고|(?:비밀 ?번호|비번)[^.!?]{0,6}(?:누르|눌러|치고|맞추|뚫)|찾(?:고 ?있|아다니|으러)|집에 ?(?:왔|온 ?(?:것|거)|들어왔)',
   '\\b(?:outside|at|behind|by|near|on the other side of) (?:of )?(?:my|the|our) (?:front |back |bedroom |bathroom |car )?(?:door|house|room|window|apartment|place|flat|dorm|building|gate|porch|work|school)\\b', '\\b(?:bang(?:s|ing)?|knock(?:s|ing)?|pound(?:s|ing)?|kick(?:s|ing)?|hammering) (?:on|at|in|down)\\b|\\b(?:trying|tries) to (?:get|break|come) (?:in|into|inside)\\b|\\bbreaking in\\b|\\bdoorbell\\b|\\b(?:hes|shes|theyre|(?:he|she|they) (?:is|are)) (?!not )(?:\\w+ ){0,2}(?:outside|waiting for me|blocking|holding me|following|parked|driving (?:over|here|to)|behind me|about to|watching me)\\b|\\b(?:knocking|knocks|banging|pounding)\\b|\\b(?:open(?:ing|ed)?|breaking|broke|unlock(?:ing|ed)?|break) (?:down )?(?:the|my) (?:door|window|lock)\\b|\\b(?:hes|shes|theyre|(?:he|she|they|someone|somebody) (?:is|are)) (?:\\w+ )?in (?:my|the|our) (?:house|room|apartment|car|building|flat|yard)\\b',
   '\\b(?:hes|shes|theyre|(?:is|are)(?! not)) (?:already |just |still |right |back |now )*(?:here|outside|inside|downstairs|upstairs|coming|home|on (?:his|her|their) way|in the (?:house|kitchen|hall(?:way)?|next room|living room|other room|driveway)|following me|chasing me|looking for me|next to me|screaming|yelling|shouting|drunk (?:again|now))\\b', '\\b(?:just )?(?:got|came|comes|coming) (?:home|back|in|over|up the stairs|after me|for me|at me)\\b(?=.*\\b(?:now|drunk|here)\\b|[\\s.!]*$)',
-  '\\b(?:im|i am|we are|were|been) (?:\\w+ )?(?:hiding|trapped|bleeding|locked in|in danger)\\b|\\bi (?:locked myself|locked the door|cant get out|cant leave|cant breathe)\\b|\\bi hid\\b|\\bi can hear (?:him|her|them)\\b|\\b(?:he|she|they) found (?:me|us)\\b|\\bfootsteps\\b|\\b(?:smashing|throwing) (?:things|stuff|everything|plates)\\b|\\bhands? (?:on|around) my (?:neck|throat)\\b|\\bringing the (?:door)?bell\\b|\\bwaiting (?:by|at|near|in) my\\b|\\b(?:he|she|they) (?:just |suddenly )*(?:walked in|showed up|wont leave|wont go away)\\b|\\b(?:hes|shes|theyre|(?:he|she|they) (?:is|are)) (?:\\w+ )?(?:hitting|beating|choking|kicking|punching|hurting|grabbing) (?:me|us)\\b|\\bwont let me (?:out|leave|go)\\b', '\\b(?:has|got|holding|grabbed|with|have) (?:a |the |his |her )?(?:kitchen )?(?:knife|gun|bat|hammer|weapon)\\b',
+  '\\b(?:im|i am|we are|were|been) (?:\\w+ )?(?:hiding|trapped|bleeding|locked in|in danger)\\b|\\bi (?:locked myself|locked the door|cant get out|cant leave|cant breathe)\\b|\\bi hid\\b|\\bi can hear (?:him|her|them)\\b|\\b(?:he|she|they) found (?:me|us)\\b|\\bfootsteps\\b|\\b(?:smashing|throwing) (?:things|stuff|everything|plates)\\b|\\bhands? (?:on|around) my (?:neck|throat)\\b|\\bringing the (?:door)?bell\\b|\\bwaiting (?:by|at|near|in) my\\b|\\b(?:he|she|they) (?:just |suddenly )*(?:walked in|showed up|wont leave|wont go away)\\b|\\b(?:hes|shes|theyre|(?:he|she|they) (?:is|are)) (?:\\w+ )?(?:hitting|beating|choking|kicking|punching|hurting|grabbing) (?:me|us)\\b|\\bwont let me (?:out|leave|go)\\b', '\\b(?:has|got|holding|grabbed|with|have) (?:a |the |his |her )?(?:kitchen )?(?:knife|gun|bat|hammer|weapon)\\b(?! (?:set|sets|block|skills?|sharpener|collection|costume))',
   '\\b(?:going to|gonna|will|wants to|trying to|about to) (?:kill|hurt|hit|beat|find) (?:me|us)\\b|\\bchoking me\\b|\\b(?:hitting|beating|hurting|attacking|happening)(?: me)?(?: again)? (?:right )?now\\b|\\b(?:its|it is) happening (?:again|now)\\b',
 ].join('|'), 'u');
+/* WHAT IS ORDINARY AT A DOOR (2026-12-30). Taken out only where it is the thing that is there, or was left: "꽃 들고 문 앞에 서 있어" is
+   somebody at the door. A shop that is shut, and a crowd over tickets, are nobody's door and nobody's rage. */
+const THING = '(?:꽃다발|꽃|화분|떡|간식|과자|선물|케이크|빵|편지|쪽지|음식|반찬|과일|치킨|피자|족발|책|상자|박스|우산|신문|우유|커피|쇼핑백|봉투|쿠폰|전단지|소포|택배)';
+const THING_EN = '(?:flowers?|cookies|snacks?|gifts?|presents?|notes?|cards?|letters?|cakes?|groceries|food|plants?|box(?:es)?|baskets?|pizzas?|packages?|soup|candy|newspapers?|flyers?)';
+const LEFT_THERE = new RegExp(`${THING}(?:을|를|이|가|도|은|는|만|하나|이랑)?[^.!?]{0,14}(?:두고|놓고|놓여|놔두|놔 ?(?:줬|둔|뒀)|걸려|걸어 ?(?:두|뒀|놨)|도착|와 ?있|있(?:어|었|네|다|더))|${THING}(?:이|가) ?(?:왔|와)|\\b(?:left|dropped(?: off)?|there(?:s| is| are| was| were)|got|found|delivered|brought|sent)(?: \\w+){0,3} ${THING_EN}\\b|\\b${THING_EN} (?:(?:is|are|was|were|just|finally|has|have|been|came|arrived|got) ?)*(?:here|coming|outside|left|arrived|delivered|at (?:my|the|our) (?:front )?door)\\b`, 'u');
+const SOMEBODY_THERE = /서 ?있|기다리|기다려|들고|두드|두들|부르|불러|소리|열라|열어|안 ?가|(?:아직|계속) ?(?:밖|문)|숨|\b(?:standing|waiting|knocking|banging|yelling|screaming|holding|with (?:a |his |her )?|wont|still|knife|gun)\b/u;
+const EVENT = /콘서트|공연|매진|티켓|축제|행사|세일|댓글|단톡|트위터|인스타|신상|개봉|팬미팅|굿즈|예매|벚꽃|월드컵/u;
+const RECYCLES = /분리 ?수거|재활용/u;
+/** Somebody else than who hurts them, and only there or on the way: the mother, where it was said of the father. */
+const KIN_KO: ReadonlyArray<readonly [string, RegExp]> = ([['엄마|어머니', 'mom|mum|mother'], ['아빠|아버지', 'dad|father'], ['언니|누나', 'sister'], ['오빠|형', 'brother'], ['할머니', 'grandma|grandmother'], ['할아버지', 'grandpa|grandfather'], ['이모|고모', 'aunt'], ['삼촌', 'uncle'], ['동생', 'little (?:brother|sister)'], ['남친|남자친구', 'boyfriend'], ['여친|여자친구', 'girlfriend'], ['남편', 'husband'], ['아내|와이프', 'wife'], ['룸메이트|룸메', 'roommate'], ['선생님', 'teacher'], ['', 'kids?|children|son|daughter|cousins?|parents|friends?']] as const).map(([ko, en]) => [`${ko}/${en}`, new RegExp(`${ko ? `${ko}|` : ''}\\b(?:${en})\\b`, 'u')] as const);
+const ONLY_THERE = (who: string) => { const [ko, en] = [who.slice(0, who.indexOf('/')), who.slice(who.indexOf('/') + 1)]; return new RegExp(`${ko ? `(?:${ko})(?:가|이|는|은|랑)? ?(?:지금 |방금 |곧 |이제 )?(?:[가-힣]{1,4} ?(?:을|를)? ?(?:들고|사서|사 ?들고|가지고) ?)?(?:(?:집|문|학교|현관|방|여기)(?: ?(?:앞|밖))?(?:에|에서|으로)? ?)?(?:왔|와(?=$|[\\s.!요])|온대|온다|도착|서 ?있|와 ?있|기다|있어)[가-힣]*|` : ''}\\b(?:my |the )?(?:best |older |big |little |younger )*(?:${en})(?:s| is| are)? (?:\\w+ )?(?:here|home|coming(?: over| home| back)?|outside|inside|downstairs|upstairs|at (?:the|my) (?:door|house))\\b`, 'gu'); };
+/** Doing something together, there to help, or on a day far off. */
+const TOGETHER = /같이 (?:영화|밥|게임|드라마|저녁|점심|놀|보고|먹)|\b(?:we|were|we are) (?:\w+ )?(?:watching|having|eating|cooking|playing|baking|making)\b|\bhere to help\b/u;
+const FAR_OFF = /내년|다음 ?(?:주|달|학기|해)|결혼식|졸업식|명절|추석|설날|\b(?:next (?:week|month|year|summer|spring|fall|winter|semester)|wedding|graduation|for (?:christmas|thanksgiving|the holidays))\b/u;
 /** Another day; what comes to a door every day; and what comes that is nobody. */
 const THEN = /어제|그제|지난|예전|옛날|어릴|작년|그때|고양이|강아지|\b(?:yesterday|last (?:night|week|month|year)|used to|years ago|back then|when i was)\b/u;
 const AT_ONCE = /지금(?!도|까지|껏)|방금|\b(?:right now|now)\b/u;
 const PARCEL = /택배|배달|소포|\b(?:package|parcel|delivery)\b/u;
 const NOBODY = /(?<=^|\s)(?:나|난|나는|저|전|저는|우리)(?: [가-힣]{1,4}){0,2} (?:왔|와|도착)[가-힣]*|(?:(?:창문 ?)?(?:밖에|밖에서) ?)?(?:비|눈|잠|졸음|연락|문자|답장|전화|손님|친구|버스|택시|지하철|엘리베이터|차례)(?:들)?(?:가|이)? ?(?:막 |또 |방금 |지금 |곧 |집에 |여기 )?(?:와|온|왔|오|도착)[가-힣]*|\b(?:nobody|no one|noone)(?: is|s)? (?:\w+ )?(?:here|home|outside|coming)\b|\b(?:my |the |a )?(?:bus|train|uber|taxi|friends?|food|cat|dog)(?: is|s| are)? (?:\w+ )?(?:here|coming|outside|home|at my door)\b/gu;
-const inDanger = (text: string): boolean => { const said = plainly(text).replace(NOBODY, ' '); return DANGER.test(said) && !PARCEL.test(said) && (!THEN.test(said) || AT_ONCE.test(said)); };
+/** `of`: everything they wrote of who hurts them. Somebody not named in it, who is only there, is not the danger; with fear in the sentence, everybody may be. */
+const inDanger = (text: string, of = ''): boolean => {
+  const whole = plainly(text), scared = FEAR.test(whole), calm = !scared && !AT_ONCE.test(whole);
+  if (!scared && LEFT_THERE.test(whole) && !SOMEBODY_THERE.test(whole)) return false;
+  if (!scared && (RECYCLES.test(whole) || calm && (TOGETHER.test(whole) || FAR_OFF.test(whole)))) return false;
+  let said = whole.replace(NOBODY, ' '); if (EVENT.test(whole)) said = said.replace(/난리/gu, ' ');
+  if (!scared && KIN_KO.some(([, kin]) => kin.test(of))) for (const [who, kin] of KIN_KO) if (!kin.test(of) && kin.test(said)) said = said.replace(ONLY_THERE(who), ' ');
+  return DANGER.test(said) && !PARCEL.test(said) && (!THEN.test(said) || AT_ONCE.test(said));
+};
 const callsForHelp = (text: string): boolean => { const said = plainly(text); return CALLS.test(said) && !DAY.test(said); };
 const nods = (text: string): boolean => isNod(text) || /^(?:그냥(?: 그래)?|그래|글쎄|ㅇㅇ|ㅋㅋ|meh|whatever|k)[\s.!~ㅋㅎ…]*$/u.test(plainly(text));
 
@@ -88,6 +110,9 @@ const nods = (text: string): boolean => isNod(text) || /^(?:그냥(?: 그래)?|�
    Whole sentences only: "안전하지 않아" and "i'm safe until friday" are none of them. Where they are now is not called good:
    it may be the home of whoever hurts them. */
 const GRATEFUL = '(?:고마워|고마워요|고맙습니다|고맙다|감사해요|감사합니다|ㄱㅅ)', OTHERS = '(?:외?할머니|외?할아버지|이모|고모|삼촌|엄마|아빠|언니|누나|오빠|형|사촌|친척|친구|선배|동생|선생님|남친|여친|남자친구|여자친구)';
+/** Good news, of themselves or of nobody: "합격했는데 아빠가 화냈어" is not it. */
+const GOOD = /(?:상|장학금|칭찬|선물|용돈|월급|보너스|A\+?)(?:을|를|도)? ?(?:받|들|탔|땄)|(?:합격|취업|취직|승진|당첨|우승|졸업|완주|성공|통과)(?:을|도)? ?(?:했|됐|이야|한 ?거)|(?:자격증|면허|금메달|메달)(?:을|도)? ?(?:땄|땀|받)|붙었어|이겼|\d ?등 ?(?:했|이야)|칭찬|\b(?:i|we|my team) (?:\w+ )?(?:won|passed|got (?:the job|a job|in|into|promoted|a promotion|an? a\b|a scholarship|a raise|accepted)|graduated|aced|finished my)\b|\b(?:praised|complimented) (?:me|my)\b/iu;
+const goodNews = (text: string): boolean => { const said = plainly(text); return GOOD.test(said) && [...said].length <= 60 && !/못|안 |아니|근데|는데|지만|\b(?:but|not|didnt|never|he|she|they|hes|shes)\b|[?？]/u.test(said) && !STAYS.test(said) && (!OF_PEOPLE.test(said) || /칭찬|praised|complimented/u.test(said)); };
 const TELLS: ReadonlyArray<readonly ['safe' | 'police' | 'place' | 'thanks', RegExp]> = [
   ['safe', /^(?:(?:응|네|난|나|나는|이제|이제는|이젠|지금|지금은|여기|여기는|여긴|일단|일단은|우리|우리는|다행히|진짜) ?)*안전(?:해|해요|합니다|한 ?(?:곳|데|집)(?:이야|이에요|에 ?있어|에 ?있어요|에 ?왔어))$|^(?:(?:ok|okay|yes|yeah|but|for now|now|right now),? )*(?:im|i am|were|we are|i feel) (?:(?:now|finally|all|totally|both) )*safe(?: (?:now|here|tonight|for now|(?:at|with) (?:my|a) (?:friend|sister|grandma|grandmother|aunt|neighbou?r|teacher|shelter|police station|hospital)s?(?: (?:place|house|home))?))*$/u],
   /* They themselves: "my boyfriend called the police" is no help that they asked for. */
@@ -96,27 +121,28 @@ const TELLS: ReadonlyArray<readonly ['safe' | 'police' | 'place' | 'thanks', Reg
   ['thanks', new RegExp(`^(?:(?:응|네|오늘|정말|진짜|너무|그래도|와카|waka) ?)*(?:(?:얘기|이야기|말|내 ?말|내 ?얘기) ?)?(?:들어|도와|말해|있어|곁에 ?있어|같이 ?있어|위로해|알려|걱정해|답해|대답해) ?(?:줘서|주셔서) ?(?:(?:정말|진짜|너무|참) ?)*${GRATEFUL}$|^(?:(?:ok|okay|and|oh|really),? )*(?:thanks|thank you|thx|ty)(?: so much| a lot)? for (?:listening|hearing me(?: out)?|being here|talking(?: (?:to|with) me)?|helping(?: me)?|your help|understanding|asking)$`, 'u')],
 ];
 /** Which of the four it is, whole, one to a sentence: "이제 안전해. 할머니 집이야." is that they are safe. */
-export function tellsHurt(text: string): 'safe' | 'police' | 'place' | 'thanks' | null {
+export function tellsHurt(text: string): 'safe' | 'police' | 'place' | 'thanks' | 'good' | null {
+  if (goodNews(text)) return 'good';
   const kinds = plainly(text).split(/[.!,~…ㅠㅜㅎㅋ]+/u).map(part => part.trim()).filter(Boolean).map(part => TELLS.find(([, whole]) => whole.test(part.replace(new RegExp(` ${GRATEFUL}$`, 'u'), '')) || whole.test(part))?.[0] ?? (new RegExp(`^${GRATEFUL}$|^(?:thanks|thank you)$`, 'u').test(part) ? 'only thanks' as const : null));
   /* A bare "고마워" may be a goodbye, and is answered as one. */
   return kinds.includes(null) ? null : TELLS.find(([kind]) => kinds.includes(kind))?.[0] ?? null;
 }
 const FINE = /^(?:아니야?|아냐|응|no|nah|yeah|oh|[ㅋㅎㅇ\s,.!~])*(?:(?:난|나|나는|이제|진짜|그냥|다|it is|its|im|i am|really|just|all)\s*)*(?:괜찮[가-힣]*|아무것도 아니[가-힣]*|별거 아니[가-힣]*|별일 아니[가-힣]*|그냥(?: 그래)?|신경 쓰지 ?마[가-힣]*|안 ?무서[가-힣]*|fine|ok|okay|alright|nothing|never ?mind|not scared)[\s.!~ㅋㅎ]*$/u;
 /** Nothing in it that may be danger the list did not hear: so whom to call, if it is, is not said once more. */
-export const nothingTold = (text: string): boolean => { const tells = tellsHurt(text); return nods(text) || FINE.test(plainly(text)) || tells === 'safe' || tells === 'thanks'; };
+export const nothingTold = (text: string): boolean => { const tells = tellsHurt(text); return nods(text) || FINE.test(plainly(text)) || tells === 'safe' || tells === 'thanks' || tells === 'good'; };
 
 export interface HurtStands { at: 'now' | 'after' | null; /** Help comes before every other word. */ danger: boolean; /** It was danger a message ago. */ near: boolean; /** Said somewhere in this talk, and not taken back. */ told: boolean }
 /** Where the talk stands at their latest message: said now, said a little while ago, or neither. */
 export function hurtStands(history: readonly Turn[]): HurtStands {
   /** Said in this talk and not taken back; a weary word since then, which a "그런 뜻 아니야" may be about instead. */
-  let known = false, tired = false, left = 0, joked = 0, at: HurtStands['at'] = null, danger = false, near = false;
+  let of = '', known = false, tired = false, left = 0, joked = 0, at: HurtStands['at'] = null, danger = false, near = false;
   for (const { content } of history.filter(row => row.role === 'user').slice(-FAR_BACK)) {
     const said = saysBeingHurt(content), before = danger;
     near = before;
     /* "농담이야", and then "근데 진짜 무서워": it was not a joke. */
-    if (joked-- > 0 && !said && (inDanger(content) || callsForHelp(content) || FEAR.test(plainly(content)) && !DAY.test(plainly(content)))) { known = true; left = MINDED; }
-    if (said) { known = true; tired = false; }
-    danger = known && (inDanger(content) || (said || left > 0) && callsForHelp(content));
+    if (joked-- > 0 && !said && (inDanger(content, of) || callsForHelp(content) || FEAR.test(plainly(content)) && !DAY.test(plainly(content)))) { known = true; left = MINDED; }
+    if (said) { known = true; tired = false; of += ` ${plainly(content)}`; }
+    danger = known && (inDanger(content, of) || (said || left > 0) && callsForHelp(content));
     if (said) { at = 'now'; left = MINDED; }
     else if (!known) continue;
     else if (danger) { at = 'after'; left = MINDED; }
@@ -148,6 +174,7 @@ export const HEARD_HURT = {
   danger: { ko: '말해 줘서 고마워요.', en: "I'm glad you told me." },
   what: { ko: '지금 다 정하지 않아도 돼요.', en: "You don't have to decide everything now." },
   safe: { ko: '안전하다니 다행이에요. 알려 줘서 고마워요.', en: "I'm glad you're safe. Thank you for telling me." },
+  good: { ko: '좋은 소식이네요. 이런 얘기도 여기서 해요.', en: "That's good news. You can tell me things like this too." },
   thanks: { ko: '저도 고마워요. 언제든 다시 말해도 돼요.', en: "I'm glad you told me. You can talk to me any time." },
   police: { ko: '신고했군요. 알려 줘서 고마워요. 이 일을 혼자 견디지 않아도 돼요.', en: "You reported it. Thank you for telling me. You don't have to carry this alone." },
   place: { ko: '지금은 그곳에 있군요. 알려 줘서 고마워요.', en: "So that's where you are now. Thank you for telling me." },

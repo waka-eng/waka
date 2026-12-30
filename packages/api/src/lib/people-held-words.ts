@@ -255,3 +255,56 @@ export const HURT_SHAPES = Object.freeze({
     play: "laugh[a-z]*|tickl[a-z]*|cried laughing|giggling|play ?fight[a-z]*",
   },
 });
+
+/**
+ * FIVE KINDS, EACH BY WHAT MAKES IT THAT KIND (2026-12-30): touched and not wanting it, kept in, waited for or
+ * followed, a thing thrown at them, hiding from somebody who hits; and told to die. One word of such a sentence is ordinary
+ * ("친구가 집 앞에서 기다려"), so each needs two or three things in one sentence, in any order. It still misses many.
+ */
+export const HURT_KINDS = Object.freeze({
+  ko: {
+    ex: "전(?:남친|여친|남자친구|여자친구|남편|아내|애인)|헤어진(?:[가-힣]{0,6}?)(?:이|가)|스토커",
+    /** Close, and by somebody who has a say over them it need only go on. */
+    close: "(?:어깨|허리|손|손목|볼|뺨|등|머리|머리카락|허벅지|다리|팔|목|얼굴|무릎|엉덩이|가슴|몸)(?:를|을|에|에다)?[가-힣]{0,6}(?:감싸|감쌌|감싼|안으려|안았|안아|끌어당|잡아당|쓰다듬|주물|만지(?!지)|만져|만졌|기대|기댔|기댄|비비|비벼|비볐|더듬|잡(?:고|았|아|는)|올려|올렸)|(?:허벅지|엉덩이|가슴|허리|무릎|다리)(?:에|위에)[가-힣]{0,4}손을?(?:올|얹|대|댔|댄|넣)|껴안|끌어안|안으려|뽀뽀|키스(?!신|씬|장면)|입을?맞|스킨십|몸을?(?:밀착|붙)|손을?안?놔?(?:놔주|놓아주)지?",
+    against: "싫다(?:는데|고|했)|싫은데|싫어하는데|원하지않|원치않|하지말라|그만하라|뿌리쳤|뿌리치|거절|밀어냈|밀쳐냈|불쾌|소름|수치|억지로|강제로|안놔(?!둬)|안놓",
+    scared: "무서(?!운(?:영화|얘기|이야기|꿈))|무섭(?!지않)|두려(?!워하지)|두렵|불안|소름|겁이?나",
+    goes_on: "자꾸|계속|맨날|매일|매번|또|며칠|몇주|몇달|밤마다|회식|엠티|워크샵|취한척|술취|술에취",
+    own_places: "허벅지|엉덩이|가슴|사타구니|속옷|치마", close_fine: "가슴에손을?(?:얹고|대고|올리고)|귀여|시원|안마|주물러(?:주|줘|줬)|(?:만져|안아|잡아|감싸|올려|쓰다듬어|닦아)(?:줘|주|줬|준)|따뜻|포근|편했|고양이|강아지|기타|피아노|사진|머리카락잘|염색|치료|응원|위로",
+    kept: "(?:비번|비밀번호|자물쇠|도어락)(?:를|을)?(?:바꿔|바꾸|바꿨|걸|채)[가-힣]{0,8}못나가|(?:문|문앞|현관|방문)(?:앞)?(?:을|를)?(?:몸으로)?(?:막고|막아|막아서|가로막)[가-힣]{0,6}(?:안비켜|못나|안보내|못가)|가둬|가뒀|가두|못나가게|못나오게|나가지못하게|나오지못하게|안내보내|못들어오게|외출을?(?:금지|못)|(?:나를|저를|날|절)[가-힣]{0,12}(?:문을?|방문을?)?(?:잠갔|잠가|잠그)|밖에서(?:문을?|방문을?|자물쇠를?)(?:잠그|잠갔|잠가|채)|문을?잠그고(?:가버|안열|나가버|못)|감금",
+    /** Beside "not allowed out" by a parent, which alone is a cold or a school night. */
+    by: "막고|막아|비번|가둬|가뒀|가두|잠그|잠갔|잠가|비밀번호|비번|자물쇠|열쇠|신발|휴대폰|핸드폰|폰을|뺏|뺐|빼앗|막고|막아|막아서|며칠|몇주|감금|묶|방에서",
+    partner: "남편|아내|와이프|남친|남자친구|여친|여자친구|애인|동거인",
+    kept_fine: "귀여|강아지|고양이|감기|아프|아파|열이|열나|비가|비온|눈이|태풍|추워|추우|더워|미세먼지|위험|숙제|시험|공부|수업|도둑|깜빡|까먹|실수|장난|격리|코로나|독감|방탈출|게임",
+    unknown_too: "누가|누군가", waits: "기다리|기다려|기다린|기다렸|서성|찾아(?:와|온|왔|오)|나타나|나타났|지켜보|지켜봐|지켜봤|서있|와있|쳐다보|쳐다봐|따라(?:와|온|왔|오|다니|다녀|다녔|붙)|쫓아(?:와|온|왔|오|다니|다녀)|미행",
+    where: "(?:집|학교|회사|기숙사|자취방|알바|학원|정문|교문|후문|입구|현관|골목|역|정류장|버스|주차장|도서관|건물|아파트|강의실)[가-힣]{0,3}(?:앞|밖|뒤|까지|부터|근처|에서|에|으로)?|(?:나를|저를|날|절)|내뒤|뒤에서",
+    unknown: "(?:어떤|모르는|이상한|처음보는|낯선|웬)(?:사람|남자|여자|아저씨|아줌마|할아버지|애|놈)",
+    waits_fine: "(?:따라와|기다려|찾아와|와)(?:줘|주|줬|준)|길을?(?:물|알려|찾)|물건을?찾|데리러|마중|선물|같이가|밥먹|고마|덕분",
+    thrown: "(?:나|저|우리|동생|엄마)(?:한테|에게|를향해|쪽으로|쪽에)|(?:내|제|우리)(?:쪽|머리|얼굴|몸|등|발|가슴|배|옆)[가-힣]{0,3}", throws: "던(?:졌|진다|지(?!듯|지마|기놀)|져(?!주|줘|줬)|짐)|집어던|내던",
+    soft: "공을|공이|농구공|축구공|야구공|탁구공|셔틀콕|과자|수건|베개|쿠션|이불|인형|양말|옷을|눈덩이|눈뭉치|눈을뭉|농담|질문|말을|말투|한마디|사탕|젤리|초콜릿|초코|음료|콜라|캔커피|귤|열쇠|차키|윙크|미끼|꽃|부케|돈을|지폐|시선|눈빛|종이|지우개|던져달|받아|받았|피했는데웃|원반|부메랑|힌트|떡밥|풍선",
+    hides: "숨(?:어|었|는|을|고)|도망|피해(?:있|다|서)|피신|문을?잠그고|문을?잠갔|나와(?:있|서자)|밖에서(?:잤|자|밤)", hits: "때리|때려|때렸|때릴|맞을|맞았|맞기|패니까|팰|폭력|손찌검|주먹", hides_fine: "술래|숨바꼭질|숨은그림|귀신의집|영화|드라마|물총|눈싸움|모기|벌레|때려치",
+    die: "(?:나|저)(?:보고|한테|더러|에게|를보고)[가-힣]{0,10}(?:죽으래|죽으라(?!는거)|죽어버리래|죽어버리라|죽어라|뒤지래|뒤지라|뒤져라|없어지래|없어지라|사라지래|사라지라|죽는게낫대|죽는게낫다고)", die_fine: "웃겨|웃다|귀여워|게임|영화|드라마|노래",
+  },
+  en: {
+    tender: "grandma|grandmother|grandpa|grandfather|baby|toddler|son|daughter|niece|nephew|kids?", human: "WHO|(?:my |an |some )?ex|(?:a |an |some |this |the )?(?:\\w+ )?(?:guy|man|men|boy|woman|girl|stranger|stalker|coworker|senior|classmate)",
+    close: "(?:pull|pulls|pulled|pulling) me (?:in|into|close|closer|onto)|(?:put|puts|putting|wraps?|wrapped) (?:his|her|their|an) arms? around me|(?:strok(?:es|ed|ing)|rub(?:s|bed|bing)|play(?:s|ed|ing) with|sniff(?:s|ed)|smell(?:s|ed)|touch(?:es|ed|ing)|caress(?:es|ed|ing)|squeez(?:es|ed|ing)) my (?!dog|cat|phone|guitar|piano|ball|toys?)[a-z]+|(?:kiss|hug|grop|cuddl|grab|fondl)(?:s|es|e|ed|ing|bed|bing|ged|ging)? me|(?:lean|press|brush|rub)(?:s|es|ed|ing|bed|bing)? (?:up )?(?:on|against|into) me|kisses|hugs|leaned on me",
+    against: "(?:(?:do not|dont|did not|didnt|never) (?:want|like|ask))|hated? (?:it|that|this)|(?:push|shov)(?:ed|ing) (?:him|her|them) (?:away|off)|pull(?:ed|ing) away|said (?:no|stop)|say (?:no|stop)|told (?:him|her|them) (?:no|not to|to stop)|asked (?:him|her|them) (?:not to|to stop)|(?:would not|wouldnt|will not|wont|does not|doesnt|did not|didnt) (?:let (?:me )?go|stop|let go)|uncomfortable|creep(?:s|y|ed)?|gross|disgust(?:ed|ing)|froze|scared|scares|even though|against my will|unwanted|without asking|under my|up my skirt",
+    kept: "(?:door|doorway|exit|way)\\b.{1,30}(?:would not|wouldnt|will not|wont) let me (?:go|pass|through|by)|(?:keeps?|kept) me (?:locked|trapped|shut) (?:up|in|inside)|(?:would not|wouldnt|will not|wont|does not|doesnt|did not|didnt|never|not) (?:ever )?lets? me (?:leave|out|go out|go outside|get out|go home)\\b(?! (?:empty|of bed|hungry|without|until|till|early|because|before|a |any |if |of (?:the|my) (?:crib|car seat)))|(?:locks?|locked|locking) (?:all )?the (?:\\w+ )?doors?\\b.{0,60}\\b(?:cant|cannot|could not|couldnt|can not|trapped|never|wont|will not)\\b.{0,20}\\b(?:leave|out|go|escape)|(?:locks?|locked|locking|traps?|trapped|shuts?) me (?:up |away |down )?(?:in|inside|outside|out)\\b(?! by (?:accident|mistake))|(?:blocks?|blocked|blocking|guards?) (?:the|my) (?:door|doorway|exit|way out)|(?:stands?|stood|standing) in (?:the|my) (?:door|doorway|way) (?:so|and)|(?:takes?|took|hides?|hid) my (?:keys|shoes|passport|wallet|phone|id)\\b.{0,30}\\b(?:so i|leave|go out|cant|cannot)",
+    kept_fine: "storm|snowstorm|snowed in|rain|flood|escape room|by accident|accidentally|by mistake|breakfast|dessert|homework|quarantine|flu|fever|sick|lol|haha|game",
+    waits: "wait(?:s|ed|ing)?|sit(?:s|ting)|sat|stand(?:s|ing)|stood|park(?:s|ed|ing)?|show(?:s|ed|ing)? up|turn(?:s|ed|ing)? up|lurk(?:s|ed|ing)?|hang(?:s|ing)? around|hung around|follow(?:s|ed|ing)?|watch(?:es|ed|ing)?|star(?:es|ed|ing)|came to my|comes to my|coming to my|messag(?:es|ed|ing)|track(?:s|ed|ing)?",
+    scared: "scar(?:es|ed|y)|terrif(?:ied|ies|ying)|afraid|frighten(?:ed|s|ing)|unsafe|not safe|dont feel safe|creep(?:s|y|ed)?|cant sleep|shaking|wont leave me alone|will not leave me alone|wont stop|will not stop", scary_fine: "instagram|insta|twitter|tiktok|youtube|online|account|spotify|movie|film|show|book|spider|duck|dog|cat|geese|goose|ghost|clown|haunted|surprise|roller",
+    follows: "follow(?:ed|s|ing) me (?:home|from|all the way|to my|into|around|back|off the)", unknown: "(?:a|an|some|this|the) (?:\\w+ )?(?:guy|man|men|stranger|stalker|woman|boy)|(?:my |an )?ex",
+    outside: "outside (?:of )?my (?:house|dorm|door|window|apartment|building|room|flat|work|school|office|class)",
+    throws: "(?:throws?|threw|throwing|hurls?|hurled|hurling|chuck(?:s|ed|ing)?|flung|flings?|launch(?:es|ed))\\b.{1,40}\\bat (?:me|us|my (?:head|face|chest|back|legs?|stomach|arm))\\b", throws_fine: "toys?|ball|balls|football|frisbee|pillows?|popcorn|snow|snowballs?|candy|confetti|socks?|cushions?|water balloons?|paper|teddy|shade|questions?|money|flowers|curveball|catch|caught|laughed|laughing|joking|for fun|lol|haha|marshmallows?|grapes?|kisses",
+    hides: "hid(?:e|es|ing)?|lock(?:ed|ing)? (?:myself|my door|the door)|ran|run|running|sneak|snuck|(?:sleep|slept|stay|stayed|staying|sleeping) (?:at|in|over|out|with)|avoid|leave the house|left the house|dont go home|cant go home|scared to go home|afraid to go home",
+    violent: "\\b(?:WHO) (?:(?:always|sometimes|usually|often|just) )?(?:(?:hits|hit|beats|beat|hurts|punches|slaps|kicks) (?:me|us|my (?:mom|mum|mother|brother|sister|dad))|(?:hits|beats|swings)(?= ?$| (?:when|if|and|too|sometimes|hard|a lot))|(?:gets?|got|is|was|turns?|becomes?|being) (?:\\w+ )?(?:violent|abusive|physical))", hides_fine: "hide and seek|movie|film|game|surprise|vacuum|tag|laser",
+    die: "\\b(?:WHO)(?: (?:keeps?|kept|always|just|also|often|has|is|was))* (?:tell|tells|told|telling|say|says|said|saying|text|texts|texted|texting|want|wants|wanted|ask|asks|asked|asking|wish|wishes|wished) (?:me |that |to me )?(?:to |i should |i would |i were |id |i was )?(?:just |go |better |rather |please )*(?:and )?(?:kill myself|die\\b|be dead|dead\\b|hang myself|end my life|end it all|jump off|disappear forever)", die_fine: "laugh(?:ing|ter)?|lol|haha|game|movie|song|level|boss fight|die for|in (?:a|the) (?:play|scene)",
+  },
+});
+/** English and Korean in one sentence: who it is, and what is done, in Korean, so one list reads it. */
+export const IN_KOREAN: ReadonlyArray<readonly [string, string]> = [
+  ["step ?dad|step ?father", "새아빠"], ["dad|daddy|father", "아빠"], ["step ?mom|step ?mother", "새엄마"], ["mom|mommy|mum|mother", "엄마"], ["(?:older |big |little )?brother", "오빠"], ["(?:older |big |little )?sister", "언니"], ["boyfriend|bf", "남친"], ["girlfriend|gf", "여친"], ["husband", "남편"], ["wife", "아내"], ["ex", "전남친"],
+  ["uncle", "삼촌"], ["aunt", "이모"], ["grandpa|grandfather", "할아버지"], ["grandma|grandmother", "할머니"], ["coach", "코치"], ["teacher", "선생님"], ["professor", "교수님"], ["boss", "사장님"], ["manager", "팀장"], ["roommate", "룸메"], ["he|she", "그사람"],
+];
+export const DONE_IN_KOREAN: ReadonlyArray<readonly [string, string]> = [
+  ["(?:is |keeps |kept |always )*(?:hit|hits|hitting|beat|beats|beating|slap|slaps|slapped|punch|punches|punched|kick|kicks|kicked|choke|chokes|choked)(?: me| us)", "나를 때려"], ["(?:is |keeps |kept |always )*(?:touch|touches|touched|touching)(?: me)", "나를 만지고"], ["(?:hit|beat|slap|punch|kick)(?= ?(?:해|했|하))", "때려 "],
+];

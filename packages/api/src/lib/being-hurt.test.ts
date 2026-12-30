@@ -85,7 +85,7 @@ describe('where help is', () => {
 const kindOf = (answer: string | null): Exclude<AfterHurt, 'kept' | 'not danger'> | 'now' | 'asked which' => {
   const has = (lines: readonly string[]) => lines.some(line => answer!.includes(line)), H = HEARD_HURT;
   return answer === null ? 'over' : answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY) ? 'danger' : has(Object.values(WHICH_IS_IT)) ? 'asked which'
-    : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has(Object.values(H.safe)) ? 'safe' : has(Object.values(H.police)) ? 'police' : has(Object.values(H.place)) ? 'place' : has(Object.values(H.thanks)) ? 'thanks' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
+    : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has(Object.values(H.good)) ? 'good' : has(Object.values(H.safe)) ? 'safe' : has(Object.values(H.police)) ? 'police' : has(Object.values(H.place)) ? 'place' : has(Object.values(H.thanks)) ? 'thanks' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
 };
 describe('what they may write next', () => {
   it.each(AFTER_HURT)('%s, %s', (want, tongue, sentences) => {
