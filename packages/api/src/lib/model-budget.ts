@@ -39,8 +39,9 @@ export const MODEL_BUDGET_WINDOW_MS = 60 * 60 * 1_000;
  * not twenty: more than most people make, and fewer than someone emptying a camera roll,
  * whose last ones are then put off for up to an hour.
  *
- * WHAT WAITS LAST. When there is one start left, the queue's order gives it to a chat
- * reply, then to the thought about an inspiration just made, and only then to the rest (`rankedRunnableJobs`, queue.ts). A thought put off past the
+ * WHAT WAITS LAST. Among what is due, the queue's order gives the next start to a chat
+ * reply, then to the thought about an inspiration just made, and only then to the rest (`rankedRunnableJobs`, queue.ts),
+ * and the last few are for those alone (`MODEL_BUDGET_STARTS_HELD_BACK`). A thought put off past the
  * time anyone waits is said to be (`later`, `routes/inspirations-reaction.ts`): home
  * says it is saved, and brings the thought another time.
  *
@@ -50,6 +51,22 @@ export const MODEL_BUDGET_WINDOW_MS = 60 * 60 * 1_000;
  * thing it protects is shared by every other account.
  */
 export const MODEL_BUDGET_JOBS_PER_ACCOUNT = 60;
+
+/**
+ * Of those starts, the last ones, which only work a person is looking at the screen for may take.
+ *
+ * WHY (January 10 walked, 2026-12-30). Two of five said something to WAKA right after ten
+ * pictures and were answered an hour later. The reply was first in line; the sixty were
+ * already spent, on the pictures. An order cannot help there, so everything nobody is waiting
+ * on stops at fifty starts of any kind and goes on as the window frees. What counts as
+ * waited on is `someoneIsWaiting` in queue.ts. The ceiling is still sixty for everybody.
+ *
+ * WHY TEN, from that day's own steps. The talk is three minutes: a turn is some twenty
+ * seconds of WAKA's and as much of theirs, so four or five replies, eight at the quickest. The
+ * other two are the line about the newest of the pictures and about one more inspiration.
+ * Fewer would end the talk before it does; every one more is a picture read an hour later.
+ */
+export const MODEL_BUDGET_STARTS_HELD_BACK = 10;
 
 /**
  * Nudge the release past the start that frees it.
@@ -71,11 +88,18 @@ export interface AccountModelUsage {
    * guessing one.
    */
   oldestStartInWindow: Date | null;
+  /** The start whose leaving lets unattended work go on again, when that is not the oldest:
+   * at fifty-five starts five more must leave first. */
+  unattendedReleaseStart?: Date | null;
 }
 
 export type ModelBudgetVerdict =
   | { withinBudget: true; remaining: number }
   | { withinBudget: false; retryAfter: Date };
+
+/** How many starts of the hour work may take: all of them when somebody waits on it. */
+export const modelBudgetStarts = (waited: boolean): number =>
+  MODEL_BUDGET_JOBS_PER_ACCOUNT - (waited ? 0 : MODEL_BUDGET_STARTS_HELD_BACK);
 
 /** The start of the window a usage count must be taken over. */
 export function modelBudgetWindowStart(now: Date): Date {
@@ -84,24 +108,27 @@ export function modelBudgetWindowStart(now: Date): Date {
 
 /**
  * Decide whether this account may start another job right now, and if not,
- * when it may.
+ * when it may. `waited`: a person is looking at the screen for this one, so
+ * the starts held back are for it too.
  *
  * Pure on purpose. Reading the usage needs a database and deferring the work
  * needs a write, but *the rule itself* is arithmetic, and arithmetic that only
  * runs against a live Postgres is arithmetic nobody has watched hold.
  */
-export function assessModelBudget(usage: AccountModelUsage, now: Date): ModelBudgetVerdict {
+export function assessModelBudget(usage: AccountModelUsage, now: Date, waited: boolean): ModelBudgetVerdict {
   const startedInWindow = Math.max(0, usage.startedInWindow);
-  if (startedInWindow < MODEL_BUDGET_JOBS_PER_ACCOUNT) {
-    return { withinBudget: true, remaining: MODEL_BUDGET_JOBS_PER_ACCOUNT - startedInWindow };
+  const allowed = modelBudgetStarts(waited);
+  if (startedInWindow < allowed) {
+    return { withinBudget: true, remaining: allowed - startedInWindow };
   }
 
   // The oldest start is the one whose slot returns first. Without one — a
   // count that disagrees with its own minimum, which should not happen — wait
   // a whole window rather than assuming the budget is free: guessing high
   // costs one account some latency, guessing low costs everyone the key.
-  const release = usage.oldestStartInWindow
-    ? usage.oldestStartInWindow.getTime() + MODEL_BUDGET_WINDOW_MS
+  const freeing = (waited ? null : usage.unattendedReleaseStart) ?? usage.oldestStartInWindow;
+  const release = freeing
+    ? freeing.getTime() + MODEL_BUDGET_WINDOW_MS
     : now.getTime() + MODEL_BUDGET_WINDOW_MS;
 
   return {
