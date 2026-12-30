@@ -9107,6 +9107,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .jar-composer-body { --pic-high: min(68dvh, 100dvh - 12.75rem); }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
+/* MEASURED (2026-12-30, at 320, English): beside a round "<" the row is 216 wide and wants 233, so "Save" stood past its
+   end. The one tool a phone gives of its own (a long press pastes in the field) goes. At 360 all five fit. */
+@media (max-width: 359px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-dock-tool.waka-compose-paste { display: none; } }
+/* MEASURED (2026-12-30, at 390, English): with the camera there are five tools, and the row is 274 where it wants 284. */
+@media (max-width: 399px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); } }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * var(--sp-32) - env(safe-area-inset-left) - env(safe-area-inset-right)); --pic-high: max(calc(var(--dialog-visible-height, 100dvh) - 11rem), 6rem); }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] > .waka-compose-paper { width: min(var(--wide), var(--beside)); padding-inline: 0; }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] .waka-compose-page { display: grid; grid-template-columns: fit-content(56%) minmax(0, 1fr); column-gap: var(--sp-40); align-content: start; align-items: start; }
@@ -9121,7 +9126,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    need 340px inside the bar's padding; at 360 the bar holds 324px. Under
    375px Camera moves into More, so the row is Photos, Voice, More, Later,
    Save, and every target stays 44px with the pebble inside. */
-@media (max-width: 374px) {
+@media (max-width: 389px) {
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; }
   /* MEASURED (2026-12-30) at 320, beside Paste on an empty paper: "Save" was 9px too wide and "저장" 2. Its sides are
      narrow always, so nothing moves when Paste goes; the recording clock had 30 of its 31 for the same reason. */
@@ -9732,6 +9737,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   }
   :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open.waka-days-find-open { place-content: center; justify-content: center; width: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink); }
   :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open > svg { width: var(--sp-20); height: var(--sp-20); }
+  /* Only words are left up there, and they end where the list under them ends. */
+  .waka-days-pin > .waka-days-tools { margin-inline-end: 0; }
   :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find { width: min(360px, calc(100% - var(--find-side) - var(--bar-height) - var(--sp-8) - var(--find-end))); border-radius: var(--r-pill); background: var(--waka-raised); }
 }
 }

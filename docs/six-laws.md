@@ -5667,7 +5667,9 @@ Page titles came in four styles; "<" was a round door on most pages and a bare m
 on an inspiration's page; the bubble in a chat was narrower than home's and pointed at nobody; and WAKA went back up to
 its first line after every answer. **The class: a second drawing of something that had one.** One title, small, quiet and
 centred; one "<", its mark in one place on a phone; home's bubble, tail and all, in a chat; and WAKA stands by the newest
-of its own words. The months of a list are its dates, not its title, and stay as they are. **Held by** `one-bubble-light`,
+of its own words. The months of a list are its dates, not its title, and stay as they are. The words over
+the list end where the list ends, and "꾸미기" on a principle's picture stands clear of the fading foot. The round "<" had pushed "Save" past the end of its row on a
+narrow phone: seen only by looking, in English, at 320. **Held by** `one-bubble-light`,
 `talk-goes-on`, `past-chats-desktop`. **Look next** at a page whose first line is a question.
 
 ### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)

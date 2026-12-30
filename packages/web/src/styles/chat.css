@@ -1609,7 +1609,7 @@
   transform: translateY(calc(var(--chat-height, 100dvh) * 0.5 - var(--sp-96)));
 }
 .chat-page[data-paper] .chat-creature-says {
-  position: absolute; bottom: calc(100% - var(--sp-36)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
+  position: absolute; bottom: calc(100% - var(--sp-20)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
   width: max-content; max-width: min(var(--bubble-max), 100vw - var(--sp-32)); margin: 0; padding: var(--bubble-pad);
   /* Its fill, glow, shape and caught light are the bubble's own
      (`material.css`, with `.jar-char-bubble-body`); here only its place. */
@@ -1646,8 +1646,8 @@
    40px body. */
 @media (max-width: 760px) {
   .chat-page[data-paper] .chat-creature > .waka-companion { margin-block: calc(var(--sp-56) * -1); }
-  /* the band is narrower here, so its bubble sits as far over it as on a desk, where it touched the head (2026-12-28) */
-  .chat-page[data-paper] .chat-creature-says { bottom: calc(100% - var(--sp-48)); }
+  /* the band is narrower here, so its bubble sits as far over it as on a desk, where it touched the head (2026-12-28); both drops of its tail stand clear of it (2026-12-30) */
+  .chat-page[data-paper] .chat-creature-says { bottom: calc(100% - var(--sp-32)); }
   .chat-page[data-paper] .chat-creature { padding-top: calc(var(--sp-10) + env(safe-area-inset-top)); }
   .chat-bar > .chat-back-now { padding: 0 var(--sp-4); }
   /* the end padding is home's pill's (MEASURED at 390, 2026-12-26: the send ring stood at 324 here and 322 on home) */

@@ -1770,7 +1770,7 @@ button.jar-tile-face,
    the room. MEASURED at 390x664 and 1000x700: "Show my name" stood half in
    the fade over the bar's line. A square card is as wide as it is tall, so
    it stands on the column's middle. */
-.jar-principle-share .jar-share-preview img { max-height:min(var(--share-col), max(200px, 100dvh - 380px)); margin-inline:auto; }
+.jar-principle-share .jar-share-preview img { max-height:min(var(--share-col), max(176px, 100dvh - 404px)); margin-inline:auto; }
 .jar-share-controls details { border-bottom:1px solid var(--w-edge); padding-block:var(--sp-8); }
 .jar-share-controls summary { min-height:var(--sp-44); padding-block:var(--sp-12); box-sizing:border-box; cursor:pointer; font-size:var(--t-lead); }
 /* the card starts on the column's edge; a square one fills the column, a

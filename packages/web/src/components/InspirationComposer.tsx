@@ -622,9 +622,9 @@ export function InspirationComposer(props: {
   const page = useRef<ComposeActions>(null);
   const [more, setMore] = useState(false);
   /* Under 375px (see the stylesheet's MEASURED note), Camera is in More. */
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 374px)').matches));
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 389px)').matches));
   useEffect(() => {
-    const query = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 374px)') : undefined;
+    const query = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 389px)') : undefined;
     if (!query) return undefined;
     const update = () => setNarrow(query.matches);
     query.addEventListener?.('change', update);
