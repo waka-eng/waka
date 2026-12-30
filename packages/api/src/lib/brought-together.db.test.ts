@@ -78,9 +78,12 @@ describe('many brought in at once', () => {
     const line = '국도 기타도, 눈을 쉬게 하면 더 잘 느껴져요.';
     expect(await writeSaveReaction(t.db as never, { reactToSave: async input => {
       expect(input.recent.map(row => row.id)).toContain(soup);
-      return { line, anchor: '기타', connectsTo: [soup], links: [{ to: soup, line }], readings: [], why: null, stance: null, ask: null } as never;
+      return { line, anchor: '기타', connectsTo: [soup], links: [{ to: soup, line }], readings: [], why: null, stance: null, ask: null, tender: false } as never;
     } }, { profileId: me.profileId, inspirationId: guitar })).toBe('written');
     await t.sql`UPDATE background_jobs SET status='succeeded' WHERE profile_id=${me.profileId}`;
+    /* The earlier one is still waiting for its turn, and nobody has said yet whether it is one to leave alone (`tender.ts`). */
+    expect((await me.reaction(guitar)).link ?? null, 'joined to one nobody had read').toBeNull();
+    await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${soup}) WHERE id=${soup}`;
     expect(await me.reaction(guitar)).toMatchObject({ phase: 'ready', link: { save: { id: soup }, why: line } });
   });
 

@@ -25,8 +25,7 @@
  */
 
 import { WeekOutboxFlush } from "./components/WeekOutboxFlush";
-import React, { Suspense, lazy, useEffect, useLayoutEffect } from "react";
-import ReactDOM from "react-dom/client";
+import React, { Suspense, lazy as comesAlone, useEffect, useLayoutEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { arriveAtTodaysAddress } from "./lib/old-addresses";
@@ -53,7 +52,9 @@ import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
-import { letIn, useWayThrough } from './lib/front-door';
+import { letIn, pageIsHere, useWayThrough } from './lib/front-door';
+import { dressed } from './lib/dress';
+import { standUp } from './lib/stand-up';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // The one typeface, from the app's own origin, for the web and the phone
@@ -61,7 +62,7 @@ import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // layer order below. The files' own rules follow the page: without them the
 // words stand in the device's face, on the same lines.
 import "./styles/fonts.css";
-void import("./styles/font-files.css").catch(() => undefined);
+void pageIsHere().then(dressed).then(() => import("./styles/font-files.css")).catch(() => undefined);
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
 // move without silently restoring bundle-order precedence.
@@ -113,6 +114,8 @@ import { startSharpnessReadout } from "./lib/sharpness-readout";
   is worse than no comment — it is a map of a building that has been pulled
   down, and the next person reads it as the current shape of the product.
 */
+/* A page of its own file waits for the app's sheet too, which comes late behind a hello (`lib/dress.ts`). */
+const lazy = <T extends React.ComponentType<any>>(open: () => Promise<{ default: T }>) => comesAlone(() => Promise.all([open(), dressed()]).then(([page]) => page));
 const openHome = () => import("./pages/Home");
 const HomePage = lazy(openHome);
 // Secondary routes load their own screens. Days must not pull its
@@ -139,7 +142,9 @@ const InFront = import.meta.env.VITE_WAKA_CARD === "1" ? CardGate : React.Fragme
 const FilmTry = import.meta.env.VITE_FILM_TRY === "1" ? lazy(() => import("./pages/FilmTry")) : null;
 const SecretTry = import.meta.env.VITE_WAKA_SECRET === "1" ? lazy(() => import("./pages/SecretTry")) : null;
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
-const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
+/* All but this one: its rules come before it (`dressDoor`). */
+const openWelcome = () => import("./components/onboarding/Welcome");
+const WelcomePage = comesAlone(() => openWelcome().then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
 const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_MOBILE_DIAGNOSTICS === '1' ? lazy(() => import('./pages/MobileChecks')) : null;
@@ -200,7 +205,7 @@ function OnboardingRoute() {
      three questions' page and home were asked for only once the server had said
      yes, and on a hall's line home alone was three seconds more. */
   const newcomer = !isLoading && !isAuthenticated && !unanswered;
-  useEffect(() => { if (newcomer) void openOnboarding().then(openHome).catch(() => undefined); }, [newcomer]);
+  useEffect(() => { if (newcomer) void pageIsHere().then(() => Promise.all([dressed(), openOnboarding()])).then(openHome).catch(() => undefined); }, [newcomer]);
   if (isLoading) return <LoadingHome />;
   if (!isAuthenticated && unanswered) return <NotReached askAgain={askAgain} />;
   if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;
@@ -257,9 +262,8 @@ arriveAtTodaysAddress();
 
 /* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
    the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */
-if (returnPageAttempt() !== null) {
-  ReactDOM.createRoot(root).render(<AuthDone />);
-} else ReactDOM.createRoot(root).render(
+if (returnPageAttempt() !== null) void standUp(root, () => <AuthDone />);
+else void standUp(root, () => (
   <React.StrictMode>
     <BrowserRouter>
       <AnalyticsNavigation />
@@ -462,5 +466,5 @@ if (returnPageAttempt() !== null) {
         </ArchiveRecordingBoundary>
       </AuthProvider>
     </BrowserRouter>
-  </React.StrictMode>,
-);
+  </React.StrictMode>
+));

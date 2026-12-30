@@ -8,6 +8,11 @@
  * (a thought that landed overnight opens home, and this waits for another day), and never after a day with pain in it: not the line, and not the
  * cheerful one beside it either.
  *
+ * WHAT PAIN IS, THE SERVER SAYS (2026-12-30). The lists here know words, and home opened on
+ * "어제" over a line of loss that used none of them. So a line comes back only with every one of
+ * that day judged by a reader as nothing to leave alone (`mayRecall`); not judged, not reached
+ * or more than is read here, home opens as it would without it.
+ *
  * The list holds only a short preview, which names a photo "Photo" and a link
  * by its title, so what is said is read whole, first.
  */
@@ -20,8 +25,8 @@ import { isALine, ownWords } from './own-words';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 const SAID = 'line:said';
-/** So many of a day are read; the rest of it is looked over by its previews. */
-const READ = 3;
+/** So many of a day are read. One with more has nothing said of it. */
+const READ = 8;
 /** Home says its next line rather than wait longer than this for this one. */
 const WAIT_MS = 3_000;
 
@@ -32,8 +37,8 @@ export function fromTheDayBefore(rows: readonly Inspiration[], now: number): Ins
   return !newest || newest.capturedMs >= new Date(now).setHours(0, 0, 0, 0) ? [] : theirs.filter(row => day(row.capturedMs) === day(newest.capturedMs));
 }
 /** The line of that day worth saying, or none. */
-export function lineOf(texts: ReadonlyArray<{ id: string; text: string; capturedMs: number }>): { id: string; words: string; at: number } | null {
-  if (texts.some(row => isHard(row.text))) return null;
+export function lineOf(texts: ReadonlyArray<{ id: string; text: string; capturedMs: number; mayRecall: boolean }>): { id: string; words: string; at: number } | null {
+  if (texts.some(row => !row.mayRecall || isHard(row.text))) return null;
   for (const row of texts) { const words = ownWords(row.text); if (isALine(words)) return { id: row.id, words, at: row.capturedMs }; }
   return null;
 }
@@ -55,8 +60,8 @@ export function useLineFromBefore({ scope, rows, today, ask, thought }: { /** Wh
     if (!due || known || !scope) return undefined;
     let live = true;
     const end = (line: LineFromBefore | null) => { if (live) setFound({ owner, of: newest, line, preview: before.find(row => row.id === line?.id)?.preview ?? '' }); };
-    if (before.some(row => isHard(row.preview))) { end(null); return undefined; }
-    void Promise.all(before.slice(0, READ).map(row => fetchInspiration(row.id, { profile: scope.profileId }).then(one => ({ id: row.id, text: one.text, capturedMs: row.capturedMs }))))
+    if (before.length > READ || before.some(row => isHard(row.preview))) { end(null); return undefined; }
+    void Promise.all(before.map(row => fetchInspiration(row.id, { profile: scope.profileId }).then(one => ({ id: row.id, text: one.text, capturedMs: row.capturedMs, mayRecall: one.mayRecall === true }))))
       .then(texts => end(lineOf(texts)), () => end(null));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
