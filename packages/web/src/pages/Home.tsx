@@ -38,6 +38,7 @@ import { openingDay } from '../lib/opening-day';
 import { useFirstDays } from '../lib/first-days';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { homePlace, stillUnheard, useStillDays } from '../lib/still-days';
+import { useResting } from '../lib/resting';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
 import { withoutRefused } from '../lib/just-refused';
 import { bodyAnswers } from '../lib/body-answer';
@@ -1578,7 +1579,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const standsNow = useMemo(() => !stillDays || !heldFirst || heldFirst.from === 'nothing' || !tellsToDo(heldFirst.body) ? heldFirst
     : linesBehind.find(row => row.from !== 'nothing' && !asksOrOffers(row.body) && !tellsToDo(row.body)) ?? null, [heldFirst, linesBehind, stillDays]);
   /* Nothing in the reading can be stated: said plainly, and with no page. */
-  const lead = useMemo(() => standsNow?.from === 'nothing' ? { ...standsNow, body: t(locale, 'topOfMindNotYet') } : standsNow, [standsNow, locale]);
+  /* And while WAKA rests it is not reading, so it does not say it is. Only where nothing else is said. */
+  const restsNow = useResting(atWall.kind === 'self' ? storageScope?.profileId ?? null : null) && !stillDays;
+  const lead = useMemo(() => standsNow?.from === 'nothing' ? { ...standsNow, body: t(locale, restsNow ? 'wakaRests' : 'topOfMindNotYet') } : standsNow, [standsNow, locale, restsNow]);
   /** The first line when it is something they can open, be asked about and remember. */
   const leadSaid = lead?.from === 'nothing' ? null : lead;
 
@@ -4445,7 +4448,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      nothing, in the same words whatever the save was about. */
   const beingRead = readingRefresh.busy || sourceProcessing.phase === 'queued' || sourceProcessing.phase === 'processing';
   const savedInAll = (inspirations?.length ?? 0) + fieldBeyond;
-  const personalResting = !savedInAll ? 'worldEmptyAsk' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
+  const personalResting = !savedInAll ? 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
     : say(personalResting);
@@ -6248,7 +6251,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineBackShown = lineBack && readingPlaceFree && atNowView ? lineBack.id : null;
   const wasSaid = useRef(before.wasSaid); wasSaid.current = before.wasSaid;
   useEffect(() => lineBackShown ? whenInFront(SAID_MS, () => wasSaid.current()) : undefined, [lineBackShown]);
-  const askToImport = importSetAside || saveUnderway || lineBack || stillDays || !mayAskForMore ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = importSetAside || saveUnderway || lineBack || stillDays || restsNow || !mayAskForMore ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries

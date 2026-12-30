@@ -210,6 +210,13 @@ export function ConsoleHome({
         </li>
       </ul>
 
+      {/* Under the doors, so nothing above it moves when it arrives. */}
+      {roster?.spent ? (
+        <p className="waka-cohort-when" role="status" data-program-spent={roster.spent}>
+          {say(roster.spent === "all" ? "consoleSpentAll" : roster.spent === "most" ? "consoleSpentMost" : "consoleSpentHalf")}
+        </p>
+      ) : null}
+
       {!multiplePrograms ? (
         <div className="waka-console-foot">
           <Link to="/cohort-console/new" className="waka-back-act" data-act="new-cohort">

@@ -951,6 +951,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     :reply.behind?'worldConversationReplyBehind' as const
     :reply.stopped?'worldConversationReplyCheckStopped' as const
     :reply.error?'worldConversationReplyCheckFailed' as const
+    :reply.state?.held&&reply.state.resting?'chatRests' as const
     :reply.state?.held||reply.comes?'worldConversationReplyLimit' as const
     :reply.again?null
     :reply.state?.phase==='failed'||reply.state?.phase==='stale'&&reply.state.messageId&&latestMessage?.role==='user'?(openerFailed?null:'worldConversationReplyFailed' as const)
