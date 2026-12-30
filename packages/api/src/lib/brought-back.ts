@@ -44,7 +44,7 @@ import type { getDb } from './db.js';
 import { letters } from './shared-words.js';
 import { together } from './together.js';
 import { clearOfTender, notTender } from './tender.js';
-import { readWeekReading, WEEK_READING_MIN_SAVES, weekSaves, type WeekReadingView } from './week-reading.js';
+import { readWeekAtHome, type WeekReadingView } from './week-reading.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select' | 'execute'>;
@@ -180,8 +180,8 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
   const kind = daysHome < 0 ? 'evening' : daysHome < WEEK_UNTIL_DAY ? 'week' : daysHome >= STAYED_FROM_DAY ? 'stayed' : daysHome >= QUIET_AFTER_DAYS ? 'quiet' : null;
   if (!kind) return null;
   const week = () => ownWords(db, profileId, and(gte(inspirations.createdAt, new Date(program.first.getTime() - DAY)), lt(inspirations.createdAt, program.home)));
-  const [rows, ofWeek, reading] = await together(() => db.select().from(broughtBack).where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.groupId, program.groupId))),
-    () => kind === 'evening' ? week() : [], () => kind === 'week' ? readWeekReading(db, profileId, program.groupId) : null);
+  const [rows, ofWeek, atHome] = await together(() => db.select().from(broughtBack).where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.groupId, program.groupId))),
+    () => kind === 'evening' ? week() : [], () => kind === 'week' ? readWeekAtHome(db, profileId, program.groupId, program.first) : null);
   const mine = rows.filter(row => row.kind === kind), picked = rows.find(row => row.answer === 'picked')?.inspirationId ?? null;
   const base = { kind, groupId: program.groupId } as const;
   /* The one they picked, while it may still come back; silently nothing when it may not. */
@@ -193,11 +193,12 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
     const items = inTurn(ofWeek, program.zone, READ_MOST).filter(row => !passed.has(row.id)).slice(0, LOOK_MOST - passed.size);
     return items.length ? { ...base, items: items.map(row => view(row)) } : null;
   }
-  if (kind === 'week') {
+  if (atHome) {
+    const { reading } = atHome;
     if (mine.some(row => row.shownAt < today)) return null;
     if (reading) return reading.verdict ? null : { ...base, items: [], reading: { id: reading.id, body: reading.body, verdict: null, novelty: null } };
     /* Nothing is written for them unasked: the press asks, as it does on their week's own page. */
-    return (await weekSaves(db, profileId, program.groupId)).length >= WEEK_READING_MIN_SAVES ? { ...base, items: [], reading: null } : null;
+    return await atHome.enough() ? { ...base, items: [], reading: null } : null;
   }
   if (kind === 'quiet') {
     const shown = mine[0];
