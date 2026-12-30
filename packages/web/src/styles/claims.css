@@ -4350,7 +4350,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
  * centred as home's is. It had a size, a side and a width of its own. */
 .onb .onb-entry-bubble.waka-public-bubble { max-width: min(320px, 100%); }
 /* the bubble's own label, on the page's heading: an `h1` in a bubble is its sentence */
-.onb .waka-public-bubble .waka-public-title { font-size: var(--bubble-label); letter-spacing: normal; color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
+.onb .waka-public-bubble .waka-public-title { font-size: var(--bubble-label); letter-spacing: normal; color: color-mix(in srgb, var(--waka-on-light) 64%, transparent); }
 .onb .waka-public-bubble .waka-public-aside { margin-top: var(--sp-4); color: color-mix(in srgb, currentColor 64%, transparent); }
 
 /* The address, on the page that could not be opened: quiet words above the
@@ -5044,7 +5044,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   font-size: var(--bubble-label);
   line-height: var(--bubble-lh);
   letter-spacing: normal;
-  color: color-mix(in srgb, var(--waka-on-light) 60%, transparent);
+  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent);
 }
 /* The way to where it came from (`BubbleOf`): the name itself, with the mark of a row that opens. Its press is 44
    high, and reaches up and to the sides, so the words under it keep theirs. */
@@ -8537,7 +8537,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   margin-top: var(--sp-6);
   font-size: var(--bubble-label);
   line-height: var(--bubble-lh);
-  color: color-mix(in srgb, var(--waka-on-light) 58%, transparent);
+  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent);
   text-wrap: balance;
 }
 
@@ -9376,7 +9376,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    back in light, and the ask is its placeholder (phase 4). */
 .waka-ask-over { color: color-mix(in srgb, currentColor 72%, transparent); }
 .waka-ask-over::placeholder { color: color-mix(in srgb, currentColor 62%, transparent); opacity: 1; }
-.waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
+.waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 64%, transparent); }
 }
 @layer chrome {
 /* ═══ HOME SAYS ONE THING (founder, 2026-12-28: "too much going on") ═══
@@ -9960,8 +9960,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 /* MEASURED at 320x568 with the text at 200%: a press that did not go took three lines and ran 20px out of the bubble,
    and what their words win over was asked in half a line. */
-.jar-mouth[data-larger] .waka-ask-failed { --t-ui: 17px; flex: none; line-height: 1.25; }
-.jar-mouth[data-larger] .waka-ask-over { --t-input: 20px; flex: none; }
+.jar-mouth[data-larger] .waka-ask-failed { --ask-failed: 17px; font-size: var(--ask-failed); flex: none; line-height: 1.25; }
+.jar-mouth[data-larger] .waka-ask-over { flex: none; }
+.jar-mouth[data-larger] .waka-ask-over::placeholder { --ask-over: 0.56em; font-size: var(--ask-over); }
 /* MEASURED at 320x568: a long line behind the first stood 26px over the way to settings. Only the first line had its
    place kept; on a phone, where the bubble is as wide as the page, every one ends under the corners and scrolls. */
 @media (max-width: 599px) { :where(.jar-mouth) .jar-char-bubble:where(:not([data-opened], .jar-char-bubble--reading, :has(.waka-pair-pick), :has(> .waka-said-whole))) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); } }

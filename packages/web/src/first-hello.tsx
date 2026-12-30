@@ -26,6 +26,7 @@ import { watchForHomeScreen } from "./lib/home-screen";
 import { applyDocumentLocale, readStoredLocale, writeStoredLocale, type SupportedLocale } from "./lib/i18n";
 import "./lib/i18n/hello-words";
 import { canStandIn, wordsFor } from "./lib/i18n/words";
+import { notOpened } from "./lib/not-opened";
 import { installPebbles } from "./lib/pebble";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import "./styles/first-face.css";
@@ -171,4 +172,4 @@ async function open(): Promise<void> {
   }, 0));
 }
 
-if (typeof window !== "undefined" && window.__wakaHello) void open();
+if (typeof window !== "undefined" && window.__wakaHello) void open().catch(notOpened);

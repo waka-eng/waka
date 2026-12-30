@@ -39,7 +39,7 @@
  *     pnpm dev:local                 # terminal A — builds, then serves dist
  *     pnpm e2e:first-paint           # terminal B
  *
- * Flags: `--base-url <url>` (default http://127.0.0.1:3010),
+ * Flags: `--base-url <url>` (default http://localhost:3010),
  *        `--email <addr>` / `--password <pw>` (an account that already
  *        exists; defaults match `pnpm demo:seed`'s documented invocation).
  */
@@ -53,7 +53,7 @@ interface Args {
 
 function parseArgs(argv: string[]): Args {
   const args: Args = {
-    baseUrl: "http://127.0.0.1:3010",
+    baseUrl: "http://localhost:3010",
     email: "demo@example.test",
     password: "local-only-demo-password",
   };

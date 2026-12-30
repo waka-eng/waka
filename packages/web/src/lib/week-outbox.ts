@@ -41,6 +41,7 @@ import { forgetStoresOf } from "./device-stores";
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
 import { inspirationInputMedia } from "./inspiration-input";
+import { talkOwed } from "./talk-owed";
 import { anotherAccountHere } from "./whose-session";
 import { forgetDevice, profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
@@ -307,6 +308,8 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
     try { id = (await within(signal, (own) => fetchInspirationSaveRequest(entry.requestId, owner, own))).inspirationId; }
     catch (error) { if (!(error instanceof ApiError && error.status === 404 && error.code === "save_not_found")) throw error; }
     if (id) {
+      /* Its answer was lost, and with it whether that server knew of the talk. */
+      if (entry.input?.fromMoment) talkOwed(scope.profileId, entry.requestId, entry.input);
       try { made = await within(signal, (own) => fetchInspiration(id!, owner, own)); }
       catch (error) { throw error instanceof ApiError && error.status === 404 && !(await anotherAccountHere(scope.accountId)) ? new ApiError({ status: 410, code: "saved_item_removed", message: "That saved item was removed.", unsaid: true }) : error; }
     }

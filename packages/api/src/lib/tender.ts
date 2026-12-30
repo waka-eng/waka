@@ -115,7 +115,7 @@ export interface TenderJudgement {
 const LISTED = 'list:';
 export const onlyListed = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${sql.identifier(as)}.tender IS TRUE AND starts_with(${sql.identifier(as)}.tender_text_hash, ${LISTED}))`;
 
-/** Keeps it. Returns whether the save is judged yes now, which an earlier yes for the same words decides too. */
+/** Keeps it, one judgement of a save at a time, whoever brings it: two readers at once, or a reader and the daily sweep. Returns whether the save is judged yes now, which an earlier yes for the same words decides too. */
 export async function keepTender(db: Writer, input: TenderJudgement): Promise<{ yes: boolean; turned: boolean }> {
   const no = input.read === false && input.whole;
   const [row] = await db.execute<{ yes: boolean; turned: boolean }>(sql`WITH before AS (
@@ -125,6 +125,8 @@ export async function keepTender(db: Writer, input: TenderJudgement): Promise<{ 
         OR (i.tender_text_hash = i.evidence_text_hash AND btrim(i.text) <> ''))) AS stands
       FROM inspirations i JOIN inspiration_revisions r ON r.inspiration_id = i.id AND r.profile_id = i.profile_id
       WHERE i.profile_id = ${input.profileId}::uuid AND i.id = ${input.inspirationId}::uuid AND r.personal_revision = ${input.revision}::bigint
+      -- One at a time: another reader's yes being kept at this moment is seen and never written over, and words being changed at this moment are another state.
+      FOR NO KEY UPDATE OF i FOR SHARE OF r
     ), said AS (
       SELECT id, tender, words, kept_words, CASE WHEN ${input.read === true} OR stands OR ${input.listed} THEN true
           WHEN ${no} OR (${input.read === null} AND listed AND had_no) THEN false END AS now,

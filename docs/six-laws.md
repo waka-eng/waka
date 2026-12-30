@@ -6102,7 +6102,8 @@ they are back. A save changed in between, or a later day, opens it anew.
 **Two more of the same day.** Home never asks two things at once: each question had a rule of its own, so a new one
 stood beside the others (`one-ask.test` holds the table of who sees what). And the first one is their own (founder:
 "the first one should always say top of mind"): what came in from others stands behind it, also where the thought
-of a save stands for the first line.
+of a save stands for the first line, and so does what is asked. That there is nothing to say is said only when there is
+nothing. An offer (the film, the home screen, notices) is an ask too, and waits for the others.
 
 ### Two that lay on each other, and one more that moved: the way on under the faces, and what came to home the same week (2026-12-30)
 
@@ -6220,7 +6221,9 @@ since no reader is handed it: whoever asks only for the mark took it for any oth
 Widened lists took "과제 기일", "문제의식" and "I finally passed this exam" for a loss or an illness, and "나 없이도 세상이 잘 돌아가게
 하는 시스템" for not wanting to live. **The class: a word found inside another word, and a mark that outlived the mistake.** A
 yes that only the list gave says so, and goes with the corrected list. **Held by** `ordinary-student-lines.json` (both
-lists and the one of being hurt) and `tender.db`. **Look next** at the first new word added without its ordinary neighbours.
+lists and the one of being hurt) and `tender.db`. The same evening the mend for
+"난 죽었다" had let go of "누나 죽었다", and two judgements at one moment could write a reader's yes over: they are kept one at a time now.
+**Look next** at the first new word added without its ordinary neighbours.
 
 ### Law 12, again: disliked first is disliked second (2026-12-30)
 

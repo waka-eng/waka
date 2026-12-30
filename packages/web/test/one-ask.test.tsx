@@ -101,6 +101,8 @@ const TABLE: readonly (readonly [readonly Waits[], readonly string[]])[] = [
   [['principle', 'month'], ['month?']],
   [['principle', 'pattern'], ['principle?']],
   [['guess', 'pattern'], ['guess', 'pattern?']],
+  [['guess', 'principle'], ['guess', 'principle?']],
+  [['guess', 'principle', 'notices'], ['guess', 'principle?']],
   [['guess', 'pattern', 'month'], ['guess', 'month?']],
   [['guess', 'principle', 'pattern', 'month'], ['guess', 'month?']],
   [['reading', 'pattern'], ['reading', 'pattern?']],
@@ -141,6 +143,10 @@ const OWN_FIRST: typeof TABLE = [
   [['guess of a save', 'list'], ['guess', 'list']],
   [['said of a save', 'list'], ['said of a save', 'list']],
   [['said of a save'], ['said of a save']],
+  [['said of a save', 'pattern'], ['said of a save', 'pattern?']],
+  [['said of a save', 'principle'], ['said of a save', 'principle?']],
+  [['said of a save', 'principle', 'notices'], ['said of a save', 'principle?']],
+  [['said of a save', 'notices'], ['said of a save', 'notices?']],
   [['said of a save', 'month'], ['said of a save', 'month?']],
   [['said of a save', 'resting'], ['said of a save', 'rests']],
   [['pattern', 'list'], ['pattern?', 'list']],
@@ -163,6 +169,8 @@ describe('what is waiting, and what each dot says', () => {
     const both = await everyDot(['reading', 'consent', 'month']); expect(both).toEqual(['reading', 'month?']);
     world!.unmount(); HAS.back = null;
     const alone = await everyDot(['reading', 'consent', 'pattern']); expect(alone).toHaveLength(2); expect(alone[1]).toMatch(/^asks\?/);
+    world!.unmount(); HAS.entries = []; HAS.claims = [];
+    const guessed = await everyDot(['guess', 'consent']); expect(guessed).toHaveLength(2); expect(guessed[0]).toBe('guess');
   });
   it('the film of the evening goes before that evening’s own', async () => {
     const seen = await everyDot(['reading', 'film', 'month']); expect(seen).toEqual(['reading', 'film?']);

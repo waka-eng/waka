@@ -54,7 +54,7 @@
  *     pnpm dev:local                      # in another shell
  *     pnpm e2e:when-it-fails
  *
- * Flags: `--base-url <url>` (default http://127.0.0.1:3010), `--only <id>`,
+ * Flags: `--base-url <url>` (default http://localhost:3010), `--only <id>`,
  * `--headed`.
  */
 import { type Browser, type BrowserContext, type Page, type Route } from "playwright";
@@ -85,7 +85,7 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { baseUrl: "http://127.0.0.1:3010", only: null, headed: false, kind: "500" };
+  const args: Args = { baseUrl: "http://localhost:3010", only: null, headed: false, kind: "500" };
   for (let i = 0; i < argv.length; i += 1) {
     const [flag, inline] = argv[i]!.split(/=(.*)/s);
     const take = (): string => inline ?? argv[++i] ?? "";

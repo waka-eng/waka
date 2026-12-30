@@ -42,7 +42,7 @@
  * NO MODEL CALLS. Nothing here derives anything, so this suite is fast and
  * free, and there is no reason it should not run on every change.
  *
- *     pnpm e2e:connections [--base-url http://127.0.0.1:3010]
+ *     pnpm e2e:connections [--base-url http://localhost:3010]
  */
 import {
   health,

@@ -25,6 +25,8 @@ export interface Stays {
   spend: (...places: string[]) => void;
   /** They pressed on, and what they had answered is over. */
   pressedOn: () => void;
+  /** What they saved is said now: each dot goes where it belongs. */
+  placed: () => void;
   /** A save, or another day: everything is as it is now. */
   anew: () => void;
 }
@@ -59,6 +61,7 @@ export function useStays(owner: string, free: boolean, visit?: HomeVisit): Stays
     },
     spend: (...places) => places.forEach(place => held.current.spent.add(place)),
     pressedOn: () => held.current.spent.clear(),
+    placed: () => { held.current.order = []; },
     anew: () => { held.current.rows.clear(); held.current.spent.clear(); held.current.order = []; },
   }).current;
 }

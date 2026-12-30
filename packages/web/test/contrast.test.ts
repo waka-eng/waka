@@ -164,3 +164,26 @@ describe("the ink ramp is measured, and the reading inks clear AA", () => {
     }
   });
 });
+
+/* WAKA'S BUBBLE IS THE ONE LIT GROUND WITH DARK INK ON IT (2026-12-30). Its
+   small label was the ink at 60%, 4.4:1 at the bubble's brightest and 4.1:1 at
+   its edge, under what words that size need. A browser walk could not say so:
+   it did not know a gradient for a ground. */
+describe("the soft ink on WAKA's light", () => {
+  const claims = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8");
+  const material = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/material.css"), "utf8");
+  const contrastRatio = (a: Rgb, b: Rgb): number => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi! + 0.05) / (lo! + 0.05); };
+  const mix = (a: Rgb, b: Rgb, part: number): Rgb => ({ r: a.r * part + b.r * (1 - part), g: a.g * part + b.g * (1 - part), b: a.b * part + b.b * (1 - part) });
+  const lit = material.match(/\.chat-creature-says \{[\s\S]*?background: radial-gradient\(([\s\S]*?)\);/)![1]!;
+  const live = parseColor(token("--jar-live")).color, deep = parseColor(token("--jar-deep")).color;
+  const grounds = [...lit.matchAll(/var\(--jar-live\) ([\d.]+)%, var\(--jar-deep\)/g)].map((stop) => mix(live, deep, Number(stop[1]) / 100));
+  const ink = parseColor(claims.match(/--waka-on-light:\s*([^;]+);/)![1]!.trim()).color;
+
+  it("is read against every colour the bubble is made of", () => { expect(grounds.length).toBeGreaterThanOrEqual(4); });
+  it.each([".jar-char-bubble-of", ".onb .waka-public-bubble .waka-public-title", ".waka-intro-fine", ".waka-ask--bubble .waka-ask-failed"])("%s clears AA at every one", (selector) => {
+    const rule = claims.match(new RegExp(`(?:^|\\n)${selector.replace(/\./g, "\\.")} \\{([^}]*)\\}`));
+    const part = rule?.[1]!.match(/color: color-mix\(in srgb, var\(--waka-on-light\) ([\d.]+)%, transparent\)/)?.[1];
+    expect(part, `${selector} is not written in the soft ink`).toBeDefined();
+    for (const ground of grounds) expect(contrastRatio(mix(ink, ground, Number(part) / 100), ground)).toBeGreaterThanOrEqual(4.5);
+  });
+});
