@@ -66,10 +66,10 @@ export function askNow(chat: ApiPeopleChat, aside: ReadonlySet<string>): ApiPeop
   const both = chat.messages.some((one) => one.by === chat.me.id) && chat.messages.some((one) => one.by !== chat.me.id);
   return open.filter((ask) => ask.kind !== "names" || both).sort((a, b) => Number(a.kind === "names") - Number(b.kind === "names") || b.at.localeCompare(a.at))[0] ?? null;
 }
-/** Where the talk rests: its end, or the top of the question when that is taller than the room there is. What they are answering stays in sight. */
+/** Where the talk rests: its end, or the top of where help is, or of the question, when that is taller than the room there is. */
 function rest(node: HTMLElement): number {
-  const ask = node.querySelector<HTMLElement>("[data-people-ask]"), end = node.scrollHeight - node.clientHeight;
-  return ask && ask.offsetHeight > node.clientHeight ? Math.min(end, node.scrollTop + ask.getBoundingClientRect().top - node.getBoundingClientRect().top - 20) : end;
+  const ask = node.querySelector<HTMLElement>(".waka-people-help") ?? node.querySelector<HTMLElement>("[data-people-ask]"), end = node.scrollHeight - node.clientHeight;
+  return ask && ask.offsetHeight > node.clientHeight - 20 ? Math.min(end, node.scrollTop + ask.getBoundingClientRect().top - node.getBoundingClientRect().top - 20) : end;
 }
 /** A link opens apart from WAKA, and tells the page it opens nothing. */
 function withLinks(body: string): ReactNode {
@@ -150,6 +150,8 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
   else {
     const bright = turns.length - BRIGHT_TURNS, days = new Set(turns.map((turn) => dayKey(Date.parse(turn.at)))).size > 1;
     const mayPick = (one: ApiPeopleMessage) => pick && (pick.for === "back" ? one.by === chat.me.id : two ? one.by !== chat.me.id : one.by === pick.person);
+    /* Nearest the field; beside where help is it scrolls with it, so very large words leave help the room. */
+    const why = says && !pick ? <p className="waka-people-status" role="status">{says}</p> : null;
     inside = <>
       <header className="waka-people-head">
         <div><h2 style={two && them ? { color: `rgb(${colourLight(them.colour).join(" ")})` } : undefined}>{name}</h2><p>{say("wakaHere")}</p></div>
@@ -164,9 +166,10 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
         </div>)}
         {ask ? <PeopleAsk key={ask.id} ask={ask} me={chat.me.colour} group={!two} them={name} locale={locale} busy={talk.busy} onAnswer={(value) => void answer(value)}
           onBack={() => void talk.act(() => takeAnswerBack(id, ask.id)).then((done) => { if (did(done) && ask.mine?.text && !draft) setDraft(ask.mine.text); })} onAside={() => setAside(new Set([...aside, ask.id]))} /> : null}
+        {talk.help ? <p className="waka-people-help waka-people-help--in" role="alert">{talk.help}</p> : null}
+        {talk.help ? why : null}
       </div>
-      {talk.help ? <div className="waka-people-help waka-people-help--in" role="alert"><p>{talk.help}</p><button type="button" className="waka-people-row" data-people-act="helped" onClick={talk.helped}>{say("close")}</button></div> : null}
-      {says && !pick ? <p className="waka-people-status" role="status">{says}</p> : null}
+      {talk.help ? null : why}
       <PeopleSeats chat={chat} />
       <footer className="waka-people-foot">{pick ? <div className="waka-people-picking">
         <p role="status">{say(pick.for === "back" ? "backPick" : "reportPick")}{pick.for === "back" ? <small>{say("backFine")}</small> : null}</p>

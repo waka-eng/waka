@@ -116,11 +116,8 @@ button.waka-people-word { min-height: var(--sp-44); padding: var(--sp-8) var(--s
 .waka-people-picking { display: grid; justify-items: center; gap: var(--sp-4); }
 .waka-people-picking > p { margin: 0; font-size: var(--t-ui); line-height: 1.5; text-align: center; }
 .waka-people-picking small { display: block; color: var(--ink-label); font-size: var(--t-meta); }
-.waka-people-help--in { flex: none; max-height: 40%; overflow-y: auto; margin-bottom: var(--sp-10); font-size: var(--t-ui); line-height: 1.55; }
-.waka-people-help--in { padding-bottom: var(--sp-2); }
-.waka-people-help--in > p { margin: 0; }
-.waka-people-help--in > .waka-people-row { margin-left: calc(-1 * var(--sp-14)); }
 .waka-people-plan small { display: block; color: var(--ink-label); font-size: var(--t-meta); }
+.waka-people-help--in { flex: none; margin: var(--sp-12) 0; font-size: var(--t-ui); line-height: 1.55; overflow-wrap: anywhere; }
 .waka-people-plan { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-8); margin-top: var(--sp-8); padding-left: var(--sp-14); border-radius: var(--sp-14); background: color-mix(in srgb, var(--ink) 6%, transparent); font-size: var(--t-ui); }
 .waka-people-plan > p { flex: 1 1 60%; margin: var(--sp-8) 0; line-height: 1.5; }
 .waka-people-plan > span { display: flex; margin-left: auto; }

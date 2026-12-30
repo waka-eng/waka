@@ -76,7 +76,7 @@ it("nobody is a number: a group's page and who is in it carry none", async () =>
 it("what was refused stays in the field and says why, with where help is beside it when there is pain in it", async () => {
   chat = talk({ asks: [] }); await open(); refuse = { status: 400, code: "words_held", help: "도움이 있는 곳" }; await write("hello"); await press("send");
   expect(field().value).toBe("hello"); expect(q(".waka-people-status")!.textContent).toBe(ko.heldWords); expect(q(".waka-people-help")!.textContent).toContain("도움이 있는 곳");
-  await press("helped"); expect(q(".waka-people-help")).toBeNull(); expect(field().value).toBe("hello");
+  refuse = null; await write("other words"); expect(q(".waka-people-help"), "it stays while they write").toBeTruthy(); await press("send"); expect(q(".waka-people-help")).toBeNull();
 });
 it("pressed again after nothing came back, it is the same message", async () => {
   chat = talk({ asks: [] }); await open(); refuse = { status: 503, code: "" }; await write("hello"); await press("send"); refuse = null; await press("send"); expect(sent).toHaveLength(2); expect(new Set(sent.map(([, body]) => body.id)).size).toBe(1); expect(field().value).toBe("");

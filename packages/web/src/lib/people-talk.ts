@@ -19,9 +19,8 @@ export interface PeopleTalkNow {
   /** Not reached yet; it asks again by itself. `gone`: there is no such talk for them. */
   state: "loading" | "unread" | "gone" | "here";
   busy: boolean;
-  /** Where help is, for the writer alone, until they put it away. */
+  /** Where help is, for the writer alone. It stands at the end of the talk until something else of theirs is sent. */
   help: string | null;
-  helped(): void;
   read(): void;
   older(): Promise<void>;
   /** One press. Refused or not, where help is comes with it. True once it went through; otherwise why, as the server's code. */
@@ -81,7 +80,7 @@ export function usePeopleTalk(id: string): PeopleTalkNow {
     press.current = null;
     if (!alive.current) return;
     setChat((was) => was && { ...was, messages: [...was.messages.filter((one) => one.id !== message.id), message] });
-    if (near) setHelp(near);
+    setHelp(near ?? null);
   });
   const older = async () => {
     const first = chat?.messages[0];
@@ -89,5 +88,5 @@ export function usePeopleTalk(id: string): PeopleTalkNow {
     const page = (await fetchPeopleChat(id, first.id)).chat;
     if (alive.current) setChat((was) => was && was.messages[0]?.id === first.id ? { ...was, messages: [...page.messages, ...was.messages], older: page.older } : was);
   };
-  return { chat, state, busy, help, helped: () => setHelp(null), read, older, act, send };
+  return { chat, state, busy, help, read, older, act, send };
 }
