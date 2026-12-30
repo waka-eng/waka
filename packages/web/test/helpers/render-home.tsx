@@ -335,7 +335,7 @@ export async function openWritingPage(container: HTMLElement): Promise<void> {
   await act(async () => door.click());
 }
 
-export async function mountWorld(facts: WorldFacts, options: { still?: boolean | null; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
+export async function mountWorld(facts: WorldFacts, options: { still?: boolean | 'later' | null; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
   const { default: HomePage } = await import("../../src/pages/Home");
   const { AuthProvider } = await import("../../src/lib/auth-context");
   /* Every page home opens is in hand before anyone presses, as it is for a

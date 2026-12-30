@@ -2386,7 +2386,16 @@ the pair lays its cards by itself, so it takes only what was judged clear in the
 has judged is offered by the lists (`fit-to-show.ts`) and only a yes is left out. So it is with the
 lines of a film, which they pick too (`lib/reports.ts`).
 
-**Where they go by choice nothing changes:** its own page, 비슷한 메모, search, a chat on it. That
+**At home a no is needed too** (2026-12-30), wherever WAKA says something of theirs back by itself. A
+line of yesterday's comes back only when every inspiration of that day was judged no (`mayRecall`). A
+new one is joined to an earlier one only when it was judged no, and the earlier one too; in a written
+line either may be from before anybody was asked (`JUDGED_SINCE`), if our lists find nothing in it. A yes
+ends "잘 들었어요" over their words, and puts off "캡처나 메모도 있죠?" for a day (`later`, beside `still`,
+told to the person's own page only). The risk that stays: an old one that speaks of pain in words no list
+knows, which nobody has judged, can still be named in a line written about another.
+
+**Where they go by choice nothing changes:** its own page, search, a chat on it. Only 비슷한 메모 is not
+there, on its page or with it on another's: nobody asked for that. That
 chat begins with their words and WAKA waits: no opener is asked for. A reply does not
 bring one into a talk of something else: "아빠한테 맞았다" stays out while they ask what to give
 아빠 for his birthday. It comes when what they wrote is about that very thing: a word in both that
@@ -3431,6 +3440,7 @@ model against treating it as instructions.
 |---|---|---|
 | `MODEL_BUDGET_WINDOW_MS` | 3600000 | The sliding window every count is taken over (1 hour) |
 | `MODEL_BUDGET_JOBS_PER_ACCOUNT` | 60 | Job **starts** one account may take per window — see below for what a start is, and is not |
+| `MODEL_BUDGET_STARTS_HELD_BACK` | 10 | The last of those starts, for work a person is looking at the screen for; everything else stops at 50 |
 | `MODEL_BUDGET_RELEASE_MARGIN_MS` | 1000 | Nudge past the start that frees a slot, so a wake-up cannot re-read the same boundary |
 | `COHORT_SPEND_RECHECK_MS` | 3600000 | At a cohort's or a student's monthly ceiling, how long model jobs wait before the queue looks again (1 hour). The ceilings are `COHORT_MODEL_CEILING_USD` in the same file, only with `WAKA_COHORTS=1`; saves are always kept |
 
@@ -3439,6 +3449,16 @@ spend. Before claiming anything, the drain reads which account owns the head
 of the queue and counts what that account has already started inside the
 window. When the budget is gone it pushes that account's whole due backlog to
 the moment the window frees a slot, and serves somebody else instead.
+
+**The last ten are for somebody who is waiting** (2026-12-30). Ten pictures
+spent the whole hour before a word was said, and a reply waited for the next
+one. So work nobody is looking at stops at 50 starts, of any kind, and only
+these may take the last ten: a chat reply, the week in one sentence somebody
+pressed for, and the thought about the newest inspiration while it is fresh
+(`someoneIsWaiting`, `queue.ts`). The ceiling is still 60. A picture saved past
+50 is read when the hour frees, and what WAKA says of it comes then too. Chat's
+own limit is twenty replies an hour, so talk alone leaves the rest at least
+thirty starts in every hour.
 
 Nothing is refused and nothing is dropped: a deferred job is a pending job
 whose `run_after` is later, which is the mechanism retry backoff already uses.
@@ -3467,11 +3487,12 @@ believed to be stronger than it is protects nothing:
   earlier failed attempts. Legacy job snapshots remain a fallback when no run
   records that start; overwritten historical starts cannot be reconstructed.
   Review-answer and chat dispatches retain their dedicated meters and are not
-  double-counted as ordinary queue starts. Run records expire after two days,
+  double-counted as ordinary queue starts; a reply claimed and not sent yet
+  holds its place. Run records expire after two days,
   cleaned by the existing daily maintenance event, with no new polling.
-- **A throughput throttle, not an invoice ceiling.** The admission peek and
-  claim remain separate, so concurrent workers can slip past the hourly
-  threshold; stale-lease reclaim retains its existing grandfathered treatment.
+- **A throughput throttle, not an invoice ceiling.** The claim counts the
+  account again, one claim at a time, so two workers never both take its last
+  start; stale-lease reclaim retains its existing grandfathered treatment.
   One job can purchase several model calls, depending on stage, candidate
   matches and reviews. These counts are not a hard dollar cap or proof of
   exact billing. Actual provider usage remains separate operational telemetry.

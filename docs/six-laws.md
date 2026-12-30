@@ -655,7 +655,6 @@ this".
 that duplicate visible text; empty states that explain the obvious; field
 hints on the settings page; every count and every number on screen.
 
-
 2026-12-10, *"sending showing in 2 places"*: one message in flight said
 "Sending…" under its own bubble and again in WAKA's waiting row, with "Send
 again" in the pill beneath both. **One state, one place, and the place is the
@@ -726,7 +725,6 @@ word; nothing plays under reduced motion.
 **Where else to look:** a principle and its saves; the weekly card (it still
 prints the line alone, by design, and its saves stay ids); any sentence
 WAKA says about the person that retells something they can be shown instead.
-
 
 2026-12-26, *"I took screenshots of all the things that look 'off'"* and
 *"The experience just isnt too great imo"* (the first-run pages): the first
@@ -3556,8 +3554,6 @@ crossing: the three fading into the pair (the same two texts in new places,
 with nothing saying they are the same ones).
 Held by `pair-to-find.test.tsx` and `inspirations-pair.db.test.ts`.
 
-
-
 2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
 적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무
 이상해..ㅋㅋ". The first line was good and by the third turn WAKA was asking
@@ -5564,6 +5560,24 @@ The same walk: what was saved today was 오늘 on the thought's own page and 12�
 their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은 그대로예요; and what they chose for today opened a
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
+
+### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
+
+Found by walking one line of loss, in words no list knows, through a day with a reader that says yes. It was
+left alone everywhere the server decides; but home said it back ("잘 들었어요", their words lit), asked for
+screenshots, joined it to another when the reader was down, named it under 비슷한 메모, and opened the next morning
+on 어제 "…". **The class: a place that decides from its own words, or before anybody has judged.** Each asks the
+server now, and what is not judged is not said; only where it is their first few does "잘 들었어요" stand until the
+answer comes. Nothing says why. **Held by** `save-close.db`, `inspirations-pair.db`, `last-words-home`,
+`day-one-import`, `own-words`. **Look next** at anything new that quotes them from what the phone holds.
+
+### Every press is answered, again: a word said after ten pictures (2026-12-30)
+
+January 10's walk: two of five said something to WAKA right after ten pictures, and were answered an hour later. The
+reply was first in line; the hour was already spent. **The class: an order cannot give what is gone.** The last ten
+starts of an hour are now only for somebody looking at the screen: a reply, the week they pressed for, and the line
+about the newest inspiration. The hour is no larger. Pictures past fifty are read when it frees.
+**Held by** `someone-is-waiting`. **Look next** at a new picture saved past fifty: its line waits on its reading.
 
 ### Law 5 and Law 7, again: the bubble is only what is said (2026-12-30)
 

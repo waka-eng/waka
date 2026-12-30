@@ -196,6 +196,14 @@ it('lands a pick that comes back after the ask has gone', async () => {
   expect(vi.mocked(createInspiration)).toHaveBeenCalledTimes(1);
 });
 
+it('waits for another day when the server says so, and until it has said', async () => {
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS, { still: 'later' }); await settle();
+  expect(bubble()).not.toContain(ASK);
+  world.unmount(); world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(ASK);
+});
+
 it('waits for the first ask for a hunch before asking for imports', async () => {
   FACTS.inspirations = [ONE];
   let answer!: (value: null) => void;
