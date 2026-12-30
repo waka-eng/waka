@@ -22,7 +22,6 @@ import { prefersStillness } from "../lib/motion";
 import { textLang } from "../lib/text-lang";
 import { useShareImage, type HowItWent, type ShareNotice } from "../lib/use-share-image";
 import { BackChevron } from "./BackChevron";
-import { HomeActionIcon } from "./HomeActionIcon";
 
 /** The most a frame may move the film on. A slow phone sees a slower film, never a torn one. */
 const LONGEST_FRAME_MS = 120;
@@ -120,7 +119,7 @@ export function FilmStage({ script, pictures, locale, onLeave: leave, told }: { 
       <div className="waka-film-asides">{over && !still ? <button type="button" onClick={() => setRound(n => n + 1)}>{say("filmAgain")}</button> : null}</div>
       <div className="waka-film-bar"><BackChevron locale={locale} className="waka-home-bar-round waka-home-bar-back" onBack={leave} />
         {over ? <div className="waka-film-acts" aria-busy={Boolean(wanted) || busy}>
-          {posts ? <button type="button" aria-disabled={wanted !== null || busy || undefined} onClick={() => go("post")}><HomeActionIcon kind="share" />{say("filmPost")}</button> : null}
+          {posts ? <button type="button" aria-disabled={wanted !== null || busy || undefined} onClick={() => go("post")}>{say("filmPost")}</button> : null}
           {canDownload ? <button type="button" aria-disabled={wanted !== null || busy || undefined} onClick={() => go("save")}>{say("filmSave")}</button> : null}
         </div> : null}
       </div>

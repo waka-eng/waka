@@ -606,18 +606,18 @@ export function InspirationComposer(props: {
      the page itself, top-left under the day, and the bar waits on the keys.
      A desk keeps the quick paper, which it has the room to float. */
   const phone = useMediaQuery('(max-width: 899px)');
-  const [openedByHand, setOpened] = useState(grown);
-  const opened = phone || openedByHand;
+  const [hasGrown, setOpened] = useState(grown);
+  const opened = phone || hasGrown;
   useEffect(() => { if (grown) setOpened(true); }, [grown]);
   /* A different draft starts as what it is, quick or open. */
   const openedFor = useRef(props.draftKey);
   useEffect(() => { if (openedFor.current !== props.draftKey) { openedFor.current = props.draftKey; setOpened(grown); } }, [props.draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useRef<ComposeActions>(null);
   const [more, setMore] = useState(false);
-  /* Under 375px (see the stylesheet's MEASURED note), Camera is in More. */
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 389px)').matches));
+  /* Where the row has no room for it (see the stylesheet's MEASURED note), Camera is in More. */
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 439px)').matches));
   useEffect(() => {
-    const query = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 389px)') : undefined;
+    const query = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 439px)') : undefined;
     if (!query) return undefined;
     const update = () => setNarrow(query.matches);
     query.addEventListener?.('change', update);
@@ -852,22 +852,20 @@ export function InspirationComposer(props: {
       {/* BACK, the one way out, keeps the draft (Law 2: always in sight). */}
       <BackChevron locale={props.locale} className="chat-back-now waka-compose-back" onBack={later} />
       <NoteBar
-      /* ONE ROW, TWO SETS (2026-11-30, the J boards). A phone, in the order
-         it reaches for them: Photos, Camera, Voice, More (Paste, Link, File,
-         Quote), Paste while it is empty, then Save. A desk: Photos, Voice, Link, File, then "Open as
-         a page" while it is a quick note, or Later once it is a page, then
-         Save. The stylesheet shows each set at its width; every press is
-         the same element on both. */
+      /* ONE ROW, TWO SETS (2026-11-30). A phone: Photos, Voice, More, Paste while it is empty, then
+         Save; Camera beside Photos where there is room for it. A desk: Photos, Voice, File, Save.
+         A MARK OF OUR OWN SAYS ITS WORD (2026-12-30; the founder: "이모콘만 있으니깐 뭐가 뭔지 모르겠음"):
+         a picture, a camera and a microphone everybody reads, and the rest are their words. Two
+         went: Link, since an address typed or pasted is a card already ("/" still begins one, and
+         on a phone More does), and "Open as a page", since the page opens as it is written on. */
       tools={props.noteBar ? <>
-        <NoteBarAttach photoLabel={say('worldAddPhoto')} fileLabel={say('worldAddFile')} disabled={blocked} multiple
+        <NoteBarAttach photoLabel={say('worldAddPhoto')} fileLabel={say('worldAddFile')} fileWord={say('worldComposeSlashFile')} disabled={blocked} multiple
           cameraLabel={say('worldComposeCamera')} openers={attach} cameraClassName="waka-compose-phone waka-compose-camera" fileClassName="waka-compose-desk"
           between={<>
             <span ref={micBox} className="waka-compose-mic">{props.noteBar.mic}</span>
-            <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeAddLink')} title={say('worldComposeAddLink')} disabled={blocked}
-              onMouseDown={event => event.preventDefault()} onClick={() => page.current?.add('link')}><HomeActionIcon kind="link" /></button>
             <span className="waka-compose-more waka-compose-phone">
-              <button ref={moreButton} type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} title={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={more} disabled={blocked}
-                onMouseDown={event => event.preventDefault()} onClick={() => setMore(open => !open)}><HomeActionIcon kind="more" /></button>
+              <button ref={moreButton} type="button" className="waka-dock-tool waka-dock-word" aria-haspopup="menu" aria-expanded={more} disabled={blocked}
+                onMouseDown={event => event.preventDefault()} onClick={() => setMore(open => !open)}>{say('worldComposeMore')}</button>
               {more ? <span ref={moreMenu} className="waka-compose-more-menu" role="menu" aria-label={say('worldComposeMore')}
                 onKeyDown={event => {
                   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMore(false); moreButton.current?.focus(); return; }
@@ -884,7 +882,6 @@ export function InspirationComposer(props: {
                     then, so the menu's first item is always one you can see). */}
                 {narrow ? <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.camera(); }}><HomeActionIcon kind="camera" />{say('worldComposeCamera')}</button> : null}
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); void pasteFromClipboard(); }}><HomeActionIcon kind="paste" />{say('worldComposePaste')}</button>
-                {opened ? null : <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.focus(); setOpened(true); }}><HomeActionIcon kind="expand" />{say('worldComposeOpenPage')}</button>}
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('link'); }}><HomeActionIcon kind="link" />{say('worldComposeSlashLink')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); attach.current?.files(); }}><HomeActionIcon kind="file" />{say('worldComposeSlashFile')}</button>
                 <button type="button" role="menuitem" onMouseDown={event => event.preventDefault()} onClick={() => { setMore(false); page.current?.add('quote'); }}><HomeActionIcon kind="quote" />{say('worldComposeSlashQuote')}</button>
@@ -893,19 +890,13 @@ export function InspirationComposer(props: {
             {/* WHAT THEY COPIED, WHILE THE PAPER IS EMPTY (2026-12-30): one press where More then
                 Paste was two. It stands last, so nothing beside it moves when it goes. More keeps
                 its own, for later and because there the mark has its word. */}
-            {!props.text && !props.media.length && props.recording.phase === 'idle' ? <button type="button" className="waka-dock-tool waka-compose-phone waka-compose-paste" aria-label={say('worldComposePaste')} title={say('worldComposePaste')} disabled={blocked}
-              onMouseDown={event => event.preventDefault()} onClick={() => { pasteTarget.current = null; void pasteFromClipboard(); }}><HomeActionIcon kind="paste" /></button> : null}
+            {!props.text && !props.media.length && props.recording.phase === 'idle' ? <button type="button" className="waka-dock-tool waka-dock-word waka-compose-phone waka-compose-paste" disabled={blocked}
+              onMouseDown={event => event.preventDefault()} onClick={() => { pasteTarget.current = null; void pasteFromClipboard(); }}>{say('worldComposePaste')}</button> : null}
           </>}
           onPhotos={props.onFiles} onFiles={props.onDocuments} />
       </> : null}
       state={props.noteBar?.state}
-      action={<>
-        {/* OPEN AS A PAGE, on a desk, while it is a quick paper (a phone has
-            it in More). It only opens the page; the words and caret stay. */}
-        {opened || !props.noteBar ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} title={say('worldComposeOpenPage')} disabled={blocked}
-          onMouseDown={event => event.preventDefault()} onClick={() => { page.current?.focus(); setOpened(true); }}><HomeActionIcon kind="expand" /></button>}
-        {props.noteBar?.save}
-      </>} /></div>}
+      action={props.noteBar?.save} /></div>}
     </div>
     {/* THE PILL IN THE BOTTOM-LEFT CORNER IS GONE, AND SO IS THE CORNER.
         Founder, twice, about that corner — "I don't like this thing on the

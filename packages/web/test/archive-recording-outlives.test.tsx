@@ -187,7 +187,7 @@ async function recordOn(id: string) {
   expect(record, "the open note offers no Record").toBeTruthy();
   await act(async () => record!.click());
   await settle(2);
-  expect(q('.waka-dock-tool--live[aria-label="Done"]'), "the recording did not start").toBeTruthy();
+  expect(q('.waka-dock-tool--live'), "the recording did not start").toBeTruthy();
 }
 
 it("attaches the clip to its note when the archive is closed with Close mid-recording", async () => {
@@ -246,7 +246,7 @@ it("attaches the clip to its note when the browser's Back leaves only the note",
   await settle(2);
   expect(archiveOpen(), "Back from a note should leave the note, not the archive").toBe(true);
   expect(q(".waka-over--note"), "the note is still open after Back").toBeNull();
-  expect(q('.waka-dock-tool--live[aria-label="Done"]'), "the recording is still live with its note gone").toBeNull();
+  expect(q('.waka-dock-tool--live'), "the recording is still live with its note gone").toBeNull();
   await deliverStops();
   expect(S.finalized, "the clip did not reach its note").toEqual(["own-1"]);
   expect(S.presigned).toEqual([VIEWER_ID]);
@@ -480,7 +480,7 @@ it("says a clip's note was deleted here, and keeps the clip for its restore", as
   await openArchive();
   await recordOn("own-1");
   S.failFinalize = 1;
-  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live[aria-label="Done"]')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live')!.click());
   await deliverStops();
   expect(tryAgainOn(q(".waka-clip-failed")), "the failed clip offered no Try again").toBe(true);
   await openNoteActions();
@@ -505,7 +505,7 @@ it("does not send a clip to a note whose delete is pending", async () => {
   await openArchive();
   await recordOn("own-1");
   S.failFinalize = 1;
-  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live[aria-label="Done"]')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live')!.click());
   await deliverStops();
   const presignedBefore = S.presigned.length;
   S.holdDelete = true; // the request is out and not answered
@@ -549,7 +549,7 @@ it("does not let a note be deleted while its clip is on its way", async () => {
   await openArchive();
   await recordOn("own-1");
   S.holding = true;
-  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live[aria-label="Done"]')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live')!.click());
   await deliverStops();
   await openNoteActions();
   const erase = () => q<HTMLButtonElement>('[aria-label="Delete"]');
@@ -592,12 +592,12 @@ it("re-points the open note when its clip lands in the same render as another no
   S.holding = true;
   /* a clip for note A, then one for note B, both still uploading */
   await recordOn("own-1");
-  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live[aria-label="Done"]')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live')!.click());
   await deliverStops();
   await act(async () => q<HTMLButtonElement>('.waka-note-row > .waka-compose-back')!.click());
   await settle(2);
   await recordOn("own-0");
-  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live[aria-label="Done"]')!.click());
+  await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live')!.click());
   await deliverStops();
   expect(S.heldFinalizes, "both uploads should be waiting").toHaveLength(2);
   /* back on note A, which does not yet know about its clip */

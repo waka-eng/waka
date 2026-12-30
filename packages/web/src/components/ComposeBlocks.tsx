@@ -136,7 +136,7 @@ export interface ComposeBlocksProps {
   renderMedia: (item: InspirationDraftMedia) => ReactNode;
   removeLinkLabel: (site: string) => string;
   onSlash: (choice: Exclude<SlashChoice, 'quote' | 'link'>) => void;
-  /** The bar's Link, More and "Open as a page" act on the page through this. */
+  /** More acts on the page through this. */
   actions?: Ref<ComposeActions>;
 }
 

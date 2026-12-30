@@ -70,7 +70,7 @@
 .waka-people-head > div { min-width: 0; }
 .waka-people-head h2 { margin: 0; color: var(--ink); font-size: var(--t-page-body); font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
 .waka-people-head p { margin: 0; color: var(--ink-label); font-size: var(--t-meta); line-height: 1.5; }
-.waka-people-talk .waka-people-dots { flex: none; width: var(--sp-44); height: var(--sp-44); margin: calc(-1 * var(--sp-6)) calc(-1 * var(--sp-10)) 0 0; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: var(--t-page-body); cursor: pointer; }
+.waka-people-talk .waka-people-dots { flex: none; min-width: var(--sp-44); height: var(--sp-44); margin: calc(-1 * var(--sp-6)) calc(-1 * var(--sp-10)) 0 0; padding: 0 var(--sp-10); white-space: nowrap; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: var(--t-ui); cursor: pointer; }
 .waka-people-said { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 calc(-1 * var(--sp-10)); padding: var(--sp-20) var(--sp-10) var(--sp-12); outline: none; mask-image: linear-gradient(transparent, #000 var(--sp-20)); }
 .waka-people-said::before { content: ""; flex: 1 1 auto; }
 .waka-people-said > * { flex: none; }

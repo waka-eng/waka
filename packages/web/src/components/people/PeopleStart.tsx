@@ -19,7 +19,6 @@ import { textLang } from "../../lib/text-lang";
 import { usePageFollowsKeyboard } from "../../lib/use-page-follows-keyboard";
 import { ChatBar } from "../ChatBar";
 import { DialogSurface } from "../DialogSurface";
-import { HomeActionIcon } from "../HomeActionIcon";
 import { SurfaceHeader } from "../SurfaceHeader";
 import { PeopleAround, PeopleSeenAs } from "./PeopleAround";
 import "../../styles/people.css";
@@ -69,7 +68,7 @@ export function PeopleStart({ locale, made: given = null, onClose, onMade }: { l
           hand={<button type="button" className="waka-people-hand" data-people-act="pick-one" onClick={pick}><span>{say("pickOne")}</span></button>}>{near}</PeopleAround>
         <footer className="waka-people-foot">
           <PeopleSeenAs as={as} colour={null} locale={locale} onChange={setAs} />
-          <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="begin" aria-label={say("send")} title={say("send")} disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => void begin()}><HomeActionIcon kind="send" /></button>}>
+          <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="begin" disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => void begin()}>{say("startNext")}</button>}>
             <label className="chat-input-label"><span>{say("startAsk")}</span><textarea ref={field} rows={1} dir="auto" lang={textLang(draft)} value={draft} maxLength={TOPIC_MAX} placeholder={say("answerHint")} onChange={(event) => { setDraft(event.target.value); setSays(null); }} /></label>
           </ChatBar>
         </footer>

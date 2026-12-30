@@ -23,6 +23,8 @@ const line = z.string().min(1).max(4_000);
 const giveSchema = z.object({ kind: z.enum(LINE_REACTIONS), line, days: z.array(day).max(6).optional(), to: z.enum(ANSWERED).optional() }).strict()
   /* Only what is held out for such a sentence: a yes about the person is never given to an idea. */
   .refine(({ kind, to }) => !to || HELD_OUT_FOR[to].includes(kind));
+/** One pressed before WAKA was closed, and sent when it was opened again (`felt-unsent.ts`). */
+const agoSchema = z.object({ ago: z.coerce.number().int().min(0).max(8 * 86_400_000), over: z.enum(LINE_REACTIONS).or(z.literal('none')).optional() });
 const takeSchema = z.object({ line }).strict();
 const daySchema = z.object({ day }).strict();
 /** A day of theirs is never further than this from the server's. */
@@ -36,9 +38,9 @@ export function createLineReactionRoutes(getDatabase: typeof getDb): Hono<AuthEn
     return next();
   });
   const answer = async (c: Context<AuthEnv>, input: { kind: LineReactionKind | null; line: string; days?: string[]; to?: Answered }) => {
-    const session = c.get('session');
+    const session = c.get('session'), late = agoSchema.safeParse(c.req.query());
     try {
-      const result = await setLineReaction(getDatabase(), { ...input, accountId: session.account.id, profileId: session.profile.id, entryId: c.req.param('entryId')! });
+      const result = await setLineReaction(getDatabase(), { ...input, ...(late.success ? { late: late.data } : {}), accountId: session.account.id, profileId: session.profile.id, entryId: c.req.param('entryId')! });
       if (result.status === 'missing') return c.json({ error: 'Entry not found' }, 404);
       if (!('reaction' in result)) return c.json({ error: 'This wording changed. Read it again before responding.', code: 'line_changed' }, 409);
       return c.json({ reaction: result.reaction }, 200);

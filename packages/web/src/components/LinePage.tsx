@@ -209,7 +209,7 @@ export function LinePage({ content, arrives, from, locale, asking, gesture = nul
       {/* What came, for somebody who does not see it come. */}
       {content?.beside || turned.current ? <p className="sr-only" role="status">{turned.current ? `${saves[0]?.words ?? ''} ${content?.line ?? ''}` : ''}</p> : null}
       <ChatBar locale={locale} onBack={onBack} className="chat-list-bar" action={writing ? <span className="waka-line-marks" /> : acts.length || content?.share ? <span className="waka-line-marks">
-        {content?.share ? <button type="button" className="waka-home-bar-round waka-line-share waka-says-word" onClick={content.share}><HomeActionIcon kind="share" /><span>{say('worldShare')}</span></button> : null}
+        {content?.share ? <button type="button" className="waka-home-bar-round waka-line-share waka-says-word" onClick={content.share}><span>{say('worldShare')}</span></button> : null}
         {acts.length ? <LineMore locale={locale} acts={acts} /> : null}</span> : undefined} />
     </DialogSurface>
   </div>;

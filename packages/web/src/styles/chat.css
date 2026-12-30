@@ -1546,18 +1546,19 @@
 }
 .chat-pill[data-note-bar] .waka-note-bar-tools .waka-dock-tool svg, .chat-pill[data-note-bar] .waka-note-bar-row > .chat-dictate svg { width: var(--sp-20); height: var(--sp-20); }
 .chat-pill[data-note-bar] .waka-note-bar-tools .waka-dock-tool:disabled { opacity: 0.4; }
-/* THE SEND ARROW: a round 44px press at the pill's end, an outline that
-   lights (edge and glow) once there is something to send. Never filled. */
+/* SEND, IN ITS WORD: a 44px press at the pill's end, an outline that lights (edge and glow)
+   once there is something to send. Never filled. The microphone that stands there on a phone
+   until then is as wide, and so is Stop, so ＋ and the words do not move at the first letter. */
+.chat-pill[data-note-bar] .waka-note-bar-row > .chat-dictate { width: var(--sp-64); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble {
-  flex: none; display: inline-grid; place-items: center; width: auto; min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44);
+  flex: none; display: inline-grid; place-items: center; width: auto; min-width: var(--sp-64); height: var(--sp-44); min-height: var(--sp-44);
   margin: 0; padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
-  color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; white-space: nowrap;
+  /* MEASURED at 320 with the text at 200%: "들어가기" at 26px left 46px to write in, one letter a line. */
+  color: var(--ink-soft); font-family: var(--waka-face); --bar-word: min(var(--t-ui), 18px); font-size: var(--bar-word); font-weight: 400; white-space: nowrap;
   box-shadow: inset 0 0 0 1px var(--compose-rule); opacity: 1;
 }
-.chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble svg { width: var(--sp-20); height: var(--sp-20); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble[data-ready] { color: var(--ink); box-shadow: var(--act-ring); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble:disabled { opacity: var(--act-off); }
-.chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble.chat-send--stop svg { width: var(--sp-18); height: var(--sp-18); }
 /* ═══ THE CHATS LIST'S FOOT (founder, 2026-12-27, on a desktop: "새 대화도
    버튼 좀 쓸데없이 큰 듯") ═══ New chat was a pill of two words, 118 by 74
    with its shadow, alone at the centre of the bar's line with the "<" 240px
@@ -1567,16 +1568,22 @@
    so the line holds the way out at one edge of the column and the door at
    the other. No pill is drawn around it: the circle is the material.
    REPLACES "it HUGS ITS TWO WORDS" (2026-12-09, "isnt this new chat button
-   too big lol"), which fitted the pill to its words and left it a pill. */
+   too big lol"), which fitted the pill to its words and left it a pill.
+   A PILL WITH ROOM AT ITS SIDES (2026-12-30): its words were 49 and 58 of the
+   circle's 64, edge to edge. They are the size of every other word at a foot
+   now, 43 and 58, with 10px each side and never less: 64 in Korean, so search
+   did not move, and 79 in English, where it gave 15px (`--new-chat`). */
+.waka-over--chats { --new-chat-word: min(var(--t-ui), 18px); --new-chat: max(var(--bar-height), 3.3 * var(--new-chat-word) + var(--sp-20)); }
+.waka-over--chats:lang(en) { --new-chat-word: min(var(--t-ui), 14px); --new-chat: max(var(--bar-height), 4.5 * var(--new-chat-word) + var(--sp-20)); }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar] {
-  grid-column: 2 / -1; justify-self: end; flex: none; width: var(--bar-height); min-width: 0; min-height: var(--bar-height); padding: 0;
-  border-radius: 50%; background: none; box-shadow: none;
+  grid-column: 2 / -1; justify-self: end; flex: none; width: var(--new-chat); min-width: 0; min-height: var(--new-chat-height, var(--bar-height)); padding: 0;
+  border-radius: var(--bar-radius); background: none; box-shadow: none;
 }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar]::before { content: none; }
-.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: var(--bar-height); height: var(--bar-height); gap: 0; }
-/* Its words are home's bar's (`--bar-word`), as large as the circle holds. */
-.chat-list-new { --bar-word: min(var(--t-body), 18px); padding: 0; font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
-.chat-list-new:lang(en) { --bar-word: min(var(--t-ui), 14px); }
+.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: 100%; height: var(--new-chat-height, var(--bar-height)); gap: 0; }
+/* MEASURED at 1728x1000: alone at the foot there, it is no taller than a line page's words. */
+@media (min-width: 900px) { .waka-over--chats { --new-chat-height: var(--sp-44); } }
+.chat-list-new.waka-home-bar-round { --bar-word: var(--new-chat-word); width: 100%; height: 100%; padding: 0; border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new, .waka-line-marks) { display: none; }
 /* WHAT SCROLLS UNDER THE FOOT GOES INTO THE NIGHT (MEASURED at 1440x900 with
    ten chats: a row's words stood between the "<" and the door, and under

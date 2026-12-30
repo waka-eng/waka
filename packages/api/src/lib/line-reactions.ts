@@ -66,12 +66,16 @@ export async function setLineReaction(db: Db, input: { accountId: string; profil
   /** What the sentence did, and so which word they pressed (`line-answers.ts`). It changes nothing a face does. */
   to?: Answered;
   /** The days it already stood first on the device that asks. */
-  days?: readonly string[] }): Promise<ReactionResult> {
+  days?: readonly string[];
+  /** Pressed this long ago, and only now arrived. What they answered since stands; `over` was on its way then, and is no such answer. */
+  late?: { ago: number; over?: LineReactionKind | 'none' } }): Promise<ReactionResult> {
+  const at = input.late && new Date(Date.now() - input.late.ago);
   const { profileId, kind } = input;
   const result = await db.transaction(async (tx): Promise<ReactionResult & { woke?: boolean }> => {
     /* One press at a time for one person: two devices pressing at once end on one reaction, not two. */
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`line-reaction:${profileId}`}, 0))`);
-    const before = await standing(tx, profileId, input.line);
+    const before = await standing(tx, profileId, input.line), since = before[0];
+    if (at && since && since.at > at && since.kind !== input.late!.over) return { status: 'kept', reaction: { kind: since.kind, at: since.at.toISOString(), days: since.days, ...(since.saidTo ? { to: since.saidTo } : {}) } };
     /* TAKING BACK ONLY REMOVES (2026-12-30): what they gave to these words goes also where WAKA would no longer say
        them, as when what they rest on has since been judged tender. Giving asks for all of it. */
     const line = !kind && before.length ? null : await thoughtOf(tx, profileId, input.entryId, input.line);
@@ -98,7 +102,7 @@ export async function setLineReaction(db: Db, input: { accountId: string; profil
     if (another) await enqueueHunchAfterCorrection(profileId, tx);
     const woke = Boolean(answer || answers.length || another);
     if (!kind || !line) return { status: 'kept', reaction: null, woke };
-    const [row] = await tx.insert(lineReactions).values({ profileId, ...columnFor(line), bodyRevision: line.revision, kind, saidTo: input.to ?? null, feedbackId: answer?.id ?? null,
+    const [row] = await tx.insert(lineReactions).values({ profileId, ...columnFor(line), bodyRevision: line.revision, kind, saidTo: input.to ?? null, feedbackId: answer?.id ?? null, ...(at ? { createdAt: at } : {}),
       days: kind === 'moved' ? [...new Set(input.days ?? [])].sort().slice(-DAYS_KEPT) : [] }).returning();
     return { status: 'kept', reaction: { kind, at: row!.createdAt.toISOString(), days: row!.days, ...(row!.saidTo ? { to: row!.saidTo } : {}) }, woke };
   });
