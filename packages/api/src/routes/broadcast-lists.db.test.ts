@@ -3,6 +3,7 @@
  * authoring across any cohort, `fromList` saves, revisions, heldBack counts (excluding
  * authors and owners), replaceMoments, and affinity exclusion (goal `broadcast-lists`).
  */
+import { randomUUID } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -947,6 +948,17 @@ describe('every line of the programs somebody is in (GET /api/lists/lines)', () 
     /* Their own list says which session it came from, and says it to them alone. */
     const from = async (who: Person) => ((await (await appFor(who).request('/api/inspirations')).json()) as { inspirations: Array<{ id: string; fromProgram?: { key: string; title: string } }> }).inspirations;
     expect(await from(member)).toMatchObject([{ id: inspiration.id, fromProgram: { key: momentId, title: 'OpenAI Visit' } }]);
+    /* A key on their own machine reads their saves, never which program's session one is from. */
+    const keyed = { ...member, session: { ...member.session, keyScoped: true as const, keeperAccess: 'read_capture' as const } };
+    expect((await from(keyed)).map((row) => [row.id, row.fromProgram])).toEqual([[inspiration.id, undefined]]);
+    /* Rewritten in their own words it is still from there; thrown away and brought back, too. */
+    expect((await appFor(member).request(`/api/inspirations/${inspiration.id}`, { ...put({ text: 'One shop, then.' }), method: 'PATCH' })).status).toBe(200);
+    expect((await from(member))[0]!.fromProgram).toEqual({ key: momentId, title: 'OpenAI Visit' });
+    expect((await appFor(member).request(`/api/inspirations/${inspiration.id}`, { method: 'DELETE' })).status).toBeLessThan(300);
+    expect((await read(member))[0]!.inspirationId, 'thrown away, and still said to be theirs').toBeNull();
+    expect((await appFor(member).request(`/api/inspirations/deleted/${inspiration.id}/restore`, { method: 'POST' })).status).toBe(200);
+    expect((await read(member))[0]!.inspirationId).toBe(inspiration.id);
+    expect((await from(member))[0]!.fromProgram).toEqual({ key: momentId, title: 'OpenAI Visit' });
 
     await t.sql`UPDATE group_moments SET removed_at = now() WHERE id = ${momentId}`;
     expect((await from(member))[0]!.fromProgram).toEqual({ key: list.id, title: 'Said there' });
@@ -960,5 +972,19 @@ describe('every line of the programs somebody is in (GET /api/lists/lines)', () 
     await t.sql`DELETE FROM group_members WHERE profile_id = ${member.profileId}`;
     expect(await read(member), 'somebody who left still reads it').toEqual([]);
     expect((await from(member)).map((row) => [row.id, row.fromProgram]), 'the save went with the seat, or kept its name').toEqual([[inspiration.id, undefined]]);
+  });
+
+  it('one line sent to two programs is one add for somebody in both', async () => {
+    const first = await setupCohort('First'), second = await setupCohort('Second', first.org);
+    const member = await joinMember('Both', first.joinCode), admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    expect((await appFor(member).request('/api/groups/join', json({ code: second.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
+    const sent = await appFor(admin).request('/api/admin/cohorts/broadcast', json({ requestId: randomUUID(), groupIds: [first.groupId, second.groupId], title: 'For both', items: [{ kind: 'text', body: 'Said to both.' }, { kind: 'text', body: 'Another.' }], publish: true }));
+    expect(sent.status).toBe(201);
+    type Line = { id: string; groupId: string; body: string; revision: number; inspirationId: string | null };
+    const read = async () => ((await (await appFor(member).request('/api/lists/lines')).json()) as { lines: Line[] }).lines;
+    const mine = (await read()).find((line) => line.groupId === first.groupId && line.body === 'Said to both.')!;
+    const saved = await appFor(member).request('/api/inspirations', json({ text: mine.body, fromList: { itemId: mine.id, revision: mine.revision, times: 1 } }, { 'Idempotency-Key': listSaveRequestId(mine.id, mine.revision, 1) }));
+    const { inspiration } = await saved.json() as { inspiration: { id: string } };
+    expect((await read()).map((line) => [line.body, line.inspirationId]).sort()).toEqual([['Another.', null], ['Another.', null], ['Said to both.', inspiration.id], ['Said to both.', inspiration.id]]);
   });
 });

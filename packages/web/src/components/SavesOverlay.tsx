@@ -141,6 +141,8 @@ const LEAVE_SLACK_MS = 120;
  */
 export interface SavesPrograms {
   seats: readonly CohortSeat[];
+  /** The server has said which: with none, a shared list they were sent cannot be opened. */
+  asked: boolean;
   /** The shared list this was opened for (`/lists/:id`): its session stands open and in view. */
   list: string | null;
   onAdded: (itemId: string) => void;
@@ -681,7 +683,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     const at = opened.current, detail = await loadInspiration(id, profileId ?? undefined);
     /* they have opened something else, or left Trash, since */
     if (!mounted.current || opened.current !== at || !inTrashNow.current) return;
-    setQuery(''); setShelf('saved'); setInTrash(false);
+    setQuery(''); setShelf(OWN); memory.place = undefined; setInTrash(false);
     setRows(all => byTime(all, detail));
     pressNote(detail);
   };
@@ -1564,9 +1566,9 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     memory.place = place || undefined;
     setShelf(place);
   }, [shelf, memory]);
-  /* Their programs can be known a moment after the page is: the place they left is theirs then. */
+  /* Their programs can be known a moment after the page is, on a reload above all: the place they chose is theirs then. */
   useLayoutEffect(() => {
-    if (leftAt.current !== null && shelf === OWN && seats.some((one) => one.id === memory.place)) setShelf(memory.place!);
+    if (shelf === OWN && seats.some((one) => one.id === memory.place)) setShelf(memory.place!);
   }, [seats, shelf, memory]);
   /* Left the program, or it ended for them: the place goes, theirs stays. */
   useEffect(() => { if (shelf !== OWN && !seats.some((one) => one.id === shelf)) goTo(OWN); }, [seats, shelf, goTo]);
@@ -1587,7 +1589,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     if (leftAt.current !== null && memory.place) return;
     if (seats.some((one) => one.id === askedLine.groupId)) goTo(askedLine.groupId);
   }, [askedLine, wanted, shelf, seats, goTo]);
-  const listGone = Boolean(wanted) && program.phase === "ready" && !askedLine;
+  const listGone = Boolean(wanted) && (seats.length ? program.phase === "ready" && !askedLine : programs?.asked === true);
   useLayoutEffect(() => {
     if (!seat || program.phase !== "ready" || !months.length || openedFor.current === seat.id) return;
     openedFor.current = seat.id;
@@ -1611,8 +1613,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     void loadInspiration(id, profileId ?? undefined).then((detail) => { if (mounted.current && !openNow.current) pressNote(detail); }).catch(() => program.again());
   }, [rows, pressNote, profileId, program.again]);
   /* A copy deleted from its own page can be added again. */
-  const noteStands = Boolean(open);
-  useEffect(() => { if (!noteStands && seats.length) program.again(); }, [noteStands]);
+  const noteStands = Boolean(open), noteStood = useRef(false);
+  useEffect(() => { if (!noteStands && noteStood.current && seats.length) program.again(); noteStood.current = noteStands; }, [noteStands]);
   /* SEARCH IS A GLYPH UNTIL IT IS ASKED FOR, ON A DESK TOO (2026-12-27; the
      past-chats list's rule, written for both). On a desk the field stood
      open over the whole column, the heaviest thing on a sheet of five
@@ -1720,7 +1722,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                         }
                       }}
                     >
-                      {place.name || say("togetherDoor")}
+                      <span>{place.name || say("togetherDoor")}</span>
                     </button>
                   ))}
                 </div>
@@ -2061,7 +2063,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                   <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={searching} />
                 ) : chips}
               </div>
-              {listGone ? <p className="waka-over-status" role="status">{say("listUnavailable")}</p> : null}
+              {listGone ? <p className="waka-over-status" data-list-gone role="status">{say("listUnavailable")}</p> : null}
               {noteGone ? <p className="waka-over-status" role="alert">{say(noteGone === "kept" ? "worldNoteGoneKept" : "worldNoteGone")}</p> : null}
               {eraseFailed ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
 

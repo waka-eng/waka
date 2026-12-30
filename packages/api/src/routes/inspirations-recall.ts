@@ -21,7 +21,7 @@ import { findByMeaning, MEANING_FALLBACK } from '../lib/meaning-search.js';
 import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 import { getDb } from "../lib/db.js";
 import { together } from '../lib/together.js';
-import { readSavesFromPrograms } from '../lib/broadcast-lists.js';
+import { savedFromProgram } from '../lib/broadcast-lists.js';
 import { cohortsAvailable } from '../lib/cohorts.js';
 import { readEmbeddingIndexPolicy } from '../lib/embedding-index-coordination.js';
 import type { AuthEnv } from "../lib/middleware.js";
@@ -170,7 +170,10 @@ export function registerRecallRoutes(
       filters.push(matched ? sql`(${matched.found} > ${cursor.found} or (${matched.found} = ${cursor.found} and ${older}))` : older);
     }
 
+    /* The session a line was added from, for the person themselves: no agent, no key, nobody else. */
+    const own = target.profileId === session.profile.id && session.profile.type === 'human' && !session.keyScoped;
     const selection={
+        fromProgram: savedFromProgram(target.profileId, own && cohortsAvailable()),
         id: inspirations.id,
         kind: inspirations.kind,
         /* The shelf, so the archive page can group without a second read. */
@@ -268,8 +271,7 @@ export function registerRecallRoutes(
        a top-of-mind entry rests on (`loadAttachmentSummaries`). Read beside
        the rows meaning found, which name the same ids. */
     const ids = [...rows.map((row) => row.id), ...meaning];
-    const own = target.profileId === session.profile.id && session.profile.type === 'human';
-    const [found, summaryByInspiration, reflectionCountRows, fromPrograms] = await together(
+    const [found, summaryByInspiration, reflectionCountRows] = await together(
       () => meaning.length ? db.select({ ...selection, total: sql<number | null>`NULL`, found: sql<number | null>`NULL` }).from(inspirations)
           .leftJoin(inspirationRevisions, and(eq(inspirationRevisions.profileId, inspirations.profileId), eq(inspirationRevisions.inspirationId, inspirations.id)))
           .where(and(eq(inspirations.profileId, target.profileId), inArray(inspirations.id, meaning))) : [],
@@ -288,9 +290,7 @@ export function registerRecallRoutes(
                   isNotNull(reflections.answer),
                 ),
               )
-              .groupBy(reflections.inspirationId) : [],
-      /* The session a line was added from, for the person themselves. */
-      () => readSavesFromPrograms(db, { profileId: target.profileId, inspirationIds: own ? ids : [], cohortsOn: cohortsAvailable() }));
+              .groupBy(reflections.inspirationId) : []);
     const heardIn = (row: { spoken: string | null }) => row.spoken && looked ? whereFound(row.spoken, looked) : null;
     const byId = new Map(found.map(row => [row.id, row]));
     meaning = meaning.filter(id => byId.has(id));
@@ -308,7 +308,7 @@ export function registerRecallRoutes(
             reflectionCount: reflectionCounts.get(row.id) ?? 0,
           }),
           ...(row.found === FOUND.time ? { foundBy: "time" as const } : row.found === FOUND.words ? { foundBy: "words" as const } : {}),
-          ...(fromPrograms.has(row.id) ? { fromProgram: fromPrograms.get(row.id) } : {}),
+          ...(row.fromProgram ? { fromProgram: row.fromProgram } : {}),
           ...(heardIn(row) ? { heard: heardIn(row) } : {}),
         })),
         ...(total !== undefined ? { total } : {}),

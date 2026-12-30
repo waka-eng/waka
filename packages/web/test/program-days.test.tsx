@@ -5,7 +5,7 @@
  * same date, the session names and stuff."
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the network alone: `fetchProgramLines`,
- * `markListOpened` (`lib/api/lists`), `saveListItem` (`lib/save-list-item`),
+ * `markListOpened` (`lib/api/lists`), `saveListItem` (`lib/save-list-item`), `listItemsWaiting` (`lib/week-outbox`),
  * the archive's own reads (`lib/data`) and `IntersectionObserver` (jsdom has
  * none). It mounts through `helpers/archive`. The days, the place and the hook
  * are real.
@@ -20,17 +20,22 @@ import type { ApiProgramLine } from '../src/lib/api/lists';
 import { firstOpen, programMonths } from '../src/lib/program-days';
 import { notifyBroadcastFeedChanged } from '../src/lib/use-together-door';
 
-const net = vi.hoisted(() => ({ lines: [] as unknown[], save: vi.fn(), opened: vi.fn(), reads: 0 }));
+const net = vi.hoisted(() => ({ lines: [] as unknown[], save: vi.fn(), opened: vi.fn(), reads: 0, waiting: new Set<string>() }));
 vi.mock('../src/lib/api/lists', async (original) => ({
   ...(await original<typeof import('../src/lib/api/lists')>()),
   fetchProgramLines: async () => { net.reads += 1; return net.lines; },
   markListOpened: async (id: string) => { net.opened(id); },
 }));
 vi.mock('../src/lib/save-list-item', async (original) => ({ ...(await original<typeof import('../src/lib/save-list-item')>()), saveListItem: net.save }));
+vi.mock('../src/lib/week-outbox', async (original) => ({ ...(await original<typeof import('../src/lib/week-outbox')>()), listItemsWaiting: () => net.waiting }));
 vi.mock('../src/lib/data', async (original) => ({
   ...(await original<typeof import('../src/lib/data')>()),
   loadInspirations: async () => ({ inspirations: [], total: 0, short: false }),
 }));
+
+/** What is watched for coming onto the screen, and who is told. */
+const watched = new Map<Element, (entries: unknown[]) => void>();
+const onScreen = async (id: string) => { await act(async () => { const node = row(id)!; watched.get(node)!([{ target: node, isIntersecting: true, intersectionRatio: 0.6 }]); }); };
 
 const HOUR = 3_600_000, NOW = Date.parse('2027-01-20T12:00:00.000Z');
 const talk = (id: string, title: string, startsAt: string, more = {}) => ({ id, title, speaker: null, startsAt, endsAt: new Date(Date.parse(startsAt) + HOUR).toISOString(), ...more });
@@ -78,9 +83,14 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW);
-  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } });
+  watched.clear();
+  vi.stubGlobal('IntersectionObserver', class {
+    mine = new Set<Element>(); constructor(private tell: (entries: unknown[]) => void) {}
+    observe(node: Element) { this.mine.add(node); watched.set(node, this.tell); } unobserve() {}
+    disconnect() { this.mine.forEach((node) => watched.delete(node)); } takeRecords() { return []; }
+  });
   Element.prototype.scrollIntoView = vi.fn();
-  net.lines = [line('a', 'm1'), line('b', 'm2'), line('c', 'm2', { position: 1 })]; net.reads = 0; net.save.mockReset(); net.opened.mockReset();
+  net.lines = [line('a', 'm1'), line('b', 'm2'), line('c', 'm2', { position: 1 })]; net.reads = 0; net.waiting = new Set(); net.save.mockReset(); net.opened.mockReset();
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -88,7 +98,7 @@ const settle = async () => { for (let turn = 0; turn < 12; turn += 1) await act(
 const onAdded = vi.fn();
 async function show(list: string | null = null, more: object = {}) {
   await act(async () => root.render(<MemoryRouter><Archive locale="en-US" title="My inspirations" profileId="p1" scope={{ accountId: 'a1', profileId: 'p1' }} onBack={() => undefined}
-    programs={{ seats: [seat as never], list, onAdded }} {...more} /></MemoryRouter>));
+    programs={{ seats: [seat as never], asked: true, list, onAdded }} {...more} /></MemoryRouter>));
   await settle();
 }
 const press = async (find: string) => { await act(async () => host.querySelector<HTMLElement>(find)!.click()); await settle(); };
@@ -120,15 +130,50 @@ it('shows an older day as its sessions\' names, opens one where it stands, and l
   expect(row('a')).not.toBeNull();
   expect(host.querySelector('[data-session="m1"] [data-act="open-talk"]')?.getAttribute('href')).toBe('/together/c/g1/t/m1');
 });
-it('opens at the session a list was opened for, and marks as read only what stands open', async () => {
+it('opens at the session a list was opened for, and marks as read only what was on the screen', async () => {
   await show('list-m1');
   expect(host.querySelector('[data-shelf="g1"]')?.getAttribute('aria-selected')).toBe('true');
   expect(row('a')).not.toBeNull();
-  expect(net.opened.mock.calls.flat().sort()).toEqual(['list-m1', 'list-m2']);
+  expect(net.opened, 'a list further down was read before it was seen').not.toHaveBeenCalled();
+  await onScreen('a'); await onScreen('a');
+  expect(net.opened.mock.calls.flat()).toEqual(['list-m1']);
 });
-it('says so when the list it was opened for is gone', async () => {
+const gone = () => host.querySelector('[role="status"].waka-over-status')?.textContent;
+it('says so when the list it was opened for is gone, and to somebody in no program', async () => {
   await show('list-nothing');
-  expect(host.querySelector('[role="status"].waka-over-status')?.textContent).toBeTruthy();
+  expect(gone()).toBe('This list isn’t open right now.');
+  await show(null, { programs: { seats: [], asked: false, list: 'list-m1', onAdded } });
+  expect(gone(), 'said before the server had').toBeUndefined();
+  await show(null, { programs: { seats: [], asked: true, list: 'list-m1', onAdded } });
+  expect(gone()).toBe('This list isn’t open right now.');
+});
+it('reads the lines once as it opens, and again after a refusal', async () => {
+  await show(); expect(net.reads).toBe(1);
+  net.save.mockRejectedValue(new Error('no'));
+  await press('[data-shelf="g1"]'); await press('[data-line="b"] button');
+  expect(net.reads).toBe(2);
+});
+it('says it waits while there is no connection, never that it is saved, in one voice', async () => {
+  net.save.mockResolvedValue({ kind: 'waiting', requestId: 'r', times: 1, note: null });
+  localStorage.clear(); await show(); await press('[data-shelf="g1"]');
+  expect(host.querySelectorAll('[data-program-place] [role="status"]')).toHaveLength(1);
+  net.waiting = new Set(['b']); await press('[data-line="b"] button');
+  expect(row('b')!.textContent).toContain('It will be saved when you are connected'); expect(row('b')!.textContent).not.toContain('Saved');
+  expect(host.querySelector('[data-program-place] [role="status"]')!.textContent).toBe('It will be saved when you are connected');
+});
+it('keeps the keyboard where it was when a session opens and when the rest of one does', async () => {
+  net.lines = Array.from({ length: 9 }, (_, i) => line(`n${i}`, 'm1', { position: i })).concat(line('b', 'm2'));
+  await show(); await press('[data-shelf="g1"]');
+  await press('[data-session="m1"] [data-act="unfold-session"]');
+  expect((document.activeElement as HTMLElement).dataset.act).toBe('open-talk');
+  await press('[data-act="whole-session"]');
+  expect(document.activeElement!.closest('[data-line]')!.getAttribute('data-line')).toBe('n5');
+});
+it('stays on the place they chose when the page is loaded again', async () => {
+  const view = { query: '', category: null, scrollTop: 0, place: 'g1', keep: vi.fn() };
+  await show(null, { viewState: view, programs: { seats: [], asked: false, list: null, onAdded } });
+  await show(null, { viewState: view });
+  expect(host.querySelector('[data-shelf="g1"]')?.getAttribute('aria-selected')).toBe('true');
 });
 it('reads the lines again when they changed, and not by a timer', async () => {
   await show(); const once = net.reads;

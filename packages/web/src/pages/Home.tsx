@@ -5854,11 +5854,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
      2026-11-09): Keep as draft or Discard, in the creature's bubble on the
      notepad (`LeaveAsk` in `InspirationComposer`). An empty note just leaves. */
   /* Preload the One-by-one reader chunk whenever the user belongs to a cohort. */
-  const seated = Boolean(cohort.seat);
-  useEffect(() => {
-    if (seated) {
-    }
-  }, [seated]);
   const [noteInCohort, setNoteInCohort] = useState(false);
   const [noteCohortId, setNoteCohortId] = useState<string | null>(null);
   const activeCohortSeat = useMemo(() => {
@@ -14173,8 +14168,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? erased => { if (erased) momentLost(erased); refreshPersonalArchive(); } : undefined}
         onNoteOpen={savedNoteChanged} onNoteEdited={id => { kept.changed(id); forgetCardLine(conversationScope, id); }}
         returned={arrivedBy === 'POP'}
-        programs={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId && cohort.seats.length ? {
-          seats: cohort.seats,
+        programs={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId && (cohort.seats.length || viewNavigation.view.list) ? {
+          seats: cohort.seats, asked: cohort.asked,
           list: viewNavigation.view.list,
           onAdded: (itemId) => {
             broadcastFeed.markSavedLocally(itemId);

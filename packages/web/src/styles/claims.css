@@ -7802,6 +7802,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-top:not(.waka-days-pin) > .waka-tabs { margin-top: var(--sp-12); }
 .waka-days-top .waka-tab { font-size: var(--t-ui); }
 .waka-days-card > .waka-over-status { margin-top: var(--sp-24); }
+.waka-days-card > .waka-over-status[data-list-gone] { margin-bottom: var(--sp-20); }
 /* THE TOP. One element in every layout (`SavesOverlay`): in Trash it holds
    nothing and stands aside; on a desk it is search and the chips held on the
    night, each month's name and lights held just under them, and only the
@@ -8155,8 +8156,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   /* The phone's frames as they were: one size, the rest a little narrower. */
   .waka-days-frame { flex: none; width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
   .waka-days-frame + .waka-days-frame { width: 70px; }
-  /* A phone screenshot is cut at its foot: its first words are at its top (2026-12-30). */
-  .waka-days-frame[data-tall] > .waka-days-photo > img { object-position: top; }
+  .waka-days-frame[data-tall] > .waka-days-photo > img { object-position: center; }
   /* On a phone a card is the column's width, whatever it holds. */
   .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
   .waka-days-card .waka-list-lead.waka-days-words,
@@ -10151,7 +10151,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-days-pin > .waka-tabs > .waka-tab { min-height: var(--sp-44); font-size: var(--t-body); }
   /* 내 카드 INSIDE THE MARGIN (2026-12-30): the pull was for the search glyph's
      own air, and the glyph stands at the foot on a phone. */
-  .waka-days-pin > .waka-days-tools { margin-inline-end: 0; white-space: nowrap; }
+  .waka-days-pin:has(> .waka-tabs) > .waka-days-tools { margin-inline-end: 0; white-space: nowrap; }
+  /* Their own list's name is always whole; a long program's gives way, and past two or three they slide. */
+  .waka-days-pin > .waka-tabs > .waka-tab { flex: 0 1 auto; min-width: 5em; }
+  .waka-days-pin > .waka-tabs > .waka-tab > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .waka-days-pin > .waka-tabs > .waka-tab[data-shelf="own"] { flex: none; min-width: 0; }
 }
 /* MEASURED at 195x332: the date stands over its rows there and the thread has no line. */
 @media (max-width: 319px) {

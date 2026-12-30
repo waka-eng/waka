@@ -29,6 +29,7 @@ import {
   groupMembers,
   groupMoments,
   groups,
+  inspirations,
   profiles,
   reflections,
   type BroadcastAudience,
@@ -638,6 +639,27 @@ export async function readListDetailForProfile(
 }
 
 /**
+ * One line sent to several programs at once is one line: the rows of one send
+ * that say the same thing, together, so a person in two of them decides it once.
+ */
+function twinsOf<Row extends {
+  groupId: string | null; createdByProfileId: string | null; publishedAt: Date | null;
+  kind: string; body: string; secondaryText: string | null; attribution: string | null; url: string | null;
+}>(rows: readonly Row[]): Row[][] {
+  const ordered: Row[][] = [], buckets = new Map<string, Row[]>(), seen = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.createdByProfileId) { ordered.push([row]); continue; }
+    const said = JSON.stringify([row.createdByProfileId, row.publishedAt?.toISOString(), row.kind, row.body, row.secondaryText, row.attribution, row.url]);
+    const inGroup = `${row.groupId}\0${said}`, nth = seen.get(inGroup) ?? 0;
+    seen.set(inGroup, nth + 1);
+    const key = `${nth}\0${said}`, bucket = buckets.get(key);
+    if (bucket) bucket.push(row);
+    else { const made = [row]; buckets.set(key, made); ordered.push(made); }
+  }
+  return ordered;
+}
+
+/**
  * Flat feed of unconfirmed (`shared`) and passed (`archived`) broadcasted items
  * across all cohorts `profileId` currently sits in. Items already promoted into
  * a live personal inspiration are excluded (they live in Saved).
@@ -692,42 +714,8 @@ export async function readBroadcastFeedForProfile(
     )
     .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
 
-  /* Collapse twin items from one multi-cohort send across different cohorts so a
-     person sitting in both cohorts sees each item once and deciding it clears both. */
   type FeedRow = (typeof rows)[number];
-  const groupsOrdered: FeedRow[][] = [];
-  const twinBuckets = new Map<string, FeedRow[]>();
-  const occByGroupAndBase = new Map<string, number>();
-
-  for (const row of rows) {
-    if (!row.groupId || !row.publishedAt) continue;
-    if (!seatByGroup.has(row.groupId)) continue;
-    if (!row.createdByProfileId) {
-      groupsOrdered.push([row]);
-      continue;
-    }
-    const baseKey = JSON.stringify([
-      row.createdByProfileId,
-      row.publishedAt.toISOString(),
-      row.kind,
-      row.body,
-      row.secondaryText ?? null,
-      row.attribution ?? null,
-      row.url ?? null,
-    ]);
-    const groupOccKey = `${row.groupId}\0${baseKey}`;
-    const occ = occByGroupAndBase.get(groupOccKey) ?? 0;
-    occByGroupAndBase.set(groupOccKey, occ + 1);
-    const twinKey = `${occ}\0${baseKey}`;
-    const existing = twinBuckets.get(twinKey);
-    if (existing) {
-      existing.push(row);
-    } else {
-      const bucket = [row];
-      twinBuckets.set(twinKey, bucket);
-      groupsOrdered.push(bucket);
-    }
-  }
+  const groupsOrdered = twinsOf(rows.filter((row) => row.groupId && row.publishedAt && seatByGroup.has(row.groupId)));
 
   const toFeedItem = (row: FeedRow, dismissedAt: Date | null): ReaderBroadcastFeedItem => {
     const seat = seatByGroup.get(row.groupId!)!;
@@ -795,6 +783,7 @@ export async function readProgramLinesForProfile(
       listId: broadcastLists.id,
       listTitle: broadcastLists.title,
       groupId: broadcastLists.groupId,
+      createdByProfileId: broadcastLists.createdByProfileId,
       momentId: groupMoments.id,
       position: broadcastItems.position,
       kind: broadcastItems.kind,
@@ -831,8 +820,15 @@ export async function readProgramLinesForProfile(
       ),
     )
     .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
-  return rows.map(({ times, publishedAt, groupId, ...row }) => ({
+  /* Added in one program, a line sent to both is theirs in the other too. */
+  const added = new Map<string, string>();
+  for (const twins of twinsOf(rows)) {
+    const mine = twins.find((row) => row.inspirationId)?.inspirationId;
+    if (mine) for (const row of twins) added.set(row.id, mine);
+  }
+  return rows.map(({ times, publishedAt, groupId, createdByProfileId: _author, ...row }) => ({
     ...row,
+    inspirationId: added.get(row.id) ?? null,
     groupId: groupId!,
     saveTimes: times ?? 0,
     publishedAt: publishedAt!.toISOString(),
@@ -843,37 +839,23 @@ export async function readProgramLinesForProfile(
 export interface SaveFromProgram { key: string; title: string }
 
 /**
- * Which of these saves were added from a program somebody is still in, and from
- * which session. Their own link alone, to nobody but them. A list taken down
- * still names its session: the save stayed, and where it was said is still true.
+ * Which session a save was added from, in a program its owner is still in: a
+ * column of the question that reads their saves (`${inspirations.id}` is that
+ * question's own row), because everybody asks it and most are in no program.
+ * Their own link alone, to nobody but them: `on` is false for an agent, a key,
+ * and anybody else's archive. A list taken down still names its session, and
+ * so does a line rewritten in their own words: it is where it came from.
  */
-export async function readSavesFromPrograms(
-  db: Db,
-  input: { profileId: string; inspirationIds: readonly string[]; cohortsOn: boolean },
-): Promise<Map<string, SaveFromProgram>> {
-  if (!input.cohortsOn || !input.inspirationIds.length) return new Map();
-  const rows = await db
-    .select({
-      inspirationId: broadcastItemSaves.inspirationId,
-      listId: broadcastLists.id,
-      listTitle: broadcastLists.title,
-      momentId: groupMoments.id,
-      momentTitle: groupMoments.title,
-    })
-    .from(broadcastItemSaves)
-    .innerJoin(broadcastItems, eq(broadcastItems.id, broadcastItemSaves.itemId))
-    .innerJoin(broadcastLists, eq(broadcastLists.id, broadcastItems.listId))
-    .innerJoin(groupMembers, and(eq(groupMembers.groupId, broadcastLists.groupId), eq(groupMembers.profileId, input.profileId)))
-    .leftJoin(
-      groupMoments,
-      and(
-        eq(groupMoments.id, broadcastLists.groupMomentId),
-        eq(groupMoments.groupId, broadcastLists.groupId),
-        isNull(groupMoments.removedAt),
-      ),
-    )
-    .where(and(eq(broadcastItemSaves.profileId, input.profileId), inArray(broadcastItemSaves.inspirationId, [...input.inspirationIds])));
-  return new Map(rows.map((row) => [row.inspirationId!, { key: row.momentId ?? row.listId, title: row.momentTitle ?? row.listTitle }]));
+export function savedFromProgram(profileId: string, on: boolean) {
+  if (!on) return sql<SaveFromProgram | null>`NULL`;
+  return sql<SaveFromProgram | null>`(SELECT json_build_object('key', coalesce(talk.id, list.id), 'title', coalesce(talk.title, list.title))
+    FROM broadcast_item_saves added
+    JOIN broadcast_items line ON line.id = added.item_id
+    JOIN broadcast_lists list ON list.id = line.list_id
+    JOIN group_members seat ON seat.group_id = list.group_id AND seat.profile_id = added.profile_id
+    LEFT JOIN group_moments talk ON talk.id = list.group_moment_id AND talk.group_id = list.group_id AND talk.removed_at IS NULL
+    WHERE added.profile_id = ${profileId}::uuid AND added.inspiration_id = ${inspirations.id}
+    ORDER BY added.saved_at LIMIT 1)`;
 }
 
 export async function dismissBroadcastItem(

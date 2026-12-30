@@ -1322,6 +1322,7 @@
   "listOneEndDone": "돌아가기",
   "programLineAdd": "저장",
   "programLineAdded": "저장했어요. 누르면 열려요.",
+  "programLineWaits": "연결되면 저장할게요",
   "programSessionNone": "아직 없어요",
   "programPlaceEmpty": "세션이 끝나면 거기서 나온 말이 여기 모여요.",
   "listSaveItem": "저장",

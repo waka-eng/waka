@@ -87,7 +87,6 @@ export interface BroadcastFeedState {
   settled: boolean;
   refresh: () => void;
   markSavedLocally: (itemId: string) => void;
-  markArchivedLocally: (itemId: string) => void;
 }
 
 export function useBroadcastFeed(
@@ -191,19 +190,5 @@ export function useBroadcastFeed(
     setRawArchived((prev) => prev.filter((item) => item.id !== itemId));
   }, []);
 
-  const markArchivedLocally = useCallback((itemId: string) => {
-    setRawShared((prev) => {
-      const target = prev.find((item) => item.id === itemId);
-      if (target) {
-        const archivedCopy: ApiReaderBroadcastFeedItem = {
-          ...target,
-          dismissedAt: new Date().toISOString(),
-        };
-        setRawArchived((arch) => [archivedCopy, ...arch.filter((item) => item.id !== itemId)]);
-      }
-      return prev.filter((item) => item.id !== itemId);
-    });
-  }, []);
-
-  return { shared, archived, settled, refresh, markSavedLocally, markArchivedLocally };
+  return { shared, archived, settled, refresh, markSavedLocally };
 }

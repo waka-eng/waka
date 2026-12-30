@@ -15,8 +15,8 @@ import { saveListItem } from "./save-list-item";
 import { onBroadcastFeedChanged } from "./use-together-door";
 import { listItemsWaiting, watchOutbox } from "./week-outbox";
 
-/** The save it became, or `waiting`: pressed, and on its way from this device. */
-export type LineAdded = { id: string } | "waiting" | null;
+/** The save it became; `sending`: pressed a moment ago; `waiting`: on this device until there is a connection. */
+export type LineAdded = { id: string } | "sending" | "waiting" | null;
 
 export function useProgramLines(scope: ProfileStorageScope | null, enabled: boolean, onAdded: (line: ApiProgramLine) => void) {
   const accountId = scope?.accountId, profileId = scope?.profileId;
@@ -37,7 +37,7 @@ export function useProgramLines(scope: ProfileStorageScope | null, enabled: bool
       if (controller.signal.aborted) return;
       setLines(read); setPhase("ready");
       /* The server has said it: what the press said is no longer needed. */
-      setPressed((was) => new Map([...was].filter(([, to]) => to === "waiting")));
+      setPressed((was) => new Map([...was].filter(([, to]) => to === "sending")));
     }).catch(() => { if (!controller.signal.aborted) setPhase((was) => (was === "ready" ? was : "failed")); });
     return () => controller.abort();
   }, [own, enabled, round]);
@@ -58,7 +58,7 @@ export function useProgramLines(scope: ProfileStorageScope | null, enabled: bool
   const add = useCallback(async (line: ApiProgramLine) => {
     if (!own) return;
     setRefused(null);
-    setPressed((was) => new Map(was).set(line.id, "waiting"));
+    setPressed((was) => new Map(was).set(line.id, "sending"));
     try {
       const outcome = await saveListItem({ scope: own, item: line });
       if (outcome.kind === "landed") setPressed((was) => new Map(was).set(line.id, { id: outcome.inspiration.id }));
@@ -71,8 +71,10 @@ export function useProgramLines(scope: ProfileStorageScope | null, enabled: bool
     } catch {
       setPressed((was) => { const next = new Map(was); next.delete(line.id); return next; });
       setRefused(line.id);
+      /* It may have been taken down, or changed: what stands there now is read. */
+      again();
     }
-  }, [own, onAdded]);
+  }, [own, onAdded, again]);
 
   return { lines, phase, added, add, refused, again };
 }
