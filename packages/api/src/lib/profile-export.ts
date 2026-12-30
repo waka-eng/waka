@@ -192,6 +192,8 @@ const SECTIONS = {
   cohortPlacementEvents: whole(t.groupPlacementEvents, { where: mine(t.groupPlacementEvents.profileId), by: [t.groupPlacementEvents.at, t.groupPlacementEvents.id] }),
   cohortWhoElseFirstShown: whole(t.whoElseFirstShown, { where: mine(t.whoElseFirstShown.profileId), by: [t.whoElseFirstShown.shownAt, t.whoElseFirstShown.groupId] }),
   weekReadings: whole(t.weekReadings, { where: mine(t.weekReadings.profileId), by: [t.weekReadings.writtenAt, t.weekReadings.id] }),
+  /* Which of their own was brought back to them, and what they pressed. */
+  broughtBack: whole(t.broughtBack, { where: mine(t.broughtBack.profileId), by: [t.broughtBack.shownAt, t.broughtBack.id] }),
   tonightLines: whole(t.tonightLines, { where: mine(t.tonightLines.profileId), by: [t.tonightLines.writtenAt, t.tonightLines.id] }),
   /* The team, bus and tours they said they are in, by the organizer's names for them. */
   cohortGroupings: some(t.cohortGroupingMembers, { fields: { groupId: t.cohortGroupingMembers.groupId, kind: t.cohortGroupingMembers.kind, pickedAt: t.cohortGroupingMembers.createdAt,
@@ -277,7 +279,7 @@ export const LEFT_OUT: Record<string, string> = {
   appleUsedNonces: "signing in", cliLoginCodes: "signing in", mobileLoginCodes: "signing in", webauthnChallenges: "signing in", loginFailures: "signing in, by a hash and no person", signupAdmissions: "signing in, before there is a person",
   guestStarts: "counts of first visits, no person", guestKeepAttempts: "a counter against misuse",
   /* counters and money */
-  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", cohortModelSpend: "what WAKA paid, no words",
+  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", cohortModelSpend: "what WAKA paid, no words", programMonthOn: "a program's own counts, of nobody",
   /* made again from what is in the file */
   inspirationEmbeddings: "numbers made from their words", signalEmbeddings: "numbers made from their words", introductionThemeVectors: "numbers made from WAKA's own phrases",
   profileEmbeddingIndexes: "bookkeeping of those numbers", embeddingIndexWork: "bookkeeping of those numbers", embeddingIndexAttempts: "bookkeeping of those numbers",
@@ -290,6 +292,7 @@ export const LEFT_OUT: Record<string, string> = {
   groupMoments: "the program's own schedule", cohortGroupings: "the program's own list of teams, buses and tours", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",
   broadcastItems: "authored list items belong to a shared list, not a profile", accountActivityDays: "daily aggregate activity date, no words",
+  adminAnalyticsSnapshots: "daily suppressed aggregate counts, no person in it", adminDirectoryReads: "admin audit log of directory reads, no private memory",
 };
 
 const PROFILE_FIELDS = { id: t.profiles.id, name: t.profiles.name, type: t.profiles.type, createdAt: t.profiles.createdAt, avatarUrl: t.profiles.avatarUrl, preferredLocale: t.profiles.preferredLocale, seasonZone: t.profiles.seasonZone,

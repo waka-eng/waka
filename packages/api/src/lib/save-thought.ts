@@ -13,7 +13,7 @@ import { saveGround, saveVoice } from './save-reaction-material.js';
 
 /** The stored line, as far as it still stands between these two saves. */
 export function linkStands(own: SaveMaterial, earlier: SaveMaterial, line: string, amongFirst = false): string | null {
-  const judged = judgeSaveLink({ to: earlier.id, line }, { ground: saveGround(own), voice: saveVoice(own), savedAt: own.createdAt, amongFirst, broughtIn: own.broughtIn,
+  const judged = judgeSaveLink({ to: earlier.id, line }, { ground: saveGround(own), voice: saveVoice(own), savedAt: own.createdAt, amongFirst, stored: true, broughtIn: own.broughtIn,
     candidates: [{ id: earlier.id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: true, sharesSignal: null, broughtIn: earlier.broughtIn }] });
   return 'refused' in judged ? null : judged.line;
 }
@@ -40,7 +40,7 @@ function thoughtJoins(own: SaveMaterial, earlier: SaveMaterial, line: string, am
 export function thoughtHolds(saves: SaveMaterial[], line: string): string | null {
   if (!plainEnough(line, saves.map(saveGround).join('\n'))) return null;
   if (TIME_APART.test(line) && !saves.some(save => TIME_APART.test(saveGround(save)))) return null;
-  const issue = lineBarIssue(line, saves.map(save => ({ id: save.id, texts: [saveGround(save)] })));
+  const issue = lineBarIssue(line, saves.map(save => ({ id: save.id, texts: [saveGround(save)] })), true);
   return issue && issue !== 'names_no_save' && !refusedOnlyWhenWritten(issue) ? null : line;
 }
 

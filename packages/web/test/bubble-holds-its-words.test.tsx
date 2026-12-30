@@ -13,12 +13,15 @@ import { resolve } from 'node:path';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BroughtBack } from '../src/components/BroughtBack';
 import { FilmOffer } from '../src/components/FilmOffer';
 import { ImportAsk } from '../src/components/ImportAsk';
 import { IntroductionBubble } from '../src/components/IntroductionVisit';
 import { LastNightLine } from '../src/components/LastNightLine';
 import { NoticesOffer } from '../src/components/NoticesOffer';
 import { ReadingBubbleText } from '../src/components/ReadingBubbleText';
+import { WhatStayed } from '../src/components/WhatStayed';
+import type { Brought } from '../src/lib/brought-back';
 import { underWaka } from '../src/lib/space-for-words';
 
 const src = resolve(__dirname, '../src');
@@ -43,7 +46,10 @@ beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REA
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 const draw = (what: ReactNode) => act(async () => root.render(<div className="jar-mouth">{what}</div>));
 const inBubble = (what: ReactNode) => <div className="jar-char-bubble"><span className="jar-char-bubble-body">{what}</span></div>;
-const none = () => undefined, LINE = 'You may be more curious about showing than making.';
+const none = () => undefined;
+const item = { id: 'a', words: 'A bench in the snow', savedAt: '2026-12-01T09:00:00.000Z', answer: null };
+const back = (kind: Brought['back']['kind'], lost = false): Brought => ({ back: { kind, groupId: null, items: [item] }, item, last: null, lost, press: none, takeBack: none, read: none, close: none });
+const LINE = 'You may be more curious about showing than making.';
 
 describe('words stay in the bubble and can be read to the end', () => {
   it('has a rule to hold them that no window turns off', () => expect(scrolls.length).toBeGreaterThan(0));
@@ -55,6 +61,8 @@ describe('words stay in the bubble and can be read to the end', () => {
     ['the film', inBubble(<FilmOffer locale="en-US" onPick={none} onLater={none} />)],
     ['notices', inBubble(<NoticesOffer locale="en-US" />)],
     ['last night', inBubble(<LastNightLine body={LINE} locale="en-US" onOpen={none} />)],
+    ['what stayed a month after', <WhatStayed brought={back('stayed')} locale="en-US" onNew={none} />],
+    ['one of theirs brought back, and a press that did not arrive', <BroughtBack brought={back('quiet', true)} locale="en-US" onOver={none} />],
     ['meeting someone', <IntroductionBubble locale="en-US" intro={{ stage: 'ask-consent', busy: false, turnOn: none, declineAsk: none } as unknown as Parameters<typeof IntroductionBubble>[0]['intro']} />],
   ])('%s', async (_name, what) => {
     await draw(what);

@@ -317,3 +317,21 @@ describe('whatever the reading holds', () => {
     expect(homeLines(rows('I have never cooked.')).first!.body, 'words with nothing under them were said').toBe('I keep dinners short.');
   });
 });
+
+/* Found on a walk of a month (2026-12-29): a dot pressed as the line before it ran out of its
+   six seconds, and the first line came up for a moment before the one that was pressed. */
+it('a dot pressed as the line before it is about to go back brings up its own line, never the first in between', async () => {
+  const proto = Element.prototype as unknown as { animate?: unknown }, had = proto.animate; proto.animate = () => undefined;
+  try {
+    const says = SAYS['ko-KR'];
+    await open('ko-KR', [entry('a', says.states, 0), entry('b', says.other, 1), entry('c', says.kept, 2)]);
+    expect(dots()).toHaveLength(3);
+    const wait = async (ms: number) => { for (let gone = 0; gone < ms; gone += 20) await act(async () => { await vi.advanceTimersByTimeAsync(20); }); };
+    await act(async () => dots()[1]!.click()); await wait(520); expect(at()).toBe(1);
+    await wait(5700); expect(at()).toBe(1);
+    await act(async () => dots()[2]!.click());
+    const seenAt = new Set<number>(); for (let gone = 0; gone < 1000; gone += 20) { await wait(20); seenAt.add(at()); }
+    expect([...seenAt]).toEqual([1, 2]);
+    await wait(6200); expect(at(), 'and it goes back in its own time').toBe(0);
+  } finally { if (had) proto.animate = had; else delete proto.animate; }
+});

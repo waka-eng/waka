@@ -70,6 +70,8 @@
   .waka-feel-one:is(:nth-child(2), :nth-child(4)) { --y: 71px; }
   .waka-under .waka-feel-says { left: var(--at); top: 62px; }
   .waka-under-acts > .jar-char-bubble-acts { left: var(--at); top: 58px; }
+  /* MEASURED at 844x390 with the text at 200%: two answers took two lines each, 16px onto the bar. */
+  .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { width: max-content; white-space: nowrap; }
   /* MEASURED at 844x390 and 667x375: under the faces it stood half behind the bar. It stands at their end. */
   .waka-under:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { left: calc(var(--at) + 2 * var(--smile) + 32px); top: 48px; width: max-content; transform: none; }
 }
@@ -88,6 +90,8 @@
 @media (max-width: 359px) {
   .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { flex-wrap: nowrap; gap: 0 var(--sp-4); }
   .waka-under-acts > .jar-char-bubble-acts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .jar-char-bubble-act { padding-inline: var(--sp-8); }
+  /* MEASURED at 320 with the text at 200%: a word of the third was broken in two. */
+  [data-larger] .waka-under-acts > .jar-char-bubble-acts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .jar-char-bubble-act { font-size: min(var(--bubble-act), 15px); }
 }
 [data-larger] .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { flex-wrap: nowrap; gap: 0 var(--sp-4); }
 [data-larger] .waka-under-acts > .jar-char-bubble-acts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .jar-char-bubble-act { padding-inline: var(--sp-8); }

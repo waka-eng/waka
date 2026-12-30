@@ -21,6 +21,7 @@
  *
  * Responses are `Cache-Control: private, no-store`.
  */
+import { cohortSpendStep } from '../lib/cohort-spend.js';
 import { PRINCIPLE_SHARE_CONSENT_VERSION, readSharedPrinciples, sharePrinciple, sharedPrinciplesAvailable, unsharePrinciple } from '../lib/cohort-principles.js';
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
@@ -32,6 +33,7 @@ import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js'
 import { readLedger } from '../lib/read-ledger.js';
 import { getAdminEmailAllowlist } from '../lib/admin-auth.js';
 import { readOutcomesReport } from '../lib/outcomes-report.js';
+import { readProgramMonthOn } from '../lib/program-month-on.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { findLostPodStep, answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
@@ -514,7 +516,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json(await readCohortRoster(getDatabase(), membership.groupId));
+    const [roster, spent] = await Promise.all([readCohortRoster(getDatabase(), membership.groupId),
+      /* the roster is never late or missing for a line about the month */
+      cohortSpendStep(getDatabase(), membership.groupId, new Date()).catch(() => null)]);
+    return c.json({ ...roster, spent });
   });
 
   /* Cohort shared lists (goal `broadcast-lists`, Phase 2): organizer seat only,
@@ -637,7 +642,20 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json(await readOutcomesReport(getDatabase(), membership.groupId, { excludeAdminEmails: [...getAdminEmailAllowlist()] }));
+    return c.json(
+      await readOutcomesReport(getDatabase(), membership.groupId, {
+        excludeAdminEmails: [...getAdminEmailAllowlist()],
+        requireConsent: true,
+      }),
+    );
+  });
+
+  /* What stayed of the program: five counts of students, taken once when the question has closed. */
+  routes.get('/:groupId/month-on', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readProgramMonthOn(getDatabase(), membership.groupId));
   });
 
   routes.get('/:groupId/meeting-totals', async (c) => {
