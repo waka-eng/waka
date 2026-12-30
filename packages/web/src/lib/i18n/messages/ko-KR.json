@@ -1213,7 +1213,7 @@
   "consoleAddTalk": "강연 추가",
   "consolePasteTitle": "일정 붙여넣기",
   "consolePasteHint": "시트에서 복사한 줄이나 날짜, 시각, 제목, 연사를 적은 글을 붙여 넣으세요. 시각 기준은 {timezone}이에요.",
-  "consolePastePlaceholder": "1월 24일\n10:00-11:00 작은 팀이 이기는 법 / 김민수",
+  "consolePastePlaceholder": "1/24 일요일\n10:00-11:00 작은 팀이 이기는 법 / 김민수",
   "consolePasteUnread": "읽지 못한 줄",
   "consolePasteNoEnd": "끝나는 시각이 없어서 어림잡았어요.",
   "consolePasteEarly": "새벽 시각이에요. 오후라면 오후라고 적어 주세요.",

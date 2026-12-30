@@ -97,7 +97,14 @@ function dayAt(words: string, today: string): { day: string; rest: string } | nu
   return null;
 }
 
-const HEAD = { speaker: /^(?:연사|강연자|발표자|speaker|presenter)s?$/iu, title: /^(?:제목|강연|강연명|주제|세션|내용|title|talk|session|topic)$/iu, other: /^(?:날짜|일자|일시|요일|시간|시작|종료|끝|장소|비고|date|day|time|start|end|starts|ends|start time|end time|location|room|place|#|no\.?|번호)$/iu };
+/** What people call their columns. */
+const PLACES = ["장소", "비고", "location", "room", "place"];
+const HEAD = {
+  speaker: ["연사", "강연자", "발표자", "speaker", "speakers", "presenter", "presenters"],
+  title: ["제목", "강연", "강연명", "주제", "세션", "내용", "title", "talk", "session", "topic"],
+  other: ["날짜", "일자", "일시", "요일", "시간", "시작", "종료", "끝", "번호", "date", "day", "time", "start", "end", "starts", "ends", "start time", "end time", "#", "no", "no.", ...PLACES],
+};
+const isHead = (cell: string, names: readonly string[]) => names.includes(cell.toLowerCase());
 const trimmed = (words: string) => words.replace(/^[\s,:;|·•\-–—]+|[\s,;|·\-–—]+$/gu, "").trim();
 
 /** "Title / Kim", "Title - Kim", "Title (Kim)", "Title, 연사: Kim". */
@@ -117,10 +124,10 @@ export function readSchedule(pasted: string, timezone: string, now = Date.now())
     if (!line || /^[-=_*|\s:]+$/.test(line)) continue;
     const cells = raw.split(/\t|\s*\|\s*/).map((cell) => cell.trim());
     const named = cells.filter(Boolean);
-    if (named.length > 1 && named.every((cell) => HEAD.speaker.test(cell) || HEAD.title.test(cell) || HEAD.other.test(cell))) {
-      const title = cells.findIndex((cell) => HEAD.title.test(cell)), speaker = cells.findIndex((cell) => HEAD.speaker.test(cell));
+    if (named.length > 1 && named.every((cell) => isHead(cell, HEAD.speaker) || isHead(cell, HEAD.title) || isHead(cell, HEAD.other))) {
+      const title = cells.findIndex((cell) => isHead(cell, HEAD.title)), speaker = cells.findIndex((cell) => isHead(cell, HEAD.speaker));
       speakerFirst = speaker >= 0 && speaker < title;
-      place = cells.findIndex((cell) => /^(?:장소|비고|location|room|place)$/iu.test(cell));
+      place = cells.findIndex((cell) => isHead(cell, PLACES));
       continue;
     }
     let times: Times | null = null, dayHere = false;
