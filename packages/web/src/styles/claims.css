@@ -9448,7 +9448,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-title { flex: none; text-align: center; margin: 0; padding-top: calc(var(--page-top) + env(safe-area-inset-top)); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; }
 .waka-line-page { flex: 0 1 auto; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; margin: auto 0; padding: calc(var(--page-top) + env(safe-area-inset-top)) 0 var(--sp-12); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-20), var(--ink) calc(100% - var(--sp-12)), transparent); }
 .waka-line-wait { margin: auto; }
-/* The bubble home showed, at its own measure. */
+/* The bubble home showed, at its own measure, and in its own colours: opened from the week it is not inside
+   home, and with neither end of its light it was dark words on the dark. */
+.waka-line-page { --jar-live: var(--moon-warm); --jar-deep: var(--moon-ground); }
 .waka-line-says { flex: none; display: grid; justify-items: center; width: 100%; }
 .waka-line-bubble { text-align: center; }
 /* It is the one that was already said: it does not well up a second time. */
@@ -9477,6 +9479,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-words { grid-area: 2 / 2 / auto / 4; display: flex; align-items: baseline; gap: var(--sp-6); min-width: 0; }
 .waka-line-kind { flex: none; align-self: center; width: var(--sp-16); height: var(--sp-16); color: var(--ink-soft); }
 .waka-line-words > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
+/* No day on it (the week's own page): its words stand on the first row. */
+.waka-line-from:not(:has(> .waka-line-day)) .waka-line-words { grid-area: 1 / 2; }
 [data-of="1"] .waka-line-words > .jar-char-bubble-close-to-words { -webkit-line-clamp: 8; line-clamp: 8; }
 [data-of="2"] .waka-line-words > .jar-char-bubble-close-to-words { -webkit-line-clamp: 5; line-clamp: 5; }
 /* Where what they share is lit, the rest steps back and is still read; where nothing is, every word is whole. */
@@ -9562,13 +9566,14 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-page:not([data-alone]) > .waka-line-theirs { width: 100%; max-height: 100%; min-height: 0; margin: 0; }
   .waka-line-page:not([data-alone]) .waka-line-body { min-height: 0; margin-block: calc(var(--sp-12) * -1); padding-block: var(--sp-12); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-12), var(--ink) calc(100% - var(--sp-12)), transparent); }
   .waka-line-page:not([data-alone]) :is(.waka-line-common, .waka-line-title) { padding-inline: var(--save-card-pad-x); text-align: start; }
+  .waka-line-page:not([data-alone]) .waka-line-asked { justify-items: start; padding-inline: var(--save-card-pad-x); text-align: start; }
   .waka-line-says > .waka-line-asks { margin-top: var(--sp-16); }
 }
 /* MEASURED at 1728x993, 1440x800 and 1000x575: at a phone's measure theirs were small in the night. The words are the same size. */
 @media (min-width: 900px) and (min-height: 501px) {
   .waka-line-page:not([data-alone]) .waka-line-froms { gap: var(--sp-12); }
   .waka-line-page:not([data-alone]) .waka-line-from { padding: var(--sp-16) var(--sp-20); }
-  .waka-line-page:not([data-alone]) .waka-line-theirs :is(.waka-line-common, .waka-line-title) { padding-inline: var(--sp-20); }
+  .waka-line-page:not([data-alone]) .waka-line-theirs :is(.waka-line-common, .waka-line-title, .waka-line-asked) { padding-inline: var(--sp-20); }
 }
 /* MEASURED at 844x390: with the laptop's room over and under, three of them had 90px. */
 @media (min-width: 600px) and (max-height: 500px) {
