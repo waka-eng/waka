@@ -14,7 +14,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 
-import { BreathWords, phrases } from "../src/components/BreathWords";
+import { BreathWords, heldTogether, phrases } from "../src/components/BreathWords";
 
 const MATERIAL = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/material.css"), "utf8");
 
@@ -85,4 +85,19 @@ it("keeps a small word on the line of the one it leans on, and changes no letter
   }
   act(() => root.unmount());
   host.remove();
+});
+
+/* THE FIRST SENTENCE EVERY STUDENT SEES (January 10 walked, 2026-12-30): "한 말이든," and "하나만" were held as a
+   pair across the break between them, so they stood as two rows in the middle of one line and the sentence
+   could not be read. */
+it("never holds two words together across a written line break", () => {
+  const said = "캡처든 누가 한 말이든,\n하나만 저장해 볼래요?";
+  const host = document.createElement("div"), root = createRoot(host);
+  act(() => root.render(<BreathWords text={said} />));
+  expect(host.textContent).toBe(said);
+  const held = [...host.querySelectorAll(".waka-held-together")].map((box) => box.textContent);
+  expect(held.length).toBeGreaterThan(0);
+  expect(held.filter((words) => words!.includes("\n"))).toEqual([]);
+  act(() => root.unmount());
+  expect(heldTogether("하나만 저장해 볼래요?")).toBeTruthy();
 });
