@@ -15,12 +15,12 @@
   "cancel": "Cancel",
   "or": "Or pick one from your top of mind",
   "turnOn": "Look for someone",
-  "ruleHidden": "The person WAKA finds isn’t shown your inspirations, your principles or your chats with WAKA.",
-  "ruleClose": "WAKA compares your top of mind with others’ to find someone close. Only people who turned this on.",
+  "ruleHidden": "They aren’t shown your inspirations, your principles or chats with WAKA.",
+  "ruleClose": "WAKA compares your top of mind only with people who turned this on.",
   "ruleYes": "You talk only if you both say yes. Your answer is shown to nobody.",
   "ruleWaka": "WAKA is in it too, and reads to help.",
   "ruleHeld": "When a chat ends, its words are deleted a week later. Until then only a report can bring them up. Reported words are deleted within 90 days, and the record that there was a report within a year.",
-  "ruleAdult": "You need to be 18. Turn it off any time.",
+  "ruleAdult": "18 and over. Turn it off any time.",
   "out": "I’ll go and look.",
   "outFine": "If I meet someone with the same things on their mind, I’ll tell you.",
   "home": "See you soon",
@@ -61,7 +61,7 @@
   "allTitle": "All of it",
   "knowAll": "Read all of it",
   "knowYes": "A chat opens only if you both say yes.",
-  "knowHeld": "When a chat ends, its words are deleted a week later.",
+  "knowHeld": "A week after it ends, it is deleted.",
   "wakaHere": "WAKA is here too",
   "more": "More",
   "message": "Message",
@@ -127,5 +127,6 @@
   "tooMany": "No more reports today. They are blocked.",
   "withPeople": "With people",
   "fresh": "something new",
-  "sitNow": "You can talk now."
+  "sitNow": "You can talk now.",
+  "close": "Close"
 }

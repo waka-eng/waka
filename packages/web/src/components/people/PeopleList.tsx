@@ -28,7 +28,7 @@ export function PeopleList({ locale, open, onTalk }: { locale: SupportedLocale; 
       const first = row.people[0], light = first && row.kind === "two" ? colourLight(first.colour) : null;
       const by = row.last?.by ? row.people.find((one) => one.id === row.last!.by) : null;
       return <li key={row.id}><button type="button" className="waka-people-talk-row" data-people-chat={row.id} data-new={row.unread ? "" : undefined} style={light ? { "--one": light.join(" ") } as CSSProperties : undefined} onClick={() => onTalk(row.id)}>
-        <span className="waka-people-faces" aria-hidden="true">{(row.kind === "two" ? row.people.slice(0, 1) : row.people.slice(0, 3)).map((one) => <PeopleMark key={one.id} light={colourLight(one.colour)} size={row.kind === "two" ? 28 : 18} />)}</span>
+        <span className="waka-people-faces" aria-hidden="true">{(row.kind === "two" ? row.people.slice(0, 1) : row.people.slice(0, 3)).map((one) => <PeopleMark key={one.id} light={colourLight(one.colour)} size={row.kind === "two" ? 28 : 16} />)}</span>
         <span className="waka-people-talk-says"><strong>{row.kind === "two" && first ? nameOf(first) : row.topic ?? say("withPeople")}{row.unread ? <span className="sr-only">, {say("fresh")}</span> : null}</strong>
           <span lang={row.last ? textLang(row.last.text) : undefined}>{row.over ? say("over") : row.last ? `${row.kind === "group" && by ? `${nameOf(by)}: ` : ""}${row.last.text}` : say("sitNow")}</span></span>
       </button></li>;

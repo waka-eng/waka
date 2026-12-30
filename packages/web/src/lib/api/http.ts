@@ -315,6 +315,7 @@ export async function writeJson<T>(
       waiting?: unknown;
       email?: unknown;
       note?: unknown;
+      help?: unknown;
     };
     const missingAttachmentIds = idList(errorBody.missingAttachmentIds);
     throw new ApiError({

@@ -66,6 +66,11 @@ export function askNow(chat: ApiPeopleChat, aside: ReadonlySet<string>): ApiPeop
   const both = chat.messages.some((one) => one.by === chat.me.id) && chat.messages.some((one) => one.by !== chat.me.id);
   return open.filter((ask) => ask.kind !== "names" || both).sort((a, b) => Number(a.kind === "names") - Number(b.kind === "names") || b.at.localeCompare(a.at))[0] ?? null;
 }
+/** Where the talk rests: its end, or the top of the question when that is taller than the room there is. What they are answering stays in sight. */
+function rest(node: HTMLElement): number {
+  const ask = node.querySelector<HTMLElement>("[data-people-ask]"), end = node.scrollHeight - node.clientHeight;
+  return ask && ask.offsetHeight > node.clientHeight ? Math.min(end, node.scrollTop + ask.getBoundingClientRect().top - node.getBoundingClientRect().top - 20) : end;
+}
 /** A link opens apart from WAKA, and tells the page it opens nothing. */
 function withLinks(body: string): ReactNode {
   return body.split(/(https?:\/\/[^\s<>"']+)/gi).map((part, at) => (at % 2 ? <a key={at} href={part} target="_blank" rel="noreferrer noopener nofollow ugc">{part}</a> : part));
@@ -86,19 +91,19 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
   useLayoutEffect(() => {
     const node = scroller.current;
     if (!node) return;
-    if (up.current !== null) { node.scrollTop += node.scrollHeight - up.current; up.current = null; } else if (atEnd.current) node.scrollTop = node.scrollHeight;
+    if (up.current !== null) { node.scrollTop += node.scrollHeight - up.current; up.current = null; } else if (atEnd.current) node.scrollTop = rest(node);
   }, [newest, asked, more, says, talk.help, chat?.messages.length]);
   useEffect(() => {
     const node = scroller.current;
     if (!node || typeof ResizeObserver !== "function") return;
-    const watch = new ResizeObserver(() => { if (atEnd.current) node.scrollTop = node.scrollHeight; });
+    const watch = new ResizeObserver(() => { if (atEnd.current) node.scrollTop = rest(node); });
     watch.observe(node); return () => watch.disconnect();
   }, [chat === null, more]);
   /* The page changing under it (a keyboard, a line that came) is not somebody scrolling. */
   const scrolled = () => {
     const node = scroller.current!, now = `${node.clientHeight}:${node.scrollHeight}`;
-    if (atEnd.current && stood.current !== now) { stood.current = now; node.scrollTop = node.scrollHeight; return; }
-    stood.current = now; atEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32; setReading(!atEnd.current);
+    if (atEnd.current && stood.current !== now) { stood.current = now; node.scrollTop = rest(node); return; }
+    stood.current = now; atEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32 || Math.abs(rest(node) - node.scrollTop) < 4; setReading(!atEnd.current);
   };
 
   const did = useCallback((done: true | string, well?: PeopleWord): boolean => { if (done === "busy") return false; setSays(done === true ? (well ? say(well) : null) : say(WHY[done] ?? "notSent")); return done === true; }, [say]);
@@ -160,7 +165,7 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
         {ask ? <PeopleAsk key={ask.id} ask={ask} me={chat.me.colour} group={!two} them={name} locale={locale} busy={talk.busy} onAnswer={(value) => void answer(value)}
           onBack={() => void talk.act(() => takeAnswerBack(id, ask.id)).then((done) => { if (did(done) && ask.mine?.text && !draft) setDraft(ask.mine.text); })} onAside={() => setAside(new Set([...aside, ask.id]))} /> : null}
       </div>
-      {talk.help ? <div className="waka-people-help waka-people-help--in" role="alert"><p>{talk.help}</p><button type="button" className="waka-people-row" data-people-act="helped" onClick={talk.helped}>{say("good")}</button></div> : null}
+      {talk.help ? <div className="waka-people-help waka-people-help--in" role="alert"><p>{talk.help}</p><button type="button" className="waka-people-row" data-people-act="helped" onClick={talk.helped}>{say("close")}</button></div> : null}
       {says && !pick ? <p className="waka-people-status" role="status">{says}</p> : null}
       <PeopleSeats chat={chat} />
       <footer className="waka-people-foot">{pick ? <div className="waka-people-picking">
@@ -195,8 +200,10 @@ function Said({ turn, locale, pick, busy, onPick }: { turn: Turn; locale: Suppor
   </section>;
 }
 
+/** When on one line and where under it. A time they picked has its weekday in it already, so only the date goes before it. */
 function Plan({ plan, locale, busy, onSay }: { plan: NonNullable<ApiPeopleChat["plan"]>; locale: SupportedLocale; busy: boolean; onSay: (what: "met" | "cannot") => void }): JSX.Element {
-  const say = peopleSay(locale), when = plan.day ? Date.parse(`${plan.day}T12:00:00`) : plan.at ? Date.parse(plan.at) : null;
-  return <div className="waka-people-plan" data-people-plan><p>{[when === null ? null : dayWords(when, locale), plan.slot?.text, plan.place.text === plan.slot?.text ? null : plan.place.text, plan.label].filter(Boolean).join(", ")}</p>
+  const say = peopleSay(locale), at = plan.day ? Date.parse(`${plan.day}T12:00:00`) : plan.at ? Date.parse(plan.at) : null, where = [plan.place.text === plan.slot?.text ? null : plan.place.text, plan.label].filter(Boolean).join(", ");
+  const day = at === null ? null : plan.slot ? new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(at) : dayWords(at, locale);
+  return <div className="waka-people-plan" data-people-plan><p>{[day, plan.slot?.text].filter(Boolean).join(locale === "ko-KR" ? " " : ", ")}{where ? <small>{where}</small> : null}</p>
     <span><button type="button" className="waka-people-row" data-people-act="met" disabled={busy} onClick={() => onSay("met")}>{say("planMet")}</button><button type="button" className="waka-people-row" data-people-act="cannot" disabled={busy} onClick={() => onSay("cannot")}>{say("planCannot")}</button></span></div>;
 }

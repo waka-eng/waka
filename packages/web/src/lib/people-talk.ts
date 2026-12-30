@@ -28,7 +28,7 @@ export interface PeopleTalkNow {
   act(work: () => Promise<ApiPeopleChatNow | { ok: true }>): Promise<true | string>;
   send(body: string): Promise<true | string>;
 }
-export const whyNot = (error: unknown): string => (error instanceof ApiError && error.code) || "not_sent";
+const whyNot = (error: unknown): string => (error instanceof ApiError && error.code) || "not_sent";
 
 export function usePeopleTalk(id: string): PeopleTalkNow {
   const [chat, setChat] = useState<ApiPeopleChat | null>(null), [state, setState] = useState<PeopleTalkNow["state"]>("loading");

@@ -17,7 +17,7 @@ import { SurfaceHeader } from "../SurfaceHeader";
 import { nameOf } from "./PeopleAsk";
 import { PeopleMark } from "./PeopleMark";
 
-export const REASONS: readonly ApiPeopleReason[] = ["unkind", "pushing", "minor", "scam", "other"];
+const REASONS: readonly ApiPeopleReason[] = ["unkind", "pushing", "minor", "scam", "other"];
 type Step = { at: "who" } | { at: "leave" } | { at: "away" } | { at: "choose"; person: string } | { at: "why"; person: string };
 
 export function PeopleMore({ chat, locale, busy, nameAsked, onBack, stepUp, onName, onMute, onTakeBack, onLeave, onBlock, onReport }: {

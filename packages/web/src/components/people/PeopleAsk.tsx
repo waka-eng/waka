@@ -34,8 +34,8 @@ export function PeopleAnswers({ ask, me, people, locale }: { ask: ApiPeopleAsk; 
   </section>;
 }
 
-/** Two sentences are two lines, not one broken where it happens to fit. */
-const byLine = (text: string): string => text.replace(/([?.]) (?=\S)/g, "$1\n");
+/** "Share your names? They show only if you both say yes.": the question, and its rule under it. Two sentences that are one question are two lines. */
+const parts = (text: string): [string, string | null] => { const at = /^(.*\?) ([^?]+)$/.exec(text); return at ? [at[1]!, at[2]!] : [text.replace(/([?.]) (?=\S)/g, "$1\n"), null]; };
 
 export function PeopleAsk({ ask, me, group, them, locale, busy, onAnswer, onBack, onAside }: {
   ask: ApiPeopleAsk; me: ApiPeoplePerson["colour"]; group: boolean;
@@ -45,10 +45,11 @@ export function PeopleAsk({ ask, me, group, them, locale, busy, onAnswer, onBack
 }): JSX.Element {
   const say = peopleSay(locale), [picked, setPicked] = useState<readonly string[]>([]);
   const act = (name: string, label: string, onClick: () => void, off = false) => <button type="button" className="jar-char-bubble-act" data-people-act={name} disabled={busy || off} onClick={onClick}>{label}</button>;
-  const words = inWords(ask), given = words && ask.mine;
+  const [asks, rule] = parts(ask.text), words = inWords(ask), given = words && ask.mine;
   return <div className="waka-people-says" data-people-ask={ask.kind}>
     <div className="jar-char-bubble-body">
-      <p className="jar-char-bubble-reading">{byLine(ask.text)}</p>
+      <p className="jar-char-bubble-reading">{asks}</p>
+      {rule ? <span className="waka-intro-fine">{rule}</span> : null}
       {given ? <p className="waka-people-given" style={{ "--one": colourLight(me).join(" ") } as CSSProperties} lang={textLang(ask.mine?.text ?? "")}><span className="waka-people-both-who">{say("me")}</span>{ask.mine?.text ?? say("hello")}</p> : null}
       {words && ask.kind !== "after" ? <span className="waka-intro-fine">{given ? say(group ? "mineFineGroup" : "mineFine", { name: them }) : say(group ? "firstFineGroup" : "firstFine")}</span> : null}
       {ask.meet ? <span className="waka-intro-fine">{ask.meet.place.text}{ask.meet.label ? `, ${ask.meet.label}` : ""}</span> : null}
