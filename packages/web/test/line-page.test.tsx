@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-/** WHAT THIS MOCKS, AND WHY (gate G6): `components/ReadingDetails` reads the entry from
- * the API; here it is a stand-in that shows its words in a field, because this file tests
- * the page, not the edit flow. The page, its menu and home's order of lines are real.
+/** WHAT THIS MOCKS, AND WHY (gate G6): `fetchTopOfMind` in `lib/api/top-of-mind`, the read Edit makes, answers with the
+ * line shown, because this file tests the page and not the network. The page, its field, its menu
+ * and home's order of lines are real.
  * One test hands the page its picture addresses in place of the store that reads them, so a slow
  * and a failed picture can be made.
  *
@@ -24,7 +24,7 @@ import { askBeyond } from '../src/lib/same-thought';
 import { inspirationPreview, shownPreview } from '../src/lib/inspiration-preview';
 import { smallOf, ThumbnailProvider, ThumbnailStore } from '../src/lib/thumbnail-reads';
 
-vi.mock('../src/components/ReadingDetails', () => ({ default: ({ text }: { text: string }) => <textarea readOnly value={text} /> }));
+vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<object>(), fetchTopOfMind: vi.fn(async () => ({ entries: [{ id: 'e', body: LINE, dismissed: false, citedSignals: [] }] })) }));
 
 let root: Root, host: HTMLElement;
 const open = vi.fn(), back = vi.fn();
@@ -274,17 +274,24 @@ describe('what can be done with it is behind the ⋯', () => {
     expect([$('[role="menu"]'), back.mock.calls.length], 'Escape left the page with the menu').toEqual([null, 0]);
   });
 
-  it('opens Edit on the quiet page already editing, closes by Escape, and returns focus', async () => {
+  /* 2026-12-30: small floating words on an empty page, and what it came from was gone. */
+  it('opens Edit where the sentence stands, with what it came from still there, closes by Escape, and returns focus', async () => {
     await draw({ edit: details });
+    const froms = all('[data-ground-save]').length; expect(froms).toBeGreaterThan(0);
     await menu();
     await act(async () => all<HTMLButtonElement>('[role="menuitem"]')[0]!.click());
-    const dialog = document.querySelector<HTMLElement>('.waka-reading-full[role="dialog"]')!;
-    await vi.waitFor(() => expect(dialog.querySelector('textarea')?.value).toBe(LINE));
-    expect(dialog.querySelector('.waka-surface-back')?.textContent).toBe('Back');
-    await key(dialog, 'Escape');
-    expect(document.querySelector('.waka-reading-full')).toBeNull();
+    await vi.waitFor(() => expect($<HTMLTextAreaElement>('.waka-line-bubble textarea')?.value, 'the field is not in the bubble').toBe(LINE));
+    expect(all('[data-ground-save]'), 'what it came from went while it was put right').toHaveLength(froms);
+    expect(all('.waka-line-said, .waka-line-more, .waka-line-share'), 'two things to do at once').toHaveLength(0);
+    expect(all('.waka-line-says .waka-line-ask').map(b => b.textContent), 'Save is not the one clear press').toEqual(['Save']);
+    await key($('.waka-line-bubble textarea')!, 'Escape');
+    expect($('textarea')).toBeNull(); expect($('.waka-line-said')?.textContent).toBe(LINE);
     expect(back, 'it closed the page under it too').not.toHaveBeenCalled();
-    expect(document.activeElement, 'focus fell to the page body').not.toBe(document.body);
+    await vi.waitFor(() => expect(document.activeElement, 'focus fell to the page body').toBe($('.waka-line-more > button')));
+  });
+  it('the marks at its foot say their word (founder: "이모콘만 있으니깐 뭐가 뭔지 모르겠음")', async () => {
+    await draw({ edit: details, share: vi.fn() });
+    expect(all('.waka-line-share, .waka-line-more > button').map(b => [b.textContent, Boolean(b.querySelector('svg'))])).toEqual([['Share', true], ['More', true]]);
   });
 });
 
