@@ -6207,6 +6207,9 @@ its bubble, its height is counted when WAKA makes room, and so are the 8px a bub
 three lines was cut for want of them. On a phone on its side the words now have the empty room over them (a thought
 showed one line of three), and the faces end over the bar. **Held by** `bubble-holds-its-words`. **Look next** at any
 bubble with a field in it.
+Walked again on home's own markup, in both languages: a face that had been given lay on up to 64px of the line that says
+what a thought is, and on the arrow that opens it. It had been mended at 320 alone, where it was first seen. That line now
+begins at the side and stops growing where the face's word does, at every width. **Held by** `phone-breakpoints`.
 
 ### Law 6, again: the week was over, and it was asked for more (2026-12-30)
 
