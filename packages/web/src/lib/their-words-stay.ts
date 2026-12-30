@@ -4,7 +4,7 @@
  * MEASURED before this, an answer of five lines: what they had just said went up 286px in one
  * frame, because the thread was put at its end again whenever it grew.
  *
- * THE ROOM IS MADE WHEN THEY PRESS SEND, which is theirs to move the page by: what they said
+ * THE SPACE IS MADE WHEN THEY PRESS SEND, which is theirs to move the page by: what they said
  * glides to where an answer fits under it, and stays there. From then on the page is held by
  * their words and not by its end. Whatever comes, goes or changes size around them (the answer,
  * a picture, the questions over the bar, the bar itself) takes from the room under them.
@@ -20,7 +20,7 @@
 import { settle } from './motion';
 
 /** An answer of a few lines, two inspirations, and two questions over the bar. */
-const ROOM = 500;
+const SPACE = 500;
 /** The words nearest the bar and the top fade into it (`chat.css`): this much is kept clear. */
 const FOOT = 36, HEAD = 56;
 /** The fade over the bar (`chat.css`), and how far the page goes on so that nothing pressable is cut by it. */
@@ -62,10 +62,10 @@ export class TheirWordsStay {
     this.words = words; this.edge = null;
     if (again && carried) { this.at = carried.at; this.to = carried.to; }
     else {
-      const seen = Math.min(here.height, TAIL), room = Math.min(ROOM, tall - seen - HEAD);
+      const seen = Math.min(here.height, TAIL), space = Math.min(SPACE, tall - seen - HEAD);
       this.at = Math.min(here.top - box.top, tall - here.height);
       /* the end of what they said, and the room under it */
-      this.to = Math.round(Math.min(this.at, Math.max(HEAD - here.height + seen, tall - room - here.height)));
+      this.to = Math.round(Math.min(this.at, Math.max(HEAD - here.height + seen, tall - space - here.height)));
     }
     this.glide();
   }

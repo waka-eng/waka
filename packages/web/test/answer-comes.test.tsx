@@ -6,6 +6,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api/conversations` stands in for the server, so an
  * answer arrives when a test says so. `matchMedia` answers whether less motion is asked for,
  * `document.hidden` is whether they are looking, and timers are faked so a wait can be stepped.
+ * `helpers/canvas-stub` draws WAKA on a canvas that is not there.
  * jsdom lays nothing out, so where it matters a page of fixed heights is given to
  * `their-words-stay` by hand. Every line is invented.
  */
