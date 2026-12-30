@@ -1057,6 +1057,7 @@
   "shareSetupFull": "키가 이미 여러 개 있어요. 설정의 개발자에서 안 쓰는 키를 지우고 다시 해 주세요.",
   "shareSetupOn": "이제 아이폰에서 보낼 수 있어요.",
   "shareSetupOnNote": "공유를 누르고 ‘WAKA에 저장’을 고르세요. 나만 봐요.",
+  "shareSetupStays": "로그아웃해도 연결은 남으니, 아이폰을 넘길 때는 끊어 주세요.",
   "shareSetupElsewhere": "아이폰에서 WAKA를 열고 설정의 ‘다른 앱에서 가져오기’로 오세요.",
   "shareSetupOff": "연결 끊기",
   "weekWaiting": "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요.",

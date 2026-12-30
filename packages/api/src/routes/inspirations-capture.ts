@@ -42,7 +42,7 @@ import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.
 import { enqueueEnrichAttachment, enqueueHunchAfterSave, enqueueSaveReaction, enqueueTonightLine, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { assertAttachmentKeysUnused, prepareInspirationAttachments, InspirationAttachmentError, type AttachmentHead } from '../lib/inspiration-attachments.js';
 import { attachmentSelection, serializeAttachment } from './attachments.js';
-import { inspirationSaveFailure, parseInspirationSaveRequestId, runInspirationSave } from '../lib/inspiration-save-requests.js';
+import { inspirationSaveFailure, parseInspirationSaveRequestId, runInspirationSave, type InspirationSaveTransaction } from '../lib/inspiration-save-requests.js';
 import { readSavedInspiration } from './inspirations-save-requests.js';
 import { guestAllowance, GuestSaveLimitError } from '../lib/first-visit.js';
 import {prepareConversationOrigin} from '../lib/conversation-capture.js';
@@ -100,6 +100,8 @@ export function visibilityForCapture(
   return forSomeoneElse ? undefined : requested;
 }
 
+export type MayEnter = (tx: InspirationSaveTransaction) => Promise<void>;
+
 /**
  * POST /api/inspirations
  *
@@ -111,6 +113,7 @@ export function registerCaptureRoutes(
   routes: Hono<AuthEnv>,
   getDatabase: typeof getDb,
   attachmentHead?: AttachmentHead,
+  mayEnter?: MayEnter,
 ): void {
   routes.post("/", async (c) => {
     c.header('Cache-Control', 'private, no-store');
@@ -202,6 +205,7 @@ export function registerCaptureRoutes(
           ...(parsed.data.oneOfMany ? { oneOfMany: true } : {}),
           reflections: reflectionInputs.map((reflection) => ({ question: reflection.question, answer: reflection.answer ?? null, skipped: reflection.skipped ?? false })) },
       }, async (tx) => {
+      await mayEnter?.(tx);
       /* A FIRST VISIT SAVES A FEW THINGS, and hears back about fewer
          (`lib/first-visit.ts`): counted here, in the save's own commit. */
       const allowance = session.guest ? await guestAllowance(tx, target.profileId) : null;
