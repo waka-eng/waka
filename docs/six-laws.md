@@ -5633,6 +5633,22 @@ leaves something neither holds, and WAKA names what a thing is about, never "thi
 (what it cannot catch is written in its test). A line already stored is hidden when it is untrue, not when it is only
 thin. **Look next** at chat, whose replies are not held by this check.
 
+**The other pages, one by one, beside home's.** The rule had reached them in words and not in place:
+
+- *The week and "is this you?"* (home, Principles, a sitting): what it came from was a long second row of answers on one
+  and a mark inside the bubble on the others. It is at WAKA's left hand on all of them, with home's words. The week's
+  line says its kind again (내 이번 주, 오늘 하루), which only a reader had heard since 2026-12-28.
+- *A line's page and a principle's:* the one thing asked stood against the bar, as a second row over it. It stands with
+  the words it is about. Where each press brings another inspiration it keeps its place, under the same thumb.
+- *Chat's opening:* its answer wore the page's own quiet grey and a taller box. It is the pill it is everywhere, and one
+  failed opening is said once, by WAKA.
+- *A small window and a phone on its side:* what stands under a pressed face was 2px over the bar at 320x568 and half
+  behind it at 844x390.
+
+**Judged, and left:** a public page already holds a label and words, with its one door at the foot. Past chats is a list
+and has no bubble. On the program page WAKA stands beside a question in a card: that is a form with a notice in it, and
+nothing there is WAKA's sentence. What only reports ("저장한 게 조금 모이면…", "그 내용을 불러오지 못했어요") has no label, as above.
+
 ### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
 
 The hello could be pressed in three seconds, and then a dim button stood for five more. Where the
