@@ -105,6 +105,8 @@ export interface ApiBroadcastItemInput {
   secondaryText?: string | null;
   attribution?: string | null;
   url?: string | null;
+  /** Chosen from the transcript of the list's talk. */
+  fromTalk?: boolean;
 }
 
 export interface ApiAuthoredBroadcastItem {
@@ -116,10 +118,13 @@ export interface ApiAuthoredBroadcastItem {
   attribution: string | null;
   url: string | null;
   revision: number;
+  fromTalk?: boolean;
   savers: number | null;
 }
 
 export interface ApiAuthoredBroadcastList {
+  /** With lines from a talk: whether the speaker's yes to today's sentence stands. Null or absent without any. */
+  speakerYes?: boolean | null;
   id: string;
   audience: ApiBroadcastAudience;
   groupId: string | null;
@@ -259,14 +264,32 @@ export interface UpdateBroadcastListPayload {
   intro?: string | null;
   groupMomentId?: string | null;
   items: ApiBroadcastItemInput[];
+  /** The version of the sentence the speaker said yes to (`lib/speaker-yes.ts`). */
+  speakerYes?: string;
 }
 
 export interface BroadcastAuthorApi {
   list(signal?: AbortSignal): Promise<ApiAuthoredBroadcastList[]>;
   create(input: CreateBroadcastListPayload): Promise<ApiAuthoredBroadcastList>;
   update(listId: string, input: UpdateBroadcastListPayload): Promise<ApiAuthoredBroadcastList>;
-  publish(listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList>;
+  publish(listId: string, expectedRevision: number, speakerYes?: string): Promise<ApiAuthoredBroadcastList>;
   archive(listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList>;
+  /** What was said in a talk, line by line; null when there is no transcript, or its week is over. Its organizer's alone. */
+  words?(momentId: string, signal?: AbortSignal): Promise<string[] | null>;
+}
+
+export async function fetchTalkWords(groupId: string, momentId: string, signal?: AbortSignal): Promise<string[] | null> {
+  try {
+    const { lines } = await getJson<{ lines?: string[] }>(
+      apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/recording/lines`),
+      "Failed to read what was said",
+      signal,
+    );
+    return Array.isArray(lines) && lines.length ? lines : null;
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
+    throw error;
+  }
 }
 
 /** Admin hub cohort list & cohort-targeted broadcast authoring (`/api/admin/cohorts`). */
@@ -338,11 +361,12 @@ export async function publishAdminCohortList(
   groupId: string,
   listId: string,
   expectedRevision: number,
+  speakerYes?: string,
 ): Promise<ApiAuthoredBroadcastList> {
   return (
     await postJson<{ list: ApiAuthoredBroadcastList }>(
       apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}/publish`),
-      { expectedRevision },
+      { expectedRevision, ...(speakerYes ? { speakerYes } : {}) },
       "Failed to publish list",
     )
   ).list;
@@ -376,8 +400,8 @@ export async function updateCohortList(groupId: string, listId: string, input: U
   return (await putJson<{ list: ApiAuthoredBroadcastList }>(apiPath(`/groups/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}`), input, "Failed to update cohort list")).list;
 }
 
-export async function publishCohortList(groupId: string, listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList> {
-  return (await postJson<{ list: ApiAuthoredBroadcastList }>(apiPath(`/groups/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}/publish`), { expectedRevision }, "Failed to publish cohort list")).list;
+export async function publishCohortList(groupId: string, listId: string, expectedRevision: number, speakerYes?: string): Promise<ApiAuthoredBroadcastList> {
+  return (await postJson<{ list: ApiAuthoredBroadcastList }>(apiPath(`/groups/${encodeURIComponent(groupId)}/lists/${encodeURIComponent(listId)}/publish`), { expectedRevision, ...(speakerYes ? { speakerYes } : {}) }, "Failed to publish cohort list")).list;
 }
 
 export async function archiveCohortList(groupId: string, listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList> {

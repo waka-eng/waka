@@ -27,10 +27,14 @@ import {
   mergeBroadcastRowsWithBulk,
   nextDraftRowKey,
   rekeyBroadcastEditor,
+  showsNewWords,
   validateBroadcastItems,
   type BroadcastEditorState,
 } from "./BroadcastEditor";
+import { SPEAKER_YES_VERSION } from "../lib/speaker-yes";
 import { listCopiedMessage } from "./ListReader";
+import { SpeakerYes } from "./SpeakerYes";
+import { TalkWords } from "./TalkWords";
 
 interface PersistedDraft {
   editor: BroadcastEditorState;
@@ -42,6 +46,8 @@ function summarizeItemBody(body: string): string {
   return clean.length > 68 ? `${clean.slice(0, 67)}…` : clean;
 }
 
+const fromTalk = (list: ApiAuthoredBroadcastList) => list.items.some((item) => item.fromTalk);
+
 export function BroadcastComposer({
   locale,
   api,
@@ -52,6 +58,7 @@ export function BroadcastComposer({
   storageId,
   draftScope = null,
   moments,
+  startWithTalk = null,
   copyTargets,
   onCopyToCohort,
   onAuthError,
@@ -65,6 +72,8 @@ export function BroadcastComposer({
   storageId?: string;
   draftScope?: ProfileStorageScope | null;
   moments?: Array<{ id: string; title: string }>;
+  /** Arriving from a talk's page to choose from what was said there: a new list opens under it. */
+  startWithTalk?: string | null;
   copyTargets?: Array<{ id: string; name: string }>;
   onCopyToCohort?: (targetCohortId: string, list: ApiAuthoredBroadcastList) => Promise<void>;
   onAuthError?: (status: number) => void;
@@ -89,6 +98,10 @@ export function BroadcastComposer({
   const [expandedSaversIds, setExpandedSaversIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedNote, setCopiedNote] = useState<string>("");
+  const [words, setWords] = useState<{ momentId: string; lines: string[] } | null>(null);
+  const [wordsOpen, setWordsOpen] = useState(false);
+  const [speakerAgreed, setSpeakerAgreed] = useState(false);
+  const started = useRef(false);
   const pasteFieldRef = useRef<HTMLTextAreaElement>(null);
 
   const publishConfirmLine = (count: number) =>
@@ -155,6 +168,27 @@ export function BroadcastComposer({
     }
   }, [draftScope, draftKey, editor, bulkRaw]);
 
+  const talkId = editor?.groupMomentId ?? "";
+  useEffect(() => {
+    if (!talkId || !api.words) return;
+    const controller = new AbortController();
+    void api.words(talkId, controller.signal)
+      .then((lines) => { if (!controller.signal.aborted) setWords(lines ? { momentId: talkId, lines } : null); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [api, talkId]);
+  /* the yes is said for one publishing: another list, or this one again, asks anew */
+  const asking = confirmPublishEditor || confirmPublishCardId;
+  useEffect(() => setSpeakerAgreed(false), [asking, editor?.id]);
+
+  const addWords = (quotes: string[], name: string) => {
+    setEditor((prev) => prev ? { ...prev, items: [...prev.items.filter((row) => !isBroadcastRowBlank(row)), ...quotes.map((body) => (
+      { key: nextDraftRowKey(), kind: "text" as const, body, secondaryText: "", attribution: name, url: "", fromTalk: true }))] } : prev);
+    setConfirmPublishEditor(false);
+    setBulkOpen(false);
+    setDetailsOpen(true);
+  };
+
   const combinedPreview = useMemo(() => {
     if (!editor) return [];
     return mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
@@ -166,6 +200,7 @@ export function BroadcastComposer({
     setConfirmPublishEditor(false);
     setConfirmPublishCardId(null);
     setConfirmTakeDownId(null);
+    setWordsOpen(false);
     const restored = readBroadcastEditorDraft<PersistedDraft>(draftScope, draftKey);
     if (restored?.editor && !restored.editor.id) {
       const rekeyed = rekeyBroadcastEditor(restored.editor);
@@ -182,12 +217,22 @@ export function BroadcastComposer({
     window.requestAnimationFrame(() => pasteFieldRef.current?.focus());
   };
 
+  useEffect(() => {
+    if (!startWithTalk || started.current || phase !== "ready") return;
+    started.current = true;
+    openNewEditor();
+    setBulkOpen(false);
+    setWordsOpen(true);
+    setEditor((prev) => (prev && !prev.groupMomentId ? { ...prev, groupMomentId: startWithTalk } : prev));
+  });
+
   const openExistingEditor = (list: ApiAuthoredBroadcastList) => {
     setErrorText("");
     setConflict(null);
     setConfirmPublishEditor(false);
     setConfirmPublishCardId(null);
     setConfirmTakeDownId(null);
+    setWordsOpen(false);
     setEditor(editorFromAuthoredList(list));
     setBulkRaw("");
     setBulkOpen(false);
@@ -259,6 +304,7 @@ export function BroadcastComposer({
           intro: editor.intro.trim() || null,
           groupMomentId: editor.groupMomentId || null,
           items: checked.items,
+          ...(editor.status === "published" && speakerAgreed ? { speakerYes: SPEAKER_YES_VERSION } : {}),
         });
       } else {
         saved = await api.update(activeId, {
@@ -276,7 +322,7 @@ export function BroadcastComposer({
       clearBroadcastEditorDraft(draftScope, draftKey);
 
       if (publishAfter && saved.status !== "published") {
-        await api.publish(saved.id, saved.revision);
+        await api.publish(saved.id, saved.revision, speakerAgreed ? SPEAKER_YES_VERSION : undefined);
       }
       closeEditor(true);
       await load();
@@ -322,7 +368,7 @@ export function BroadcastComposer({
     setErrorText("");
     setConfirmPublishCardId(null);
     try {
-      await api.publish(list.id, list.revision);
+      await api.publish(list.id, list.revision, speakerAgreed ? SPEAKER_YES_VERSION : undefined);
       await load();
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
@@ -440,6 +486,10 @@ export function BroadcastComposer({
             detailsOpen={detailsOpen}
             disabled={busy}
             moments={moments}
+            underTalk={words && words.momentId === talkId ? (
+              <TalkWords key={talkId} lines={words.lines} already={editor.items.filter((row) => row.fromTalk).map((row) => row.body)} open={wordsOpen} disabled={busy} locale={locale}
+                onToggle={() => setWordsOpen((v) => !v)} onAdd={addWords} />
+            ) : null}
             pasteFieldRef={pasteFieldRef}
             onChangeEditor={setEditor}
             onChangeBulkRaw={setBulkRaw}
@@ -481,12 +531,13 @@ export function BroadcastComposer({
           {confirmPublishEditor ? (
             <div className="waka-bc-confirm" role="status" data-publish-confirm>
               <p className="waka-bc-error">{publishConfirmLine(combinedPreview.length)}</p>
+              {showsNewWords(editor) ? <SpeakerYes agreed={speakerAgreed} disabled={busy} locale={locale} onAgree={setSpeakerAgreed} /> : null}
               <div className="waka-bc-acts">
                 <button
                   type="button"
                   className="waka-console-button"
                   data-act="confirm-publish"
-                  disabled={busy}
+                  disabled={busy || (showsNewWords(editor) && !speakerAgreed)}
                   onClick={() => void saveEditor(true)}
                 >
                   {say("broadcastPublishConfirmAction")}
@@ -503,12 +554,14 @@ export function BroadcastComposer({
               </div>
             </div>
           ) : (
+            <>
+            {editor.status === "published" && showsNewWords(editor) ? <SpeakerYes agreed={speakerAgreed} disabled={busy} locale={locale} onAgree={setSpeakerAgreed} /> : null}
             <div className="waka-bc-acts">
               <button
                 type="button"
                 className="waka-console-button"
                 data-act="save-draft"
-                disabled={busy || !editor.title.trim()}
+                disabled={busy || !editor.title.trim() || (editor.status === "published" && showsNewWords(editor) && !speakerAgreed)}
                 onClick={() => void saveEditor(false)}
               >
                 {editor.status === "published" ? say("broadcastSaveChanges") : say("broadcastSaveDraft")}
@@ -534,6 +587,7 @@ export function BroadcastComposer({
                 {say("broadcastCancelEdit")}
               </button>
             </div>
+            </>
           )}
         </div>
       ) : null}
@@ -621,12 +675,13 @@ export function BroadcastComposer({
               {confirmPublishCardId === list.id ? (
                 <div className="waka-bc-confirm" role="status" data-publish-confirm>
                   <p className="waka-bc-error">{publishConfirmLine(list.items.length)}</p>
+                  {fromTalk(list) ? <SpeakerYes agreed={speakerAgreed} disabled={busy} locale={locale} onAgree={setSpeakerAgreed} /> : null}
                   <div className="waka-bc-acts">
                     <button
                       type="button"
                       className="waka-console-button"
                       data-act="confirm-publish"
-                      disabled={busy}
+                      disabled={busy || (fromTalk(list) && !speakerAgreed)}
                       onClick={() => void handlePublishCard(list)}
                     >
                       {say("broadcastPublishConfirmAction")}
@@ -754,12 +809,13 @@ export function BroadcastComposer({
                       className="waka-console-button"
                       data-act="put-back-list"
                       disabled={busy || list.items.length === 0}
-                      onClick={() => void handlePublishCard(list)}
+                      onClick={() => (fromTalk(list) ? setConfirmPublishCardId(list.id) : void handlePublishCard(list))}
                     >
                       {say("broadcastPutBack")}
                     </button>
                   ) : null}
-                  {copyTargets && copyTargets.length > 0 && onCopyToCohort ? (
+                  {/* a speaker's yes is for this program's students, so their words are not copied to another's */}
+                  {copyTargets && copyTargets.length > 0 && onCopyToCohort && !fromTalk(list) ? (
                     <button
                       type="button"
                       className="waka-console-button"

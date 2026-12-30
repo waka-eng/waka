@@ -10,9 +10,11 @@
  * refused before anything is sent, and one that says the clock time of its
  * first words fills the time in.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { sendTalkTranscript, takeDownTalkRecording, uploadTalkRecording } from "../lib/api/cohorts";
+import { fetchTalkWords } from "../lib/api/lists";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { readTalkSound, TALK_ACCEPT } from "../lib/talk-sound";
 import { isTranscript, readTalkTranscript, TRANSCRIPT_ACCEPT, TranscriptTimesError, type TalkTranscript } from "../lib/talk-transcript";
@@ -32,6 +34,16 @@ export function TalkRecording({ cohortId, momentId, there, starts, timezone, loc
   const [confirmDown, setConfirmDown] = useState(false);
   const [transcript, setTranscript] = useState<TalkTranscript | null>(null);
   const [failed, setFailed] = useState<"no" | "sending" | "times">("no");
+  /** Its words can still be read: a transcript, inside its week. */
+  const [readable, setReadable] = useState(false);
+  useEffect(() => {
+    setReadable(false);
+    if (state !== "in") return;
+    const controller = new AbortController();
+    void fetchTalkWords(cohortId, momentId, controller.signal)
+      .then((lines) => { if (!controller.signal.aborted) setReadable(lines !== null); }).catch(() => undefined);
+    return () => controller.abort();
+  }, [state, cohortId, momentId]);
   const began = instantOfWallTime(from, timezone);
 
   const choose = async (chosen: File | null) => {
@@ -89,6 +101,11 @@ export function TalkRecording({ cohortId, momentId, there, starts, timezone, loc
           <>
             <p className="waka-cohort-saver" role="status">{say("consoleRecordingIn")}</p>
             <div className="waka-console-row">
+              {readable ? (
+                <Link to={`/cohort-console/c/${cohortId}/lists?talk=${momentId}`} className="waka-bc-link-button" data-act="choose-words">
+                  {say("consoleRecordingChoose")}
+                </Link>
+              ) : null}
               <button type="button" className="waka-console-button" data-act="recording-down" onClick={() => setConfirmDown(true)}>
                 {say("consoleRecordingDown")}
               </button>

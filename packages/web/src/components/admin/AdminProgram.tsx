@@ -15,6 +15,7 @@ import {
   createAdminCohortList,
   fetchAdminCohortLists,
   fetchAdminCohorts,
+  fetchTalkWords,
   publishAdminCohortList,
   updateAdminCohortList,
   type ApiAdminCohort,
@@ -81,10 +82,12 @@ export function AdminProgram({
       list: async (signal) => (await fetchAdminCohortLists(groupId, signal)).lists,
       create: (input) => createAdminCohortList(groupId, input),
       update: (listId, input) => updateAdminCohortList(groupId, listId, input),
-      publish: (listId, expectedRevision) => publishAdminCohortList(groupId, listId, expectedRevision),
+      publish: (listId, expectedRevision, speakerYes) => publishAdminCohortList(groupId, listId, expectedRevision, speakerYes),
       archive: (listId, expectedRevision) => archiveAdminCohortList(groupId, listId, expectedRevision),
+      /* a transcript is read by the program's own organizer, not by every admin */
+      ...(activeCohort?.runs ? { words: (momentId: string, signal?: AbortSignal) => fetchTalkWords(groupId, momentId, signal) } : {}),
     }),
-    [groupId],
+    [groupId, activeCohort?.runs],
   );
 
   const handleCopyToCohort = useCallback(

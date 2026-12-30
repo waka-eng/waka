@@ -5,7 +5,7 @@
  * Used by BOTH `BroadcastComposer` (single-program list manager) and
  * `AdminSend` (write once, share with 1+ programs).
  */
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import type {
   ApiAuthoredBroadcastList,
@@ -24,9 +24,15 @@ interface DraftItemRow {
   secondaryText: string;
   attribution: string;
   url: string;
+  /** Chosen from the talk's transcript: published only with the speaker's yes. */
+  fromTalk?: boolean;
+  /** The words as the server has them, so that new ones are known from old. */
+  stored?: string;
 }
 
 export interface BroadcastEditorState {
+  /** The speaker's yes stands for what is published already. */
+  speakerYes?: boolean;
   id: string | null;
   status: "draft" | "published";
   revision: number;
@@ -71,6 +77,7 @@ export function editorFromAuthoredList(list: ApiAuthoredBroadcastList): Broadcas
   return {
     id: list.id,
     status: list.status === "published" ? "published" : "draft",
+    speakerYes: list.speakerYes === true,
     revision: list.revision,
     title: list.title,
     intro: list.intro ?? "",
@@ -83,8 +90,15 @@ export function editorFromAuthoredList(list: ApiAuthoredBroadcastList): Broadcas
       secondaryText: item.secondaryText ?? "",
       attribution: item.attribution ?? "",
       url: item.url ?? "",
+      ...(item.fromTalk ? { fromTalk: true, stored: item.body } : {}),
     })),
   };
+}
+
+/** Whether saving, or publishing, would show a speaker's words nobody has seen yet. */
+export function showsNewWords(editor: BroadcastEditorState): boolean {
+  const said = editor.items.filter((row) => row.fromTalk && !isBroadcastRowBlank(row));
+  return editor.status === "draft" ? said.length > 0 : !editor.speakerYes && said.some((row) => row.stored !== row.body.trim());
 }
 
 export function isBroadcastRowBlank(row: DraftItemRow): boolean {
@@ -167,6 +181,7 @@ export function validateBroadcastItems(
         secondaryText: row.secondaryText.trim() || null,
         attribution: row.attribution.trim() || null,
         url: null,
+        ...(row.fromTalk ? { fromTalk: true } : {}),
       });
     }
   }
@@ -181,6 +196,7 @@ export function BroadcastEditor({
   detailsOpen,
   disabled = false,
   moments,
+  underTalk,
   pasteFieldRef,
   onChangeEditor,
   onChangeBulkRaw,
@@ -195,6 +211,8 @@ export function BroadcastEditor({
   detailsOpen: boolean;
   disabled?: boolean;
   moments?: Array<{ id: string; title: string }>;
+  /** What the chosen talk offers, right under its name. */
+  underTalk?: ReactNode;
   pasteFieldRef?: RefObject<HTMLTextAreaElement>;
   onChangeEditor: (next: BroadcastEditorState) => void;
   onChangeBulkRaw: (next: string) => void;
@@ -247,7 +265,7 @@ export function BroadcastEditor({
       {moments && moments.length > 0 ? (
         <select
           className="field-input"
-          disabled={disabled}
+          disabled={disabled || editor.items.some((row) => row.fromTalk)}
           aria-label={say("broadcastTalk")}
           value={editor.groupMomentId}
           onChange={(event) => onChangeEditor({ ...editor, groupMomentId: event.target.value })}
@@ -260,6 +278,7 @@ export function BroadcastEditor({
           ))}
         </select>
       ) : null}
+      {underTalk}
 
       {editor.status === "published" ? (
         <p className="waka-cohort-saver">{say("broadcastPublishedEditHint")}</p>
@@ -353,7 +372,7 @@ export function BroadcastEditor({
               <div className="waka-bc-item-bar">
                 <select
                   className="field-input"
-                  disabled={disabled}
+                  disabled={disabled || row.fromTalk}
                   aria-label={say("broadcastKindText")}
                   value={row.kind}
                   onChange={(event) =>

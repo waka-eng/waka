@@ -40,7 +40,7 @@ import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/to
 import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue, weekReadingOffered } from '../lib/week-reading.js';
 import { lostPodStepAsked } from '../lib/pod-lasting.js';
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
-import { quoteFromTranscript, takeInTalkTranscript, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
+import { quoteFromTranscript, takeInTalkTranscript, talkTranscriptWords, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
 import { noticeCoversGroupings } from '../lib/cohort-notice.js';
@@ -52,9 +52,11 @@ import {
   createBroadcastListSchema,
   listAuthoredLists,
   publishBroadcastList,
+  publishBroadcastListSchema,
   revisionActionSchema,
   updateBroadcastList,
   updateBroadcastListSchema,
+  takeBackWhatWasSaid,
 } from '../lib/broadcast-lists.js';
 
 import {
@@ -307,11 +309,19 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     for (const profileId of await quoteFromTranscript(getDatabase(), target) ?? []) await askMarkQuotes(profileId, target.momentId);
     return c.json({ recording: true }, 201);
   });
-  /* Taking it down works with the flag off, like leaving. */
+  /* The transcript's own lines, for choosing what to share from it. Its organizer's alone: another
+     admin, and every student, gets the 404 that a talk without one gets. Nothing of who marked it. */
+  routes.get('/:groupId/moments/:momentId/recording/lines', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const target = await recordingOf(c);
+    const lines = target && await talkTranscriptWords(getDatabase(), target, new Date());
+    return lines ? c.json({ lines }) : c.json(NOT_FOUND, 404);
+  });
+  /* Taking it down works with the flag off, like leaving. The lines shared from it go with it. */
   routes.delete('/:groupId/moments/:momentId/recording', async (c) => {
     const target = await recordingOf(c);
     if (!target) return c.json(NOT_FOUND, 404);
-    await takeDownTalkRecording(getDatabase(), target);
+    await getDatabase().transaction(async (tx) => { await takeDownTalkRecording(tx, target); await takeBackWhatWasSaid(tx, target); });
     return c.json({ recording: false });
   });
 
@@ -566,12 +576,14 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
       intro: body.intro,
       groupMomentId: body.groupMomentId,
       items: body.items,
+      speakerYes: body.speakerYes,
     });
     if (!updated.ok) {
       if (updated.reason === 'not_found') return c.json(NOT_FOUND, 404);
       if (updated.reason === 'conflict' || updated.reason === 'archived') {
         return c.json({ error: updated.reason === 'archived' ? 'List has been taken down' : 'List has changed', code: updated.reason }, 409);
       }
+      if (updated.reason === 'speaker_yes') return c.json({ error: 'The speaker has not said yes to this', code: 'speaker_yes' }, 409);
       return c.json({ error: 'Invalid list update', code: updated.reason }, 400);
     }
     return c.json({ list: updated.list });
@@ -582,12 +594,13 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const membership = await organizer(c);
     const listId = uuid.safeParse(c.req.param('listId'));
     if (!membership || !listId.success) return c.json(NOT_FOUND, 404);
-    const body = await readBody(c, revisionActionSchema);
+    const body = await readBody(c, publishBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid publish request' }, 400);
     const result = await publishBroadcastList(getDatabase(), {
       target: { groupId: membership.groupId },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
+      speakerYes: body.speakerYes,
     });
     if (!result.ok) {
       if (result.reason === 'not_found') return c.json(NOT_FOUND, 404);

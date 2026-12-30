@@ -16,6 +16,10 @@
  *   leaves `profile_id` intact (while keeping `times` for idempotent re-save keys).
  * - Item ids stay stable across edits; items removed after publish set
  *   `removed_at` rather than hard-deleting.
+ * - An item chosen from a talk's transcript says which talk (`said_in`). A list
+ *   holding one is published only with the speaker's yes to today's sentence
+ *   (`speaker_yes_wording`, `lib/speaker-yes.ts`), and taking the list down
+ *   forgets that yes. Never sent to a reader.
  */
 import { sql } from 'drizzle-orm';
 import {
@@ -64,6 +68,9 @@ export const broadcastLists = pgTable(
     revision: integer('revision').notNull().default(1),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /** When the organizer said the speaker had agreed to their lines being shown, and to which sentence. */
+    speakerYesAt: timestamp('speaker_yes_at', { withTimezone: true }),
+    speakerYesWording: text('speaker_yes_wording'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -108,6 +115,7 @@ export const broadcastLists = pgTable(
       sql`${table.intro} IS NULL OR length(btrim(${table.intro})) BETWEEN 1 AND 400`,
     ),
     revisionCheck: check('broadcast_lists_revision_check', sql`${table.revision} >= 1`),
+    speakerYesCheck: check('broadcast_lists_speaker_yes_check', sql`(${table.speakerYesAt} IS NULL) = (${table.speakerYesWording} IS NULL)`),
     statusTimesCheck: check(
       'broadcast_lists_status_times_check',
       sql`(${table.status} = 'draft' AND ${table.publishedAt} IS NULL AND ${table.archivedAt} IS NULL) OR (${table.status} = 'published' AND ${table.publishedAt} IS NOT NULL AND ${table.archivedAt} IS NULL) OR (${table.status} = 'archived' AND ${table.archivedAt} IS NOT NULL)`,
@@ -131,6 +139,8 @@ export const broadcastItems = pgTable(
     secondaryText: text('secondary_text'),
     attribution: text('attribution'),
     url: text('url'),
+    /** The talk these words were said in, when they were chosen from its transcript. */
+    saidIn: uuid('said_in').references(() => groupMoments.id, { onDelete: 'cascade' }),
     revision: integer('revision').notNull().default(1),
     removedAt: timestamp('removed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -140,6 +150,7 @@ export const broadcastItems = pgTable(
     /* Non-unique index so reordering positions in-place never trips a unique
        constraint mid-statement. */
     listPositionIdx: index('broadcast_items_list_position_idx').on(table.listId, table.position),
+    saidInIdx: index('broadcast_items_said_in_idx').on(table.saidIn).where(sql`${table.saidIn} IS NOT NULL`),
     positionCheck: check('broadcast_items_position_check', sql`${table.position} >= 0`),
     kindCheck: check('broadcast_items_kind_check', sql`${table.kind} IN ('text', 'link')`),
     bodyCheck: check('broadcast_items_body_check', sql`length(btrim(${table.body})) BETWEEN 1 AND 2000`),

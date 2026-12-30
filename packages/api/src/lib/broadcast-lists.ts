@@ -40,6 +40,7 @@ import {
 import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
+import { SPEAKER_YES_VERSION } from './speaker-yes.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -113,9 +114,14 @@ export const broadcastItemInputSchema = z
     secondaryText: trimOptional(2000),
     attribution: trimOptional(160),
     url: httpUrlSchema.nullable().optional(),
+    /** Chosen from the transcript of the list's talk. Once said it stays said: an edit cannot take it off. */
+    fromTalk: z.boolean().optional(),
   })
   .strict()
   .superRefine((item, ctx) => {
+    if (item.kind === 'link' && item.fromTalk) {
+      ctx.addIssue({ code: 'custom', path: ['fromTalk'], message: 'A link was not said in a talk' });
+    }
     if (item.kind === 'link' && !item.url) {
       ctx.addIssue({ code: 'custom', path: ['url'], message: 'A link item requires a valid http(s) URL' });
     }
@@ -136,6 +142,9 @@ export const createBroadcastListSchema = z
   })
   .strict();
 
+/** The version of the sentence the speaker said yes to (`speaker-yes.ts`), as the page that asked it names it. */
+const speakerYesSchema = z.string().max(40).optional();
+
 export const updateBroadcastListSchema = z
   .object({
     expectedRevision: z.number().int().min(1),
@@ -143,6 +152,7 @@ export const updateBroadcastListSchema = z
     intro: trimOptional(400),
     groupMomentId: uuidSchema.nullable().optional(),
     items: z.array(broadcastItemInputSchema).max(BROADCAST_MAX_ITEMS),
+    speakerYes: speakerYesSchema,
   })
   .strict();
 
@@ -151,6 +161,8 @@ export const revisionActionSchema = z
     expectedRevision: z.number().int().min(1),
   })
   .strict();
+
+export const publishBroadcastListSchema = revisionActionSchema.extend({ speakerYes: speakerYesSchema }).strict();
 
 const broadcastNewItemSchema = z
   .object({
@@ -292,11 +304,15 @@ export interface AuthoredBroadcastItem {
   attribution: string | null;
   url: string | null;
   revision: number;
+  /** Chosen from a talk's transcript. */
+  fromTalk: boolean;
   /** Distinct non-author savers, held back (null) when between 1 and 4. */
   savers: number | null;
 }
 
 export interface AuthoredBroadcastList {
+  /** A list with lines from a talk: whether the speaker's yes to today's sentence stands. Null when it has none. */
+  speakerYes: boolean | null;
   id: string;
   audience: BroadcastAudience;
   groupId: string | null;
@@ -1241,6 +1257,7 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
       sourceKind: broadcastLists.sourceKind,
       revision: broadcastLists.revision,
       publishedAt: broadcastLists.publishedAt,
+      speakerYesWording: broadcastLists.speakerYesWording,
       archivedAt: broadcastLists.archivedAt,
       createdAt: broadcastLists.createdAt,
       updatedAt: broadcastLists.updatedAt,
@@ -1266,6 +1283,7 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
         attribution: broadcastItems.attribution,
         url: broadcastItems.url,
         revision: broadcastItems.revision,
+        saidIn: broadcastItems.saidIn,
       })
       .from(broadcastItems)
       .where(and(inArray(broadcastItems.listId, ids), isNull(broadcastItems.removedAt)))
@@ -1291,6 +1309,7 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
       attribution: item.attribution,
       url: item.url,
       revision: item.revision,
+      fromTalk: item.saidIn !== null,
       savers,
     });
     itemsByList.set(item.listId, arr);
@@ -1308,6 +1327,7 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
       intro: row.intro,
       status: row.status,
       sourceKind: row.sourceKind,
+      speakerYes: (itemsByList.get(row.id) ?? []).some((item) => item.fromTalk) ? row.speakerYesWording === SPEAKER_YES_VERSION : null,
       revision: row.revision,
       publishedAt: row.publishedAt?.toISOString() ?? null,
       archivedAt: row.archivedAt?.toISOString() ?? null,
@@ -1331,6 +1351,7 @@ async function insertBroadcastItemsForList(
   listId: string,
   items: readonly BroadcastItemInput[],
   now: Date,
+  momentId: string | null = null,
 ): Promise<void> {
   if (!items.length) return;
   await tx.insert(broadcastItems).values(
@@ -1342,6 +1363,7 @@ async function insertBroadcastItemsForList(
       secondaryText: item.secondaryText ?? null,
       attribution: item.attribution ?? null,
       url: item.kind === 'link' ? item.url ?? null : null,
+      saidIn: item.fromTalk ? momentId : null,
       revision: 1,
       createdAt: now,
       updatedAt: now,
@@ -1364,6 +1386,7 @@ export async function createBroadcastList(
   const momentId = input.groupMomentId ?? null;
   const createdId = await db.transaction(async (tx) => {
     if (!(await checkMomentForTarget(tx, input.target, momentId))) return null;
+    if (!momentId && input.items?.some((item) => item.fromTalk)) return null;
     const now = new Date();
     const [inserted] = await tx
       .insert(broadcastLists)
@@ -1382,7 +1405,7 @@ export async function createBroadcastList(
       })
       .returning({ id: broadcastLists.id });
     const listId = inserted!.id;
-    await insertBroadcastItemsForList(tx, listId, input.items ?? [], now);
+    await insertBroadcastItemsForList(tx, listId, input.items ?? [], now, momentId);
     return listId;
   });
 
@@ -1658,10 +1681,11 @@ export async function updateBroadcastList(
     intro?: string | null;
     groupMomentId?: string | null;
     items: BroadcastItemInput[];
+    speakerYes?: string;
   },
 ): Promise<
   | { ok: true; list: AuthoredBroadcastList }
-  | { ok: false; reason: 'not_found' | 'conflict' | 'archived' | 'invalid_moment' | 'unknown_item' | 'empty_published' }
+  | { ok: false; reason: 'not_found' | 'conflict' | 'archived' | 'invalid_moment' | 'unknown_item' | 'empty_published' | 'speaker_yes' }
 > {
   const outcome = await db.transaction(async (tx) => {
     const [current] = await tx
@@ -1690,6 +1714,18 @@ export async function updateBroadcastList(
         keptIds.add(item.id);
       }
     }
+
+    /* One list holds one talk's words, and stands under that talk. A talk that came off the schedule
+       took its name from the list; what was said in it stands, but nothing more is added. */
+    const said = input.items.flatMap((item) => (item.id && existingById.get(item.id)!.saidIn) || (item.fromTalk ? momentId ?? 'nowhere' : []));
+    if (new Set(said).size > 1 || (said.length && said[0] !== momentId && momentId !== current.groupMomentId)) return 'invalid_moment' as const;
+    if (said[0] === 'nowhere') return 'invalid_moment' as const;
+    /* Read by everyone the moment it is saved: words nobody has seen need the yes that publishing needs. */
+    const yes = input.speakerYes === SPEAKER_YES_VERSION, stands = current.speakerYesWording === SPEAKER_YES_VERSION;
+    if (current.status === 'published' && !yes && !stands && input.items.some((item) => {
+      const prev = item.id ? existingById.get(item.id)! : null;
+      return prev ? prev.saidIn !== null && prev.body !== item.body : item.fromTalk;
+    })) return 'speaker_yes' as const;
 
     const now = new Date();
     const removedIds = existing.filter((row) => !keptIds.has(row.id)).map((row) => row.id);
@@ -1748,6 +1784,7 @@ export async function updateBroadcastList(
           secondaryText: nextSecondary,
           attribution: nextAttribution,
           url: nextUrl,
+          saidIn: item.fromTalk ? momentId : null,
           revision: 1,
           createdAt: now,
           updatedAt: now,
@@ -1761,6 +1798,7 @@ export async function updateBroadcastList(
         title: input.title,
         intro: input.intro === undefined ? current.intro : input.intro,
         groupMomentId: momentId,
+        ...(current.status === 'published' && yes && !stands && said.length ? { speakerYesAt: now, speakerYesWording: SPEAKER_YES_VERSION } : {}),
         revision: current.revision + 1,
         updatedAt: now,
       })
@@ -1776,10 +1814,10 @@ export async function updateBroadcastList(
 
 export async function publishBroadcastList(
   db: Db,
-  input: { target: AuthorTarget; listId: string; expectedRevision: number },
+  input: { target: AuthorTarget; listId: string; expectedRevision: number; speakerYes?: string },
 ): Promise<
   | { ok: true; list: AuthoredBroadcastList }
-  | { ok: false; reason: 'not_found' | 'conflict' | 'not_draft' | 'empty_list' }
+  | { ok: false; reason: 'not_found' | 'conflict' | 'not_draft' | 'empty_list' | 'speaker_yes' }
 > {
   const outcome = await db.transaction(async (tx) => {
     const [current] = await tx
@@ -1793,11 +1831,14 @@ export async function publishBroadcastList(
     if (current.status !== 'draft' && current.status !== 'archived') return 'not_draft' as const;
 
     const [firstItem] = await tx
-      .select({ id: broadcastItems.id })
+      .select({ id: broadcastItems.id, saidIn: broadcastItems.saidIn })
       .from(broadcastItems)
       .where(and(eq(broadcastItems.listId, current.id), isNull(broadcastItems.removedAt)))
+      .orderBy(sql`${broadcastItems.saidIn} NULLS LAST`)
       .limit(1);
     if (!firstItem) return 'empty_list' as const;
+    /* A speaker's words are shown only with their yes to the sentence asked today, said with this very press. */
+    if (firstItem.saidIn && input.speakerYes !== SPEAKER_YES_VERSION) return 'speaker_yes' as const;
 
     const now = new Date();
     await tx
@@ -1805,6 +1846,7 @@ export async function publishBroadcastList(
       .set({
         status: 'published',
         archivedAt: null,
+        ...(firstItem.saidIn ? { speakerYesAt: now, speakerYesWording: SPEAKER_YES_VERSION } : {}),
         publishedAt: sql`COALESCE(${broadcastLists.publishedAt}, ${now.toISOString()}::timestamptz)`,
         revision: current.revision + 1,
         updatedAt: now,
@@ -1842,6 +1884,9 @@ export async function archiveBroadcastList(
       .set({
         status: 'archived',
         archivedAt: sql`COALESCE(${broadcastLists.archivedAt}, ${now.toISOString()}::timestamptz)`,
+        /* it may be the speaker who asked: putting it back asks them again */
+        speakerYesAt: null,
+        speakerYesWording: null,
         revision: current.revision + 1,
         updatedAt: now,
       })
@@ -1853,4 +1898,29 @@ export async function archiveBroadcastList(
   if (outcome !== 'ok') return { ok: false, reason: outcome };
   const [list] = await hydrateAuthoredLists(db, input.target, input.listId);
   return { ok: true, list: list! };
+}
+
+/**
+ * The speaker took their words back, with the recording (`DELETE …/recording`):
+ * every line chosen from that talk leaves every list, and a list left with
+ * nothing is taken down. A line somebody saved keeps its row, unseen, because
+ * their own copy and the session's name on it hang from it; the rest are gone.
+ * Sending another transcript is not this: it leaves the lists alone.
+ */
+export async function takeBackWhatWasSaid(db: Pick<Db, 'transaction'>, input: { groupId: string; momentId: string }): Promise<void> {
+  await db.transaction(async (tx) => {
+    const lists = await tx.select({ id: broadcastLists.id, status: broadcastLists.status }).from(broadcastLists)
+      .where(and(targetFilter(input), inArray(broadcastLists.id, tx.select({ id: broadcastItems.listId }).from(broadcastItems).where(eq(broadcastItems.saidIn, input.momentId)))))
+      .orderBy(asc(broadcastLists.id)).for('update');
+    if (!lists.length) return;
+    const now = new Date(), ids = lists.map((list) => list.id), said = and(inArray(broadcastItems.listId, ids), eq(broadcastItems.saidIn, input.momentId));
+    await tx.delete(broadcastItems).where(and(said, sql`NOT EXISTS (SELECT 1 FROM ${broadcastItemSaves} WHERE ${broadcastItemSaves.itemId} = ${broadcastItems.id})`));
+    await tx.update(broadcastItems).set({ removedAt: now, updatedAt: now }).where(and(said, isNull(broadcastItems.removedAt)));
+    const standing = new Set((await tx.selectDistinct({ id: broadcastItems.listId }).from(broadcastItems)
+      .where(and(inArray(broadcastItems.listId, ids), isNull(broadcastItems.removedAt)))).map((row) => row.id));
+    for (const list of lists) {
+      await tx.update(broadcastLists).set({ speakerYesAt: null, speakerYesWording: null, revision: sql`${broadcastLists.revision} + 1`, updatedAt: now,
+        ...(list.status === 'published' && !standing.has(list.id) ? { status: 'archived' as const, archivedAt: now } : {}) }).where(eq(broadcastLists.id, list.id));
+    }
+  });
 }

@@ -183,6 +183,14 @@ export async function koreanForQuotes(db: Db, inKorean: SayInKorean, input: { pr
   return written;
 }
 
+/** What was said in a talk, in order, or null when there is no transcript or its week is over. */
+export async function talkTranscriptWords(db: Db, input: { groupId: string; momentId: string }, now: Date): Promise<string[] | null> {
+  const rows = await db.select({ text: talkTranscriptLines.text }).from(talkTranscriptLines)
+    .innerJoin(talkRecordings, and(eq(talkRecordings.groupMomentId, talkTranscriptLines.groupMomentId), eq(talkRecordings.groupId, input.groupId), gt(talkRecordings.expiresAt, now)))
+    .where(eq(talkTranscriptLines.groupMomentId, input.momentId)).orderBy(asc(talkTranscriptLines.position));
+  return rows.length ? rows.map((row) => row.text) : null;
+}
+
 /** Whole transcripts past their week. The quotes on marks stay; the row stays too, so it can still be taken down. */
 export async function sweepTalkTranscripts(db: Pick<Db, 'delete' | 'select'>, now: Date): Promise<number> {
   const past = db.select({ id: talkRecordings.groupMomentId }).from(talkRecordings).where(lte(talkRecordings.expiresAt, now));

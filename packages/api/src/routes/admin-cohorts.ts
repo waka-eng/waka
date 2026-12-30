@@ -28,6 +28,7 @@ import {
   createBroadcastListSchema,
   listAuthoredLists,
   publishBroadcastList,
+  publishBroadcastListSchema,
   revisionActionSchema,
   updateBroadcastList,
   updateBroadcastListSchema,
@@ -283,6 +284,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       intro: body.intro,
       groupMomentId: body.groupMomentId,
       items: body.items,
+      speakerYes: body.speakerYes,
     });
     if (!updated.ok) {
       if (updated.reason === 'not_found') return c.json({ error: 'List not found' }, 404);
@@ -292,6 +294,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
           409,
         );
       }
+      if (updated.reason === 'speaker_yes') return c.json({ error: 'The speaker has not said yes to this', code: 'speaker_yes' }, 409);
       return c.json({ error: 'Invalid list update', code: updated.reason }, 400);
     }
     return c.json({ list: updated.list });
@@ -301,12 +304,13 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     const cohort = await requireCohort(c);
     const listId = uuid.safeParse(c.req.param('listId'));
     if (!cohort || !listId.success) return c.json({ error: 'List not found' }, 404);
-    const body = await readBody(c, revisionActionSchema);
+    const body = await readBody(c, publishBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid publish request' }, 400);
     const result = await publishBroadcastList(getDatabase(), {
       target: { groupId: cohort.id },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
+      speakerYes: body.speakerYes,
     });
     if (!result.ok) {
       if (result.reason === 'not_found') return c.json({ error: 'List not found' }, 404);

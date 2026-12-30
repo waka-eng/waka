@@ -42,6 +42,7 @@ import {
   archiveCohortList,
   createCohortList,
   fetchCohortLists,
+  fetchTalkWords,
   publishCohortList,
   updateCohortList,
   type ApiAuthoredBroadcastList,
@@ -116,8 +117,9 @@ function ConsoleListsPage({
       list: (signal) => fetchCohortLists(cohortId, signal),
       create: (input) => createCohortList(cohortId, input),
       update: (listId, input) => updateCohortList(cohortId, listId, input),
-      publish: (listId, expectedRevision) => publishCohortList(cohortId, listId, expectedRevision),
+      publish: (listId, expectedRevision, speakerYes) => publishCohortList(cohortId, listId, expectedRevision, speakerYes),
       archive: (listId, expectedRevision) => archiveCohortList(cohortId, listId, expectedRevision),
+      words: (id, signal) => fetchTalkWords(cohortId, id, signal),
     }),
     [cohortId],
   );
@@ -166,6 +168,7 @@ function ConsoleListsPage({
           storageId={`cohort:${cohortId}`}
           draftScope={draftScope}
           moments={moments.map((talk) => ({ id: talk.id, title: talk.title }))}
+          startWithTalk={new URLSearchParams(location.search).get("talk")}
           copyTargets={otherPrograms.map((item) => ({ id: item.id, name: item.name }))}
           onCopyToCohort={otherPrograms.length ? handleCopyToCohort : undefined}
         />

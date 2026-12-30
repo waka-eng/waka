@@ -37,12 +37,14 @@ import { describe, expect, it } from 'vitest';
 import { READ_DOORS } from '../lib/read-ledger.js';
 
 const DIR = join(import.meta.dirname, '.');
-type Kind = 'counts' | 'writes' | 'named';
+/** `speech`: what the speaker said from the stage, and no student's anything. */
+type Kind = 'counts' | 'writes' | 'named' | 'speech';
 /** Every organizer route, and what it returns. */
 const ORGANIZER_ROUTES: Record<string, Kind> = {
   'POST /:groupId/moments/:momentId/recording': 'writes',
   'POST /:groupId/moments/:momentId/recording/arrived': 'writes',
   'POST /:groupId/moments/:momentId/recording/transcript': 'writes',
+  'GET /:groupId/moments/:momentId/recording/lines': 'speech',
   'DELETE /:groupId/moments/:momentId/recording': 'writes',
   'PUT /:groupId/groupings': 'writes',
   'GET /:groupId/grouping-totals': 'counts',
