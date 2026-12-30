@@ -136,9 +136,12 @@ file for the founder to read and approve before `WAKA_PEOPLE` is on: `people-hel
 - Held: slurs, sexual threats, threats of violence, telling somebody else to hurt themselves.
   Ordinary swearing is sent; "병신" is held when aimed at a person. The writer keeps their words and reads one plain line; the
   other is told nothing; only which list it was is counted.
-- **Somebody who writes that they want to die or are being hurt is never refused**, whatever
-  else is in it. It is sent, and `help` comes back to the writer alone: what WAKA says in a
+- Held too: threats of coming to where somebody lives, and asking for pictures of their body.
+- **Somebody who writes that they want to die or are being hurt is never refused for it.**
+  It is sent, and `help` comes back to the writer alone: what WAKA says in a
   chat, with 109 and 119 in Korean. It is not kept, counted or logged. The page has to show it.
+  **It opens no door**: hate or a threat aimed at a person beside it ("나가 죽어. 나도 죽고
+  싶다") is held, and `help` comes back with the refusal, as with any other refusal.
   112 (police) and 1366 (the women's line) are for the founder to check before they go in.
 - For a day after it WAKA proposes nothing in that talk: no meeting, no time, no play. To the
   other it is the silence of any talk where WAKA has nothing to say.
@@ -147,9 +150,10 @@ file for the founder to read and approve before `WAKA_PEOPLE` is on: `people-hel
 - **What it stops that it should not**, all known and held by a test: a threat as a joke
   ("너 내일 발표 망치면 죽여버린다 ㅋㅋ", "I'm gonna kill you lol"), a game ("I'll kill you in
   mario kart"), a slur quoted in a way it does not know ("인터넷에서 짱깨 짱깨 하는 거 보기
-  싫어"), a name that is also a slur in English (Paki). The writer changes a word and it goes.
+  싫어"), a name that is also a slur in English (Paki),
+  a friend at the door ("네 집 앞에서 기다린다 빨리 나와"). The writer changes a word and it goes.
 - **What it lets through that it should not**: insults that are nobody's slur ("못생긴 게
-  나대", "whore"), and anything only the person it is said to can hear the meanness in.
+  나대"), a threat with nothing done in it ("너 죽는다", "사진 뿌린다"), and anything only the person it is said to can hear the meanness in.
 - Wanting to die is read by the one list every reader shares (`weary-words.ts`); being hurt
   by somebody else is this file's own.
 - A link waits until the other has written back.

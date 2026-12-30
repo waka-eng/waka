@@ -97,6 +97,7 @@ import { textLang } from "../lib/text-lang";
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
+import { forgetCardLine } from '../lib/waka-card';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { SaveBecame } from "./SaveBecame";
 
@@ -137,7 +138,7 @@ export interface SavesBroadcastTabs {
   onArchived: (itemId: string) => void;
 }
 
-export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onWaka }: {
+export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onCard, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
   cohort?: { seat: CohortSeat; seats?: CohortSeat[]; scope: ProfileStorageScope };
   /** Broadcasted inspirations (`Shared` unconfirmed + `Archived` passed) for the 3-tab Inspirations UI. */
@@ -156,6 +157,8 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
       Absent for a list that is not the reader's own to add to. */
   /** Their season, watched back: a word on the list's own line. Only on the person's own, and only where it is open. */
   onFilm?: () => void;
+  /** Their card, to hand to somebody: a word on the same line. */
+  onCard?: () => void;
   onNewSave?: (/** What they searched for and did not find: written in, so it is not typed twice. */ words?: string) => void;
   viewState?: ListViewState;
   /**
@@ -622,6 +625,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
       .then(() => {
         finishInspirationDelete(scope, pending.row.id);
         forgetFilmPick(scope, pending.row.id);
+        forgetCardLine(scope, pending.row.id);
         /* an edit still waiting for it goes with it, or it would come back as a new one */
         try { clearNoteEdit(scope, pending.row.id, readNoteEdit(scope, pending.row.id)?.revision ?? null); } catch { /* storage refused */ }
         markDeleting(pending.row.id, profileId ?? null, false);
@@ -1595,6 +1599,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   );
   /* The words on the top's line: they stay while the field is open at the foot. */
   const topWords = <>
+    {onCard ? <button type="button" className="waka-days-trash" data-act="card" onClick={onCard}>{say("handCardOpen")}</button> : null}
     {filmThere ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
     {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
   </>;
@@ -1943,7 +1948,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
               <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
                 {nothingYet ? null : shelf !== "saved" ? (
                   <span className="waka-days-tools" aria-hidden="true" />
-                ) : findOpen ? <>{findField}{pinned && (filmThere || trashHolds) ? <span className="waka-days-tools">{topWords}</span> : null}</> : (
+                ) : findOpen ? <>{findField}{pinned && (onCard || filmThere || trashHolds) ? <span className="waka-days-tools">{topWords}</span> : null}</> : (
                   <span className="waka-days-tools">
                   {/* WHERE A DELETED SAVE WENT, SAID ON THE LINE A DELETE COMES BACK
                       TO (2026-12-28). It was the list's last word (audit DEL-01,
