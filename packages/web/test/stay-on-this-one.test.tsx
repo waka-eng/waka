@@ -275,6 +275,20 @@ describe('what they did on another device', () => {
     await opens(0, [row('q', ASKS, 0, states), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(sentence()).toBe(PATTERN);
     lands([]); await comesBack(); expect(sentence()).toBe(PATTERN);
   });
+  const behindIt = (saves: unknown[]) => [row('a', A, 0, { ...moved, also: [{ entryId: 'e1', text: EARLIER, groundSaves: saves }] }), row('c', C, 1)];
+  const save = (inspirationId: string) => ({ inspirationId, preview: 'Something', quote: null, attachments: [], savedAt: at });
+  it('something else under the reading lost its support: the stand-in they read stays', async () => {
+    await opens(0, behindIt([save('kept-3')])); await reads(EARLIER); HAS.changed = true; HAS.rows = [row('a', A, 0, moved)];
+    await comesBack(); expect(sentence()).toBe(EARLIER);
+  });
+  it('what the stand-in itself rests on was deleted: it goes', async () => {
+    await opens(0, behindIt([save('kept-3')])); await reads(EARLIER); HAS.changed = true; HAS.deleted = ['kept-3']; HAS.rows = [row('a', A, 0, moved)];
+    await comesBack(); expect(world.container.textContent).not.toContain(EARLIER);
+  });
+  it('one that stands first in another language than the newest reading is not named, and stays', async () => {
+    HAS.standIns = {}; await opens(0, [row('q', ASKS, 0, states), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(sentence()).toBe(PATTERN);
+    lands([row('n', '먼 길로 돌아가며 소리를 듣네요.', 0), row('q3', '어느 문으로 들어갈까요?', 1)]); await comesBack(); expect(HAS.stands.at(-1)).toBe('s1'); expect(sentence()).toBe(PATTERN);
+  });
 });
 
 /* A few pages have an address of their own, and home is gone while they are open: coming back opened on the first line. */

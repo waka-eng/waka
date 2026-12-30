@@ -152,7 +152,8 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     STATE.introductions = { available: true, consent: { enabled: true, answered: true }, introduction: { id: 'i1', stage: 'visit' } };
     await open(locale, [entry('states', S.states, 0)]);
     first(locale, S.states); expect(dots()).toHaveLength(2); expect(world!.container.querySelector('.waka-intro-guest')).toBeNull();
-    await press(1); expect(label()).toBeNull(); expect(words()).not.toBe(S.states);
+    /* the visit is a piece of its own, and it may be the last of them to land */
+    await vi.waitFor(async () => { await settle(1); await press(1); expect(world!.container.querySelector('.waka-intro-guest')).not.toBeNull(); }, { timeout: 20_000 }); expect(label()).toBeNull(); expect(words()).not.toBe(S.states);
     expect(world!.container.querySelector('.waka-intro-guest'), 'nobody is there').not.toBeNull();
     await press(0); first(locale, S.states);
   });
@@ -319,8 +320,9 @@ describe('whatever the reading holds', () => {
 });
 
 /* Found on a walk of a month (2026-12-29): a dot pressed as the line before it ran out of its
-   six seconds, and the first line came up for a moment before the one that was pressed. */
-it('a dot pressed as the line before it is about to go back brings up its own line, never the first in between', async () => {
+   six seconds, and the first line came up for a moment before the one that was pressed. The six
+   seconds went on 2026-12-30 (`stay-on-line`): the line they pressed for stands until they press. */
+it('a dot pressed after the line before it stood six seconds brings up its own line, never the first in between', async () => {
   const proto = Element.prototype as unknown as { animate?: unknown }, had = proto.animate; proto.animate = () => undefined;
   try {
     const says = SAYS['ko-KR'];
@@ -332,6 +334,6 @@ it('a dot pressed as the line before it is about to go back brings up its own li
     await act(async () => dots()[2]!.click());
     const seenAt = new Set<number>(); for (let gone = 0; gone < 1000; gone += 20) { await wait(20); seenAt.add(at()); }
     expect([...seenAt]).toEqual([1, 2]);
-    await wait(6200); expect(at(), 'and it goes back in its own time').toBe(0);
+    await wait(6200); expect(at(), 'nothing takes them back by itself').toBe(2);
   } finally { if (had) proto.animate = had; else delete proto.animate; }
 });

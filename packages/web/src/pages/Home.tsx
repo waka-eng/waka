@@ -41,6 +41,7 @@ import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, standingId, stoodToday, useLineRead } from '../lib/lines-read';
 import { openingDay } from '../lib/opening-day';
+import { sameLanguage } from '../lib/stated-for';
 import { useHomeVisit, useVisitRef } from '../lib/home-visit';
 import { useFirstDays } from '../lib/first-days';
 import { usePastThoughts } from '../lib/past-thoughts';
@@ -1608,7 +1609,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      rested on something deleted or now tender, and has their words where they put it right. Of the lines that stand
      in from elsewhere the newest answer is asked for one, the first (`standingId`): only that one, not named, is
      gone. It is not asked of a guess, nor answered beside a pinned line, with no line at all, or of their own words
-     over a line, which give way there to a reading of the same saves. Not known, it stays. */
+     over a line, which give way there to a reading of the same saves, nor in another language than the reading.
+     Not known, it stays. That something under a reading lost its support says which line only of that reading's own;
+     of one that stands in, its saves are asked for (`goneThere`). */
   const [olderHeard, setOlderHeard] = useState<ReadonlyMap<string, readonly Entry[]>>(() => new Map());
   const saidOf = (row: Entry, reading: string | null): readonly Entry[] | null => row.from && atWall.kind === 'self' ? homeHeard.current.answers ? homeHeard.current.entries : null : reading === null || reading === topOfMind?.id ? notes : olderHeard.get(reading) ?? null;
   /** Among what the server says now, or `in` an answer of it. */
@@ -1618,17 +1621,27 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const theirs = own.find(one => row.from ? false : one.id === row.id || one.old === row.body); if (theirs) return theirs;
     const also = own.flatMap(one => [...(one.also ?? []), ...(one.states ? [one.states] : [])]).find(one => one.old === row.body);
     return also ? { ...row, body: also.text, old: also.old } : null; };
-  const answerKnows = (row: Entry) => !row.from || row.from !== 'guess' && !row.old && homeHeard.current.entries.length > 0 && row.id === homeHeard.current.asked && !homeHeard.current.entries.some(one => one.pinned);
+  const [goneThere, setGoneThere] = useState<ReadonlySet<string>>(() => new Set());
+  const restsOn = (row: Entry) => row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId);
+  const answerKnows = (row: Entry) => !row.from || row.from !== 'guess' && !row.old && homeHeard.current.entries.length > 0 && row.id === homeHeard.current.asked && !homeHeard.current.entries.some(one => one.pinned)
+    && sameLanguage(row.body, homeHeard.current.entries[0]!.body);
   /** They said no to it here or elsewhere, or what it rests on was changed or deleted; on a quiet day, whatever the server says no more. Held never beats these. A no pressed here stands to be taken back until they leave. */
   const lineTaken = (row: Entry, reading: string | null) => { if (row.from === 'nothing') return false;
     const own = saidOf(row, reading), noHere = feltHere.of(row.body, row.reaction)?.kind === 'no';
-    return own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !inTheirWords(row, reading) || (saysHere || topOfMind?.supportChanged === true) && !saidStill(row) && !inTheirWords(row, reading)
+    return own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !inTheirWords(row, reading) || (saysHere || topOfMind?.supportChanged === true && !row.from && (reading === null || reading === topOfMind.id)) && !saidStill(row) && !inTheirWords(row, reading)
       || !row.pinned && !row.locked && !row.old && isTheSameSentence(row.body, refusedWords)
-      || deletedHere.current.size > 0 && (row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId)).some(id => deletedHere.current.has(id)) && !saidStill(row); };
+      || (deletedHere.current.size > 0 || goneThere.size > 0) && restsOn(row).some(id => deletedHere.current.has(id) || goneThere.has(id)) && !saidStill(row); };
   const { first: heldFirst, behind: linesBehind, allRead, of: linesOf } = useHeldReading(standingNotes, { visit: homeVisit, reading: topOfMind?.id ?? null, heard: homeHeard.current.answers, right: inTheirWords, owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
   /* Asked when a newer reading comes and each time the newest is heard again, then in turn with the check of the one that is here (`verify`). */
   const olderIds = atWall.kind === 'self' ? [...new Set([heldFirst, ...linesBehind].flatMap(row => { const of = row && !row.from ? linesOf.get(row.id) : null; return row && of && of !== topOfMind?.id && !saidStill(row) ? [of] : []; }))] : [];
+  const doubted = topOfMind?.supportChanged === true && atWall.kind === 'self' ? [...new Set([heldFirst, ...linesBehind].flatMap(row => row?.from && row.from !== 'nothing' && !saidStill(row) ? restsOn(row) : []))].join(' ') : '';
+  useEffect(() => {
+    if (!doubted || offlineRef.current) return undefined;
+    let here = true;
+    for (const id of doubted.split(' ')) void loadInspiration(id, storageScope?.profileId).catch(error => { if (here && error instanceof ApiError && error.status === 404) setGoneThere(was => new Set([...was, id])); });
+    return () => { here = false; };
+  }, [doubted, storageScope?.profileId]);
   const olderKey = olderIds.join(' '), heardTimes = homeHeard.current.answers;
   olderReadings.current.ids = olderIds;
   olderReadings.current.ask = async (id, signal) => { const heard = await loadTopOfMindVersion(id, storageScope?.profileId, signal);

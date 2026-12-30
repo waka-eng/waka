@@ -6051,8 +6051,14 @@ longer says goes, and words they put right come in its place. A newer reading th
 of it. Where the answer cannot be heard, the line stays.
 
 **Held by** `lib/stay-on-line`, `lib/held-lead` and `stay-on-this-one.test`, which changes each source under
-somebody on the second, the third and the last dot. **Look next** at pages with an address of their own (together,
-lists, days, the card): home is begun again after them, and opens on its first line.
+somebody on the second, the third and the last dot. The pages with an address of
+their own (together, lists, days, the card) take the place of home, so what it holds waits in `lib/home-visit` until
+they are back. A save changed in between, or a later day, opens it anew.
+
+**Two more of the same day.** Home never asks two things at once: each question had a rule of its own, so a new one
+stood beside the others (`one-ask.test` holds the table of who sees what). And the first one is their own (founder:
+"the first one should always say top of mind"): what came in from others stands behind it, also where the thought
+of a save stands for the first line.
 
 ## How to use this
 
