@@ -140,3 +140,14 @@ it('while the answer comes WAKA leans in by what they said, one WAKA and no ligh
   expect(host.querySelectorAll('.chat-lead-who:not([data-gone-to]) .waka-companion')).toHaveLength(0);
   await gone();
 });
+
+/* 2026-12-30: after an answer it had gone back up to its first line, out of sight. */
+it('WAKA stands by the newest of its own words, once', async () => {
+  const row = talk('표 고친 애한테 말 걸어 볼까'), mine = row.messages[0]!;
+  const say = (id: number, position: number, role: 'user' | 'assistant', content: string) => ({ ...mine, id: `${id}`.repeat(8) + '-5555-4555-8555-555555555555', position, role, content });
+  const { host, gone } = await panel({ ...row, revision: 5, messages: [mine, say(5, 2, 'assistant', '왜 그 애예요?'), say(6, 3, 'user', '표를 고쳤으니까'), say(7, 4, 'assistant', '그럼 표부터 물어봐요.')] });
+  const by = [...host.querySelectorAll('.chat-lead-who')];
+  expect(by).toHaveLength(1);
+  expect(by[0]!.closest('.chat-message')?.textContent).toContain('그럼 표부터 물어봐요.');
+  await gone();
+});

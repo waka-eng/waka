@@ -5618,6 +5618,15 @@ lean on which; that one list (`lib/held-words`) is now asked by WAKA's bubble to
 the end of its word. **Held by** `breath-words`, `shared-words`. **Look next** at a principle and a chat's lines, which do
 not ask the list yet.
 
+### Law 2 and 6, again: the same thing looks the same, and stands where it stood (2026-12-30)
+
+Page titles came in four styles; "<" was a round door on most pages and a bare mark ten pixels further left in a chat and
+on an inspiration's page; the bubble in a chat was narrower than home's and pointed at nobody; and WAKA went back up to
+its first line after every answer. **The class: a second drawing of something that had one.** One title, small, quiet and
+centred; one "<", its mark in one place on a phone; home's bubble, tail and all, in a chat; and WAKA stands by the newest
+of its own words. The months of a list are its dates, not its title, and stay as they are. **Held by** `one-bubble-light`,
+`talk-goes-on`, `past-chats-desktop`. **Look next** at a page whose first line is a question.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
