@@ -89,6 +89,8 @@ async function person() {
   const save = async (text: string, at: string, about: number, opts: { row?: boolean; ask?: boolean } = {}) => {
     const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},${at}::timestamptz) RETURNING id`;
     const id = row!.id as string;
+    /* Judged by a reader as nothing to leave alone, as one is once its line is written. */
+    await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}) WHERE id=${id}`;
     await ensureInspirationEmbedding({ db: t.db as never, profileId, inspirationId: id, client: { model: EMBEDDING_2_SPACE.id, embed: async () => axis(about) } });
     if (opts.row !== false) {
       await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,question,options) VALUES (${profileId},${id},${LINE},${opts.ask ? 'Alone, or at night?' : null},${opts.ask ? ['Working alone', 'The night hours'] : []})`;
@@ -352,6 +354,7 @@ it('what 0128 had stored on the line is copied across by 0130, its own scope rul
   const p = await person(), other = await person();
   const mk = async (profileId: string, text: string, at: string, moment: Record<string, unknown> | null) => {
     const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},${at}::timestamptz) RETURNING id`;
+    await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${row!.id}) WHERE id=${row!.id}`;
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,moment) VALUES (${profileId},${row!.id},${LINE},${moment === null ? null : JSON.stringify(moment)}::text::jsonb)`;
     return row!.id as string;
   };
@@ -381,7 +384,8 @@ it('editing a save takes its line and leaves its moment: the promise it was told
   await t.sql`UPDATE inspirations SET text=${`${POTTER} Every week.`} WHERE id=${first}`;
   expect(await t.sql`SELECT 1 FROM save_reactions`, 'the line quoted the old words').toHaveLength(0);
   expect(await p.stored(first)).toEqual(shown);
-  /* Its new words are read by meaning again, as the indexer does after an edit. */
+  /* Its new words are judged and read by meaning again, as they are after an edit. */
+  await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${first}) WHERE id=${first}`;
   await ensureInspirationEmbedding({ db: t.db as never, profileId: p.profileId, inspirationId: first, client: { model: EMBEDDING_2_SPACE.id, embed: async () => axis(3) } });
   const back = await p.save(KILN, '2027-01-20T12:00:00Z', 3);
   expect(await p.link(back)).toMatchObject({ save: { id: first }, keptPromise: true });

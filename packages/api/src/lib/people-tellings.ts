@@ -64,7 +64,7 @@ const readWaiting = (db: Reader, now: Date) => db.execute(sql`
     m.night_from AS "memberNight", (SELECT d.night_from FROM people_devices d WHERE d.profile_id = w.profile_id AND d.night_from IS NOT NULL ORDER BY d.last_seen_at DESC LIMIT 1) AS "deviceNight",
     (m.id IS NOT NULL AND m.left_at IS NULL AND NOT m.muted AND c.ended_at IS NULL) AS here, (w.lane = 'now' OR ${DAY_STANDS}) AS stands,
     EXISTS (SELECT 1 FROM people_messages mine WHERE mine.chat_id = c.id AND mine.member_id = m.id AND mine.created_at > ${now.toISOString()}::timestamptz - ${sql.raw(`interval '${AWAKE_MINUTES} minutes'`)}) AS awake,
-    EXISTS (SELECT 1 FROM people_messages said JOIN people_chat_members by ON by.id = said.member_id WHERE said.chat_id = c.id AND by.id <> m.id
+    EXISTS (SELECT 1 FROM people_messages said JOIN people_chat_members by ON by.id = said.member_id WHERE said.chat_id = c.id AND said.taken_back_at IS NULL AND by.id <> m.id
       AND said.place > greatest(m.read_to, m.joined_after) AND NOT people_apart(by.profile_id, w.profile_id)) AS unread
   FROM people_tellings w JOIN people_chats c ON c.id = w.chat_id JOIN profiles p ON p.id = w.profile_id
     LEFT JOIN people_chat_members m ON m.chat_id = w.chat_id AND m.profile_id = w.profile_id

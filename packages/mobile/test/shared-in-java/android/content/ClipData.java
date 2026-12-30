@@ -1,0 +1,2 @@
+package android.content;
+public class ClipData { public static class Item { public android.net.Uri getUri() { return null; } } public int getItemCount() { return 0; } public Item getItemAt(int at) { return null; } }
