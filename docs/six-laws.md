@@ -5449,6 +5449,14 @@ looks at the clipboard only when it is pressed. **The mark is a sheet coming off
 board with two lines read as a page once it stood without its word. More keeps 붙여 넣기 too, where the mark has its
 word. **Look next** at an iPhone, which shows its own 붙여넣기 over it once before it gives the copy.
 
+### Law 7, again: what comes after the "but" (2026-12-30)
+
+Asked whether it is one thing or being alive at all, somebody wrote "everyone thinks it's about my job but
+it isn't", and the talk heard "job" and gave tasks again. A named word is not an answer: what other people
+take it for is theirs, and where a sentence turns, what comes after decides (`namesTheThing`). Not sure is
+not answered, so the talk stays careful. **Look next** wherever a word is looked for in what somebody
+wrote: who says it, and does the sentence turn after it.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
