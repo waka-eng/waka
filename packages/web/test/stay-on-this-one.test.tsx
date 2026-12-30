@@ -444,6 +444,14 @@ describe('and not by a late answer to what they did before', () => {
     for (let dot = 0; !says().words!.includes(GUESS); dot += 1) await press(dot); await asks(); expect(field()?.value).toBe('I leave when'); await write('I leave when I am full.'); await send(); await settle(80);
     expect(button(en.worldAnswerKept)).toBeUndefined();
   });
+  it('a guess put right that did not go, brought back from another line: the bubble says what the field answers', async () => {
+    HAS.night = { groupId: 'g', id: 'n1', body: 'You stayed until the lights went.', evening: '2026-10-01' }; HAS.principles = [principle('p2', 'Finish one thing first.')];
+    await corrects(); let fails!: (reason: Error) => void; HAS.answered = new Promise((_, no) => { fails = no; }); await write('I leave when I am full.'); await send(); await settle(2);
+    await press(1); await settle(10); const was = says(); expect(was.words, 'still on the guess, so this proves nothing').not.toContain(GUESS);
+    await act(async () => fails(new Error('500'))); await settle(10); expect(says().words).toBe(was.words);
+    await act(async () => button(en.worldConversationNotSent).click()); await settle(6);
+    expect(field()?.value).toBe('I leave when I am full.'); expect(says().words, 'the field answers one line and the bubble says another').toContain(GUESS);
+  });
   it('what is kept for one is not offered under a field that is answering another', async () => {
     await keptUnder('save:kept-2', 'About the table'); HAS.says = after(6_000).then(() => ({ phase: 'ready', outcome: null, link: null, thought: 'A table keeps people late.', ask: null }));
     await mount(); await settle(60); expect(button(en.worldAnswerKept)).toBeTruthy(); await asks(); await write('About leaving'); expect(button(en.worldAnswerKept)).toBeUndefined();

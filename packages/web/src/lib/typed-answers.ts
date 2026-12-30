@@ -13,6 +13,8 @@ const TYPED_ANSWER_PREFIX = 'typedAnswer:';
 const WEEK_MS = 7 * 86_400_000;
 /** What this device had no room for, while the page is open. */
 const unkept = new Map<string, string>();
+/** Signing out takes these with the ones on the device. */
+export const forgetUnkept = (): void => unkept.clear();
 
 /** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<id>`;
     and what WAKA said of an inspiration: `save:<id>` on its own page, `pair:<id>` on the page of it and the one it joins. */
