@@ -6,7 +6,8 @@
  * had arrived and run, which on a slow phone is one more trip and a wait at the
  * end of a long one. The document names them now: a line of script, small
  * enough to stand in the page, looks at the address and at whether this device
- * already knows somebody, and asks for that one page's files. Nobody else pays:
+ * already knows somebody, and asks for that one page's files (an invitation's for
+ * anybody, 2026-12-30). Nobody else pays:
  * an address with no page here, or the door, asks for nothing.
  *
  * It only fetches. Whether anything is shown is still the guard's to say.
@@ -44,7 +45,7 @@ const LAST_FEW = 4;
 const FACES = 'font-files.css';
 /** The hello's letters (`styles/first-face.css`). */
 const LETTERS = 'first-face.woff2';
-const PAGES = { app: 'src/main.tsx', home: 'src/pages/Home.tsx', week: 'src/pages/Week.tsx', welcome: 'src/components/onboarding/Welcome.tsx', hello: 'src/first-hello.tsx' } as const;
+const PAGES = { app: 'src/main.tsx', home: 'src/pages/Home.tsx', week: 'src/pages/Week.tsx', welcome: 'src/components/onboarding/Welcome.tsx', join: 'src/pages/JoinCohort.tsx', hello: 'src/first-hello.tsx' } as const;
 
 interface Asset { type: 'asset'; fileName: string; names: string[]; source: string | Uint8Array }
 interface Chunk { type: 'chunk'; fileName: string; moduleIds?: string[]; code: string; isEntry: boolean; facadeModuleId: string | null; imports: string[]; viteMetadata?: { importedCss?: Set<string> } }
@@ -55,6 +56,8 @@ interface Chunk { type: 'chunk'; fileName: string; moduleIds?: string[]; code: s
 export const FIRST_READS = {
   home: ['/top-of-mind?profile={profile}', '/inspirations?profile={profile}&includeCategories=true&limit=50', '/signals?profile={profile}&limit=200&include=inspirations'],
   week: ['/groups'],
+  /* an invitation, whoever opens it: most have never been here, on a hall's line */
+  join: ['/groups/join/{code}?locale={locale}'],
 } as const;
 
 /** Everything a page's file needs that the document does not already name. */
@@ -116,7 +119,7 @@ export function pagesAhead(budget = HELLO_BUDGET): Plugin {
           return [locale, `/${chunk.fileName}`];
         }));
         /* A page asks for what the app has not. */
-        for (const page of ['home', 'week', 'welcome']) files[page] = files[page]!.filter((file) => !files.app!.includes(file));
+        for (const page of ['home', 'week', 'welcome', 'join']) files[page] = files[page]!.filter((file) => !files.app!.includes(file));
         /* THE HELLO'S SHEET is cut from the app's (`hello-only.ts`), by what its own code can say.
            And THE DOOR'S, by what the app says before any page of its own file: a third of the
            whole, which comes after the page a press on the hello opens (`src/lib/dress.ts`). */
@@ -147,7 +150,7 @@ export function pagesAhead(budget = HELLO_BUDGET): Plugin {
            phone. When only the last few are still coming, it is asked for, and
            follows them with no trip between. */
         const wait = Math.max(0, (slim.match(/<link\b[^>]*\brel="(?:modulepreload|preload|stylesheet)"/g) ?? []).length + files.app!.length + 1 - LAST_FEW);
-        const script = `(function(f,w,g,q,b,c,t,e){var n='',d=0,h=false,u='en-US';try{var m=localStorage.getItem(${JSON.stringify(LOCALE_KEY)});u=t[m]?m:((navigator.languages||[]).concat(navigator.language).map(function(a){return {ko:'ko-KR',en:'en-US'}[String(a).split('-')[0].toLowerCase()]}).filter(Boolean)[0]||u)}catch(e){}try{var p=location.pathname,v=JSON.parse(localStorage.getItem(${JSON.stringify(VIEWER_KEY)})||'null'),k=!!(v&&v.account&&v.account.onboardingCompletedAt),r=!v&&(p==='/'||p==='/onboarding');n=k?(p==='/'?'home':p==='/week'?'week':''):r?'welcome':'';h=r&&!location.search&&!location.hash&&!localStorage.getItem(${JSON.stringify(SEEN_KEY)})&&!sessionStorage.getItem(${JSON.stringify(POPUP_KEY)});var o=v&&v.profile&&v.profile.type==='human'&&encodeURIComponent(v.profile.id),s={};window.__wakaAsked={at:performance.now(),sent:s};(['/auth/me'].concat((o&&q[n]||[]).map(function(u){return u.replace('{profile}',o)}))).forEach(function(u){(s[b+u]=fetch(b+u,{method:'GET',credentials:'include',headers:{Accept:'application/json'}})).catch(function(){})})}catch(e){}function none(){}function link(x,rel,as,low,then){var l=document.createElement('link');l.rel=rel;if(as)l.as=as;l.crossOrigin='';if(low)l.fetchPriority='low';l.onload=function(){then(true)};l.onerror=function(){then(false)};l.href=x;document.head.appendChild(l)}function ask(a,then,now){var c=a.length;if(!c)then();a.forEach(function(x){var t=/\\.css$/.test(x)?'style':/\\.woff2$/.test(x)?'font':'';link(x,t?'preload':'modulepreload',t,!now,function(){if(!--c)then()})})}function faces(){ask(g,none)}if(h){window.__wakaHello={dressed:new Promise(function(y){link(c,'stylesheet','',false,y)}),faces:faces,sheets:f.app.filter(function(x){return /\\.css$/.test(x)}),door:e,ahead:function(){ask(f.next.concat(t[u]),none)}};ask(f.hello,none,true);return}function go(){ask(f[n]||[],faces)}function on(e){if(e.target.tagName==='LINK'&&++d>=w){document.removeEventListener('load',on,true);document.removeEventListener('error',on,true);go()}}if(w){document.addEventListener('load',on,true);document.addEventListener('error',on,true)}ask(f.app.concat(t[u]),none,true);if(!w)go()})(${JSON.stringify(files)},${wait},${JSON.stringify(faces)},${JSON.stringify(FIRST_READS)},${JSON.stringify(api)},${JSON.stringify(hellos.name)},${JSON.stringify(words)},${JSON.stringify(door.name)})`;
+        const script = `(function(f,w,g,q,b,c,t,e){var n='',d=0,h=false,u='en-US';try{var m=localStorage.getItem(${JSON.stringify(LOCALE_KEY)});u=t[m]?m:((navigator.languages||[]).concat(navigator.language).map(function(a){return {ko:'ko-KR',en:'en-US'}[String(a).split('-')[0].toLowerCase()]}).filter(Boolean)[0]||u)}catch(e){}try{var p=location.pathname,v=JSON.parse(localStorage.getItem(${JSON.stringify(VIEWER_KEY)})||'null'),k=!!(v&&v.account&&v.account.onboardingCompletedAt),r=!v&&(p==='/'||p==='/onboarding');var j=/^\\/join\\/([A-Za-z0-9]+)$/.exec(p),n=j?'join':k?(p==='/'?'home':p==='/week'?'week':''):r?'welcome':'';h=r&&!location.search&&!location.hash&&!localStorage.getItem(${JSON.stringify(SEEN_KEY)})&&!sessionStorage.getItem(${JSON.stringify(POPUP_KEY)});var o=v&&v.profile&&v.profile.type==='human'&&encodeURIComponent(v.profile.id),s={};window.__wakaAsked={at:performance.now(),sent:s};(['/auth/me'].concat(((o||j)&&q[n]||[]).map(function(x){return x.replace('{profile}',o).replace('{code}',j&&j[1]).replace('{locale}',u)}))).forEach(function(u){(s[b+u]=fetch(b+u,{method:'GET',credentials:'include',headers:{Accept:'application/json'}})).catch(function(){})})}catch(e){}function none(){}function link(x,rel,as,low,then){var l=document.createElement('link');l.rel=rel;if(as)l.as=as;l.crossOrigin='';if(low)l.fetchPriority='low';l.onload=function(){then(true)};l.onerror=function(){then(false)};l.href=x;document.head.appendChild(l)}function ask(a,then,now){var c=a.length;if(!c)then();a.forEach(function(x){var t=/\\.css$/.test(x)?'style':/\\.woff2$/.test(x)?'font':'';link(x,t?'preload':'modulepreload',t,!now,function(){if(!--c)then()})})}function faces(){ask(g,none)}if(h){window.__wakaHello={dressed:new Promise(function(y){link(c,'stylesheet','',false,y)}),faces:faces,sheets:f.app.filter(function(x){return /\\.css$/.test(x)}),door:e,ahead:function(){ask(f.next.concat(t[u]),none)}};ask(f.hello,none,true);return}function go(){ask(f[n]||[],faces)}function on(e){if(e.target.tagName==='LINK'&&++d>=w){document.removeEventListener('load',on,true);document.removeEventListener('error',on,true);go()}}if(w){document.addEventListener('load',on,true);document.addEventListener('error',on,true)}ask(f.app.concat(t[u]),none,true);if(!w)go()})(${JSON.stringify(files)},${wait},${JSON.stringify(faces)},${JSON.stringify(FIRST_READS)},${JSON.stringify(api)},${JSON.stringify(hellos.name)},${JSON.stringify(words)},${JSON.stringify(door.name)})`;
         /* Before any stylesheet: a script after one waits for it to arrive. */
         const at = slim.search(/<link\b|<script\b/);
         const page = `${slim.slice(0, at)}<script>${script}</script>\n    ${slim.slice(at)}`;
