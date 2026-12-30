@@ -12,6 +12,7 @@ import { countListReach, listSaveRequestId } from '../lib/broadcast-lists.js';
 import { readCohortAffinity } from '../lib/cohort-affinity.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import type { AuthEnv } from '../lib/middleware.js';
+import { COHORT_MODEL_CEILING_USD } from '../lib/model-budget.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createAdminCohortRoutes } from './admin-cohorts.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
@@ -171,6 +172,25 @@ describe('broadcast lists authorization, cohort-only reading & /api/admin/cohort
     expect((await appFor(guest).request('/api/lists')).status).toBe(403);
 
     expect((await appFor(admin).request('/api/admin/cohorts')).status).toBe(200);
+  });
+
+  it('says how far the month is for a program the admin runs and for no other, naming nobody and writing no line that anybody was read', async () => {
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    const other = await setupCohort('Founders Winter');
+    const { cohort: mine } = await (await appFor(admin).request('/api/admin/cohorts', json({ name: 'SNUTI 2027', timezone: 'Asia/Seoul' }))).json() as { cohort: { id: string; joinCode: string } };
+    const member = await joinMember('Member', mine.joinCode);
+    const [seat] = await t.sql`SELECT account_id FROM profiles WHERE id = ${member.profileId}`;
+    const spend = (groupId: string, usd: number) => t.sql`INSERT INTO cohort_model_spend (group_id, account_id, month, micros) VALUES (${groupId}, ${seat!.account_id}, date_trunc('month', now() AT TIME ZONE 'UTC')::date, ${usd * 1_000_000})
+      ON CONFLICT (group_id, account_id, month) DO UPDATE SET micros = EXCLUDED.micros`;
+    const steps = async () => { const text = await (await appFor(admin).request('/api/admin/cohorts')).text(); expect(text).not.toContain(member.profileId);
+      return Object.fromEntries((JSON.parse(text) as { cohorts: Array<{ id: string; spent: string | null }> }).cohorts.map((one) => [one.id, one.spent])); };
+    expect(await steps()).toEqual({ [mine.id]: null, [other.groupId]: null });
+    await spend(other.groupId, COHORT_MODEL_CEILING_USD.cohort);
+    for (const [share, step] of [[0.5, 'half'], [0.8, 'most'], [1, 'all']] as const) {
+      await spend(mine.id, COHORT_MODEL_CEILING_USD.cohort * share);
+      expect(await steps()).toEqual({ [mine.id]: step, [other.groupId]: null });
+    }
+    expect(await t.sql`SELECT 1 FROM group_read_ledger WHERE reader_profile_id = ${admin.profileId}`).toHaveLength(0);
   });
 
   it('lets an unseated admin list cohorts (zero PII), publish to any cohort, rejects wrong cohort/room/pod, and hides global everyone rows with 404', async () => {
