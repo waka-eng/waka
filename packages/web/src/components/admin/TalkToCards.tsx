@@ -8,6 +8,10 @@
  *      Tiro talks ready to import with 1 click.
  *   2. `Upload file or paste`: upload a local transcript file or paste text.
  *
+ * The language and the speaker stand above the recordings, because pressing a
+ * recording starts at once. A recording made while one of the program's talks
+ * was on is that talk's: it is chosen, and its speaker is filled in.
+ *
  * Raw talk text, uploaded file contents, and Tiro picker selections stay
  * strictly in memory-only React state and are NEVER persisted to `localStorage`
  * or merged into `bulkRaw`.
@@ -29,9 +33,23 @@ import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { lettersOf, TRANSCRIPT_ACCEPT } from "../../lib/talk-transcript";
 import { textLang } from "../../lib/text-lang";
 import { dateWords } from "../../lib/words";
+import { wordsInDocx } from "../../lib/zip-words";
 
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
 const MAX_LIST_ITEMS = 50;
+/** A Word file is mostly its pictures, which are never opened. */
+const MAX_DOCX_BYTES = 25 * 1024 * 1024;
+/** Somebody presses record while the room is still sitting down. */
+const EARLY_MS = 30 * 60_000;
+/** How many older pages a title is looked for in, by itself. */
+const SEARCH_PAGES = 10;
+
+interface Talk { id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }
+
+const madeAt = (rec: ApiTiroRecording, talk: Talk): boolean => {
+  const at = rec.recordedAt ? Date.parse(rec.recordedAt) : Number.NaN;
+  return at >= Date.parse(talk.startsAt) - EARLY_MS && at <= Date.parse(talk.endsAt);
+};
 
 const LANGUAGES: Array<{ value: ApiBroadcastExtractionLanguage; key: Parameters<typeof t>[1] }> = [
   { value: "source", key: "adminExtractLangSource" },
@@ -54,6 +72,9 @@ export function TalkToCards({
   existingCardCount,
   isActiveTab,
   tiroSlot = null,
+  talks = [],
+  talkId = "",
+  onTalk,
   onReplaceCards,
   onAppendCards,
   onAuthError,
@@ -64,6 +85,10 @@ export function TalkToCards({
   existingCardCount: number;
   isActiveTab: boolean;
   tiroSlot?: JSX.Element | null;
+  /** The talks of the one chosen program, and the one this list is from. */
+  talks?: readonly Talk[];
+  talkId?: string;
+  onTalk?: (talkId: string) => void;
   onReplaceCards: (result: ApiBroadcastExtractionResult) => void;
   onAppendCards: (result: ApiBroadcastExtractionResult) => void;
   onAuthError?: (status: number) => void;
@@ -74,7 +99,10 @@ export function TalkToCards({
   const [sourceText, setSourceText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [selectedTiro, setSelectedTiro] = useState<{ id: string; title: string } | null>(null);
-  const [speaker, setSpeaker] = useState("");
+  /* Null until it is typed: then it is the talk's own speaker. */
+  const [typedSpeaker, setTypedSpeaker] = useState<string | null>(null);
+  const talk = talks.find((one) => one.id === talkId) ?? null;
+  const speaker = typedSpeaker ?? talk?.speaker ?? "";
   const [language, setLanguage] = useState<ApiBroadcastExtractionLanguage>("source");
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
@@ -132,8 +160,12 @@ export function TalkToCards({
           return say("adminExtractTooLong");
         case "source_unreadable":
           return say("adminExtractUnreadable");
+        case "source_locked":
+          return say("adminExtractAllLocked");
         case "nothing_found":
           return say("adminExtractNothingFound");
+        case "nothing_matched":
+          return say("adminExtractNothingMatched");
         case "extract_busy":
           return say("adminExtractBusy");
         case "extract_rate_limited":
@@ -154,6 +186,12 @@ export function TalkToCards({
       }
     }
     return say("adminExtractFailed");
+  };
+
+  /** What stopped the recordings being listed; with no code from the server, nobody answered. */
+  const pickerError = (error: unknown): string => {
+    const said = mapError(error);
+    return error instanceof ApiError && error.code ? said : say("notReached");
   };
 
   const loadTiroPicker = async (workspaceIdOverride?: string, forceRefresh = false) => {
@@ -177,6 +215,8 @@ export function TalkToCards({
         setTiroLoadedOnce(true);
         return;
       }
+      /* Another workspace's recordings are never left standing under this one's name. */
+      if (targetWs !== tiroWorkspaceId) { setTiroRecordings([]); setTiroNextCursor(null); }
       setTiroWorkspaceId(targetWs);
       const page = await fetchTiroRecordings({ workspace: targetWs }, controller.signal);
       if (controller.signal.aborted) return;
@@ -186,7 +226,7 @@ export function TalkToCards({
       setTiroLoadedOnce(true);
     } catch (error) {
       if (controller.signal.aborted) return;
-      setTiroError(mapError(error));
+      setTiroError(pickerError(error));
     } finally {
       if (tiroAbortRef.current === controller) tiroAbortRef.current = null;
       setTiroLoading(false);
@@ -221,7 +261,7 @@ export function TalkToCards({
       setTiroNextCursor(page.nextCursor);
     } catch (error) {
       if (controller.signal.aborted) return;
-      setTiroError(mapError(error));
+      setTiroError(pickerError(error));
     } finally {
       if (tiroAbortRef.current === controller) tiroAbortRef.current = null;
       setTiroLoadingMore(false);
@@ -233,13 +273,17 @@ export function TalkToCards({
     userTouchedFileRef.current = true;
     setErrorText("");
     setPendingResult(null);
-    if (file.size > MAX_UPLOAD_BYTES) {
+    if (/\.pdf$/i.test(file.name)) {
+      setErrorText(say("adminExtractPdf"));
+      return;
+    }
+    const docx = /\.docx$/i.test(file.name);
+    if (file.size > (docx ? MAX_DOCX_BYTES : MAX_UPLOAD_BYTES)) {
       setErrorText(say("adminExtractTooLong"));
       return;
     }
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const decoded = lettersOf(bytes);
+      const decoded = docx ? await wordsInDocx(file) : lettersOf(new Uint8Array(await file.arrayBuffer()));
       if (decoded.includes("\0")) {
         setErrorText(say("adminExtractUnreadable"));
         return;
@@ -255,6 +299,7 @@ export function TalkToCards({
 
   const runExtractionWithSource = async (
     source: { kind: "text"; text: string; fileName?: string } | { kind: "tiro"; id: string; title?: string },
+    by = speaker.trim(),
   ) => {
     if (busy || disabled) return;
     abortRef.current?.abort();
@@ -269,7 +314,7 @@ export function TalkToCards({
         {
           source,
           language,
-          ...(speaker.trim() ? { speaker: speaker.trim() } : {}),
+          ...(by ? { speaker: by } : {}),
         },
         controller.signal,
       );
@@ -307,7 +352,9 @@ export function TalkToCards({
 
   const pickTiroRecording = (rec: ApiTiroRecording) => {
     setSelectedTiro({ id: rec.id, title: rec.title });
-    void runExtractionWithSource({ kind: "tiro", id: rec.id, title: rec.title });
+    const itsTalk = talk ?? talks.find((one) => madeAt(rec, one)) ?? null;
+    if (itsTalk && !talk) onTalk?.(itsTalk.id);
+    void runExtractionWithSource({ kind: "tiro", id: rec.id, title: rec.title }, (typedSpeaker ?? itsTalk?.speaker ?? "").trim());
   };
 
   const cancelExtraction = () => {
@@ -318,9 +365,25 @@ export function TalkToCards({
 
   const filteredRecordings = useMemo(() => {
     const q = tiroFilter.trim().toLowerCase();
-    if (!q) return tiroRecordings;
-    return tiroRecordings.filter((rec) => rec.title.toLowerCase().includes(q));
-  }, [tiroRecordings, tiroFilter]);
+    const found = q ? tiroRecordings.filter((rec) => rec.title.toLowerCase().includes(q)) : tiroRecordings;
+    /* The chosen talk's own recording first; the rest as Tiro gave them. */
+    return talk ? [...found].sort((a, b) => Number(madeAt(b, talk)) - Number(madeAt(a, talk))) : found;
+  }, [tiroRecordings, tiroFilter, talk]);
+
+  /* Tiro cannot be asked for a title. When no loaded recording has it, older ones are read until one does. */
+  const searchedRef = useRef({ words: "", pages: 0 });
+  const searching = Boolean(tiroFilter.trim()) && filteredRecordings.length === 0 && Boolean(tiroNextCursor) && !tiroError;
+  useEffect(() => {
+    if (!searching || tiroLoading || tiroLoadingMore) return;
+    const timer = window.setTimeout(() => {
+      if (searchedRef.current.words !== tiroFilter) searchedRef.current = { words: tiroFilter, pages: 0 };
+      if (searchedRef.current.pages >= SEARCH_PAGES) return;
+      searchedRef.current.pages += 1;
+      void loadMoreTiro();
+    }, 400);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one page at a time, by what is loaded
+  }, [searching, tiroFilter, tiroNextCursor, tiroLoading, tiroLoadingMore]);
 
   const activeWorkspaceName = useMemo(
     () => tiroWorkspaces.find((ws) => ws.id === tiroWorkspaceId)?.name ?? tiroWorkspaces[0]?.name ?? "",
@@ -378,6 +441,44 @@ export function TalkToCards({
         </div>
       ) : null}
 
+      <div className="waka-adm-extract-opts">
+        <div className="waka-adm-field">
+          <span className="waka-adm-field-label">{say("adminExtractLangLabel")}</span>
+          <div className="waka-adm-chips" role="radiogroup" aria-label={say("adminExtractLangLabel")}>
+            {LANGUAGES.map((opt) => {
+              const selected = language === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  data-extract-lang={opt.value}
+                  className={selected ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--blue" : "waka-adm-chip"}
+                  disabled={disabled || busy}
+                  onClick={() => setLanguage(opt.value)}
+                >
+                  {say(opt.key)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <label className="waka-adm-field">
+          <span className="waka-adm-field-label">{say("adminExtractSpeakerLabel")}</span>
+          <input
+            className="waka-adm-input"
+            maxLength={120}
+            disabled={disabled || busy}
+            value={speaker}
+            aria-label={say("adminExtractSpeakerLabel")}
+            placeholder={say("adminExtractSpeakerPlaceholder")}
+            onChange={(event) => setTypedSpeaker(event.target.value)}
+          />
+        </label>
+      </div>
+
       {isTiroView ? (
         <div className="waka-adm-tiro-panel" data-tiro-picker>
           <div className="waka-adm-tiro-top">
@@ -432,21 +533,25 @@ export function TalkToCards({
             <p className="waka-adm-card-meta" role="status" data-tiro-loading>
               {say("adminExtractTiroLoading")}
             </p>
-          ) : tiroError ? (
+          ) : null}
+          {!tiroLoading && tiroError ? (
             <div className="waka-adm-tiro-err" role="alert" data-tiro-error>
               <p className="waka-adm-extract-error">{tiroError}</p>
               <button
                 type="button"
                 className="waka-adm-btn waka-adm-btn--sm"
                 data-act="tiro-retry"
-                onClick={() => void loadTiroPicker(tiroWorkspaceId || undefined, true)}
+                onClick={() => void (tiroRecordings.length > 0 && tiroNextCursor ? loadMoreTiro() : loadTiroPicker(tiroWorkspaceId || undefined, true))}
               >
                 {say("adminExtractTiroRetry")}
               </button>
             </div>
-          ) : filteredRecordings.length === 0 ? (
+          ) : null}
+          {tiroLoading || (tiroError && tiroRecordings.length === 0) ? null : filteredRecordings.length === 0 ? (
             <div className="waka-adm-tiro-empty" data-tiro-empty>
-              <p className="waka-adm-card-meta">{say("adminExtractTiroEmpty")}</p>
+              <p className="waka-adm-card-meta" role="status">
+                {say(tiroLoadingMore || (searching && searchedRef.current.pages < SEARCH_PAGES) ? "adminExtractTiroSearching" : "adminExtractTiroEmpty")}
+              </p>
               {tiroRecordings.length === 0 ? (
                 <p className="waka-adm-card-meta">{say("adminExtractTiroEmptyHint")}</p>
               ) : null}
@@ -472,6 +577,7 @@ export function TalkToCards({
                         {rec.title}
                       </span>
                       <span className="waka-adm-tiro-row-right">
+                        {talk && madeAt(rec, talk) ? <span className="waka-adm-pill waka-adm-pill--emerald" data-this-talk>{say("adminExtractTiroThisTalk")}</span> : null}
                         {meta ? <span className="waka-adm-tiro-row-meta">{meta}</span> : null}
                         <span className="waka-adm-pill waka-adm-pill--violet">{say("adminExtractTiroImport")}</span>
                       </span>
@@ -482,7 +588,7 @@ export function TalkToCards({
             </ul>
           )}
 
-          {tiroNextCursor && !tiroLoading ? (
+          {tiroNextCursor && !tiroLoading && !tiroError ? (
             <div className="waka-adm-actions">
               <button
                 type="button"
@@ -523,7 +629,7 @@ export function TalkToCards({
             <input
               ref={fileInputRef}
               type="file"
-              accept={TRANSCRIPT_ACCEPT}
+              accept={`${TRANSCRIPT_ACCEPT},.docx`}
               hidden
               data-extract-file-input
               onChange={(event) => {
@@ -581,44 +687,6 @@ export function TalkToCards({
           />
         </>
       )}
-
-      <div className="waka-adm-extract-opts">
-        <div className="waka-adm-field">
-          <span className="waka-adm-field-label">{say("adminExtractLangLabel")}</span>
-          <div className="waka-adm-chips" role="radiogroup" aria-label={say("adminExtractLangLabel")}>
-            {LANGUAGES.map((opt) => {
-              const selected = language === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  data-extract-lang={opt.value}
-                  className={selected ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--blue" : "waka-adm-chip"}
-                  disabled={disabled || busy}
-                  onClick={() => setLanguage(opt.value)}
-                >
-                  {say(opt.key)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <label className="waka-adm-field">
-          <span className="waka-adm-field-label">{say("adminExtractSpeakerLabel")}</span>
-          <input
-            className="waka-adm-input"
-            maxLength={120}
-            disabled={disabled || busy}
-            value={speaker}
-            aria-label={say("adminExtractSpeakerLabel")}
-            placeholder={say("adminExtractSpeakerPlaceholder")}
-            onChange={(event) => setSpeaker(event.target.value)}
-          />
-        </label>
-      </div>
 
       {!isTiroView || selectedTiro || busy ? (
         <div className="waka-adm-actions">

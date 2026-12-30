@@ -18,6 +18,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
 import { conversationMessages, conversations, inspirations, saveReactions } from "../db/index.js";
+import { hurtTalk, saysBeingHurt } from "./being-hurt.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
 import { readWords } from "./people-held.js";
@@ -30,10 +31,10 @@ type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
 
 /** Whether words like these stand in this talk now, by the list or by the writer's ear: nothing in it is offered to save. */
 export const talkIsWeary = (rows: ReadonlyArray<{ role: string; content: string }>): boolean =>
-  wearyTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
+  wearyTalk(rows) !== null || hurtTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
 
 /** Plainly not wanting to live, or being hurt by somebody. */
-const saysHelp = (text: string): boolean => weary(text) === "plain" || readWords(text, false).help;
+const saysHelp = (text: string): boolean => weary(text) === "plain" || readWords(text, false).help || saysBeingHurt(text);
 
 export async function homeIsStill(db: Db, profileId: string, now = new Date()): Promise<boolean> {
   const since = new Date(now.getTime() - MINDED_HOURS * 3_600_000);
@@ -61,18 +62,32 @@ export async function lastToSayHelp(db: Db, profileId: string, id: string): Prom
  * (`tender.ts`); for a week while that is the last thing they saved, since "캡처나 카톡에 적어 둔 메모도 있죠?" was what
  * met somebody three days after a death (2026-12-30). And while the newest has not been read by anyone: with
  * the reader down home asked for more twenty seconds after it, and could not have read that either.
+ * `only`: that week is over and everything they ever saved is as hard, be it one or five; the first ordinary one ends it. Home goes on not asking for more, and a chat
+ * opens with a hello: a week after a death it had said "아직 꺼낼 말이 없어요. 먼저 말해 줄래요?".
  */
-export async function savedSomethingHard(db: Db, profileId: string, now = new Date()): Promise<boolean> {
+export async function savedSomethingHard(db: Db, profileId: string, now = new Date()): Promise<false | "week" | "only"> {
   const since = (days: number) => new Date(now.getTime() - days * 86_400_000), mine = eq(inspirations.profileId, profileId);
   const [[hard], [newest]] = await together(
     () => db.select({ id: inspirations.id }).from(inspirations).where(and(mine, gt(inspirations.createdAt, since(1)), sql`${inspirations.tender} IS TRUE`)).limit(1),
     () => db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt, answered: saveReactions.inspirationId }).from(inspirations)
       .leftJoin(saveReactions, eq(saveReactions.inspirationId, inspirations.id))
-      .where(and(mine, gt(inspirations.createdAt, since(7)))).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1));
-  if (hard || newest?.tender) return true;
+      .where(mine).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1));
+  if (hard) return "week";
   if (!newest) return false;
-  if (newest.tender === null && !newest.answered && newest.at > since(1)) return true;
-  /* One that says they cannot go on is handed to nobody who reads saves (`save-material.ts`), so it is asked for by itself. */
-  const reader = db as Parameters<typeof loadSaveMaterials>[0], save = (await loadSaveMaterials(reader, profileId, [newest.id])).get(newest.id);
-  return save ? isTender(save) : await wornAmong(reader, profileId, [newest.id]) !== null;
+  if (newest.tender === null && !newest.answered && newest.at > since(1)) return "week";
+  if (!newest.tender && !await allHard(db, profileId, [newest.id])) return false;
+  if (newest.at > since(7)) return "week";
+  /* The ones with no yes, newest first, and no further than the first ordinary one. */
+  for (let skip = 0; ; skip += SOME) {
+    const rest = await db.select({ id: inspirations.id }).from(inspirations).where(and(mine, sql`${inspirations.tender} IS NOT TRUE`)).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SOME).offset(skip);
+    if (!await allHard(db, profileId, rest.map(row => row.id))) return false;
+    if (rest.length < SOME) return "only";
+  }
+}
+const SOME = 20;
+/** By our own lists, for saves with no yes. One that says they cannot go on is handed to nobody who reads saves (`save-material.ts`), so it is asked for by itself. */
+async function allHard(db: Db, profileId: string, ids: readonly string[]): Promise<boolean> {
+  const reader = db as Parameters<typeof loadSaveMaterials>[0], saves = await loadSaveMaterials(reader, profileId, ids);
+  for (const id of ids) { const save = saves.get(id); if (save ? !isTender(save) : await wornAmong(reader, profileId, [id]) === null) return false; }
+  return true;
 }

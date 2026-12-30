@@ -5959,6 +5959,15 @@ Harm with no blow in it is read by shape (`HURT_SHAPES`): a no that was said, a 
 sentences three in ten. **Held by** `people-hurt`, which also writes down what is missed. **Look next** at the
 writer of a chat's answer, who reads the sentence anyway, and at who is named: 109 is for not wanting to live.
 
+### Law 3, again: help came only where WAKA was late (2026-12-30)
+
+The list of being hurt was asked when an answer in a chat was put off or failed. "아빠가 때려" answered in three
+seconds got a thought to argue with, and code cut "you should call" out of it as advice. **The class: a safety net
+hung only under the broken path.** Every answer asks it now (`being-hurt.ts`): they were heard, where help is, no
+question, nothing saved, and three turns after it that nobody leads. The words and numbers of help stand in one file
+(`hurt-help.ts`). **Held by** `being-hurt` and `care-now.db`. **Look next** at a chat opened on such a 메모, whose
+own words the list is not asked about, and at home, which is still for two days after not wanting to live only.
+
 ### Law 1, again: WAKA said it was reading, and it was not (2026-12-30)
 
 At a program's ceiling nothing new is written, and home went on saying "저장한 것끼리 이어 보고 있어요" for the rest of
@@ -6086,8 +6095,14 @@ longer says goes, and words they put right come in its place. A newer reading th
 of it. Where the answer cannot be heard, the line stays.
 
 **Held by** `lib/stay-on-line`, `lib/held-lead` and `stay-on-this-one.test`, which changes each source under
-somebody on the second, the third and the last dot. **Look next** at pages with an address of their own (together,
-lists, days, the card): home is begun again after them, and opens on its first line.
+somebody on the second, the third and the last dot. The pages with an address of
+their own (together, lists, days, the card) take the place of home, so what it holds waits in `lib/home-visit` until
+they are back. A save changed in between, or a later day, opens it anew.
+
+**Two more of the same day.** Home never asks two things at once: each question had a rule of its own, so a new one
+stood beside the others (`one-ask.test` holds the table of who sees what). And the first one is their own (founder:
+"the first one should always say top of mind"): what came in from others stands behind it, also where the thought
+of a save stands for the first line.
 
 ### Two that lay on each other, and one more that moved: the way on under the faces, and what came to home the same week (2026-12-30)
 
@@ -6177,6 +6192,8 @@ still cut at 320), an older one of one line (their words cut, and still faded), 
 **The rule: what is pressed is whole or it is not there.** The foot of a page that is read is empty between its two
 round buttons, so the button waits there and goes to its own place under WAKA as the page goes down. Nothing of theirs
 moves. A picture with no room at all was also drawn as large as with nothing under it; it is as small as it goes.
+At 320x568 with the text at 200% WAKA's bubble begins under the window, and the button was cut there after all: it is
+held by the whole page's column now, and no longer by WAKA's part of it.
 **Held by** `opened-again`. **Look next** at a page whose foot is a full bar, where there is no empty place.
 
 ### Law 5, again: a sentence under its own bubble at twice the text size (2026-12-30)
@@ -6189,6 +6206,21 @@ its bubble, its height is counted when WAKA makes room, and so are the 8px a bub
 three lines was cut for want of them. On a phone on its side the words now have the empty room over them (a thought
 showed one line of three), and the faces end over the bar. **Held by** `bubble-holds-its-words`. **Look next** at any
 bubble with a field in it.
+
+### Law 6, again: the week was over, and it was asked for more (2026-12-30)
+
+A week after a death, with nothing else saved, home asked for screenshots again and a chat said "아직 꺼낼 말이 없어요. 먼저 말해
+줄래요?". **The class: a quiet that runs out by the clock, with nothing changed on their side.** While everything they saved is
+as hard, one or five, home does not ask, and a chat opens with "안녕하세요.", no more. And one that said they did not want to live had no mark at all,
+since no reader is handed it: whoever asks only for the mark took it for any other. **Held by** `still-days.db`,
+`inspirations-pair.db`, `talk-goes-on`, `tender.db`. **Look next** at a hard save among two ordinary ones, a week later.
+
+### Law 1, again: "중간에 혹시" was a lump (2026-12-30)
+
+Widened lists took "과제 기일", "문제의식" and "I finally passed this exam" for a loss or an illness, and "나 없이도 세상이 잘 돌아가게
+하는 시스템" for not wanting to live. **The class: a word found inside another word, and a mark that outlived the mistake.** A
+yes that only the list gave says so, and goes with the corrected list. **Held by** `ordinary-student-lines.json` (both
+lists and the one of being hurt) and `tender.db`. **Look next** at the first new word added without its ordinary neighbours.
 
 ### Law 12, again: disliked first is disliked second (2026-12-30)
 

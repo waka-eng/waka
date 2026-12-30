@@ -14,11 +14,13 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
-import { ADMIN_BULK_ADD_MAX_EMAILS, joinCohort, listCohortsFor } from '../lib/cohorts.js';
+import { createCohort, ADMIN_BULK_ADD_MAX_EMAILS, joinCohort, listCohortsFor } from '../lib/cohorts.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createAdminCohortRoutes } from './admin-cohorts.js';
+import { createCohortRoutes } from './cohorts.js';
+import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
+import { programInvitedTo } from '../lib/program-invite.js';
 import { createAdminUsersRoutes } from './admin-users.js';
 import { createListRoutes } from './lists.js';
 
@@ -543,5 +545,56 @@ describe('/api/admin/cohorts/:groupId/members', () => {
     expect(auditRows.length).toBeGreaterThanOrEqual(5);
     expect(auditRows.some((r) => r.filter === 'not_in_cohort')).toBe(true);
     expect(auditRows.some((r) => r.had_query === true)).toBe(true);
+  });
+});
+
+describe('PUT /api/admin/cohorts/:groupId/join-link', () => {
+  const link = (person: Person | null, id: string, open: unknown) => appFor(person).request(`/api/admin/cohorts/${id}/join-link`,
+    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ open }) });
+  const student = (person: Person | null) => {
+    const app = new Hono<AuthEnv>();
+    app.route('/api/groups', createCohortRoutes({ getDatabase: () => t.db as never, available: () => true,
+      authMiddleware: async (c, next) => { if (!person) return c.json({ error: 'Authentication required' }, 401); c.set('session', person.session); await next(); } }));
+    return app;
+  };
+  const join = (person: Person, code: string) => student(person).request('/api/groups/join', json({ code, noticeVersion: COHORT_NOTICE_VERSION, locale: 'ko-KR' }));
+
+  it('stops new people and nobody else, and opens the same link again', async () => {
+    process.env.WAKA_ADMIN_EMAILS = 'admin@waka.im';
+    process.env.WAKA_COHORTS = '1';
+    const admin = await seedPerson('Admin', { email: 'admin@waka.im' });
+    const inside = await seedPerson('지원', { email: 'in@snu.ac.kr' }), placed = await seedPerson('Placed', { email: 'placed@snu.ac.kr' }), late = await seedPerson('Late', { email: 'late@snu.ac.kr' });
+    const program = await createCohort(t.db as never, { name: 'SNU', timezone: 'Asia/Seoul', ownerProfileId: admin.profileId });
+    const other = await createCohort(t.db as never, { name: 'Other', timezone: 'Asia/Seoul', ownerProfileId: admin.profileId });
+    expect((await join(inside, program.joinCode)).status).toBe(200);
+    expect((await appFor(admin).request(`/api/admin/cohorts/${program.id}/members`, json({ profileIds: [placed.profileId] }))).status).toBe(200);
+
+    expect((await link(late, program.id, false)).status).toBe(403);
+    expect((await link(admin, program.id, 'no')).status).toBe(400);
+    expect((await link(admin, '00000000-0000-4000-8000-000000000099', false)).status).toBe(404);
+    expect(await (await link(admin, program.id, false)).json()).toEqual({ joinOpen: false });
+    const [first] = await t.sql`SELECT join_closed_at FROM groups WHERE id = ${program.id}`;
+    expect((await link(admin, program.id, false)).status).toBe(200);
+    expect((await t.sql`SELECT join_closed_at FROM groups WHERE id = ${program.id}`)[0]).toEqual(first);
+    const { cohorts } = await (await appFor(admin).request('/api/admin/cohorts')).json() as { cohorts: Array<{ id: string; joinOpen: boolean }> };
+    expect(Object.fromEntries(cohorts.map((one) => [one.id, one.joinOpen]))).toEqual({ [program.id]: false, [other.id]: true });
+
+    /* a stranger with the link reads nothing, joins nothing, and is not let past the hour's sign-ups by it */
+    expect((await student(null).request(`/api/groups/join/${program.joinCode}`)).status).toBe(404);
+    expect((await join(late, program.joinCode)).status).toBe(404);
+    expect(await t.sql`SELECT id FROM group_members WHERE profile_id = ${late.profileId}`).toHaveLength(0);
+    expect(await programInvitedTo(t.db as never, program.joinCode)).toBeNull();
+    expect(await programInvitedTo(t.db as never, other.joinCode)).toBe(other.id);
+    expect(await (await student(late).request(`/api/groups?code=${program.joinCode}`)).json()).toEqual({ cohorts: [] });
+
+    /* whoever is in is in; one an admin seated can still read the notice and say yes to it */
+    expect(await (await join(inside, program.joinCode)).json()).toMatchObject({ alreadyMember: true });
+    const mine = await (await student(placed).request(`/api/groups?code=${program.joinCode}&locale=ko-KR`)).json() as { cohorts: Array<{ consented: boolean }>; notice: { version: string; locale: string } };
+    expect(mine).toMatchObject({ cohorts: [{ id: program.id, consented: false }], notice: { version: COHORT_NOTICE_VERSION, locale: 'ko-KR' } });
+    expect((await join(placed, program.joinCode)).status).toBe(200);
+    expect(await t.sql`SELECT id FROM group_consents WHERE profile_id = ${placed.profileId}`).toHaveLength(1);
+
+    expect(await (await link(admin, program.id, true)).json()).toEqual({ joinOpen: true });
+    expect((await join(late, program.joinCode)).status).toBe(200);
   });
 });

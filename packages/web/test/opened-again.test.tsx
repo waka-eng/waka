@@ -157,6 +157,8 @@ it("makes a picture as small as it goes when there is no room left for it", asyn
 it("never shows half of what is pressed under WAKA: it waits, whole, in the foot, and only while the page is read", () => {
   const sheet = readFileSync("src/styles/opened.css", "utf8");
   expect(sheet).toMatch(/:has\(> \.waka-note-row > \.waka-note-bar--looking\) \.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{ position: sticky; z-index: 4;/);
+  /* At 320x568 with the text at 200% what held it began under the window, and it stood half out of it (2026-12-30). */
+  expect(sheet, "what holds it is no taller than WAKA's words").toMatch(/\.waka-became-says:not\(\.waka-became-helps\) \{ display: contents; \}/);
 });
 
 it("shows a picture a moment after the press, however slow its words are, and never takes it away again", async () => {

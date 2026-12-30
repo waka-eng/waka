@@ -8,6 +8,11 @@
  * second is; the first, because only it can keep its own line back in time.
  * EITHER SAYS YES, IT IS YES, and so does the list (`saysTender`).
  *
+ * A YES THAT IS ONLY THE LIST'S IS NOT FOR GOOD (2026-12-30). A list is put right now and then, and "회의 중간에 혹시" had
+ * been taken for a lump. It is a yes to everybody who asks, SQL and code alike, and says of itself that it is the
+ * list's, with what the reader answered beside it (`LISTED`, in the column of the words). When the list no longer hears
+ * it, the reader's answer stands: on its next read, and once a day with no reader (`letGoOfListed`).
+ *
  * KEPT WITH THE SAVE, three columns: the answer (null: not judged), which
  * state of its material was read, and which words. A "NO" BELONGS TO THE WORDS IT
  * WAS GIVEN FOR: when they change (its text, an answer, a recording's words, what
@@ -33,12 +38,13 @@
  * first draft also says which of the ones nobody has judged are to be left
  * alone (`keepTenderOf`). No call is made for it.
  */
-import { and, eq, inArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 
-import { inspirations, saveReactions } from '../db/index.js';
+import { inspirationRevisions, inspirations, saveReactions } from '../db/index.js';
 import { answeringText } from './asked-before-gates.js';
+import { saysBeingHurt } from './being-hurt.js';
 import type { getDb } from './db.js';
-import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
+import { loadSaveMaterials, materialsForLists, plainlyWorn, type SaveMaterial } from './save-material.js';
 import { readWords } from './people-held.js';
 import { saysTender } from './tender-words.js';
 
@@ -71,8 +77,10 @@ export const groundNotTender = (profileId: string, ids: SQL | AnyColumn): SQL<bo
 /** What the lists read: only what a person sees of it, never a page's body or a machine's description of a picture. */
 /* Being hurt by somebody too, by the one list that also shows who answers (2026-12-30): it knew "아빠가 술만 마시면
    때려", this one did not, and home drew a thought from it an hour later when the reader missed it. */
-const outright = (words: string): boolean => saysTender(words) || readWords(words, false).help;
+const outright = (words: string): boolean => saysTender(words) || readWords(words, false).help || saysBeingHurt(words);
 export const listsSayTender = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => outright(answeringText(save));
+/** What our lists say of everything that is kept of it, for the mark: also that they do not want to live, which no reader of saves is handed. */
+export const listsHear = (save: SaveMaterial): boolean => listsSayTender(save) || plainlyWorn(save);
 /** Judged yes, or our own lists say so WHATEVER THE READER ANSWERED (2026-12-30): it can miss an illness told plainly. */
 export const isTender = (save: SaveMaterial): boolean => save.tender === true || listsSayTender(save);
 
@@ -103,20 +111,51 @@ export interface TenderJudgement {
   whole: boolean;
 }
 
+/** `tender_text_hash` of a yes that is the list's alone: this, what the reader had answered, and the words. */
+const LISTED = 'list:';
+export const onlyListed = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${sql.identifier(as)}.tender IS TRUE AND starts_with(${sql.identifier(as)}.tender_text_hash, ${LISTED}))`;
+
 /** Keeps it. Returns whether the save is judged yes now, which an earlier yes for the same words decides too. */
 export async function keepTender(db: Writer, input: TenderJudgement): Promise<{ yes: boolean; turned: boolean }> {
-  const yes = input.read === true || input.listed;
+  const no = input.read === false && input.whole;
   const [row] = await db.execute<{ yes: boolean; turned: boolean }>(sql`WITH before AS (
-      SELECT i.id, i.tender, i.evidence_text_hash AS words, (i.tender IS TRUE AND (i.tender_revision = r.personal_revision
+      SELECT i.id, i.tender, i.evidence_text_hash AS words, i.tender_text_hash AS kept_words,
+        (${onlyListed('i')} AND i.tender_revision = r.personal_revision AND starts_with(i.tender_text_hash, ${`${LISTED}no:`}) OR i.tender IS FALSE AND i.tender_revision = r.personal_revision) AS had_no, ${onlyListed('i')} AS listed,
+        (i.tender IS TRUE AND NOT coalesce(${onlyListed('i')}, false) AND (i.tender_revision = r.personal_revision
         OR (i.tender_text_hash = i.evidence_text_hash AND btrim(i.text) <> ''))) AS stands
       FROM inspirations i JOIN inspiration_revisions r ON r.inspiration_id = i.id AND r.profile_id = i.profile_id
       WHERE i.profile_id = ${input.profileId}::uuid AND i.id = ${input.inspirationId}::uuid AND r.personal_revision = ${input.revision}::bigint
     ), said AS (
-      SELECT id, tender, words, CASE WHEN ${yes} OR stands THEN true WHEN ${input.read === false && input.whole} THEN false END AS now FROM before
+      SELECT id, tender, words, kept_words, CASE WHEN ${input.read === true} OR stands OR ${input.listed} THEN true
+          WHEN ${no} OR (${input.read === null} AND listed AND had_no) THEN false END AS now,
+        CASE WHEN ${input.read === true} OR stands THEN words
+          WHEN ${input.listed} THEN ${LISTED}::text || CASE WHEN ${no} OR (${input.read === null} AND had_no) THEN 'no:' ELSE 'none:' END || coalesce(words, '') ELSE words END AS of_words FROM before
     ), kept AS (
       UPDATE inspirations i SET tender = said.now, tender_revision = CASE WHEN said.now IS NULL THEN NULL ELSE ${input.revision}::bigint END,
-          tender_text_hash = CASE WHEN said.now IS NULL THEN NULL ELSE said.words END
-        FROM said WHERE i.id = said.id AND ROW(i.tender, i.tender_revision) IS DISTINCT FROM ROW(said.now, CASE WHEN said.now IS NULL THEN NULL ELSE ${input.revision}::bigint END)
+          tender_text_hash = CASE WHEN said.now IS NULL THEN NULL ELSE said.of_words END
+        FROM said WHERE i.id = said.id AND ROW(i.tender, i.tender_revision, i.tender_text_hash) IS DISTINCT FROM ROW(said.now, CASE WHEN said.now IS NULL THEN NULL ELSE ${input.revision}::bigint END, CASE WHEN said.now IS NULL THEN NULL ELSE said.of_words END)
     ) SELECT said.now IS TRUE AS yes, (said.now IS TRUE AND said.tender IS NOT TRUE) AS turned FROM said`);
-  return row ?? { yes, turned: false };
+  return row ?? { yes: input.read === true || input.listed, turned: false };
+}
+
+const LISTED_PAGE = 200;
+/** Every yes that is only the list's, asked of the list as it is now. No model is asked and nothing new is marked: what the list no longer hears has the reader's answer again. Returns how many were let go. */
+export async function letGoOfListed(db: Reader & Writer): Promise<number> {
+  let freed = 0;
+  for (let after: string | null = null; ;) {
+    const page: Array<{ id: string; profileId: string; revision: string }> = await db.select({ id: inspirations.id, profileId: inspirations.profileId, revision: sql<string>`${inspirationRevisions.personalRevision}::text` }).from(inspirations)
+      .innerJoin(inspirationRevisions, and(eq(inspirationRevisions.inspirationId, inspirations.id), eq(inspirationRevisions.profileId, inspirations.profileId)))
+      .where(and(onlyListed(), after ? gt(inspirations.id, after) : undefined)).orderBy(asc(inspirations.id)).limit(LISTED_PAGE);
+    for (const profileId of new Set(page.map(row => row.profileId))) {
+      const rows = page.filter(row => row.profileId === profileId);
+      const saves = await materialsForLists(db, profileId, rows.map(row => row.id));
+      for (const { id, revision } of rows) {
+        const save = saves.get(id);
+        if (!save || listsHear(save)) continue;
+        if (!(await keepTender(db, { profileId, inspirationId: id, read: null, listed: false, revision, whole: true })).yes) freed += 1;
+      }
+    }
+    if (page.length < LISTED_PAGE) return freed;
+    after = page.at(-1)!.id;
+  }
 }

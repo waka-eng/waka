@@ -7,10 +7,11 @@
  * What stands here stands until they press on, as the lines of a reading do (`held-lead`;
  * founder, 2026-12-30): a press never moves what it was pressed on.
  */
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 
 import type { CloseSave } from './api/inspirations';
 import { feltSave, placeFor, type LineReaction, type LineReactionKind } from './line-reactions';
+import { useVisitRef, type HomeVisit } from './home-visit';
 import type { MessageKey } from './locales';
 import { openingDay } from './opening-day';
 
@@ -33,8 +34,8 @@ export const feltKept = (thought: { id: string; line: string | null; does?: stri
 
 const NOTHING: ApiFelt = { told: [], near: [] };
 /** As it stood when they last pressed on, or saved. `at`: the dot they pressed, which stands whatever else goes. */
-export function useHeldFelt(felt: ApiFelt | null | undefined, scope: string | null, state: { presses: number; saves: number; at: string }): ApiFelt {
-  const { presses, saves, at } = state, held = useRef<{ scope: string | null; presses: number; saves: number; felt: ApiFelt | null }>({ scope: null, presses, saves, felt: null }), was = held.current;
+export function useHeldFelt(felt: ApiFelt | null | undefined, scope: string | null, state: { presses: number; saves: number; at: string; visit?: HomeVisit }): ApiFelt {
+  const { presses, saves, at } = state, held = useVisitRef<{ scope: string | null; presses: number; saves: number; felt: ApiFelt | null }>(state.visit, 'near', () => ({ scope: null, presses, saves, felt: null })), was = held.current;
   if (was.scope !== scope || was.saves !== saves || !was.felt) held.current = { scope, presses, saves, felt: felt ?? null };
   else if (was.presses !== presses) {
     const now = felt ?? NOTHING, stays = was.felt.near.find(row => at === `near:${row.near}:${row.id}` && !now.near.some(one => one.near === row.near && one.id === row.id));

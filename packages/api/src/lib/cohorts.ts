@@ -85,7 +85,7 @@ export async function createCohort(db: Db, input: { name: string; timezone: stri
     const code = joinCode();
     const created = await db.transaction(async (tx) => {
       const [group] = await tx.insert(groups).values({ name: input.name, joinCode: code, createdByProfileId: input.ownerProfileId, kind: 'cohort', timezone: input.timezone })
-        .onConflictDoNothing().returning({ id: groups.id, name: groups.name, joinCode: groups.joinCode, timezone: groups.timezone });
+        .onConflictDoNothing().returning({ id: groups.id, name: groups.name, joinCode: groups.joinCode, timezone: groups.timezone, createdAt: groups.createdAt });
       if (!group) return null;
       await tx.insert(groupMembers).values({ groupId: group.id, profileId: input.ownerProfileId, role: 'owner' });
       await tx.insert(groupMembershipEvents).values({ groupId: group.id, profileId: input.ownerProfileId, kind: 'joined' });
@@ -96,11 +96,19 @@ export async function createCohort(db: Db, input: { name: string; timezone: stri
   throw new Error('Could not allocate a join code');
 }
 
-/** What anyone holding the link may read, signed out too: the name and the notice. */
+/** What anyone holding the link may read, signed out too: the name and the notice. A closed link says neither. */
 export async function readJoinPreview(db: Db, code: string, locale: SupportedLocale) {
   const [group] = await db.select({ name: groups.name }).from(groups)
-    .where(and(eq(groups.joinCode, code.trim().toUpperCase()), eq(groups.kind, 'cohort'))).limit(1);
+    .where(and(eq(groups.joinCode, code.trim().toUpperCase()), eq(groups.kind, 'cohort'), isNull(groups.joinClosedAt))).limit(1);
   return group ? { name: group.name, notice: cohortNotice(locale) } : null;
+}
+
+/** Close a program's link, or open the same one again. Nobody already in is touched. */
+export async function setJoinLink(db: Db, groupId: string, open: boolean): Promise<{ joinOpen: boolean } | null> {
+  /* closing a closed one keeps the time it was first closed */
+  const [row] = await db.update(groups).set({ joinClosedAt: open ? null : sql`coalesce(${groups.joinClosedAt}, now())`, updatedAt: new Date() })
+    .where(and(eq(groups.id, groupId), eq(groups.kind, 'cohort'))).returning({ closedAt: groups.joinClosedAt });
+  return row ? { joinOpen: row.closedAt === null } : null;
 }
 
 export type JoinCohortResult =
@@ -108,13 +116,20 @@ export type JoinCohortResult =
   | { ok: false; reason: 'not_found' | 'stale_notice' };
 
 /** Join with an explicit yes to the current notice; the yes is stored with its version.
-    A member seated directly by an admin without prior consent can still accept the notice later. */
+    A member seated directly by an admin without prior consent can still accept the notice later,
+    and through a closed link too: closing stops new people, and they are not new. */
 export async function joinCohort(db: Db, input: { code: string; profileId: string; noticeVersion: string; locale: SupportedLocale }): Promise<JoinCohortResult> {
   if (input.noticeVersion !== COHORT_NOTICE_VERSION) return { ok: false, reason: 'stale_notice' };
-  const [group] = await db.select({ id: groups.id, name: groups.name }).from(groups)
-    .where(and(eq(groups.joinCode, input.code.trim().toUpperCase()), eq(groups.kind, 'cohort'))).limit(1);
-  if (!group) return { ok: false, reason: 'not_found' };
   return db.transaction(async (tx) => {
+    /* held while they are seated, so nobody gets in after the closing was said to be done */
+    const [group] = await tx.select({ id: groups.id, name: groups.name, closedAt: groups.joinClosedAt }).from(groups)
+      .where(and(eq(groups.joinCode, input.code.trim().toUpperCase()), eq(groups.kind, 'cohort'))).limit(1).for('share');
+    if (!group) return { ok: false as const, reason: 'not_found' as const };
+    if (group.closedAt) {
+      const [seat] = await tx.select({ id: groupMembers.id }).from(groupMembers)
+        .where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.profileId, input.profileId))).limit(1);
+      if (!seat) return { ok: false as const, reason: 'not_found' as const };
+    }
     const seated = await tx.insert(groupMembers).values({ groupId: group.id, profileId: input.profileId, role: 'member' })
       .onConflictDoNothing().returning({ id: groupMembers.id });
     if (seated.length) {
@@ -180,12 +195,13 @@ export async function readCohortRoster(db: Db, groupId: string) {
   const [field] = await db.execute(sql`SELECT count(*)::int AS saves, count(DISTINCT gi.profile_id)::int AS savers
     FROM group_inspirations gi JOIN group_members gm ON gm.group_id = gi.group_id AND gm.profile_id = gi.profile_id AND gm.role <> 'owner'
     WHERE gi.group_id = ${groupId}`) as unknown as Array<{ saves: number; savers: number }>;
-  const [group] = await db.select({ joinCode: groups.joinCode, name: groups.name, timezone: groups.timezone }).from(groups).where(eq(groups.id, groupId));
+  const [group] = await db.select({ joinCode: groups.joinCode, joinClosedAt: groups.joinClosedAt, name: groups.name, timezone: groups.timezone }).from(groups).where(eq(groups.id, groupId));
   const iso = (value: string | Date | null) => (value === null ? null : new Date(value).toISOString());
   const students = people.filter((row) => row.role !== 'owner');
   return {
     /** The organizer's own: the link students join by. */
     joinCode: group?.joinCode ?? null,
+    joinOpen: !group?.joinClosedAt,
     name: group?.name ?? '',
     timezone: group?.timezone ?? null,
     people: people.map((row) => ({ profileId: row.profile_id, name: row.name ?? '', organizer: row.role === 'owner', joinedAt: iso(row.joined_at),
@@ -374,23 +390,29 @@ export interface AdminCohortSummary {
   name: string;
   timezone: string;
   joinCode: string;
+  /** Whether the link still lets new people in. */
+  joinOpen: boolean;
   /** Number of non-owner members in this cohort. Never names or ids anyone. */
   people: number;
   /** Whether the calling admin holds any seat in this cohort (decides if Open list works). */
   seated: boolean;
   /** Whether the calling admin holds the `owner` seat in this cohort (decides if Manage program works). */
   runs: boolean;
-  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
+  createdAt: string;
+  /** Lists written for it and not shared yet. */
+  drafts: number;
+  /** `shared`: a list from this talk has been shared. */
+  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; shared: boolean }>;
 }
 
 async function hydrateAdminCohorts(
   db: Db,
-  rows: Array<{ id: string; name: string; timezone: string | null; joinCode: string }>,
+  rows: Array<{ id: string; name: string; timezone: string | null; joinCode: string; joinClosedAt: Date | null; createdAt: Date }>,
   adminProfileId: string,
 ): Promise<AdminCohortSummary[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
-  const [members, moments] = await Promise.all([
+  const [members, moments, lists] = await Promise.all([
     db
       .select({ groupId: groupMembers.groupId, role: groupMembers.role, profileId: groupMembers.profileId })
       .from(groupMembers)
@@ -407,7 +429,12 @@ async function hydrateAdminCohorts(
       .from(groupMoments)
       .where(and(inArray(groupMoments.groupId, ids), isNull(groupMoments.removedAt)))
       .orderBy(asc(groupMoments.startsAt), asc(groupMoments.id)),
+    db
+      .select({ groupId: broadcastLists.groupId, momentId: broadcastLists.groupMomentId, status: broadcastLists.status })
+      .from(broadcastLists)
+      .where(and(inArray(broadcastLists.groupId, ids), inArray(broadcastLists.status, ['draft', 'published']))),
   ]);
+  const sharedTalks = new Set(lists.flatMap((list) => (list.status === 'published' && list.momentId ? [list.momentId] : [])));
 
   const peopleByCohort = new Map<string, number>();
   const seatedCohorts = new Set<string>();
@@ -431,6 +458,7 @@ async function hydrateAdminCohorts(
       speaker: t.speaker,
       startsAt: t.startsAt.toISOString(),
       endsAt: t.endsAt.toISOString(),
+      shared: sharedTalks.has(t.id),
     });
     talksByCohort.set(t.groupId, list);
   }
@@ -440,9 +468,12 @@ async function hydrateAdminCohorts(
     name: row.name,
     timezone: row.timezone ?? 'Asia/Seoul',
     joinCode: row.joinCode,
+    joinOpen: row.joinClosedAt === null,
     people: peopleByCohort.get(row.id) ?? 0,
     seated: seatedCohorts.has(row.id),
     runs: ownedCohorts.has(row.id),
+    createdAt: row.createdAt.toISOString(),
+    drafts: lists.filter((list) => list.groupId === row.id && list.status === 'draft').length,
     talks: talksByCohort.get(row.id) ?? [],
   }));
 }
@@ -454,7 +485,7 @@ async function hydrateAdminCohorts(
  */
 export async function listCohortsForAdmin(db: Db, adminProfileId: string): Promise<AdminCohortSummary[]> {
   const rows = await db
-    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode })
+    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode, joinClosedAt: groups.joinClosedAt, createdAt: groups.createdAt })
     .from(groups)
     .where(eq(groups.kind, 'cohort'))
     .orderBy(desc(groups.createdAt), asc(groups.id));
@@ -1052,7 +1083,7 @@ export async function loadCohortForAdmin(
   adminProfileId: string,
 ): Promise<AdminCohortSummary | null> {
   const rows = await db
-    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode })
+    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode, joinClosedAt: groups.joinClosedAt, createdAt: groups.createdAt })
     .from(groups)
     .where(and(eq(groups.id, groupId), eq(groups.kind, 'cohort')))
     .limit(1);

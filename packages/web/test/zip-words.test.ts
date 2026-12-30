@@ -7,15 +7,16 @@
  * turned away by what comes out of it and not by what it says of itself.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `fetch`, to see that the network is
- * never used, and in one test `DecompressionStream`, by the real one with a
+ * never used; for Word files `DOMParser`, by jsdom's; and in one test `DecompressionStream`, by the real one with a
  * count on what comes out. The zips are real ones, built below byte by byte,
  * and are unpacked by the platform. Every chat and name is made up.
  */
 import { deflateRawSync } from 'node:zlib';
+import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { siftNotes } from '../src/lib/day-one-import';
-import { ZIP_MAX_ENTRIES, ZIP_MAX_TEXTS, ZIP_MAX_UNPACKED, wordsInZip } from '../src/lib/zip-words';
+import { ZIP_MAX_ENTRIES, ZIP_MAX_TEXTS, ZIP_MAX_UNPACKED, wordsInDocx, wordsInZip } from '../src/lib/zip-words';
 
 interface Put { name: string | number[]; body?: string | Uint8Array; stored?: boolean; says?: number; locked?: boolean; way?: number }
 function zip(puts: Put[], name = 'KakaoTalk_Chats.zip', type = 'application/zip'): File {
@@ -46,6 +47,21 @@ const words = async (file: File) => { const found = await siftNotes([file], '한
 const fetched = vi.fn();
 beforeEach(() => { fetched.mockReset(); vi.stubGlobal('fetch', fetched); });
 afterEach(() => { expect(fetched, 'looking into a zip sent something').not.toHaveBeenCalled(); vi.unstubAllGlobals(); });
+
+describe('a Word file', () => {
+  beforeEach(() => { vi.stubGlobal('DOMParser', new JSDOM('').window.DOMParser); });
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const docx = (inside: string) => zip([PHOTO, { name: 'word/document.xml', body: `<?xml version="1.0"?><w:document ${W}><w:body>${inside}</w:body></w:document>` }], 'talk.docx');
+
+  it('gives its paragraphs, one to a line, without what was struck out', async () => {
+    expect(await wordsInDocx(docx('<w:p><w:r><w:t>김민수: 첫 고객 </w:t></w:r><w:r><w:t>열 명</w:t></w:r></w:p><w:p><w:del><w:r><w:delText>지운 말</w:delText></w:r></w:del><w:r><w:t>둘째</w:t><w:br/><w:t>줄</w:t></w:r></w:p>')))
+      .toBe('김민수: 첫 고객 열 명\n둘째\n줄');
+  });
+  it('is turned away when it is not one, or its words are broken', async () => {
+    await expect(wordsInDocx(zip([{ name: 'a.txt', body: '글' }], 'talk.docx'))).rejects.toThrow('zip_unread');
+    await expect(wordsInDocx(docx('<w:p>'))).rejects.toThrow('zip_unread');
+  });
+});
 
 describe('a zip a phone hands over', () => {
   it('opens as the plain file does, and says the photos stay out', async () => {

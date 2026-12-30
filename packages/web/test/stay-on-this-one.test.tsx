@@ -21,6 +21,7 @@ import { keptOrder } from '../src/lib/stay-on-line';
 import { forgetStill, heardStill } from '../src/lib/still-days';
 import { reactToLine } from '../src/lib/api/top-of-mind';
 import { ApiError } from '../src/lib/api/http';
+import { invalidateSourceRequest } from '../src/lib/inspiration-snapshots';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 5 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
 const HAS = vi.hoisted(() => ({ standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, deleted: [] as string[], version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
@@ -58,7 +59,7 @@ const pair = (n: number) => { const one = (id: string) => ({ id, words: `Words o
 
 let world: MountedWorld, later = 0;
 /** The mounted world has a clock of its own, which moves by frames: time spent waiting is added to it. */
-const mount = async () => { world = await mountWorld(FACTS); const now = Date.now; later = 0; Date.now = () => now() + later; };
+const mount = async (options: { comesBack?: boolean } = {}) => { world = await mountWorld(FACTS, options); const now = Date.now; later = 0; Date.now = () => now() + later; };
 const wait = (ms: number) => act(async () => { later += ms; await vi.advanceTimersByTimeAsync(Math.min(ms, 60_000)); });
 const settle = async (turns = 6, ms = 200) => { for (let turn = 0; turn < turns; turn += 1) { await world.step(60); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } };
 const dots = () => [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
@@ -166,11 +167,11 @@ describe('held never beats', () => {
     forgetStill();
   });
   it('their no: 아니야 stays to be taken back while they look at it, and is gone after a page, with the reading unchanged', async () => {
-    await mount(); await settle(12); await press(1);
+    await mount(); await settle(12); await press(1); await settle(6); /* the faces take no press while they come */
     vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
     const no = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-feel-one')].find(one => /^(No|Not)/i.test(one.textContent!.trim() || one.getAttribute('aria-label')!))!;
     expect(no, [...world.container.querySelectorAll('.waka-feel-one')].map(one => one.textContent).join()).toBeTruthy();
-    await act(async () => no.click()); await settle(8); expect(says().words).toContain(B);
+    await act(async () => no.click()); await settle(8); expect(says().words).toContain(B); expect(vi.mocked(reactToLine), 'the press never took').toHaveBeenCalled();
     await pressHomeBar(world.container, 'Inspirations'); await settle(3); await closeOverlay(world.container); await settle(4);
     for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); expect(says().words).not.toContain(B); }
   });
@@ -201,7 +202,7 @@ describe('what they did on another device', () => {
     await check(); expect(await all()).toEqual([A, C]);
   });
   it('a no pressed here is still there to take back after a check that leaves the line out', async () => {
-    await opens(1); vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
+    await opens(1); await settle(6); /* the faces take no press while they come */ vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
     await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one[data-feel="no"]')!.click()); await settle(6);
     HAS.rows = [row('a', A, 0), row('c', C, 1)]; await check(2);
     expect(sentence()).toBe(B); expect(world.container.querySelector('.waka-felt')).not.toBeNull();
@@ -276,4 +277,59 @@ describe('what they did on another device', () => {
     await opens(0, [row('q', ASKS, 0, states), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(sentence()).toBe(PATTERN);
     lands([]); await comesBack(); expect(sentence()).toBe(PATTERN);
   });
+  const behindIt = (saves: unknown[]) => [row('a', A, 0, { ...moved, also: [{ entryId: 'e1', text: EARLIER, groundSaves: saves }] }), row('c', C, 1)];
+  const save = (inspirationId: string) => ({ inspirationId, preview: 'Something', quote: null, attachments: [], savedAt: at });
+  it('something else under the reading lost its support: the stand-in they read stays', async () => {
+    await opens(0, behindIt([save('kept-3')])); await reads(EARLIER); HAS.changed = true; HAS.rows = [row('a', A, 0, moved)];
+    await comesBack(); expect(sentence()).toBe(EARLIER);
+  });
+  it('what the stand-in itself rests on was deleted: it goes', async () => {
+    await opens(0, behindIt([save('kept-3')])); await reads(EARLIER); HAS.changed = true; HAS.deleted = ['kept-3']; HAS.rows = [row('a', A, 0, moved)];
+    await comesBack(); expect(world.container.textContent).not.toContain(EARLIER);
+  });
+  it('one that stands first in another language than the newest reading is not named, and stays', async () => {
+    HAS.standIns = {}; await opens(0, [row('q', ASKS, 0, states), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(sentence()).toBe(PATTERN);
+    lands([row('n', '먼 길로 돌아가며 소리를 듣네요.', 0), row('q3', '어느 문으로 들어갈까요?', 1)]); await comesBack(); expect(HAS.stands.at(-1)).toBe('s1'); expect(sentence()).toBe(PATTERN);
+  });
 });
+
+/* A few pages have an address of their own, and home is gone while they are open: coming back opened on the first line. */
+describe('back from a page that took the place of home (/together, /lists, /days, /card)', () => {
+  const back = async (there: () => void = () => undefined) => { world.unmount(); await wait(20_000); there(); await mount({ comesBack: true }); await settle(12); };
+  it.each([0, 1, 2])('dot %i is the one that stood, with its words, its label and its place', async dot => {
+    await mount(); await settle(12); await press(dot); const stood = says();
+    await back(); expect(says()).toEqual(stood);
+  });
+  it('a newer reading came in between: the same, and what is new comes when they press', async () => {
+    await mount(); await settle(12); await press(1); const stood = says(); lands([row('n', NEW, 0), row('m', C, 1)]);
+    await back(); expect(says()).toEqual(stood);
+    await press(0); expect(says().words).toContain(A); const all: string[] = []; for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); all.push(says().words!); }
+    expect(all.join()).toContain(NEW);
+  });
+  it('the pair they were at', async () => {
+    HAS.pair = pair(1); await mount(); await settle(12); await press(dots().length - 1); const stood = says(); expect(stood.words).toContain('Words of own-1');
+    HAS.pair = null; await back(); expect(says()).toEqual(stood);
+  });
+  it('what was said of a save', async () => {
+    HAS.late = { inspirationId: 'kept-2', text: 'Something 2', thought: 'A table keeps people late.' }; HAS.says = { phase: 'ready', outcome: null, link: null, thought: 'A table keeps people late.', ask: null };
+    await mount(); await settle(12); let at = 0; while (at < dots().length && !says().words!.includes('A table keeps')) { await press(at); at += 1; } const stood = says(); expect(stood.words).toContain('A table keeps');
+    HAS.late = null; await back(); expect(says()).toEqual(stood);
+  });
+  it('a no is not said again, and nor is what they took back elsewhere', async () => {
+    await mount(); await settle(12); await press(1); await settle(6);
+    vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
+    await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one[data-feel="no"]')!.click()); await settle(6); expect(vi.mocked(reactToLine)).toHaveBeenCalled();
+    HAS.rows = [row('a', A, 0)]; await back(); expect(says().words).toContain(A);
+    for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); expect(says().words).not.toContain(B); expect(says().words).not.toContain(C); }
+  });
+  it('a save made, changed or deleted there opens home anew', async () => {
+    await mount(); await settle(12); await press(1); lands([row('n', NEW, 0)]);
+    await back(() => invalidateSourceRequest('/api/inspirations/kept-1')); expect(says().words).toContain(NEW);
+  });
+  it('another day opens home anew', async () => {
+    await mount(); await settle(12); await press(1); lands([row('n', NEW, 0)]);
+    /* the world mounted again begins its clock again: they left it a day before */ later -= 86_400_000; await back();
+    expect(says().words).toContain(NEW);
+  });
+});
+

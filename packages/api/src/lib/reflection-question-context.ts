@@ -6,7 +6,7 @@ import { isSupportedLocale } from './locales.js';
 import { effectiveAttachmentKind, effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 import { hashEmbeddingInput } from './inspiration-embeddings.js';
 import type { ReflectionQuestionInput } from './model-provider.js';
-import { saysBeingHurt } from './care-now.js';
+import { saysBeingHurt } from './being-hurt.js';
 import { saysTender } from './tender-words.js';
 
 /** Only this source and its answers/attachments, never another profile's memory. */
