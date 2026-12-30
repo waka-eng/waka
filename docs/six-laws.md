@@ -6402,6 +6402,30 @@ long as it is said, and then back (`lib/gives-place`); a sentence with an act of
 words, so it stands clear and hides nothing. With larger text on a short window the sentence lay on the dots, and nobody
 could turn the thought. **Held by** `gives-place`. **Look next** at anything new said over the bar on a page that is not home.
 
+### Law 1, for the worst days: home stood on a guess about songs (2026-12-30)
+
+No founder words; found on the live site. After a save that says they do not want to live, or that somebody hurts them, home
+kept WAKA's old guess in its bubble, with "여기 있을게요." small below it. After "할머니가 지난밤에 돌아가셨다" WAKA said only
+that it was saved, and home, opened again that day and the next, stood on the same guess with its faces.
+
+**The class: what WAKA said before is still said first, after they told it something that makes it beside the point.**
+REPLACES "a thought may stand, with nothing under it" of the quiet days: none stands there, theirs or WAKA's.
+
+- **Danger was said** (`still`): the bubble says "여기 있을게요." and nothing else, with the way to somebody right under it. Once
+  on the screen, not twice. No name over it, no faces, no dots to older thoughts. A press of WAKA changes nothing.
+- **Hard, and no danger said** (`calm`): while the newest thing they saved is so, two days at most, home opens the same way
+  without a phone number, and never says why. A reader's judgement counts, and our own lists while nobody has judged. An
+  article about a hospital costs one calm screen: a press of WAKA brings their thoughts, with everything. The next
+  ordinary save ends it at once.
+- **A device that does not know yet** shows no thought for up to two seconds, rather than one that is taken away.
+- "저장했어요" stands until a press, as before. Heard while they read, `calm` waits until they look away. And the end of
+  the two days changes nothing under somebody who has home open: it is over as home is opened next. Danger is not ended
+  by what is saved after it, hard or ordinary, and counts the same said in a chat and never saved. Nothing is deleted: the
+  older thoughts are in 그동안 든 생각 all along, and first again after.
+
+**Held by** `calm-home`, `line-reactions-home`, `still-days.db`, `inspirations-pair.db`. **Look next** at other doors that bring up
+an old thought by themselves in those days: a letter, a notice, the week's page.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

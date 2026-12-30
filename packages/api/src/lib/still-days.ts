@@ -84,6 +84,18 @@ export async function savedSomethingHard(db: Db, profileId: string, now = new Da
   }
 }
 const SOME = 20;
+/**
+ * HOME OPENS QUIETLY WHILE THE NEWEST THING THEY SAVED IS HARD, and for two days at most (2026-12-30). After
+ * "할머니가 지난밤에 돌아가셨다" WAKA said only that it was saved, and an hour later home stood on a guess about songs.
+ * Judged so by a reader, or by our own lists while no reader has judged it. The next ordinary save ends it. Only what
+ * they saved themselves counts, not what an agent kept. Told as yes or no, and never why.
+ */
+export async function newestIsHard(db: Db, profileId: string, now = new Date()): Promise<boolean> {
+  const [newest] = await db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, "app"))).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1);
+  if (!newest || newest.at <= new Date(now.getTime() - MINDED_HOURS * 3_600_000)) return false;
+  return newest.tender ?? await allHard(db, profileId, [newest.id]);
+}
 /** By our own lists, for saves with no yes. One that says they cannot go on is handed to nobody who reads saves (`save-material.ts`), so it is asked for by itself. */
 async function allHard(db: Db, profileId: string, ids: readonly string[]): Promise<boolean> {
   const reader = db as Parameters<typeof loadSaveMaterials>[0], saves = await loadSaveMaterials(reader, profileId, ids);

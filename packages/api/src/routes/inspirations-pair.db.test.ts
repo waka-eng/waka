@@ -261,11 +261,13 @@ describe('home is still that day and the next (`lib/still-days.ts`)', () => {
   });
   it('leaves asking for more to another day once a reader judged one of these days, and says no more than that', async () => {
     const p = await person(); await p.game();
-    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,tender) VALUES (${p.profileId},'할머니 방 시계가 멈춰 있었다',true) RETURNING id`; expect(await still(p)).toEqual({ still: false, later: true });
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,tender) VALUES (${p.profileId},'할머니 방 시계가 멈춰 있었다',true) RETURNING id`; expect(await still(p)).toEqual({ still: false, calm: true, later: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await still(p), 'two days over: home opens as ever').toEqual({ still: false, later: true });
     await t.sql`UPDATE inspirations SET created_at = now() - interval '3 days' WHERE id=${row!.id}`; expect(await still(p), 'the last thing they saved').toEqual({ still: false, later: true });
     await t.sql`UPDATE inspirations SET created_at = now() - interval '8 days' WHERE id=${row!.id}`; expect(await still(p), 'a week over, among others of theirs').toEqual({ still: false });
     const one = await person(); await t.sql`INSERT INTO inspirations(profile_id,text,tender,created_at) VALUES (${one.profileId},'할머니 방 시계가 멈춰 있었다',true,now() - interval '8 days')`;
     expect(await still(one), 'a week over, and the only one: a chat greets, and nothing more').toEqual({ still: false, later: true, hello: true });
+    const both = await person(); await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${both.profileId},'나 진짜 죽고 싶어',now() - interval '2 hours'),(${both.profileId},'할머니가 지난밤에 돌아가셨다',now())`; expect(await still(both), 'danger goes first, and is told alone').toEqual({ still: true });
     const key = await person({ keyScoped: true }); expect((await key.app.request('/api/inspirations/still')).status).toBe(403);
   });
   it('and that one of theirs is heavy, with the way to somebody, is told to them alone: a key, their agent or its wall hears only that no line is coming', async () => {

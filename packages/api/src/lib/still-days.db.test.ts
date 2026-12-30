@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
-import { homeIsStill, lastToSayHelp, savedSomethingHard } from "./still-days.js";
+import { homeIsStill, lastToSayHelp, newestIsHard, savedSomethingHard } from "./still-days.js";
 import { WHICH_IS_IT } from "./weary-words.js";
 
 let t: TestDatabase, n = 0;
@@ -136,6 +136,32 @@ describe("whether more of theirs may be asked for", () => {
     const calm = await person(), chair = await save(calm, "창가 자리"); expect(await later(calm)).toBe(true);
     await judged(chair, false); expect(await later(calm), "read, and ordinary").toBe(false);
     expect(await later(await person()), "nothing saved").toBe(false);
+  });
+});
+
+it("danger goes on for its two days, whatever is saved after: something hard, or something ordinary (2026-12-30)", async () => {
+  for (const words of [PLAIN, "아빠가 술만 마시면 때려"]) for (const [hours, is] of [[47, true], [49, false]] as const) {
+    const p = await person(); await save(p, words, { hours }); await save(p, "할머니가 지난밤에 돌아가셨다", { hours: 3 }); expect(await still(p), `${words}, ${hours}, then hard`).toBe(is);
+    const id = await save(p, "창가 자리", { hours: 1 }); await t.sql`UPDATE inspirations SET tender=false WHERE id=${id}`; expect(await still(p), `${words}, ${hours}, then ordinary`).toBe(is); }
+});
+describe("whether home opens quietly, with no danger said (2026-12-30)", () => {
+  const calm = (p: string) => newestIsHard(t.db as never, p), judged = (id: string, tender: boolean | null) => t.sql`UPDATE inspirations SET tender=${tender} WHERE id=${id}`;
+  const CLOCK = "할머니 방 시계가 멈춰 있었다", DEATH = "할머니가 지난밤에 돌아가셨다";
+  it("for two days after a death, judged or not yet, and no longer", async () => {
+    for (const [words, tender] of [[DEATH, null], [DEATH, true], [CLOCK, true]] as const) for (const [hours, is] of [[0, true], [24, true], [47, true], [49, false]] as const) {
+      const p = await person(); await judged(await save(p, words, { hours }), tender); expect(await calm(p), `${words}, ${tender}, ${hours} hours`).toBe(is); }
+  });
+  it("not for an ordinary one, nor where nothing was saved, nor where a reader judged that it is not", async () => {
+    const p = await person(); expect(await calm(p), "nothing saved").toBe(false);
+    const id = await save(p, "창가 자리"); expect(await calm(p), "not judged, and our lists say nothing").toBe(false);
+    await judged(id, false); expect(await calm(p)).toBe(false);
+    const read = await person(); await judged(await save(read, DEATH), false); expect(await calm(read), "read, and not hard").toBe(false);
+  });
+  it("the next ordinary save ends it at once, before anyone judged it; one that an agent kept is not theirs; deleted, it is over", async () => {
+    const p = await person(), hard = await save(p, DEATH, { hours: 3 }); await save(p, "창가 자리", { hours: 2, source: "agent" }); expect(await calm(p), "an agent’s ended it").toBe(true);
+    const next = await save(p, "창가 자리", { hours: 1 }); expect(await calm(p)).toBe(false);
+    await t.sql`DELETE FROM inspirations WHERE id=${next}`; expect(await calm(p)).toBe(true); await t.sql`DELETE FROM inspirations WHERE id=${hard}`; expect(await calm(p)).toBe(false);
+    const other = await person(); await judged(await save(other, "창가 자리"), false); await judged(await save(other, CLOCK, { hours: 0, source: "agent" }), true); expect(await calm(other), "an agent’s began it").toBe(false);
   });
 });
 
