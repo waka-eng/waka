@@ -30,9 +30,10 @@ import { cohortPlacementsWaiting, flushCohortPlacements, watchPresses } from "..
 import { chatMessagesWaiting, flushChatMessages, watchChats } from "../lib/chat-outbox";
 import { flushNoteEdits, noteEditsWaiting, watchEdits } from "../lib/note-edit-drafts";
 import { createInspiration } from "../lib/api";
-import { keepOwed, onTalkOwed, payTalksOwed, talksOwed } from "../lib/talk-owed";
+import { forgetOldOwed, keepOwed, onTalkOwed, payTalksOwed, talksOwed } from "../lib/talk-owed";
 import { flushTalkNotes, talkNotesWaiting, watchTalkNotes } from "../lib/talk-notes";
 import { flushWeekOutbox, outboxOwners, watchOutbox } from "../lib/week-outbox";
+import { anotherAccountHere } from "../lib/whose-session";
 
 const PAUSES_MS = [4_000, 10_000, 30_000, 60_000, 120_000, 300_000];
 
@@ -59,7 +60,7 @@ export function WeekOutboxFlush() {
       if (!leaving.signal.aborted && noteEditsWaiting(accountId)) await flushNoteEdits(accountId, leaving.signal).catch(() => undefined);
       if (!leaving.signal.aborted && talkNotesWaiting(scope)) await flushTalkNotes(scope, leaving.signal).catch(() => undefined);
       if (!leaving.signal.aborted && talksOwed(scope)) await payTalksOwed(scope, leaving.signal, async (owed, signal) =>
-        (await createInspiration(owed.input, { profile: profileId, requestId: owed.requestId, signal })).knowsTalks === true);
+        (await createInspiration(owed.input, { profile: profileId, requestId: owed.requestId, signal })).knowsTalks === true, () => anotherAccountHere(accountId));
       running = false;
       if (leaving.signal.aborted || (!outboxOwners(scope).length && !cohortPlacementsWaiting(scope) && !chatMessagesWaiting(scope) && !talkNotesWaiting(scope) && !noteEditsWaiting(accountId) && !talksOwed(scope))) return;
       if (asked) { void send(); return; }
@@ -67,6 +68,7 @@ export function WeekOutboxFlush() {
       pause += 1;
     };
     const now = () => { pause = 0; void send(); };
+    forgetOldOwed();
     now();
     const stop = watchOutbox((news) => { if (news.kind === "added" && news.scope.accountId === accountId) now(); });
     const left = watchChats(now);
