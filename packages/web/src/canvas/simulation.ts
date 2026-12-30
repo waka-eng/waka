@@ -752,7 +752,7 @@ export interface SimApi {
    * creature rises a little while its bubble fades, and settles back when
    * the question is answered.
    */
-  stepAside: (on: boolean) => void;
+  stepAside: (on: boolean, /** How much of its own height it goes up by. */ by?: number) => void;
   /**
    * Home's bubble, opened, needs `need` px from the top of the page to its
    * own foot (null: it closed). The creature steps down until it stands
@@ -6326,10 +6326,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         companion.glowRamp = glowRamp(companion.glowShown, 0, performance.now());
         wake();
       },
-      stepAside: (on: boolean) => {
+      stepAside: (on: boolean, by = 0.95) => {
         /* Up by most of a body: enough to clear a question asked beneath it
            on a phone, measured at 390 × 844, and not so far that it leaves. */
-        companion.whyAside = on ? -companion.size * 0.95 : 0;
+        companion.whyAside = on ? -companion.size * by : 0;
         companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
         root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();

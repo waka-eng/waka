@@ -90,6 +90,7 @@ import "./styles/legal.css";
 // onboarding's sheet below, whose page-scoped rules keep the last word on
 // the pages before home.
 import "./styles/material.css";
+import "./styles/under-waka.css";
 // Onboarding's material: the first screen anybody sees, and the sign-in beat
 // on `/login`, which the eager login page draws before onboarding's own
 // chunk could bring it.

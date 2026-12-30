@@ -171,8 +171,7 @@
    first, then the bubble). While the crossing runs it holds no animation,
    so the page's own `opacity: 0` keeps it unseen. */
 .waka-ground-bubble.jar-char-bubble-body { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards, jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards; }
-.waka-page--crossing .waka-ground-bubble.jar-char-bubble-body,
-.waka-page--crossing .waka-ground-bubble > .jar-char-bubble-acts { animation: none; }
+.waka-page--crossing .waka-ground-bubble.jar-char-bubble-body { animation: none; }
 /* The highlight, where the grain was: light caught near the top. */
 .jar-char-bubble-body::before,
 .chat-page[data-paper] .chat-creature-says::before {
@@ -214,11 +213,11 @@
   animation: jar-bubble-focus-b var(--dur-focus) var(--ease-settle) backwards;
   animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger));
 }
-.jar--breath-a .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-acts, .jar-char-bubble-of),
-.waka-ground-bubble > :is(.jar-char-bubble-acts, .jar-char-bubble-of) {
+.jar--breath-a .jar-char-bubble > .jar-char-bubble-body > .jar-char-bubble-of,
+.waka-ground-bubble > .jar-char-bubble-of {
   animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) 540ms backwards;
 }
-.jar--breath-b .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-acts, .jar-char-bubble-of) {
+.jar--breath-b .jar-char-bubble > .jar-char-bubble-body > .jar-char-bubble-of {
   animation: jar-bubble-focus-b var(--dur-focus) var(--ease-settle) 540ms backwards;
 }
 /* The light between the creature and what it says: a soft glow under the
@@ -290,25 +289,6 @@
 @keyframes jar-bubble-bridge { 0% { opacity: 0.15; } 28% { opacity: 1; } 100% { opacity: 0.55; } }
 @keyframes jar-bubble-bridge-b { 0% { opacity: 0.15; } 28% { opacity: 1; } 100% { opacity: 0.55; } }
 @keyframes jar-bubble-bridge-out { to { opacity: 0; } }
-/* The acts under the words: a hairline that fades at both ends, a divider
-   that fades top and bottom, no rule drawn edge to edge. */
-.jar-char-bubble-acts { position: relative; border-top: 0; }
-.jar-char-bubble-acts::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent,
-    color-mix(in srgb, var(--waka-on-light) 12%, transparent) 22%,
-    color-mix(in srgb, var(--waka-on-light) 12%, transparent) 78%, transparent);
-}
-.jar-char-bubble-act { position: relative; color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
-.jar-char-bubble-act:first-child { border-bottom-left-radius: 28px; }
-.jar-char-bubble-act:last-child { border-bottom-right-radius: 28px; }
-.jar-char-bubble-act + .jar-char-bubble-act { border-left: 0; }
-.jar-char-bubble-act + .jar-char-bubble-act::before {
-  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; pointer-events: none;
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--waka-on-light) 12%, transparent), transparent);
-}
-/* No tinted box under a pointer: the words come up in ink, as a press does. */
-.jar-char-bubble-act:hover:not(:disabled) { background: none; color: color-mix(in srgb, var(--waka-on-light) 92%, transparent); }
 /* The bubble's words, softened: the board's 1.5 leading, balanced lines. */
 .jar-char-bubble-reading,
 .jar-char-bubble-body :is(p, h1) { line-height: 1.5; letter-spacing: -0.005em; text-wrap: balance; }
@@ -538,8 +518,8 @@
   .waka-page--crossing .waka-ground-bubble.jar-char-bubble-body { animation: none; }
   .jar.jar--dissolving .jar-char-bubble > .jar-char-bubble-body { animation: waka-soft-out var(--dur-fade) var(--ease-settle) both; --reduced-fade: var(--dur-fade); }
   .jar:is(.jar--breath-a, .jar--breath-b) .jar-char-bubble .jar-bubble-ph,
-  .jar:is(.jar--breath-a, .jar--breath-b) .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-acts, .jar-char-bubble-of),
-  .waka-ground-bubble > :is(.jar-char-bubble-acts, .jar-char-bubble-of),
+  .jar:is(.jar--breath-a, .jar--breath-b) .jar-char-bubble > .jar-char-bubble-body > .jar-char-bubble-of,
+  .waka-ground-bubble > .jar-char-bubble-of,
   .jar:is(.jar--breath-a, .jar--breath-b, .jar--dissolving) .jar-char-bubble::after { animation: none; }
   [data-pebble]:is([data-pressed], [data-sprung]):not(:disabled):is(#pebble-weight, *) { scale: none; }
   [data-pebble][data-bloom]:is([data-sprung], :not([data-sprung])):is(#pebble-weight, *) {

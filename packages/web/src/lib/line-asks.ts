@@ -29,3 +29,10 @@ export function guessAsks(line: string): boolean {
   const claim = line.replace(CHECK, '').trim();
   return !claim || asksOrOffers(claim);
 }
+
+/** What a line behind the first is called: only what its own ending proves. "해 보세요" offers; what ends in a question asks. */
+const ASKS = /[?？]$|(?:까|나|가|어때)요?$/u;
+export const lineKind = (line: string): 'says' | 'asks' | 'offers' => {
+  if (!asksOrOffers(line)) return 'says';
+  return ASKS.test(line.normalize('NFC').replace(/["”’'」』)\s.!…。]+$/gu, '')) ? 'asks' : 'offers';
+};
