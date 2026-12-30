@@ -511,13 +511,28 @@ describe('on a phone (≤900px), the top is pinned', () => {
       await act(async () => pin.querySelector<HTMLButtonElement>('.waka-days-find-open')!.click());
       const input = host.querySelector<HTMLInputElement>('.waka-over-search')!;
       expect(document.activeElement).toBe(input);
-      expect(pin.querySelector('.waka-days-month-name'), 'the field takes the month\'s place').toBeNull();
+      /* it opens at the foot, beside the "<" (2026-12-29; it took the month's place) */
+      expect(pin.querySelector('.waka-days-month-name')?.textContent, 'the month went when the field opened').toBe('November');
       await act(async () => input.blur());
       expect(host.querySelector('.waka-days-find-open'), 'an empty field did not close back to its glyph').not.toBeNull();
     } finally { window.matchMedia = before; }
   });
 
-  /* 2026-12-28: on a phone the field takes the month's place, so a result
+  /* 2026-12-29: MEASURED at 390x664, the glyph was 32px from the top and the
+     "<" 572 under it. Both lists: one line, the same press, and on the keys
+     with the keyboard up. A style sheet's rule, so it is read there. */
+  it('has search at the other end of the "<"\'s line, and on the keys while they are up', async () => {
+    const { readFileSync } = await import('node:fs'), { resolve } = await import('node:path');
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/claims.css'), 'utf8'), block = css.slice(css.indexOf('SEARCH IS WHERE THE THUMB IS'));
+    const phone = block.slice(block.indexOf('@media (max-width: 899px)'), block.indexOf('\n}\n'));
+    for (const list of ['.waka-days-pin', '.chat-list-head']) expect(phone).toContain(list);
+    expect(phone).toMatch(/> \.waka-over-find\.waka-over-find \{\s*position: fixed;[^}]*bottom: var\(--find-foot\)/);
+    expect(phone).toMatch(/\[data-keyboard\] \{ --find-foot: calc\(100% - var\(--dialog-visible-top\) - var\(--dialog-visible-height\)/);
+    expect(phone, 'search is over the past chats\' own door').toMatch(/--find-end: calc\(var\(--find-side\) \+ var\(--bar-height\) \+ var\(--sp-8\)\)/);
+    expect(phone, 'the last rows are under the keys').toMatch(/waka-days-card\[data-keyboard\] \{[^}]*height: var\(--dialog-visible-height\)/);
+  });
+
+  /* 2026-12-28: what is found says its own months, so a result
      from October read "14일" and nothing else, in December. */
   it('names the first month in the thread while a search stands where its name was', async () => {
     const { ArchiveDays } = await import('../src/components/ArchiveDays');

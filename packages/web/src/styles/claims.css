@@ -9245,6 +9245,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
 
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools { gap: 0; }
+  /* five tools and Save: at 375 "Save" stood 2px over its place, and moved back when Paste went (2026-12-30) */
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-row:has(.waka-compose-paste) { column-gap: 0; }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-16); }
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
@@ -9278,10 +9280,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    Save, and every target stays 44px with the pebble inside. */
 @media (max-width: 374px) {
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; }
+  /* MEASURED (2026-12-30) at 320, beside Paste on an empty paper: "Save" was 9px too wide and "저장" 2. Its sides are
+     narrow always, so nothing moves when Paste goes; the recording clock had 30 of its 31 for the same reason. */
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); }
   /* MEASURED (2026-12-29) at 320x318, the keyboard up: More's five rows are 236 and there are 246 over the bar. */
   .jar-seek.jar-inspiration-composer .waka-compose-more-menu { padding: var(--sp-4); }
-  /* and at 320 the clock had 30 of the 31 it needs, so a recording read "0:…": Save, which waits for it, lends its sides. */
-  .jar-seek.jar-inspiration-composer .waka-note-bar:has(.waka-dock-cancel) .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); }
 }
 /* A PHONE ON ITS SIDE, THE KEYBOARD UP: MEASURED (Playwright, 2026-12-29, 844x390 with 190 left) 118 stand over the bar.
    More was 192 tall, so Paste and Link were off the top of the glass, and "/" had room for two of its five. Side by
@@ -9510,7 +9513,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-pair-own-photo > img { width: 100%; height: 100%; object-fit: cover; }
 .waka-pair-pick {
   position: absolute; z-index: 1; top: calc(100% + var(--sp-14)); left: 50%; width: min(320px, 100vw - var(--sp-32)); margin-inline-start: calc(min(320px, 100vw - var(--sp-32)) / -2);
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); height: var(--pair-h, 128px); color: var(--ink); animation: jar-bubble-arrive 240ms var(--ease-settle) backwards;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); max-height: var(--pair-h, 128px); color: var(--ink); animation: jar-bubble-arrive 240ms var(--ease-settle) backwards;
 }
 .waka-line-save {
   position: relative; box-sizing: border-box; min-width: 0; height: 100%; margin: 0; padding: var(--sp-12); overflow: hidden; border: 0; border-radius: var(--save-card-r);
@@ -9522,6 +9525,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-save > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
 .waka-saved-photo.waka-line-save-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: none; }
 .waka-line-save-photo > img { object-position: 50% 12%; }
+/* THE TWO ARE AS TALL AS THEIR WORDS (2026-12-29). They were always 128, so two
+   short ones were half empty, and WAKA made way for the empty half (MEASURED at
+   320x568: it was out of sight; it stands there now). A photo keeps the height. */
+.waka-pair-pick > .waka-line-save { min-height: var(--sp-64); }
+.waka-pair-pick:has(.waka-line-save-photo) { height: var(--pair-h, 128px); }
 /* Theirs is lit under their finger, a moment longer than the other stays. */
 .waka-line-save.waka-pair-picked { background: color-mix(in srgb, var(--moon-warm) 24%, var(--bg)); box-shadow: 0 0 var(--sp-28) color-mix(in srgb, var(--moon-warm) 26%, transparent); opacity: 0; transition-delay: 0ms, 0ms, 360ms; }
 .waka-line-save.waka-pair-goes { opacity: 0; }
@@ -9835,6 +9843,35 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    stood 142px in, over a card; upright, at 390, nothing moves. */
 @media (max-width: 899px) {
   .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-16)); }
+}
+}
+
+@layer chrome {
+/* ═══ SEARCH IS WHERE THE THUMB IS (2026-12-29) ═══ On a phone the "<" stands at
+   the foot and the search glyph stood in the far top corner, with its field
+   beside it (MEASURED at 390x664: 32px from the top, 572 from the "<"). It is
+   the round door at the other end of the "<"'s own line, and it opens where it
+   was pressed. On the past chats too (Law 3): home's round, pill, round. On a
+   desk the "<" is at the top, and search is beside it there.
+   With the keyboard up the line stands on the keys (`--dialog-visible-*`).
+   REPLACES, on a phone, "the month and the search glyph share the first row"
+   (2026-11-30). */
+@media (max-width: 899px) {
+  .waka-over:is(.waka-days-card, .waka-over--chats) { --find-foot: var(--bar-bottom); --find-side: var(--sp-16); --find-end: var(--find-side); }
+  /* a new chat keeps the line's end, and the line is the bar's own width */
+  .waka-over.waka-over--chats.waka-over--chats { --find-side: calc((100% - var(--bar-width)) / 2); --find-end: calc(var(--find-side) + var(--bar-height) + var(--sp-8)); }
+  .waka-over:is(.waka-days-card, .waka-over--chats)[data-keyboard] { --find-foot: calc(100% - var(--dialog-visible-top) - var(--dialog-visible-height) + var(--bar-bottom-keyboard)); }
+  /* the list ends at the keys too, or its last rows were under them */
+  .waka-over.waka-days-card[data-keyboard] { margin-block: 0 auto; top: var(--dialog-visible-top); height: var(--dialog-visible-height); }
+  .waka-days-card[data-keyboard] .waka-surface-foot { bottom: var(--find-foot); }
+  .waka-days-card .waka-days-top.waka-days-pin { z-index: 41; }
+  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open.waka-days-find-open,
+  :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find {
+    position: fixed; z-index: 3; bottom: var(--find-foot); inset-inline-end: var(--find-end); margin: 0; box-sizing: border-box; height: var(--bar-height); min-height: var(--bar-height);
+  }
+  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open.waka-days-find-open { place-content: center; justify-content: center; width: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink); }
+  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open > svg { width: var(--sp-20); height: var(--sp-20); }
+  :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find { width: min(360px, calc(100% - var(--find-side) - var(--bar-height) - var(--sp-8) - var(--find-end))); border-radius: var(--r-pill); background: var(--waka-raised); }
 }
 }
 
