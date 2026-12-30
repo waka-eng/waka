@@ -24,7 +24,7 @@ import { spendMonth } from './cohort-spend.js';
 import type { AuthEnv } from './middleware.js';
 import { COHORT_MODEL_CEILING_USD } from './model-budget.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from './model-provider.js';
-import { drainBackgroundJobs } from './queue.js';
+import { drainBackgroundJobs, enqueueAnotherHunch } from './queue.js';
 
 let t: TestDatabase;
 const asked = vi.fn();
@@ -111,4 +111,12 @@ it('home is told yes, for them alone; not in the quiet days, and not somebody ou
   expect(await p.still()).toEqual({ still: false, resting: true });
   expect(await outside.still()).toEqual({ still: false });
   expect(await hurting.still()).toEqual({ still: true });
+});
+
+it('no further guess is started while WAKA rests, nor counted, so it is asked for once WAKA is back', async () => {
+  const p = await person(), group = await program(p), jobs = () => t.sql`SELECT id FROM background_jobs WHERE type = 'generate_hunch' AND profile_id = ${p.profileId}`;
+  await spendAll(group);
+  expect(await enqueueAnotherHunch(p.profileId, t.db as never)).toBeNull(); expect(await jobs()).toHaveLength(0);
+  await t.sql`DELETE FROM cohort_model_spend WHERE group_id = ${group}`;
+  expect(await enqueueAnotherHunch(p.profileId, t.db as never)).not.toBeNull(); expect(await jobs()).toHaveLength(1);
 });

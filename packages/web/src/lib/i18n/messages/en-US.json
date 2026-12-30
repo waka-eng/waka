@@ -515,6 +515,7 @@
   "worldEmptyAsk": "A screenshot, something someone said: save just one?",
   "worldPersonalReadingLoadFailed": "Couldn’t load what’s on your mind.",
   "worldPersonalReadingLoading": "Loading your reading…",
+  "worldNothingToSayToday": "Nothing to say today, so I’m just floating.",
   "worldPersonalReadingNotReady": "I’m looking at how these connect.\nI’ll tell you when I see something.",
   "worldPhotoOfDay": "Photo from {day}",
   "worldPhotoSpoken": "A photo",
