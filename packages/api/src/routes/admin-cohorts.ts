@@ -48,6 +48,7 @@ import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { ModelProvider } from '../lib/model-provider.js';
 import { ADMIN_READ_DOORS, readLedger } from '../lib/read-ledger.js';
+import type { TiroClientDeps } from '../lib/tiro-client.js';
 import { createAdminBroadcastExtractRoutes } from './admin-broadcast-extract.js';
 
 const uuid = z.string().uuid();
@@ -87,6 +88,7 @@ export interface AdminCohortRouteDependencies {
   adminAuthorization?: MiddlewareHandler<AuthEnv>;
   extractProvider?: ModelProvider;
   extractTimeoutMs?: number;
+  extractTiro?: TiroClientDeps;
 }
 
 async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
@@ -189,6 +191,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     createAdminBroadcastExtractRoutes({
       provider: deps.extractProvider,
       timeoutMs: deps.extractTimeoutMs,
+      tiro: deps.extractTiro,
     }),
   );
 

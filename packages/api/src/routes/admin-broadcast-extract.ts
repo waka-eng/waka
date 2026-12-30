@@ -20,9 +20,19 @@ import {
   EXTRACT_MODEL_TIMEOUT_MS,
   extractBroadcastCards,
   normalizeSource,
+  normalizeTiroParagraphs,
 } from '../lib/broadcast-extraction.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { ModelProvider } from '../lib/model-provider.js';
+import {
+  fetchTiroRecordingForExtraction,
+  listTiroRecordings,
+  listTiroWorkspaces,
+  TIRO_ID_RE,
+  TiroClientError,
+  tiroConfigured,
+  type TiroClientDeps,
+} from '../lib/tiro-client.js';
 
 const EXTRACT_WINDOW_MS = 10 * 60 * 1000;
 const EXTRACT_MAX_PER_WINDOW = 6;
@@ -35,9 +45,17 @@ const extractTextSourceSchema = z
   })
   .strict();
 
+const extractTiroSourceSchema = z
+  .object({
+    kind: z.literal('tiro'),
+    id: z.string().trim().regex(TIRO_ID_RE),
+    title: z.string().trim().min(1).max(160).optional(),
+  })
+  .strict();
+
 export const broadcastExtractRequestSchema = z
   .object({
-    source: extractTextSourceSchema,
+    source: z.discriminatedUnion('kind', [extractTextSourceSchema, extractTiroSourceSchema]),
     language: z.enum(['source', 'ko', 'en', 'en_ko']).default('source'),
     speaker: z.string().trim().max(120).nullable().optional(),
   })
@@ -47,6 +65,7 @@ export interface AdminBroadcastExtractDependencies {
   provider?: ModelProvider;
   timeoutMs?: number;
   now?: () => number;
+  tiro?: TiroClientDeps;
 }
 
 const inFlightAccounts = new Set<string>();
@@ -118,9 +137,65 @@ function statusForExtractionError(code: BroadcastExtractionError['code']): 413 |
   }
 }
 
+function statusForTiroError(code: TiroClientError['code']): 400 | 404 | 413 | 502 {
+  switch (code) {
+    case 'invalid_request':
+      return 400;
+    case 'tiro_not_configured':
+    case 'tiro_not_found':
+      return 404;
+    case 'source_too_long':
+      return 413;
+    case 'tiro_key_refused':
+    case 'tiro_unavailable':
+      return 502;
+  }
+}
+
 export function createAdminBroadcastExtractRoutes(deps: AdminBroadcastExtractDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
   const now = deps.now ?? (() => Date.now());
+  const tiroDeps = deps.tiro ?? {};
+
+  routes.get('/sources', (c) => {
+    return c.json({ tiro: tiroConfigured(tiroDeps) }, 200);
+  });
+
+  routes.get('/tiro/workspaces', async (c) => {
+    if (!tiroConfigured(tiroDeps)) {
+      return c.json({ error: 'Tiro is not connected', code: 'tiro_not_configured' }, 404);
+    }
+    try {
+      const workspaces = await listTiroWorkspaces({ signal: c.req.raw.signal }, tiroDeps);
+      return c.json({ workspaces }, 200);
+    } catch (error) {
+      if (error instanceof TiroClientError) {
+        return c.json({ error: error.message, code: error.code }, statusForTiroError(error.code));
+      }
+      return c.json({ error: 'Could not reach Tiro', code: 'tiro_unavailable' }, 502);
+    }
+  });
+
+  routes.get('/tiro/recordings', async (c) => {
+    if (!tiroConfigured(tiroDeps)) {
+      return c.json({ error: 'Tiro is not connected', code: 'tiro_not_configured' }, 404);
+    }
+    const workspace = c.req.query('workspace') ?? undefined;
+    const cursor = c.req.query('cursor') ?? undefined;
+    try {
+      const page = await listTiroRecordings(
+        { workspaceId: workspace, cursor },
+        { signal: c.req.raw.signal },
+        tiroDeps,
+      );
+      return c.json(page, 200);
+    } catch (error) {
+      if (error instanceof TiroClientError) {
+        return c.json({ error: error.message, code: error.code }, statusForTiroError(error.code));
+      }
+      return c.json({ error: 'Could not reach Tiro', code: 'tiro_unavailable' }, 502);
+    }
+  });
 
   routes.post('/extract', async (c) => {
     const raw = await readBoundedJson(c);
@@ -137,14 +212,20 @@ export function createAdminBroadcastExtractRoutes(deps: AdminBroadcastExtractDep
     }
 
     const { source, language, speaker } = parsed.data;
-    let normalized;
-    try {
-      normalized = normalizeSource(source.text, source.fileName);
-    } catch (error) {
-      if (error instanceof BroadcastExtractionError) {
-        return c.json({ error: error.message, code: error.code }, statusForExtractionError(error.code));
+    if (source.kind === 'tiro' && !tiroConfigured(tiroDeps)) {
+      return c.json({ error: 'Tiro is not connected', code: 'tiro_not_configured' }, 404);
+    }
+
+    let preNormalized: ReturnType<typeof normalizeSource> | null = null;
+    if (source.kind === 'text') {
+      try {
+        preNormalized = normalizeSource(source.text, source.fileName);
+      } catch (error) {
+        if (error instanceof BroadcastExtractionError) {
+          return c.json({ error: error.message, code: error.code }, statusForExtractionError(error.code));
+        }
+        return c.json({ error: 'Source could not be read', code: 'source_unreadable' }, 422);
       }
-      return c.json({ error: 'Source could not be read', code: 'source_unreadable' }, 422);
     }
 
     const accountId = c.get('session').account.id;
@@ -167,13 +248,29 @@ export function createAdminBroadcastExtractRoutes(deps: AdminBroadcastExtractDep
     recordRateLimitRun(accountId, nowMs);
 
     try {
+      let normalized = preNormalized;
+      let hint: string | null = null;
+      if (source.kind === 'tiro') {
+        const fetched = await fetchTiroRecordingForExtraction(
+          source.id,
+          { signal: c.req.raw.signal },
+          tiroDeps,
+        );
+        normalized = normalizeTiroParagraphs(
+          fetched.paragraphs,
+          fetched.titleHint ?? source.title ?? null,
+        );
+        hint = fetched.summaryHint;
+      }
+
       const result = await extractBroadcastCards(
         {
-          passages: normalized.passages,
-          detected: normalized.detected,
+          passages: normalized!.passages,
+          detected: normalized!.detected,
           language,
           speaker: speaker ?? null,
-          titleHint: normalized.titleHint,
+          titleHint: normalized!.titleHint,
+          hint,
         },
         {
           signal: c.req.raw.signal,
@@ -183,6 +280,9 @@ export function createAdminBroadcastExtractRoutes(deps: AdminBroadcastExtractDep
       );
       return c.json(result, 200);
     } catch (error) {
+      if (error instanceof TiroClientError) {
+        return c.json({ error: error.message, code: error.code }, statusForTiroError(error.code));
+      }
       if (error instanceof BroadcastExtractionError) {
         return c.json({ error: error.message, code: error.code }, statusForExtractionError(error.code));
       }

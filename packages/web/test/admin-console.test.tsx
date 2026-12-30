@@ -36,6 +36,9 @@ const mocks = vi.hoisted(() => ({
   createAdminCohort: vi.fn(),
   broadcastToAdminCohorts: vi.fn(),
   extractAdminBroadcastCards: vi.fn(),
+  fetchAdminBroadcastSources: vi.fn(),
+  fetchTiroWorkspaces: vi.fn(),
+  fetchTiroRecordings: vi.fn(),
   fetchAdminCohortLists: vi.fn(),
   createAdminCohortList: vi.fn(),
   updateAdminCohortList: vi.fn(),
@@ -82,6 +85,9 @@ vi.mock("../src/lib/api/lists", async () => {
     createAdminCohort: (...args: unknown[]) => mocks.createAdminCohort(...args),
     broadcastToAdminCohorts: (...args: unknown[]) => mocks.broadcastToAdminCohorts(...args),
     extractAdminBroadcastCards: (...args: unknown[]) => mocks.extractAdminBroadcastCards(...args),
+    fetchAdminBroadcastSources: (...args: unknown[]) => mocks.fetchAdminBroadcastSources(...args),
+    fetchTiroWorkspaces: (...args: unknown[]) => mocks.fetchTiroWorkspaces(...args),
+    fetchTiroRecordings: (...args: unknown[]) => mocks.fetchTiroRecordings(...args),
     fetchAdminCohortLists: (...args: unknown[]) => mocks.fetchAdminCohortLists(...args),
     createAdminCohortList: (...args: unknown[]) => mocks.createAdminCohortList(...args),
     updateAdminCohortList: (...args: unknown[]) => mocks.updateAdminCohortList(...args),
@@ -281,6 +287,9 @@ beforeEach(() => {
   mocks.fetchAdminAnalyticsStatus.mockResolvedValue(SAMPLE_STATUS_ON);
   mocks.fetchAdminAnalytics.mockResolvedValue(SAMPLE_ANALYTICS);
   mocks.fetchAdminCohorts.mockResolvedValue(SAMPLE_COHORTS);
+  mocks.fetchAdminBroadcastSources.mockResolvedValue({ tiro: false });
+  mocks.fetchTiroWorkspaces.mockResolvedValue([]);
+  mocks.fetchTiroRecordings.mockResolvedValue({ workspaceId: "", recordings: [], nextCursor: null });
   mocks.fetchAdminUsersDirectory.mockResolvedValue({ users: [], nextCursor: null, totalMatching: 0 });
   mocks.fetchReportsWaiting.mockResolvedValue(null);
   host = document.createElement("div");
@@ -1062,5 +1071,86 @@ describe("unified Admin Console (/admin*)", () => {
     });
     await flush();
     expect(mocks.broadcastToAdminCohorts.mock.calls.at(-1)![0]).toEqual(firstSent);
+  });
+
+  it("hides Choose from Tiro when Tiro is off, and supports workspace selection, title filtering, pagination, and direct extraction when Tiro is on", async () => {
+    // 1. Default ({ tiro: false }) hides the Tiro button completely
+    await renderAt("/admin/send");
+    await flush();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
+    });
+    expect(host.querySelector('[data-act="extract-choose-tiro"]')).toBeNull();
+
+    // 2. When { tiro: true }, picker loads workspaces + recordings, filters, paginates, and extracts directly
+    mocks.fetchAdminBroadcastSources.mockResolvedValue({ tiro: true });
+    mocks.fetchTiroWorkspaces.mockResolvedValue([
+      { id: "ws_1", name: "SNUTI Main" },
+      { id: "ws_2", name: "Captains" },
+    ]);
+    mocks.fetchTiroRecordings
+      .mockResolvedValueOnce({
+        workspaceId: "ws_1",
+        recordings: [
+          { id: "rec_1", title: "Opening Keynote", recordedAt: "2027-01-10T01:00:00Z", seconds: 2400 },
+          { id: "rec_2", title: "Lunch Logistics", recordedAt: "2027-01-10T04:00:00Z", seconds: 600 },
+        ],
+        nextCursor: "page_2",
+      })
+      .mockResolvedValueOnce({
+        workspaceId: "ws_1",
+        recordings: [
+          { id: "rec_3", title: "Founder Fireside", recordedAt: "2027-01-11T01:00:00Z", seconds: 3000 },
+        ],
+        nextCursor: null,
+      });
+
+    await renderAt("/admin/send");
+    await flush();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
+    });
+    const tiroBtn = host.querySelector<HTMLButtonElement>('[data-act="extract-choose-tiro"]');
+    expect(tiroBtn).not.toBeNull();
+
+    await act(async () => { tiroBtn!.click(); });
+    await flush();
+
+    // Multiple workspaces renders workspace dropdown and first page of recordings
+    expect(host.querySelector("[data-tiro-workspace-select]")).not.toBeNull();
+    expect(host.querySelectorAll("[data-tiro-recording]")).toHaveLength(2);
+
+    // Load more appends page 2
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="tiro-load-more"]')!.click();
+    });
+    await flush();
+    expect(host.querySelectorAll("[data-tiro-recording]")).toHaveLength(3);
+    expect(host.querySelector('[data-act="tiro-load-more"]')).toBeNull();
+
+    // Client-side filter narrows list without server call
+    const filterInput = host.querySelector<HTMLInputElement>("[data-tiro-filter]")!;
+    await act(async () => { setInputValue(filterInput, "fireside"); });
+    expect(host.querySelectorAll("[data-tiro-recording]")).toHaveLength(1);
+    expect(host.querySelector('[data-tiro-recording="rec_3"]')).not.toBeNull();
+
+    // Selecting a recording runs direct Tiro extraction and auto-loads into Edit cards with sourceKind: 'tiro'
+    mocks.extractAdminBroadcastCards.mockResolvedValueOnce({
+      title: "Founder Fireside",
+      intro: "Highlights from the fireside.",
+      sourceKind: "tiro",
+      items: [{ kind: "text", body: "Ship early and listen closely.", attribution: "Park" }],
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-tiro-recording="rec_3"]')!.click();
+    });
+    await flush();
+
+    expect(mocks.extractAdminBroadcastCards).toHaveBeenLastCalledWith(
+      { source: { kind: "tiro", id: "rec_3", title: "Founder Fireside" }, language: "source" },
+      expect.any(AbortSignal),
+    );
+    expect(host.querySelector("[data-item-details]")).not.toBeNull();
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Title"]')!.value).toBe("Founder Fireside");
   });
 });

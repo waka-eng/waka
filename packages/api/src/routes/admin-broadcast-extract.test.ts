@@ -9,6 +9,7 @@ import {
 import type { AuthEnv } from '../lib/middleware.js';
 import { ModelDidNotAnswerError, type ModelProvider } from '../lib/model-provider.js';
 import { ModelCeilingReached } from '../lib/model-spend-meter.js';
+import { TIRO_API_ORIGIN, type TiroClientDeps } from '../lib/tiro-client.js';
 import { createAdminCohortRoutes } from './admin-cohorts.js';
 import { resetBroadcastExtractLimiterForTests } from './admin-broadcast-extract.js';
 
@@ -46,8 +47,9 @@ function makeApp(options: {
   cohortsOn?: boolean;
   provider?: ModelProvider;
   timeoutMs?: number;
+  tiro?: TiroClientDeps;
 } = {}) {
-  const { authed = true, isAdmin = true, hubOn = true, cohortsOn = true, provider, timeoutMs } = options;
+  const { authed = true, isAdmin = true, hubOn = true, cohortsOn = true, provider, timeoutMs, tiro } = options;
   const fakeDb = new Proxy(
     {},
     {
@@ -74,6 +76,7 @@ function makeApp(options: {
       },
       extractProvider: provider,
       extractTimeoutMs: timeoutMs,
+      extractTiro: tiro,
     }),
   );
   return app;
@@ -228,5 +231,116 @@ describe('POST /api/admin/cohorts/broadcast/extract', () => {
     expect(limited.status).toBe(429);
     expect((await jsonOf(limited)).code).toBe('extract_rate_limited');
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+
+  it('reports Tiro availability cleanly on /sources and serves /tiro/workspaces, /tiro/recordings, and kind:tiro extraction with zero DB writes', async () => {
+    const VALID_TIRO_KEY = 'tiro_ws.secret_token_1234567890';
+    const extractMock = vi.fn().mockResolvedValue(GOOD_MODEL_RESULT);
+    const provider = { name: 'test', extractBroadcastCards: extractMock } as unknown as ModelProvider;
+
+    // 1. Unconfigured -> /sources returns { tiro: false } and Tiro endpoints return 404 tiro_not_configured
+    const unconfiguredApp = makeApp({ provider, tiro: { apiKey: '' } });
+    const srcOff = await unconfiguredApp.request('/api/admin/cohorts/broadcast/sources');
+    expect(srcOff.status).toBe(200);
+    expect(await srcOff.json()).toEqual({ tiro: false });
+
+    const wsOff = await unconfiguredApp.request('/api/admin/cohorts/broadcast/tiro/workspaces');
+    expect(wsOff.status).toBe(404);
+    expect((await jsonOf(wsOff)).code).toBe('tiro_not_configured');
+
+    const recOff = await unconfiguredApp.request('/api/admin/cohorts/broadcast/tiro/recordings');
+    expect(recOff.status).toBe(404);
+    expect((await jsonOf(recOff)).code).toBe('tiro_not_configured');
+
+    const extOff = await postExtract(unconfiguredApp, { source: { kind: 'tiro', id: 'note_01' } });
+    expect(extOff.status).toBe(404);
+    expect((await jsonOf(extOff)).code).toBe('tiro_not_configured');
+
+    // 2. Configured with mock Tiro fetch
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url === `${TIRO_API_ORIGIN}/v1/external/workspaces`) {
+        return new Response(JSON.stringify({ content: [{ workspaceGuid: 'ws_1', name: 'SNUTI' }] }), { status: 200 });
+      }
+      if (url === `${TIRO_API_ORIGIN}/v1/external/workspaces/ws_1/notes?size=50`) {
+        return new Response(
+          JSON.stringify({
+            content: [{ noteGuid: 'note_01', title: 'Opening Keynote', recordingDurationSeconds: 1800 }],
+            nextCursor: null,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === `${TIRO_API_ORIGIN}/v1/external/notes/note_01/paragraphs?size=1000`) {
+        return new Response(
+          JSON.stringify({
+            content: [
+              { paragraphUuid: 'p0', locked: true, transcript: { content: 'PRIVATE LOCKED PASSAGE' } },
+              {
+                paragraphUuid: 'p1',
+                diarizedSegments: [{ speakerName: 'Kim', content: VALID_TALK }],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === `${TIRO_API_ORIGIN}/v1/external/notes/note_01/summaries`) {
+        return new Response(JSON.stringify({ content: [{ summaryId: 's1' }] }), { status: 200 });
+      }
+      if (url === `${TIRO_API_ORIGIN}/v1/external/notes/note_01/summaries/s1?format=text/plain`) {
+        return new Response('Summary hint: focus on small tools.', { status: 200 });
+      }
+      if (url.includes('note_missing')) {
+        return new Response(JSON.stringify({ error: 'missing' }), { status: 404 });
+      }
+      if (url.includes('note_refused')) {
+        return new Response(JSON.stringify({ error: 'bad key' }), { status: 401 });
+      }
+      return new Response(JSON.stringify({ error: 'down' }), { status: 503 });
+    }) as unknown as typeof fetch;
+
+    const app = makeApp({ provider, tiro: { apiKey: VALID_TIRO_KEY, fetchImpl } });
+
+    const srcOn = await app.request('/api/admin/cohorts/broadcast/sources');
+    expect(srcOn.status).toBe(200);
+    expect(await srcOn.json()).toEqual({ tiro: true });
+
+    const wsOn = await app.request('/api/admin/cohorts/broadcast/tiro/workspaces');
+    expect(wsOn.status).toBe(200);
+    expect(await wsOn.json()).toEqual({ workspaces: [{ id: 'ws_1', name: 'SNUTI' }] });
+
+    const recOn = await app.request('/api/admin/cohorts/broadcast/tiro/recordings?workspace=ws_1');
+    expect(recOn.status).toBe(200);
+    expect(await recOn.json()).toEqual({
+      workspaceId: 'ws_1',
+      recordings: [{ id: 'note_01', title: 'Opening Keynote', recordedAt: null, seconds: 1800 }],
+      nextCursor: null,
+    });
+
+    const extOk = await postExtract(app, {
+      source: { kind: 'tiro', id: 'note_01', title: 'Opening Keynote' },
+      language: 'source',
+    });
+    expect(extOk.status).toBe(200);
+    const body = await jsonOf(extOk);
+    expect(body.sourceKind).toBe('tiro');
+    expect(extractMock).toHaveBeenCalledTimes(1);
+    const modelArg = extractMock.mock.calls[0]![0] as { hint?: string | null; passages: Array<{ text: string }> };
+    expect(modelArg.hint).toBe('Summary hint: focus on small tools.');
+    expect(JSON.stringify(modelArg.passages)).not.toContain('PRIVATE LOCKED PASSAGE');
+
+    // Error status mappings
+    const notFound = await postExtract(app, { source: { kind: 'tiro', id: 'note_missing' } });
+    expect(notFound.status).toBe(404);
+    expect((await jsonOf(notFound)).code).toBe('tiro_not_found');
+
+    const keyRefused = await postExtract(app, { source: { kind: 'tiro', id: 'note_refused' } });
+    expect(keyRefused.status).toBe(502);
+    expect((await jsonOf(keyRefused)).code).toBe('tiro_key_refused');
+
+    const badId = await postExtract(app, { source: { kind: 'tiro', id: '../escape' } });
+    expect(badId.status).toBe(400);
+    expect((await jsonOf(badId)).code).toBe('invalid_request');
   });
 });
