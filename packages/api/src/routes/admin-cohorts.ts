@@ -44,6 +44,7 @@ import {
   removeCohortMemberForAdmin,
   type AdminCohortSummary,
 } from '../lib/cohorts.js';
+import { cohortSpendStep } from '../lib/cohort-spend.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { ADMIN_READ_DOORS, readLedger } from '../lib/read-ledger.js';
@@ -129,8 +130,11 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
   };
 
   routes.get('/', async (c) => {
-    const cohorts = await listCohortsForAdmin(getDatabase(), c.get('session').profile.id);
-    return c.json({ cohorts });
+    const cohorts = await listCohortsForAdmin(getDatabase(), c.get('session').profile.id), now = new Date();
+    /* For whoever runs it, as in the console's roster, but from an answer that names nobody. The programs
+       are never late or missing for a line about the month. */
+    const spent = await Promise.all(cohorts.map((one) => one.runs ? cohortSpendStep(getDatabase(), one.id, now).catch(() => null) : null));
+    return c.json({ cohorts: cohorts.map((one, at) => ({ ...one, spent: spent[at] })) });
   });
 
   routes.post('/', async (c) => {
