@@ -5822,6 +5822,13 @@ failed half way had still used one of the hour's fifty.
 **Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
 saying how much later.
 
+### Law 1, again: the way on lay over the words of the faces (2026-12-30)
+
+Seen on home in a first week: "이어서 대화하기" lay over "나잖아", "해볼래" and "글쎄". The faces have words only until one has
+been pressed, and the place under them had been measured without any. **The class: a state that lasts a few days, looked
+at by nobody who has used it longer.** It stands under the words; on a phone too short for both, it waits until they go.
+**Held by** the measure in `under-waka.css`. **Look next** at every first-days word with something under it.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
