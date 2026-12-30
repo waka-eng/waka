@@ -1181,6 +1181,7 @@
   "consoleNewCohort": "새 프로그램",
   "consoleName": "이름",
   "consoleTimezone": "시간대",
+  "consoleTimezoneUnknown": "모르는 시간대예요. Asia/Seoul처럼 적어 주세요.",
   "consoleLink": "참여 링크",
   "consoleLinkCopy": "링크 복사",
   "consoleLinkCopied": "링크를 복사했어요",

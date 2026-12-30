@@ -1181,6 +1181,7 @@
   "consoleNewCohort": "New program",
   "consoleName": "Name",
   "consoleTimezone": "Time zone",
+  "consoleTimezoneUnknown": "WAKA doesn't know that time zone. Write it like Asia/Seoul.",
   "consoleLink": "Join link",
   "consoleLinkCopy": "Copy link",
   "consoleLinkCopied": "Link copied",

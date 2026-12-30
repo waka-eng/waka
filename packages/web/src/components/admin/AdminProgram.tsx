@@ -162,7 +162,7 @@ export function AdminProgram({
     return (
       <AdminShell locale={locale} activeNav="programs" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-hub": true }}>
         <div className="waka-adm-card">
-          <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+          <p className="waka-cohort-saver">{say("adminMembersMissing")}</p>
         </div>
       </AdminShell>
     );

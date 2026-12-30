@@ -103,3 +103,8 @@ One PR targeting `dev` delivering a unified, Moonlight-calm `/admin` console:
   - The line under a card takes in the sentences beside it that the card also tells; it showed one of three.
   - `pnpm eval:talk-cards` judges cards on made-up talks whose good lines are known. Without `--live` the answers are hand-written.
   - Not done: no model was called, so whether the new instruction writes better cards is not measured. `WAKA_EVAL_LIVE=1 pnpm eval:talk-cards --live` makes three calls and says.
+- 2026-12-30 — **Tests for the admin console** (founder: *"create tests for the admin console"*).
+  - Every earlier test of a screen answered in place of the functions that send its requests, so a request to the wrong address would have passed. `packages/web/test/helpers/admin-server.tsx` replaces `fetch` alone, uses the app's own table of pages, and fails on an address the API's route files do not serve.
+  - `admin-doors.test.ts` asks every admin address, read off the routers, as everybody who may not: refused, with nothing read.
+  - Five faults found by writing them, and fixed: a time zone nobody has said "press it again" forever (both forms); `/admin/people` said nothing and offered nothing when the programs did not load; a program that is not there said there were no programs; the next page of Tiro recordings failing hid the ones already there; an admin's own agent could read the job queue and start a job over, where that page is switched on.
+  - Checked by breaking the code in 23 places. Two breaks went unseen, and those tests were made stricter.

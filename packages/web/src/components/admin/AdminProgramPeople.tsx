@@ -864,7 +864,8 @@ export function AdminProgramPeople({
     );
   }
 
-  if (rosterPhase === "unread" && !cohort) {
+  /* With no list of programs there is nobody to show and nowhere to add them, so the page says why and can be asked again. */
+  if ((rosterPhase === "unread" && !cohort) || (cohortsPhase === "unread" && !activeGroupId)) {
     return (
       <AdminShell locale={locale} activeNav="people" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-people": true }}>
         <div className="waka-adm-card">
