@@ -5582,6 +5582,13 @@ small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `h
 question from months ago and a principle. The server cannot keep a feeling about those, and a face that keeps nothing
 is not offered.
 
+### Law 1, again: one act has one name (2026-12-30)
+
+The bar said 영감 저장 and an empty page said 메모 저장하기 for the same press; the page of a chat said 새 대화 and WAKA
+asking "이어서 할까요?" said 새 얘기. **The class: a name chosen where it is used, not looked up where it already
+stands.** 영감 저장 is beginning one, everywhere; what is already there is still a 메모. **Held by** `saves-rows`,
+`talk-goes-on`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

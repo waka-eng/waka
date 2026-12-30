@@ -231,7 +231,7 @@ it("SAV-05: a search with no result is cleared by the field's x alone, and an em
   await mount({ onNewSave: saved, viewState: { query: "zzzzqq", category: null, scrollTop: 0 } });
   await vi.waitFor(() => expect(host!.textContent).toContain("검색 결과가 없어요."));
   const steps = [...host!.querySelectorAll<HTMLButtonElement>(".waka-over-empty > button")];
-  expect(steps.map((node) => node.textContent)).toEqual(["다른 말로 찾기", "메모 저장하기"]);
+  expect(steps.map((node) => node.textContent)).toEqual(["다른 말로 찾기", "영감 저장"]);
   act(() => steps[0]!.click());
   const looked = host!.querySelector<HTMLInputElement>(".waka-over-search")!;
   expect([document.activeElement === looked, looked.selectionStart, looked.selectionEnd, looked.value]).toEqual([true, 0, 6, "zzzzqq"]);
@@ -245,7 +245,7 @@ it("SAV-05: a search with no result is cleared by the field's x alone, and an em
   const empty = host!.querySelector(".waka-over-status.waka-over-empty");
   expect(empty?.firstChild?.textContent).toBe("아직 저장한 메모가 없어요.");
   const step = empty!.querySelector("button")!;
-  expect(step.textContent).toBe("메모 저장하기");
+  expect(step.textContent).toBe("영감 저장");
   act(() => step.click());
   expect(onNewSave).toHaveBeenCalledTimes(1);
   expect(css("claims")).toMatch(/\.waka-days-card > \.waka-over-status\.waka-over-empty \{[^}]*margin-block: auto;[^}]*text-align: center;/);

@@ -67,7 +67,7 @@ it('asks to go on with the last talk, says nothing that was in it, and opens tha
   await chat();
   expect(says()).toBe('Pick up where we left off yesterday?');
   expect(world!.container.querySelector('.waka-over--talk')!.textContent).not.toContain('tables');
-  expect(ways().map(way => way.textContent)).toEqual(['Pick it up', 'Something new']);
+  expect(ways().map(way => way.textContent)).toEqual(['Pick it up', 'New chat']);
   expect(world!.container.querySelector('.chat-page textarea'), 'the field waits for an answer').not.toBeNull();
   expect(document.activeElement, 'on a phone the keyboard came up over what WAKA asks').not.toBe(world!.container.querySelector('.chat-page textarea'));
   await act(async () => ways()[0]!.click()); await wait(400);

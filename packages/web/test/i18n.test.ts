@@ -124,7 +124,9 @@ describe("i18n catalog", () => {
        "내가 저장한 것": "그냥 내 영감 이렇게 하는 게 나을 것 같아": the name of all
        of them together, wherever it stands as a name. Nowhere else. */
     const FOUNDER_SAID: Record<string, string> = {
-      ...Object.fromEntries(["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder", "worldBarThoughtPrompt", "worldBarKeepThought"].map((key) => [key, "영감 저장"])),
+      ...Object.fromEntries(["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder", "worldBarThoughtPrompt", "worldBarKeepThought",
+        /* and on an empty page, which begins one by the same press (2026-12-30) */
+        "worldBubbleActAdd", "worldCaptureInspiration", "worldDockSaves"].map((key) => [key, "영감 저장"])),
       ...Object.fromEntries(["worldFromYourSaves", "worldMenuField", "worldBarSaves"].map((key) => [key, "내 영감"])),
     };
     const offenders: string[] = [];

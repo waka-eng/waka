@@ -9212,7 +9212,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* Before there is a reading, the early guess is what WAKA brings. */
     if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnGuess(hunch, undefined, true); return; }
     /* NOTHING FRESH: the talk they were in, asked about and never quoted (2026-12-29).
-       Before a principle, which comes every day. Answered with 새 얘기 it is not
+       Before a principle, which comes every day. Answered with 새 대화 it is not
        asked again this visit. */
     if (!offline && !another && lastTalk && !passedOver.current.has(lastTalk.id)) {
       const when = talkedWhen(lastTalk.at);
