@@ -7,6 +7,8 @@
  * NO ANSWER IS THE GOOD ONE. The three stand alike, "gone quiet" is let go kindly and
  * loses nothing, and the week was enough without it.
  *
+ * ASKED ONLY OF SOMETHING THAT GAVE THEM SOMETHING TO DO (2026-12-30, `meansToDo`).
+ *
  * An answer in words is an outline under WAKA, as every answer is (`UnderWaka`), and is
  * taken back the way the evening's pick is: choose again.
  *
@@ -16,7 +18,7 @@ import { useRef, useState } from 'react';
 
 import type { Feeling } from '../character/gesture';
 import type { BroughtAnswer } from '../lib/api/brought-back';
-import type { Brought } from '../lib/brought-back';
+import { plainlyBack, type Brought } from '../lib/brought-back';
 import { feel } from '../lib/haptics';
 import { t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { sendToOne } from '../lib/send-to-one';
@@ -50,14 +52,22 @@ export function WhatStayed({ brought, locale, onNew }: { brought: Brought; local
   const send = async (words: string) => { const went = await sendToOne(words); if (went !== 'left') setSent(went); };
   const row = (acts: Array<{ id: string; label: MessageKey; run: () => void; quiet?: boolean }>) => <BubbleActs data-back-acts={back.kind}>
     {acts.map(act => <button key={act.id} type="button" className={`jar-char-bubble-act${act.quiet ? ' jar-char-bubble-act--quiet' : ''}`} data-answer={act.id} onClick={does(act.run)}>{t(locale, act.label)}</button>)}</BubbleActs>;
-  const says = (key: MessageKey) => <span className="jar-char-bubble-reading" role="status"><BreathWords key={`${item?.id ?? ''}${key}`} text={t(locale, key)} /></span>;
+  const says = (key: MessageKey) => <span className="jar-char-bubble-all">
+    {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : null}
+    <span className="jar-char-bubble-reading" role="status"><BreathWords key={`${item?.id ?? ''}${key}`} text={t(locale, key)} /></span>
+  </span>;
   const change = { id: 'change', label: 'backEveningChange' as const, quiet: true, run: () => { setSent(null); takeBack(); } };
   /* The label says what kind of thing it is: asked, or theirs from that week. An answer to them has none. */
   const kind = item ? 'kindAsks' as const : alone ? null : stayed ? 'stayedLabel' as const : felt?.said ?? null;
 
+  /* Nothing to have tried: it is theirs, and it has come to mind. What they feel at it stands under WAKA, as for any memo. */
+  if (plainlyBack(brought) && item) return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
+    <span className="jar-char-bubble-body"><span className="jar-char-bubble-of">{t(locale, 'kindBefore')}</span><OwnSave save={{ words: item.words, photoId: null, savedAt: item.savedAt }} locale={locale} /></span>
+  </div>;
+
   return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
     <span className="jar-char-bubble-body">
-      {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : kind ? <span className="jar-char-bubble-of">{t(locale, kind)}</span> : null}
+      {kind ? <span className="jar-char-bubble-of">{t(locale, kind)}</span> : null}
       {item ? <>
         <OwnSave save={{ words: item.words, photoId: null, savedAt: item.savedAt }} locale={locale} />
         {says(alone ? 'stayedAlone' : 'stayedAsk')}

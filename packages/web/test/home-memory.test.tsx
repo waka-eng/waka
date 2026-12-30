@@ -58,7 +58,7 @@ import {
 /* Hoisted with the mock factory that fills it, because `vi.mock` is lifted
    above every other statement in the file and a plain `const` here would not
    exist yet when the factory runs. */
-const KEPT = vi.hoisted(() => ({ calls: [] as { id: string; text: string }[] }));
+const KEPT = vi.hoisted(() => ({ refuse: false, calls: [] as { id: string; text: string }[] }));
 /* A delete and an archive read a case can hold open, so "the answer lands after
    the reader has moved on" is a state it can stand in, not a race to win. */
 const DELETES = vi.hoisted(() => ({
@@ -221,6 +221,7 @@ vi.mock("../src/lib/api", async (importOriginal) => {
      */
     updateInspiration: async (inspirationId: string, input: { text: string }) => {
       KEPT.calls.push({ id: inspirationId, text: input.text });
+      if (KEPT.refuse) { KEPT.refuse = false; throw new Error("500"); }
       return { id: inspirationId, text: input.text };
     },
     /* The write behind "Save". Its RESULT is discarded by the page
@@ -585,6 +586,23 @@ describe("changing a memory's words", () => {
     expect(seededSecond, "the second edit opens on the words the first one kept").toBe(MINE);
     expect(KEPT.calls.map((call) => call.text)).toEqual([MINE, MORE]);
     expect(panel.querySelector(".jar-panel-text")?.textContent).toContain("the order things arrive in");
+  });
+
+  /* NOT SAVED, AND IT SAID NOTHING (2026-12-30): the button said Save again, as if it had not been pressed. */
+  it("says the words were not saved, leaves them in the field, and saves them on the next press", { timeout: 30_000 }, async () => {
+    await layout.toField();
+    const panel = await tapAnOrb();
+    await act(async () => panel.querySelector<HTMLElement>(".jar-panel-text")!.click());
+    const box = panel.querySelector<HTMLTextAreaElement>("textarea.jar-panel-edit")!, save = () => panel.querySelector<HTMLElement>(".jar-panel-save")!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, MINE); box.dispatchEvent(new Event("input", { bubbles: true })); });
+    KEPT.refuse = true;
+    await act(async () => save().click()); await layout.step(10);
+    expect(panel.querySelector<HTMLTextAreaElement>("textarea.jar-panel-edit")?.value).toBe(MINE);
+    expect(panel.querySelector(".jar-panel-warn")?.textContent).toBe("Couldn’t save that.");
+    await act(async () => save().click()); await layout.step(10);
+    expect(KEPT.calls.map((call) => call.text)).toEqual([MINE, MINE]);
+    expect(save().textContent).toBe("Saved");
+    expect(panel.querySelector(".jar-panel-warn")).toBeNull();
   });
 });
 

@@ -5,6 +5,7 @@
  * readable, plus a server-resolved opening projection (SQL proofs run in API tests). `helpers/render-home` and `helpers/canvas-stub` replace canvas,
  * viewport and clock; the real world, Past chats and the chat page render, and
  * React Router history runs.
+ * `lib/api/principles` gives the principles, and `lib/api/top-of-mind` takes the face they press.
  * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  *
  * A CHAT'S "<" CLOSES IT, AND SO DOES PAST CHATS', home both times, however
@@ -12,17 +13,23 @@
 import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { prepareConversationOpening,createConversation, fetchConversation, listConversations, type ApiConversation } from '../src/lib/api/conversations';
+import { ApiError } from '../src/lib/api/http';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'loaded', text: 'Current inspiration', daysAgo: 1 }] }));
+const HAS = vi.hoisted(() => ({ rows: null as null | unknown[], principles: [] as unknown[], reaction: null as unknown }));
 /* A reading on home, so the creature's bubble carries the next question to press. */
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
-  loadTopOfMind: async () => ({ id: 'tom', version: 1, reason: 'initial', createdMs: 0, entries: [{ id: '55555555-5555-4555-8555-555555555555', type: 'hypothesis', body: 'You guard your quiet hours.',
-    belief: null, prompt: null, locked: false, pinned: true, dismissed: false, sortOrder: 0, createdMs: 0, citedSignals: [], asks: ['When did I last keep one?'] }] }) }));
-vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS) }));
+  loadTopOfMind: async () => ({ id: 'tom', version: 1, reason: 'initial', createdMs: 0, entries: HAS.rows ?? [{ id: '55555555-5555-4555-8555-555555555555', type: 'hypothesis', body: 'You guard your quiet hours.',
+    belief: null, prompt: null, locked: false, pinned: true, dismissed: false, sortOrder: 0, createdMs: 0, citedSignals: [], reaction: HAS.reaction, asks: ['When did I last keep one?'] }] }) }));
+vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: async () => HAS.principles }));
+vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
+  fetchPrincipleRead: async () => ({ principles: HAS.principles, status: { phase: 'ready', eligible: false } }) }));
+vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reportReactionDay: async () => undefined, reportLineMet: async () => undefined,
+  reactToLine: vi.fn(async (_id: string, _words: string, kind: string) => ({ kind, at: new Date(Date.now()).toISOString(), days: [] })) }));
 vi.mock('../src/lib/api/conversations', async (original) => ({
   ...await original<typeof import('../src/lib/api/conversations')>(), fetchConversation: vi.fn(), listConversations: vi.fn(), createConversation: vi.fn(),prepareConversationOpening:vi.fn(),
 }));
@@ -39,7 +46,7 @@ function RouterTools() { location = useLocation(); go = useNavigate(); return nu
 const open = () => new URLSearchParams(location.search).get('open');
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
-  localStorage.clear(); sessionStorage.clear();
+  localStorage.clear(); sessionStorage.clear(); Object.assign(HAS, { rows: null, principles: [], reaction: null });
   vi.mocked(prepareConversationOpening).mockResolvedValue({available:true,provenance:'application',ask:'You guard your quiet hours.',sources:[],binding:{version:1,locale:'en-US',kind:'source',source:{kind:'top_of_mind_entry',id:'55555555-5555-4555-8555-555555555555',hash:'synthetic-current-proof'},why:false,supports:[],hash:'1'.repeat(64)}});
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const row: ApiConversation = { id: CHAT, profileId: VIEWER_ID, revision: 1, generationEnabled: true, createdAt: '2026-10-15T00:00:00Z', updatedAt: '2026-10-15T00:00:00Z',
@@ -163,4 +170,67 @@ it('loses no words: gone while some stand, and an empty chat does not open on wo
   await startEmpty();
   expect(chat().querySelector('textarea')!.value, 'empty is not empty').toBe('');
   expect(localStorage.getItem(key), 'words left elsewhere were thrown away').toBe(raw);
+});
+
+/* A RELOAD (2026-12-30): the address says only that the chat is new, and WAKA stood with no words. */
+it('gives a new chat its opening back when the page is loaded again, and an empty one stays empty', async () => {
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  expect(chat().querySelector('.chat-lead-line')?.textContent).toBe(LINE);
+  const again = async () => { const at = location.pathname + location.search; world!.unmount(); world = await mountWorld(FACTS, { initialEntries: [at], routerTools: <RouterTools /> }); await settle(); };
+  await again();
+  expect(chat().querySelector('.chat-lead-line')?.textContent, 'WAKA stood there with no words').toBe(LINE);
+  expect(chat().querySelectorAll('.chat-ask')).toHaveLength(1);
+  expect(createConversation, 'a reload sent something').not.toHaveBeenCalled();
+  await startEmpty(); await again();
+  expect(chat().textContent, 'what they put away came back').not.toContain(LINE);
+  await act(async () => back()!.click()); await settle();
+  expect(Object.keys(sessionStorage).filter(key => key.endsWith(':chatOpener')), 'it outlived the chat').toEqual([]);
+});
+
+/* NOT ON WHAT THEY SAID NO TO (review, 2026-12-30): Chat opened on the line they had just pressed 🙅 at. */
+describe('what they said no to', () => {
+  const ENTRY_ROW = (id: string, body: string, sortOrder: number, more = {}) => ({ id, type: 'pattern', body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder, citedSignals: [], createdMs: 0, asks: ['What of it?'], ...more });
+  const OTHER = 'You trust whoever finishes early.', KEPT = 'Finish one thing first.', PRINCIPLE = '66666666-6666-4666-8666-666666666666';
+  const principle = (more = {}) => ({ id: PRINCIPLE, statement: KEPT, statementRevision: '1', type: 'maxim', state: 'held', origin: 'minted', rank: 0, locked: false, heldSince: '2026-10-01T00:00:00.000Z', conflictsWithId: null, citedSignals: [], asks: ['What is first?'], createdAt: '2026-10-01T00:00:00.000Z', ...more });
+  const says = () => chat().querySelector('.chat-lead-line')?.textContent ?? null;
+  const opens = async () => { world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle(); await settle(); };
+  const again = async () => { const at = location.pathname + location.search; world!.unmount(); world = await mountWorld(FACTS, { initialEntries: [at], routerTools: <RouterTools /> }); await settle(); };
+  const answersWith = (words: string) => vi.mocked(prepareConversationOpening).mockImplementation(async (_profile, asked) => { const { text, source } = asked as { text: string; source: { kind: 'principle' | 'top_of_mind_entry'; id: string } };
+    return { available: true, provenance: 'application', ask: text || words, sources: [], binding: { version: 1, locale: 'en-US', kind: 'source', source: { kind: source.kind, id: source.id, hash: 'x' }, why: false, supports: [], hash: 'a'.repeat(64) } }; });
+  const refuses = () => vi.mocked(prepareConversationOpening).mockRejectedValue(new ApiError({ status: 409, code: 'conversation_opening_unavailable', message: 'gone' }));
+
+  it.each([['no', OTHER], [null, LINE]] as const)('a face of %s at the first line, and Chat opens on %s', async (face, words) => {
+    HAS.rows = [ENTRY_ROW(ENTRY, LINE, 0), ENTRY_ROW('77777777-7777-4777-8777-777777777777', OTHER, 1)]; answersWith(LINE); await opens();
+    if (face) { await act(async () => world!.container.querySelector<HTMLButtonElement>(`.waka-feel-one[data-feel="${face}"]`)!.click()); await settle(); }
+    await pressHomeBar(world!.container, 'Chat'); await settle(); expect(says()).toBe(words);
+  });
+  it.each(['held', 'contested'])('a principle that is %s', async state => {
+    HAS.rows = []; HAS.principles = [principle({ state })]; answersWith(KEPT); await opens();
+    await pressHomeBar(world!.container, 'Chat'); await settle(); expect(chat().textContent!.includes(KEPT)).toBe(state === 'held');
+  });
+
+  it.each(['they said no to it on another device', 'the server says it no more'])('loaded again after %s: it is not shown for a moment, and the chat is empty', async how => {
+    HAS.rows = [ENTRY_ROW(ENTRY, LINE, 0)]; answersWith(LINE); await opens(); await pressHomeBar(world!.container, 'Chat'); await settle(); expect(says()).toBe(LINE);
+    if (how.startsWith('they')) HAS.rows = []; let answer!: (error: Error) => void;
+    vi.mocked(prepareConversationOpening).mockImplementation(() => new Promise((_, no) => { answer = no; }));
+    await again(); expect(chat().textContent, 'it stood there before anyone was asked').not.toContain(LINE); expect(chat().querySelector('.chat-ask')).toBeNull();
+    await act(async () => answer(new ApiError({ status: 409, code: 'conversation_opening_unavailable', message: 'gone' }))); await settle();
+    expect(chat().textContent).not.toContain(LINE); expect(chat().textContent, 'they are told of a change they made').not.toContain('That has changed'); expect(chat().querySelector('.chat-creature[data-empty]')).not.toBeNull();
+    refuses(); await again(); expect(chat().textContent).not.toContain(LINE);
+  });
+  it('loaded again after a no the server had not heard of when it was asked', async () => {
+    HAS.rows = [ENTRY_ROW(ENTRY, LINE, 0)]; answersWith(LINE); await opens(); await pressHomeBar(world!.container, 'Chat'); await settle(); expect(says()).toBe(LINE);
+    HAS.reaction = { kind: 'no', at: new Date(Date.now()).toISOString(), days: [] }; HAS.rows = [ENTRY_ROW(ENTRY, LINE, 0, { reaction: HAS.reaction })];
+    await again(); await settle(); expect(chat().textContent).not.toContain(LINE);
+  });
+  it('loaded again on a principle: shown while it is held, and not once it is in dispute', async () => {
+    HAS.rows = []; HAS.principles = [principle()]; answersWith(KEPT); await opens(); await pressHomeBar(world!.container, 'Chat'); await settle(); expect(chat().textContent).toContain(KEPT);
+    await again(); await settle(); expect(chat().textContent).toContain(KEPT);
+    HAS.principles = [principle({ state: 'contested' })]; await again(); await settle(); expect(chat().textContent).not.toContain(KEPT);
+  });
+  it('words they had begun are not lost with it, and then it is said', async () => {
+    HAS.rows = [ENTRY_ROW(ENTRY, LINE, 0)]; answersWith(LINE); await opens(); await pressHomeBar(world!.container, 'Chat'); await settle(); await writeIn('Half an answer');
+    refuses(); await again(); await settle(); expect(chat().querySelector('textarea')!.value).toBe('Half an answer'); expect(chat().textContent).not.toContain(LINE); expect(chat().textContent, 'nothing said why the line was gone').toContain('That has changed');
+  });
 });

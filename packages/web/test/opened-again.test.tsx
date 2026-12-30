@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { Archive } from "./helpers/archive";
 import { dateWords, noteStamp } from "../src/lib/words";
@@ -147,6 +147,20 @@ it("shows a picture whose words could not be read, with nothing written under it
   expect(words(), "a word nobody wrote").toBeNull();
 });
 
+it("makes a picture as small as it goes when there is no room left for it", async () => {
+  /* jsdom lays nothing out: every height is 0, which is a phone with no room. */
+  await open("seen");
+  expect(page()?.style.getPropertyValue("--held"), "as large as with nothing under it").toBe("0px");
+});
+
+/* Seen in a browser at 390x664, 320x568, 844x390 and 1000x575; held here by the rule that did it. */
+it("never shows half of what is pressed under WAKA: it waits, whole, in the foot, and only while the page is read", () => {
+  const sheet = readFileSync("src/styles/opened.css", "utf8");
+  expect(sheet).toMatch(/:has\(> \.waka-note-row > \.waka-note-bar--looking\) \.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{ position: sticky; z-index: 4;/);
+  /* At 320x568 with the text at 200% what held it began under the window, and it stood half out of it (2026-12-30). */
+  expect(sheet, "what holds it is no taller than WAKA's words").toMatch(/\.waka-became-says:not\(\.waka-became-helps\) \{ display: contents; \}/);
+});
+
 it("shows a picture a moment after the press, however slow its words are, and never takes it away again", async () => {
   let arrive!: () => void;
   reads.whole.mockReturnValue(new Promise<void>(resolve => { arrive = resolve; }));
@@ -154,7 +168,7 @@ it("shows a picture a moment after the press, however slow its words are, and ne
   vi.useFakeTimers();
   try {
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("blue gate"))!.click());
-    await act(async () => { vi.advanceTimersByTime(1100); });
+    await act(async () => { vi.advanceTimersByTime(600); });
     expect(page()?.hasAttribute("data-has"), "shown before its room was known").toBe(false);
     await act(async () => { vi.advanceTimersByTime(200); });
     expect(page()?.getAttribute("data-has"), "it waits for the words").toBe("late");
@@ -170,11 +184,100 @@ it("takes away what WAKA said of the old words when new ones are saved, and asks
   expect(host.querySelector("[data-line]")?.textContent).toBe("You keep the seat that is empty.");
   const asked = reads.reaction.mock.calls.length;
   /* What the server answers for words WAKA leaves alone. */
-  reads.reaction.mockResolvedValue({ phase: "none", still: true, help: "any" });
+  reads.reaction.mockResolvedValue({ phase: "none", still: true });
   await act(async () => words()!.focus()); await type("I cannot do this any more"); await save();
   expect(reads.reaction.mock.calls.length, "never asked again").toBe(asked + 1);
   expect(host.querySelector(".waka-became, [data-line], .waka-line-light, [data-linked-save]"), "said over other words").toBeNull();
   expect(foot(), "more than any inspiration WAKA leaves alone has").toHaveLength(2);
+});
+
+/* HELP NEVER WAITS (2026-12-30): on home after a save, and here after one. */
+const helped = () => [...host.querySelectorAll<HTMLElement>(".waka-became :is(.jar-char-bubble-reading, .jar-char-bubble-act)")].map(one => one.textContent);
+const saveNew = async (text: string) => { await act(async () => words()!.focus()); await type(text); await save(); };
+
+it.each([["en-US", "Saved", "See who you can call"], ["ko-KR", "저장했어요", "사람이 받는 전화 보기"]] as const)("in %s, shows the way to somebody beside WAKA once such words are saved, and nothing else", async (locale, saved, row) => {
+  const somebody = vi.fn(), goesTo = vi.fn(function (this: Element) { return this.className; });
+  /* Under a picture it was behind the bar (seen at 390x664 and 320x568). jsdom has no such method. */
+  Element.prototype.scrollIntoView = goesTo; onTestFinished(() => { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; });
+  reads.close.mockResolvedValue([{ id: "older", words: "An old bench", photoId: null, savedAt: new Date(at).toISOString(), kind: "note" }]);
+  await open("words", { locale, onWaka: { ask: vi.fn(), notQuite: vi.fn(), somebody } });
+  reads.reaction.mockResolvedValue({ phase: "none", still: true, help: "now" });
+  await act(async () => words()!.focus()); await type("I do not want to wake up");
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-note-row button")].find(button => ["Save", "저장"].includes(button.textContent ?? ""))!.click()); await turns();
+  expect(helped()).toEqual([saved, row]);
+  expect(host.querySelector(".waka-became .waka-companion"), "nobody says it").not.toBeNull();
+  expect(goesTo.mock.results.map(one => one.value), "it may stand behind the bar").toContain("waka-became-says waka-became-helps");
+  expect(host.querySelector(".waka-became :is([data-invites], [data-linked-save], .waka-became-near, .jar-char-bubble-of)"), "a talk, or another of theirs, beside it").toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became .jar-char-bubble-act")!.click());
+  expect(somebody).toHaveBeenCalledWith(true);
+  const again = async () => { await act(async () => root.unmount()); root = createRoot(host); await open("words", { locale, onWaka: { notQuite: vi.fn(), somebody } }); };
+  await again();
+  expect(helped(), "gone when they came back from the numbers").toEqual([saved, row]);
+  await again();
+  expect(helped(), "it stands there for good").toEqual([]);
+});
+
+it("does not show it each time the inspiration is opened, nor under another one that is opened after", async () => {
+  let leave: (() => void) | null = null;
+  const more = { onNoteOpen: (close: (() => void) | null) => { leave = close; }, onWaka: { notQuite: vi.fn(), somebody: vi.fn() } };
+  reads.reaction.mockResolvedValue({ phase: "none", still: true, help: "any" });
+  await open("words", more);
+  expect(helped()).toEqual([]);
+  await saveNew("I do not want to wake up");
+  expect(helped()).toHaveLength(2);
+  await act(async () => leave!()); await turns();
+  await open("seen", more);
+  expect(words()?.value).toBe("A blue gate");
+  expect(helped(), "carried to another one").toEqual([]);
+  await act(async () => leave!()); await turns();
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("wake up"))!.click()); await turns();
+  expect(words()).not.toBeNull();
+  expect(helped(), "it comes back by itself").toEqual([]);
+});
+
+it("opened again, the last of theirs that says so has the row by itself: no \"Saved\", and nothing beside it", async () => {
+  const somebody = vi.fn();
+  reads.close.mockResolvedValue([{ id: "older", words: "An old bench", photoId: null, savedAt: new Date(at).toISOString(), kind: "note" }]);
+  reads.reaction.mockResolvedValue({ phase: "none", still: true, help: "any", last: true });
+  await open("words", { onWaka: { notQuite: vi.fn(), somebody } });
+  expect(helped()).toEqual(["See who you can call"]);
+  expect(host.querySelector(".waka-became :is(.waka-companion, [data-linked-save], .waka-became-near)")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became .jar-char-bubble-act")!.click());
+  expect(somebody).toHaveBeenCalledWith(false);
+});
+
+it("shows it when the answer is slow, and when the first two asks do not arrive; after three it is quiet, as home is", async () => {
+  await open("words", { onWaka: { notQuite: vi.fn(), somebody: vi.fn() } });
+  let arrive!: (answer: unknown) => void;
+  reads.reaction.mockReturnValueOnce(new Promise(resolve => { arrive = resolve; }));
+  await saveNew("I do not want to wake up");
+  expect(helped()).toEqual([]);
+  await act(async () => arrive({ phase: "none", still: true, help: "any" })); await turns();
+  expect(helped()).toEqual(["Saved", "See who you can call"]);
+  vi.useFakeTimers();
+  try {
+    const wait = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(2_000); }); await turns(); };
+    reads.reaction.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ phase: "none", still: true, help: "any" });
+    await saveNew("I do not want to wake up tomorrow"); await wait();
+    expect(helped(), "one bad moment on a train took it away").toEqual(["Saved", "See who you can call"]);
+    reads.reaction.mockReset(); reads.reaction.mockRejectedValue(new Error("offline"));
+    await saveNew("I do not want to wake up at all"); await wait(); await wait();
+    expect(reads.reaction).toHaveBeenCalledTimes(3);
+    expect(helped()).toEqual([]);
+  } finally { vi.useRealTimers(); }
+});
+
+/* jsdom draws no lines: seen at 390, 320 and 667 wide. */
+it("evens the lines of a few words while they are read, not while they are written, and never a long text", async () => {
+  await open("words");
+  expect(page()!.dataset.brief).toBe("even");
+  await act(async () => words()!.focus());
+  expect(page()!.dataset.brief, "a press moved the lines").toBe("even");
+  await type("A chair left by the window, and a lamp");
+  expect(page()!.dataset.brief, "each letter moves every line").toBe("");
+  await type("A chair left by the window. ".repeat(8)); await save();
+  expect(page()!.dataset.brief).toBeUndefined();
+  expect(readFileSync("src/styles/opened.css", "utf8")).toMatch(/\[data-brief="even"\] \.waka-note-page \{ text-wrap: balance; \}/);
 });
 
 it("puts the caret after their words, not before them", async () => {

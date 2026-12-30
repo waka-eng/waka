@@ -101,7 +101,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
           ],
           others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')],
         }
-      : { ended: false, mine: [], others: [] },
+      : { ended: false, mine: momentId === 'm-taken' ? [{ inspirationId: 's-shot', text: '', kind: 'image', photoId: 'a-shot', alsoBy: [] }, { inspirationId: 's-voice', text: '첫차 얘기를 말로 저장', kind: null, photoId: null, alsoBy: [] }] : [], others: [] },
   placeInCohort: async (id: string) => {
     if (net.eats) throw new TypeError('Failed to fetch');
     net.placed.push(id);
@@ -250,6 +250,16 @@ it('CohortTalk shows classmates saves and my marks with who else; mine is made p
   expect(says()).toEqual(['비공개', '공개']);
   await click(controls()[1]!);
   expect(says()).toEqual(['비공개', '비공개']);
+});
+
+/* January 10 walked (2026-12-30): both were gone from the page they were taken on. */
+it('what was taken from a talk’s page stands on it while the talk is on, private, a photo as its picture', async () => {
+  net.empty = ['m-taken'];
+  await openTalk({ ...m1, id: 'm-taken', startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString() });
+  expect(host.querySelectorAll('[data-mine] > li')).toHaveLength(2);
+  expect(host.querySelectorAll('[data-mine] .waka-saved-photo')).toHaveLength(1);
+  expect(texts('[data-mine] .waka-cohort-save-words')).toEqual(['첫차 얘기를 말로 저장']);
+  expect(texts('[data-mine] [data-act="in-cohort"]')).toEqual(['비공개', '비공개']);
 });
 
 it('CohortTalk folds classmates saves after 3 behind More, distinguishes unread vs empty, and re-reads on visibilitychange', async () => {

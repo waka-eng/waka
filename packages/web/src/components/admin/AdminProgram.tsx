@@ -28,6 +28,7 @@ import { textLang } from "../../lib/text-lang";
 import { BroadcastComposer } from "../BroadcastComposer";
 import { JoinLink } from "../console/JoinLink";
 import { ProgramDoors } from "../console/ProgramDoors";
+import { ProgramSpent } from "../console/ProgramSpent";
 import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
 
@@ -165,7 +166,7 @@ export function AdminProgram({
     return (
       <AdminShell locale={locale} activeNav="programs" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-hub": true }}>
         <div className="waka-adm-card">
-          <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+          <p className="waka-cohort-saver">{say("adminMembersMissing")}</p>
         </div>
       </AdminShell>
     );
@@ -208,7 +209,13 @@ export function AdminProgram({
       ) : null}
 
       <div className="waka-adm-card">
-        <JoinLink joinCode={activeCohort.joinCode} locale={locale} />
+        <JoinLink
+          cohortId={activeCohort.id}
+          joinCode={activeCohort.joinCode}
+          joinOpen={activeCohort.joinOpen}
+          locale={locale}
+          onChanged={(joinOpen) => setCohorts((all) => all.map((one) => (one.id === activeCohort.id ? { ...one, joinOpen } : one)))}
+        />
       </div>
 
       {activeCohort.runs ? (
@@ -219,6 +226,7 @@ export function AdminProgram({
           without={["people", "lists"]}
         />
       ) : null}
+      <ProgramSpent spent={activeCohort.spent} locale={locale} />
 
       {copiedBanner ? (
         <p className="waka-bc-error" role="status" data-copied-to-program>

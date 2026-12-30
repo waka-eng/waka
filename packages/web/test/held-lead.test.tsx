@@ -17,13 +17,13 @@ import type { Entry } from '../src/lib/data';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { homeLines } from '../src/lib/home-lines';
 import { keepRead, readBefore, useLineRead } from '../src/lib/lines-read';
-import { LEAD_AWAY_MS, LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, LEAD_RETURN_MS, lineMark, useHeldReading, useLeadGlow } from '../src/lib/held-lead';
+import { LEAD_AWAY_MS, LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, lineMark, useHeldReading, useLeadGlow } from '../src/lib/held-lead';
 
 type Line = { id: string; body: string };
 const NONE: Line[] = [];
-function Bubble({ lead, more = NONE, away = false, moving = false }: { lead: Line | null; /** The lines behind it. */ more?: Line[]; away?: boolean; moving?: boolean }) {
+function Bubble({ lead, more = NONE, away = false, moving = false, movedAt, presses = 0, saves = 0 }: { movedAt?: number; presses?: number; saves?: number; lead: Line | null; /** The lines behind it. */ more?: Line[]; away?: boolean; moving?: boolean }) {
   const entries = useMemo(() => lead && [lead, ...more].map((row, sortOrder) => ({ ...row, citedSignals: [], pinned: false, sortOrder } as unknown as Entry)), [lead, more]);
-  const { first: shown, behind } = useHeldReading(entries, { away, moving });
+  const { first: shown, behind } = useHeldReading(entries, { moving, movedAt, presses, saves, scope: null });
   const glows = useLeadGlow('profile-1', shown?.body ?? null, !away);
   return <p data-new-line={glows ? '' : undefined} data-behind={behind.map(row => row.body).join(' | ')}>{shown?.body ?? ''}</p>;
 }
@@ -41,56 +41,52 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
 
-it('never swaps the line while it is being looked at, and shows the new one after home is left and come back to', async () => {
+const OTHER = { id: 'e3', body: 'A third line.' };
+it('never swaps the line: not in a minute, nor for a page opened over it and closed (founder, 2026-12-30)', async () => {
   await show({ lead: OLD });
-  expect(line().textContent).toBe(OLD.body);
   await show({ lead: NEW });
   expect(line().textContent, 'the sentence changed under the reader').toBe(OLD.body);
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-  await show({ lead: NEW });
+  await show({ lead: NEW }); await show({ lead: NEW, away: true }); await show({ lead: NEW });
   expect(line().textContent).toBe(OLD.body);
-  /* something opens over home, then closes: the new line is simply there */
-  await show({ lead: NEW, away: true });
-  await show({ lead: NEW });
-  expect(line().textContent).toBe(NEW.body);
+  await show({ lead: NEW, saves: 1 });
+  expect(line().textContent, 'a save is their own move').toBe(NEW.body);
 });
 
-it('shows the new line when the window was hidden and is come back to', async () => {
-  await show({ lead: OLD }); await show({ lead: NEW });
-  expect(line().textContent).toBe(OLD.body);
-  const visibility = vi.spyOn(document, 'visibilityState', 'get');
-  visibility.mockReturnValue('hidden'); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-  visibility.mockReturnValue('visible'); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-  expect(line().textContent).toBe(NEW.body);
-  visibility.mockRestore();
-});
-
-it('after a long time away a line that lands a moment later still takes its place; after a glance away, or later, it waits', async () => {
+it('nor for another window in front, however long; a later day come back to opens on what is newest', async () => {
+  vi.setSystemTime(new Date(2026, 5, 1, 9));
   const visibility = vi.spyOn(document, 'visibilityState', 'get');
   const see = (state: 'hidden' | 'visible') => act(async () => { visibility.mockReturnValue(state); document.dispatchEvent(new Event('visibilitychange')); });
   const awayFor = async (ms: number) => { await see('hidden'); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); await see('visible'); };
   try {
-    await show({ lead: OLD });
-    await awayFor(5_000);
-    await show({ lead: NEW });
-    expect(line().textContent, 'a glance away let the sentence change').toBe(OLD.body);
-    await show({ lead: OLD });
-    await awayFor(LEAD_AWAY_MS + 1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(LEAD_RETURN_MS - 1_000); });
-    await show({ lead: NEW });
+    await show({ lead: OLD }); await show({ lead: NEW });
+    for (const ms of [5_000, LEAD_AWAY_MS + 1, 2 * 3_600_000]) { await awayFor(ms); await show({ lead: NEW }); expect(line().textContent, `${ms}`).toBe(OLD.body); }
+    vi.setSystemTime(new Date(2026, 5, 2, 9)); await show({ lead: NEW });
+    expect(line().textContent, 'four in the morning passed under a reader').toBe(OLD.body);
+    await awayFor(1_000);
     expect(line().textContent, 'an open tab kept the old line').toBe(NEW.body);
-    await act(async () => { await vi.advanceTimersByTimeAsync(LEAD_RETURN_MS); });
-    await show({ lead: { id: 'e3', body: 'A third line.' } });
-    expect(line().textContent).toBe(NEW.body);
   } finally { visibility.mockRestore(); }
 });
 
-it('shows at once what the person changed themselves, and a first line or a reworded same entry', async () => {
+/* Review, 2026-12-30: they said no to a pattern, pressed on to another dot, and the reading that no brought took its place. */
+it('an own move is over once they press on: what it brings waits behind', async () => {
+  const at = Date.now();
+  await show({ lead: OLD, moving: true, movedAt: at }); await show({ lead: OLD, moving: true, movedAt: at, presses: 1 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+  await show({ lead: NEW, moving: true, movedAt: at, presses: 1 }); expect(line().textContent, 'still being read again').toBe(OLD.body);
+  await show({ lead: NEW, movedAt: at, presses: 1 }); expect(line().textContent, 'within twenty seconds of the no').toBe(OLD.body);
+  await show({ lead: NEW, movedAt: at, presses: 2 }); expect(line().dataset.behind, 'it never came').toContain(NEW.body);
+  await show({ lead: OTHER, movedAt: Date.now() + 1, presses: 2 }); expect(line().textContent, 'a new move of theirs shows at once').toBe(OTHER.body);
+});
+
+it('shows at once what the person changed themselves, and a first line', async () => {
   await show({ lead: null });
   await show({ lead: OLD });
   expect(line().textContent, 'a first reading waited').toBe(OLD.body);
-  /* their own edit keeps the entry and changes its words */
-  await show({ lead: { ...OLD, body: 'In my own words.' } });
+  /* the same entry in other words is not theirs unless they are changing it */
+  await show({ lead: { ...OLD, body: 'In other words.' } });
+  expect(line().textContent, 'a rewording changed what they read').toBe(OLD.body);
+  await show({ lead: { ...OLD, body: 'In my own words.' }, moving: true });
   expect(line().textContent).toBe('In my own words.');
   /* Not quite: they asked, and the answer lands a moment after the asking ends */
   await show({ lead: { ...OLD, body: 'In my own words.' }, moving: true });
@@ -118,10 +114,10 @@ it('glows once the first time a wording is seen, and never again for it', async 
 
 it('keeps the glow for when the line is actually met, and gives a new wording its own', async () => {
   await show({ lead: OLD }); await act(async () => { await vi.advanceTimersByTimeAsync(LEAD_GLOW_MS + 1); });
-  /* the new line arrives while a page is open over home: nothing is lit behind it */
-  await show({ lead: NEW, away: true });
+  /* the new line arrives with a save, while a page is open over home: nothing is lit behind it */
+  await show({ lead: NEW, away: true, saves: 1 });
   expect(localStorage.getItem('waka:lead-seen:profile-1')).toBe(lineMark(OLD.body));
-  await show({ lead: NEW });
+  await show({ lead: NEW, saves: 1 });
   expect(line().textContent).toBe(NEW.body);
   expect(line().hasAttribute('data-new-line')).toBe(true);
 });
@@ -143,18 +139,21 @@ it('holds the lines behind it with it, so a second one never says the first agai
   const before = rows();
   await show({ lead: NEW, more: [{ id: 'e4', body: OLD.body }, { id: 'e5', body: 'Who would you ask first?' }] });
   expect(rows(), 'a reading that landed changed what stood').toEqual(before);
-  await show({ lead: NEW, more: [{ id: 'e4', body: OLD.body }], away: true });
-  expect(rows()).toEqual([NEW.body, OLD.body]);
+  /* pressed on: a line behind never becomes the first, and what is new comes behind it */
+  await show({ lead: NEW, more: [{ id: 'e4', body: OLD.body }], presses: 1 });
+  expect(rows()).toEqual([OLD.body, `What would staying cost? | ${NEW.body}`]);
 });
-it('takes what is newer about the same lines at once', async () => {
-  await show({ lead: OLD, more: [{ id: 'e3', body: 'What would staying cost?' }] });
-  await show({ lead: { ...OLD, id: 'e9' }, more: [{ id: 'e3', body: 'What would staying cost you?' }] });
-  expect(line().dataset.behind, 'an edit in place waited').toBe('What would staying cost you?');
+it('a line behind that a newer reading says first stays where it is, with its dot', async () => {
+  await show({ lead: OLD, more: [NEW, OTHER] });
+  await show({ lead: NEW, more: [OTHER] });
+  expect([line().textContent, line().dataset.behind]).toEqual([OLD.body, `${NEW.body} | ${OTHER.body}`]);
+  await show({ lead: NEW, more: [OTHER], presses: 1 });
+  expect([line().textContent, line().dataset.behind]).toEqual([OLD.body, `${NEW.body} | ${OTHER.body}`]);
 });
 
 /* A LATER DAY OPENS ON WHAT THEY HAVE NOT READ (2026-12-28), and the day it is read it stays. */
 function Reader({ entries }: { entries: Entry[] }) {
-  const { first } = useHeldReading(entries, { away: false, moving: false, scope: 'profile-1' });
+  const { first } = useHeldReading(entries, { moving: false, scope: 'profile-1' });
   useLineRead('profile-1', first?.body ?? null, true, first?.id);
   return <p>{first?.body}</p>;
 }

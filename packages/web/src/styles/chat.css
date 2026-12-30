@@ -1026,17 +1026,19 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--sp-6);
-  width: min(100%, calc(3 * 200px + 2 * var(--sp-6)));
+  /* A length, never a share: of a bubble as wide as what is in it, a share is nothing until the picture is there. It was 0 high, and
+     then went up under an answer being read (MEASURED at 1000x575: 240px). */
+  width: calc(3 * 200px + 2 * var(--sp-6)); max-width: 100%;
 }
 
 .chat-attachment-photos[data-cols="1"] {
   grid-template-columns: minmax(0, 1fr);
-  width: min(100%, 200px);
+  width: 200px;
 }
 
 .chat-attachment-photos[data-cols="2"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: min(100%, calc(2 * 200px + var(--sp-6)));
+  width: calc(2 * 200px + var(--sp-6));
 }
 
 .chat-attachment-photo {
@@ -1349,9 +1351,11 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--sp-48), black calc(100% - var(--sp-28)), transparent);
   mask-image: linear-gradient(to bottom, transparent 0, black var(--sp-48), black calc(100% - var(--sp-28)), transparent);
 }
-.chat-page[data-paper] .chat-scroll > .chat-transcript { margin-top: auto; }
+/* Its room is measured the moment it is set (`their-words-stay.ts`): with less motion asked for, everything
+   else takes a millisecond to change, and what they said was not held. */
+.chat-page[data-paper] .chat-scroll > .chat-transcript { flex: none; transition-property: none; margin-top: var(--chat-over, auto); }
 .chat-page[data-paper] .chat-transcript {
-  box-sizing: border-box; max-width: calc(var(--chat-measure) + var(--sp-32)); padding: var(--sp-24) var(--sp-16) var(--sp-32);
+  box-sizing: border-box; max-width: calc(var(--chat-measure) + var(--sp-32)); padding: var(--sp-24) var(--sp-16) calc(var(--sp-32) + var(--chat-under, 0px));
 }
 /* AND ITS WORD IS THE LINE'S OWN, IN FULL INK (third whole-flow walk,
    2026-12-26). MEASURED: "Try again" and "New chat" beside the chat's
@@ -1398,12 +1402,13 @@
    2026-11-30): its dimensions are not known before it loads, so the box is
    fixed (4:3, at most 320px wide) from the first frame and the picture is
    fitted inside it whole. Nothing under it moves when it arrives. */
-.chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] { width: min(100%, 320px); }
+.chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] { width: 320px; }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-photo { aspect-ratio: 4 / 3; }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-image { width: 100%; height: 100%; object-fit: contain; }
 /* The three lights stand where the answer will land, beside a quiet writing
    cue so the wait reads as WAKA actively composing rather than stalled. */
-.chat-page[data-paper] .chat-waiting { min-height: 0; margin-top: var(--sp-28); animation: chat-waiting-in var(--dur) var(--ease-settle) both; }
+.chat-page[data-paper] .chat-messages > .chat-waiting { display: block; }
+.chat-page[data-paper] .chat-waiting { position: relative; min-height: 0; margin-top: var(--sp-28); }
 .chat-page[data-paper] .chat-thinking-dots { min-height: var(--sp-24); color: var(--ink); }
 .chat-page[data-paper] .chat-waiting .chat-said { display: none; }
 /* A chat still being read waits the same way: the lights, low on the page
@@ -1412,7 +1417,39 @@
   position: absolute; inset-inline: 0; bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32));
   margin: 0 auto; padding: 0 var(--sp-16); color: var(--ink);
 }
-.chat-page[data-paper] .chat-waiting .chat-thinking { min-height: 0; margin: 0; gap: var(--sp-10); color: var(--compose-quiet); font-size: var(--t-ui); }
+/* The label stands on the very line the answer begins on. */
+.chat-page[data-paper] .chat-waiting .chat-thinking { display: flex; align-items: center; min-height: 0; height: calc(var(--t-chat) * 1.6); margin: 0; gap: var(--sp-10); color: var(--compose-quiet); font-size: var(--t-ui); }
+/* ═══ THE ANSWER COMES IN (`lib/answer-comes.ts`, founder, 2026-12-30: "it should load the
+   message … not show the full message from 0 to 1") ═══ It is laid out whole; only the light
+   comes, a few words at a time, so no line moves. Then its inspirations, then what to ask next. */
+.chat-message[data-comes] :is(.chat-piece, .chat-piece-mark) { animation: waka-soft-in 360ms var(--ease-settle) var(--at) backwards; }
+.chat-page[data-paper] .chat-message[data-role="assistant"] { position: relative; }
+.chat-writing-gone {
+  position: absolute; inset-inline-start: 0; display: flex; align-items: center; height: calc(var(--t-chat) * 1.6); color: var(--compose-quiet); font-size: var(--t-ui); font-weight: 400;
+  pointer-events: none; animation: waka-soft-out var(--dur-fast) var(--ease-settle) forwards;
+}
+.chat-page[data-paper] .chat-message[data-comes] .chat-used { animation: chat-comes-after var(--dur-slow) var(--ease-settle) var(--ends) backwards; }
+.chat-page[data-paper] .chat-asks[data-comes] { animation: chat-comes-after var(--dur-slow) var(--ease-settle) calc(var(--ends) + 280ms) backwards; }
+@keyframes chat-comes-after { from { opacity: 0; visibility: hidden; } }
+/* ═══ ONE WAKA (`ChatWaka.tsx`) ═══ It stands in the last place the thread keeps for it. */
+.chat-page[data-paper] .chat-messages { position: relative; }
+.chat-waka { position: absolute; z-index: 0; top: 0; inset-inline-start: 0; width: var(--creature-mark); height: var(--creature-mark); pointer-events: none; transform: translate(var(--waka-x), var(--waka-y)); }
+.chat-waka[hidden] { display: none; }
+.chat-waka[data-goes] { transition: transform var(--compose-ease); }
+.chat-waka-leans { display: flow-root; width: 100%; height: 100%; transform-origin: 50% 100%; transition: transform var(--dur-slow) var(--ease-settle); }
+.chat-waka[data-does="listens"] > .chat-waka-leans { transform: rotate(14deg); }
+/* The creature's box is four of its bodies wide, for its light: it is drawn about the mark it takes here. */
+.chat-waka-leans > .waka-companion { margin: calc(-1.5 * var(--creature-mark)) 0 0 calc(-1.5 * var(--creature-mark)); }
+.chat-waka-place { display: block; width: var(--creature-mark); height: var(--sp-48); margin: 0 0 var(--sp-20) calc(-1 * var(--sp-6)); pointer-events: none; }
+/* MEASURED at 1000x575: the bar is 560px wide, and from 740px there is a WAKA's room beside it. */
+@media (min-width: 740px) { .chat-waka-place { position: absolute; top: calc((var(--t-chat) * 1.6 - var(--creature-mark)) / 2 - var(--sp-10)); inset-inline-start: calc(-1 * var(--creature-mark) - var(--sp-24)); height: var(--creature-mark); margin: 0; } }
+.chat-page[data-paper] .chat-rests { position: relative; margin-top: var(--sp-28); }
+/* Less motion asked for: all of it at once, in one soft fade, and nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-waka[data-goes], .chat-waka-leans { transition: none; }
+  .chat-message[data-comes] :is(.chat-piece, .chat-piece-mark) { animation: none; }
+  .chat-page[data-paper] :is(.chat-message[data-comes] :is(.chat-bubble, .chat-used), .chat-asks[data-comes]) { --reduced-fade: var(--dur-fade); animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; }
+}
 .chat-writing-label {
   display: inline-block;
   font-weight: 400;
@@ -1488,6 +1525,12 @@
   field-sizing: content; overflow-y: auto;
   color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); font-weight: 400; line-height: 1.5;
 }
+/* MEASURED at 1728x993, 1440x800 and 1000x575. ON A LAPTOP the words, theirs and the field are one size (`--t-chat`, system.css), and WAKA's lines keep about 40 letters: the words are narrower than the bar, never the bar. */
+@media (pointer: fine) and (min-width: 740px) {
+  .chat-page .chat-pill[data-note-bar] textarea { font-size: var(--t-body); }
+  .chat-page[data-paper] .chat-message[data-role="assistant"] .chat-bubble { max-width: 34em; }
+  .chat-page[data-paper] .chat-message[data-role="user"] .chat-bubble { padding: var(--sp-8) var(--sp-16); }
+}
 /* MEASURED at 195 and 260 wide (390 zoomed to 200 and 150 percent; narrower
    than any phone): the two tools left the field 31px, a letter a line. It has
    the pill's whole width there, and they stand under it. */
@@ -1531,6 +1574,9 @@
 }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar]::before { content: none; }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: var(--bar-height); height: var(--bar-height); gap: 0; }
+/* Its words are home's bar's (`--bar-word`), as large as the circle holds. */
+.chat-list-new { --bar-word: min(var(--t-body), 18px); padding: 0; font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
+.chat-list-new:lang(en) { --bar-word: min(var(--t-ui), 14px); }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new, .waka-line-more, .waka-line-share) { display: none; }
 /* WHAT SCROLLS UNDER THE FOOT GOES INTO THE NIGHT (MEASURED at 1440x900 with
    ten chats: a row's words stood between the "<" and the door, and under
@@ -1574,9 +1620,11 @@
   box-sizing: content-box; margin: 0; padding-top: calc(var(--page-top) - var(--sp-10) + env(safe-area-inset-top));
 }
 .waka-over--chats .chat-list-title:not(.sr-only) {
-  flex: 1; min-width: 0; margin: 0; color: var(--ink);
-  font-family: var(--waka-face); font-size: clamp(1.125rem, 1.5vw, 1.25rem); font-weight: 400; letter-spacing: -0.01em; text-align: start;
+  /* THE ONE TITLE (2026-12-30): small, quiet and centred, as on every page. The glyph across from it has its mirror. */
+  flex: 1; min-width: 0; margin: 0; color: var(--ink-label);
+  font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.3; text-align: center;
 }
+.chat-list-head:has(> .waka-days-find-open) > .chat-list-title { padding-inline-start: calc(var(--sp-44) + var(--sp-12)); }
 /* its glyph ends at the column's edge and nothing of it stands past it: 12px did, and the list could be dragged (MEASURED 2026-12-28 at 390x844) */
 .chat-list-head > .waka-days-find-open { margin: 0; justify-items: end; justify-content: end; }
 .chat-list-head > .waka-over-find { flex: 1; min-width: 0; height: var(--sp-44); min-height: var(--sp-44); margin: 0; border-radius: var(--sp-14); font-size: var(--t-body); }
@@ -1608,8 +1656,8 @@
   transform: translateY(calc(var(--chat-height, 100dvh) * 0.5 - var(--sp-96)));
 }
 .chat-page[data-paper] .chat-creature-says {
-  position: absolute; bottom: calc(100% - var(--sp-36)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
-  width: max-content; max-width: min(22ch, 80vw); margin: 0; padding: var(--sp-14) var(--sp-22);
+  position: absolute; bottom: calc(100% - var(--sp-20)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
+  width: max-content; max-width: min(var(--bubble-max), 100vw - var(--sp-32)); margin: 0; padding: var(--bubble-pad);
   /* Its fill, glow, shape and caught light are the bubble's own
      (`material.css`, with `.jar-char-bubble-body`); here only its place. */
   isolation: isolate;
@@ -1645,8 +1693,8 @@
    40px body. */
 @media (max-width: 760px) {
   .chat-page[data-paper] .chat-creature > .waka-companion { margin-block: calc(var(--sp-56) * -1); }
-  /* the band is narrower here, so its bubble sits as far over it as on a desk, where it touched the head (2026-12-28) */
-  .chat-page[data-paper] .chat-creature-says { bottom: calc(100% - var(--sp-48)); }
+  /* the band is narrower here, so its bubble sits as far over it as on a desk, where it touched the head (2026-12-28); both drops of its tail stand clear of it (2026-12-30) */
+  .chat-page[data-paper] .chat-creature-says { bottom: calc(100% - var(--sp-32)); }
   .chat-page[data-paper] .chat-creature { padding-top: calc(var(--sp-10) + env(safe-area-inset-top)); }
   .chat-bar > .chat-back-now { padding: 0 var(--sp-4); }
   /* the end padding is home's pill's (MEASURED at 390, 2026-12-26: the send ring stood at 324 here and 322 on home) */
@@ -1691,6 +1739,12 @@
    it. The chats list keeps its three columns. */
 .chat-page .chat-bar { grid-template-columns: minmax(0, 1fr); }
 .chat-page .chat-bar > .chat-back-now { grid-column: 1; grid-row: 1; justify-self: start; align-self: end; position: relative; z-index: 1; width: var(--sp-48); padding: 0; }
+/* ONE "<" IN ONE PLACE (2026-12-30). MEASURED at 390: its mark stood 24px into this pill and 32px in from the same edge on
+   every page where it is a round door. The pill's end is that circle's half, so the mark stands in its middle. */
+@media (max-width: 899px) {
+  .chat-page .chat-bar > .chat-back-now.waka-back:is(.waka-back, #waka-back) { width: var(--bar-height); color: var(--ink); }
+  .chat-page .chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar] { padding-inline-start: calc(var(--bar-height) - var(--sp-4)); }
+}
 .chat-page .chat-bar > .waka-note-bar { grid-column: 1; grid-row: 1; }
 .chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-48); }
 
@@ -1720,24 +1774,10 @@
    of WAKA's; another thought is the quiet word under it. A card is the person's own words on the raised material, one
    line, and it opens that save. The same card stands under a reply that
    used a save. */
-.chat-page[data-paper] .chat-lead-line { margin: 0; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-read); font-weight: var(--w-read); line-height: 1.6; text-wrap: pretty; }
-.chat-page[data-paper] .chat-lead-who { display: flow-root; width: var(--creature-mark); height: var(--sp-56); margin: 0 0 var(--sp-12);pointer-events: none; }
-/* The creature's box is four of its bodies wide, for its light: it is drawn about the mark it takes here. */
-.chat-page[data-paper] .chat-lead-who > .waka-companion { margin: calc(-1.5 * var(--creature-mark)) 0 0 calc(-1.5 * var(--creature-mark)); }
+.chat-page[data-paper] .chat-lead-line { margin: 0; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-chat); font-weight: var(--w-read); line-height: 1.6; text-wrap: pretty; }
 .chat-page[data-paper] .chat-lead-ways { display: flex; flex-wrap: wrap; column-gap: var(--sp-8); }
 .chat-page[data-paper] .chat-lead-another { justify-self: start; min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16) 0 0; border: 0; background: none; color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: start; }
 .chat-page[data-paper] .chat-lead-another:is(:hover, :focus-visible) { color: var(--ink); }
-/* WAKA CAME OVER TO WHAT THEY JUST SAID (2026-12-29): it leans in from its feet
-   where the answer will land, and the place by its own line above keeps its
-   room, so nothing on the page moves for it. Reduced motion: already leaning. */
-.chat-page[data-paper] .chat-lead-who[data-gone-to] { visibility: hidden; }
-.chat-page[data-paper] .chat-leans {
-  flex: none; display: flow-root; width: var(--creature-mark); height: var(--creature-mark); margin: calc(-1 * var(--sp-24)) var(--sp-6) 0 0; pointer-events: none;
-  transform-origin: 50% 100%; transform: rotate(14deg); animation: chat-leans-in var(--dur) var(--ease-settle) backwards;
-}
-.chat-page[data-paper] .chat-leans > .waka-companion { margin: calc(-1.5 * var(--creature-mark)) 0 0 calc(-1.5 * var(--creature-mark)); }
-@keyframes chat-leans-in { from { transform: rotate(0deg); } }
-@media (prefers-reduced-motion: reduce) { .chat-page[data-paper] .chat-leans { animation: none; } }
 .chat-page[data-paper] .chat-messages > .chat-waiting:first-child { margin-top: 0; }
 .chat-page[data-paper] .chat-messages > .chat-notice { color: var(--compose-quiet); font-size: var(--t-ui); }
 .chat-page[data-paper] .chat-used { min-width: 0; max-width: 100%; }
@@ -1791,8 +1831,8 @@
    The creature where the empty chat keeps it, its bubble over it (the
    bubble's own material, `.chat-creature-says`), one sentence, and the way
    on under the creature (`UnderWaka`). */
-.chat-page[data-paper] .chat-gone { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.chat-page[data-paper] .chat-gone > .chat-gone-line { padding: var(--sp-14) var(--sp-22); text-wrap: balance; }
+.chat-page[data-paper] .chat-gone { display: flex; flex-direction: column; padding: 0; }
+.chat-page[data-paper] .chat-gone > .chat-gone-line { padding: var(--bubble-pad); text-wrap: balance; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-creature:is([data-gone], [data-greets]) { display: none; }
 /* A phone on its side. MEASURED at 844x390: under WAKA the way on stood on the line over the bar. It stands beside it. */
 @media (max-height: 500px) and (min-width: 600px) {
@@ -1815,6 +1855,8 @@
 /* Only where there is a pointer: on a phone the next question arrives under
    the thumb that pressed the last one, and stood lit. MEASURED at 390x664. */
 @media (hover: hover) { .chat-page[data-paper] .chat-ask:hover { background: var(--save-card-fill-lit); } }
+/* Under an answer they end the thread, clear of its fade over the bar. */
+.chat-page[data-paper] .chat-scroll > .chat-asks { flex: none; align-self: center; margin: 0; padding-bottom: var(--sp-28); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-asks { display: none; }
 /* MEASURED at 844x390 (a phone on its side): stacked, the first question ran
    into WAKA's side. The row is wide there, so they stand next to each other. */

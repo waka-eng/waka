@@ -45,6 +45,13 @@ const kept = (scope: ProfileStorageScope | null, list: string): ListViewState =>
   } catch { /* the whole list, then */ }
   return Object.assign(view, { keep });
 };
+/* THE BUTTON SAYS 내 영감, SO IT OPENS THEIRS (January 10 walked, 2026-12-30). Left on a program's place, the next
+   press on it opened the program, with nothing they had saved in it. A step back and a reload still come to the
+   place they left. */
+export function atTheirOwn(view: ListViewState): void {
+  if (!view.place) return;
+  view.place = undefined; view.scrollTop = 0;
+}
 export function forgetSearches(scope: ProfileStorageScope): void {
   for (const list of ['inspirations', 'chats']) { const key = profileStorageKey(scope, SEARCHES + list);
     try { if (key) sessionStorage.removeItem(key); } catch { /* best effort */ } }

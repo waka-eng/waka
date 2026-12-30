@@ -43,8 +43,10 @@ import {
   listCohortsForAdmin,
   loadCohortForAdmin,
   removeCohortMemberForAdmin,
+  setJoinLink,
   type AdminCohortSummary,
 } from '../lib/cohorts.js';
+import { cohortSpendStep } from '../lib/cohort-spend.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { ModelProvider } from '../lib/model-provider.js';
@@ -65,6 +67,8 @@ const createAdminCohortSchema = z.object({
   name: z.string().trim().min(1).max(120),
   timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
 }).strict();
+
+const joinLinkSchema = z.object({ open: z.boolean() }).strict();
 
 const addMembersSchema = z.union([
   z.object({
@@ -136,8 +140,11 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
   };
 
   routes.get('/', async (c) => {
-    const cohorts = await listCohortsForAdmin(getDatabase(), c.get('session').profile.id);
-    return c.json({ cohorts });
+    const cohorts = await listCohortsForAdmin(getDatabase(), c.get('session').profile.id), now = new Date();
+    /* For whoever runs it, as in the console's roster, but from an answer that names nobody. The programs
+       are never late or missing for a line about the month. */
+    const spent = await Promise.all(cohorts.map((one) => one.runs ? cohortSpendStep(getDatabase(), one.id, now).catch(() => null) : null));
+    return c.json({ cohorts: cohorts.map((one, at) => ({ ...one, spent: spent[at] })) });
   });
 
   routes.post('/', async (c) => {
@@ -153,9 +160,12 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       name: created.name,
       timezone: created.timezone ?? body.timezone,
       joinCode: created.joinCode,
+      joinOpen: true,
       people: 0,
       seated: true,
       runs: true,
+      createdAt: created.createdAt.toISOString(),
+      drafts: 0,
       talks: [],
     };
     return c.json({ cohort }, 201);
@@ -195,6 +205,16 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       tiro: deps.extractTiro,
     }),
   );
+
+  /* Close one program's link, or open it again. Everybody in it stays. */
+  routes.put('/:groupId/join-link', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    const body = await readBody(c, joinLinkSchema);
+    if (!body) return c.json({ error: 'Invalid join link' }, 400);
+    const said = await setJoinLink(getDatabase(), cohort.id, body.open);
+    return said ? c.json(said) : c.json({ error: 'Cohort not found' }, 404);
+  });
 
   /* Temporary SNU one-time manual & bulk member placement (existing accounts only).
      Requires the calling admin to hold a seat in the cohort so every read of named

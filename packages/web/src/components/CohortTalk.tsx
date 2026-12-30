@@ -6,6 +6,9 @@
  *   + what others made public, with `<` and `[photo | mic]` in the bottom bar.
  * - Past/upcoming talk: `<` alone via `SurfaceHeader` (no save bar), note only
  *   when something was written in it, shared lists, and classmates' public saves.
+ * - A photo or a voice note taken from this page stands here for the one who took
+ *   it, during the talk and after (2026-12-30): a line they typed did, and those
+ *   were gone from the page they were pressed on.
  * - Preserves visibility re-read, auto-retry on network trouble, waiting presses,
  *   and never repeating lines already lit in the note.
  */
@@ -36,6 +39,7 @@ import { dateWords, dayIn, timeIn } from "../lib/words";
 import { HomeBar } from "./HomeBar";
 import { MomentNote } from "./MomentNote";
 import { PublicChoice } from "./PublicChoice";
+import { SavedPhoto } from "./SavedPhoto";
 import { SurfaceHeader } from "./SurfaceHeader";
 import { WhoElse } from "./WhoElse";
 import { WorkingLights } from "./WorkingLights";
@@ -66,6 +70,7 @@ interface MineHere {
   id: string;
   text: string;
   empty: string;
+  photoId?: string | null;
   quote?: string | null;
   quoteKo?: string | null;
   alsoBy: ApiWhoElsePerson[];
@@ -139,7 +144,7 @@ export function CohortTalk({
       listCohortSaves(cohortId, moment.id).catch(none([] as ApiCohortSave[])),
       readCohortAfter(cohortId, moment.id).catch(none(null)),
     ]);
-    return { saves, after: after?.ended ? after : null, ...(unread ? { unread } : {}) };
+    return { saves, after, ...(unread ? { unread } : {}) };
   }, [cohortId, moment.id]);
 
   useEffect(() => {
@@ -189,14 +194,15 @@ export function CohortTalk({
     void keepPress(scope, to ? { ...about(inspirationId), in: true, momentId: moment.id } : { ...about(inspirationId), in: false }).catch(() => undefined);
   };
 
-  const others = seen.after ? seen.after.others : seen.saves.filter((save) => !save.mine);
+  const others = seen.after?.ended ? seen.after.others : seen.saves.filter((save) => !save.mine);
   const placed = seen.saves.filter((save) => save.mine);
   const wordless = (kind: ApiCohortSave["kind"]) => say(kind ? KINDS[kind] : "cohortOnlyTheTime");
   const mine: MineHere[] = [
     ...(seen.after?.mine ?? []).map((mark): MineHere => ({
       id: mark.inspirationId,
       text: mark.text,
-      empty: wordless(placed.find((save) => save.inspirationId === mark.inspirationId)?.kind ?? null),
+      empty: wordless(mark.kind ?? placed.find((save) => save.inspirationId === mark.inspirationId)?.kind ?? null),
+      photoId: mark.photoId,
       quote: mark.quote,
       quoteKo: mark.quoteKo,
       alsoBy: mark.alsoBy,
@@ -307,7 +313,8 @@ export function CohortTalk({
                 <ul className="waka-cohort-saves" data-mine>
                   {mine.map((one) => (
                     <li key={one.id}>
-                      <SaveWords text={one.text} empty={one.empty} />
+                      {one.photoId ? <SavedPhoto small id={one.photoId} className="waka-list-photo" instead={one.empty} /> : null}
+                      {one.photoId && !one.text ? <span className="sr-only">{one.empty}</span> : <SaveWords text={one.text} empty={one.empty} />}
                       {one.quote ? (
                         <div className="waka-cohort-quote" data-quote>
                           <span className="waka-cohort-saver">{say("cohortSpeakerSaid")}</span>
@@ -362,8 +369,8 @@ export function CohortTalk({
           locale={locale}
           back={{ label: say("worldGoBack"), onBack }}
           save={{
-            onPhotos: (files) => onHandToHome({ kind: "photos", files, groupId: cohortId }),
-            onSay: () => onHandToHome({ kind: "say", groupId: cohortId }),
+            onPhotos: (files) => onHandToHome({ kind: "photos", files, groupId: cohortId, momentId: moment.id }),
+            onSay: () => onHandToHome({ kind: "say", groupId: cohortId, momentId: moment.id }),
             canSay,
           }}
         />

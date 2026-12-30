@@ -69,6 +69,7 @@ snap.json
 # Reading eval reports (pnpm eval:wow): readings and scores, per run.
 /work/wow-eval/
 /work/context-eval/
+/work/talk-cards-eval/
 
 # Agent and session scratch: browser probes, screenshots, throwaway scripts.
 # These were committed once by an all-files add during a parallel session and

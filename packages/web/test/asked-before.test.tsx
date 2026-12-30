@@ -71,8 +71,8 @@ describe.each<Locale>(['ko-KR', 'en-US'])('what answered it, on home (%s)', loca
   });
   it('opens the question with its month, what answered it with those words lit, the sentence, and the next question', async () => {
     await open(locale); await dot(1); await pressed(S.opens);
-    const column = [...page()!.querySelectorAll('.waka-line-asked,.waka-line-light,.waka-line-from,.waka-line-stem,.waka-line-said')].map(node => node.classList[0]);
-    expect(column).toEqual(['waka-line-asked', 'waka-line-light', 'waka-line-from', 'waka-line-stem', 'waka-line-said']);
+    const column = [...page()!.querySelectorAll('.waka-line-asked,.waka-line-from,.waka-line-said')].map(node => node.classList[0]);
+    expect(column).toEqual(['waka-line-said', 'waka-line-asked', 'waka-line-from']);
     expect($('.waka-line-asked')!.textContent).toBe(S.then + ASKED.question);
     expect($('.waka-line-from')!.dataset.groundSave).toBe('sign'); expect($('.waka-line-from .waka-lit')!.textContent).toBe(ASKED.span);
     expect($('.waka-line-said')!.textContent).toBe(ASKED.sentence); expect($('.waka-line-ask')!.textContent).toBe(ASKED.next);
@@ -102,7 +102,7 @@ describe('it is said, and put right', () => {
   });
   it('once put right, asks nothing written for the sentence they crossed out', async () => {
     await open('ko-KR', { questionReports: true, asked: { ...ASKED, closer: '열쇠집이에요.' } }); await dot(1); await pressed(SAYS['ko-KR'].opens);
-    expect($('.waka-line-said')!.textContent).toBe('열쇠집이에요.'); expect($('.waka-line-old')!.textContent).toBe(ASKED.sentence); expect($('.waka-line-ask')).toBeNull();
+    expect($('.waka-line-said')!.textContent).toBe('열쇠집이에요.'); expect($('.waka-line-bubble > .waka-reading-old')!.textContent).toBe(ASKED.sentence); expect($('.waka-line-ask')).toBeNull();
   });
 });
 
@@ -117,7 +117,10 @@ describe('a question about the same sentence', () => {
   it('waits for another day', async () => {
     const claim = { id: 'c', statement: ASKED.sentence, status: 'active', confidence: 80, evidenceCount: 3, lastEvidenceAt: null, locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-12-01T00:00:00Z' };
     vi.mocked(listClaims).mockResolvedValue({ claims: [claim], more: false } as never); await open('ko-KR'); expect(dots()).toHaveLength(3);
-    world!.unmount(); vi.mocked(listClaims).mockResolvedValue({ claims: [{ ...claim, statement: '새 연필보다 짧아진 연필을 아껴요.' }], more: false } as never); await open('ko-KR'); expect(dots()).toHaveLength(4);
+    world!.unmount(); vi.mocked(listClaims).mockResolvedValue({ claims: [{ ...claim, statement: '새 연필보다 짧아진 연필을 아껴요.' }], more: false } as never); await open('ko-KR');
+    /* and a question of the reading waits for the pattern: home asks one thing (`one-ask.test`) */
+    const all: string[] = []; for (let at = 0; at < dots().length; at += 1) { await dot(at); all.push($('.jar-char-bubble')!.textContent!); }
+    expect(all.filter(one => one.includes('새 연필보다')), all.join(' / ')).toHaveLength(1); expect(all.join()).toContain(ASKED.sentence); expect(all.join()).not.toContain(SAYS['ko-KR'].asks); expect(dots()).toHaveLength(3);
     vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false });
   });
 });
@@ -126,7 +129,7 @@ describe('a no to its sentence', () => {
   it('keeps it off home, though a reading that landed since still brings it', async () => {
     const claim = { id: 'c', statement: ASKED.sentence, status: 'active', confidence: 80, evidenceCount: 3, lastEvidenceAt: null, locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-12-01T00:00:00Z' };
     for (const [no, stand] of [['no', 2], ['yes', 3]] as const) {
-      vi.mocked(listClaims).mockResolvedValue({ claims: [claim], more: false } as never); await open('ko-KR', { questionReports: true, asked: null }); expect(dots()).toHaveLength(3); await dot(2);
+      vi.mocked(listClaims).mockResolvedValue({ claims: [claim], more: false } as never); await open('ko-KR', { questionReports: true, asked: null }); expect(dots()).toHaveLength(2); await dot(1);
       vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false }); STATE.more = { questionReports: true, asked: ASKED };
       await act(async () => $<HTMLButtonElement>(`[data-answer="${no}"]`)!.click()); await settle(20); await act(async () => { window.dispatchEvent(new Event('focus')); }); await settle();
       expect(dots(), no).toHaveLength(stand); world!.unmount(); localStorage.clear(); sessionStorage.clear();

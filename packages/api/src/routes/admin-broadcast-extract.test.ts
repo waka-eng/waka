@@ -142,6 +142,10 @@ describe('POST /api/admin/cohorts/broadcast/extract', () => {
           url: null,
         },
       ],
+      checks: [{ quote: 'Build one small tool you actually use every Tuesday before raising a single dollar or writing a pitch deck.', speaker: 'Kim', look: [] }],
+      spare: [],
+      leftOut: { notInTalk: 0, repeated: 0, unusable: 0 },
+      locked: 0,
     });
     expect(JSON.stringify(json)).not.toContain('profileId');
   });
@@ -325,6 +329,7 @@ describe('POST /api/admin/cohorts/broadcast/extract', () => {
     expect(extOk.status).toBe(200);
     const body = await jsonOf(extOk);
     expect(body.sourceKind).toBe('tiro');
+    expect(body.locked).toBe(1);
     expect(extractMock).toHaveBeenCalledTimes(1);
     const modelArg = extractMock.mock.calls[0]![0] as { hint?: string | null; passages: Array<{ text: string }> };
     expect(modelArg.hint).toBe('Summary hint: focus on small tools.');
@@ -342,5 +347,18 @@ describe('POST /api/admin/cohorts/broadcast/extract', () => {
     const badId = await postExtract(app, { source: { kind: 'tiro', id: '../escape' } });
     expect(badId.status).toBe(400);
     expect((await jsonOf(badId)).code).toBe('invalid_request');
+
+    // 3. Real process.env fallback when no tiro deps are injected (default runtime wiring)
+    const prevKey = process.env.TIRO_API_KEY;
+    try {
+      process.env.TIRO_API_KEY = VALID_TIRO_KEY;
+      const defaultApp = makeApp({ provider });
+      const srcEnvOn = await defaultApp.request('/api/admin/cohorts/broadcast/sources');
+      expect(srcEnvOn.status).toBe(200);
+      expect(await srcEnvOn.json()).toEqual({ tiro: true });
+    } finally {
+      if (prevKey === undefined) delete process.env.TIRO_API_KEY;
+      else process.env.TIRO_API_KEY = prevKey;
+    }
   });
 });

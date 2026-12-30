@@ -50,8 +50,10 @@ export function BroughtBack({ brought, locale, onOver }: { brought: Brought; loc
     <span className="jar-char-bubble-body">
       {about.answer ? null : <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>}
       {asksFirst ? null : <OwnSave save={{ words: about.words, photoId: null, savedAt: about.savedAt }} locale={locale} />}
-      <span className="jar-char-bubble-reading" role="status"><BreathWords key={ask} text={t(locale, ask)} /></span>
-      {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : null}
+      <span className="jar-char-bubble-all">
+        {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : null}
+        <span className="jar-char-bubble-reading" role="status"><BreathWords key={ask} text={t(locale, ask)} /></span>
+      </span>
       {acts.length ? <BubbleActs data-back-acts={back.kind}>
         {acts.map((act, at) => <button key={act.id} type="button" className={`jar-char-bubble-act${at ? ' jar-char-bubble-act--quiet' : ''}`} data-answer={act.id} onClick={does(act.run)}>{t(locale, act.label)}</button>)}
       </BubbleActs> : null}

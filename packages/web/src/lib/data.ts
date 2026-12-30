@@ -255,6 +255,8 @@ export interface Entry {
   /** The saves this statement rests on, as the server chose them
       (2026-12-26); empty when it stands alone or the server is older. */
   groundSaves?: ApiGroundSave[];
+  /** What those saves have in common, as its writer said it. */
+  inCommon?: string | null;
   /** What the person might ask next under it; the first is also the words of home's act. */
   asks?: string[];
   /** The chat that already stood on it when this was read. */
@@ -267,6 +269,8 @@ export interface Entry {
   also?: ApiStates[];
   /** What they felt at this line (`line-reactions`). */
   reaction?: LineReaction | null;
+  /** Said the old way: not shown behind the first. */ notBehind?: boolean;
+  /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null;
   /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
       then that of the pattern, the line of an earlier reading, the principle or the early guess. */
   from?: 'signal' | 'earlier' | 'principle' | 'guess' | 'nothing';
@@ -381,12 +385,15 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
         }))
       : [],
     groundSaves: Array.isArray(row.groundSaves) ? row.groundSaves : [],
+    ...(typeof row.inCommon === 'string' && row.inCommon.trim() ? { inCommon: row.inCommon.trim() } : {}),
     asks: Array.isArray(row.opening?.asks) ? row.opening.asks.filter((ask) => typeof ask === 'string' && ask.trim().length > 0).slice(0, 3) : [],
     chatId: typeof row.chatId === 'string' ? row.chatId : null,
     createdMs: ms(row.createdAt),
     ...(row.states !== undefined ? { states: row.states } : {}),
+    ...(row.notBehind === true ? { notBehind: true } : {}),
     ...(Array.isArray(row.also) ? { also: row.also } : {}),
     ...(row.reaction ? { reaction: row.reaction } : {}),
+    ...(row.does ? { does: row.does } : {}),
   };
 }
 

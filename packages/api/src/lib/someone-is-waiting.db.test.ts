@@ -23,15 +23,15 @@ const UNATTENDED = modelBudgetStarts(false);
 const START = new Date("2027-01-10T05:00:00Z").getTime();
 let t: TestDatabase;
 let now = START;
-let ran: Array<{ type: string; at: number }> = [];
+let ran: Array<{ type: string; at: number; of: string }> = [];
 let seq = 0;
 const iso = (at = now) => new Date(at).toISOString();
 const count = (type: string) => ran.filter((job) => job.type === type).length;
 
-async function person(): Promise<{ account: string; profile: string }> {
+async function person(madeAt = START - 30 * 24 * 60 * MINUTE): Promise<{ account: string; profile: string }> {
   seq += 1;
   const [a] = await t.sql`INSERT INTO accounts (email, created_at, onboarding_completed_at)
-    VALUES (${`waiting-${seq}@example.test`}, ${iso(START - 30 * 24 * 60 * MINUTE)}, ${iso(START)}) RETURNING id`;
+    VALUES (${`waiting-${seq}@example.test`}, ${iso(madeAt)}, ${iso(START)}) RETURNING id`;
   const [p] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${a!.id}, 'human', 'Owner') RETURNING id`;
   return { account: a!.id as string, profile: p!.id as string };
 }
@@ -61,7 +61,7 @@ const spend = (profile: string, starts: number, at = now - 10 * MINUTE) => t.sql
   SELECT ${profile}, 'index_embedding', '{}'::jsonb, 'succeeded', ${iso(at)}::timestamptz + (n || ' seconds')::interval FROM generate_series(1, ${starts}::int) n`;
 
 async function work(job: BackgroundJob): Promise<void> {
-  ran.push({ type: job.type, at: now });
+  ran.push({ type: job.type, at: now, of: job.profileId });
   const payload = job.payload as { inspirationId?: string; replyRequestId?: string };
   if (job.type === "generate_conversation_reply") {
     await t.sql`UPDATE conversation_reply_requests SET dispatched_at = ${iso()}, status = 'ready' WHERE id = ${payload.replyRequestId!}`;
@@ -116,13 +116,103 @@ describe("ten pictures, and then something is said to WAKA", () => {
     expect(await used(account)).toBe(UNATTENDED + 1);
   });
 
-  it("writes the week somebody pressed for", async () => {
+  it("writes the week somebody pressed for, and the evening's line", async () => {
     const { profile } = await person();
     await spend(profile, UNATTENDED);
     for (const type of ["write_tonight_line", "refresh_top_of_mind", "write_week_reading"]) await ask(profile, type);
     await drain();
-    expect(ran.map((job) => job.type)).toEqual(["write_week_reading"]);
+    expect(ran.map((job) => job.type)).toEqual(["write_tonight_line", "write_week_reading"]);
   });
+});
+
+describe("five students, ten pictures each, at ten to nine", () => {
+  it("moves the pictures and not the evening's line, and every picture is read that night", async () => {
+    const TEN_TO_NINE = new Date("2027-01-10T20:50:00+09:00").getTime(), NINE = TEN_TO_NINE + 10 * MINUTE;
+    now = TEN_TO_NINE;
+    const five = [];
+    for (let i = 0; i < 5; i += 1) five.push(await person());
+    for (const { profile } of five) {
+      for (let i = 0; i < 10; i += 1) await save(profile, true);
+      await t.sql`INSERT INTO background_jobs (profile_id, type, payload, status, run_after, created_at, max_attempts)
+        VALUES (${profile}, 'write_tonight_line', '{}'::jsonb, 'pending', ${iso(NINE)}, ${iso()}, 1)`;
+    }
+    await drain(); await minutes(9);
+    for (const { account } of five) expect(await used(account), "the pictures took all they may").toBeGreaterThanOrEqual(UNATTENDED);
+    expect(count("write_tonight_line"), "a line before nine").toBe(0);
+    /* The five of them are answered about what they save now, too. */
+    const last = [];
+    for (const { profile } of five) last.push(await save(profile, false));
+    await drain();
+    expect(await t.sql`SELECT id FROM background_jobs WHERE type = 'react_to_save' AND status = 'succeeded' AND payload->>'inspirationId' = ANY(${last}::text[])`).toHaveLength(5);
+
+    ran = []; await minutes(1);
+    expect(ran.slice(0, 5).map((job) => job.type), "nine o'clock").toEqual(Array(5).fill("write_tonight_line"));
+    await minutes(3 * 60 - 1);
+    expect(await t.sql`SELECT type FROM background_jobs WHERE type = 'enrich_attachment' AND status <> 'succeeded'`, "a picture was not read by midnight").toHaveLength(0);
+    expect(await t.sql`SELECT type FROM background_jobs WHERE status = 'pending'`, "something of theirs was still waiting at midnight").toHaveLength(0);
+    for (const { account } of five) expect(await used(account)).toBeLessThanOrEqual(HOUR);
+  }, 120_000);
+
+  it("keeps the line's place with a hundred of other people's jobs due first", async () => {
+    const mine = await person(), theirs = await person();
+    for (let i = 0; i < 100; i += 1) await ask(theirs.profile, i % 2 ? "enrich_attachment" : "index_embedding");
+    now += MINUTE; await ask(mine.profile, "write_tonight_line");
+    await drain(1);
+    expect(ran.map((job) => job.type)).toEqual(["write_tonight_line"]);
+  });
+});
+
+/* A cohort's lines are due at nine at once, and whoever is on the page then must not wait behind all of them. */
+describe("nine o'clock, when everybody's line is due", () => {
+  const lines = async (howMany: number) => { for (let i = 0; i < howMany; i += 1) await ask((await person()).profile, "write_tonight_line"); };
+
+  it("answers what was just saved before sixty-one lines, for a minute; then in its turn among them", async () => {
+    await lines(61);
+    const { profile } = await person();
+    now += 5_000; await save(profile, false);
+    await drain(1);
+    expect(ran.map((job) => job.type)).toEqual(["react_to_save"]);
+
+    ran = []; const late = await person();
+    await save(late.profile, false);
+    now += 61_000; await drain(1);
+    expect(ran.map((job) => job.type), "it is still first after a minute").toEqual(["write_tonight_line"]);
+    await drain(61);
+    expect(count("react_to_save"), "it lost its place altogether").toBe(1);
+  });
+
+  it("reads the first of somebody who has just joined before them too, for the same minute", async () => {
+    await lines(61);
+    const joined = await person(now - 5 * MINUTE), before = await person();
+    now += 5_000;
+    for (const one of [before, joined]) await ask(one.profile, "derive_signals");
+    await drain(1);
+    expect(ran).toMatchObject([{ type: "derive_signals", of: joined.profile }]);
+    ran = []; await ask(joined.profile, "refresh_top_of_mind");
+    now += 61_000; await drain(1);
+    expect(ran.map((job) => job.type)).toEqual(["write_tonight_line"]);
+    await drain(60);
+    expect(count("refresh_top_of_mind"), "a while longer it stood before the backlog").toBe(0);
+  });
+
+  it("a hundred and fifty lines are written in minutes, with twenty people saving through it, ten of them new", async () => {
+    /* Four at a time (the hosted limit), six seconds each. */
+    const NINE = now, TURN = 6_000;
+    await lines(150);
+    const twenty = [];
+    for (let i = 0; i < 20; i += 1) twenty.push(await person(i % 2 ? now - 5 * MINUTE : undefined));
+    const waits: number[] = []; let turns = 0, saved = 0;
+    while (count("write_tonight_line") < 150 && turns < 300) {
+      /* One of them saves every six seconds for six minutes: three each. */
+      if (saved < 60) { await save(twenty[saved % 20]!.profile, saved % 3 === 0); saved += 1; }
+      await drain(4); turns += 1; now += TURN;
+    }
+    const last = (Math.max(...ran.filter((job) => job.type === "write_tonight_line").map((job) => job.at)) + TURN - NINE) / MINUTE;
+    for (const row of await t.sql`SELECT extract(epoch FROM started_at - created_at)::float AS waited FROM background_jobs WHERE type = 'react_to_save' AND started_at IS NOT NULL`) waits.push(row.waited as number);
+    expect(saved).toBe(60);
+    expect(last, `the last line was written ${last} minutes after nine`).toBeLessThanOrEqual(10);
+    expect(Math.max(...waits), "somebody who saved waited").toBeLessThanOrEqual(60);
+  }, 240_000);
 });
 
 it("stops somebody who only ever talks at the same sixty", async () => {

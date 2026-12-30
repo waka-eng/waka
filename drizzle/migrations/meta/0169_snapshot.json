@@ -1,6 +1,6 @@
 {
   "id": "c5c673c2-88c5-47fd-82f6-02fbef7ca991",
-  "prevId": "ecee6586-c688-4853-8483-3718315cd4e5",
+  "prevId": "b8dbd497-645f-4a14-97c7-d2125764f804",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7519,6 +7519,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "does": {
+          "name": "does",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "common": {
+          "name": "common",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "body_revision": {
           "name": "body_revision",
           "type": "bigint",
@@ -10279,6 +10291,12 @@
           "notNull": true,
           "default": "'pending'"
         },
+        "does": {
+          "name": "does",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "correction": {
           "name": "correction",
           "type": "text",
@@ -10508,6 +10526,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "does": {
+          "name": "does",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "connects_to": {
           "name": "connects_to",
@@ -17416,6 +17440,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "said_to": {
+          "name": "said_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "feedback_id": {
           "name": "feedback_id",
           "type": "uuid",
@@ -17710,6 +17740,10 @@
         "line_reactions_kind_check": {
           "name": "line_reactions_kind_check",
           "value": "\"line_reactions\".\"kind\" IN ('moved', 'me', 'try', 'think', 'no')"
+        },
+        "line_reactions_said_to_check": {
+          "name": "line_reactions_said_to_check",
+          "value": "\"line_reactions\".\"said_to\" IS NULL OR \"line_reactions\".\"said_to\" IN ('me', 'idea', 'todo', 'ask', 'memory', 'today', 'any')"
         },
         "line_reactions_days_check": {
           "name": "line_reactions_days_check",

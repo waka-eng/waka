@@ -14,6 +14,12 @@ export interface GroundSaveCard {
   /** The words this save shares with the one beside it, as spans of `words`
       (`lib/lit-words.ts`). Lit only where they stand exactly. */
   lit?: readonly LitSpan[];
+  /** `words` are the person's own, though it has a picture: both are shown. */
+  theirs?: true;
+  /** The same, as the server says it of a pair (`CloseSave`). */
+  wordsAre?: string;
+  /** What it is, where its words do not say. */
+  kind?: string;
   /** When it was saved; its page says the day (`LinePage`). */
   savedAt?: string | null;
 }

@@ -51,6 +51,9 @@ export function useJustStart(now: JustStart): void {
     const field = document.createElement('textarea');
     field.setAttribute(WAITS, ''); field.tabIndex = -1; field.rows = 1; field.spellcheck = false; field.autocomplete = 'off';
     field.setAttribute('data-gramm', 'false'); field.setAttribute('data-1p-ignore', '');
+    /* NAMED FROM THE START (2026-12-30). It had no name until a mouse was used, and
+       it is the first thing in the page: to a screen reader, a field about nothing. */
+    field.setAttribute('aria-label', latest.current.label);
     /* Where the note's first line will be, so a list of characters opens near it. */
     field.style.cssText = 'position:fixed;top:40%;left:50%;width:1px;height:1.4em;padding:0;border:0;opacity:0;font-size:16px;white-space:pre;overflow:hidden;resize:none;pointer-events:none';
     /* First in the page, so Tab from here goes to home's first control. */

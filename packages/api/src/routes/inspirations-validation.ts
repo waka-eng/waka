@@ -64,6 +64,8 @@ export const createInspirationSchema = z.object({
     /** The words of the line that reached them. */
     pressed: z.string().trim().min(1).max(2000).optional(),
   }).strict().optional(),
+  /** The talk whose page it was taken from: it stays with that talk, for them alone (`tieToTalk`). */
+  fromMoment: z.string().uuid().optional(),
   text: z
     .string()
     .trim()

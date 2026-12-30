@@ -15,6 +15,7 @@ import { and, asc, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
 import { attachments, deletedInspirations, harvestCandidates, inspirationRevisions, inspirations, reflections } from "../db/index.js";
+import { onceMore } from "../lib/while-busy.js";
 import { getDb } from "../lib/db.js";
 import { carriedBack, deletedShelfCutoff, deletedShelfGoneAt, originsBack, sweepDeletedShelf } from "../lib/deleted-shelf.js";
 import { humanSessionsOnly, type AuthEnv } from "../lib/middleware.js";
@@ -87,7 +88,7 @@ export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof
     if (!target.ok) return c.json(target.body, target.status);
     const profileId = target.profileId;
     const at = now();
-    const restored = await db.transaction(async (tx) => {
+    const restored = await onceMore(() => db.transaction(async (tx) => {
       /* Past its month a copy is gone, whether or not the list was read. */
       const [copy] = await tx.select().from(deletedInspirations)
         .where(and(eq(deletedInspirations.id, id.data), eq(deletedInspirations.profileId, profileId),
@@ -142,7 +143,7 @@ export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof
       await tx.delete(deletedInspirations).where(eq(deletedInspirations.id, copy.id));
       if (!copy.memoryExcludedAt) await requestSignalDerivation({ profileId, inspirationId: copy.id, reason: "created" }, tx);
       return { state: "restored" as const, notRestored: missingAttachments ? ["attachments"] : [] };
-    });
+    }));
     if (!restored) return c.json({ error: "Nothing to bring back" }, 404);
     if (restored.state === "restored") await wakeCommittedBackgroundJobs();
     return c.json({ id: id.data, notRestored: restored.notRestored }, 200);

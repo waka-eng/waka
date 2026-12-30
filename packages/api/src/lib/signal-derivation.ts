@@ -1,5 +1,6 @@
 import { weary, wearyAmong } from './weary-words.js';
-import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-discovery.js';
+import {embedDiscoveryCandidates,commitDiscoveryEmbeddings,giveUpDiscoveryEmbeddings} from './embedding-discovery.js';
+import {whileBusy} from './while-busy.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingRetrievalMinimum,embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash} from './embedding-provider.js';
@@ -78,8 +79,8 @@ import {
 } from "./model-provider.js";
 import { quoteForEvidence } from "./salience.js";
 import { pressedIn } from "./pressed-phrase.js";
-import { loadSaveMaterials } from "./save-material.js";
-import { keepTender, listsSayTender, notTender } from "./tender.js";
+import { materialsForLists } from "./save-material.js";
+import { holdSaves, keepTender, listsHear, notTender } from "./tender.js";
 import { withdrawFromSignals } from "./withdraw-from-signals.js";
 import {
   MATCH_CANDIDATE_SCAN_LIMIT,
@@ -402,13 +403,15 @@ export async function deriveSignalsForInspiration(
 
   /* WHETHER IT SPEAKS OF SOMETHING WAKA LEAVES ALONE (`tender.ts`): kept here
      for every save, the ones no line was written for too. When it does, WAKA
-     draws no pattern from it, and what it drew before is let go. */
+     draws no pattern from it, and what it drew before is let go. One that says they do not want to live is handed to
+     no reader (`save-material.ts`), so it had no mark at all, and whoever asks only for the mark took it for any other. */
   const leftAlone = await db.transaction(async (tx) => {
     await acquireSignalDerivationLock(tx, profileId);
+    await holdSaves(tx, inspiration.profileId, [inspiration.id]);
     await deps.beforeCommit?.(tx);
-    const own = (await loadSaveMaterials(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
+    const own = (await materialsForLists(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
     const kept = await keepTender(tx, { profileId: inspiration.profileId, inspirationId: inspiration.id, read: extraction.tender ?? null,
-      listed: Boolean(own && listsSayTender(own)), revision: material.identity.revision,
+      listed: Boolean(own && listsHear(own)), revision: material.identity.revision,
       whole: material.attachmentRows.every((row) => row.status === "ready" || row.status === "unavailable") });
     if (kept.yes) await withdrawFromSignals(tx, inspiration.profileId, inspiration.id, 'if_it_stood');
     return kept.yes;
@@ -472,23 +475,9 @@ export async function deriveSignalsForInspiration(
   const embedded:ResolvedCandidate[]=[];
   for(const [index,candidate] of unique.entries())embedded.push({...candidate,embedding:discovery?.[index]?.embedding??await embeddingClient.embed(candidate.statement)});
 
+  const answered = new Map();
   const publish = (priorJudgements?: ReadingCitationPlanChangedError["judgements"]) => db.transaction(async (tx) => {
       await acquireSignalDerivationLock(tx, profileId);
-      /**
-       * THE SHELF THE CAPTURE GOES ON.
-       *
-       * Only ever written when the reading named one. A pass that returns
-       * null leaves whatever was there — a capture that was placed once and
-       * re-read later during a model wobble should not quietly lose its
-       * shelf, and "could not place it this time" is not the same fact as
-       * "it belongs nowhere".
-       */
-      if (extraction.category) {
-        await tx
-          .update(inspirations)
-          .set({ category: extraction.category })
-          .where(eq(inspirations.id, inspiration.id));
-      }
       const applied = await applyCandidates(tx, {
         profileId,
         evidenceOwnerProfileId: inspiration.profileId,
@@ -502,7 +491,24 @@ export async function deriveSignalsForInspiration(
         material: material.identity,
         beforeWrites: () => validateSources(tx),
         priorJudgements,
+        answered,
       });
+      /**
+       * THE SHELF THE CAPTURE GOES ON.
+       *
+       * Only ever written when the reading named one. A pass that returns
+       * null leaves whatever was there — a capture that was placed once and
+       * re-read later during a model wobble should not quietly lose its
+       * shelf, and "could not place it this time" is not the same fact as
+       * "it belongs nowhere". Behind the sources' own locks: it moves this
+       * person's revision, and an answer under way holds the save and waits for that.
+       */
+      if (extraction.category) {
+        await tx
+          .update(inspirations)
+          .set({ category: extraction.category })
+          .where(eq(inspirations.id, inspiration.id));
+      }
       let reading: Awaited<ReturnType<typeof requestReading>> | undefined;
       const changed = applied.matchedSignalIds.length > 0 ||
         applied.mintedSignalIds.length > 0 || applied.promotedSignalIds.length > 0;
@@ -514,11 +520,17 @@ export async function deriveSignalsForInspiration(
       return applied;
     });
 
-  const outcome = await publish().catch(error => {
+  /* Several jobs of one person write at once after a save, and the first of
+     them wins the row they share. Thrown away here, what was paid for came
+     back as an uncertain request, and the save was never read. */
+  const outcome = await whileBusy(() => publish()).catch(error => {
     if (!(error instanceof ReadingCitationPlanChangedError)) throw error;
     // A concurrent reading changed a later candidate's match plan. Replan
     // once with the candidate vectors still in memory and the same job fence.
-    return publish(error.judgements);
+    return whileBusy(() => publish(error.judgements));
+  }).catch(async error => {
+    await giveUpDiscoveryEmbeddings(db, profileId, discovery?.map(row => row.attemptId) ?? []);
+    throw error;
   });
 
   await wakeCommittedBackgroundJobs();

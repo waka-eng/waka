@@ -14,7 +14,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 
-import { BreathWords, phrases } from "../src/components/BreathWords";
+import { BreathWords, heldTogether, phrases } from "../src/components/BreathWords";
 
 const MATERIAL = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/material.css"), "utf8");
 
@@ -70,4 +70,34 @@ it("is staggered by the motion tokens and still under reduced motion", () => {
   for (const selector of animated) expect(selector).toMatch(/^\.jar--breath-[ab] /);
   const reduced = MATERIAL.slice(MATERIAL.indexOf("@media (prefers-reduced-motion: reduce)"));
   expect(reduced).toMatch(/\.jar:is\(\.jar--breath-a, \.jar--breath-b\) \.jar-char-bubble \.jar-bubble-ph,[\s\S]*?\{ animation: none; \}/);
+});
+
+/* 2026-12-30: "꺼내 보여 / 주는 자리가" with room left on the line. */
+it("keeps a small word on the line of the one it leans on, and changes no letter of it", () => {
+  const host = document.createElement("span");
+  document.body.append(host);
+  const root = createRoot(host);
+  for (const [said, held] of [["생각을 꺼내 보여 주는 자리가 필요했던 것 같아요", ["보여 주는", "필요했던 것"]], ["혼자 있을 때 다 풀려요", ["있을 때", "다 풀려요"]], ["You came back to the shop twice", ["to the shop"]]] as const) {
+    act(() => root.render(<BreathWords text={said} />));
+    expect(host.textContent).toBe(said);
+    const boxes = [...host.querySelectorAll(".waka-held-together")].map(node => node.textContent!);
+    for (const pair of held) expect(boxes.some(box => box.includes(pair)), `${pair} may part, in ${boxes.join(" | ")}`).toBe(true);
+  }
+  act(() => root.unmount());
+  host.remove();
+});
+
+/* THE FIRST SENTENCE EVERY STUDENT SEES (January 10 walked, 2026-12-30): "한 말이든," and "하나만" were held as a
+   pair across the break between them, so they stood as two rows in the middle of one line and the sentence
+   could not be read. */
+it("never holds two words together across a written line break", () => {
+  const said = "캡처든 누가 한 말이든,\n하나만 저장해 볼래요?";
+  const host = document.createElement("div"), root = createRoot(host);
+  act(() => root.render(<BreathWords text={said} />));
+  expect(host.textContent).toBe(said);
+  const held = [...host.querySelectorAll(".waka-held-together")].map((box) => box.textContent);
+  expect(held.length).toBeGreaterThan(0);
+  expect(held.filter((words) => words!.includes("\n"))).toEqual([]);
+  act(() => root.unmount());
+  expect(heldTogether("하나만 저장해 볼래요?")).toBeTruthy();
 });

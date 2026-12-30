@@ -158,15 +158,26 @@ export interface ApiAuthoredBroadcastList {
   items: ApiAuthoredBroadcastItem[];
 }
 
+/** How far WAKA is into what it may do for a program this month. */
+export type ApiProgramSpent = "half" | "most" | "all";
+
 export interface ApiAdminCohort {
   id: string;
   name: string;
   timezone: string;
   joinCode: string;
+  /** Whether the link still lets new people in; left out, it does. */
+  joinOpen?: boolean;
   people: number;
   seated: boolean;
   runs: boolean;
-  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
+  /** Only for one they run. */
+  spent?: ApiProgramSpent | null;
+  createdAt?: string;
+  /** Lists written for it and not shared yet. */
+  drafts?: number;
+  /** `shared`: a list from this talk has been shared. */
+  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; shared?: boolean }>;
 }
 
 export interface BroadcastToCohortsPayload {
@@ -318,6 +329,11 @@ export async function fetchAdminCohorts(signal?: AbortSignal): Promise<ApiAdminC
   return Array.isArray(body.cohorts) ? body.cohorts : [];
 }
 
+/** Close one program's link, or open the same one again. Everybody in it stays. */
+export async function setAdminJoinLink(groupId: string, open: boolean): Promise<boolean> {
+  return (await putJson<{ joinOpen: boolean }>(apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/join-link`), { open }, "Failed to change the link")).joinOpen;
+}
+
 export async function createAdminCohort(name: string, timezone: string): Promise<ApiAdminCohort> {
   return (
     await postJson<{ cohort: ApiAdminCohort }>(
@@ -330,10 +346,24 @@ export async function createAdminCohort(name: string, timezone: string): Promise
 
 export type ApiBroadcastExtractionLanguage = "source" | "ko" | "en" | "en_ko";
 
+/** What a card was made from. For the admin's eyes, never shared or stored. */
+export interface ApiBroadcastCardCheck {
+  quote: string;
+  speaker: string | null;
+  look: Array<"number" | "speaker" | "name" | "alone">;
+}
+
 export interface ApiBroadcastExtractionResult {
   title: string;
   intro: string | null;
   items: ApiBroadcastItemInput[];
+  /** One for each item, in the same order. */
+  checks?: ApiBroadcastCardCheck[];
+  /** Good cards that were not chosen, best first. */
+  spare?: Array<{ item: ApiBroadcastItemInput; check: ApiBroadcastCardCheck }>;
+  leftOut?: { notInTalk: number; repeated: number; unusable: number };
+  /** Parts Tiro would not hand over. */
+  locked?: number;
   sourceKind: "tiro" | "external";
 }
 

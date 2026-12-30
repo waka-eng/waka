@@ -14,9 +14,8 @@ BEGIN
   LOOP
     BEGIN
       PERFORM set_config('lock_timeout', '200ms', true);
-      LOCK TABLE line_reactions, tonight_lines, top_of_mind_entries, hunches, save_reactions,
-        broadcast_lists, broadcast_items, broadcast_item_saves, talk_transcript_lines IN ACCESS EXCLUSIVE MODE;
-      LOCK TABLE inspirations, profiles, group_members, groups, principles, asked_before, background_jobs, group_moments IN SHARE ROW EXCLUSIVE MODE;
+      LOCK TABLE line_reactions, tonight_lines, top_of_mind_entries, hunches, save_reactions IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE inspirations, profiles, group_members, groups, principles, asked_before, background_jobs IN SHARE ROW EXCLUSIVE MODE;
       EXIT;
     EXCEPTION WHEN lock_not_available THEN
       IF clock_timestamp() > began + interval '15 seconds' THEN RAISE; END IF;

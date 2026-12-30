@@ -15,6 +15,8 @@
  * it). The page, the router and the message catalogs are the shipped ones.
  * The cohort's name mixes Korean and English.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -26,9 +28,10 @@ const API = vi.hoisted(() => ({
   join: vi.fn(),
   decline: vi.fn(),
   already: vi.fn(),
+  seat: vi.fn(),
 }));
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ isAuthenticated: AUTH.isAuthenticated, profile: AUTH.isAuthenticated ? { name: AUTH.name } : null }) }));
-vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, joinCohort: API.join, declineCohort: API.decline, joinedCohortId: API.already }));
+vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, joinCohort: API.join, declineCohort: API.decline, joinedCohortId: API.already, seatBehindLink: API.seat }));
 
 import JoinCohort from '../src/pages/JoinCohort';
 import { ApiError } from '../src/lib/api/http';
@@ -50,6 +53,7 @@ beforeEach(() => {
   API.preview.mockReset().mockResolvedValue(PREVIEW);
   API.join.mockReset().mockResolvedValue({ cohort: { id: 'c1', name: NAME }, alreadyMember: false });
   API.already.mockReset().mockResolvedValue(null);
+  API.seat.mockReset().mockResolvedValue(null);
   API.decline.mockReset().mockResolvedValue(undefined);
   agent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
 });
@@ -206,4 +210,26 @@ it('a link that could not be asked about is not a closed link: it says so and op
   }
   API.preview.mockReset().mockRejectedValue(new ApiError({ status: 404, message: 'not available' }));
   await open(); expect(host.textContent).toContain('지금은 쓸 수 없는 링크예요.');
+});
+
+/* At 390x664 the notice was cut exactly between two parts (January 10 walked, 2026-12-30): nothing showed that how
+   to leave was further down, over a button that says it was read. */
+it('fades two lines of a notice that goes on, and never dims its last one', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../src/styles/onboarding.css'), 'utf8');
+  const words = css.match(/\.onb \.onb-read-words \{([^}]*)\}/)![1]!;
+  expect(words).toContain('#000 calc(100% - 2 * var(--sp-28)), transparent');
+  expect(words).toContain('padding: 0 0 calc(2 * var(--sp-28))');
+});
+
+it('a link an organizer closed: closed to a stranger, and not to somebody already in (2026-12-30)', async () => {
+  API.preview.mockRejectedValue(new ApiError({ status: 404, message: 'not found' }));
+  await open(); expect(host.textContent).toContain('지금은 쓸 수 없는 링크예요.');
+  expect(API.seat).not.toHaveBeenCalled();
+  const again = async () => { act(() => root.unmount()); root = createRoot(host); await open(); };
+  AUTH.isAuthenticated = true;
+  await again(); expect(host.textContent).toContain('지금은 쓸 수 없는 링크예요.');
+  API.seat.mockResolvedValue({ id: 'c1', consented: true, preview: PREVIEW });
+  await again(); expect(host.textContent).toContain(NAME); expect(act$('join')).toBeNull();
+  API.seat.mockResolvedValue({ id: 'c1', consented: false, preview: PREVIEW });
+  await again(); expect(host.textContent).toContain('Only you see a save until you choose.'); expect(act$('join')).not.toBeNull();
 });

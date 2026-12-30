@@ -50,7 +50,7 @@
  *     pnpm dev:local          # in another shell
  *     pnpm e2e:first-sixty
  *
- * Flags: `--base-url <url>` (default http://127.0.0.1:3010), `--headed`.
+ * Flags: `--base-url <url>` (default http://localhost:3010), `--headed`.
  */
 import { type BrowserContext, type Page, type Route } from "playwright";
 import { launchChromium } from "./browser";
@@ -82,7 +82,7 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { baseUrl: "http://127.0.0.1:3010", headed: false, stage: "empty" };
+  const args: Args = { baseUrl: "http://localhost:3010", headed: false, stage: "empty" };
   for (let i = 0; i < argv.length; i += 1) {
     const [flag, inline] = argv[i]!.split(/=(.*)/s);
     const take = (): string => inline ?? argv[++i] ?? "";

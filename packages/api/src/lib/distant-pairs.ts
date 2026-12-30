@@ -603,7 +603,7 @@ export async function loadDistantPool(db: Db, profileId: string, policy?: Embedd
   }
   const byId = new Map(vectors.filter(row => space && embeddingInSpace(row.vector, space.dimensions, space)).map(row => [row.id, row.vector]));
   /* One the reader has not judged yet is still held to our own lists. */
-  return { saves: rows.filter(row => row.tender === false || !listsSayTender(lite.get(row.id)!)).map(row => ({ id: row.id, createdAt: row.createdAt, category: row.category, ...ownWords(lite.get(row.id)!), vector: byId.get(row.id) ?? null })) };
+  return { saves: rows.filter(row => !listsSayTender(lite.get(row.id)!)).map(row => ({ id: row.id, createdAt: row.createdAt, category: row.category, ...ownWords(lite.get(row.id)!), vector: byId.get(row.id) ?? null })) };
 }
 
 export interface CitedDistantGroup extends DistantGroup {

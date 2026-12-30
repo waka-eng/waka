@@ -27,7 +27,7 @@ const was = (row: Row) => ({ entryId: row.id, text: row.body, groundSaves: [] })
 
 let host: HTMLDivElement, root: Root, said: { first: string; behind: string[] };
 function Home({ entries, asked }: { entries: Entry[]; asked?: boolean }) {
-  const { first, behind } = useHeldReading(entries, { away: false, moving: false, asked, scope: ME });
+  const { first, behind } = useHeldReading(entries, { moving: false, asked, scope: ME });
   useLineRead(ME, first?.body ?? null, true, first?.id);
   said = { first: first?.body ?? '', behind: behind.map(row => row.body) };
   return null;

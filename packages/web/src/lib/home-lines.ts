@@ -40,6 +40,11 @@
  * you?" has asked (`asked`) is not said again as a plain line, first or behind. With a single
  * line to say, one not asked yet still takes a turn: a month on one sentence is worse.
  *
+ * BEHIND IT NOTHING SAID THE OLD WAY (founder, 2026-12-30, of a 또 드는 생각 that hedged and gave a
+ * riddle for a reason). One that states and supposes, permits or hedges is not shown behind the first
+ * (`notBehind`, from the server; never one that is theirs), and one that stood second takes no turn
+ * as the first. The reading's own first line keeps its place, so home is never left with nothing.
+ *
  * OR AS THEY FELT AT IT (`line-reactions`; `placeFor`). One that moved them stands longer,
  * on every device, and first of all; one they are trying stands that day. One they are thinking over gives its place at once,
  * is not behind another either, and comes back for one day once nothing stands and
@@ -80,8 +85,8 @@ function insteadOf(entry: Entry, bodies: readonly string[]): Entry | null {
 function said(entry: Entry, chosen: ApiStates): Entry | null {
   const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId ?? chosen.guessId;
   if (!id) return null;
-  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : chosen.principleId ? 'principle' : 'guess', saveIds: chosen.saveIds, body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
-    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, reaction: chosen.reaction, asks: [], chatId: chosen.chatId ?? null };
+  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : chosen.principleId ? 'principle' : 'guess', saveIds: chosen.saveIds, body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, notBehind: chosen.notBehind, locked: false, pinned: false,
+    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, inCommon: chosen.inCommon, reaction: chosen.reaction, does: chosen.does, asks: [], chatId: chosen.chatId ?? null };
 }
 
 /** `first`: their top of mind, which never asks; null only with no line at all.
@@ -105,7 +110,9 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const written = Math.max(0, ...stated.map(row => row.createdMs || 0));
   const bare = (row: Entry) => row.from === 'signal' && !row.old && !(day && ['stays', 'back'].includes(placeFor(row.reaction, day) ?? '')), wasAsked = (row: Entry) => bare(row) && Boolean(asked?.(row.body));
   const thoughts = all.filter(row => !bare(row) || !wasAsked(row) && (!stated.length || savedLast(row) > written)), unasked = all.filter(row => !wasAsked(row));
-  const can = thoughts.length > 1 ? thoughts : unasked.length ? unasked : all;
+  const could = thoughts.length > 1 ? thoughts : unasked.length ? unasked : all;
+  /* Second in this reading and said the old way: first only when nothing else can be, or while it already stands. */
+  const fit = could.filter(row => !row.notBehind || row.from || row === stated[0] || stands?.(row)), can = fit.some(row => !day || placeFor(row.reaction, day) !== 'rests') ? fit : could;
   /* Their own words are no news to them, and still have a day of standing here before they wait their turn. */
   const when = new Map(can.map(row => { const on = read?.(row.body) ?? ''; return [row, row.old && on.endsWith(' ') ? '' : on || (row.reaction ? READ : '')]; }));
   const places = new Map(day ? order.concat(can, others).map(row => [row, placeFor(row.reaction, day)]) : []), rests = (row: Entry) => places.get(row) === 'rests';
@@ -119,14 +126,14 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const stood = stands && (kept[0] ?? today ?? (newer ? undefined : standing));
   const returns = !stood && back && turns[0] && when.get(turns[0]) !== '' ? back : undefined;
   const first: Entry = (stated[0]?.pinned ? stated[0] : stood ?? newer ?? returns ?? turns[0])
-    ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null, reaction: undefined };
+    ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], inCommon: null, asks: [], chatId: null, reaction: undefined };
   /* A newer reading can say the line that stands again in other words: that is not something new behind it. */
   const again = (row: Entry) => first === stood && row.body !== first.body && askBeyond(first.body, [row.body]) === null;
-  const next = first === stood ? turns.find(row => row !== first && when.get(row) === '' && !rests(row) && !again(row)) : undefined;
+  const next = first === stood ? turns.find(row => row !== first && !row.notBehind && when.get(row) === '' && !rests(row) && !again(row)) : undefined;
   const behind: Entry[] = [], most = first.from || next?.from ? BEHIND + 1 : BEHIND;
   /* One that asks and moved them, or that they asked to hear again, is the next of those behind. */
   const near = order.concat(others).filter(row => (asksOrOffers(row.body) || !leads(row)) && ['stays', 'back'].includes(places.get(row) ?? ''));
-  for (const row of [...(next ? [next] : []), ...near, ...order]) if (row !== first && !rests(row) && behind.length < most && !(first.from && again(row)) && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
-  const own = [...stated, ...instead];
+  for (const row of [...(next ? [next] : []), ...near, ...order]) if (row !== first && !row.notBehind && !rests(row) && behind.length < most && !(first.from && again(row)) && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
+  const own = [...stated, ...instead].filter(row => row === first || row === stated[0] || !row.notBehind || row.from);
   return { first, behind, allRead: Boolean(read) && own.length > 0 && !stated[0]?.pinned && own.every(row => read!(row.body) !== null) };
 }

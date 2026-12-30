@@ -17,6 +17,7 @@ import { readConversationReadings } from './conversation-readings.js';
 import { earlierStatements } from './earlier-statement.js';
 import { loadGroundSaves } from './ground-saves.js';
 import { readLineReactions } from './felt-thoughts.js';
+import { setLineReaction } from './line-reactions.js';
 import { feltGuesses, loadHunchInput, readCurrentHunch } from './hunches.js';
 import { lastTalk } from './last-talk.js';
 import { loadRecentLeads } from './lead-collision.js';
@@ -195,14 +196,18 @@ describe('a no belongs to the words it was given for', () => {
     expect(await lifted(p, id)).toEqual([false, false]);
   });
 
-  it('while the same words keep it: a string that died is brought up, and hiding, sorting or reading it again changes nothing', async () => {
+  it('while the same words keep it, and hiding, sorting or reading it again changes nothing; a string that died is left alone all the same', async () => {
     const p = await person(), id = await save(p, '기타 줄이 죽었어');
     expect(await lifted(p, id)).toEqual([false, false]);
     await judge(p, id, false);
     await t.sql`UPDATE inspirations SET text=text, category='work', visibility='public', updated_at=now() WHERE id=${id}`;
     await photo(p, id, null);
     expect(await verdict(id)).toBe(false);
-    expect(await lifted(p, id)).toEqual([true, true]);
+    /* It was brought up until 2026-12-30. A reader's no does not outweigh our own list: one that missed "다음 주에
+       수술한다" had a thought said over it. The price is a line like this one, kept and never brought up. */
+    expect(await lifted(p, id)).toEqual([false, false]);
+    const plain = await save(p, '창가 자리가 비었어'); await judge(p, plain, false);
+    expect(await lifted(p, plain)).toEqual([true, true]);
   });
 
   it('and a yes stays a yes until the new words are read', async () => {
@@ -427,5 +432,26 @@ describe('what they felt at a thought keeps nothing of it on home', () => {
     expect(await readCurrentHunch(t.db as never, p)).toBeNull();
     expect(JSON.stringify(await loadHunchInput(t.db as never, p))).not.toContain(GUESS);
     expect(await prepareConversationOpening(t.db as never, p, { locale: 'en-US', text: GUESS, source: { kind: 'inspiration', id: kettle, hunch: talked } } as never)).toBeNull();
+  });
+
+  /* 2026-12-30: a phone still showing a line from an hour ago gave a face to it, and the face kept it standing. */
+  it.each(['a line', 'a pattern on it alone', 'a pattern on others too', 'a guess'] as const)('a face given to %s a phone still holds is taken only while WAKA would say it; taking one back always works', async how => {
+    const p = await person(), chair = await save(p, 'his chair by the window'), cups = await save(p, 'two cups by the kettle', 8), WORDS = 'You keep one seat for somebody.';
+    const accountId = (await t.sql`SELECT account_id AS id FROM profiles WHERE id=${p}`)[0]!.id as string;
+    const id = how === 'a guess' ? (await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids) VALUES (${p},${WORDS},${[chair, cups]}) RETURNING id`)[0]!.id as string
+      : how !== 'a line' ? await signalOn(p, WORDS, how.endsWith('alone') ? [chair] : [chair, cups]) : await (async () => {
+        const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,reason,status) VALUES (${p},1,'initial','live') RETURNING id`;
+        return (await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,sort_order,ground_save_ids) VALUES (${reading!.id},'pattern',${WORDS},0,${JSON.stringify([chair, cups])}::text::jsonb) RETURNING id`)[0]!.id as string;
+      })();
+    const press = async (kind: 'think' | 'try' | null) => (await setLineReaction(t.db as never, { accountId, profileId: p, entryId: id, line: WORDS, kind })).status;
+    const kinds = async () => (await t.sql`SELECT kind FROM line_reactions WHERE profile_id=${p}`).map(row => row.kind);
+    expect(await press('think')).toBe('kept');
+    await judge(p, chair, true);
+    const said = how === 'a pattern on others too';
+    expect(await press('try')).toBe(said ? 'kept' : 'missing');
+    expect(await kinds()).toEqual([said ? 'try' : 'think']);
+    expect(await press(null)).toBe('kept');
+    expect(await kinds()).toEqual([]);
+    expect(await press('think')).toBe(said ? 'kept' : 'missing');
   });
 });

@@ -53,7 +53,7 @@ interface Finding {
   detail: string;
 }
 
-const BASE = process.env.WAKA_BASE_URL ?? "http://127.0.0.1:3010";
+const BASE = process.env.WAKA_BASE_URL ?? "http://localhost:3010";
 
 /**
  * Everything asked of the page at once.

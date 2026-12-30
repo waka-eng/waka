@@ -101,16 +101,16 @@ it('wears the glasses only while it asks', async () => {
   await press(button('Later'));
   expect(card()).toBeNull(); expect(think, 'the glasses stayed on').toHaveBeenLastCalledWith(false);
 });
-it('goes back to the first line a few seconds after a press, and never takes a question away', async () => {
+it('goes nowhere by itself after a press, from a question or from anything else (founder, 2026-12-30)', async () => {
   vi.mocked(listClaims).mockResolvedValue({ claims: [claim(1)], more: false });
   vi.mocked(fetchPrincipleRead).mockResolvedValue({ principles: [{ id: '11111111-1111-4111-8111-111111111111', statement: 'Mornings are for making.', status: 'accepted', source: 'authored', citedSignals: [], evidence: [] }], status: { phase: 'ready', eligible: true } } as never);
   world = await mountWorld(FACTS); await settle();
-  const bubble = () => world.container.querySelector('.jar-char-bubble')?.textContent ?? '', first = bubble();
+  const bubble = () => world.container.querySelector('.jar-char-bubble')?.textContent ?? '', stays = 'Mornings are for making.';
   const wait = async () => { await act(async () => { await new Promise(done => setTimeout(done, 6300)); }); await world.step(5); };
   await press(creature()); expect(card()).not.toBeNull();
   await wait(); expect(card(), 'the question left by itself').not.toBeNull();
-  await press(creature()); expect(bubble()).toContain('Mornings are for making.');
-  await wait(); expect(bubble(), 'it did not go back to the first line').toBe(first);
+  await press(creature()); expect(bubble()).toContain(stays);
+  await wait(); expect(bubble(), 'it left by itself').toContain(stays);
 }, 25_000);
 it('says nothing where what waits cannot be read, and asks for it again at the next press', async () => {
   vi.mocked(listClaims).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ claims: [claim(1)], more: false });

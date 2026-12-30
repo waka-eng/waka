@@ -3,8 +3,11 @@
  * the person moved it; 2026-12-28) ═══════════════════════════════════════
  *
  * A whisper goes after four seconds: a link was copied, an answer was kept.
- * "Saved" alone is one too, and passes in its own time. It says nothing to
- * read twice, and what stood before the save comes back.
+ *
+ * "SAVED" STANDS UNTIL THEY PRESS (2026-12-30). It passed after twenty seconds and
+ * what stood before the save came back by itself: over a save WAKA had no line for,
+ * the sentence about the one BEFORE it, named a guess and with faces to press. It
+ * read as the answer to what they had just written. What stood is one press away.
  *
  * WHAT WAKA SAYS OF THE SAVE IS NOT A WHISPER. It had twenty seconds, and then
  * went by itself in the middle of being read. Once it has been said it is a
@@ -19,8 +22,7 @@ import { wroteBefore } from './same-words';
 import { dateWords } from './words';
 
 export const LINE_STAY_MS = 4_000;
-/* Twenty seconds since the save became a question (founder meeting,
-   2026-11-20): an invitation to talk has to stay long enough to be taken. */
+/* With an earlier save in hand, as long as it is looked for (`lookedEnough`). */
 export const KEPT_STAY_MS = 20_000;
 
 /* ═══ HOW LONG "SAVED" WAITS FOR ITS REACTION (founder, 2026-11-28;
@@ -59,15 +61,6 @@ export function reactionLooks(media: boolean): number[] {
     something nobody was writing. "Saved" is what is true, and it stands alone. */
 export const lookedEnough = (answer: SaveReaction, waitedMs: number) =>
   answer.phase === 'pending' && (answer.later === true || waitedMs >= KEPT_STAY_MS && Boolean(answer.link));
-
-/** Milliseconds left for a whisper, from when it began. `looking`: "Saved" is
-    waiting for its line. */
-export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs: number }): number {
-  if (!input.kept) return LINE_STAY_MS;
-  /* The look ends by itself; this is only for a read that never comes back. */
-  if (input.looking) return Math.max(0, REACTION_WAIT_MS + KEPT_STAY_MS - input.elapsedMs);
-  return Math.max(LINE_STAY_MS, KEPT_STAY_MS - input.elapsedMs);
-}
 
 /**
  * ═══ WHAT THE BUBBLE SHOWS AFTER "SAVED" (founder, 2026-12-26) ═══════════
@@ -123,8 +116,8 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
 export type SavedMoment =
   | { kind: 'looking'; at: 'comparing' | 'reading' | 'thinking' }
   /** `own`: the new save's words as the server shows them, the string its lit words are read in. */
-  | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; /** These very words, on another day (`wroteBefore`). */ again?: true; asks?: readonly string[] }
-  | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
+  | { kind: 'link'; does?: string; save: CloseSave; own?: string; why: string | null; kept: boolean; /** These very words, on another day (`wroteBefore`). */ again?: true; asks?: readonly string[] }
+  | { kind: 'thought'; line: string; /** What it does, in its writer's own word (`line-answers`). */ does?: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
   | { kind: 'help'; now: boolean }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
@@ -132,7 +125,8 @@ export type SavedMoment =
    "Saved" is said, so the sentence does not change twice; and not for longer. */
 const CHECK_MS = REACTION_FAST_MS;
 export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading = false, waitedMs = 0): SavedMoment | null {
-  if (!answer) return null;
+  /* A picture is read first, whatever the server says next: said from the start (see `READ_MS`). */
+  if (!answer) return reading && !gaveUp ? { kind: 'looking', at: 'reading' } : null;
   const own = answer.own ? { own: answer.own.words } : {};
   if (answer.phase === 'pending') {
     if (answer.saved) return null;
@@ -143,13 +137,21 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
   }
   if (answer.phase === 'none' && answer.help) return { kind: 'help', now: answer.help === 'now' };
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
-  const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {};
-  if (thought) return { kind: 'thought', line: thought, ...asks };
-  if (answer.link) return { kind: 'link', save: answer.link.save, ...own, why: answer.link.why, kept: answer.link.keptPromise === true, ...(!answer.link.why && wroteBefore(answer.own?.words ?? '', answer.link.save) ? { again: true as const } : {}), ...(answer.link.why ? asks : {}) };
+  const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {}, does = answer.phase === 'ready' && answer.does ? { does: answer.does } : {};
+  if (thought) return { kind: 'thought', line: thought, ...asks, ...does };
+  if (answer.link) return { kind: 'link', save: answer.link.save, ...own, why: answer.link.why, kept: answer.link.keptPromise === true, ...(!answer.link.why && wroteBefore(answer.own?.words ?? '', answer.link.save) ? { again: true as const } : {}), ...(answer.link.why ? { ...asks, ...does } : {}) };
   const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
   if (ask) return { kind: 'ask', ask };
   return null;
 }
+
+/* ═══ NEVER TWO SENTENCES IN THE TIME IT TAKES TO READ THE FIRST (2026-12-30) ═══ "I'll put the
+   photo in here." stood for a tenth of a second and was "Saved. Let me read it first.": nobody could
+   read it, and it flickered. What the server is quick with waits until what stands has been read. */
+const READ_MS = { saved: 1_200, looking: 1_600 } as const;
+export const readFor = (moment: SavedMoment | null): number => moment === null ? READ_MS.saved : moment.kind === 'looking' ? READ_MS.looking : 0;
+/** Where somebody answers is never held back, nor quiet over words of pain. */
+export const saidAtOnce = (moment: SavedMoment | null, answer: SaveReaction | null): boolean => moment?.kind === 'help' || answer?.phase === 'none' && Boolean(answer.still);
 
 /** Whether what is shown is final: nothing more is looked for. */
 export const momentSettled = (answer: SaveReaction) => answer.phase !== 'pending';

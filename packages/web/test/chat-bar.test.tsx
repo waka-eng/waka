@@ -252,12 +252,12 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
 
   /* THE HOME BAR'S PILL (2026-11-09): "Save an inspiration…" is words alone,
      the picture and the mic are glyphs alone, decorative and hidden, so each
-     is named by its whole act (and titled with it, for a pointer). The round
-     Chat is a glyph with a name. */
+     is named by its whole act (and titled with it, for a pointer). The two outer
+     places are their word and no glyph (2026-12-30). */
   /* A BUTTON AGAIN (founder, 2026-12-27: "이거 커지기 보다 그냥 노트 화면
      열던게 나았던거 같음"). For one day the words were a field; the pill's
      words are the door to the notepad, and never an input. */
-  it('reads Saves, then "Save" with a hidden picture and mic glyph, then the round Chat', async () => {
+  it('reads Saves, then "Save" with a hidden picture and mic glyph, then the word Chat', async () => {
     world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
     expect(homeBarShape(world!.container)).toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
     const named = (name: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-row button')]
@@ -269,7 +269,8 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     expect(thought!.textContent!.trim(), 'the pill reads more than its one word').toBe('New');
     expect(thought!.querySelector('svg'), 'New inspiration carries a glyph').toBeNull();
     expect(world!.container.querySelector('.waka-home-bar-row textarea, .waka-home-bar-row input:not([type="file"])'), 'home\'s bar holds a field').toBeNull();
-    for (const [name, kind] of [['Save a screenshot', 'photo'], ['Save your voice', 'record'], ['Chat', 'bubble']] as const) {
+    for (const name of ['Inspirations', 'Chat']) { expect(named(name)!.textContent, `${name} is not said`).toBe(name); expect(named(name)!.querySelector('svg'), `${name} is drawn as well`).toBeNull(); }
+    for (const [name, kind] of [['Save a screenshot', 'photo'], ['Save your voice', 'record']] as const) {
       const button = named(name);
       expect(button, `no home bar button reads ${name}`).toBeTruthy();
       const glyphs = button!.querySelectorAll('svg');
@@ -278,7 +279,7 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
       expect(glyph.getAttribute('data-home-action-icon')).toBe(kind);
       expect(glyph.getAttribute('aria-hidden')).toBe('true');
       expect(button!.textContent!.trim(), `${name} shows words beside its glyph`).toBe('');
-      if (name !== 'Chat') expect(button!.getAttribute('title'), `${name} has no tooltip`).toBe(name);
+      expect(button!.getAttribute('title'), `${name} has no tooltip`).toBe(name);
     }
     await pressHomeBar(world!.container, 'Chat'); await settle();
     expect(world!.container.querySelector('.chat-past')?.getAttribute('aria-label')).toBe('Past chats');

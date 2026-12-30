@@ -68,6 +68,8 @@ export interface TiroRecordingExtractionInput {
   noteId: string;
   titleHint: string | null;
   paragraphs: unknown[];
+  /** How many parts were locked, and so are not among them. */
+  locked: number;
   summaryHint: string | null;
 }
 
@@ -94,11 +96,8 @@ function resolveApiKey(deps: TiroClientDeps = {}): string | null {
 }
 
 /** True iff `TIRO_API_KEY` is present and matches Tiro's `{id}.{secret}` shape. */
-export function tiroConfigured(depsOrEnv: TiroClientDeps | Record<string, string | undefined> = process.env): boolean {
-  if ('apiKey' in depsOrEnv || 'env' in depsOrEnv || 'fetchImpl' in depsOrEnv) {
-    return resolveApiKey(depsOrEnv as TiroClientDeps) !== null;
-  }
-  return resolveApiKey({ env: depsOrEnv as Record<string, string | undefined> }) !== null;
+export function tiroConfigured(deps: TiroClientDeps = {}): boolean {
+  return resolveApiKey(deps) !== null;
 }
 
 export function isValidTiroId(value: string): boolean {
@@ -208,9 +207,8 @@ async function tiroFetchText(
   const fetchImpl = deps.fetchImpl ?? fetch;
   const url = `${TIRO_API_ORIGIN}${path}`;
 
-  let response: Response;
   try {
-    response = await fetchImpl(url, {
+    const response = await fetchImpl(url, {
       method: 'GET',
       redirect: 'error',
       headers: {
@@ -219,26 +217,25 @@ async function tiroFetchText(
       },
       signal: combinedSignal,
     });
+    if (response.status === 401 || response.status === 403) {
+      throw new TiroClientError('tiro_key_refused', 'Tiro rejected the configured API key.');
+    }
+    if (response.status === 404) {
+      throw new TiroClientError('tiro_not_found', 'Tiro recording or workspace was not found.');
+    }
+    if (!response.ok) {
+      throw new TiroClientError('tiro_unavailable', 'Tiro is temporarily unavailable.');
+    }
+    /* Inside the clock: an answer that starts and never ends is no answer. */
+    const { text, bytes } = await readBoundedResponseText(response, budget.remainingBytes);
+    budget.remainingBytes = Math.max(0, budget.remainingBytes - bytes);
+    return text;
   } catch (error) {
     if (error instanceof TiroClientError) throw error;
     throw new TiroClientError('tiro_unavailable', 'Could not reach Tiro right now.');
   } finally {
     clearTimeout(timer);
   }
-
-  if (response.status === 401 || response.status === 403) {
-    throw new TiroClientError('tiro_key_refused', 'Tiro rejected the configured API key.');
-  }
-  if (response.status === 404) {
-    throw new TiroClientError('tiro_not_found', 'Tiro recording or workspace was not found.');
-  }
-  if (response.status === 429 || response.status >= 500 || !response.ok) {
-    throw new TiroClientError('tiro_unavailable', 'Tiro is temporarily unavailable.');
-  }
-
-  const { text, bytes } = await readBoundedResponseText(response, budget.remainingBytes);
-  budget.remainingBytes = Math.max(0, budget.remainingBytes - bytes);
-  return text;
 }
 
 async function tiroFetchJson(
@@ -253,6 +250,35 @@ async function tiroFetchJson(
     return JSON.parse(text);
   } catch {
     throw new TiroClientError('tiro_unavailable', 'Tiro returned an unreadable response.');
+  }
+}
+
+function firstIdString(obj: Record<string, unknown>, keys: readonly string[]): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === 'string' && val.trim()) return val.trim();
+    if (typeof val === 'number' && Number.isSafeInteger(val) && val >= 0) return String(val);
+  }
+  return null;
+}
+
+function extractPlainTextFromRichNode(node: unknown, out: string[], depth = 0): void {
+  if (depth > 20 || node === null || node === undefined) return;
+  if (typeof node === 'string') {
+    const trimmed = node.trim();
+    if (trimmed) out.push(trimmed);
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const child of node) extractPlainTextFromRichNode(child, out, depth + 1);
+    return;
+  }
+  if (!isRecord(node)) return;
+  if (typeof node.text === 'string' && node.text.trim()) {
+    out.push(node.text.trim());
+  }
+  if (node.content !== undefined) {
+    extractPlainTextFromRichNode(node.content, out, depth + 1);
   }
 }
 
@@ -379,6 +405,7 @@ export async function fetchTiroRecordingForExtraction(
 
   const encodedNoteId = encodeURIComponent(validNoteId);
   const paragraphs: unknown[] = [];
+  let locked = 0;
   let titleHint: string | null = null;
   let cursor: string | null = null;
   const seenCursors = new Set<string>();
@@ -396,7 +423,10 @@ export async function fetchTiroRecordingForExtraction(
 
     const rows = arrayFromEnvelope(payload, ['content', 'paragraphs', 'items', 'data']);
     for (const row of rows) {
-      if (isRecord(row) && row.locked === true) continue;
+      if (isRecord(row) && row.locked === true) {
+        locked++;
+        continue;
+      }
       paragraphs.push(row);
     }
 
@@ -426,19 +456,33 @@ export async function fetchTiroRecordingForExtraction(
       );
       const summaries = arrayFromEnvelope(summaryList, ['content', 'summaries', 'items', 'data']);
       const firstSummary = summaries.find((item): item is Record<string, unknown> => isRecord(item));
-      const summaryId = firstSummary ? firstString(firstSummary, ['summaryId', 'guid', 'id']) : null;
+      const summaryId = firstSummary ? firstIdString(firstSummary, ['summaryId', 'guid', 'id']) : null;
       if (summaryId && isValidTiroId(summaryId) && budget.deadlineMs - now() >= 800) {
-        const plain = await tiroFetchText(
+        const rawSummary = await tiroFetchText(
           `/v1/external/notes/${encodedNoteId}/summaries/${encodeURIComponent(summaryId)}?format=text/plain`,
-          'text/plain',
+          'application/json',
           apiKey,
           budget,
           options.signal,
           deps,
         );
-        const trimmed = plain.trim();
-        if (trimmed) {
-          summaryHint = trimmed.slice(0, EXTRACT_MAX_HINT_CHARS);
+        let hintText = rawSummary.trim();
+        if (hintText.startsWith('{') || hintText.startsWith('[')) {
+          try {
+            const parsedSummary = JSON.parse(hintText) as unknown;
+            const parts: string[] = [];
+            if (isRecord(parsedSummary) && parsedSummary.content !== undefined) {
+              extractPlainTextFromRichNode(parsedSummary.content, parts);
+            } else {
+              extractPlainTextFromRichNode(parsedSummary, parts);
+            }
+            hintText = parts.join('\n').trim();
+          } catch {
+            // keep raw text fallback
+          }
+        }
+        if (hintText) {
+          summaryHint = hintText.slice(0, EXTRACT_MAX_HINT_CHARS);
         }
       }
     } catch {
@@ -450,6 +494,7 @@ export async function fetchTiroRecordingForExtraction(
     noteId: validNoteId,
     titleHint,
     paragraphs,
+    locked,
     summaryHint,
   };
 }

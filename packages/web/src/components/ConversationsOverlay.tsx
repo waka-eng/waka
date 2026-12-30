@@ -454,17 +454,17 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
             (founder, 2026-12-27: "새 대화도 버튼 좀 쓸데없이 큰 듯") ═══ New
             chat was a pill of two words floating at the centre with the
             "<" 240px to its left. It is home's own round Chat now: the same
-            door, the same glyph, the same 64px circle of the raised
+            door, the same 64px circle of the raised
             material, at the end of the bar's line, which is the column's
             right edge; the "<" is at the line's start, the column's left
-            edge, where every page keeps it. Its name is its label and its
-            tooltip. */}
+            edge, where every page keeps it. Its two words stand in it where a
+            bare bubble was (2026-12-30, as home's own). */}
         <ChatBar locale={locale} onBack={onBack} className="chat-list-bar"
           /* ONE NEW CHAT ON A PAGE (2026-12-28): with nothing listed the
              page's own word is it, and the round door beside it was the
              same press twice. */
-          action={phase === "ready" && rows.length === 0 ? undefined : <button ref={foot} type="button" className="chat-list-new waka-home-bar-round" aria-label={say("worldConversationNew")} title={say("worldConversationNew")}
-            onClick={() => onOpen(null)}><HomeActionIcon kind="bubble" /></button>} />
+          action={phase === "ready" && rows.length === 0 ? undefined : <button ref={foot} type="button" className="chat-list-new waka-home-bar-round"
+            onClick={() => onOpen(null)}><span>{say("worldConversationNew")}</span></button>} />
       </DialogSurface>
     </div>
   );

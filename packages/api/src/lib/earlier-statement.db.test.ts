@@ -251,7 +251,7 @@ describe('a principle they said yes to', () => {
     const [held] = await principle(who.profileId, '밥은 같이 먹어요.');
     expect(await says(who.profileId)).toBe(OLD);
     await t.sql`UPDATE top_of_mind_entries SET dismissed_at=now() WHERE id=${who.lines[OLD]!}`;
-    expect(await first(who.profileId)).toEqual({ principleId: held!.id, text: '밥은 같이 먹어요.', groundSaves: [] });
+    expect(await first(who.profileId)).toEqual({ principleId: held!.id, text: '밥은 같이 먹어요.', inCommon: null, groundSaves: [] });
   });
   it('is never one that is only proposed, in doubt, from before WAKA asked, or in another language', async () => {
     const who = await person([]);
@@ -330,7 +330,8 @@ describe('what else can be said first on a later day', () => {
       const who = await back(said);
       expect(await also(who.profileId), `${days} days`).toEqual([null]);
       await t.sql`UPDATE inspirations SET tender = false WHERE id = ${who.saves[1]!}`;
-      expect(await also(who.profileId), 'one judged no is theirs to meet again').toEqual([[OLD]]);
+      /* Until 2026-12-30 a reader's no brought it back. It can miss an illness told plainly, so our lists are asked whatever it said (`isTender`). */
+      expect(await also(who.profileId), 'a reader that heard nothing does not outweigh our lists').toEqual([null]);
     }
   });
   /* The two rules meet (2026-12-29): the turn an earlier line takes, and what they answered. */

@@ -10,6 +10,7 @@
  *   quiet    the first time they have been home, and saved nothing, for five days: the one
  *            they picked, once, with one small act.
  *   stayed   three weeks on, until two months: the one they picked. What became of it?
+ *            Asked only of something to do; else it comes back plainly (`meansToDo`).
  *
  * ONLY WHAT THEY PRESSED COMES BACK BY ITSELF. No rule here can know what an inspiration
  * says, so WAKA lifts none of them on its own, and nowhere asks whether an old one still
@@ -36,10 +37,12 @@
  */
 import { and, asc, eq, gte, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 
-import { broughtBack, inspirations, type BroughtBackAnswer, type BroughtBackKind } from '../db/index.js';
+import { broughtBack, inspirations, lineReactions, type BroughtBackAnswer, type BroughtBackKind } from '../db/index.js';
+import { meansToDo } from '../../../web/src/lib/line-asks.js';
 import { fitToShow } from './fit-to-show.js';
 import type { getDb } from './db.js';
 import { letters } from './shared-words.js';
+import { together } from './together.js';
 import { clearOfTender, notTender } from './tender.js';
 import { readWeekReading, WEEK_READING_MIN_SAVES, weekSaves, type WeekReadingView } from './week-reading.js';
 
@@ -157,7 +160,17 @@ type Asking = { /** `ASKS_ANYBODY`, for the tests that hold what it would do. */
 
 /** What stands to be brought back now, or nothing. Reads only. `today`: the start of their own day. */
 export async function readBroughtBack(db: Reader, profileId: string, { today, now = new Date(), programs, anybody = ASKS_ANYBODY }: Asking): Promise<BroughtBackView | null> {
+  return standing(db, profileId, programs ? await lastProgram(db, profileId, now) : null, { today, now, anybody });
+}
+
+/** Home's own question: that they are here is written beside it, the program looked up once for both. */
+export async function openBroughtBack(db: Db, profileId: string, { today, now = new Date(), programs, anybody = ASKS_ANYBODY }: Asking): Promise<BroughtBackView | null> {
   const program = programs ? await lastProgram(db, profileId, now) : null;
+  const [, back] = await together(() => noteHere(db, profileId, program, now), () => standing(db, profileId, program, { today, now, anybody }));
+  return back;
+}
+
+async function standing(db: Reader, profileId: string, program: Program | null, { today, now, anybody }: { today: Date; now: Date; anybody: boolean }): Promise<BroughtBackView | null> {
   const daysHome = program ? (now.getTime() - program.home.getTime()) / DAY : Infinity;
   if (program && daysHome < STAYED_UNTIL_DAY) return ofProgram(db, profileId, program, daysHome, today, now);
   return anybody ? alone(db, profileId, today, now) : null;
@@ -172,22 +185,22 @@ export async function theirOwnFirst(db: Reader, profileId: string, { today, bega
 async function ofProgram(db: Reader, profileId: string, program: Program, daysHome: number, today: Date, now: Date): Promise<BroughtBackView | null> {
   const kind = daysHome < 0 ? 'evening' : daysHome < WEEK_UNTIL_DAY ? 'week' : daysHome >= STAYED_FROM_DAY ? 'stayed' : daysHome >= QUIET_AFTER_DAYS ? 'quiet' : null;
   if (!kind) return null;
-  const rows = await db.select().from(broughtBack).where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.groupId, program.groupId)));
+  const week = () => ownWords(db, profileId, and(gte(inspirations.createdAt, new Date(program.first.getTime() - DAY)), lt(inspirations.createdAt, program.home)));
+  const [rows, ofWeek, reading] = await together(() => db.select().from(broughtBack).where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.groupId, program.groupId))),
+    () => kind === 'evening' ? week() : [], () => kind === 'week' ? readWeekReading(db, profileId, program.groupId) : null);
   const mine = rows.filter(row => row.kind === kind), picked = rows.find(row => row.answer === 'picked')?.inspirationId ?? null;
   const base = { kind, groupId: program.groupId } as const;
-  const week = () => ownWords(db, profileId, and(gte(inspirations.createdAt, new Date(program.first.getTime() - DAY)), lt(inspirations.createdAt, program.home)));
   /* The one they picked, while it may still come back; silently nothing when it may not. */
   const held = async () => picked ? (await week()).find(row => row.id === picked) ?? null : null;
 
   if (kind === 'evening') {
     const passed = new Set(mine.filter(row => row.answer === 'passed').map(row => row.inspirationId));
     if (picked || passed.size >= LOOK_MOST) return null;
-    const items = inTurn(await week(), program.zone, READ_MOST).filter(row => !passed.has(row.id)).slice(0, LOOK_MOST - passed.size);
+    const items = inTurn(ofWeek, program.zone, READ_MOST).filter(row => !passed.has(row.id)).slice(0, LOOK_MOST - passed.size);
     return items.length ? { ...base, items: items.map(row => view(row)) } : null;
   }
   if (kind === 'week') {
     if (mine.some(row => row.shownAt < today)) return null;
-    const reading = await readWeekReading(db, profileId, program.groupId);
     if (reading) return reading.verdict ? null : { ...base, items: [], reading: { id: reading.id, body: reading.body, verdict: null, novelty: null } };
     /* Nothing is written for them unasked: the press asks, as it does on their week's own page. */
     return (await weekSaves(db, profileId, program.groupId)).length >= WEEK_READING_MIN_SAVES ? { ...base, items: [], reading: null } : null;
@@ -203,6 +216,9 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
   const first = mine.reduce<Date | null>((least, row) => !least || row.shownAt < least ? row.shownAt : least, null);
   if (first && now.getTime() - first.getTime() > STAYED_STANDS_DAYS * DAY) return null;
   const item = mine.some(row => row.answer) ? null : await held();
+  /* One that gave them nothing to do is not asked about. It comes back as a memo does, in the first of those days and
+     never counted as a question; whatever they have felt at it, they have answered. */
+  if (item && !meansToDo(item.text) && (daysHome >= STAYED_FROM_DAY + STAYED_STANDS_DAYS || await feltAt(db, profileId, item.id))) return null;
   return item ? { ...base, items: [view(item)] } : null;
 }
 
@@ -215,9 +231,13 @@ async function alone(db: Reader, profileId: string, today: Date, now: Date): Pro
   if (!standing && rows.some(row => (row.answeredAt ?? row.shownAt) > monthAgo)) return null;
   const asked = new Set(rows.map(row => row.inspirationId)), pressed = await holds(db, profileId);
   const own = (await ownWords(db, profileId, lt(inspirations.createdAt, monthAgo))).reverse();
-  const item = standing ? own.find(row => row.id === standing.inspirationId) : own.filter(row => pressed.has(row.id) && !asked.has(row.id)).sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)))[0];
+  const item = standing ? own.find(row => row.id === standing.inspirationId) : own.filter(row => pressed.has(row.id) && !asked.has(row.id) && meansToDo(row.text)).sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)))[0];
   return item ? { kind: 'alone', groupId: null, items: [view(item)] } : null;
 }
+
+/** Whether they have pressed a face at this memo (`line-reactions.ts`). */
+const feltAt = async (db: Pick<Db, 'select'>, profileId: string, id: string): Promise<boolean> =>
+  (await db.select({ id: lineReactions.id }).from(lineReactions).where(and(eq(lineReactions.profileId, profileId), eq(lineReactions.saveId, id))).limit(1)).length > 0;
 
 export type BroughtResult = 'kept' | 'missing' | 'closed';
 
@@ -254,8 +274,8 @@ export async function answerBrought(db: Db, profileId: string, input: { kind: ke
 }
 
 /** They opened WAKA while the program's question stood: once, so a program can be told how many never did. */
-export async function markHere(db: Db, profileId: string, now = new Date()): Promise<void> {
-  const program = await lastProgram(db, profileId, now), days = program ? (now.getTime() - program.home.getTime()) / DAY : -1;
+async function noteHere(db: Db, profileId: string, program: Program | null, now: Date): Promise<void> {
+  const days = program ? (now.getTime() - program.home.getTime()) / DAY : -1;
   if (!program || days < STAYED_FROM_DAY || days >= STAYED_UNTIL_DAY) return;
   await db.insert(broughtBack).values({ profileId, groupId: program.groupId, kind: 'here', shownAt: now }).onConflictDoNothing();
 }

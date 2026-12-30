@@ -41,7 +41,7 @@ import { settleAfterArrival } from "./arrival";
 import { launchChromium } from "./browser";
 import { openTheNotepad, saveAnInspiration } from "./keep";
 
-const DEFAULT_BASE = "http://127.0.0.1:3010";
+const DEFAULT_BASE = "http://localhost:3010";
 const PASSWORD = "answers-the-hand-1";
 
 /**

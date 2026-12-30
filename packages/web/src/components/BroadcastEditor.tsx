@@ -9,11 +9,12 @@ import { useState, type ReactNode, type RefObject } from "react";
 
 import type {
   ApiAuthoredBroadcastList,
+  ApiBroadcastCardCheck,
   ApiBroadcastItemInput,
   ApiBroadcastItemKind,
 } from "../lib/api/lists";
 import { parseBulkPaste } from "../lib/broadcast-lists";
-import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
+import { formatMessage, t, type MessageKey, type SupportedLocale } from "../lib/i18n";
 import { inKorean, phrasesAfter } from "../lib/talk-words";
 import { textLang } from "../lib/text-lang";
 import { PhraseBreaks } from "./PhraseBreaks";
@@ -35,6 +36,8 @@ interface DraftItemRow {
   stored?: string;
   /** The pieces of a chosen line a student can press, as they stand. */
   phrases?: string[];
+  /** What WAKA could not settle about a card it made from a talk, until somebody has looked. */
+  look?: ApiBroadcastCardCheck["look"];
 }
 
 /** What the speaker said yes to: the words, and the name on them. */
@@ -196,6 +199,38 @@ export function validateBroadcastItems(
   return { ok: true, items: out };
 }
 
+const LOOK_AT = {
+  number: "adminCardLookNumber", speaker: "adminCardLookSpeaker", name: "adminCardLookName", alone: "adminCardLookAlone",
+} as const satisfies Record<ApiBroadcastCardCheck["look"][number], MessageKey>;
+
+/** Under a card made from a talk: the line it came from, and what to look at before sharing it. */
+function CardOrigin({ locale, origin, look, disabled, onLooked }: {
+  locale: SupportedLocale;
+  origin?: Pick<ApiBroadcastCardCheck, "quote" | "speaker">;
+  look: ApiBroadcastCardCheck["look"];
+  disabled: boolean;
+  onLooked: () => void;
+}): JSX.Element {
+  return (
+    <div className={look.length > 0 ? "waka-adm-origin waka-adm-origin--look" : "waka-adm-origin"} data-card-origin>
+      {origin ? (
+        <p className="waka-adm-origin-said">
+          <span className="waka-adm-origin-who">{origin.speaker ? <span lang={textLang(origin.speaker)}>{origin.speaker}</span> : t(locale, "adminCardFromTalk")}</span>
+          <q lang={textLang(origin.quote)}>{origin.quote}</q>
+        </p>
+      ) : null}
+      {look.length > 0 ? (
+        <div className="waka-adm-origin-look">
+          <span>{look.map((one) => t(locale, LOOK_AT[one])).join(" ")}</span>
+          <button type="button" className="waka-adm-btn waka-adm-btn--sm" data-act="card-looked" disabled={disabled} onClick={onLooked}>
+            {t(locale, "adminCardLooked")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function BroadcastEditor({
   locale,
   editor,
@@ -211,6 +246,7 @@ export function BroadcastEditor({
   underTalk,
   pasteFieldRef,
   extractPanel = null,
+  origins,
   onChangeEditor,
   onChangeBulkRaw,
   onToggleBulk,
@@ -233,6 +269,8 @@ export function BroadcastEditor({
   underTalk?: ReactNode;
   pasteFieldRef?: RefObject<HTMLTextAreaElement>;
   extractPanel?: JSX.Element | null;
+  /** The line of the talk each card was made from, by row. Held in memory only. */
+  origins?: ReadonlyMap<string, Pick<ApiBroadcastCardCheck, "quote" | "speaker">>;
   onChangeEditor: (next: BroadcastEditorState) => void;
   onChangeBulkRaw: (next: string) => void;
   onToggleBulk: () => void;
@@ -355,6 +393,9 @@ export function BroadcastEditor({
         lang={textLang(row.body)}
         onChange={(event) => updateItem(row.key, { body: event.target.value, ...(row.fromTalk && event.target.value.trim() ? { phrases: phrasesAfter(row.phrases, event.target.value) } : {}) })}
       />
+      {origins?.has(row.key) || row.look?.length ? (
+        <CardOrigin locale={locale} origin={origins?.get(row.key)} look={row.look ?? []} disabled={disabled} onLooked={() => updateItem(row.key, { look: undefined })} />
+      ) : null}
       {row.fromTalk && row.body.trim() ? (
         <PhraseBreaks phrases={phrasesAfter(row.phrases, row.body)} disabled={disabled} locale={locale} onChange={(phrases) => updateItem(row.key, { phrases })} />
       ) : null}

@@ -149,12 +149,12 @@ it('sizes every step of its words by the reader\'s own text size', () => {
 
 /* The last pass (2026-12-29): the bubble's room, the notepad's bar, settings, saving. */
 class Sizes { observe() {} unobserve() {} disconnect() {} }
-function Asks({ way, tall }: { way: (need: number | null, stay?: boolean) => 'clear'; tall: number }): JSX.Element {
+function Asks({ way, tall, answers }: { way: (need: number | null, stay?: boolean) => 'clear'; tall: number; answers?: number }): JSX.Element {
   const place = useRef<HTMLDivElement>(null);
   useSpaceForWords(place, true, way);
   return <div ref={place}><div className="jar-char-bubble" key={tall}><span className="jar-char-bubble-body" ref={node => { if (node) Object.defineProperty(node, 'offsetHeight', { value: 200 }); }}>
     <span className="jar-char-bubble-reading" ref={node => { if (node) { Object.defineProperty(node, 'scrollHeight', { value: tall }); Object.defineProperty(node, 'clientHeight', { value: 50 }); } }}>words</span>
-  </span></div></div>;
+  </span></div>{answers ? <div className="waka-under-acts"><span className="jar-char-bubble-acts" ref={node => { if (node) Object.defineProperties(node, { offsetTop: { value: 96, configurable: true }, offsetHeight: { value: answers, configurable: true } }); }} /></div> : null}</div>;
 }
 it('gives the words room over WAKA only when text is larger, and does not go back up for a shorter line', async () => {
   vi.stubGlobal('ResizeObserver', Sizes);
@@ -164,19 +164,18 @@ it('gives the words room over WAKA only when text is larger, and does not go bac
     expect(way, 'at the usual size WAKA moved').not.toHaveBeenCalled();
     document.documentElement.style.fontSize = '32px';
     await draw(<Asks way={way} tall={251} />); await later(50);
-    expect(way).toHaveBeenLastCalledWith(401, true);
+    expect(way).toHaveBeenLastCalledWith(409, true);
     await draw(<Asks way={way} tall={60} />); await later(50);
-    expect(way, 'it went up and down with each dot').toHaveBeenLastCalledWith(401, true);
+    expect(way, 'it went up and down with each dot').toHaveBeenLastCalledWith(409, true);
   } finally { document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
 });
 it('never puts WAKA so low that its answers lie under the save bar', async () => {
   vi.stubGlobal('ResizeObserver', Sizes);
   const way = vi.fn(() => 'clear' as const), foot = document.createElement('div');
-  foot.innerHTML = '<div class="waka-under-acts"><span class="jar-char-bubble-acts"></span></div><div class="waka-home-bar"></div>'; document.body.append(foot);
+  foot.innerHTML = '<div class="waka-home-bar"></div>'; document.body.append(foot);
   foot.querySelector('.waka-home-bar')!.getBoundingClientRect = () => ({ top: 572 }) as DOMRect;
-  Object.defineProperty(foot.querySelector('.jar-char-bubble-acts'), 'offsetHeight', { value: 68 });
   document.documentElement.style.fontSize = '32px';
-  try { await draw(<Asks way={way} tall={250} />); await later(50); expect(way).toHaveBeenLastCalledWith(332, true); }
+  try { await draw(<Asks way={way} tall={250} answers={68} />); await later(50); /* the bar, less the answers' end (164), half of WAKA, 12 to it and 8 of night */ expect(way).toHaveBeenLastCalledWith(328, true); }
   finally { foot.remove(); document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
 });
 

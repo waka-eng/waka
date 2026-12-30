@@ -10,6 +10,8 @@
  * none). It mounts through `helpers/archive`. The days, the place and the hook
  * are real.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -17,6 +19,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { Archive } from './helpers/archive';
 import type { ApiProgramLine } from '../src/lib/api/lists';
+import { atTheirOwn, type ListViewState } from '../src/lib/list-view-state';
 import { firstOpen, programMonths } from '../src/lib/program-days';
 import { notifyBroadcastFeedChanged } from '../src/lib/use-together-door';
 
@@ -63,6 +66,16 @@ it('lists a session over with nothing yet, for a week, and never one to come or 
   expect(shape([line('late', 'm1')], seat.moments, NOW + 9 * 24 * HOUR)).toEqual([['2027-01-18', 'Opening:late']]);
   const theirs = [talk('t', 'Tour', '2027-01-20T01:00:00.000Z', { groupingId: 'x', mine: false }), talk('u', 'Mine', '2027-01-20T02:00:00.000Z', { groupingId: 'x', mine: true })] as never;
   expect(shape([], theirs)).toEqual([['2027-01-20', 'Mine:']]);
+});
+/* January 10 walked again (2026-12-30): in the hall the place showed the talk before, with "아직 없어요"
+   under it, and no way to the one they sat in. */
+it('has the session going on now on top, from its first minute to its last', () => {
+  const now = [talk('n', 'Now', '2027-01-20T05:00:00.000Z')] as never, begins = Date.parse('2027-01-20T05:00:00.000Z');
+  const on = (at: number) => programMonths({ ...seat, moments: now }, [], at).flatMap((month) => month.days).flatMap((day) => day.sessions).map((one) => one.on ?? false);
+  expect(on(begins - 1)).toEqual([]);
+  expect(on(begins)).toEqual([true]);
+  expect(on(begins + HOUR - 1)).toEqual([true]);
+  expect(on(begins + HOUR)).toEqual([false]);
 });
 it('stands a list of no session, or of one taken off, on the day it was sent under its own title', () => {
   expect(shape([line('f', null)], [])).toEqual([['2027-01-20', 'Read before you come:f']]);
@@ -174,6 +187,14 @@ it('stays on the place they chose when the page is loaded again', async () => {
   await show(null, { viewState: view, programs: { seats: [], asked: false, list: null, onAdded } });
   await show(null, { viewState: view });
   expect(host.querySelector('[data-shelf="g1"]')?.getAttribute('aria-selected')).toBe('true');
+});
+it('opens their own from the button that says 내 영감, though they left it on a program', () => {
+  const view: ListViewState = { query: '', category: null, scrollTop: 240, place: 'g1' };
+  atTheirOwn(view); expect(view).toMatchObject({ place: undefined, scrollTop: 0 });
+  const own: ListViewState = { query: '', category: null, scrollTop: 240 };
+  atTheirOwn(own); expect(own.scrollTop, 'their own list keeps where it was').toBe(240);
+  const HOME = readFileSync(resolve(import.meta.dirname, '../src/pages/Home.tsx'), 'utf8');
+  expect(HOME).toMatch(/const openSheet = useCallback\(\(\) => \{ atTheirOwn\(listViews\.inspirations\)/);
 });
 it('reads the lines again when they changed, and not by a timer', async () => {
   await show(); const once = net.reads;

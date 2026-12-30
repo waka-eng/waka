@@ -2,7 +2,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. It is a pure function.
  */
 import { expect, it } from 'vitest';
-import { asksOrOffers, guessAsks, tellsToDo } from '../src/lib/line-asks';
+import { lineKind, asksOrOffers, guessAsks, tellsToDo } from '../src/lib/line-asks';
 
 it.each([
   '서점을 하고 싶은데 걸리는 건 돈이고, 책 추천은 이미 통했어요.',
@@ -22,7 +22,8 @@ it.each([
 ])('asks or offers: %s', line => { expect(asksOrOffers(line)).toBe(true); });
 
 it('a guess that ends in a check still says something; one that is a question asks', () => {
-  for (const line of ['Two of these are about leaving. Am I close?', '혼자 정리할 시간이 필요한 것 같아요, 맞아요?', 'You fix things by hand.']) expect(guessAsks(line), line).toBe(false);
+  for (const line of ['Two of these are about leaving. Am I close?', '혼자 정리할 시간이 필요한 것 같아요, 맞아요?', 'You fix things by hand.',
+    '종이 얘기를 적은 걸 보면, 만드는 것보다 보여 주는 쪽이 궁금한가 봐요. 맞나요?', 'From what you wrote, showing is what you are curious about. Am I close?']) { expect(guessAsks(line), line).toBe(false); expect(lineKind(line), line).toBe('says'); }
   for (const line of ['You keep leaving. Where would you stay?', '어디까지 가 보고 싶어요?', 'Am I close?']) expect(guessAsks(line), line).toBe(true);
 });
 

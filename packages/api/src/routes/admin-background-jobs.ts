@@ -1,10 +1,10 @@
 /**
  * Internal background-job observability.
  *
- * Three gates, in order: the namespace only exists when a deployment opts in
- * by environment, the caller must hold a session, and their account email must
- * be on the admin allowlist. Any one of them alone is a single mistake away
- * from exposing a queue.
+ * Four gates, in order: the namespace only exists when a deployment opts in
+ * by environment, the caller must hold a session, it must be the person's own
+ * and not an agent's or a key's, and their account email must be on the admin
+ * allowlist. Any one of them alone is a single mistake away from exposing a queue.
  *
  * What it shows is deliberately thin. A job row carries operational facts —
  * type, status, attempts, timing, the sanitized last error — plus the ids its
@@ -31,7 +31,7 @@ import {
 } from "../db/index.js";
 import { requireAdminUser } from "../lib/admin-auth.js";
 import { getDb } from "../lib/db.js";
-import { type AuthEnv, requireAuth } from "../lib/middleware.js";
+import { type AuthEnv, humanSessionsOnly, requireAuth } from "../lib/middleware.js";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -188,6 +188,7 @@ export function createAdminBackgroundJobsRoutes(
 
   routes.use("*", deps.adminGate ?? requireAdminBackgroundJobsEnabled);
   routes.use("*", deps.authMiddleware ?? requireAuth);
+  routes.use("*", humanSessionsOnly);
   routes.use("*", deps.adminAuthorization ?? requireAdminUser);
 
   routes.get("/", async (c) => {

@@ -7,6 +7,7 @@ import {classifyPreviewFailure} from './production-preview-diagnostics.mjs';
 async function setRuntimeSecret({key,stage,secret,launch=spawn}){
  const label=secret==='OpenAiApiKey'?'OpenAI':secret==='TiroApiKey'?'Tiro':'Turnstile';
  if(!['development','dev','production'].includes(stage))throw new Error(`${label} secret setter requires an explicit development/dev/production stage`);
+ if(secret==='TiroApiKey'&&(key===undefined||key===''))return {stage,secret,passed:true,skipped:true,credentialInArgv:false};
  if(typeof key!=='string'||!key.trim()||key.length>4096||key!==key.trim()||/[\r\n\0]/.test(key)||secret==='TurnstileSecret'&&(!/^[\x21-\x7e]{10,256}$/.test(key)||stage==='production'&&/^[123]x0/.test(key))||secret==='TiroApiKey'&&!/^[\x21-\x7e]{1,128}\.[\x21-\x7e]{8,512}$/.test(key))throw new Error(`${label} key is missing or malformed`);
  const env={...process.env};for(const name of ['OPENAI_API_KEY','OPENAI_API_KEY_DEVELOPMENT','OPENAI_API_KEY_PRODUCTION','SST_SECRET_OpenAiApiKey','WAKA_TURNSTILE_SECRET','TURNSTILE_SECRET_PRODUCTION','SST_SECRET_TurnstileSecret','TIRO_API_KEY','TIRO_API_KEY_DEVELOPMENT','TIRO_API_KEY_PRODUCTION','SST_SECRET_TiroApiKey'])delete env[name];
  let child;

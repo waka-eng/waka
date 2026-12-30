@@ -127,9 +127,8 @@ it("the foot is the way out and then home's round door, each named", async () =>
   const foot = [...host.querySelectorAll<HTMLButtonElement>(".chat-bar.chat-list-bar button")];
   expect(foot.map((node) => node.className)).toEqual(["waka-back chat-back-now", "chat-list-new waka-home-bar-round"]);
   expect(claims, "a bare mark stood across from a round door").toMatch(/\.chat-bar\.chat-list-bar > \.chat-back-now[^{]*\{[^}]*width: var\(--bar-height\);[^}]*border-radius: 50%; background: var\(--waka-raised\)/);
-  expect(foot[1]!.getAttribute("aria-label")).toBe("New chat");
-  expect(foot[1]!.textContent, "the door is a pill of words again").toBe("");
-  expect(foot[1]!.querySelector('[data-home-action-icon="bubble"]'), "it is not home's Chat glyph").not.toBeNull();
+  /* Its words are in the round place itself since 2026-12-30: a bare bubble did not say what it did. */
+  expect(foot[1]!.textContent).toBe("New chat"); expect(foot[1]!.querySelector("svg"), "a drawing stands beside its words").toBeNull();
   await act(async () => foot[1]!.click());
   expect(open).toHaveBeenCalledWith(null);
   await act(async () => foot[0]!.click());

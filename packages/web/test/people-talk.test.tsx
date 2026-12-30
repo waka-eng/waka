@@ -81,6 +81,12 @@ it("what was refused stays in the field and says why, with where help is beside 
 it("pressed again after nothing came back, it is the same message", async () => {
   chat = talk({ asks: [] }); await open(); refuse = { status: 503, code: "" }; await write("hello"); await press("send"); refuse = null; await press("send"); expect(sent).toHaveLength(2); expect(new Set(sent.map(([, body]) => body.id)).size).toBe(1); expect(field().value).toBe("");
 });
+it("what they type while a message is on its way is still there when it has gone", async () => {
+  chat = talk({ asks: [] }); await open(); const real = globalThis.fetch; let go!: () => void; const held = new Promise<void>((next) => { go = next; });
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => { if (path.endsWith("/messages")) await held; return real(path, init); }));
+  await write("hello"); await press("send"); await write("hello and one more thing"); await act(async () => go()); await settle();
+  expect(sent.map(([, body]) => body.body)).toEqual(["hello"]); expect(field().value).toBe("and one more thing");
+});
 it("a message that went through can bring where help is, for the writer", async () => {
   chat = talk({ asks: [] }); help = "도움이 있는 곳"; await open(); await write("words"); await press("send"); expect(q(".waka-people-help")!.textContent).toContain("도움이 있는 곳"); expect(field().value).toBe("");
 });

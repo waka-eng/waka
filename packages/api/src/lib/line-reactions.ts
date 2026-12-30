@@ -37,6 +37,7 @@
  */
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
+import type { Answered } from '../../../web/src/lib/line-does.js';
 import { feltSave, type LineReaction, type LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { askedBefore, feedback, hunches, inspirations, lineReactions, principles, saveReactions, signals, tonightLines, topOfMindEntries, topOfMinds } from '../db/index.js';
 import { chargeReaction } from './chat-rate-limit.js';
@@ -45,7 +46,7 @@ import { feltWords, withWhatWasFelt, type FeltKind } from './felt-thoughts.js';
 import { persistFeedback } from './feedback-write.js';
 import { askedBeforeAvailable } from './asked-before-flag.js';
 import { signalsBehind } from './hunches.js';
-import { reactionSayable, noneTender, notTender } from './tender.js';
+import { groundNotTender, noneTender, notTender, reactionSayable } from './tender.js';
 import { principleProposed } from './principle-proposal.js';
 import { enqueueHunchAfterCorrection, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from './queue.js';
 
@@ -62,6 +63,8 @@ export type ReactionResult = { status: 'kept'; reaction: LineReaction | null } |
 export async function setLineReaction(db: Db, input: { accountId: string; profileId: string; entryId: string;
   /** The words that were in front of them. */
   line: string; kind: LineReactionKind | null;
+  /** What the sentence did, and so which word they pressed (`line-answers.ts`). It changes nothing a face does. */
+  to?: Answered;
   /** The days it already stood first on the device that asks. */
   days?: readonly string[] }): Promise<ReactionResult> {
   const { profileId, kind } = input;
@@ -75,7 +78,7 @@ export async function setLineReaction(db: Db, input: { accountId: string; profil
     if (!line && (kind || !before.length)) return { status: 'missing' };
     if (line && line.body !== input.line) return { status: 'changed' };
     /* Pressed twice on a slow line, or here and there: it is given once. */
-    if (before[0]?.kind === kind && before.length === 1) return { status: 'kept', reaction: { kind: before[0].kind, at: before[0].at.toISOString(), days: before[0].days } };
+    if (before[0]?.kind === kind && before.length === 1) return { status: 'kept', reaction: { kind: before[0].kind, at: before[0].at.toISOString(), days: before[0].days, ...(before[0].saidTo ? { to: before[0].saidTo } : {}) } };
     if (!before.length && !kind) return { status: 'kept', reaction: null };
     await chargeReaction(tx, input.accountId);
     const answers = before.flatMap(row => row.feedbackId ?? []);
@@ -95,9 +98,9 @@ export async function setLineReaction(db: Db, input: { accountId: string; profil
     if (another) await enqueueHunchAfterCorrection(profileId, tx);
     const woke = Boolean(answer || answers.length || another);
     if (!kind || !line) return { status: 'kept', reaction: null, woke };
-    const [row] = await tx.insert(lineReactions).values({ profileId, ...columnFor(line), bodyRevision: line.revision, kind, feedbackId: answer?.id ?? null,
+    const [row] = await tx.insert(lineReactions).values({ profileId, ...columnFor(line), bodyRevision: line.revision, kind, saidTo: input.to ?? null, feedbackId: answer?.id ?? null,
       days: kind === 'moved' ? [...new Set(input.days ?? [])].sort().slice(-DAYS_KEPT) : [] }).returning();
-    return { status: 'kept', reaction: { kind, at: row!.createdAt.toISOString(), days: row!.days }, woke };
+    return { status: 'kept', reaction: { kind, at: row!.createdAt.toISOString(), days: row!.days, ...(row!.saidTo ? { to: row!.saidTo } : {}) }, woke };
   });
   if ('woke' in result && result.woke) await wakeCommittedBackgroundJobs();
   return result.status === 'kept' ? { status: 'kept', reaction: result.reaction } : result;
@@ -134,22 +137,28 @@ async function thoughtOf(tx: Tx, profileId: string, id: string, said: string): P
     .where(and(eq(principles.profileId, profileId), eq(principles.id, id), sql`NOT ${principleProposed()}`)).limit(1);
   return own ? plain('principle', own.body, [], own.revision) : line;
 }
+/** Something WAKA may bring up is still under this pattern: an inspiration, or what they answered about it themselves.
+    A judgement takes away the one it leaves alone (`withdrawFromSignals`), so a pattern on that alone has nothing. */
+const stillStands = (profileId: string) => sql`(EXISTS (SELECT 1 FROM signal_evidence under WHERE under.signal_id = ${signals.id} AND ${noneTender(profileId, sql`ARRAY[under.inspiration_id]`)})
+  OR EXISTS (SELECT 1 FROM signal_review_evidence told WHERE told.signal_id = ${signals.id} AND told.profile_id = ${signals.profileId}))`;
+/* A phone may still hold one of the three from before the inspiration under it was judged to speak of something WAKA
+   leaves alone: a face is not given to it then, as to the other kinds (2026-12-30). */
 async function lineOrGuess(tx: Tx, profileId: string, id: string): Promise<Felt | null> {
   const [line] = await tx.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, revision: topOfMindEntries.bodyRevision, readingId: topOfMindEntries.topOfMindId })
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-    .where(and(eq(topOfMindEntries.id, id), eq(topOfMinds.profileId, profileId))).limit(1);
+    .where(and(eq(topOfMindEntries.id, id), eq(topOfMinds.profileId, profileId), groundNotTender(profileId, topOfMindEntries.groundSaveIds))).limit(1);
   if (line) return { of: 'line', ...line, saveIds: [] };
   const [signal] = await tx.select({ id: signals.id, body: signals.statement, revision: signals.statementRevision }).from(signals)
-    .where(and(eq(signals.id, id), eq(signals.profileId, profileId))).limit(1);
+    .where(and(eq(signals.id, id), eq(signals.profileId, profileId), stillStands(profileId))).limit(1);
   if (signal) return { of: 'pattern', ...signal, readingId: null, saveIds: [] };
   /* One they answered is no guess any more. */
   const [guess] = await tx.select({ id: hunches.id, body: hunches.body, saveIds: hunches.inspirationIds }).from(hunches)
-    .where(and(eq(hunches.id, id), eq(hunches.profileId, profileId), inArray(hunches.status, ['pending', 'replaced']))).limit(1);
+    .where(and(eq(hunches.id, id), eq(hunches.profileId, profileId), inArray(hunches.status, ['pending', 'replaced']), noneTender(profileId, sql`${hunches.inspirationIds}`))).limit(1);
   return guess ? { of: 'guess', ...guess, revision: 1n, readingId: null } : null;
 }
 
 /** What stands on these words now, in whichever reading it was given. */
-const standing = (tx: Tx, profileId: string, body: string) => withWhatWasFelt(tx.select({ id: lineReactions.id, kind: lineReactions.kind, feedbackId: lineReactions.feedbackId, principleId: lineReactions.principleId, stood: lineReactions.stood, at: lineReactions.createdAt, days: lineReactions.days })
+const standing = (tx: Tx, profileId: string, body: string) => withWhatWasFelt(tx.select({ id: lineReactions.id, kind: lineReactions.kind, saidTo: lineReactions.saidTo, feedbackId: lineReactions.feedbackId, principleId: lineReactions.principleId, stood: lineReactions.stood, at: lineReactions.createdAt, days: lineReactions.days })
   .from(lineReactions).$dynamic())
   .where(and(eq(lineReactions.profileId, profileId), eq(feltWords(), body))).orderBy(desc(lineReactions.createdAt), desc(lineReactions.id));
 

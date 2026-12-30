@@ -306,6 +306,21 @@ it('asking queues one job per student and cohort; asking again while it waits jo
 });
 
 
+it('the page can tell one still being written from one that ended with nothing to say, and only its own (2026-12-30)', async () => {
+  const { cohort, jimin } = await week();
+  const other = await seedPerson('이서'); await join(other, cohort.joinCode);
+  const look = async (person: Person) => (await (await appFor(person).request(`/api/groups/${cohort.id}/week-reading`)).json()) as { reading: unknown; writing: boolean };
+  const job = (status: string, ago = '0 minutes') => t.sql`UPDATE background_jobs SET status = ${status}::background_job_status, locked_at = now() - ${ago}::interval WHERE type = 'write_week_reading'`;
+  expect(await look(jimin)).toEqual({ reading: null, writing: false });
+  await enqueueWeekReading(jimin.profileId, cohort.id, t.db as never);
+  expect((await look(jimin)).writing).toBe(true); expect((await look(other)).writing, 'told of somebody else').toBe(false);
+  await job('running'); expect((await look(jimin)).writing).toBe(true);
+  await job('running', '16 minutes'); expect((await look(jimin)).writing, 'its worker died').toBe(false);
+  await job('succeeded'); expect(await look(jimin)).toEqual({ reading: null, writing: false });
+  await enqueueWeekReading(jimin.profileId, cohort.id, t.db as never);
+  expect((await look(jimin)).writing, 'asked again').toBe(true);
+});
+
 it('right after the third save, on the first day, a reading is offered; then about once a day, never save after save', async () => {
   const { organizer, cohort } = await setUp();
   const kim = await seedPerson('김지민');

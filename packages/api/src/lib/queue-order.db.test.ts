@@ -4,7 +4,9 @@
  * At 7,500 due jobs of 135,000 one claim took 0.4 to 0.8 seconds, and claims go
  * one at a time, so everybody together got about one job a second. The question is
  * asked another way now (`rankedRunnableJobs`). `asBefore` below is the question as
- * it stood until then, word for word but for its constants, and on many made-up
+ * it stood until then, word for word but for its constants (and for the two places given on
+ * purpose that same night: the evening's line, and ten minutes to a save's answer; and for a minute that answer, then a new
+ * account's first read, before the line), and on many made-up
  * queues the look at the head and the claim must each choose what it chooses: with
  * jobs alike in every way but their id, with new accounts, stale leases, waits, and
  * a place for one derivation at a time.
@@ -31,9 +33,20 @@ async function asBefore(hosted: boolean, overdue: string | null): Promise<string
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running') AS reclaimed,
-      (CASE WHEN (candidate.type = 'generate_conversation_reply' AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '120 seconds') THEN 3
-      WHEN candidate.type = 'react_to_save'
+      (CASE WHEN (candidate.type = 'generate_conversation_reply' AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '120 seconds') THEN 5
+      WHEN candidate.type = 'react_to_save' AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '60 seconds' THEN 4
+      WHEN (candidate.type IN ('enrich_attachment', 'derive_signals', 'generate_hunch', 'refresh_top_of_mind')
         AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '60 seconds'
+        AND EXISTS (
+          SELECT 1 FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
+          WHERE owner.id = candidate.profile_id
+            AND account.created_at <= ${at}::timestamptz
+            AND account.created_at > ${at}::timestamptz - interval '30 minutes'
+            AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
+              OFFSET 6 LIMIT 1))) THEN 3
+      WHEN candidate.type = 'write_tonight_line' THEN 2
+      WHEN candidate.type = 'react_to_save'
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '600 seconds'
         THEN 2
       WHEN (candidate.type IN ('enrich_attachment', 'derive_signals', 'generate_hunch', 'refresh_top_of_mind')
         AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '180 seconds'
@@ -77,9 +90,9 @@ function dice(seed: number) {
   const next = () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4_294_967_296; };
   return { of: <T,>(all: readonly T[]): T => all[Math.floor(next() * all.length)]!, chance: (part: number) => next() < part, upTo: (n: number) => Math.floor(next() * (n + 1)) };
 }
-const TYPES = ["react_to_save", "derive_signals", "index_embedding", "enrich_attachment", "generate_hunch", "refresh_top_of_mind", "refresh_principles", "generate_conversation_reply", "write_week_reading"] as const;
+const TYPES = ["react_to_save", "derive_signals", "index_embedding", "enrich_attachment", "generate_hunch", "refresh_top_of_mind", "refresh_principles", "generate_conversation_reply", "write_week_reading", "write_tonight_line"] as const;
 /** On both sides of every limit there is, and few enough that many jobs are alike. */
-const AGES = [-5, 0, 0, 1, 59, 60, 61, 119, 120, 121, 179, 180, 181, 600, 600, 899, 900, 901, 4_000] as const;
+const AGES = [-5, 0, 0, 1, 59, 60, 61, 119, 120, 121, 179, 180, 181, 599, 600, 601, 899, 900, 901, 4_000] as const;
 
 async function fill({ of, chance, upTo }: ReturnType<typeof dice>): Promise<void> {
   const people: string[] = [];

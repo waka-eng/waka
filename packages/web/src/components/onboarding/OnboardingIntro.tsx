@@ -44,6 +44,9 @@
  * two of their own stand with a light between them. The light stands here too, so
  * what is promised and what happens look alike.
  *
+ * AND WHAT WAKA SAYS HERE IS SAID AS IT SAYS IT AT HOME (founder, 2026-12-30): as the
+ * person's own thought, flat, with no "maybe". Held in `old-form.test.ts`.
+ *
  * Signed out (`welcome`), the quiet line under the pebble carries the only
  * way to sign in and the other language (it relabels everything, so it is
  * offered first). Signed in (the intro was not seen before the account), the
