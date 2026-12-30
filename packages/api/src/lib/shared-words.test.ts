@@ -151,10 +151,10 @@ describe('content words two texts both hold', () => {
 
 describe('thirty pairs, none said to share a word they do not (2026-12-29)', () => {
   it.each([...KOREAN_PAIRS, ...ENGLISH_PAIRS])('$name', ({ own, earlier, may }) => {
-    /* A run of words both hold may be longer than the word it is there for. */
+    /* Part of what they may be said to share is shared too. */
     const pair = overlapSpans(own, earlier);
-    for (const text of exact(own, pair.a)) expect(may.own.some(word => text.includes(word)), text).toBe(true);
-    for (const text of exact(earlier, pair.b)) expect(may.earlier.some(word => text.includes(word)), text).toBe(true);
+    for (const text of exact(own, pair.a)) expect(may.own.some(word => word.includes(text)), text).toBe(true);
+    for (const text of exact(earlier, pair.b)) expect(may.earlier.some(word => word.includes(text)), text).toBe(true);
     expect(Boolean(pair.a.length)).toBe(Boolean(pair.b.length));
   });
   it.each<[string, string]>([
