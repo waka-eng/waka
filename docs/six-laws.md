@@ -2705,6 +2705,12 @@ that what waited is in now have no clock: they stand until a press, and a press 
 before (`overLine`, `kept-lines` `before`). REPLACES "passes in its own time" (`bubbleStayMs`). Only a
 whisper about a press they made (a failed talk, a kept sentence) still goes after four seconds.
 
+**But what is made from the save is the answer to it.** With no clock, a guess that rested on the save
+just made waited behind "Saved" for a press nobody was told about, and the first minute with WAKA ended
+there. Such a guess comes by itself in place of "Saved", as the save's own line does, once "Saved" could be
+read and after the save's own line had its turn. One about earlier saves waits for a press; so does any
+once they pressed on or began another note; and none comes over words of pain. Held by `hunch-bubble`.
+
 **And never two sentences in the time it takes to read the first.** A picture said "I'll put the photo in
 here." for a tenth of a second, then "Saved. Let me read it first.". A picture, a link or a recording now
 says from the start that it is read, and whatever the server is quick with waits until what stands has
