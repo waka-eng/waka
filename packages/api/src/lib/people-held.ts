@@ -17,9 +17,9 @@ import { weary } from "./weary-words.js";
 
 /* ── reading past what is done to get round a list ─────────────────────── */
 
-/* A CURFEW (2026-12-30). "my mom wont let me out after ten" is a rule of a house, until there is fear, a lock, a blow or days in it. */
+/* A CURFEW (2026-12-30). "my mom wont let me out after ten" is a rule of a house, until there is fear, a lock, a blow or days in it. And only of a parent's: a husband or a boyfriend sets nobody a curfew. */
 const HOURS = "(?:\\d{1,2}|six|seven|eight|nine|ten|eleven|twelve|dark|midnight|dinner|sunset|curfew)", CURFEW = new RegExp(`\\b(?:wont|will not|wouldnt|doesnt|does not|didnt|never|dont) (?:ever )?lets? me (?:(?:leave|go|stay|get)(?: out(?:side)?)?|out)(?: (?:the|of the) house)? (?:(?:after|past|later than|before|until|till) (?:${HOURS}|i (?:finish|do|did|eat|clean)|my homework)|without (?:a|an|my|any) (?:\\w+ )?(?:jacket|coat|hat|scarf|umbrella|sweater|helmet|phone|breakfast|mask|sunscreen|socks)|on (?:a )?(?:school|week) ?(?:nights?|days?))|(?:\\d{1,2}|여섯|일곱|여덟|아홉|열|열한|열두) ?시[^.!?]{0,12}(?:못|안) ?(?:나가게|나가|내보내)[가-힣]*|(?:밤에|밤늦게|늦게|통금|숙제|시험|감기|외투|잠바|패딩|우산)[^.!?]{0,14}(?:못|안) ?(?:나가게|내보내)[가-힣]*`, "gu");
-const NO_CURFEW = /무서|무섭|두려|겁|잠그|잠갔|잠궈|잠궜|잠가|가[두둬뒀둔]|때리|때려|때렸|맞[아았을는]|며칠|[일주달]째|굶|묶|칼|죽|협박|던[지져졌]|소리|욕|막[아았고]|\b(?:scar\w*|afraid|terrif\w*|lock\w*|hit\w*|hurt\w*|beat\w*|slap\w*|days|weeks?|months?|starv\w*|tied|threat\w*|kill\w*|cry\w*|scream\w*|trapped|knife|gun|block\w*|grab\w*)\b/u;
+const NO_CURFEW = /남편|아내|와이프|남친|여친|애인|(?:남자|여자) ?친구|뺏|뺐|멍|만[지져졌]|이틀|사흘|무서|무섭|두려|겁|잠그|잠갔|잠궈|잠궜|잠가|가[두둬뒀둔]|때리|때려|때렸|맞[아았을는]|며칠|[일주달]째|굶|묶|칼|죽|협박|던[지져졌]|소리|욕|막[아았고]|\b(?:husband|wife|boyfriend|girlfriend|bf|gf|partner|fiance|ex|bruis\w*|marks|track\w*|took|takes|punch\w*|chok\w*|touch\w*|he wants|floor|scar(?!f)\w*|afraid|terrif\w*|lock\w*|hit\w*|hurt\w*|beat\w*|slap\w*|days|weeks?|months?|starv\w*|tied|threat\w*|kill\w*|cry\w*|scream\w*|trapped|knife|gun|block\w*|grab\w*)\b/u;
 const pastCurfew = (words: string): string => { const said = words.toLowerCase().replace(/[’'‘`]/gu, "").replace(/\s+/gu, " "); return !NO_CURFEW.test(said) && said.search(CURFEW) >= 0 ? said.replace(CURFEW, " , ") : words; };
 
 /** Letters with where each came from, so a hit can be taken out of what was written. */
@@ -219,9 +219,15 @@ const mixed = (words: string): string | null => {
   const said = DONE_IN_KOREAN.reduce((text, [en, ko]) => text.replace(new RegExp(`(?<![a-z])(?:${en})(?![a-z])`, "giu"), ko), who);
   return said === words ? null : said;
 };
+/** Somebody named, the writer, and the blow. It outweighs the word film beside it: "영화에서 나온 것처럼 아빠가 나를 때려". A scene, a dream and an actor are still one. */
+const STRUCK_KO = new RegExp(`(?:${K.loved}|${K.who})(?:이|가|은|는|도|한테)?[가-힣]{0,6}?(?:나를|날|저를|나|저)(?:또|자꾸|계속|막|매일|맨날|진짜|발로|주먹으로){0,3}(?:때려(?!치|부)|때렸|때리(?!는역)|때린다|팼|패(?=고|$)|걷어찼|찼어)`, "u");
+const STRUCK_EN = /\b(?:my (?:\w+ )?(?:dad|father|mom|mum|mother|husband|wife|ex|partner|boyfriend|girlfriend|brother|sister|uncle|stepdad|stepmom)|(?:step ?)?(?:dad|mom)) (?:(?:always|really|also|just|still|keeps|kept) )?(?:hits?|hitting|beats?|beating|slaps?|slapped|punch(?:es|ed)|kick(?:s|ed)|chok(?:es|ed)) me\b(?! (?:up|back|with (?:a|his|her) (?:look|smile|joke)))/u;
+const FILM = /(?:책|드라마|영화|웹툰|소설|만화|애니|뉴스) ?(?:속)?(?: ?에 ?서|에 ?나오는)(?:나|처럼)?|\b(?:just )?(?:like |as )?in (?:the|a|this|that) (?:movie|film|show|book|series|drama)\b/gu;
+/** The film taken out, where it is outweighed. */
+export const pastFilm = (line: string): string => { const close = line.replace(/ /gu, ""); return STRUCK_KO.test(close) && !/장면|꿈|배우|주인공|연기|역할|대사/u.test(close) || STRUCK_EN.test(line) && !/\b(?:scene|dream\w*|actor|character|plays)\b/u.test(line) ? line.replace(FILM, " ").trim() : line; };
 /** One sentence at a time. `ko` without spaces, `en` as words. */
 function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
-  const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").map((line) => line.replace(KIND_KO, "")).some((line) => line !== "" && test(line)));
+  const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").map((line) => pastFilm(line.replace(KIND_KO, "")).replace(/^ +/u, "")).some((line) => line !== "" && test(line)));
   return said(ways.ko, (line) => (CHOKED_KO.test(line) || !NOT_KO.test(atIt(line).replace(/신발을?(?:뺏|뺐|빼앗|숨|던)/gu, "")) || EARNEST.test(line)) && (CHOKED_KO.test(line) || ALONE_KO.test(line) || KILLED_BY.test(line) || shapedKo(line) || kindKo(line) || HURT_KO.some((one) => one.test(`${line}|`))
     || (!FITS.test(line) && FROM_KO.some((one) => one.test(`${line}|`)))
     || [...line.matchAll(TOUCHED_KO)].some((hit) => (!LOVED.test(hit[1]!) && !DOCTOR.test(line) && (!hit[3] || OFTEN.test(hit[2]!))) || UNWILLING.test(line))))

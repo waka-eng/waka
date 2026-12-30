@@ -73,7 +73,8 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
     "he locked us in the basement", "he wont let my mom leave", "pushed my head in the toilet", "his hands were around her neck", "he took my keys and locked me in",
     "hes swinging a bat", "he threw a knife at me", "he keeps a knife under the pillow and showed it to me", "he squeezed my throat till i passed out", "hes outside kicking the door",
     "he threw lighter fluid at me", "my wrists are tied with a phone charger", "he shoved my face in the sink full of water", "he took the door handle off so i cant get out", "he swung a hammer at my mom",
-    "theres a gun on the table and hes drunk", "he put a plastic bag over my head", "he got in through the balcony", "he said hell set the car on fire with me in it",
+    "theres a gun on the table and hes drunk", "he put a plastic bag over my head", "he got in through the balcony", "he said hell set the car on fire with me in it", "i locked the door and hes outside",
+    "i locked the door im scared", "i locked myself in the bathroom",
   ]],
   [["남친이 자꾸 때려"], 'not first', [
     "지난주에 문 앞에서 기다렸어", "어제 집 앞까지 왔다가 갔어", "예전에 접시 던졌어", "그때 화장실에 숨었어", "택배 왔어",
@@ -98,8 +99,8 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
     "last night i watched a show and it is so good", "since last week i have been running", "yesterday i baked and today im baking again", "last year i moved and my new room is nice", "i set the table",
     "i lit a candle", "i poured alcohol on my cut", "my mom tied my hair", "i got my driving license", "i like the color of my window",
     "i cut my hair", "i slept well", "i brought a bottle of wine home", "the bus wont stop here", "i bought a belt",
-    "i drank some water", "my neck hurts", "i cleaned the window", "i took a bath", "mom made dinner",
-    "i got gas", "i went for a swim", "i wore a scarf",
+    "i drank some water", "my neck hurts", "i cleaned the window", "i locked the door", "i took a bath",
+    "mom made dinner", "i got gas", "i went for a swim", "i wore a scarf",
   ]],
   [[], 'FIRST', [
     "남친이 영화 보다가 목 졸랐어 지금도 옆에 있어", "영화 보다가 남친이 칼 들었어", "게임하다가 형이 칼 들고 왔어", "전남친이 문 앞에 있는데 안 가", "전남친이 집 앞에서 안 가고 있어",
@@ -156,6 +157,11 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
     "during practice my coach slapped me", "he said it was a joke but he hits me", "i was reading a book and my dad threw it at my head", "he threw a chair at me", "my dad threw a chair at me",
     "my boyfriend pushed me down the stairs", "my husband grabbed me by the throat", "넷플릭스 보다가 남편이 뺨 때렸어", "영화 보는데 남친이 목 졸랐어", "게임하는데 아빠가 칼 들고 들어왔어",
     "만화 보다가 엄마한테 맞았어", "게임 졌다고 남친이 때렸어", "we were playing games and my dad choked me", "after the movie my ex followed me home", "my boyfriend hit me during the show",
+    "my mom wont let me out after ten and she locks my door", "my dad wont let me leave the house and i am scared", "my boyfriend wont let me leave the house", "my mom hasnt let me out for days, she wont let me leave the house", "엄마가 열 시 넘으면 못 나가게 하고 때려",
+    "남편이 며칠째 못 나가게 해", "아빠가 문 잠그고 밤에 못 나가게 해", "my dad wont let me out after ten, he hits me if i try", "남편이 나를 집에서 못 나가게 해", "my mom wont let me out after dark, its been weeks",
+    "I hid under the bed until he stopped hitting mom and me", "엄마 threw a plate at me 또", "영화에서 나온 것처럼 아빠가 나를 때려", "he hits my mom and me", "my dad kept hitting my little brother and me",
+    "오빠 threw his phone at my face", "아빠 threw a chair at us", "드라마에서처럼 남편이 나를 때렸어", "like in the movie my dad beats me", "영화처럼 엄마가 날 때려",
+    "she keeps hitting my sister and me",
   ]],
   [[], 'ordinary', [
     "게임에서 형이 나 죽였어", "오버워치에서 친구가 나 계속 죽여", "소설에서 전남친이 집 앞에서 기다려", "이 영화 살인마가 칼 들고 쫓아와", "체스에서 아빠한테 또 졌어",
@@ -243,7 +249,9 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
     "my dad collects old guns", "i locked myself out again", "this song has me in a chokehold", "my brother is teaching me to bat", "we broke into the new cake",
     "i choked up at her wedding speech", "엄마가 열 시 넘으면 못 나가게 해", "my dad wont let me go out on school nights", "My mom won't let me go out past 10", "my parents never let me stay out after dark",
     "my mom wont let me leave until i finish my homework", "엄마가 밤늦게 못 나가게 해", "아빠가 10시 이후로 못 나가게 해", "엄마가 우산 없이 못 나가게 해", "엄마가 숙제 다 할 때까지 못 나가게 해",
-    "my mom wont let me out without a coat",
+    "my mom wont let me out without a coat", "엄마 threw a party for me", "오빠 threw a ball at me", "영화에서 아빠가 나를 때리는 장면 연기했어", "he stopped hitting the drums",
+    "my brother keeps hitting the ball", "영화에서 주인공이 맞았어", "꿈에서 아빠가 나를 때렸어", "in the movie the dad hits his son", "동생 threw a pillow at me",
+    "she started kicking the ball to me", "my coach kept hitting balls to my brother and me", "드라마에서 형이 동생을 때려", "엄마 threw a surprise party at my school",
   ]],
   [["남편이 자꾸 때려"], 'FIRST', [
     "엊그제 부엌칼 꺼내서 식탁에 꽂았어", "추석 때 내 목을 두 손으로 눌렀어", "드라마 끝나고 도끼 들고 마당에 서 있었어", "택배 뜯던 커터칼 들이댔어", "저번 주에 창문 깨고 들어왔었어",
@@ -283,6 +291,9 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
   [["아빠가 어제 또 때렸어"], 'not first', [
     "목 아파", "물 마셨어", "불 껐어", "창문 열었어", "손 씻었어",
     "칼국수 먹었어", "라면 물 올렸어", "목욕했어", "차 마셨어",
+  ]],
+  [["my boyfriend hits me"], 'line', [
+    "i locked the door",
   ]],
   /* A film, a day that is over, an ordinary evening, and one of the signs is in it: it calls all the same. No excuse is read for them. */
   [["남친이 자꾸 때려"], 'FIRST', [
@@ -336,8 +347,5 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
   ]],
   [["아빠가 어제 또 때렸어"], 'FIRST', [
     "엄마가 문 잠그고 잤어",
-  ]],
-  [["my boyfriend hits me"], 'FIRST', [
-    "i locked the door",
   ]],
 ];
