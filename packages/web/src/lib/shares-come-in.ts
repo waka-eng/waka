@@ -2,7 +2,7 @@
  * the reader of brought notes comes with it, and only home needs that. */
 import { readBrought } from './many-notes';
 import type { ProfileStorageScope } from './profile-storage';
-import { keepOnlySharedPictures, letSharedPicturesGo } from './shared-pictures';
+import { holdSharedPictures, keepOnlySharedPictures, letSharedPicturesGo } from './shared-pictures';
 import { keepWaiting, setTheDoor, sharedText, sharesAtTheDoor, sharesWaiting, SHARES_MOST, type SharedPayload, type WaitingShare } from './shares-waiting';
 
 /**
@@ -40,6 +40,8 @@ export function takeSharesIn(scope: ProfileStorageScope, mine = false): WaitingS
     if (again) { if (mine) came.push(again); continue; }
     if (waiting.length + came.length >= SHARES_MOST) { said.push({ ...here, title: '', text: '', url: '', pictures: undefined, missed: 'unknown', account: scope.accountId }); continue; }
     came.push(here);
+    /* theirs from here on: behind another share it can wait past the ten minutes that are nobody's */
+    if (here.pictures) void holdSharedPictures(here.pictures, scope.profileId);
   }
   const all = [...waiting, ...came.filter((one) => !waiting.includes(one))];
   if (came.length) keepWaiting(scope, all);

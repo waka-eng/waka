@@ -655,7 +655,6 @@ this".
 that duplicate visible text; empty states that explain the obvious; field
 hints on the settings page; every count and every number on screen.
 
-
 2026-12-10, *"sending showing in 2 places"*: one message in flight said
 "Sending…" under its own bubble and again in WAKA's waiting row, with "Send
 again" in the pill beneath both. **One state, one place, and the place is the
@@ -726,7 +725,6 @@ word; nothing plays under reduced motion.
 **Where else to look:** a principle and its saves; the weekly card (it still
 prints the line alone, by design, and its saves stay ids); any sentence
 WAKA says about the person that retells something they can be shown instead.
-
 
 2026-12-26, *"I took screenshots of all the things that look 'off'"* and
 *"The experience just isnt too great imo"* (the first-run pages): the first
@@ -3556,8 +3554,6 @@ crossing: the three fading into the pair (the same two texts in new places,
 with nothing saying they are the same ones).
 Held by `pair-to-find.test.tsx` and `inspirations-pair.db.test.ts`.
 
-
-
 2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
 적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무
 이상해..ㅋㅋ". The first line was good and by the third turn WAKA was asking
@@ -5599,6 +5595,14 @@ server now, and what is not judged is not said; only where it is their first few
 answer comes. Nothing says why. **Held by** `save-close.db`, `inspirations-pair.db`, `last-words-home`,
 `day-one-import`, `own-words`. **Look next** at anything new that quotes them from what the phone holds.
 
+### Every press is answered, again: a word said after ten pictures (2026-12-30)
+
+January 10's walk: two of five said something to WAKA right after ten pictures, and were answered an hour later. The
+reply was first in line; the hour was already spent. **The class: an order cannot give what is gone.** The last ten
+starts of an hour are now only for somebody looking at the screen: a reply, the week they pressed for, and the line
+about the newest inspiration. The hour is no larger. Pictures past fifty are read when it frees.
+**Held by** `someone-is-waiting`. **Look next** at a new picture saved past fifty: its line waits on its reading.
+
 ### Law 5 and Law 7, again: the bubble is only what is said (2026-12-30)
 
 > *"좋긴 한데 어디서 나온 생각인지 보기랑 공유 저게 액션이 스피치 버블에 갇히는 게 좀 별로인 것 같았어. Maybe the speech
@@ -5653,6 +5657,19 @@ all: a language file that hangs is waited for eight seconds, then WAKA stands in
 and with neither there is one line in both and a press. **Held by** `first-hello`, `dress`,
 `one-language`, `words-hang`, `pages-ahead`. **Look next** at every other button that only dims
 while something is fetched.
+
+### Law 4, again: what WAKA reads is for WAKA (2026-12-30)
+
+Founder, of an opened screenshot with the row "사진에서 읽은 글" under it: "못생겼고 헷갈림. 사진에서 가져온 글은
+굳이 없어도 되는거 같아 its for waka to read whats in screenshot to capture inspiration". *Law 4, everything earns
+its place.* REPLACES the fold of 2026-12-28, the "글을 읽는 중…" before it, and the correcting of those words.
+
+**The class: WAKA's own working put on a person's page.** The picture is what they saved and it already says its
+words. They are still read, for WAKA's thoughts, for search and for the row in 내 영감; a correction made before stands.
+A recording keeps its row, because nobody can read a recording. Somebody who cannot see the picture hears its words.
+**Held by** `pictures-as-saves`, `inspiration-composer`, `image-words-ui`.
+**Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
+in one column, and no telling who is speaking.
 
 ## How to use this
 
