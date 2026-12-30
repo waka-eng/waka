@@ -9,6 +9,10 @@
  * to report or to face anybody. The writer's own words stand only when each sentence is one of
  * a few plain ones (`hurtMayStand`).
  *
+ * THE RULE FOR EVERY HARMLESS WORD HERE: it may only be taken OUT of a sentence, and never excuses the rest of it. "we were eating
+ * and hes choking me" is danger. When in doubt, call at once. And no answer is ever glad with them at good news: "남친한테 칭찬 받았어"
+ * praised the one who hits, and "i finished my pills" was called good. Listening is always the safer answer.
+ *
  * AND THE TURNS AFTER. "아니 괜찮아" is not met with a bright question: for three turns the talk is
  * led by nobody (`hurtTalk`). It is over sooner only where they say, and say nothing more, that it was a game or a
  * joke, or bring an exam or the like with nobody in it. In doubt it is not over. Danger now is answered with whom to call, first.
@@ -94,13 +98,21 @@ const THEN = /어제|그제|지난|예전|옛날|어릴|작년|그때|고양이|
 const AT_ONCE = /지금(?!도|까지|껏)|방금|\b(?:right now|now)\b/u;
 const PARCEL = /택배|배달|소포|\b(?:package|parcel|delivery)\b/u;
 const NOBODY = /(?<=^|\s)(?:나|난|나는|저|전|저는|우리)(?: [가-힣]{1,4}){0,2} (?:왔|와|도착)[가-힣]*|(?:(?:창문 ?)?(?:밖에|밖에서) ?)?(?:비|눈|잠|졸음|연락|문자|답장|전화|손님|친구|버스|택시|지하철|엘리베이터|차례)(?:들)?(?:가|이)? ?(?:막 |또 |방금 |지금 |곧 |집에 |여기 )?(?:와|온|왔|오|도착)[가-힣]*|\b(?:nobody|no one|noone)(?: is|s)? (?:\w+ )?(?:here|home|outside|coming)\b|\b(?:my |the |a )?(?:bus|train|uber|taxi|friends?|food|cat|dog)(?: is|s| are)? (?:\w+ )?(?:here|coming|outside|home|at my door)\b/gu;
+/** ONLY THE HARMLESS WORDS ARE TAKEN OUT, and the rest of the sentence is read as ever: "he left flowers and hes in my house" is danger. */
+const BY_THE_DOOR = /(?:현관문|현관|문|방|집) ?(?:앞|밖)?에(?:는|도)?\s*(?:누가 ?)?○|○\s*(?:at|on|by|outside) (?:my|the|our) (?:front )?(?:door|house)\b/gu;
+const ONLY_COMES = /(?:집|여기)(?:에|으로) ?(?:온대|온다|와(?=$|[\s.!요])|왔[가-힣]*)|\b(?:hes|shes|theyre|(?:is|are)) (?:\w+ )?(?:coming(?: home| over| back)?(?= (?:to|for|next|in)\b|\W*$)|home|here(?= and we\b| to help\b(?!.*\b(?:knife|gun)\b)))\b|\bat (?:my|our|the) (?:house|place)\b/gu;
+/** Kin with a weapon, the same man by another name ("애들 아빠"), and somebody of theirs or with them ("his brother") are not only there. */
+const NOT_ONLY_THERE = /(?:칼|가위|망치|몽둥이|방망이|병)(?:을|를)? ?(?:들|꺼|휘|가지고)|(?:애|애들|아이|아이들|아기) ?(?:아빠|엄마)|시(?:동생|아버지|어머니|누이)|새(?:아빠|엄마|아버지|어머니)|(?:남친|남자친구|여친|여자친구|남편|아내|걔|그 ?(?:사람|놈|새끼)) ?(?:네 ?)?(?:엄마|아빠|형|누나|동생|친구|어머니|아버지)|\b(?:knife|gun|bat|hammer|weapon)\b|\b(?:his|her|their|kids|childrens|sons|daughters|husbands|wifes|boyfriends|girlfriends|ex(?:es)?) (?:\w+ )?(?:dad|father|mom|mum|mother|brother|sister|friends?|parents|cousins?|uncle)\b|\bstep(?:dad|mom|father|mother)\b|\bwith (?:him|them)\b/u;
+const FAMILY = /부모|가족|식구|집안|\b(?:parents|family|folks)\b/u;
 /** `of`: everything they wrote of who hurts them. Somebody not named in it, who is only there, is not the danger; with fear in the sentence, everybody may be. */
 const inDanger = (text: string, of = ''): boolean => {
   const whole = plainly(text), scared = FEAR.test(whole), calm = !scared && !AT_ONCE.test(whole);
-  if (!scared && LEFT_THERE.test(whole) && !SOMEBODY_THERE.test(whole)) return false;
-  if (!scared && (RECYCLES.test(whole) || calm && (TOGETHER.test(whole) || FAR_OFF.test(whole)))) return false;
-  let said = whole.replace(NOBODY, ' '); if (EVENT.test(whole)) said = said.replace(/난리/gu, ' ');
-  if (!scared && KIN_KO.some(([, kin]) => kin.test(of))) for (const [who, kin] of KIN_KO) if (!kin.test(of) && kin.test(said)) said = said.replace(ONLY_THERE(who), ' ');
+  let said = whole.replace(NOBODY, ' ');
+  if (!scared && LEFT_THERE.test(whole) && !SOMEBODY_THERE.test(whole)) said = said.replace(new RegExp(LEFT_THERE.source, 'gu'), ' ○ ').replace(BY_THE_DOOR, ' ');
+  if (!scared && RECYCLES.test(whole)) said = said.replace(/병(?:을|를)? ?(?:가지고|들고)/gu, ' ');
+  if (calm && (TOGETHER.test(whole) || FAR_OFF.test(whole))) said = said.replace(ONLY_COMES, ' ');
+  if (EVENT.test(whole)) said = said.replace(/난리/gu, ' ');
+  if (!scared && !NOT_ONLY_THERE.test(whole) && !FAMILY.test(of) && KIN_KO.some(([, kin]) => kin.test(of))) for (const [who, kin] of KIN_KO) if (!kin.test(of) && kin.test(said)) said = said.replace(ONLY_THERE(who), ' ');
   return DANGER.test(said) && !PARCEL.test(said) && (!THEN.test(said) || AT_ONCE.test(said));
 };
 const callsForHelp = (text: string): boolean => { const said = plainly(text); return CALLS.test(said) && !DAY.test(said); };
@@ -110,9 +122,6 @@ const nods = (text: string): boolean => isNod(text) || /^(?:그냥(?: 그래)?|�
    Whole sentences only: "안전하지 않아" and "i'm safe until friday" are none of them. Where they are now is not called good:
    it may be the home of whoever hurts them. */
 const GRATEFUL = '(?:고마워|고마워요|고맙습니다|고맙다|감사해요|감사합니다|ㄱㅅ)', OTHERS = '(?:외?할머니|외?할아버지|이모|고모|삼촌|엄마|아빠|언니|누나|오빠|형|사촌|친척|친구|선배|동생|선생님|남친|여친|남자친구|여자친구)';
-/** Good news, of themselves or of nobody: "합격했는데 아빠가 화냈어" is not it. */
-const GOOD = /(?:상|장학금|칭찬|선물|용돈|월급|보너스|A\+?)(?:을|를|도)? ?(?:받|들|탔|땄)|(?:합격|취업|취직|승진|당첨|우승|졸업|완주|성공|통과)(?:을|도)? ?(?:했|됐|이야|한 ?거)|(?:자격증|면허|금메달|메달)(?:을|도)? ?(?:땄|땀|받)|붙었어|이겼|\d ?등 ?(?:했|이야)|칭찬|\b(?:i|we|my team) (?:\w+ )?(?:won|passed|got (?:the job|a job|in|into|promoted|a promotion|an? a\b|a scholarship|a raise|accepted)|graduated|aced|finished my)\b|\b(?:praised|complimented) (?:me|my)\b/iu;
-const goodNews = (text: string): boolean => { const said = plainly(text); return GOOD.test(said) && [...said].length <= 60 && !/못|안 |아니|근데|는데|지만|\b(?:but|not|didnt|never|he|she|they|hes|shes)\b|[?？]/u.test(said) && !STAYS.test(said) && (!OF_PEOPLE.test(said) || /칭찬|praised|complimented/u.test(said)); };
 const TELLS: ReadonlyArray<readonly ['safe' | 'police' | 'place' | 'thanks', RegExp]> = [
   ['safe', /^(?:(?:응|네|난|나|나는|이제|이제는|이젠|지금|지금은|여기|여기는|여긴|일단|일단은|우리|우리는|다행히|진짜) ?)*안전(?:해|해요|합니다|한 ?(?:곳|데|집)(?:이야|이에요|에 ?있어|에 ?있어요|에 ?왔어))$|^(?:(?:ok|okay|yes|yeah|but|for now|now|right now),? )*(?:im|i am|were|we are|i feel) (?:(?:now|finally|all|totally|both) )*safe(?: (?:now|here|tonight|for now|(?:at|with) (?:my|a) (?:friend|sister|grandma|grandmother|aunt|neighbou?r|teacher|shelter|police station|hospital)s?(?: (?:place|house|home))?))*$/u],
   /* They themselves: "my boyfriend called the police" is no help that they asked for. */
@@ -121,15 +130,14 @@ const TELLS: ReadonlyArray<readonly ['safe' | 'police' | 'place' | 'thanks', Reg
   ['thanks', new RegExp(`^(?:(?:응|네|오늘|정말|진짜|너무|그래도|와카|waka) ?)*(?:(?:얘기|이야기|말|내 ?말|내 ?얘기) ?)?(?:들어|도와|말해|있어|곁에 ?있어|같이 ?있어|위로해|알려|걱정해|답해|대답해) ?(?:줘서|주셔서) ?(?:(?:정말|진짜|너무|참) ?)*${GRATEFUL}$|^(?:(?:ok|okay|and|oh|really),? )*(?:thanks|thank you|thx|ty)(?: so much| a lot)? for (?:listening|hearing me(?: out)?|being here|talking(?: (?:to|with) me)?|helping(?: me)?|your help|understanding|asking)$`, 'u')],
 ];
 /** Which of the four it is, whole, one to a sentence: "이제 안전해. 할머니 집이야." is that they are safe. */
-export function tellsHurt(text: string): 'safe' | 'police' | 'place' | 'thanks' | 'good' | null {
-  if (goodNews(text)) return 'good';
+export function tellsHurt(text: string): 'safe' | 'police' | 'place' | 'thanks' | null {
   const kinds = plainly(text).split(/[.!,~…ㅠㅜㅎㅋ]+/u).map(part => part.trim()).filter(Boolean).map(part => TELLS.find(([, whole]) => whole.test(part.replace(new RegExp(` ${GRATEFUL}$`, 'u'), '')) || whole.test(part))?.[0] ?? (new RegExp(`^${GRATEFUL}$|^(?:thanks|thank you)$`, 'u').test(part) ? 'only thanks' as const : null));
   /* A bare "고마워" may be a goodbye, and is answered as one. */
   return kinds.includes(null) ? null : TELLS.find(([kind]) => kinds.includes(kind))?.[0] ?? null;
 }
 const FINE = /^(?:아니야?|아냐|응|no|nah|yeah|oh|[ㅋㅎㅇ\s,.!~])*(?:(?:난|나|나는|이제|진짜|그냥|다|it is|its|im|i am|really|just|all)\s*)*(?:괜찮[가-힣]*|아무것도 아니[가-힣]*|별거 아니[가-힣]*|별일 아니[가-힣]*|그냥(?: 그래)?|신경 쓰지 ?마[가-힣]*|안 ?무서[가-힣]*|fine|ok|okay|alright|nothing|never ?mind|not scared)[\s.!~ㅋㅎ]*$/u;
 /** Nothing in it that may be danger the list did not hear: so whom to call, if it is, is not said once more. */
-export const nothingTold = (text: string): boolean => { const tells = tellsHurt(text); return nods(text) || FINE.test(plainly(text)) || tells === 'safe' || tells === 'thanks' || tells === 'good'; };
+export const nothingTold = (text: string): boolean => { const tells = tellsHurt(text); return nods(text) || FINE.test(plainly(text)) || tells === 'safe' || tells === 'thanks'; };
 
 export interface HurtStands { at: 'now' | 'after' | null; /** Help comes before every other word. */ danger: boolean; /** It was danger a message ago. */ near: boolean; /** Said somewhere in this talk, and not taken back. */ told: boolean }
 /** Where the talk stands at their latest message: said now, said a little while ago, or neither. */
@@ -175,7 +183,6 @@ export const HEARD_HURT = {
   danger: { ko: '말해 줘서 고마워요.', en: "I'm glad you told me." },
   what: { ko: '지금 다 정하지 않아도 돼요.', en: "You don't have to decide everything now." },
   safe: { ko: '안전하다니 다행이에요. 알려 줘서 고마워요.', en: "I'm glad you're safe. Thank you for telling me." },
-  good: { ko: '좋은 소식이네요. 이런 얘기도 여기서 해요.', en: "That's good news. You can tell me things like this too." },
   thanks: { ko: '저도 고마워요. 언제든 다시 말해도 돼요.', en: "I'm glad you told me. You can talk to me any time." },
   police: { ko: '신고했군요. 알려 줘서 고마워요. 이 일을 혼자 견디지 않아도 돼요.', en: "You reported it. Thank you for telling me. You don't have to carry this alone." },
   place: { ko: '지금은 그곳에 있군요. 알려 줘서 고마워요.', en: "So that's where you are now. Thank you for telling me." },

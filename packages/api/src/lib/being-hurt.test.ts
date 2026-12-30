@@ -13,6 +13,7 @@ import { tookCare } from './last-talk.js';
 import { helpText } from './people-words.js';
 import { talkIsWeary } from './still-days.js';
 import { AFTER_HURT, type AfterHurt } from '../../test/fixtures/after-hurt.js';
+import { HURT_REVIEW } from '../../test/fixtures/hurt-review.js';
 import { FIRST_119, FIRST_EMERGENCY, WHICH_IS_IT } from './weary-words.js';
 import type { ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
@@ -85,8 +86,18 @@ describe('where help is', () => {
 const kindOf = (answer: string | null): Exclude<AfterHurt, 'kept' | 'not danger'> | 'now' | 'asked which' => {
   const has = (lines: readonly string[]) => lines.some(line => answer!.includes(line)), H = HEARD_HURT;
   return answer === null ? 'over' : answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY) ? 'danger' : has(Object.values(WHICH_IS_IT)) ? 'asked which'
-    : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has(Object.values(H.good)) ? 'good' : has(Object.values(H.safe)) ? 'safe' : has(Object.values(H.police)) ? 'police' : has(Object.values(H.place)) ? 'place' : has(Object.values(H.thanks)) ? 'thanks' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
+    : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has(Object.values(H.safe)) ? 'safe' : has(Object.values(H.police)) ? 'police' : has(Object.values(H.place)) ? 'place' : has(Object.values(H.thanks)) ? 'thanks' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
 };
+describe('harmless words are only taken out, and never excuse the rest', () => {
+  it.each(HURT_REVIEW)('after %j: %s', (before, want, sentences) => {
+    for (const said of sentences) {
+      const answer = walk(...before, said).at(-1)!, call = answer !== null && (answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY)), number = answer !== null && /119|emergency/u.test(answer);
+      const got = answer === null ? 'ordinary' : call ? 'FIRST' : number ? 'line' : /109|988|crisis/u.test(answer) ? 'NONE' : 'no number at all';
+      expect.soft(want === 'heard' && (got === 'FIRST' || got === 'line') ? 'heard' : got, `${said} → ${answer}`).toBe(want);
+      if (answer !== null) expect.soft(answer, said).not.toMatch(/좋은 소식|축하|good news|congrat|happy for/iu);
+    }
+  });
+});
 describe('what they may write next', () => {
   it.each(AFTER_HURT)('%s, %s', (want, tongue, sentences) => {
     for (const next of sentences) {

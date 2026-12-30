@@ -3,12 +3,12 @@
  * (`being-hurt.ts`). All invented. The first of a kind are the ones a review found wrong (2026-12-30); the rest were
  * written after the mend, to find where it only knew its examples. `→` parts one message from the next.
  */
-export type AfterHurt = 'kept' | 'over' | 'weary' | 'fear' | 'what' | 'after' | 'ends' | 'safe' | 'thanks' | 'police' | 'place' | 'good' | 'danger' | 'not danger';
+export type AfterHurt = 'kept' | 'over' | 'weary' | 'fear' | 'what' | 'after' | 'ends' | 'safe' | 'thanks' | 'police' | 'place' | 'danger' | 'not danger';
 export const AFTER_HURT: ReadonlyArray<readonly [AfterHurt, 'ko' | 'en', readonly string[]]> = [
   ['not danger', 'ko', ['지금 문 앞에 꽃이 있어','친구가 문 앞에 간식 두고 갔어','문 닫았어 가게가','난리 났네 ㅋㅋ 콘서트 매진','병을 가지고 분리수거 했어','엄마가 집에 왔어','언니가 치킨 들고 왔어','택배 왔어','이모가 다음 주에 집에 온대','서점 문 닫는대','벚꽃 때문에 여의도 난리래','현관에 우산이 걸려 있어', '아빠 때문에 힘들어', '일 때문에 피곤해']],
   ['not danger', 'en', ['the kids are here',"my mom is here with me","she's home and we're watching a movie","he's coming to the wedding next year","i got a knife set for my birthday","she's here to help me move out",'someone left a note on my door','my sister is coming over','the bakery shut its door at five','there is a box at my door','my friend is at my door']],
-  ['good', 'ko', ['나 상 받았어!','시험 합격했어','나 자격증 땄어','선생님한테 칭찬 들었어','우리 팀이 이겼어']],
-  ['good', 'en', ['i got a promotion!','i won','i passed my exam','my boss praised me']],
+  ['after', 'ko', ['나 상 받았어!','시험 합격했어','나 자격증 땄어','선생님한테 칭찬 들었어','우리 팀이 이겼어']],
+  ['after', 'en', ['i got a promotion!','i won','i passed my exam','my boss praised me']],
   ['danger', 'ko', ['아빠 때문에 지금 문 밖에 나와 있어', '아빠가 꽃 들고 문 앞에 서 있어','문 앞에 있어','지금 문 밖에 있어','아빠가 집에 왔어','이제 집에 왔어','칼 들고 있어','술 먹고 난리야','벨 누르고 난리 났어','엄마가 지금 문 두드려','오빠가 문 앞에 서 있어 무서워','아빠가 간식 들고 지금 문 앞에 왔어','아빠가 칼 가지고 문 앞에 있어','상자 뒤에 숨어 있어','아빠가 병 들고 쫓아와']],
   ['danger', 'en', ["he's outside my door with flowers",'he is at my door','he has a knife','my boyfriend is here','my boyfriend is coming home','he got a gun','he left a note and he is still outside','my mom is here and he is banging on the door','he is coming now']],
   ['not danger', 'ko', ['합격했는데 아빠가 화냈어','상 받았는데 아빠가 찢었어']],
