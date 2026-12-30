@@ -15,7 +15,7 @@ import { textLang } from "../../lib/text-lang";
 import { momentNow } from "../../lib/week-moment";
 import { dateWords } from "../../lib/words";
 import { Door } from "../Door";
-import { SurfaceHeader } from "../SurfaceHeader";
+import { AdminShell } from "./AdminShell";
 
 function talkDateSpan(cohort: ApiAdminCohort, locale: SupportedLocale): string {
   if (!cohort.talks.length) return "";
@@ -31,10 +31,9 @@ function talkDateSpan(cohort: ApiAdminCohort, locale: SupportedLocale): string {
 
 export function AdminPrograms({
   locale,
-  onBack,
 }: {
   locale: SupportedLocale;
-  onBack: () => void;
+  onBack?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const navigate = useNavigate();
@@ -103,43 +102,49 @@ export function AdminPrograms({
 
   if (phase === "off") {
     return (
-      <main className="waka-page waka-console" data-admin-programs data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/programs" />
-        <h1 className="waka-console-title">{say("adminDoorPrograms")}</h1>
-        <p className="waka-cohort-saver" data-programs-off>
-          {say("adminProgramsOff")}
-        </p>
-        <Link to="/admin" className="waka-bc-link-button">
-          {say("adminBackToAdmin")}
-        </Link>
-      </main>
+      <AdminShell locale={locale} activeNav="programs" cohortsOn={false} dataAttr={{ "data-admin-programs": true }}>
+        <div className="waka-adm-card">
+          <h1 className="waka-adm-title">{say("adminDoorPrograms")}</h1>
+          <p className="waka-cohort-saver" data-programs-off>
+            {say("adminProgramsOff")}
+          </p>
+          <Link to="/admin" className="waka-adm-btn">
+            {say("adminBackToAdmin")}
+          </Link>
+        </div>
+      </AdminShell>
     );
   }
 
   if (phase === "unread") {
     return (
-      <main className="waka-page waka-console" data-admin-programs data-held-scroller>
-        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/programs" />
-        <h1 className="waka-console-title">{say("adminDoorPrograms")}</h1>
-        <p className="waka-cohort-saver" role="status">
-          {say("notReached")}
-        </p>
-        <button type="button" className="waka-console-button" onClick={() => setAttempt((n) => n + 1)}>
-          {say("worldRetry")}
-        </button>
-      </main>
+      <AdminShell locale={locale} activeNav="programs" dataAttr={{ "data-admin-programs": true }}>
+        <div className="waka-adm-card">
+          <h1 className="waka-adm-title">{say("adminDoorPrograms")}</h1>
+          <p className="waka-cohort-saver" role="status">
+            {say("notReached")}
+          </p>
+          <button type="button" className="waka-adm-btn" onClick={() => setAttempt((n) => n + 1)}>
+            {say("worldRetry")}
+          </button>
+        </div>
+      </AdminShell>
     );
   }
 
   const now = Date.now();
   return (
-    <main className="waka-page waka-console" data-admin-programs data-held-scroller>
-      <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/programs" />
-      <div className="waka-bc-head">
-        <h1 className="waka-console-title">{say("adminDoorPrograms")}</h1>
+    <AdminShell locale={locale} activeNav="programs" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-programs": true }}>
+      <div className="waka-adm-topbar">
+        <div>
+          <h1 className="waka-adm-title">{say("adminDoorPrograms")}</h1>
+          <p className="waka-adm-sub">
+            {say("adminDoorProgramsHint")} · {say("adminPickProgram")}
+          </p>
+        </div>
         <button
           type="button"
-          className="waka-console-button"
+          className="waka-adm-btn waka-adm-btn--primary"
           data-act="new-program"
           onClick={() => {
             setMakeFailed(false);
@@ -149,32 +154,35 @@ export function AdminPrograms({
           {say("consoleNewCohort")}
         </button>
       </div>
+
       {making ? (
-        <section className="waka-console-part" data-admin-new-program>
-          <span className="waka-became-what">{say("consoleMake")}</span>
-          <label className="waka-console-field">
-            <span>{say("consoleName")}</span>
-            <input
-              className="field-input"
-              value={made.name}
-              placeholder={say("consoleName")}
-              lang={textLang(made.name)}
-              onChange={(event) => setMade((prev) => ({ ...prev, name: event.target.value }))}
-            />
-          </label>
-          <label className="waka-console-field">
-            <span>{say("consoleTimezone")}</span>
-            <input
-              className="field-input"
-              value={made.timezone}
-              placeholder={say("consoleTimezone")}
-              onChange={(event) => setMade((prev) => ({ ...prev, timezone: event.target.value }))}
-            />
-          </label>
-          <div className="waka-console-row">
+        <section className="waka-adm-card" data-admin-new-program>
+          <h2 className="waka-adm-card-title">{say("consoleMake")}</h2>
+          <div className="waka-adm-grid-2">
+            <label className="waka-console-field">
+              <span>{say("consoleName")}</span>
+              <input
+                className="waka-adm-input"
+                value={made.name}
+                placeholder={say("consoleName")}
+                lang={textLang(made.name)}
+                onChange={(event) => setMade((prev) => ({ ...prev, name: event.target.value }))}
+              />
+            </label>
+            <label className="waka-console-field">
+              <span>{say("consoleTimezone")}</span>
+              <input
+                className="waka-adm-input"
+                value={made.timezone}
+                placeholder={say("consoleTimezone")}
+                onChange={(event) => setMade((prev) => ({ ...prev, timezone: event.target.value }))}
+              />
+            </label>
+          </div>
+          <div className="waka-adm-actions">
             <button
               type="button"
-              className="waka-console-button"
+              className="waka-adm-btn waka-adm-btn--primary"
               data-act="make-program"
               disabled={makingBusy || !made.name.trim()}
               onClick={() => void handleCreateCohort()}
@@ -183,7 +191,7 @@ export function AdminPrograms({
             </button>
             <button
               type="button"
-              className="waka-console-button"
+              className="waka-adm-btn"
               disabled={makingBusy}
               onClick={() => {
                 setMaking(false);
@@ -200,31 +208,57 @@ export function AdminPrograms({
           ) : null}
         </section>
       ) : null}
-      <p className="waka-cohort-saver">{say("adminPickProgram")}</p>
+
       {phase === "ready" && cohorts.length === 0 ? (
-        <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+        <div className="waka-adm-card">
+          <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+        </div>
       ) : (
-        <ul className="waka-week-list" data-admin-program-list>
+        <div className="waka-adm-grid-3" data-admin-program-list>
           {cohorts.map((cohort) => {
             const live = momentNow(cohort.talks, now);
             const dates = talkDateSpan(cohort, locale);
             return (
-              <li key={cohort.id} data-admin-program={cohort.id}>
-                <Link to={`/admin/c/${cohort.id}`} className="waka-cohort-moment">
-                  <span lang={textLang(cohort.name)}>{cohort.name}</span>
-                  <span className="waka-cohort-when">
-                    {cohort.people === 1
-                      ? say("adminProgramOnePerson")
-                      : formatMessage(locale, "adminProgramPeople", { count: cohort.people })}
-                    {dates ? ` · ${dates}` : ""}
-                    {live ? ` · ${say("togetherNowLabel")}: ${live.title}` : ""}
+              <article key={cohort.id} className="waka-adm-card" data-admin-program={cohort.id}>
+                <div className="waka-adm-card-head">
+                  <strong className="waka-adm-bucket-name" lang={textLang(cohort.name)}>
+                    {cohort.name}
+                  </strong>
+                  <span className={`waka-adm-pill${cohort.runs ? " waka-adm-pill--warm" : ""}`}>
+                    {cohort.runs ? say("adminMembersOwnerBadge") : say("adminHubTitle")}
                   </span>
-                </Link>
-              </li>
+                </div>
+                <p className="waka-adm-card-meta">
+                  {cohort.people === 1
+                    ? say("adminProgramOnePerson")
+                    : formatMessage(locale, "adminProgramPeople", { count: cohort.people })}
+                  {dates ? ` · ${dates}` : ""}
+                  {live ? ` · ${say("togetherNowLabel")}: ${live.title}` : ""}
+                </p>
+                <div className="waka-adm-kv">
+                  <span className="waka-adm-kv-label">{cohort.timezone}</span>
+                  <span className="waka-adm-mono">{cohort.joinCode}</span>
+                </div>
+                <div className="waka-adm-actions">
+                  <Link to={`/admin/c/${cohort.id}`} className="waka-adm-btn waka-adm-btn--primary">
+                    {say("adminSendOpenProgram")}
+                  </Link>
+                  {cohort.seated ? (
+                    <Link to={`/admin/c/${cohort.id}/people`} className="waka-adm-btn">
+                      {say("adminProgramPeopleDoor")}
+                    </Link>
+                  ) : null}
+                  {cohort.runs ? (
+                    <Link to={`/cohort-console/c/${cohort.id}`} className="waka-adm-btn waka-adm-btn--ghost">
+                      {say("adminOpenConsole")}
+                    </Link>
+                  ) : null}
+                </div>
+              </article>
             );
           })}
-        </ul>
+        </div>
       )}
-    </main>
+    </AdminShell>
   );
 }

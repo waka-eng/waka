@@ -88,3 +88,4 @@ export * from './schema-week-readings';
 export * from './schema-home-lines';
 export * from './schema-line-reactions';
 export * from './schema-broadcasts';
+export * from './schema-admin-analytics';

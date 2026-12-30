@@ -34,6 +34,7 @@ import {
 } from '../lib/broadcast-lists.js';
 import {
   addCohortMembersByEmail,
+  addCohortMembersByProfileIds,
   ADMIN_BULK_ADD_MAX_EMAILS,
   cohortsAvailable,
   createCohort,
@@ -61,12 +62,20 @@ const createAdminCohortSchema = z.object({
   timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
 }).strict();
 
-const addMembersSchema = z.object({
-  emails: z
-    .array(z.string().trim().min(1).max(320))
-    .min(1)
-    .max(ADMIN_BULK_ADD_MAX_EMAILS),
-}).strict();
+const addMembersSchema = z.union([
+  z.object({
+    emails: z
+      .array(z.string().trim().min(1).max(320))
+      .min(1)
+      .max(ADMIN_BULK_ADD_MAX_EMAILS),
+  }).strict(),
+  z.object({
+    profileIds: z
+      .array(z.string().trim().min(1).max(64))
+      .min(1)
+      .max(ADMIN_BULK_ADD_MAX_EMAILS),
+  }).strict(),
+]);
 
 export interface AdminCohortRouteDependencies {
   getDatabase?: typeof getDb;
@@ -191,14 +200,26 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       return c.json({ error: 'Join this program first so member reads are recorded', code: 'seat_required' }, 403);
     }
     const body = await readBody(c, addMembersSchema);
-    if (!body) return c.json({ error: 'Invalid email list', code: 'invalid' }, 400);
-    const result = await addCohortMembersByEmail(getDatabase(), {
-      groupId: cohort.id,
-      emails: body.emails,
-    });
+    if (!body) return c.json({ error: 'Invalid member list', code: 'invalid' }, 400);
+    const result = 'profileIds' in body
+      ? await addCohortMembersByProfileIds(getDatabase(), {
+          groupId: cohort.id,
+          profileIds: body.profileIds,
+        })
+      : await addCohortMembersByEmail(getDatabase(), {
+          groupId: cohort.id,
+          emails: body.emails,
+        });
     if (!result) return c.json({ error: 'Cohort not found' }, 404);
     if (result.added.length === 0 && result.alreadyIn.length === 0 && result.notFound.length === 0) {
-      return c.json({ error: 'No valid email addresses', code: 'invalid', invalid: result.invalid }, 400);
+      return c.json(
+        {
+          error: 'profileIds' in body ? 'No valid profile ids' : 'No valid email addresses',
+          code: 'invalid',
+          invalid: result.invalid,
+        },
+        400,
+      );
     }
     return c.json(result);
   });
