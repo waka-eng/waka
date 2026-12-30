@@ -174,8 +174,9 @@ it('never puts WAKA so low that its answers lie under the save bar', async () =>
   const way = vi.fn(() => 'clear' as const), foot = document.createElement('div');
   foot.innerHTML = '<div class="waka-under-acts"><span class="jar-char-bubble-acts"></span></div><div class="waka-home-bar"></div>'; document.body.append(foot);
   foot.querySelector('.waka-home-bar')!.getBoundingClientRect = () => ({ top: 572 }) as DOMRect;
+  Object.defineProperty(foot.querySelector('.jar-char-bubble-acts'), 'offsetHeight', { value: 68 });
   document.documentElement.style.fontSize = '32px';
-  try { await draw(<Asks way={way} tall={250} />); await later(50); expect(way).toHaveBeenLastCalledWith(356, true); }
+  try { await draw(<Asks way={way} tall={250} />); await later(50); expect(way).toHaveBeenLastCalledWith(332, true); }
   finally { foot.remove(); document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
 });
 

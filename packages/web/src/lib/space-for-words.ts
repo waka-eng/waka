@@ -17,10 +17,12 @@ export function spaceForWords(slot: HTMLElement): number | null {
 }
 
 /** From a bubble's foot to the lowest thing under WAKA (`styles/under-waka.css`): WAKA itself, and the smile, or the
-    answers in words. MEASURED at 390 and 320 with the text at 200%: the answers end 212 under it. */
-const SMILE = 232, ANSWERS = 216;
+    answers in words. MEASURED at 390 and 320 with the text at 200%: the answers begin 168 under it, and are
+    44 tall, or 68 where one takes two lines. */
+const SMILE = 232, TO_ANSWERS = 172;
 const lowest = () => {
-  const under = document.querySelector('.waka-feel') ? SMILE : document.querySelector('.waka-under-acts > .jar-char-bubble-acts') ? ANSWERS : 0;
+  const answers = document.querySelector<HTMLElement>('.waka-under-acts > .jar-char-bubble-acts');
+  const under = document.querySelector('.waka-feel') ? SMILE : answers ? TO_ANSWERS + answers.offsetHeight : 0;
   const bar = under ? document.querySelector('.waka-home-bar')?.getBoundingClientRect() : null;
   return bar && bar.top > under ? bar.top - under : Infinity;
 };
