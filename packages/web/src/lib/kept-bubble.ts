@@ -105,6 +105,9 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
  *   thought   WAKA's own thought about what they just saved, alone (founder,
  *             2026-12-28: WAKA brings the thought). It goes before an earlier
  *             save with no line of its own, and before the question
+ *   help      they wrote, plainly, of not wanting to live: "Saved", and under the
+ *             line one row to where somebody answers (2026-12-29). Nothing is
+ *             said of the words, and it stands, so it cannot go while it is read
  *   ask       no earlier save, and the one question
  *
  * `gaveUp`: the looking outlasted the bubble's patience. It still ends in
@@ -120,6 +123,7 @@ export type SavedMoment =
   /** `own`: the new save's words as the server shows them, the string its lit words are read in. */
   | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; /** These very words, on another day (`wroteBefore`). */ again?: true; asks?: readonly string[] }
   | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
+  | { kind: 'help'; now: boolean }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
 /* Whether there is something to compare is known in a moment. Until then only
@@ -133,6 +137,7 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
     if (!nearest) return gaveUp || !reading && !answer.comparing && !answer.candidates && waitedMs < CHECK_MS ? null : { kind: 'looking', at: reading ? 'reading' : answer.comparing ? 'comparing' : 'thinking' };
     return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', at: 'comparing' };
   }
+  if (answer.phase === 'none' && answer.help) return { kind: 'help', now: answer.help === 'now' };
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
   const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {};
   if (thought) return { kind: 'thought', line: thought, ...asks };

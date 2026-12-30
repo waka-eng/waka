@@ -18,8 +18,7 @@ person can be both, except during a talk.
 - [ ] Rulings 1–4 and 7 in the plan read **Confirmed**.
 - [x] The two model ceilings are confirmed (2026-12-27): US$1 an account and US$35 a cohort, a month.
       `COHORT_MODEL_CEILING_USD` in `packages/api/src/lib/model-budget.ts`.
-- [ ] `WAKA_COHORTS=1` and the organizer's address are set for the stage students use, and deployed.
-      `sst.config.ts` passes neither to the API or the worker today, on purpose: turning the cohort on is a reviewed change.
+- [ ] The three settings are made for the site students use, and deployed ("The one switch", below).
 - [ ] `pnpm e2e:cohort-burst` passes on the commit that is deployed.
 - [ ] The week's schedule is in the console, in Seoul time.
 - [ ] Each speaker has said yes or no to being recorded.
@@ -32,32 +31,48 @@ person can be both, except during a talk.
       link on a screen, a hundred would be told "지금은 가입 요청이 많아요". Send
       the link in groups of 40, an hour apart, before the first day, or have the
       founder decide to raise it. Signing in to an existing account is not limited.
-- [ ] Students are told to open the link **outside KakaoTalk** (다른 브라우저로 열기) and
-      to use Google: a forgotten password cannot be reset.
+- [ ] The link has been opened **from KakaoTalk, on one iPhone and one Android**: the large
+      button there, 브라우저에서 열기, must open the phone's own browser on the same
+      invitation. It uses an address KakaoTalk does not promise to keep, and nobody has
+      tried it on a phone yet. If nothing opens: 다른 브라우저로 열기, in KakaoTalk's menu.
+- [ ] Students are told to use Google: a forgotten password cannot be reset.
 
 ## The one switch, and what it does
 
-`WAKA_COHORTS=1` opens the cohort, and `WAKA_COHORT_ORGANIZERS` (addresses,
-comma separated) says who may make one. Both are read by the API **and** the
-background worker, so both go in the block of `sst.config.ts` the two share.
-Until they are there no deploy can turn it on. The change is two lines:
+It is off on both sites until somebody turns it on. **Turning it on is three
+settings and a deploy; no code changes.**
 
-```ts
-...(process.env.WAKA_COHORTS === "1" ? { WAKA_COHORTS: "1" } : {}),
-...(process.env.WAKA_COHORT_ORGANIZERS ? { WAKA_COHORT_ORGANIZERS: process.env.WAKA_COHORT_ORGANIZERS } : {}),
-```
+1. On GitHub, in this repository: **Settings → Secrets and variables → Actions**.
+2. Set three things. For `waka.im` the names end in `_PRODUCTION`; for
+   `dev.waka.im`, in `_DEVELOPMENT`.
 
-**And the console needs a third thing** (walked 2026-12-30): since 2026-12-29
-`/cohort-console` opens only for an address on the stage's admin list
-(`WAKA_ADMIN_EMAILS`, a deploy secret already passed). With the two lines alone an
-organizer is sent home without a word. `WAKA_ADMIN_HUB` is not needed for it.
+   | Tab | Name | Value |
+   | --- | --- | --- |
+   | Variables | `WAKA_COHORTS_PRODUCTION` | `1` |
+   | Secrets | `WAKA_COHORT_ORGANIZERS_PRODUCTION` | the organizer's Google address; several with commas |
+   | Secrets | `WAKA_ADMIN_EMAILS_PRODUCTION` | **the same address too**. A secret cannot be read back, and a new value replaces the old one: type every admin again. |
+
+   The two addresses are secrets, because a variable is printed in the deploy's log.
+   `waka.im` deploys from the GitHub environment `production`: if one of these names
+   already stands under *Environment secrets* on that page, change it there, for it wins.
+3. **Actions → Deploy production** (or **Deploy dev**) **→ Run workflow**, on `main`
+   (or `dev`), and wait until it is green. Leave its other choices as they are.
+4. Sign in with Google at the listed address and open `/cohort-console`. It opens:
+   it is on.
+
+If the switch is on and an organizer is missing, or is not an admin as well, the
+deploy stops before it changes anything and says which setting. **To turn it off**,
+delete the variable, or make it `0`, and deploy again. Nothing saved is deleted.
+
+`WAKA_ADMIN_HUB` is not needed. The rule is in `scripts/stage-env-policy.mjs`, and
+`packages/api/test/sst-config-env.test.ts` holds that empty means off.
 
 | Who | What changes the moment it is on |
 | --- | --- |
 | Someone in no cohort | Nothing they can see. |
 | A listed organizer | `/cohort-console` works: make a cohort, set its talks, read the roster (names, never words), suggest meetings, propose and approve pods, read counts. |
 | Anyone with the join link | Reads the notice and says yes or no. Nothing is shared by joining. |
-| A student who joined | `/week` works, but no button in WAKA leads there since 2026-12-29: they need the address. A save *they* put in the cohort is seen by classmates under its talk, by name. Who else saved the same, meetings, their own week read back, tonight's line, a pod if they say yes, the talk's note, and the iPhone shortcut. |
+| A student who joined | Their settings have a row, 프로그램, that opens its page (`/week` opens it too). The day after an evening line, home has it behind the thought, one small dot, for that day. A save *they* put in the cohort is seen by classmates under its talk, by name. Who else saved the same, meetings, their own week read back, tonight's line, a pod if they say yes, the talk's note, and the iPhone shortcut. |
 | Everyone's bill | Each member's account stops answering at US$1 a month, the cohort at US$35. Every save is still kept. |
 
 **What stays off.** Sharing a principle needs `WAKA_SHARED_PRINCIPLES` as well,

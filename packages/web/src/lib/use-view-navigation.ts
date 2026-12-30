@@ -36,7 +36,7 @@ export function useViewNavigation(scope: string | null) {
      PUSHED the note a second time, and closing after the save stepped back
      onto an empty copy of it: the note stood open and WAKA was never seen
      (5 of 20 first saves, slowed 2 to 4 times). The press has already said it. */
-  const asked = useRef<{ from: string; at: number } | null>(null);
+  const asked = useRef<{ from: string; at: number; to: string } | null>(null);
   useEffect(() => { if (traversal.current?.from !== location.key) traversal.current = null; if (asked.current?.from !== location.key) asked.current = null; }, [location.key]);
   /** Whether this entry is an open note pushed over the archive's list. */
   const noteOverList = (current: typeof latest.current, before: ViewLocation | null, stored: StoredView | undefined) =>
@@ -51,6 +51,10 @@ export function useViewNavigation(scope: string | null) {
     if (options.observed && asked.current?.from === current.location.key && Date.now() - asked.current.at < POP_LIMIT_MS) return;
     next = personalView(next, current.scope?.split(':').at(-1)) ?? EMPTY_VIEW;
     const to = viewHref(next);
+    /* ON ITS WAY THERE ALREADY, HOWEVER LONG IT TAKES (2026-12-30): typing holds
+       the router's own turn back, and the same place was then pushed twice, so
+       closing the note went back to the note. */
+    if (options.observed && asked.current?.from === current.location.key && asked.current.to === to) return;
     const previous = current.location.pathname + current.location.search;
     if (to === previous && options.query === undefined) return;
     const before = readViewLocation(current.location.pathname, current.location.search);
@@ -66,7 +70,7 @@ export function useViewNavigation(scope: string | null) {
        and the list is on top. */
     if (options.replace && nextNote && noteOverList(current, before, stored) && viewHref({ ...next, note: null }) !== stored!.noteFrom) return;
     own.current = options.observed ? to : null;
-    if (!options.observed) asked.current = { from: current.location.key, at: Date.now() };
+    if (!options.observed) asked.current = { from: current.location.key, at: Date.now(), to };
     const composerFrom = next.compose ? (!before?.compose && !options.replace ? previous
       : stored?.scope === current.scope ? stored.composerFrom : undefined) : undefined;
     const shareFrom=next.sharePrinciple?(!before?.sharePrinciple&&!options.replace?previous:stored?.scope===current.scope?stored.shareFrom:undefined):undefined;

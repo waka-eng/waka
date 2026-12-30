@@ -29,3 +29,16 @@ export function guessAsks(line: string): boolean {
   const claim = line.replace(CHECK, '').trim();
   return !claim || asksOrOffers(claim);
 }
+
+/** WHETHER A LINE GIVES THEM SOMETHING TO DO ("오늘 저녁 8시에 알람 하나만 맞춰요."). Korean says it as it says what
+ * somebody does, so what tells them apart is a time or a smallness beside the verb. Read only for the days after they
+ * said that they do not want to live (`still-days`), where a statement taken for a task costs one day of not being said. */
+const SMALL_OR_SOON = /(?:^|\s)(?:오늘|지금|이따|내일|이번 ?주|일단|먼저|우선|잠깐|바로|당장|이제)(?=[\s은부까안에]|만|$)|하나(?:만|씩|라도)|한 ?(?:번|줄|곳|명|가지|개|잔|바퀴)(?:만|씩|이라도)?(?=\s)|\d+ ?(?:분|시|초)|조금만|잠시만/u;
+const HABIT = /(?:^|\s)(?:늘|자주|항상|언제나|매번|계속|여전히|[가-힣]*마다|[가-힣]*하는 사람[가-힣]*)(?=\s)/u;
+const STATES_KO = /(?:있|없|싶|같|많|좋|싫|[았었였했왔갔됐났췄졌셨겠]|(?:이|가|은|는) 보)(?:어|아|여)?요$|(?:네|군|거든|더라고|잖아|는데|이에|예|나 봐|가 봐)요$/u;
+const TOLD_KO = /(?:야|면) ?(?:해|돼|되)요$|(?:하|보|가|두|쓰|[가-힣])(?:자|십시오|라)$|(?:해|봐|가|둬|써|골라|적어)$|(?:하기|보기|쓰기|두기|고르기|끄기|쉬기|가기)$|(?:골라|적어|맞춰|꺼|비워|정해|닫아|내려놔|미뤄|지워|눌러|누워|마셔|일어나)(?: ?(?:둬|두고|놔|줘|봐))?요$|[가-힣]어 ?(?:둬|놔)요$|마(?:요|세요)$/u;
+const TOLD_EN = /^(?:(?:please|just|now|then|today|tonight|tomorrow|first|this (?:week|morning|evening)|for (?:today|tonight|now))[, ]+)*(?:set|pick|choose|write|take|call|text|send|turn|put|go|walk|leave|close|open|make|start|stop|finish|clear|block|say|tell|ask|give|keep|do|drink|eat|sleep|rest|read|find|list|cut|delete|spend|plan|book|reply|remember|don['’]?t|let|try|get|move|clean|breathe|step|save|use|look|hold|bring|add|name|note|share|begin|build|protect|be)\b(?! (?:is|are|was|were)\b)|\byou (?:should|need to|have to|must|ought to|could(?! (?:never|not)\b))\b|^(?:it['’]?s )?time to\b/iu;
+export function tellsToDo(line: string): boolean {
+  const parts = line.normalize('NFC').replace(/["”’'」』)]+/gu, '').split(/(?<=[.!?？。…])\s+/u).map(part => part.replace(/[\s.!…。]+$/u, '').trim()).filter(Boolean);
+  return parts.some(part => TOLD_EN.test(part) || TOLD_KO.test(part) || /요$/u.test(part) && !HABIT.test(part) && SMALL_OR_SOON.test(part) && !STATES_KO.test(part));
+}
