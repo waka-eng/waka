@@ -1,3 +1,5 @@
+import { onlyWaits } from "./just-start";
+
 /** Native writers and panels own input before the spatial world's shortcuts. */
 /* `.jar-roomform` AND `.jar-settings` CAME OUT on 2026-10-15: both matched
    nothing. `closest()` needs a wearer, and no markup in `src` carries either
@@ -15,7 +17,7 @@ const SURFACE_SELECTOR = [
 ].join(", ");
 
 export function isEditableTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && (
+  return target instanceof Element && !onlyWaits(target) && (
     target.closest("input, textarea, select, [role='textbox']") !== null ||
     (target instanceof HTMLElement && target.isContentEditable) ||
     target.closest('[contenteditable="true"], [contenteditable=""]') !== null

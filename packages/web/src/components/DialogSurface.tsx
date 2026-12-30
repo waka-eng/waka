@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type HTMLAttr
 import { keyboardUp } from "../lib/use-page-follows-keyboard";
 import { focusQuietly, pressedControl } from "../lib/press-origin";
 import { PAGE_LEAVING_EVENT } from "../lib/veil";
+import { wordsAreComing } from "../lib/just-start";
 
 interface DialogSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   onClose: () => void;
@@ -240,7 +241,7 @@ export const DialogSurface = forwardRef<HTMLDivElement, DialogSurfaceProps>(func
   useLayoutEffect(() => {
     const node = surface.current;
     if (!active || !node) return;
-    if (!node.contains(document.activeElement)) {
+    if (!node.contains(document.activeElement) && !wordsAreComing()) {
       ((focusFirst ? focusableWithin(node)[0] : undefined) ?? node).focus({ preventScroll: true });
     }
     return () => {
