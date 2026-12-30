@@ -5571,6 +5571,7 @@ its label and words; choosing one and sending the link stand at WAKA's hand, and
 question, a plan or a day stands under its bubble too. The link stays behind the `#`, so no log has it; the server
 is asked for it in a body. Built off, behind `WAKA_PEOPLE`. **Held by** `people-link` and `people.db`.
 **Look next** at a preview in a chat app: it cannot show the question, so the question goes in the message.
+
 ### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
 
 Found by walking one line of loss, in words no list knows, through a day with a reader that says yes. It was
