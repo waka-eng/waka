@@ -1,10 +1,11 @@
 /**
- * WHETHER THE PHONE LIES FLAT, where a page may know it without asking.
+ * WHETHER THE PHONE LIES FLAT, where a page is told it without asking.
  *
- * Android's browsers say how the phone is held to any page on https. An iPhone and an iPad
- * (13 and later) say it only after a question in the phone's own box, and a question in the
- * middle of handing somebody the phone is worse than a press: it is never asked there, and
- * this answers null. A computer has the event and never sends one.
+ * It always listens and never asks. Android's browsers say how the phone is held to any page
+ * on https. An iPhone and an iPad (13 and later) say it only after a question in the phone's own
+ * box, and a question in the middle of handing somebody the phone is worse than a press: there
+ * nothing is ever heard. A computer sends nothing either. That a browser HAS the question
+ * says nothing of whether it needs an answer (newer ones have it on every phone), so it is not looked at.
  */
 /** Lying: less than this from level. Held: more than that. Between the two it stays what it was, so a shaking hand does not turn it over and back. */
 const LIES = 22, HELD = 40;
@@ -16,10 +17,8 @@ export const tiltOf = (beta: number, gamma: number): number => {
 };
 export const liesNow = (before: boolean | null, tilt: number): boolean => tilt < LIES ? true : tilt > HELD ? false : before ?? true;
 
-/** Null where it cannot be known without asking. */
-export function watchFlat(says: (lies: boolean) => void): (() => void) | null {
-  const sensor = (globalThis as { DeviceOrientationEvent?: { requestPermission?: unknown } }).DeviceOrientationEvent;
-  if (!sensor || typeof sensor.requestPermission === "function") return null;
+/** `says` is called only by a phone that tells. Gives back how to stop. */
+export function watchFlat(says: (lies: boolean) => void): () => void {
   let before: boolean | null = null;
   const hear = (event: DeviceOrientationEvent) => {
     if (event.beta === null || event.gamma === null) return;
