@@ -12,7 +12,7 @@
  * state of its material was read, and which words. A "NO" BELONGS TO THE WORDS IT
  * WAS GIVEN FOR: when they change (its text, an answer, a recording's words, what
  * was read off a picture or a page) it is not judged again, in the same write
- * (migration 0157), and the lists speak until it is read. A "yes" stands until
+ * (migration 0158), and the lists speak until it is read. A "yes" stands until
  * the new words are read, and among the same words is never taken back.
  * Never shown to anybody, the person included: no serializer names it.
  *
@@ -54,6 +54,11 @@ export const noneTender = (profileId: string, ids: SQL): SQL<boolean> => sql<boo
   WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE AND left_alone.id = ANY(${ids}))`;
 /** A line after a save they answered is kept when it, or one it joins, is judged so, and not said. For a read of `save_reactions`. */
 export const reactionSayable = (profileId: string): SQL<boolean> => noneTender(profileId, sql`array_append(${saveReactions.connectsTo}, ${saveReactions.inspirationId})`);
+/** The talk was begun on none of them: neither what it is pointed at, nor a source or a support it was opened on, nor what the line it was opened on was written from. For a read of `conversations`. */
+export const talkNotTender = (profileId: string): SQL<boolean> => sql<boolean>`NOT EXISTS (SELECT 1 FROM inspirations AS left_alone WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE
+  AND (left_alone.id = "conversations"."initial_inspiration_id" OR left_alone.id::text = "conversations"."opening"->'source'->>'id'
+    OR "conversations"."opening"->'supports' @> jsonb_build_array(jsonb_build_object('id', left_alone.id::text))
+    OR EXISTS (SELECT 1 FROM top_of_mind_entries said WHERE said.id::text = "conversations"."opening"->'source'->>'id' AND jsonb_typeof(said.ground_save_ids) = 'array' AND said.ground_save_ids ? left_alone.id::text)))`;
 /** The same of saves that may be several people's. */
 export const noneTenderOfAnyone = (ids: SQL): SQL<boolean> => sql<boolean>`NOT EXISTS (SELECT 1 FROM inspirations AS left_alone
   WHERE left_alone.tender IS TRUE AND left_alone.id = ANY(${ids}))`;

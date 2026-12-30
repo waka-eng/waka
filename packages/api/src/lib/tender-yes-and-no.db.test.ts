@@ -1,5 +1,5 @@
 /** A YES HOLDS WHOEVER WRITES, A NO BELONGS TO ITS WORDS, AND NEITHER DELETES
- * WHAT THEY TYPED OR PRESSED (2026-12-29, `tender.ts`, migration 0157).
+ * WHAT THEY TYPED OR PRESSED (2026-12-29, `tender.ts`, migration 0158).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the model provider, with scripted answers,
  * so which judgement is given is known; and the embedding client, a fixed vector.
@@ -16,7 +16,9 @@ import { storedAskedLine } from './asked-before.js';
 import { readConversationReadings } from './conversation-readings.js';
 import { earlierStatements } from './earlier-statement.js';
 import { loadGroundSaves } from './ground-saves.js';
-import { loadHunchInput } from './hunches.js';
+import { readLineReactions } from './felt-thoughts.js';
+import { feltGuesses, loadHunchInput, readCurrentHunch } from './hunches.js';
+import { lastTalk } from './last-talk.js';
 import { loadRecentLeads } from './lead-collision.js';
 import { pastThoughts } from './past-thoughts.js';
 import { NO_ANSWERS, withSaveCorrections } from './person-answers.js';
@@ -34,6 +36,8 @@ import { reviewSignalSupport } from './signal-support-review.js';
 import { keepTender, loadLiftable } from './tender.js';
 import { readTonightLine } from './tonight-line.js';
 import { readWeekReading, weekReadingDue } from './week-reading.js';
+import { TRY_ASKS } from '../../../web/src/lib/tried-today.js';
+import { openingSubjectHash } from './chat-openings.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 
 let t: TestDatabase, sequence = 0;
@@ -57,7 +61,7 @@ const provider = (tender: boolean) => ({ extractSignalCandidates: vi.fn(async ()
 const derive = (id: string, model: unknown) => deriveSignalsForInspiration({ inspirationId: id } as never, { db: t.db as never, modelProvider: model as never,
   embeddingClient: { model: 'test-embedding', embed: async () => Array.from({ length: 768 }, (_, at) => Number(at === 0)) } as never });
 const under = async (id: string) => (await t.sql`SELECT signal_id AS id FROM signal_evidence WHERE inspiration_id=${id}`).map(row => row.id as string);
-const pattern = async (p: string, statement: string, saves: readonly string[]) => {
+const signalOn = async (p: string, statement: string, saves: readonly string[]) => {
   const id = (await t.sql`INSERT INTO signals(profile_id,statement,status) VALUES (${p},${statement},'emerging') RETURNING id`)[0]!.id as string;
   for (const one of saves) await t.sql`INSERT INTO signal_evidence(signal_id,profile_id,owner_profile_id,inspiration_id) VALUES (${id},${p},${p},${one})`;
   if (saves.length >= 3) await t.sql`UPDATE signals SET status='active' WHERE id=${id}`;
@@ -67,7 +71,7 @@ const pattern = async (p: string, statement: string, saves: readonly string[]) =
 const household = async () => {
   const p = await person(), chair = await save(p, 'his chair by the window'), porch = await save(p, 'a stool for the porch', 9);
   const rest = [await save(p, 'two cups by the kettle', 20), await save(p, 'the spare key', 30), await save(p, 'an empty hook', 31)];
-  return { p, chair, porch, rest, signal: await pattern(p, 'I keep one seat for somebody', [chair, porch, ...rest]) };
+  return { p, chair, porch, rest, signal: await signalOn(p, 'I keep one seat for somebody', [chair, porch, ...rest]) };
 };
 
 describe('no pattern rests on it again', () => {
@@ -114,7 +118,7 @@ describe('no pattern rests on it again', () => {
       return under(chair);
     },
     'signal-gardener.ts': async ({ p, chair, signal, rest }) => {
-      const kept = await pattern(p, 'One seat is left for somebody', rest);
+      const kept = await signalOn(p, 'One seat is left for somebody', rest);
       await t.sql`UPDATE signals SET locked_at=now() WHERE id=${kept}`;
       const [a, b] = [kept, signal].sort();
       const [pair] = await t.sql`INSERT INTO signal_duplicates(profile_id,a_signal_id,b_signal_id,similarity) VALUES (${p},${a!},${b!},0.99) RETURNING id`;
@@ -144,7 +148,7 @@ describe('no pattern rests on it again', () => {
   });
 
   it('nor does a row anybody writes by hand', async () => {
-    const { p, chair, porch } = await household(), other = await pattern(p, 'Another one', [porch]);
+    const { p, chair, porch } = await household(), other = await signalOn(p, 'Another one', [porch]);
     await judge(p, chair, true);
     await t.sql`INSERT INTO signal_evidence(signal_id,profile_id,owner_profile_id,inspiration_id) VALUES (${other},${p},${p},${chair})`;
     expect(await under(chair)).toEqual([]);
@@ -170,13 +174,13 @@ describe('no pattern rests on it again', () => {
 describe('a no belongs to the words it was given for', () => {
   const PAINFUL = 'my dog died this morning';
   const lifted = async (p: string, id: string) => [(await loadLiftable(t.db as never, p, [id])).has(id), Boolean((await loadHunchInput(t.db as never, p))?.saves.some(row => row.id === id))];
-  const photo = (p: string, id: string, read: string | null) => t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,s3_key,content_type,enrichment_status,enrichment_text) VALUES (${p},${id},'image',${randomUUID()},'image/png',${read ? 'ready' : 'pending'},${read})`;
+  const photo = (p: string, id: string, read: string | null) => t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status,enrichment_text) VALUES (${p},${id},'image','/invented',${randomUUID()},'image/png',${read ? 'ready' : 'pending'},${read})`;
   const changes: Record<string, { first?: (p: string, id: string) => Promise<unknown>; then: (p: string, id: string) => Promise<unknown> }> = {
     'their text': { then: (_, id) => t.sql`UPDATE inspirations SET text=${PAINFUL} WHERE id=${id}` },
     'an answer added': { then: (p, id) => t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${p},${id},'What of it?',${PAINFUL})` },
     'an answer changed': { first: (p, id) => t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${p},${id},'What of it?','a quiet one')`, then: (_, id) => t.sql`UPDATE reflections SET answer=${PAINFUL} WHERE inspiration_id=${id}` },
-    'a photo read': { first: (p, id) => photo(p, id, null), then: (_, id) => t.sql`UPDATE attachments SET enrichment_status='ready', enrichment_text=${`Words in the image: ${PAINFUL}`} WHERE inspiration_id=${id}` },
-    'a recording put right': { first: (p, id) => t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,s3_key,content_type,enrichment_status,enrichment_text) VALUES (${p},${id},'audio',${randomUUID()},'audio/mp4','ready','my dog tried this morning')`,
+    'a photo read': { first: (p, id) => photo(p, id, null), then: (_, id) => t.sql`UPDATE attachments SET enrichment_status='ready', enrichment_text=${`Words: ${PAINFUL}\nImage: A page on a table.`} WHERE inspiration_id=${id}` },
+    'a recording put right': { first: (p, id) => t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status,enrichment_text) VALUES (${p},${id},'audio','/invented',${randomUUID()},'audio/mp4','ready','my dog tried this morning')`,
       then: (_, id) => t.sql`UPDATE attachments SET transcript_correction=${PAINFUL} WHERE inspiration_id=${id}` },
   };
   it.each(Object.keys(changes))('and goes in the same write with %s, so our own list speaks', async name => {
@@ -190,8 +194,8 @@ describe('a no belongs to the words it was given for', () => {
     expect(await lifted(p, id)).toEqual([false, false]);
   });
 
-  it('while the same words keep it: a phone that died is brought up, and hiding, sorting or reading it again changes nothing', async () => {
-    const p = await person(), id = await save(p, '폰이 죽었어');
+  it('while the same words keep it: a string that died is brought up, and hiding, sorting or reading it again changes nothing', async () => {
+    const p = await person(), id = await save(p, '기타 줄이 죽었어');
     expect(await lifted(p, id)).toEqual([false, false]);
     await judge(p, id, false);
     await t.sql`UPDATE inspirations SET text=text, category='work', visibility='public', updated_at=now() WHERE id=${id}`;
@@ -252,7 +256,7 @@ describe('a yes deletes nothing they typed or pressed', () => {
   const GUESS = 'You keep the chair for guests', THOUGHT = 'The chair made room in the shed', TOLD = 'It was the window all along';
   const written = async () => {
     const p = await person(), chair = await save(p, '', 0.5), shed = await save(p, 'cleared out the shed', 0.4), porch = await save(p, 'a stool for the porch', 0.3);
-    await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,s3_key,content_type,enrichment_status,enrichment_text) VALUES (${p},${chair},'image','invented','image/png','ready','A chair by the window.')`;
+    await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status,enrichment_text) VALUES (${p},${chair},'image','/invented',${randomUUID()},'image/png','ready','A chair by the window.')`;
     const guess = (body: string, status: string, correction: string | null) => t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids,status,correction) VALUES (${p},${body},${[chair, shed]},${status},${correction})`;
     await guess(GUESS, 'declined', 'No, it was never for guests'); await guess('You like an empty seat', 'affirmed', null); await guess('You wait for somebody', 'pending', null);
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to,closer,closer_to,closer_at) VALUES (${p},${shed},${THOUGHT},${[chair]},'I cleared it to have somewhere to work',${THOUGHT},now())`;
@@ -286,7 +290,7 @@ describe('a yes deletes nothing they typed or pressed', () => {
   const refused = async (p: string) => (await saidNo(t.db as never, p)).map(row => row.words).sort();
 
   it('it hides them, keeps every refusal working, and they are back when it is judged no', async () => {
-    const all = await written(), { p, chair, shed, porch } = all, before = await lifted(all);
+    const all = await written(), { p, chair, porch } = all, before = await lifted(all);
     expect(before).toEqual({ guess: [THOUGHT, GUESS].sort(), thought: 'I cleared it to have somewhere to work', writer: [THOUGHT, TOLD].sort(), told: true, week: 'partly', tonight: 'partly', step: 'done' });
     const no = await refused(p);
     expect(no).toEqual([GUESS, THOUGHT, TOLD].sort());
@@ -327,7 +331,7 @@ describe('a yes deletes nothing they typed or pressed', () => {
   });
 
   it('a principle they answered is kept when a pattern under it loses what it stood on', async () => {
-    const { p, chair, porch, rest } = await household(), under = await pattern(p, 'A place is left open', [chair, porch, rest[0]!]), made: string[] = [];
+    const { p, chair, porch, rest } = await household(), under = await signalOn(p, 'A place is left open', [chair, porch, rest[0]!]), made: string[] = [];
     for (const [statement, value] of [['I leave the door open.', 'not_true'], ['I keep a light on.', 'true'], ['I set one more cup.', null]] as const) {
       const [row] = await t.sql`INSERT INTO principles(profile_id,statement,state,origin,rank,held_since) VALUES (${p},${statement},'held','minted',${made.length + 1},${value === 'true' ? new Date().toISOString() : null}) RETURNING id`;
       await t.sql`INSERT INTO principle_signals(principle_id,signal_id,profile_id) VALUES (${row!.id},${under},${p})`;
@@ -337,5 +341,45 @@ describe('a yes deletes nothing they typed or pressed', () => {
     await judge(p, chair, true);
     expect((await t.sql`SELECT statement FROM principles WHERE profile_id=${p} ORDER BY rank`).map(row => row.statement)).toEqual(made.slice(0, 2));
     expect(await refused(p)).toContain('I leave the door open.');
+  });
+});
+
+describe('what they felt at a thought keeps nothing of it on home', () => {
+  const GUESS = 'You keep the chair for somebody';
+  const felt = async (kind: string) => {
+    const p = await person(), chair = await save(p, ''), shed = await save(p, 'cleared out the shed');
+    await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status,enrichment_text) VALUES (${p},${chair},'image','/invented',${randomUUID()},'image/png','ready','A chair by the window.')`;
+    const [guess] = await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids) VALUES (${p},${GUESS},${[chair, shed]}) RETURNING id`;
+    await t.sql`INSERT INTO line_reactions(profile_id,hunch_id,body_revision,kind) VALUES (${p},${guess!.id},1,${kind})`;
+    return { p, chair, kept: async () => (await feltGuesses(t.db as never, p, await readLineReactions(t.db as never, p), [])).map(row => row.body) };
+  };
+  it.each(['moved', 'try'])('a guess they felt something at is neither said nor kept while it is a yes, and is there again on a no (%s)', async kind => {
+    const { p, chair, kept } = await felt(kind);
+    expect(await kept()).toEqual([GUESS]);
+    await judge(p, chair, true);
+    expect(await kept()).toEqual([]);
+    expect(await readCurrentHunch(t.db as never, p)).toBeNull();
+    /* What they pressed is theirs and stays. */
+    expect((await t.sql`SELECT kind FROM line_reactions WHERE profile_id=${p}`).map(row => row.kind)).toEqual([kind]);
+    await t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${p},${chair},'What of it?','the one for the shop window')`;
+    await judge(p, chair, false);
+    expect(await kept()).toEqual([GUESS]);
+    expect((await readCurrentHunch(t.db as never, p))?.body).toBe(GUESS);
+  });
+
+  it.each(['the source', 'one it was opened beside', 'what it is pointed at', 'under the line it was opened on'])('a talk begun on it is led to and not quoted, nor brought up the next day (%s)', async how => {
+    const { p, chair } = await felt('try'), other = await save(p, 'a stool for the porch'), chat = randomUUID();
+    const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,reason,status) VALUES (${p},1,'initial','live') RETURNING id`;
+    const [line] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,sort_order,ground_save_ids) VALUES (${reading!.id},'pattern','Another line.',0,${JSON.stringify([chair])}::text::jsonb) RETURNING id`;
+    const of = (kind: string, id: string) => ({ kind, id, hash: 'x' }), opening = { version: 1, locale: 'en-US', hash: 'x', kind: 'source', why: false,
+      source: how === 'the source' ? of('inspiration', chair) : how.startsWith('under') ? of('top_of_mind_entry', line!.id as string) : of('inspiration', other), supports: how.startsWith('one') ? [of('inspiration', chair)] : [] };
+    await t.sql`INSERT INTO conversations(id,profile_id,subject_hash,revision,opening,initial_inspiration_id) VALUES (${chat},${p},${openingSubjectHash('hunch', '', GUESS)},2,${JSON.stringify(opening)}::text::jsonb,${how.startsWith('what') ? chair : null})`;
+    for (const [at, words] of [TRY_ASKS[1]!, 'Sit in it for ten minutes'].entries()) await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content) VALUES (${randomUUID()},${p},${chat},${at + 1},'user',${words})`;
+    const tried = async () => (await readLineReactions(t.db as never, p)).get(GUESS)?.tried;
+    expect(await tried()).toEqual({ id: chat, said: 'Sit in it for ten minutes' });
+    expect((await lastTalk(t.db as never, p))?.id).toBe(chat);
+    await judge(p, chair, true);
+    expect(await tried()).toEqual({ id: chat, said: null });
+    expect(await lastTalk(t.db as never, p)).toBeNull();
   });
 });

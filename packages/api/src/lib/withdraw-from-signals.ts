@@ -4,7 +4,7 @@
  * it was judged to speak of something WAKA leaves alone (`tender.ts`). The
  * patterns that rested on it lose that witness, what rested on those is
  * reconciled, and the reading is asked for again. The words stored as finished
- * lines go by trigger on the same row (migrations 0096 to 0157).
+ * lines go by trigger on the same row (migrations 0096 to 0158).
  *
  * Called for every yes and not only one that turned, so evidence that came back
  * by any road goes again. A judgement is not their act: a principle they answered

@@ -16,14 +16,15 @@ CREATE TRIGGER "inspirations_generation_revision" AFTER UPDATE ON "inspirations"
   ) EXECUTE FUNCTION "source_generation_revision"();--> statement-breakpoint
 -- WHAT WAKA HAD WRITTEN FROM IT AND NOBODY ANSWERED GOES THE MOMENT IT IS JUDGED
 -- SO. NOTHING THEY TYPED OR PRESSED GOES: a guess they answered, a thought they
--- put right, a verdict on a week, an evening or a step stays, keeps every refusal
+-- put right or felt something at, a verdict on a week, an evening or a step stays, keeps every refusal
 -- working (`said-no.ts`), and is brought up by no reader while the judgement is
 -- yes. Judged no later, it is there again. A line of the reading is hidden by its
 -- saves at the read, and the app asks for a new reading (`withdrawFromSignals`).
 CREATE OR REPLACE FUNCTION "withdraw_what_rests_on_tender"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   DELETE FROM "hunches" WHERE "profile_id" = NEW."profile_id" AND NEW."id" = ANY("inspiration_ids")
-    AND "status" NOT IN ('affirmed', 'declined') AND "correction" IS NULL;
+    AND "status" NOT IN ('affirmed', 'declined') AND "correction" IS NULL
+    AND NOT EXISTS (SELECT 1 FROM "line_reactions" WHERE "line_reactions"."hunch_id" = "hunches"."id");
   DELETE FROM "chat_openings" WHERE "profile_id" = NEW."profile_id"
     AND ("inspiration_id" = NEW."id" OR "other_inspiration_id" = NEW."id");
   DELETE FROM "save_reactions" WHERE "profile_id" = NEW."profile_id"
