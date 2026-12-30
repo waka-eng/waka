@@ -937,6 +937,7 @@
   "signupVerificationUnavailable": "New account verification is unavailable or expired. Existing accounts can still sign in.",
   "signupVerificationRetry": "Try verification again",
   "signupOutcomeUnknown": "Account setup may have finished. Sign in to check before creating another account.",
+  "signupNotMade": "Your account isn’t made yet. Press again in a moment.",
   "signupPressAgain": "We couldn’t tell if your account was made. Press again to check.",
   "signupNativeBrowserHint": "Create your account in the browser, then return here and sign in.",
   "signupOpenBrowser": "Create account in browser",

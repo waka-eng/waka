@@ -13,8 +13,13 @@
  *  - Only the addresses below. Each was looked at: its answer writes no line and
  *    asks no model (`once-more.db.test.ts` in the API holds them to it). What is
  *    not named here is never asked twice, and a new read is not named by itself.
+ *    TWO READS LEAVE A LINE that they were read, and home is not home without
+ *    them. They are asked again after a 429 alone: there our code never ran, so
+ *    the line is still one. A 503 may have reached it, and ends there.
  *  - Only the host's refusal. What our own server refuses comes with its reason
  *    in `error`, and that was an answer.
+ *    A press is never asked again by itself: signing up, its human check and a
+ *    yes to an invitation say what happened, and the next press is theirs.
  *  - Once. A full house asked again and again only stays full.
  *
  * The wait is as long as a function takes to start: shorter, and the same crowd
@@ -23,26 +28,28 @@
 const ID = '[0-9a-f-]{36}';
 /** After `/api`. The API's own test reads this list. */
 export const ONCE_MORE_READS: readonly string[] = [
-  '/auth/me', '/auth/signup-admission', '/auth/apple/config',
+  '/auth/me', '/auth/apple/config',
   '/inspirations', '/inspirations/still', '/inspirations/pair-to-find', '/inspirations/reactions/unsaid',
   `/inspirations/${ID}`, `/inspirations/${ID}/reaction`, `/inspirations/${ID}/processing`, `/inspirations/${ID}/close`,
   '/top-of-mind/past', '/principles/status', '/hunch', '/introductions', '/brought-back', '/lists/items', '/conversations/last',
   '/groups', '/groups/join/[^/]+', `/groups/${ID}/moments`, `/groups/${ID}/tonight`, `/groups/${ID}/groupings`,
 ];
-const READS = ONCE_MORE_READS.map((path) => new RegExp(`/api${path}$`));
+/** After `/api`: reads that leave a line, and only where nothing of ours heard the first. */
+export const ONCE_MORE_IF_UNHEARD: readonly string[] = ['/top-of-mind', '/signals'];
+const at = (paths: readonly string[]) => paths.map((path) => new RegExp(`/api${path}$`));
+const READS = at(ONCE_MORE_READS), LEAVE_A_LINE = at(ONCE_MORE_IF_UNHEARD);
 
 /** At least this long, and at most half as long again and a little. */
 export const ONCE_MORE_MS = 1_500, ONCE_MORE_UNEVEN_MS = 1_000;
 
-export function mayAskOnceMore(url: string, method = 'GET'): boolean {
-  if (method.toUpperCase() !== 'GET') return false;
+export function mayAskOnceMore(url: string, method = 'GET', status = 429): boolean {
+  if (method.toUpperCase() !== 'GET' || status !== 429 && status !== 503) return false;
   const path = url.replace(/^https?:\/\/[^/]+/, '').replace(/[?#].*$/, '');
-  return READS.some((read) => read.test(path));
+  return [...READS, ...status === 429 ? LEAVE_A_LINE : []].some((read) => read.test(path));
 }
 
 /** Nobody of ours answered: our own refusals say why, in `error`. */
 async function turnedAway(response: Response): Promise<boolean> {
-  if (response.status !== 429 && response.status !== 503) return false;
   const said = await response.clone().json().catch(() => null) as { error?: unknown } | null;
   return typeof said?.error !== 'string';
 }
@@ -55,7 +62,7 @@ const pause = (signal?: AbortSignal | null) => new Promise<void>((resolve, rejec
 
 /** The answer, or the second one where the host had no place for the first. */
 export async function onceMore(response: Response, url: string, init: RequestInit, ask: () => Promise<Response>): Promise<Response> {
-  if (!mayAskOnceMore(url, init.method) || !await turnedAway(response)) return response;
+  if (!mayAskOnceMore(url, init.method, response.status) || !await turnedAway(response)) return response;
   await pause(init.signal);
   return ask();
 }

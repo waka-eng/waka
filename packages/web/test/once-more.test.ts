@@ -7,7 +7,7 @@
  * the wait is not waited for. The transport, the client and the list of reads are the real ones. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchCurrentViewer } from '../src/lib/api/auth';
-import { apiPath, getJson, postJson } from '../src/lib/api/http';
+import { ApiError, apiPath, getJson, postJson } from '../src/lib/api/http';
 import { mayAskOnceMore, ONCE_MORE_MS, ONCE_MORE_UNEVEN_MS } from '../src/lib/api/once-more';
 
 /* What AWS itself says of a function with no place free. */
@@ -46,8 +46,28 @@ it('a write is sent once, whatever is said', async () => {
   const press = postJson(apiPath('/inspirations'), {}, 'not kept'), told = expect(press).rejects.toMatchObject({ status: 429 });
   await vi.advanceTimersByTimeAsync(120_000); await told; expect(sent).toHaveBeenCalledTimes(1);
 });
-it('a read that leaves a line, or that nobody looked at, is asked once', async () => {
-  for (const path of ['/top-of-mind?profile=a', '/signals?limit=200', `/signals/${ID}`, '/principles', '/claims', '/harvest', '/recall?q=a', '/export', `/groups/${ID}/pod`, `/inspirations/${ID}/anything-new`, '/inspirations/deleted']) {
+/* The two that write down that they were read, and that home needs. */
+const LEAVE_A_LINE = ['/top-of-mind?profile=a', '/signals?limit=200'];
+it('home’s own two that leave a line: once more where our code never ran, and never a third time', async () => {
+  for (const path of LEAVE_A_LINE) {
+    sent.mockReset(); sent.mockResolvedValueOnce(full()).mockResolvedValueOnce(ok());
+    const page = read(path); await vi.advanceTimersByTimeAsync(ONCE_MORE_MS - 1); expect(sent, path).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(ONCE_MORE_UNEVEN_MS + 1); await expect(page).resolves.toEqual({ rows: [] }); expect(sent, path).toHaveBeenCalledTimes(2);
+    sent.mockReset(); sent.mockImplementation(async () => full());
+    const told = expect(read(path)).rejects.toMatchObject({ status: 429, unsaid: true });
+    await vi.advanceTimersByTimeAsync(120_000); await told; expect(sent, path).toHaveBeenCalledTimes(2);
+  }
+});
+it('and asked once after anything that may have reached our code: a 503, our own 429, no answer at all', async () => {
+  const ours = () => new Response('{"error":"Too many tries. Wait a little.","code":"slow_down"}', { status: 429 });
+  for (const path of LEAVE_A_LINE) for (const answer of [() => full(503), () => new Response('', { status: 503 }), ours, () => new Response('', { status: 500 }), () => { throw new TypeError('no answer'); }]) {
+    sent.mockReset(); sent.mockImplementation(async () => answer());
+    const told = expect(read(path)).rejects.toBeInstanceOf(ApiError);
+    await vi.advanceTimersByTimeAsync(120_000); await told; expect(sent, path).toHaveBeenCalledTimes(1);
+  }
+});
+it('a press, the sign-up check, and what nobody looked at are asked once', async () => {
+  for (const path of ['/auth/signup-admission?flow=password', `/signals/${ID}`, '/principles', '/claims', '/harvest', '/recall?q=a', '/export', `/groups/${ID}/pod`, `/inspirations/${ID}/anything-new`, '/inspirations/deleted']) {
     sent.mockReset(); sent.mockImplementation(async () => full());
     const told = expect(read(path)).rejects.toMatchObject({ status: 429 });
     await vi.advanceTimersByTimeAsync(120_000); await told; expect(sent, path).toHaveBeenCalledTimes(1);
@@ -70,5 +90,6 @@ it('the address decides, wherever the API stands', () => {
   expect(mayAskOnceMore(`https://api.example.test/api/inspirations/${ID}/reaction?profile=a`)).toBe(true);
   expect(mayAskOnceMore('/api/groups/join/AB12?locale=ko-KR')).toBe(true);
   expect(mayAskOnceMore('/api/groups/join', 'POST')).toBe(false);
+  expect(mayAskOnceMore('/api/top-of-mind', 'POST')).toBe(false); expect(mayAskOnceMore('/api/top-of-mind/today')).toBe(false);
   expect(mayAskOnceMore('https://elsewhere.example/a?b=/api/groups')).toBe(false);
 });

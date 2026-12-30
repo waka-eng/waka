@@ -10,7 +10,7 @@ import {randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,expect,it,vi} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
 import {getDb} from '../lib/db.js';
-import {ONCE_MORE_READS} from '../../../web/src/lib/api/once-more.js';
+import {ONCE_MORE_IF_UNHEARD,ONCE_MORE_READS} from '../../../web/src/lib/api/once-more.js';
 
 const connection=process.env.DB_CONNECTION_URL!,called=vi.fn(async()=>{throw new Error('nothing leaves here');});
 let t:TestDatabase,app:typeof import('../index.js')['app'],asked:string[]=[];
@@ -48,9 +48,14 @@ it('each of them answers, and changes nothing',async()=>{
   }
   expect(called).not.toHaveBeenCalled();
 });
-it('and a read that does leave a line would be seen',async()=>{
+/* Asked again only after the host's own 429, where the first wrote nothing (the web's `once-more.test.ts`). */
+it('home’s two that leave a line leave that one alone, ask no model, and are not among those above',async()=>{
   const made=await (await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US'})})).json() as any;
-  asked=[];await app.request('/api/signals?limit=200',{headers:{Authorization:`Bearer ${made.token}`}});
-  expect(asked.flatMap(changes)).toContain('consultations');
-  expect(ONCE_MORE_READS).not.toContain('/signals');
+  expect(ONCE_MORE_IF_UNHEARD).toEqual(['/top-of-mind','/signals']);called.mockClear();
+  for(const path of ONCE_MORE_IF_UNHEARD){
+    asked=[];const answer=await app.request('/api'+path+'?profile='+made.profile.id,{headers:{Authorization:`Bearer ${made.token}`}});
+    expect([path,answer.status,asked.flatMap(changes)]).toEqual([path,200,['consultations']]);
+    expect(ONCE_MORE_READS).not.toContain(path);
+  }
+  expect(called).not.toHaveBeenCalled();
 });

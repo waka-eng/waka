@@ -6340,8 +6340,12 @@ next away before our code runs. Five people opening home together on ten places 
 nothing wrong, and parts of home were left out for the whole visit without a word. **The class: a moment's refusal shown
 as the state of things.** A read that leaves no line is asked once more, a second or two later, and the page hears only
 the second answer (`lib/api/once-more.ts`). Never a save or a press, never what our own server refused, never a third
-time. **Held by** `once-more`, and in the API `once-more.db`. **Look next** at the thought on home and at a new account:
-the first leaves a line when it is read and the second is a press, so both still say it the first time.
+time. The two reads home cannot do without leave a line that they were read, so those are asked again only where our code
+never ran. **A press is never repeated by itself, so it has to say what is true:** "Make account" told somebody turned away
+at the gate to check what they had typed. It says the account isn't made yet, what they typed and the check they passed
+stay, and one press is all; the sign-up check, signing in and a yes to an invitation the same. **Held by** `once-more`,
+`press-turned-away`, and in the API `once-more.db`. **Look next** at Google and Apple: they come back as a whole page, and
+one turned away there is the host's own words, with nothing of ours around them.
 
 ### Overlapping buttons, again: what opens or speaks over a page (2026-12-31)
 
