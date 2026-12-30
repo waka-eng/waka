@@ -94,11 +94,8 @@ function resolveApiKey(deps: TiroClientDeps = {}): string | null {
 }
 
 /** True iff `TIRO_API_KEY` is present and matches Tiro's `{id}.{secret}` shape. */
-export function tiroConfigured(depsOrEnv: TiroClientDeps | Record<string, string | undefined> = process.env): boolean {
-  if ('apiKey' in depsOrEnv || 'env' in depsOrEnv || 'fetchImpl' in depsOrEnv) {
-    return resolveApiKey(depsOrEnv as TiroClientDeps) !== null;
-  }
-  return resolveApiKey({ env: depsOrEnv as Record<string, string | undefined> }) !== null;
+export function tiroConfigured(deps: TiroClientDeps = {}): boolean {
+  return resolveApiKey(deps) !== null;
 }
 
 export function isValidTiroId(value: string): boolean {

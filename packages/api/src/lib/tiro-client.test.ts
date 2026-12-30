@@ -34,6 +34,19 @@ describe('tiro-client', () => {
     expect(tiroConfigured({ apiKey: ` ${VALID_KEY}` })).toBe(false);
     expect(tiroConfigured({ env: { TIRO_API_KEY: VALID_KEY } })).toBe(true);
     expect(tiroConfigured({ env: {} })).toBe(false);
+
+    const prev = process.env.TIRO_API_KEY;
+    try {
+      process.env.TIRO_API_KEY = VALID_KEY;
+      expect(tiroConfigured()).toBe(true);
+      expect(tiroConfigured({})).toBe(true);
+      delete process.env.TIRO_API_KEY;
+      expect(tiroConfigured()).toBe(false);
+      expect(tiroConfigured({})).toBe(false);
+    } finally {
+      if (prev === undefined) delete process.env.TIRO_API_KEY;
+      else process.env.TIRO_API_KEY = prev;
+    }
   });
 
   it('lists workspaces and recordings with fixed origin, Bearer auth, redirect:error, and no keyword param', async () => {

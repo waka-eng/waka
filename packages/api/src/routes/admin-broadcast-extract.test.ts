@@ -342,5 +342,18 @@ describe('POST /api/admin/cohorts/broadcast/extract', () => {
     const badId = await postExtract(app, { source: { kind: 'tiro', id: '../escape' } });
     expect(badId.status).toBe(400);
     expect((await jsonOf(badId)).code).toBe('invalid_request');
+
+    // 3. Real process.env fallback when no tiro deps are injected (default runtime wiring)
+    const prevKey = process.env.TIRO_API_KEY;
+    try {
+      process.env.TIRO_API_KEY = VALID_TIRO_KEY;
+      const defaultApp = makeApp({ provider });
+      const srcEnvOn = await defaultApp.request('/api/admin/cohorts/broadcast/sources');
+      expect(srcEnvOn.status).toBe(200);
+      expect(await srcEnvOn.json()).toEqual({ tiro: true });
+    } finally {
+      if (prevKey === undefined) delete process.env.TIRO_API_KEY;
+      else process.env.TIRO_API_KEY = prevKey;
+    }
   });
 });
