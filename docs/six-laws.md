@@ -5631,8 +5631,8 @@ words were in the two and none asked whether the claim was. The short line of a 
 hold in common". **The rule:** a feeling is given to an inspiration only if its own words show it, a line over two
 leaves something neither holds, and WAKA names what a thing is about, never "this post". **Held by** `borrowed-feeling`
 (what it cannot catch is written in its test). A line already stored is hidden when it is untrue, not when it is only
-thin. **Look next** at the line of an evening, still
-told to say what two share, and at chat, whose replies are not held by this check.
+thin. **Look next** at the line of an evening, still told to say what two share, and at chat, whose replies are not
+held by this check.
 
 ### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
 
