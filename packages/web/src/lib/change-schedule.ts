@@ -48,6 +48,21 @@ export async function saveOneTalk(groupId: string, change: OneTalkChange): Promi
   return { ok: true, moments };
 }
 
+/** As many as the server keeps for one program (`momentsSchema`). */
+export const SCHEDULE_MAX = 200;
+export type NewTalk = Pick<OneTalkChange, "title" | "speaker" | "startsAt" | "endsAt">;
+export const sameTalk = (a: Pick<NewTalk, "title" | "startsAt">, b: Pick<NewTalk, "title" | "startsAt">): boolean =>
+  a.title.trim() === b.title.trim() && Date.parse(a.startsAt) === Date.parse(b.startsAt);
+
+/** Put several on the schedule in one go. One already there is left as it is, so pressing again after a lost answer adds nothing twice. */
+export async function addTalks(groupId: string, talks: readonly NewTalk[]): Promise<{ ok: true; moments: ApiCohortMoment[] } | { ok: false; reason: "full" }> {
+  const current = (await listCohortMoments(groupId)).filter((moment) => !moment.removed);
+  const fresh = talks.filter((talk) => !current.some((one) => sameTalk(one, talk)));
+  if (fresh.length === 0) return { ok: true, moments: current };
+  if (current.length + fresh.length > SCHEDULE_MAX) return { ok: false, reason: "full" };
+  return { ok: true, moments: await replaceCohortMoments(groupId, [...current.map(toInput), ...fresh]) };
+}
+
 export async function removeOneTalk(groupId: string, momentId: string): Promise<RemoveOneTalkResult> {
   const current = (await listCohortMoments(groupId)).filter((moment) => !moment.removed);
   if (!current.some((moment) => moment.id === momentId)) {
