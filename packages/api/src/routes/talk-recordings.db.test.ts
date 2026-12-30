@@ -218,17 +218,21 @@ it('someone who left the cohort is not read any more', async () => {
   expect(fake.heard).toEqual([]); expect((await quoteOf(id))!.quote).toBeNull();
 });
 
-it('the seconds, the phone\'s clock and what may be kept of an answer', () => {
+it('the seconds, the phone\'s clock and what may be kept of an answer', async () => {
   const recording = { startedAt: new Date(0), seconds: 100 }, when = (s: number) => passageFor(recording, new Date(s * 1000));
   expect([-1, 0, 4, 50, 100, 101].map(when)).toEqual([null, { from: 0, to: 35 }, { from: 0, to: 35 }, { from: 35, to: 70 }, { from: 85, to: 100 }, null]);
   for (let s = 0; s <= 100; s += 1) { const span = when(s)!; expect(span.from).toBeLessThanOrEqual(Math.max(0, s - 15)); expect(span.to).toBeGreaterThanOrEqual(Math.min(100, s + 15)); }
   const now = new Date('2027-01-24T10:00:00Z'), hour = new Date('2027-01-24T09:00:00Z');
   expect(pressedAt(hour, now)).toEqual(hour); expect(pressedAt(undefined, now)).toEqual(now);
   expect(pressedAt(new Date('2027-01-24T10:05:00Z'), now)).toEqual(now); expect(pressedAt(new Date('2026-12-01T00:00:00Z'), now)).toEqual(now);
-  expect(readPassage({ spoken: 'small teams learn fast', korean: '작은 팀이 빨리 배워요' })).toEqual({ spoken: 'small teams learn fast', korean: '작은 팀이 빨리 배워요' });
-  expect(readPassage({ spoken: '작은 팀이 fast 배워요', korean: '작은 팀이 빨리 배워요' }).korean).toBeNull();
-  expect(readPassage({ spoken: 'small teams', korean: 'small teams' }).korean).toBeNull();
-  expect(readPassage({ spoken: '', korean: '없는 말' })).toEqual({ spoken: '', korean: null });
-  expect(readPassage({ spoken: 'x'.repeat(2000), korean: '' }).spoken).toBe('');
-  expect(() => readPassage({ spoken: 'x' })).toThrow();
+  const inKorean = vi.fn(async () => '작은 팀이 빨리 배워요' as string | null);
+  expect(await readPassage(' small teams learn fast ', inKorean)).toEqual({ spoken: 'small teams learn fast', korean: '작은 팀이 빨리 배워요' });
+  inKorean.mockResolvedValueOnce(null);
+  expect(await readPassage('small teams', inKorean)).toEqual({ spoken: 'small teams', korean: null });
+  inKorean.mockClear();
+  // Korean, silence and a model running on are never put into Korean.
+  expect((await readPassage('작은 팀이 fast 배워요', inKorean)).korean).toBeNull();
+  expect(await readPassage('', inKorean)).toEqual({ spoken: '', korean: null });
+  expect((await readPassage('x'.repeat(2000), inKorean)).spoken).toBe('');
+  expect(inKorean).not.toHaveBeenCalled();
 });

@@ -71,6 +71,11 @@ it('offers an explicit transcription retry without revealing provider error text
   await mount(); expect(host.textContent).not.toContain('private provider'); expect(retryAttachmentTranscript).not.toHaveBeenCalled();
   await click('Try again'); expect(retryAttachmentTranscript).toHaveBeenCalledOnce(); expect(host.textContent).toContain('Writing out what you said');
 });
+it('says a recording is waiting for its day, not that it is being written out now', async () => {
+  current = { ...current, status: 'pending', transcript: null, effectiveText: null, reason: 'audio_daily_limit' };
+  await mount(); expect(host.textContent).toContain('within a day'); expect(host.textContent).not.toContain('Writing out');
+  expect(button('Try again')).toBeUndefined();
+});
 it('does not offer editing to a read-only viewer', async () => {
   current.canEdit = false; await mount(); expect(button('Edit')).toBeUndefined();
 });
