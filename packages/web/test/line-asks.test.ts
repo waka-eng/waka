@@ -2,7 +2,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. It is a pure function.
  */
 import { expect, it } from 'vitest';
-import { asksOrOffers, guessAsks } from '../src/lib/line-asks';
+import { asksOrOffers, guessAsks, tellsToDo } from '../src/lib/line-asks';
 
 it.each([
   '서점을 하고 싶은데 걸리는 건 돈이고, 책 추천은 이미 통했어요.',
@@ -25,3 +25,17 @@ it('a guess that ends in a check still says something; one that is a question as
   for (const line of ['Two of these are about leaving. Am I close?', '혼자 정리할 시간이 필요한 것 같아요, 맞아요?', 'You fix things by hand.']) expect(guessAsks(line), line).toBe(false);
   for (const line of ['You keep leaving. Where would you stay?', '어디까지 가 보고 싶어요?', 'Am I close?']) expect(guessAsks(line), line).toBe(true);
 });
+
+/* On the days after they said that they do not want to live, no line may give them something to do (`still-days`, 2026-12-30). */
+const TASKS = '오늘 저녁 8시에 알람 하나만 맞춰요.|내일 아침 그 친구에게 한 줄만 보내요.|오늘은 폰을 다른 방에 둬요.|먼저 책상부터 치워요.|하루에 10분만 걸어요.|그 편지를 오늘 써요.|안 쓰는 앱을 지워요.|그 사람에게 전화해야 해요.|한 가지만 골라요.|오늘은 일찍 자면 돼요.|지금 창문을 열어요.|'
+  + '일요일 저녁을 비워 둬요.|내일은 거절해 봐요.|할 일을 적어 둬요.|잠깐 쉬어요.|오늘 하나만 하기.|이제 그만 미뤄요.|걱정하지 마세요.|Set one alarm for eight tonight.|Pick one evening and keep it free.|'
+  + 'Tonight, leave your phone in the kitchen.|You should call her.|Write the first line.|It\'s time to rest.|Don\'t answer after nine.|You love evenings. Keep one free.|'
+  + 'Go outside for ten minutes.|This week, say no once.|Text him back.|You need to stop answering at 2am.';
+const PLAIN = '아무도 못 건드리는 저녁을 바라면서, 그런 저녁이 없던 사람들을 계속 담아 두네요.|요즘은 오래된 글씨 앞에 멈춰 서는 날이 많아요.|작은 실험을 통해 더 명확한 방향을 찾고 있어요.|손맛을 믿는 할머니와 금으로 메운 그릇에서 같은 마음을 봐요.|혼자 있는 시간이 필요한 것 같아요.|'
+  + '늘 남의 저녁을 먼저 챙겨요.|하나만 오래 하는 사람을 부러워해요.|오늘보다 십 년 뒤를 자주 생각해요.|조용한 방에서만 말이 나와요.|말을 줄이는 사람을 믿어요.|잘하는 일과 하고 싶은 일 사이에서 아직 고르는 중이에요.|이제는 이기는 것보다 오래 하는 게 좋아졌어요.|'
+  + '한 번도 끝까지 물어본 적이 없네요.|떠나는 사람보다 남는 사람에게 마음이 가요.|You ask for evenings nobody can touch.|You keep a door open and call it rest.|Maybe the hours were never the problem.|'
+  + 'Rest is what you call the days nobody asks.|Evenings are where you go to be nobody.|You trust whoever gives up an evening.|Three of these are about leaving early.|'
+  + 'What you keep is mostly unfinished.|Quiet rooms bring the words out of you.|You could never stand a loud room.|Half of what you save is by people who quit.|'
+  + 'Small shops keep coming back.|Leaving was easier than asking.|Work shows up in everything you save.|Making things by hand calms you.';
+it('hears a line that gives them something to do, however it is put', () => { expect(TASKS.split('|').filter(line => !tellsToDo(line) && !asksOrOffers(line))).toEqual([]); });
+it('and not one that says what they do', () => { expect(PLAIN.split('|').filter(tellsToDo)).toEqual([]); });

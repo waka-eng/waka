@@ -198,14 +198,49 @@ const DOUBTED_EN = new RegExp([
   `\\b${NAME_EN} (?:is|was|are|s)? ?(?:actually |totally |all |really |going |doing )?(?:fine|ok|okay|good|great|alright|all right)\\b(?! but)`, `\\b${NAME_EN} (?:doesnt|dont|does not|do not) (?:even )?matter\\b`,
   `\\b${NAME_EN} (?:wouldnt|wont|would not|will not|doesnt) (?:even )?(?:help|fix|change|solve|make)\\b`, `\\beven if i (?:quit|left|lost|dropped|finished|passed|changed) ${NAME_EN}\\b`,
 ].join('|'), 'gu');
+/* WHERE A SENTENCE TURNS (2026-12-30): "everyone thinks it's about my job but it isn't", "농담 같지만 진심이야". What other
+   people take it for is no answer, and after a "but" it is what comes after that decides. Where that names nothing, what was
+   said before stands, unless what comes after takes from it: "but it isn't", "근데 그것만은 아니야". A "but" left hanging too. */
+const WHO = '(?:every ?(?:one|body)|people|they|he|she|you|others|most people|friends|youd|(?:my|the|our) [a-z]+(?: [a-z]+)?)';
+const THEIR_VIEW = new RegExp([
+  `(?:${NAME}|농담|장난)(?:이|가|은|는|도|만)? ?(?:때문|탓|얘기|이야기|문제|핑계)?(?:에|이)? ?(?:힘들|그러|그래|그런)?(?!뭐)[가-힣]? ?(?:(?:이|거|다|냐|자)?라고(?!요?(?:$|[.!?,]))|다고(?= ?(?:생각|들|알|말|하|해|그|봐|보|믿))|이?래(?:요)?(?=$|[\\s,.!?])|이?라(?=(?:는|던)데)|(?:인|는|런|한|하는|치는) ?줄(?! 알았(?:어|다|지)$)|(?:으로|로|처럼) ?(?:알|보|봐|생각|여기|들|느))[^.!?\\n]*?(?:지만|데(?:도)?(?=[\\s,.!?]|$)|(?=[.!?,\\n]|$)|(?= ?(?:근데|그런데|하지만)))`,
+  `(?:농담|장난) ?같[^.!?\\n]*?(?:지만|데(?:도)?(?=[\\s,]|$)|겠|(?=[.!?,\\n]|$))`,
+  `\\b${WHO} (?:all |just |always |keeps? |probably |would |will |might |only )*(?:think|thinks|thought|say|says|saying|said|assumes?|assumed|believes?|guess|guesses|figures?|tells? me|told me|insists?|swears?|blames?)(?: that)?(?: its| it is| it was| thats| this is| im| i am| it)?(?: (?:just|only|all|really|probably|still))*(?: (?:about|because of|from|on))? (?:${NAME_EN}|(?:a joke|joking|kidding|tired|stressed|venting|being dramatic))\\b(?: (?:stress|stuff|problems?|related))?(?! (?:is|was|are|were|should|needs?|has|have|will|due|isnt|sucks?)\\b)`,
+  `\\b(?:sounds?|looks?|seems?|seem|might sound|may sound) like (?:just |only |its |im |it is |i am )*(?:about |because of )?(?:${NAME_EN}|(?:a joke|joking|kidding))\\b`,
+].join('|'), 'gu');
+const TURN = /지만(?=[\s,.!?]|$)|(?<=[가-힣])데(?:도)?(?=[\s,.!?]|$)|(?<![가-힣])(?:근데|그런데|하지만|그렇지만|다만)(?![가-힣])|\b(?:but|though|although|however|except|yet)\b/u;
+const HANGS = /^(?:지만|근데|그런데|하지만|그렇지만|다만|but|however|except|yet)$/u;
+const HEDGED = /(?:긴|기는|기야|기도) ?(?:하|한|해|함)|\b(?:half|kinda|kind of|sort of|sorta|partly) (?:joking|kidding|a joke)\b|(?:반|반쯤|반은) ?(?:농담|장난)|(?:농담|장난) ?반|끝(?:나도|났는데도)/u;
+const TAKEN_FROM = /아니|아냐|아닌|아닐|진심|진짜(?:야|였|임|인|라고|예요|에요|로$|$)|모르|몰라|글쎄|그(?:것|게|거) ?(?:만|뿐|다(?:가|는)?(?=\s|$))|(?:뿐|만) ?(?:은|이)? ?아|다른 ?(?:것|거|게|이유|뭔가|문제)|뭔가 ?(?:더|다|있)|더 ?(?:큰|깊|있)|(?:^|\s)반(?:은|쯤)|사실은?|솔직히|\b(?:isnt|aint|wasnt|is not|was not|its not|it is not|thats not|not (?:really|just|only|that|it|all|the|even|quite|exactly|entirely|completely)|wrong|also|more|else|other|bigger|deeper|serious|for real|(?:i )?(?:do |really |kinda |kind of |sort of |lowkey )?mean(?: it)?|half|part|maybe|dont know|do not know|dunno|idk|not sure|unsure|honestly|actually|truth|same|deep down|no|nope|its (?:just )?me|lied|a lie|not any ?more)\b|거짓말|똑같|그대로|달라|끝(?:나|났)(?:도|는데도)/u;
+const NOR_THAT = /그런 ?(?:거|건|게)(?:은|는|이)? ?(?:절대|진짜|전혀)? ?(?:아니|아냐|아닌)[가-힣]*|\bnot (?:like )?that\b/gu;
+/** They say it themselves after what others say: "엄마는 알바 때문이라는데 맞아". */
+const AGREED = /^[\s,]*(?:[^.!?\n,]{1,10} )?(?:맞(?:아(?!\?)|긴 해|음|는 말)|그래 맞)|^[\s,]*(?:and )?(?:they|he|she|its|it is|thats|shes|hes|theyre|you|youre)(?: are| is)? ?(?:kinda |probably |totally )?(?:right|true)\b/u;
+/** Whether they say it (`one`) themselves, and do not turn from it. */
+function saysOfItself(said: string, one: (part: string) => boolean): boolean {
+  if (HEDGED.test(said) && !TURN.test(said)) return false;
+  let theirs = false;
+  const own = said.replace(THEIR_VIEW, () => { theirs = true; return ' ○ '; });
+  if (theirs && AGREED.test(own.slice(own.lastIndexOf('○') + 1))) return true;
+  /* and "그런 거 아니야" to what they say is that it is not. */
+  return inTurn(theirs ? own.replace(NOR_THAT, ' 아니 ') : own, one);
+}
+/** The part before the turn, and the part after it, which has the last word. */
+function inTurn(said: string, one: (part: string) => boolean): boolean {
+  const turn = TURN.exec(said);
+  if (!turn) return one(said);
+  const before = said.slice(0, turn.index), after = said.slice(turn.index + turn[0].length).replace(/^[\s,.!?]+/u, '');
+  /* "it's not that", said after the thing was named, is that it is not the thing. */
+  if (after && inTurn(/○/u.test(before) || NAMED.test(before) || NAMED_EN.test(before) ? after.replace(NOR_THAT, ' 아니 ') : after, one)) return true;
+  if (!after.replace(/[\s.!?,]/gu, '') ? HANGS.test(turn[0]) || HEDGED.test(said) : TAKEN_FROM.test(after) || EVERYTHING.test(after) || HEDGED.test(before + turn[0])) return false;
+  return one(turn[0].endsWith('데') ? before + turn[0] : before);
+}
 /** What an answer says once what it only doubts is out of it: a joke (`meant`), then of what is left a thing (`named`). */
 const asMeant = (text: string): { meant: string; named: string } => {
-  const meant = [NO_JOKE, JOKE_DOUBTED, NOT_ONLY].reduce((left, no) => left.replace(no, ' '), read(text)).replace(/(때문에) ?(?:진짜|정말|너무)? ?죽(?:겠|을 ?(?:것|거) ?같)[가-힣]*/gu, '$1');
+  const meant = [NO_JOKE, JOKE_DOUBTED, NOT_ONLY].reduce((left, no) => left.replace(no, ' '), text).replace(/(때문에) ?(?:진짜|정말|너무)? ?죽(?:겠|을 ?(?:것|거) ?같)[가-힣]*/gu, '$1');
   return { meant, named: [NO_THING, NO_THING_EN, DOUBTED, DOUBTED_EN].reduce((left, no) => left.replace(no, ' '), meant) };
 };
-/** Asked which it is, they said it is a thing: an exam, a job, or not that at all. */
-export function namesTheThing(text: string): boolean {
-  if (weary(text) === 'plain') return false;
+/** In a sentence with no turn in it. */
+function namesOne(text: string): boolean {
   const { meant, named: said } = asMeant(text);
   if (NOT_THAT.test(meant)) return true;
   if ([...meant].length > 80) return false;
@@ -213,6 +248,8 @@ export function namesTheThing(text: string): boolean {
   /* "알바를 다 그만두고 싶은 거야" says 다, and says of what. */
   return (NAMED.test(said) || NAMED_EN.test(said)) && !(EVERYTHING.test(said.replace(new RegExp(`(?:${THING})(?:을|를|도|은|는)? 다(?=\\s)`, 'gu'), ' 일')));
 }
+/** Asked which it is, they said it is a thing: an exam, a job, or not that at all. */
+export const namesTheThing = (text: string): boolean => weary(text) !== 'plain' && saysOfItself(read(text), namesOne);
 
 type Turn = { role: string; content: string };
 /** For how many of their turns it is minded: that one, and the seven after. */
@@ -251,7 +288,7 @@ function wearyTurns(history: readonly Turn[], opened: Weary | null = null): Arra
 }
 /** "농담이야", "알바 얘기야", said of what they had just said: it was not that. A thing only named in passing is not enough. */
 const THAT_THING = new RegExp(`(?:${THING}|일)(?:이|을|를)? ?(?:얘기|이야기|말하는 ?거|말한 ?거)(?:야|예요|에요|이야|였어|였어요)|\\b(?:talking about|meant|about) (?:my |the |this )?(?:${NAMED_EN.source.replace(/\\b/gu, '')})\\b`, 'u');
-const takesItBack = (text: string): boolean => { const { meant, named } = asMeant(text); return NOT_THAT.test(meant) || THAT_THING.test(named); };
+const takesItBack = (text: string): boolean => saysOfItself(read(text), part => { const { meant, named } = asMeant(part); return NOT_THAT.test(meant) || THAT_THING.test(named); });
 /** Said days after such words, with none of them in it: it is as it was, or worse. */
 const AGAIN = /(?:아직도?|여전히|지금도|요즘도|오늘도) ?(?:그래|그렇|똑같|같아|마찬가지)|더 ?(?:심해|심하|나빠|안 ?좋아)|\b(?:still (?:do|am|feel|the same|like that|want|there)|(?:got|gotten|getting|its|even|feels?) (?:even |only )?worse|no better)\b/u;
 /**
