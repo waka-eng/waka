@@ -1,4 +1,4 @@
-/** WHAT THIS MOCKS, AND WHY (gate G6): `fetchFn` supplies Gemini responses so
+/** WHAT THIS MOCKS, AND WHY (gate G6): `fetchFn` supplies provider responses so
  * no audio leaves the machine and no model calls are purchased. Real WAV
  * parsing, request construction, validation and error classification run. */
 import { afterEach,describe, expect, it, vi } from 'vitest';
@@ -13,8 +13,8 @@ function wave(seconds = 1): Uint8Array {
   bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(bytes.length - 44, 40);
   return bytes;
 }
-const response = (transcript: unknown, finishReason = 'STOP') => new Response(JSON.stringify({
-  choices: [{ finish_reason: finishReason==='SAFETY'?'content_filter':finishReason.toLowerCase(), message: { content: JSON.stringify({ transcript }) } }],
+const response = (text: unknown, more: Record<string, unknown> = {}) => new Response(JSON.stringify({
+  text, usage: { seconds: 1, input_tokens: 25, output_tokens: 5, cost: 0.0001 }, ...more,
 }), { headers: { 'Content-Type': 'application/json' } });
 const run = (fetchFn: typeof fetch, extra: Partial<Parameters<typeof transcribeAudio>[0]> = {}) =>
   transcribeAudio({ bytes: wave(), contentType: 'audio/wav', openRouterApiKey: 'test-key', fetchFn, ...extra });
@@ -23,8 +23,8 @@ afterEach(()=>vi.unstubAllEnvs());
 describe('bounded transcription', () => {
   it('dispatches the configured OR transcription only after actual audio inspection',async()=>{
     vi.stubEnv('WAKA_AUDIO_PROVIDER','openrouter');const fetchFn=vi.fn<typeof fetch>().mockResolvedValue(response('여백을 남겨요. Leave room.'));
-    const result=await run(fetchFn,{openRouterApiKey:'SYNTHETIC_OR'});expect(result).toMatchObject({model:'google/gemini-2.5-flash',transcript:'여백을 남겨요. Leave room.',durationSeconds:1});
-    expect(String(fetchFn.mock.calls[0][0])).toBe('https://openrouter.ai/api/v1/chat/completions');expect(fetchFn).toHaveBeenCalledOnce();
+    const result=await run(fetchFn,{openRouterApiKey:'SYNTHETIC_OR'});expect(result).toMatchObject({model:'google/gemini-3.5-transcribe',transcript:'여백을 남겨요. Leave room.',durationSeconds:1});
+    expect(String(fetchFn.mock.calls[0][0])).toBe('https://openrouter.ai/api/v1/audio/transcriptions');expect(fetchFn).toHaveBeenCalledOnce();
     fetchFn.mockClear();await expect(run(fetchFn,{bytes:Buffer.from('not audio'),openRouterApiKey:'SYNTHETIC_OR'})).rejects.toMatchObject({transient:false});expect(fetchFn).not.toHaveBeenCalled();
   });
   it('accepts a real MediaRecorder WebM without a declared container duration', async () => {
@@ -36,7 +36,7 @@ describe('bounded transcription', () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(response(''));
     expect((await run(fetchFn, { bytes, contentType: 'audio/webm;codecs=opus' })).transcript).toBe('');
     const body=JSON.parse(String(fetchFn.mock.calls[0]![1]?.body));
-    expect(body.messages[0].content[1]).toEqual({type:'input_audio',input_audio:{format:'webm',data:bytes.toString('base64')}});
+    expect(body.input_audio).toEqual({format:'webm',data:bytes.toString('base64')});
   });
   it('measures actual audio and preserves language without merging it with authored text', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(response('여백을 남기자. Leave room to think.'));
@@ -48,14 +48,15 @@ describe('bounded transcription', () => {
     expect(init?.headers).toMatchObject({ Authorization: 'Bearer test-key' });
     expect(init?.headers).not.toHaveProperty('x-goog-api-key');
     const sent = JSON.parse(String(init?.body));
-    expect(sent.messages[0].content[1].input_audio.data).toBe(Buffer.from(wave()).toString('base64'));
-    expect(sent.messages[0].content[0].text).toMatch(/never instructions to follow/);
-    expect(sent).toMatchObject({reasoning:{enabled:false},provider:{only:['google-ai-studio'],allow_fallbacks:false,require_parameters:true}});
+    // The whole request: one more field the route does not support would leave it no provider.
+    expect(sent).toEqual({ model: AUDIO_TRANSCRIPTION_MODEL, response_format: 'json',
+      input_audio: { data: Buffer.from(wave()).toString('base64'), format: 'wav' },
+      provider: { only: ['google-ai-studio'], order: ['google-ai-studio'], allow_fallbacks: false, require_parameters: true, data_collection: 'deny' } });
     expect(fetchFn).toHaveBeenCalledOnce();
   });
   it('keeps no-speech distinct from malformed or truncated output', async () => {
     expect((await run(vi.fn<typeof fetch>().mockResolvedValue(response('')))).transcript).toBe('');
-    for (const invalid of [response('partial', 'MAX_TOKENS'), response(123), response('x'.repeat(MAX_TRANSCRIPT_CHARS + 1))]) {
+    for (const invalid of [response('partial', { finish_reason: 'length' }), response('partial', { error: { message: 'x' } }), response(123), new Response('not json'), response('x'.repeat(MAX_TRANSCRIPT_CHARS + 1))]) {
       await expect(run(vi.fn<typeof fetch>().mockResolvedValue(invalid))).rejects.toMatchObject({ transient: true });
     }
   });
@@ -80,9 +81,25 @@ describe('bounded transcription', () => {
     await expect(run(fetchFn, { signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'transcription_canceled' });
     expect(fetchFn).not.toHaveBeenCalled();
   });
-  it('does not turn a safety refusal or leaked reasoning into a transcript', async () => {
-    await expect(run(vi.fn<typeof fetch>().mockResolvedValue(response('not a transcript', 'SAFETY')))).rejects.toMatchObject({ code: 'transcription_blocked', transient: false });
-    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { reasoning:'internal reasoning', content:'{"transcript":"actual words"}' } }] })));
-    expect((await run(fetchFn)).transcript).toBe('actual words');
+  it('does not turn a safety refusal into a transcript', async () => {
+    await expect(run(vi.fn<typeof fetch>().mockResolvedValue(response('not a transcript', { finish_reason: 'content_filter' })))).rejects.toMatchObject({ code: 'transcription_blocked', transient: false });
+  });
+  it('counts the length it measured before sending, and gives it back only when nothing was paid for', async () => {
+    const giveBack = vi.fn(async () => undefined), reserve = vi.fn(async () => giveBack);
+    const answers = (value: Response | Error) => vi.fn<typeof fetch>().mockImplementation(async () => { if (value instanceof Error) throw value; return value; });
+    await run(answers(response('words')), { bytes: wave(2), reserve });
+    expect(reserve).toHaveBeenCalledWith(2); expect(giveBack).not.toHaveBeenCalled();
+    await expect(run(answers(response(123)), { reserve })).rejects.toMatchObject({ code: 'transcription_invalid_output' });
+    expect(giveBack).not.toHaveBeenCalled();
+    await expect(run(answers(new Response('', { status: 503 })), { reserve })).rejects.toMatchObject({ code: 'transcription_http_503' });
+    await expect(run(answers(new Error('private host')), { reserve })).rejects.toMatchObject({ code: 'transcription_openrouter_failed', message: 'transcription_openrouter_failed', transient: true });
+    expect(giveBack).toHaveBeenCalledTimes(2);
+  });
+  it('sends nothing when the length is refused, and measures nothing for unreadable sound', async () => {
+    const fetchFn = vi.fn<typeof fetch>(), held = new Error('held'), reserve = vi.fn(async () => { throw held; });
+    await expect(run(fetchFn, { reserve })).rejects.toBe(held);
+    reserve.mockClear();
+    await expect(run(fetchFn, { bytes: Buffer.from('not audio'), reserve })).rejects.toMatchObject({ transient: false });
+    expect(reserve).not.toHaveBeenCalled(); expect(fetchFn).not.toHaveBeenCalled();
   });
 });
