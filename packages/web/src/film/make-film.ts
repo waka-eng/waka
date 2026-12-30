@@ -12,7 +12,7 @@
 import { writeMp4, type FilmColour, type FilmPart } from "./mp4";
 
 export const FILM = { width: 1080, height: 1920, fps: 30 } as const;
-/** A story is made again by whoever shows it, so it is sent better than it will be seen. Eight seconds of this is eight megabytes at the very most. */
+/** A story is made again by whoever shows it, so it is sent better than it will be seen. Ten seconds of this is ten megabytes at the very most. */
 const BITS = 8_000_000;
 /** High, main, then the plainest, each at the first level that holds this size. */
 const KINDS = ["avc1.640028", "avc1.4d0028", "avc1.42e028"] as const;
