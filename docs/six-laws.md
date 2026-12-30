@@ -5576,14 +5576,24 @@ waits on the second dot and never opens home. How many is never said, nobody els
   That is the question home stopped asking the same day (above). WAKA lifts nothing now: it asks
   them to pick, and asks of the pick what became of it. For somebody outside a program it is built
   and off, in code.
-- **Its answers stand under WAKA**, as every answer does (the next entry): the question and their
+- **Its answers stand under WAKA**, as every answer does (`UnderWaka`): the question and their
   own words in the bubble, and what was pressed is taken back by choosing again.
 - **Nothing takes a press's place while it is on its way.** Home's return to its first line ran
   out in the middle of one, and the first line flashed up between the two.
 
 **Held by** `brought-back`, `program-month-on`, `earlier-statement`, `top-of-mind-first`.
-**Look next** at anything new that
-makes a bubble taller.
+**Look next** at anything new that makes a bubble taller.
+
+### Law 4, again: asking friends one thing is the whole of a group's link (2026-12-30)
+
+The founder asked for "a way to share group chat link to let others join". Drawn eight ways, then three. A name for
+the group, an invitation and a first question were three things to read and write. **The class: one act asked for in
+several fields.** One line is now all of them: what the maker asks is what the group is about, what the link says,
+and the way in, since answering it is coming in. WAKA picks one for somebody with nothing to ask. The bubble holds
+its label and words; choosing one and sending the link stand at WAKA's hand, and what is pressed in a talk about a
+question, a plan or a day stands under its bubble too. The link stays behind the `#`, so no log has it; the server
+is asked for it in a body. Built off, behind `WAKA_PEOPLE`. **Held by** `people-link` and `people.db`.
+**Look next** at a preview in a chat app: it cannot show the question, so the question goes in the message.
 
 ### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
 
@@ -5745,6 +5755,23 @@ stops help.** It is now said by code wherever an answer is put off, late, refuse
 words that were there already, with no model. The same for being hurt by somebody, and a 메모 of that shows
 the row that one of not wanting to live shows. **Held by** `care-now.db`.
 **Look next** at a phone with no network, where nothing of ours is reached: the words would have to be on it.
+
+### Law 2, for a hall that signs up at once: a full doorway is not a locked one (2026-12-30)
+
+150 students are to open one link in one hour. Of 40 who pressed in the same second, on a database 60 ms away, 5 got
+in. The others were told by Google's way back that verification cannot be used, which was not so, and an account that
+failed half way had still used one of the hour's fifty.
+
+- **A turn is as short as the work in it.** The count is taken by one person at a time, and a turn was nine trips to
+  the database. It is one. The same 40, and 50 over ten seconds, all get in.
+- **WAKA tries again before it says no**, once, each person at their own moment within four seconds. Their form, or
+  their way back from Google or Apple, just takes a little longer.
+- **It says which of the two it is.** A crowd: "지금 가입하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요." The hour is full:
+  "한 시간쯤 뒤에 다시". What they typed stays, and the press stays.
+- **What was not made is not counted.**
+
+**Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
+saying how much later.
 
 ## How to use this
 
