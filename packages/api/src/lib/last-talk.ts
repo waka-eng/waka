@@ -4,11 +4,12 @@ import { tooTender } from './asked-before-gates.js';
 import { CONVERSATION_LIMITS } from './conversation-context.js';
 import { listedConversation } from './conversation-stands.js';
 import type { getDb } from './db.js';
+import { HURT_HELP } from './hurt-help.js';
 import { talkNotTender } from './tender.js';
 import { askedWhich, FIRST_119, LINE_109, LINE_ABROAD } from './weary-words.js';
 
 /** The numbers WAKA gives when somebody may be in danger, as its own lines have them. */
-const HELP_NUMBER = new RegExp(`(?<!\\d)(?:${[...new Set([LINE_109, LINE_ABROAD, FIRST_119].join(' ').match(/\d+/gu))].join('|')})(?!\\d)`, 'u');
+const HELP_NUMBER = new RegExp(`(?<!\\d)(?:${[...new Set([LINE_109, LINE_ABROAD, FIRST_119, HURT_HELP.ko].join(' ').match(/\d+/gu))].join('|')})(?!\\d)`, 'u');
 /** WAKA asked which it is, or said who answers day and night. A reply's kind is not stored, its words are. */
 export const tookCare = (reply: string): boolean => askedWhich(reply) || HELP_NUMBER.test(reply);
 

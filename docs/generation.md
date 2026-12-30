@@ -2407,7 +2407,10 @@ bubble says it is saved and is quiet. An answer without the field is not judged,
 **Kept with the inspiration**, `inspirations.tender` (null: not judged), with the state and the
 words it was read of. **A no belongs to the words it was given for:** when they change (its text, an
 answer, a recording's words, what was read off a picture or a page) it is not judged again, in the
-same write, and our own list speaks until it is read. A yes stands until the new ones are read. It is in no answer of any route, no view of a cohort and nothing sent
+same write, and our own list speaks until it is read. A yes stands until the new ones are read. **A yes that is
+only our list's is not for good:** it counts as a yes everywhere, and `tender_text_hash` says `list:` with what the
+reader had answered. When the list is put right the reader's answer stands again, at the next read or in the daily
+run (`letGoOfListed`, no model). What was deleted under it does not come back. It is in no answer of any route, no view of a cohort and nothing sent
 out. Their export says in plain words that WAKA does not bring it up by itself. It goes with its row.
 
 **Where WAKA lifts something by itself** a yes is not used: a reading and its pairs, the early

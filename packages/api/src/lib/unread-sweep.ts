@@ -34,7 +34,7 @@ const endedUnknown = (now: Date) => sql`
         '{"category":"database","code":"55P03"}','{"category":"database","code":"40P01"}') END)`;
 /** On three days for what is new; once for what was already lost when it was a week old. */
 const triesFor = (now: Date) => sql`CASE WHEN j.created_at > ${at(now, 7 * DAY)} THEN ${TRIES} ELSE 1 END`;
-const triedBefore = sql`CASE WHEN j.payload->'broughtBack'->>'requestVersion' = j.request_version::text THEN (j.payload->'broughtBack'->>'times')::int ELSE 0 END`;
+const triedBefore = sql`CASE WHEN j.payload->'sweptAgain'->>'requestVersion' = j.request_version::text THEN (j.payload->'sweptAgain'->>'times')::int ELSE 0 END`;
 const broughtBackDue = (now: Date) => sql`${endedUnknown(now)} AND ${triedBefore} < ${triesFor(now)} AND ${withoutLegacyGroupDestination(sql`j.payload`)} AND CASE j.type
   WHEN 'derive_signals' THEN EXISTS (SELECT 1 ${ownedCurrentSource})
   WHEN 'derive_review_answer' THEN EXISTS (SELECT 1 FROM review_answers r WHERE r.id::text = j.payload->>'answerId' AND r.profile_id = j.profile_id AND r.deleted_at IS NULL)
@@ -45,7 +45,7 @@ const broughtBackDue = (now: Date) => sql`${endedUnknown(now)} AND ${triedBefore
 /** A recording that met a voice model that was gone, still as it was: not
  * deleted, not left out of memory, its words not given by hand. Once; again on
  * another day only when that try ended with no answer. */
-const recordingBefore = sql`coalesce((j.payload->'broughtBack'->>'times')::int, 0)`;
+const recordingBefore = sql`coalesce((j.payload->'sweptAgain'->>'times')::int, 0)`;
 const recordingDue = (now: Date) => sql`FROM attachments a JOIN inspirations i ON i.id = a.inspiration_id AND i.profile_id = a.profile_id
   LEFT JOIN background_jobs j ON j.profile_id = a.profile_id AND j.idempotency_key = 'enrich_attachment:' || a.id::text
   WHERE a.type = 'audio' AND a.s3_key IS NOT NULL AND a.transcript_correction IS NULL AND i.memory_excluded_at IS NULL
@@ -108,7 +108,7 @@ type Taken = { profile_id: string; kind: Kind; n: number }[];
 const takenToday = async (db: Pick<Db, 'execute'>, now: Date): Promise<Taken> => [...await db.execute<Taken[number]>(sql`SELECT j.profile_id, count(*)::int AS n,
     CASE j.type WHEN 'index_embedding' THEN 'place' WHEN 'enrich_attachment' THEN 'recording' ELSE 'reading' END AS kind
   FROM background_jobs j WHERE j.type IN ('derive_signals','derive_review_answer','index_embedding','enrich_attachment') AND jsonb_typeof(j.payload) = 'object'
-    AND (j.payload->'broughtBack'->>'at')::timestamptz > ${at(now, 20 * 3_600_000)} AND NOT coalesce((j.payload->'broughtBack'->>'along')::boolean, false) GROUP BY 1, 3`)];
+    AND (j.payload->'sweptAgain'->>'at')::timestamptz > ${at(now, 20 * 3_600_000)} AND NOT coalesce((j.payload->'sweptAgain'->>'along')::boolean, false) GROUP BY 1, 3`)];
 function mayTake(taken: Taken, person: string, kind: Kind, dayMicros: number): boolean {
   const theirs = taken.filter(row => row.profile_id === person), sum = (rows: Taken) => rows.reduce((all, row) => all + row.n, 0);
   return sum(theirs) < A_PERSON_A_DAY && (kind !== 'recording' || sum(theirs.filter(row => row.kind === kind)) < RECORDINGS_A_DAY)
@@ -131,7 +131,7 @@ const oneTry = (now: Date, times: number, along = sql`false`) => sql`attempts = 
   run_after = ${now.toISOString()}::timestamptz, updated_at = ${now.toISOString()}::timestamptz,
   payload = (j.payload - ARRAY['failureDisposition','terminalRecoveryVersion','leaseWake','pendingWake'])
     || jsonb_build_object('lockDeferral', jsonb_build_object('requestVersion', j.request_version::text, 'count', ${NO_MORE_WAITS}::int),
-      'broughtBack', jsonb_build_object('requestVersion', j.request_version::text, 'times', ${times}::int, 'at', ${now.toISOString()}::text, 'along', ${along}))`;
+      'sweptAgain', jsonb_build_object('requestVersion', j.request_version::text, 'times', ${times}::int, 'at', ${now.toISOString()}::text, 'along', ${along}))`;
 
 async function bringBack(tx: Tx, id: string, now: Date): Promise<boolean> {
   const [job] = await tx.execute<{ kind: string; source_id: string; profile_id: string; indexes: boolean; times: number }>(sql`SELECT j.profile_id, j.type = 'index_embedding' AS indexes, ${triedBefore} + 1 AS times,

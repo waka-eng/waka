@@ -42,7 +42,7 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     return c.json({ pair: await readPairToFind(db, target.profileId, day, query.data.exclude ?? []) }, 200);
   });
   /* Whether home asks for nothing just now (`lib/still-days.ts`). Yes or no, and never why.
-     `later`: it goes on as it is, and only leaves asking for more of theirs to another day. */
+     `later`: it goes on as it is, and only leaves asking for more of theirs to another day. `hello`: a new chat only greets. */
   routes.get("/still", humanSessionsOnly, async (c) => {
     c.header("Cache-Control", "private, no-store");
     const query = profileQuerySchema.safeParse(c.req.query());
@@ -53,6 +53,6 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     const [still, later, hold] = await together(() => homeIsStill(db, target.profileId), () => savedSomethingHard(db, target.profileId),
       () => cohortSpendHold(db, session.account.id, now()));
     /* `resting`: nothing new is written for them just now. For this person alone, and never why. */
-    return c.json({ still, ...(later && !still ? { later } : {}), ...(hold && !still ? { resting: true } : {}) }, 200);
+    return c.json({ still, ...(later && !still ? { later: true, ...(later === "only" ? { hello: true } : {}) } : {}), ...(hold && !still ? { resting: true } : {}) }, 200);
   });
 }

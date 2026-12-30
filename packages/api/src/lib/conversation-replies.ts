@@ -549,6 +549,8 @@ async function writeHeldReply(input:ConversationReplyInput,repairAllowed:boolean
   const first=judgeConversationReply(parseConversationReply(await provider.answerConversation(input),input),shown);
   offer(first.reply.nextAsks);
   if(!hardProblems(first.problems).length)return first.reply;
+  /* What code will say, or put after it, is settled already: nothing is cut, and no second answer is bought. */
+  if(setAside(first.reply,shown))return first.reply;
   const mended=mendAtOnce(first.reply,first.problems,shown);
   if(mended){console.info('[conversation-gate]',JSON.stringify({requestId,first:first.problems,second:null,repaired:true}));return mended;}
   let last=first.reply,again:Array<ReplyProblem|'unanswered'>|null=null;
