@@ -369,3 +369,28 @@ it('the talk\'s words count as said inside a line, on a link, and are refused in
   expect((await send(owner, 'DELETE', recording(at))).status).toBeLessThan(300);
   expect(((await (await send(owner, 'GET', `/groups/${at.groupId}/lists`)).json()) as { lists: List[] }).lists.find((one) => one.id === list.id)!.items.map((item) => item.body)).toEqual(['작은 배 이야기']);
 });
+
+const HARBOR = ['Please welcome Daniel Whitfield from Harbor University.', 'Thank you. I grew up beside a harbor and learned to wait.', 'Have you read Thinking Slowly Together?', 'Start with the smallest door you can find.', 'Good morning everyone.', 'We waited for the tide that whole winter.'];
+const harbor = async () => { const owner = await person(), at = await talk(owner); await give(owner, at, HARBOR, [false, true, false, true, false, null]); return { owner, at }; };
+it('the speaker\'s name a moderator said, a book\'s title, a greeting and a thank-you stand on a list; a student\'s sentence beside them does not', async () => {
+  const { owner, at } = await harbor(), url = 'https://example.test/', add = (item: object, more: object = {}) => lists(owner, at, { items: [item], ...more });
+  const named = await listOf(await add(line(HARBOR[3]!, { attribution: 'Daniel Whitfield' }))); expect(named.items[0]).toMatchObject({ fromTalk: true, bySpeaker: true });
+  for (const [item, more] of [[{ kind: 'text', body: 'My own words', attribution: 'Daniel Whitfield' }, {}], [{ kind: 'link', url, body: 'Thinking Slowly Together' }, {}], [{ kind: 'text', body: 'Say thank you to one person today' }, {}], [{ kind: 'text', body: 'Say good morning everyone, out loud' }, {}], [{ kind: 'text', body: 'My own words' }, { intro: 'Thank you for coming to the first day.' }]] as const) {
+    const made = await add(item, more); expect(made.status, JSON.stringify([item, more])).toBe(201); expect((await listOf(made)).items[0]!.fromTalk).toBe(false);
+  }
+  for (const item of [line(HARBOR[3]!, { attribution: HARBOR[0] }), { kind: 'link', url, body: HARBOR[2] }, { kind: 'text', body: `A question: ${HARBOR[2]}` }, { kind: 'text', body: HARBOR[4] }]) expect(await codeOf(await add(item)), JSON.stringify(item)).toEqual([400, 'another_voice']);
+  expect(await codeOf(await add({ kind: 'text', body: 'My own words' }, { intro: `He said: ${HARBOR[3]}` }))).toEqual([400, 'said_in_title']);
+});
+
+it('a picked line can be put into other words of the speaker, in both languages, and then it is known who spoke', async () => {
+  const { owner, at } = await harbor(); let list = await draft(owner, at, [line(HARBOR[5]!)]); expect(list.items[0]!.bySpeaker).toBe(false);
+  const put = (item: object) => send(owner, 'PUT', `/groups/${at.groupId}/lists/${list.id}`, { expectedRevision: list.revision, title: 'x', items: [{ kind: 'text', id: list.items[0]!.id, ...item }] });
+  /* one word more of their own: still nobody's */
+  list = await listOf(await put({ body: `Yes. ${HARBOR[5]}` })); expect(list.items[0]!.bySpeaker).toBe(false);
+  list = await listOf(await put({ body: HARBOR[3] })); expect(list.items[0]).toMatchObject({ said: HARBOR[3], bySpeaker: true });
+  const grew = 'I grew up beside a harbor and learned to wait.';
+  list = await listOf(await put({ body: '항구 옆에서 자랐어요', secondaryText: grew })); expect(list.items[0]).toMatchObject({ said: grew, bySpeaker: true });
+  expect(await codeOf(await put({ body: '작은 문부터', secondaryText: HARBOR[0] }))).toEqual([400, 'another_voice']);
+  expect(await codeOf(await put({ body: '작은 문부터', secondaryText: 'Nobody said this at all.' }))).toEqual([400, 'not_said']);
+  list = await listOf(await put({ body: '그해 겨울', secondaryText: HARBOR[5] })); expect(list.items[0]).toMatchObject({ said: HARBOR[5], bySpeaker: false });
+});

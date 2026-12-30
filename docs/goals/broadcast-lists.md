@@ -83,7 +83,8 @@ transcript's seven days.
 - **Taken off the schedule, a talk takes its lines with it**, as when the speaker takes them back. What students saved stays.
 - **Not covered.** A speaker's words typed by hand pass without the yes when their talk has no transcript, when its week is
   over, when the list is under no talk, or when they were put in other words, or cut to a part of a
-  sentence under eight words with other words around it. **An admin's door asks nobody**: `POST
+  sentence under eight words with other words around it. Nor is a very short whole sentence among other words (under four words, or
+  under three in Korean: "Start small."): so short, it is as likely a name, a title or a greeting, and those are anybody's. **An admin's door asks nobody**: `POST
   /admin/broadcast` sends a card with a speaker's name on it to any program, and an admin who does not run the program is not
   told that a line they type was said in it. That belongs with the studio's work and the founder's answer. A student may later share their own saved copy with somebody outside the program, as with any save.
 

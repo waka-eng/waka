@@ -42,7 +42,7 @@ import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
 import { squeezed } from './pressed-phrase.js';
-import { holdTranscript, wordsStand, type Hearing } from './said-in-talk.js';
+import { holdTranscript, isSentence, wordsStand, type Hearing } from './said-in-talk.js';
 import { SPEAKER_YES_VERSION, speakerSentence } from './speaker-yes.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
@@ -1413,7 +1413,7 @@ const runsIt = async (tx: Pick<Db, 'execute'>, target: AuthorTarget) => !target.
  * said is their own (null). What is kept is how the transcript has the words.
  */
 type Shown = Pick<BroadcastItemInput, 'body' | 'secondaryText' | 'attribution'>;
-const heardOn = (item: Shown, heard: Hearing) => [item.body, item.secondaryText, item.attribution].flatMap((words) => (words && heard.heardIn(words)) || []);
+const heardOn = (item: Shown, heard: Hearing) => [...[item.body, item.secondaryText].map((words) => words && heard.heardIn(words)), /* a name is said by whoever introduces them */ item.attribution && heard.within(item.attribution)].flatMap((one) => one || []);
 /** A title is no line: it could not be taken back when its speaker asks. The talk's own name is nobody's words. */
 const saidAbove = (list: { title: string; intro?: string | null }, heard: (Hearing & { talk: string }) | null) => Boolean(heard
   && [list.title.trim() === heard.talk.trim() ? null : list.title, list.intro].some((words) => words && heard.within(words)));
@@ -1824,12 +1824,19 @@ export async function updateBroadcastList(
       const prev = item.id ? existingById.get(item.id)! : null, changed = !prev || prev.body !== item.body || prev.secondaryText !== (item.secondaryText ?? null) || prev.attribution !== (item.attribution ?? null);
       if (prev?.saidIn) {
         const before = { saidWords: prev.saidWords ?? prev.body, saidBySpeaker: prev.saidBySpeaker ?? false };
-        if (item.secondaryText && item.secondaryText !== prev.secondaryText && !wordsStand(item.secondaryText, before.saidWords)) return 'not_said' as const;
+        if (item.secondaryText && item.secondaryText !== prev.secondaryText && !wordsStand(item.secondaryText, before.saidWords)) {
+          const said = heard?.said(item.secondaryText);
+          if (!said) return 'not_said' as const;
+          if (said.voice === 'another') return 'another_voice' as const;
+          Object.assign(before, { saidWords: said.words, saidBySpeaker: said.voice === 'speaker' });
+        }
         /* put into other words of the talk, it is those that were said */
         const shown = changed && heard ? heardOn(item, heard) : [], other = shown.find((one) => !wordsStand(one.words, before.saidWords));
         if (shown.some((one) => one.voice === 'another')) return 'another_voice' as const;
         if (other) before.saidWords = other.words;
         if (shown.some((one) => one.voice !== 'speaker')) before.saidBySpeaker = false;
+        /* nobody was named for it, and now all of it is words the speaker is named for */
+        else if (changed && heard && [item.body, item.secondaryText, before.saidWords].every((words) => !words || (isSentence(words) && heard.said(words)?.voice === 'speaker'))) before.saidBySpeaker = true;
         spoken.push(before);
         if (changed) unseen.push(before);
         continue;

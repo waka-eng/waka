@@ -29,18 +29,20 @@ const plain = (word: string) => word.normalize('NFKC').toLowerCase().replaceAll(
   .replace(/(?<!\d)[.,:/⁄]|[.,:/⁄](?!\d)/gu, ' ').replace(/[^\p{L}\p{M}\p{N}\p{Sc}¬%°.,:/⁄]+/gu, ' ').trim();
 /** What a number counts, when it stands apart from it. */
 const UNIT = /^(?:%|°|[배명원만억조천백년월달주일시분초개번살도]|(?:times|x|hundred|thousand|million|billion|trillion|k|m|years?|months?|weeks?|days?|hours?|minutes?|people|dollars?|won)(?![\p{L}\p{N}]))/u;
+/** "5만 5천" is one number, as "5만5천" is: what goes on from a number in ten thousands belongs to it. */
+const LARGE = '[십백천만억조]|hundred|thousand|million|billion|trillion', GOES_ON = new RegExp(`\\d(?:${LARGE})+$`, 'u'), MORE = new RegExp(`^(?:\\d|(?:${LARGE})+(?=$|[명원개배번]))`, 'u');
 
 interface Run { words: string[]; text: string; /** which word each letter of `text` is in */ at: number[]; first: number }
 /** One voice's words in a row, and their letters alone. */
 interface Voiced extends Run { tight: string }
 /** The words as they are compared, and the way back to how they were written. */
 function read(words: string[], first = 0, plainly = words.map(plain)): Run {
-  let text = '', digit = false; const at: number[] = [];
+  let text = '', digit = false, large = false, token = ''; const at: number[] = [];
   plainly.forEach((one, n) => {
     if (!one) return;
-    if (text && !(digit && UNIT.test(one))) { text += ' '; at.push(n); }
+    if (text && !(digit && UNIT.test(one)) && !(large && MORE.test(one))) { text += ' '; at.push(n); token = ''; }
     text += one; while (at.length < text.length) at.push(n);
-    digit = /\d$/.test(one);
+    digit = /\d$/.test(one); token = (token + one).split(' ').at(-1)!; large = GOES_ON.test(token) && !/[.,?!。、]$/u.test(words[n]!);
   });
   return { words, text, at, first };
 }
@@ -70,6 +72,9 @@ function find(words: string, said: string, tight = together(said)): [number, num
 export const wordsStand = (words: string, said: string) => { const wanted = lettersOf(words); return Boolean(wanted) && find(wanted, lettersOf(said)) !== null; };
 /** Long enough to be somebody's sentence. "Thank you" typed by an organizer is their own. */
 export const isSentence = (words: string) => together(lettersOf(words)).length >= LETTERS_ALONE;
+
+/** Fewer words than this are a name, a title or a greeting, and anybody's: "Thank you." is a whole sentence of every talk. */
+const enough = (asked: string) => asked.split(' ').length >= (/\p{Script=Hangul}/u.test(asked) ? 3 : 4);
 
 /** This many words of the talk in a row are its words, wherever they stand. */
 const WORDS_IN_A_ROW = 8;
@@ -125,7 +130,7 @@ export function hearing(lines: readonly HeardLine[]) {
         from = n + 1;
       });
     }
-    for (const one of known.sentences) { const key = together(one[0]).slice(0, LETTERS_ALONE); const same = known.opening.get(key); if (same) same.push(one); else known.opening.set(key, [one]); }
+    for (const one of known.sentences) { if (!enough(one[0])) continue; const key = together(one[0]).slice(0, LETTERS_ALONE); const same = known.opening.get(key); if (same) same.push(one); else known.opening.set(key, [one]); }
     return known;
   };
   /** A whole sentence of the talk, or eight of its words in a row, inside words of somebody's own. Another's among them makes it another's. */
@@ -142,7 +147,9 @@ export function hearing(lines: readonly HeardLine[]) {
     return { voice, words: kept.map(([from, to]) => words.slice(from, to + 1).join(' ')).join(' … ') };
   };
 
-  return { said, within, /** Words on the list, typed or picked: said as they stand, or with something that was said in them. */ heardIn: (text: string): Heard | null => (isSentence(text) ? said(text) : null) ?? within(text) };
+  /** Words on the list, typed or picked: said as they stand, or with something that was said in them. A few words count only where they are the whole of a sentence. */
+  const heardIn = (text: string): Heard | null => (isSentence(text) && (enough(lettersOf(text)) || whole().sentences.has(lettersOf(text))) ? said(text) : null) ?? within(text);
+  return { said, within, heardIn };
 }
 export type Hearing = ReturnType<typeof hearing>;
 
