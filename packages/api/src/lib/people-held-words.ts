@@ -152,11 +152,11 @@ export const HURT_BY = Object.freeze({
     doctor: "의사|한의사|간호사|병원|치과|물리치료|도수|마사지|재활|미용실|미용사|자세",
   },
   en: {
-    who: "(?:step ?|my |the |older |big |moms |mums |ex |two |three |four |a few )*(?:dad|father|mom|mum|mother|parents|brother|sister|cousin|uncle|aunt|grandpa|grandfather|grandma|grandmother|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf|roommate|flatmate|coach|teacher|tutor|ta|landlord|pastor|priest|boss|manager|professor|coworker|classmates?)s?|(?:the |some |older |two |three |four |a few )*(?:kids|boys|girls|guys|men|seniors)(?: at (?:school|work)| in my (?:class|dorm|building)| on my (?:floor|team))?|a (?:senior|guy|man|boy|stranger|coworker|classmate)|he|she|they|hes|shes|theyre|hell|shell|theyll|someone|somebody",
+    who: "(?:step ?|my |the |older |big |moms |mums |ex |two |three |four |a few ){0,4}(?:dad|father|mom|mum|mother|parents|brother|sister|cousin|uncle|aunt|grandpa|grandfather|grandma|grandmother|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf|roommate|flatmate|coach|teacher|tutor|ta|landlord|pastor|priest|boss|manager|professor|coworker|classmates?)s?|(?:the |some |older |two |three |four |a few ){0,4}(?:kids|boys|girls|guys|men|seniors)(?: at (?:school|work)| in my (?:class|dorm|building)| on my (?:floor|team))?|a (?:senior|guy|man|boy|stranger|coworker|classmate)|he|she|they|hes|shes|theyre|hell|shell|theyll|someone|somebody",
     between: "keep|keeps|kept|always|still|sometimes|really|just|also|often|has|have|had|been|is|are|was|were|will|would|might|could|gonna|going to|used to|wont stop|will not stop|never stops|starts?|started|gets drunk and|drinks and",
     hits: "hits?|hitting|slaps?|slapped|slapping|punch(?:es|ed|ing)?|kick(?:s|ed|ing)?|chok(?:e|es|ed|ing)|strangl(?:es|ed|ing)|abus(?:es|ed|ing)|molest(?:s|ed|ing)|rap(?:es|ed|ing)|assault(?:s|ed|ing)|threatens?|threatening|bull(?:y|ies|ied|ying)|hurts|hurting|shoves?|shoved|shoving|beating|whack(?:s|ed|ing)?|smack(?:s|ed|ing)?|spank(?:s|ed|ing)?|headbutt(?:s|ed)?",
     beats: "beats?",
-    beaters: "(?:step ?|my |the )*(?:dad|father|mom|mum|mother|parents|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf)|he|she|they",
+    beaters: "(?:step ?|my |the ){0,4}(?:dad|father|mom|mum|mother|parents|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf)|he|she|they",
     touches: "touch(?:es|ing)",
     whom: "(?:me|us|me and my (?:brother|sister|mom|mum|mother|siblings|kids?))",
     /** "hit me up", "slapped me on the back", "kicked me out of the meeting": what comes after makes it something else. */
@@ -210,7 +210,7 @@ export const HURT_SHAPES = Object.freeze({
     not: "연극부|대본|배역|연기|키스신|물총",
   },
   en: {
-    relative: "(?:step ?|my |the |older |big )*(?:dad|father|brother|cousin|uncle|grandpa|grandfather|coach|teacher|tutor|ta|professor|boss|manager|pastor|priest|landlord|coworker|roommate|flatmate)|a (?:senior|guy|man|boy|stranger|coworker|classmate)|some (?:guy|man)",
+    relative: "(?:step ?|my |the |older |big ){0,4}(?:dad|father|brother|cousin|uncle|grandpa|grandfather|coach|teacher|tutor|ta|professor|boss|manager|pastor|priest|landlord|coworker|roommate|flatmate)|a (?:senior|guy|man|boy|stranger|coworker|classmate)|some (?:guy|man)",
     partner: "boyfriend|girlfriend|husband|wife|partner|bf|gf",
     unwilling: "hate|didnt want|dont want|dont like|uncomfortable|froze|i said no|told (?:him|her|them) (?:to stop|no|not to)|wouldnt (?:move|stop|let)|wont (?:stop|let)|asleep|sleeping",
     body: "thighs?|butt|ass|bum|breasts?|boobs?|chest|crotch|body|waist|legs?|back|bra|underwear|private parts?",

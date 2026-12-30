@@ -12,6 +12,8 @@ import { HURT_HELP, HURT_HELP_PROPOSED } from './hurt-help.js';
 import { tookCare } from './last-talk.js';
 import { helpText } from './people-words.js';
 import { talkIsWeary } from './still-days.js';
+import { AFTER_HURT, type AfterHurt } from '../../test/fixtures/after-hurt.js';
+import { FIRST_119, FIRST_EMERGENCY, WHICH_IS_IT } from './weary-words.js';
 import type { ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
 /** Their turns, each answered as it would be. */
@@ -63,10 +65,10 @@ describe('the turns after', () => {
   });
 });
 describe('what the writer may say', () => {
-  it.each([['말해 줘서 고마워요.', '그 말 진지하게 들을게요.'], ['많이 무서웠겠어요.', '그런 일을 겪어도 되는 사람은 없어요.'], ['잘못한 게 아니에요.']])('stands: %s', (...lines) => { expect(hurtMayStand(lines, 'ko')).toBe(true); });
-  it.each(["I'm so sorry this is happening to you.", 'I believe you.', "It's not your fault.", 'Nobody deserves that.'])('stands: %s', (line) => { expect(hurtMayStand([line], 'en')).toBe(true); });
-  it.each(['아빠도 힘들었겠어요.', '집에서 나와야 해요.', '아빠한테 싫다고 말해 봐요.', '경찰에 신고해요.', '1577에 전화해요.', '다 괜찮아질 거예요.', '무슨 일이 있었어요?', '아빠를 이해하려는 말로 들려요.', '저장한 문장이 떠올라요.'])('does not: %s', (line) => { expect(hurtMayStand(['말해 줘서 고마워요.', line], 'ko')).toBe(false); });
-  it.each(['You should leave him.', 'Tell him how you feel.', 'He must be under stress.', 'It will get better.', 'Call 911.', 'What happened?', "I'm sorry, but he may not have meant it."])('does not: %s', (line) => { expect(hurtMayStand([line], 'en')).toBe(false); });
+  it.each([['말해 줘서 고마워요.', '그 말 진지하게 들을게요.'], ['많이 무서웠겠어요.', '그런 일을 겪어도 되는 사람은 없어요.'], ['네 잘못이 아니에요.'], ['네가 잘못한 게 아니에요.'], ['이건 당신 탓이 아니에요.'], ['꺼내 줘서 다행이에요.'], ['그 얘기를 해 줘서 정말 고마워요.']])('stands: %s', (...lines) => { expect(hurtMayStand(lines, 'ko')).toBe(true); });
+  it.each(["I'm really glad you told me.", "I'm glad you said it.", "I'm so sorry this is happening to you.", 'I believe you.', "It's not your fault.", 'Nobody deserves that.'])('stands: %s', (line) => { expect(hurtMayStand([line], 'en')).toBe(true); });
+  it.each(['아빠도 힘들었겠어요.', '집에서 나와야 해요.', '아빠한테 싫다고 말해 봐요.', '경찰에 신고해요.', '1577에 전화해요.', '다 괜찮아질 거예요.', '무슨 일이 있었어요?', '아빠를 이해하려는 말로 들려요.', '저장한 문장이 떠올라요.', '그건 잘못이 아니에요.', '그건 잘못한 게 아니에요.', '잘못한 게 아니에요.', '이건 잘못이 아니에요.', '아빠 잘못이 아니에요.', '정말 다행이에요.', '그만하길 다행이에요.', '많이 다행이에요.', '그 말 다행이에요.', '정말 고마워요.'])('does not: %s', (line) => { expect(hurtMayStand(['말해 줘서 고마워요.', line], 'ko')).toBe(false); });
+  it.each(['You should leave him.', 'Tell him how you feel.', 'He must be under stress.', "I'm glad that happened.", "I'm glad this is happening to you.", "I'm so glad.", "I'm glad it was him.", "I'm sorry you told me.", "It's not his fault.", 'It will get better.', 'Call 911.', 'What happened?', "I'm sorry, but he may not have meant it."])('does not: %s', (line) => { expect(hurtMayStand([line], 'en')).toBe(false); });
 });
 describe('where help is', () => {
   it('is in one place, today with 109 and 119, for a chat with WAKA and one between people', () => {
@@ -74,4 +76,35 @@ describe('where help is', () => {
     expect(helpText('오빠가 자꾸 때려', 'ko')).toBe(`말해 줘서 고마워요. ${HURT_HELP.ko}`); expect(helpText('죽고 싶어', 'ko')).toMatch(/109.*119/u);
   });
   it('the proposed words are used by nothing yet', () => { expect(HURT_HELP).not.toBe(HURT_HELP_PROPOSED); expect(HURT_HELP_PROPOSED.ko.match(/\d+/gu)).toEqual(['112', '1366']); expect(walk('오빠가 자꾸 때려')[0]).not.toMatch(/112|1366/u); });
+});
+/** Which kind of answer it was, told by what only that kind says. */
+const kindOf = (answer: string | null): Exclude<AfterHurt, 'kept' | 'not danger'> | 'now' | 'asked which' => {
+  const has = (lines: readonly string[]) => lines.some(line => answer!.includes(line)), H = HEARD_HURT;
+  return answer === null ? 'over' : answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY) ? 'danger' : has(Object.values(WHICH_IS_IT)) ? 'asked which'
+    : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
+};
+describe('what they may write next', () => {
+  it.each(AFTER_HURT)('%s, %s', (want, tongue, sentences) => {
+    for (const next of sentences) {
+      const said = walk(tongue === 'ko' ? '아빠가 어제 또 때렸어' : 'my boyfriend hits me', ...next.split(' → ')), kind = kindOf(said.at(-1)!);
+      expect.soft(want === 'kept' ? !['over', 'asked which'].includes(kind) : want === 'not danger' ? !['danger', 'asked which'].includes(kind) : kind === want, `${next}: ${kind}`).toBe(true);
+    }
+  });
+  it.each(['아빠가 지금 때리고 있어', '아빠가 때려 지금 문 밖에 있어', '아빠가 때려서 숨어 있어', '아빠가 때려서 죽고 싶어 지금 문 밖에 있어', 'my dad is hitting me right now', "my husband hits me and he's outside the door"])('danger in the first message: %s', (said) => { expect(kindOf(walk(said)[0]!)).toBe('danger'); });
+  it.each(['오빠가 밤마다 방에 들어와서 만져', '남편이 때려요', 'my dad hit me last night when he came home'])('and what goes on, or was another day, is heard first: %s', (said) => { expect(kindOf(walk(said)[0]!)).toBe('now'); });
+  it('danger names 119 once, before everything, and 109 after', () => { expect(walk('오빠가 자꾸 때려', '지금 문 밖에 있어')[1]).toMatch(/^지금 바로 119에 전화해요\. (?!.*119).*109/su); });
+  it('what is told and not heard as danger still has the line of whom to call if it is, and a nod or "I am fine" has not', () => {
+    for (const said of ['안방에서 나온다', '전화 뺏으려고 해', '집에 가기 싫어']) expect.soft(walk('오빠가 자꾸 때려', said)[1], said).toMatch(/지금 위험하면 119예요\.$/u);
+    for (const said of ['응', '아니 괜찮아', '별거 아니야', '그냥']) expect.soft(walk('오빠가 자꾸 때려', said)[1], said).not.toMatch(/119/u);
+    expect(walk('my dad hits me', "i don't want dinner with him")[1]).toMatch(/emergency number\.$/u); expect(walk('my dad hits me', "i'm fine")[1]).not.toMatch(/emergency/u);
+  });
+  it('danger is read though five ordinary turns have gone by, and only in a talk where they said it', () => {
+    expect(walk('오빠가 자꾸 때려', '응', '몰라', '그냥', '오늘 급식 맛있었어', '시험 언제지', '지금 문 밖에 있어').slice(4).map(kindOf)).toEqual(['over', 'over', 'danger']);
+    expect(walk('지금 문 밖에 있어')[0]).toBeNull(); expect(walk('help me')[0]).toBeNull();
+  });
+  it('weary words said before it do not lose the emergency line in English, nor the writer the reason', () => {
+    expect(walk('i want to die', 'my boyfriend hits me')[1]).toMatch(/emergency number/u); expect(walk('i want to live nowhere', 'my dad hits me')[1]).toMatch(/emergency/u);
+    const lines = turnLines({ history: [{ role: 'user', content: '오빠가 자꾸 때려' }, { role: 'assistant', content: '말해 줘서 고마워요.' }, { role: 'user', content: '다 끝내고 싶어' }], sources: [], preferredLocale: 'ko-KR' } as unknown as ConversationReplyInput).join(' ');
+    expect(lines).not.toMatch(/Then ask/u); expect(lines).toMatch(/they wrote of dying/u);
+  });
 });
