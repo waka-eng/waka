@@ -1,5 +1,5 @@
 import { HAND_NEAR, bentPath, bentRow, paintBody } from "./bend";
-import { brush, type BodyPose } from "./gesture";
+import { brush, featureScale, type BodyPose } from "./gesture";
 import { type Ramp } from "../lib/appearance";
 import { KEY_X, KEY_Y, ditherAlpha, makeSprite, mix, rgbCss } from "../canvas/sprites";
 import { type Being } from "./body";
@@ -531,6 +531,9 @@ export function turnedPose(
      draws both. They are painted before the body here for the same reason
      the loop paints the far one first: a nub protrudes, so the body's edge
      has to land on top of it rather than meet it. */
+  /* The page stretches this whole drawing afterwards (`poseTransform`): what
+     is to stay round is drawn the other way first. */
+  const own = featureScale(move), wide = move?.whole ? 1 + (own / move.sx - 1) * move.whole : 1, high = move?.whole ? 1 + (own / move.sy - 1) * move.whole : 1;
   const nubR = size * (NUB_R_DIM + (NUB_R_LIT - NUB_R_DIM) * lit);
   const nubRgb = ramp.nub ?? mix(NUB_DIM, NUB_LIT, lit);
   g.fillStyle = rgbCss(nubRgb, 1);
@@ -539,10 +542,12 @@ export function turnedPose(
      go first, as above. */
   const nub = (lon: number, side: number) => {
     const row = move ? bentRow(move, NUB_Y) : null;
-    const x = half + (Math.sin(lon + yaw) * NUB_X * (row?.wide ?? 1) + (row?.aside ?? 0) + (move ? (side < 0 ? move.lx : move.rx) : 0)) * size;
+    const out = half + (Math.sin(lon + yaw) * NUB_X * (row?.wide ?? 1) + (row?.aside ?? 0) + (move ? (side < 0 ? move.lx : move.rx) : 0)) * size;
+    /* this canvas is the body's own box: a round hand on a narrow one stays inside it */
+    const x = move?.whole ? Math.min(size - nubR * wide, Math.max(nubR * wide, out)) : out;
     const y = half + size * (NUB_Y + (move ? (side < 0 ? move.ly : move.ry) : 0)) - side * stride * size * 0.05;
     g.beginPath();
-    g.arc(x, y, nubR, 0, Math.PI * 2);
+    if (move?.whole) g.ellipse(x, y, nubR * wide, nubR * high, 0, 0, Math.PI * 2); else g.arc(x, y, nubR, 0, Math.PI * 2);
     g.fill();
     if (move?.front) brush.hand(g, x, y, nubR * (1 + (HAND_NEAR - 1) * move.front), move.front, NUB_LIT, NUB_DIM);
   };
@@ -589,8 +594,8 @@ export function turnedPose(
     g.ellipse(
       Math.sin(lon + yaw) * size * FACE_R * cosLat + gazeX * ca,
       eyY,
-      er * mag * Math.max(ca * cosLat, 0.2),
-      er * mag * Math.max(cosLat, 0.35) * squint * (1 - 0.22 * Math.abs(look)) * (shut ? EYE_SHUT : 1 - (1 - EYE_SHUT) * (move?.lid ?? 0)),
+      er * mag * wide * Math.max(ca * cosLat, 0.2),
+      er * mag * high * Math.max(cosLat, 0.35) * squint * (1 - 0.22 * Math.abs(look)) * (shut ? EYE_SHUT : 1 - (1 - EYE_SHUT) * (move?.lid ?? 0)),
       0, 0, Math.PI * 2,
     );
     g.fill();

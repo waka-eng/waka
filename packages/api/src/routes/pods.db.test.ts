@@ -31,6 +31,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import * as schema from '../db/index.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
+import { readCohortAffinity } from '../lib/cohort-affinity.js';
 import { eraseAccount } from '../lib/account-erasure.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
@@ -190,6 +191,39 @@ it('each proposal says why: words two of its members put in the cohort that few 
   expect(text).not.toContain('SECRET');
   expect(text).not.toContain('OUTSIDER');
   expect(text).not.toContain('PRIVATE');
+});
+
+it('nobody is grouped by a save judged tender, and no organizer reads one as the why', async () => {
+  const { organizer, cohort, people } = await eight(), theirs: string[] = [], pair = [people[0]!, people[3]!];
+  for (const [k, person] of pair.entries()) {
+    const id = await save(person, k ? 'the hallway cardigan, on its hook' : 'cardigan on the hallway hook');
+    await vector(person, id, [0, 0, 1]);
+    expect((await appFor(person).request(`/api/inspirations/${id}/groups/${cohort.id}`, put({}))).status).toBe(200);
+    theirs.push(id);
+  }
+  const between = async () => (await readCohortAffinity(t.db as never, cohort.id, people.map((p) => p.profileId))).between(pair[0]!.profileId, pair[1]!.profileId);
+  const judged = await between();
+  type Why = { proposals: Array<Proposals['proposals'][number] & { why: { words: string[] } }> };
+  const propose = async () => await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`, json({}))).json() as Why;
+  expect((await propose()).proposals.flatMap((p) => p.why.words)).toEqual(expect.arrayContaining(['cardigan', 'hallway', 'hook']));
+  await t.sql`UPDATE inspirations SET tender=true, tender_revision=1 WHERE id = ANY(${theirs})`;
+  expect(await between()).toBeLessThan(judged);
+  const after = await between();
+  /* Proposed before the judgement or after it, its words are not the why, and what each placed is listed whole. */
+  for (const said of [await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`)).json() as Why, await propose()]) {
+    expect(said.proposals).toHaveLength(1);
+    const text = JSON.stringify(said);
+    for (const gone of ['cardigan', 'hallway']) expect(text).not.toContain(gone);
+    /* The organizer reads the field too: a save on one list and not the other would be told apart as the one judged. */
+    const { saves } = await (await appFor(organizer).request(`/api/groups/${cohort.id}/field`)).json() as { saves: Array<{ inspirationId: string; saver: { profileId: string } }> };
+    for (const member of said.proposals[0]!.trace.members) expect([...member.cohortSaves].sort()).toEqual(saves.filter((row) => row.saver.profileId === member.profileId).map((row) => row.inspirationId).sort());
+    expect(said.proposals[0]!.trace.members.flatMap((member) => member.cohortSaves)).toEqual(expect.arrayContaining(theirs));
+  }
+  /* Still placed, and seen as they chose; taken out, nothing about the two changes. */
+  const seen = JSON.stringify(await (await appFor(people[7]!).request(`/api/groups/${cohort.id}/field`)).json());
+  for (const id of theirs) expect(seen).toContain(id);
+  for (const [k, person] of pair.entries()) await t.sql`DELETE FROM group_inspirations WHERE inspiration_id = ${theirs[k]!} AND profile_id = ${person.profileId}`;
+  expect(await between()).toBeCloseTo(after, 10);
 });
 
 it('the organizer approves with an edit; the pod is seated and each member sees it by name; only yes-sayers may be added', async () => {

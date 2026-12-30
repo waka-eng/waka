@@ -2402,9 +2402,24 @@ not only one that turned. The writers are named in `tender-yes-and-no.db.test.ts
 
 **It deletes nothing they typed or pressed.** A guess they answered, what they said is closer, a verdict
 on a week, an evening or a step, a principle they said yes or no to: all stay, every refusal keeps
-working (`said-no.ts`), and no reader brings one up or hands it to a writer until the judgement is no
-again. A chat already begun on a line keeps the words it began with. A run already writing finds its material
-changed and does not publish.
+working (`said-no.ts`), and no reader brings one up or hands it to a writer while the judgement is yes.
+A chat already begun on a line, a guess or a pattern keeps the words it began with and opens on them,
+yes or no: they chose that talk. A guess is kept for it even if they never answered it (migration
+`their_talk_stays`), and said nowhere else while it is a yes. A run already writing finds its material changed and does not publish.
+
+**In a cohort** it stays placed and is seen as its owner chose, and brings nobody together: it is no
+reason in who else kept this, in a suggested meeting or in a pod, and no "why" an organizer reads. A
+list of what was placed is always whole (`listPodProposals`): left out of one list and not of another
+the same person reads, it would be told apart as the one judged. Accepted (2026-12-30): a careful
+student who kept the same rare link might suspect something from a name that is not there. It does not
+say whose it is, or that anything was judged.
+
+**What a no brings back.** With words of its own, a yes is taken back only after they are edited, and
+then little returns at once: a guess and a line after a save were about the old words and went with
+them, a line of an earlier reading was written from words that are gone, and a pattern that stood on
+it alone is said again only once a reading has put it under the pattern. An inspiration of a photo or
+a recording alone is judged again when an answer is added or it is read again: then what they answered
+or felt something at is there at once, and a pattern waits for the reading all the same.
 
 **What was saved before is null**, and nothing is backfilled. The reading reads up to 24 of a
 person's inspirations anyway, so its first draft also gives the numbers of the ones nobody has

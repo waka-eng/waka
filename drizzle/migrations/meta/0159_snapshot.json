@@ -1,5 +1,5 @@
 {
-  "id": "4348e0b5-e341-42ce-b9a6-947c6cd0e81e",
+  "id": "f42595fa-4f06-4a3e-91f5-bd98da58d871",
   "prevId": "faaddc3a-1e2a-4f7e-89dd-b1109eb520bc",
   "version": "7",
   "dialect": "postgresql",
@@ -2608,24 +2608,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "tender": {
-          "name": "tender",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tender_revision": {
-          "name": "tender_revision",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tender_text_hash": {
-          "name": "tender_text_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "source": {
           "name": "source",
           "type": "inspiration_source",
@@ -2695,6 +2677,24 @@
         },
         "review_choice": {
           "name": "review_choice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tender": {
+          "name": "tender",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tender_revision": {
+          "name": "tender_revision",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tender_text_hash": {
+          "name": "tender_text_hash",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -13013,12 +13013,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "taken_back_at": {
-          "name": "taken_back_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
