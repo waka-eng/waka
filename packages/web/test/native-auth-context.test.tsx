@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: true }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), fetchCurrentViewer: vi.fn(async () => null), login: vi.fn(), logout: vi.fn() }));
 import { login, logout } from '../src/lib/api';
-import { AuthProvider, useAuth, type AuthContextValue } from '../src/lib/auth-context';
+import { AuthProvider, signedOutByHand, useAuth, type AuthContextValue } from '../src/lib/auth-context';
 const account = { id: 'synthetic-account', email: 'fixture@example.test', onboardingCompletedAt: '2026-10-07', isAdmin: false };
 const profile = { id: 'synthetic-profile', accountId: account.id, type: 'human' as const, name: 'Fixture', avatarUrl: null,
   preferredLocale: 'en-US' as const, publicHandle: null, publicProfileEnabled: false, publicTopOfMindEnabled: false };
@@ -29,15 +29,18 @@ it('late logout completion cannot wipe a newer native sign-in', async () => {
   });
   let pending!: Promise<void>;
   await act(async () => { pending = auth.logout(); });
+  expect(signedOutByHand(), 'known before the server has answered').toBe(true);
   vi.mocked(login).mockResolvedValue({ account, profile, token: 'synthetic-only' });
   await act(async () => { await auth.login({ email: account.email, password: 'synthetic-only' }); });
   await act(async () => { finish(); await pending; });
-  expect(auth.account?.id).toBe(account.id);
+  expect(auth.account?.id).toBe(account.id); expect(signedOutByHand()).toBe(false);
+  await act(async () => { window.dispatchEvent(new Event('waka:session-expired')); });
+  expect(auth.account).toBeNull(); expect(signedOutByHand(), 'a session that ended by itself').toBe(false);
 });
 it('a failed durable retirement does not claim a successful sign-out', async () => {
   vi.mocked(login).mockResolvedValue({ account, profile, token: 'synthetic-only' });
   await act(async () => { await auth.login({ email: account.email, password: 'synthetic-only' }); });
   vi.mocked(logout).mockRejectedValue(new Error('secure retirement failed'));
-  await act(async () => { await expect(auth.logout()).rejects.toThrow('secure retirement failed'); });
+  await act(async () => { await expect(auth.logout()).rejects.toThrow('secure retirement failed'); }); expect(signedOutByHand()).toBe(false);
   expect(auth.account?.id).toBe(account.id);
 });
