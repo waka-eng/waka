@@ -1572,8 +1572,9 @@
 }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar]::before { content: none; }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: var(--bar-height); height: var(--bar-height); gap: 0; }
-.chat-list-new { padding: 0; font-family: var(--waka-face); font-size: min(var(--t-body), 18px); line-height: 1; white-space: nowrap; }
-.chat-list-new:lang(en) { font-size: min(var(--t-ui), 14px); }
+/* Its words are home's bar's (`--bar-word`), as large as the circle holds. */
+.chat-list-new { --bar-word: min(var(--t-body), 18px); padding: 0; font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
+.chat-list-new:lang(en) { --bar-word: min(var(--t-ui), 14px); }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new, .waka-line-more, .waka-line-share) { display: none; }
 /* WHAT SCROLLS UNDER THE FOOT GOES INTO THE NIGHT (MEASURED at 1440x900 with
    ten chats: a row's words stood between the "<" and the door, and under
