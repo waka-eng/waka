@@ -1,7 +1,7 @@
 /**
- * WHAT STANDS SIDE BY SIDE STANDS ON ONE LINE, AND WHAT CAN BE PICKED SAYS SO (2026-12-30)
+ * WHAT THIS MOCKS, AND WHY (gate G6)
  *
- * No module is replaced (gate G6): the shipped style sheets are read as text, since jsdom lays nothing out. What each
+ * No module is replaced. What stands side by side stands on one line, and what can be picked says so (2026-12-30): the shipped style sheets are read as text, since jsdom lays nothing out. What each
  * rule draws was looked at in a browser at 390x664 and 1728x993.
  */
 import { readFileSync } from 'node:fs';
