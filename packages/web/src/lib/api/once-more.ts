@@ -15,7 +15,8 @@
  *    not named here is never asked twice, and a new read is not named by itself.
  *    TWO READS LEAVE A LINE that they were read, and home is not home without
  *    them. They are asked again after a 429 alone: there our code never ran, so
- *    the line is still one. A 503 may have reached it, and ends there.
+ *    the line is still one. A 503 may have reached it, and ends there. So it does
+ *    for a search of their inspirations: with few words found, it asks a model.
  *  - Only the host's refusal. What our own server refuses comes with its reason
  *    in `error`, and that was an answer.
  *    A press is never asked again by itself: signing up, its human check and a
@@ -45,6 +46,7 @@ export const ONCE_MORE_MS = 1_500, ONCE_MORE_UNEVEN_MS = 1_000;
 export function mayAskOnceMore(url: string, method = 'GET', status = 429): boolean {
   if (method.toUpperCase() !== 'GET' || status !== 429 && status !== 503) return false;
   const path = url.replace(/^https?:\/\/[^/]+/, '').replace(/[?#].*$/, '');
+  if (status === 503 && /[?&]q=[^&#]/.test(url)) return false;
   return [...READS, ...status === 429 ? LEAVE_A_LINE : []].some((read) => read.test(path));
 }
 

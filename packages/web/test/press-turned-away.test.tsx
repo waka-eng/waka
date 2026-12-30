@@ -74,6 +74,12 @@ it.each(['ko-KR', 'en-US'] as const)('make account: not made, everything typed i
   expect(times('POST /api/auth/signup')).toBe(2); expect(alert()).toBeUndefined();
 }, 15_000);
 
+it('one never answered, then one turned away: whether the account was made is still not known', async () => {
+  await open('/login?signup=1', 'ko-KR'); await typed();
+  refuse['POST /api/auth/signup'] = [() => new Response('', { status: 502 }), FULL];
+  for (let i = 0; i < 2; i += 1) { await press(submit()); expect(alert()).toBe(t('ko-KR', 'signupPressAgain')); }
+});
+
 it('our own full hour and our own crowd keep their own words', async () => {
   for (const [code, line] of [['signup_capacity', 'signupCapacity'], ['signup_busy', 'signupBusy']] as const) {
     await open('/login?signup=1', 'ko-KR'); await typed();

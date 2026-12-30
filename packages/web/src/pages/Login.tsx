@@ -295,8 +295,9 @@ function PasswordForm({
         } else if (neverHeard(err)) {
           /* THE HOST HAD NO PLACE FOR THE PRESS (2026-12-30). Nothing they typed
              was looked at, and it was told to be checked. No account was made and
-             a human check they passed is unused: both stay, and one press is all. */
-          setFormError(t(locale, "signupNotMade"));
+             a human check they passed is unused: both stay, and one press is all.
+             After a press that was never answered, this one says nothing of that. */
+          setFormError(t(locale, unanswered.current === email ? "signupPressAgain" : "signupNotMade"));
         } else if(err.code === "signup_capacity"||err.code === "signup_busy"){
           if(!admissionOff){setAdmissionReady(false);setAdmissionRevision(v=>v+1);}
           setFormError(t(locale,err.code==="signup_busy"?"signupBusy":"signupCapacity"));

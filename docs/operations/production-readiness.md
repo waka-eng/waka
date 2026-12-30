@@ -164,7 +164,10 @@ with use of inspirations, readings, searches, attachments and recordings.
   *Since 2026-12-30* means with a read turned away asked once more, one or two
   seconds later. Below the safe number parts of home still come late or are left
   out for that visit. A save is never lost at any number: one turned away says it
-  waits and goes by itself. *How:* the real app and the real worker on one machine behind a door
+  waits and goes by itself. Asking again also has a price there: the second reads
+  take places from presses, so below the safe number more presses are turned away
+  (a rough model: 150 at once on 50, 53 presses instead of 9). It does not replace
+  raising the number. *How:* the real app and the real worker on one machine behind a door
   that lets N in and answers the rest as the host does, opened in 1 to 20 real
   browsers; the 150 are a model in made-up time, checked against those.
   *Assumed, not seen on the live site:* a function takes about 1.5 seconds to

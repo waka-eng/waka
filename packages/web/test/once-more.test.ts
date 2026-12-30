@@ -80,6 +80,22 @@ it('our own server’s "no" is an answer, and so is any other trouble', async ()
     await vi.advanceTimersByTimeAsync(120_000); await told; expect(sent).toHaveBeenCalledTimes(1);
   }
 });
+it('a search is asked once after a 503, which may have asked a model, and once more after a 429', async () => {
+  for (const [status, times] of [[503, 1], [429, 2]] as const) {
+    sent.mockReset(); sent.mockImplementation(async () => full(status));
+    const told = expect(read('/inspirations?profile=a&q=tide')).rejects.toMatchObject({ status });
+    await vi.advanceTimersByTimeAsync(120_000); await told; expect(sent, String(status)).toHaveBeenCalledTimes(times);
+  }
+});
+it.each([false, true])('somebody else signs in while it waits: never asked as them (the press begun before: %s)', async (before) => {
+  let answered = () => {};
+  sent.mockImplementation(async (url) => url.includes('/auth/login') ? (await new Promise<void>((done) => { answered = done; }), ok()) : full());
+  const press = () => postJson(apiPath('/auth/login'), {}, 'not in');
+  const early = before ? press() : null, told = expect(read('/groups')).rejects.toMatchObject({ status: 429 });
+  await vi.advanceTimersByTimeAsync(ONCE_MORE_MS / 2); const late = early ?? press(); await vi.advanceTimersByTimeAsync(0); answered(); await late;
+  await vi.advanceTimersByTimeAsync(120_000); await told;
+  expect(sent.mock.calls.filter(([url]) => url.includes('/groups'))).toHaveLength(1);
+});
 it('they went to another page while it waited: it is not asked again', async () => {
   sent.mockImplementation(async () => full());
   const away = new AbortController(), told = expect(read('/hunch', away.signal)).rejects.toMatchObject({ status: 0 });
