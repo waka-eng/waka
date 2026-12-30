@@ -9960,8 +9960,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 /* MEASURED at 320x568 with the text at 200%: a press that did not go took three lines and ran 20px out of the bubble,
    and what their words win over was asked in half a line. */
-.jar-mouth[data-larger] .waka-ask-failed { --t-ui: 17px; flex: none; line-height: 1.25; }
-.jar-mouth[data-larger] .waka-ask-over { --t-input: 20px; flex: none; }
+.jar-mouth[data-larger] .waka-ask-failed { --ask-failed: 17px; font-size: var(--ask-failed); flex: none; line-height: 1.25; }
+.jar-mouth[data-larger] .waka-ask-over { flex: none; }
+.jar-mouth[data-larger] .waka-ask-over::placeholder { --ask-over: 0.56em; font-size: var(--ask-over); }
 /* MEASURED at 320x568: a long line behind the first stood 26px over the way to settings. Only the first line had its
    place kept; on a phone, where the bubble is as wide as the page, every one ends under the corners and scrolls. */
 @media (max-width: 599px) { :where(.jar-mouth) .jar-char-bubble:where(:not([data-opened], .jar-char-bubble--reading, :has(.waka-pair-pick), :has(> .waka-said-whole))) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); } }
