@@ -15,7 +15,7 @@ import { PeopleDoor } from "../src/components/people/PeopleDoor";
 import { useIntroductions } from "../src/lib/introductions";
 import ko from "../src/lib/i18n/people/ko-KR.json";
 
-let talks: string[], host: HTMLDivElement, root: Root, sent: Array<[string, any]>, server: { line: string | null; found: any; opens: boolean; gone: boolean; reads: number };
+let talks: string[], host: HTMLDivElement, root: Root, sent: Array<[string, any]>, server: { line: string | null; found: any; opens: boolean; gone: boolean; reads: number; refuse?: { status: number; code: string; help?: string }; help?: string };
 const LILAC = { key: "lilac", name: "라일락빛", hue: 270, shade: null }, APRICOT = { key: "apricot", name: "살구빛", hue: 30, shade: null };
 const TWO = { id: "f1", kind: "two", colour: LILAC, topic: null };
 beforeEach(() => {
@@ -27,9 +27,10 @@ beforeEach(() => {
     const at = path.replace(/^.*\/api/, ""), body = init?.body ? JSON.parse(String(init.body)) : null;
     if (at === "/introductions") return Response.json({ available: false, consent: { enabled: false, answered: false }, offerConsent: false, introduction: null, people: { offer: false, found: server.found } });
     if (init?.method && init.method !== "GET") sent.push([`${init.method} ${at}`, body]);
+    if (server.refuse && init?.method && init.method !== "GET") return Response.json({ error: "x", ...server.refuse }, { status: server.refuse.status });
     if (init?.method === "POST") { if (server.gone) return Response.json({ error: "x", code: "gone" }, { status: 410 }); server.found = null; return Response.json({ found: null, chat: server.opens && body.answer === "yes" ? { id: "c1" } : null }); }
     if (init?.method === "PUT") server.line = body.line; else server.reads += 1;
-    return Response.json({ finding: { on: true, line: server.line, revision: 4, lineGone: false, thoughtChanged: false }, offer: false, thoughts: [], seenAs: { colours: [LILAC], name: null }, chats: [], lines: [],
+    return Response.json({ help: init?.method === "PUT" ? server.help : undefined, finding: { on: true, line: server.line, revision: 4, lineGone: false, thoughtChanged: false }, offer: false, thoughts: [], seenAs: { colours: [LILAC], name: null }, chats: [], lines: [],
       found: server.found ? [{ id: "f1", kind: "two", state: "asked", me: APRICOT, topic: null, person: { colour: LILAC, name: null, line: "그쪽이 고른 한 줄" } }] : [] });
   }));
 });
@@ -57,6 +58,17 @@ it("their line can be reported from here: one reason, and home says it once", as
   await open(); await press("who"); await press("report"); expect(q("[data-people-report]")!.textContent).toContain(ko.reportLineFine); expect(sent).toEqual([]);
   await act(async () => q<HTMLButtonElement>("[data-people-reason=unkind]")!.click()); await act(async () => {}); await act(async () => {});
   expect(sent).toEqual([["POST /people/found/f1/report", { reason: "unkind", words: null }]]); expect(q("[data-people-pair]")).toBeNull(); expect(q("[data-people-door]")!.textContent).toContain(ko.reported);
+});
+it("a line refused says why, and where help is stands there whether the line was taken or not", async () => {
+  server.line = null; await open(); await press("who"); const field = q<HTMLTextAreaElement>(".waka-people-side textarea, .waka-people-side input")!;
+  await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "한 줄"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+  server.refuse = { status: 400, code: "words_held", help: "도움이 있는 곳" }; await press("line"); expect(q("[data-people-pair]")!.textContent).toContain(ko.heldWords); expect(q(".waka-people-help")!.textContent).toBe("도움이 있는 곳"); expect(field.value).toBe("한 줄");
+  server.refuse = undefined; server.help = "도움이 있는 곳"; await press("line"); expect(q(".waka-people-help")!.textContent).toBe("도움이 있는 곳"); expect(q("[data-people-pair]")!.textContent).not.toContain(ko.heldWords); expect(q("[data-people-act=yes]")).toBeTruthy();
+});
+it("one report too many today says so, and that they are apart; one that did not arrive says that, and stays to be pressed", async () => {
+  await open(); await press("who"); await press("report"); const why = async () => { await act(async () => q<HTMLButtonElement>("[data-people-reason=unkind]")!.click()); await settle(); };
+  server.gone = true; await why(); expect(q("[data-people-pair]")!.textContent).toContain(ko.reportFailed); expect(q("[data-people-reason=unkind]"), "still there").toBeTruthy();
+  server.gone = false; server.refuse = { status: 429, code: "too_many_today" }; await why(); expect(q("[data-people-pair]")).toBeNull(); expect(document.body.textContent).toContain(ko.tooMany);
 });
 it("both said yes: they come in, and WAKA says it reads along", async () => {
   server.opens = true; await open(); await press("who"); await press("yes");

@@ -33,7 +33,7 @@ export function usePeopleTalk(id: string): PeopleTalkNow {
   const [chat, setChat] = useState<ApiPeopleChat | null>(null), [state, setState] = useState<PeopleTalkNow["state"]>("loading");
   const [busy, setBusy] = useState(false), [help, setHelp] = useState<string | null>(null);
   /* A read that began before a press does not undo what the press answered. */
-  const turn = useRef(0), alive = useRef(true), told = useRef<string | null>(null), working = useRef(false);
+  const turn = useRef(0), alive = useRef(true), told = useRef<string | null>(null), working = useRef(false), late = useRef(false);
   const press = useRef<{ body: string; id: string } | null>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -42,7 +42,7 @@ export function usePeopleTalk(id: string): PeopleTalkNow {
     setChat((was) => {
       const first = next.messages[0], from = first ? was?.messages.findIndex((one) => one.id === first.id) ?? -1 : -1;
       /* What was read further up stays, and keeps its own answer to "is there more". */
-      const kept = was && from > 0 && !next.over ? was.messages.slice(0, from) : [];
+      const kept = was && from > 0 && !next.over ? was.messages.slice(0, from).filter((one) => !next.back.includes(one.id)) : [];
       return { ...next, messages: [...kept, ...next.messages], older: kept.length ? was!.older : next.older };
     });
     const newest = next.messages.at(-1)?.id ?? null, mark = `${newest}:${next.unread}`;
@@ -66,8 +66,8 @@ export function usePeopleTalk(id: string): PeopleTalkNow {
   const doing = async (work: () => Promise<void>): Promise<true | string> => {
     if (working.current) return "busy";
     working.current = true; turn.current += 1; setBusy(true);
-    try { await work(); return true; } catch (error) { if (alive.current && error instanceof ApiError && error.help) setHelp(error.help); return whyNot(error); }
-    finally { working.current = false; if (alive.current) setBusy(false); }
+    try { await work(); return true; } catch (error) { if (alive.current && error instanceof ApiError && error.help) setHelp(error.help); if (alive.current && error instanceof ApiError && error.code === "over") late.current = true; return whyNot(error); }
+    finally { working.current = false; if (alive.current) { setBusy(false); if (late.current) { late.current = false; read(); } } }
   };
   const act: PeopleTalkNow["act"] = (work) => doing(async () => {
     const done = await work();

@@ -25,6 +25,7 @@ import { ApiError } from "../../lib/api/http";
 import { answerFound, fetchPeople, reportFound, setFinding, type ApiPeople, type ApiPeopleColour, type ApiPeopleFound, type ApiPeopleReason } from "../../lib/api/people";
 import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
+import { refusedAs } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
 import { Companion } from "../Companion";
@@ -34,7 +35,7 @@ import { SurfaceHeader } from "../SurfaceHeader";
 import { LineEdit, type LineDraft } from "./LineEdit";
 import { PeopleReasons } from "./PeopleReasons";
 
-export type PairAnswer = { kind: "no" | "passed" | "reported" } | { kind: "waiting" | "open"; name: string; colour: ApiPeopleColour; chat?: string };
+export type PairAnswer = { kind: "no" | "passed" | "reported" | "tooMany" } | { kind: "waiting" | "open"; name: string; colour: ApiPeopleColour; chat?: string };
 
 export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; locale: SupportedLocale; onClose: () => void; onAnswered: (what: PairAnswer) => void }): JSX.Element {
   const say = peopleSay(locale);
@@ -43,6 +44,8 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
   const [draft, setDraft] = useState<LineDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [reporting, setReporting] = useState(false);
+  /** Where help is, for them alone: with their line taken or refused. */
+  const [help, setHelp] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<PeopleWord | null>(null);
   const alive = useRef(true), told = useRef(onAnswered);
   told.current = onAnswered;
@@ -63,11 +66,12 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
     setBusy(true); setTrouble(null);
     try {
       const now = await setFinding({ on: true, line: draft.line.trim(), from: draft.from, revision: state.me.finding.revision });
-      if (alive.current) { setState({ ...state, me: { ...state.me, ...now } }); setDraft(null); }
+      if (alive.current) { setState({ ...state, me: { ...state.me, ...now } }); setDraft(null); setHelp(now.help ?? null); }
     } catch (error) {
       if (!alive.current) return;
       const moved = error instanceof ApiError && error.status === 409;
-      setTrouble(moved ? "elsewhere" : "failed");
+      const refused = refusedAs(error);
+      setTrouble(moved ? "elsewhere" : refused.word ?? "failed"); setHelp(refused.help);
       if (moved) await load();
     } finally { if (alive.current) setBusy(false); }
   };
@@ -91,7 +95,8 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
     catch (error) {
       if (!alive.current) return;
       setBusy(false);
-      if (error instanceof ApiError && [403, 404, 410].includes(error.status)) told.current({ kind: "passed" }); else setTrouble("failed");
+      /* Too many today, and they are apart all the same. Anything else did not arrive: said so, and the reasons stay to be pressed. */
+      if (refusedAs(error).word === "tooMany") told.current({ kind: "tooMany" }); else setTrouble("reportFailed");
     }
   };
   const up = reporting ? () => { setReporting(false); setTrouble(null); } : onClose;
@@ -122,6 +127,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
         <Side colour={them.colour} name={them.name ?? them.colour.name} side="theirs">
           {them.line ? <p className="waka-people-lit" lang={textLang(them.line)}>{them.line}</p> : <p className="waka-people-rule">{say("theirsNone")}</p>}
         </Side>
+        {help ? <p className="waka-people-rule waka-people-help" role="alert">{help}</p> : null}
         {trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p> : null}
         {draft ? null : <div className="waka-people-answer">
           <p className="waka-people-fine">{say("pairRule")}</p>

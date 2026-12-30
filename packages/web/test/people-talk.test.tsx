@@ -21,7 +21,7 @@ const person = (id: string, name: string, hue: number, me = false): ApiPeoplePer
 const LILAC = person("li", "라일락빛", 270), ME = person("me", "살구빛", 30, true), GRASS = person("gr", "풀빛", 120);
 const FIRST: ApiPeopleAsk = { id: "a1", kind: "first", text: "요즘 배우고 싶은 게 있어요?", at: "2026-12-29T01:00:00Z", mine: null };
 const said = (id: string, by: string, body: string, at = "2026-12-29T02:00:00Z") => ({ id, by, body, at });
-const talk = (change: Partial<ApiPeopleChat> = {}): ApiPeopleChat => ({ id: "c1", kind: "two", topic: null, people: [LILAC], me: ME, unread: false, muted: false, over: false, mine: false, link: null, messages: [], older: false, asks: [FIRST], plan: null, ...change });
+const talk = (change: Partial<ApiPeopleChat> = {}): ApiPeopleChat => ({ id: "c1", kind: "two", topic: null, people: [LILAC], me: ME, unread: false, muted: false, over: false, mine: false, link: null, messages: [], older: false, asks: [FIRST], plan: null, back: [], canTell: false, ...change });
 
 let host: HTMLDivElement, root: Root, chat: ApiPeopleChat, sent: Array<[string, Record<string, unknown>]>, refuse: { status: number; code: string; help?: string } | null, help: string | undefined;
 const closed = vi.fn();
@@ -36,7 +36,7 @@ beforeEach(() => {
     if (at !== "/read") sent.push([at, body]);
     if (refuse) return Response.json({ error: "no", code: refuse.code, help: refuse.help }, { status: refuse.status });
     if (at === "/messages") { const message = said(body.id, "me", body.body); chat = { ...chat, messages: [...chat.messages, message] }; return Response.json({ message, help }, { status: 201 }); }
-    if (at === "/messages/back") chat = { ...chat, messages: chat.messages.filter((one) => one.id !== body.message) };
+    if (at === "/messages/back") chat = { ...chat, messages: chat.messages.filter((one) => one.id !== body.message), back: [body.message] };
     if (at === "/answers") chat = { ...chat, asks: chat.asks.map((ask) => (ask.id === body.ask ? { ...ask, mine: body.value } : ask)) };
     if (at === "/answers/back") chat = { ...chat, asks: chat.asks.map((ask) => (ask.id === body.ask ? { ...ask, mine: null } : ask)) };
     if (at === "/block" || at === "/report") chat = { ...chat, over: true, messages: [], asks: [] };
@@ -102,6 +102,27 @@ it("Escape goes one step up at a time, never out of the talk from inside its pag
   const up = async () => { await act(async () => page().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))); await settle(); };
   await open(); await press("more"); await press("leave"); await up(); expect(q("[data-people-more]")!.dataset.peopleMore).toBe("who"); await up(); expect(q("[data-people-more]")).toBeNull(); expect(closed).not.toHaveBeenCalled(); await up(); expect(closed).toHaveBeenCalledOnce();
 });
+it("a message taken back goes though it is older than what the server answers with", async () => {
+  chat = talk({ asks: [], older: true, messages: [said("2", "li", "둘")] }); const all = chat; await open(); const before = [said("0", "me", "지울 말"), said("1", "li", "하나")];
+  const real = globalThis.fetch; vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => (path.includes("before=") ? Response.json({ chat: { ...all, older: false, messages: before } }) : real(path, init)))); await press("older"); expect(page().textContent).toContain("지울 말");
+  await press("more"); await press("take-back"); await tap("[data-people-pick='0']"); expect(q(".waka-people-said")!.textContent).not.toContain("지울 말"); expect(q(".waka-people-said")!.textContent).toContain("하나");
+});
+it("and it goes from the other's open page at its next reading", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    chat = talk({ asks: [], messages: [said("1", "li", "지운 말"), said("2", "me", "둘")] }); await open(); expect(page().textContent).toContain("지운 말");
+    chat = { ...chat, messages: [said("2", "me", "둘")], back: ["1"] }; await act(async () => { vi.advanceTimersByTime(4_100); }); await settle(); expect(page().textContent).not.toContain("지운 말"); expect(page().textContent).toContain("둘");
+  } finally { vi.useRealTimers(); }
+});
+it("over as they pressed send: where help is stands on the ended page too", async () => {
+  chat = talk({ asks: [] }); await open(); await write("words"); chat = { ...chat, over: true, canTell: true, messages: [] }; refuse = { status: 409, code: "over", help: "도움이 있는 곳" }; await press("send");
+  expect(q("textarea")).toBeNull(); expect(q(".waka-people-help")!.textContent).toBe("도움이 있는 곳"); expect(page().textContent).toContain(ko.overFine);
+});
+it("they said something cruel and left: it can be told from the ended page, while it is there", async () => {
+  chat = talk({ over: true, canTell: true, asks: [], people: [{ ...LILAC, id: "c1", here: false }] }); await open(); await press("report-over"); expect(page().textContent).toContain(ko.reportOverFine); await tap("[data-people-reason=unkind]");
+  expect(sent).toEqual([["/report", { person: "c1", reason: "unkind", message: null }]]); expect(page().textContent).toContain(ko.reported);
+});
+it("after the week there is nothing to tell with, and no button that says there is", async () => { chat = talk({ over: true, asks: [] }); await open(); expect(q("[data-people-act=report-over]")).toBeNull(); });
 it("leaving says what comes of it first", async () => {
   await open(); await press("more"); await press("leave"); expect(page().textContent).toContain(ko.leaveFine); expect(sent).toEqual([]); await press("leave-now"); expect(sent[0]![0]).toBe("/leave"); expect(closed).toHaveBeenCalledOnce();
 });

@@ -14,7 +14,7 @@
  * other's own line and presses once, and up to five can be asked together.
  *
  * WHAT THE OTHERS LEARN: nothing until enough said yes. A no, silence, a yes
- * waiting, turning finding off and a block leave the others' page byte for byte as
+ * waiting and a block leave the others' page byte for byte as
  * it was, and it goes on the same day whatever happened (`closes_at`). Erasing an
  * account takes the person's words with it, so their LINE goes from the page; that
  * is also exactly what a person who takes their line away looks like, and one with
@@ -116,8 +116,9 @@ export async function setFinding(db: Db, profileId: string, change: FindingChang
     const next = { enabled: change.on, updatedAt: sql`now()`, ...(line === undefined ? {} : { line, entryId, lineFell: false, lineRevision: change.revision + 1 }), ...(change.nightFrom === null ? {} : { nightFrom: change.nightFrom }) };
     await tx.insert(peopleFinding).values({ profileId, enabled: change.on, line: line ?? null, entryId, lineRevision: line === undefined ? 0 : change.revision + 1, nightFrom: change.nightFrom }).onConflictDoUpdate({ target: peopleFinding.profileId, set: next });
     if (line && !(await standingLines(tx, [profileId])).has(profileId)) throw new ThoughtFell();
-    /* Turned off: whatever was open is a no, which nobody is told. Talks they are in go on. */
-    if (!change.on) await tx.execute(sql`UPDATE people_found_sides s SET answer = 'no', answered_at = now() FROM people_found f WHERE f.id = s.found_id AND s.profile_id = ${profileId}::uuid AND f.opened_at IS NULL AND s.answer IS DISTINCT FROM 'no'`);
+    /* Turned off: whatever was open is a no, which nobody is told, and their line goes from it. What the other sees then is what a line taken away looks like; the number below nought says which line stood there, so that turning off is no way round a report. Talks they are in go on. */
+    if (!change.on) await tx.execute(sql`UPDATE people_found_sides s SET answer = 'no', answered_at = CASE WHEN s.answer = 'no' THEN s.answered_at ELSE now() END, line_until = CASE WHEN s.line_until < 0 THEN s.line_until ELSE -1 - coalesce(s.line_until, ${change.revision}) END
+      FROM people_found f WHERE f.id = s.found_id AND s.profile_id = ${profileId}::uuid AND f.opened_at IS NULL`);
     return { ok: true as const, help: said.help, look: change.on && !row?.enabled };
   }).catch((error: unknown) => { if (error instanceof ThoughtFell) return no(400, "thought_not_found"); throw error; });
 }
@@ -230,13 +231,16 @@ async function openIfEnough(tx: Tx, found: Found, mine: Side, sides: readonly Si
   return chatId;
 }
 
-/** Their line should not be there: report it. They are apart from then on, and are not told. */
+/** Their line should not be there: report it. They are apart from then on, and are not told. If a talk between the two opened in that moment the report holds all the same, and the talk is over. */
 export async function reportFound(db: Db, profileId: string, handle: string, report: { reason: PeopleReportReason; words: string | null }): Promise<{ ok: true } | Refusal> {
   return inOne(db, async (tx) => {
     const held = await holdFound(tx, profileId, handle), other = held?.sides.find((side) => side.id !== held.mine.id);
-    if (!held || held.found.kind !== "two" || held.found.openedAt || held.mine.answer === "no") return GONE;
+    if (!held || held.found.kind !== "two" || held.mine.answer === "no") return GONE;
     if (!other) { await tx.update(peopleFoundSides).set({ answer: "no", answeredAt: sql`now()` }).where(eq(peopleFoundSides.id, handle)); return { ok: true as const }; }
-    return await turnAwayFound(tx, profileId, other.profileId, (await standingLines(tx, [other.profileId])).get(other.profileId) ?? null, report) ?? { ok: true as const };
+    /* Only the line that stood on this page: never one written since they turned off, or turned away. */
+    const until = other.lineUntil, now = (await tx.select({ revision: peopleFinding.lineRevision }).from(peopleFinding).where(eq(peopleFinding.profileId, other.profileId)))[0]?.revision;
+    const stood = until === null || (until < 0 ? -1 - until : until) === now;
+    return await turnAwayFound(tx, profileId, other.profileId, stood ? (await standingLines(tx, [other.profileId])).get(other.profileId) ?? null : null, report) ?? { ok: true as const };
   });
 }
 

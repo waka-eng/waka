@@ -45,6 +45,10 @@ export interface ChatView extends Omit<ChatRow, "last"> {
   mine: boolean; link: { until: string } | null;
   messages: MessageView[]; /** Older ones are there: ask with `before`. */ older: boolean;
   asks: AskView[]; plan: PlanView | null;
+  /** Taken back lately, by their ids and nothing else: a page that holds older words lets them go too. */
+  back: string[];
+  /** Over, and what was said is still there to report (a week). The same whoever ended it. */
+  canTell: boolean;
 }
 
 const MESSAGES_SHOWN = 50;
@@ -118,12 +122,13 @@ export async function readChat(db: Reader, profileId: string, chatId: string, be
   const { chat, me } = place, locale = await localeOf(db, profileId);
   const everyone = await readEveryone(db, [chatId]), mineRow = everyone.find((one) => one.id === me.id)!;
   const meView = personView(mineRow, me, { by: new Map() }, locale);
-  if (chat.endedAt) { const { last: _none, ...over } = overRow(chat, me, locale); return { ...over, me: meView, mine: false, link: null, messages: [], older: false, asks: [], plan: null }; }
+  if (chat.endedAt) { const { last: _none, ...over } = overRow(chat, me, locale); return { ...over, me: meView, mine: false, link: null, messages: [], older: false, asks: [], plan: null, back: [], canTell: chat.kind === "two" && chat.endedAt > new Date(Date.now() - HELD_DAYS * 86_400_000) }; }
   const apart = await readApart(db, profileId), may = readable(me, everyone, apart);
   const from = before ? (await db.select({ place: peopleMessages.place }).from(peopleMessages).where(and(may, eq(peopleMessages.id, before))))[0] : null;
   if (before && !from) return null;
   const page = await db.select().from(peopleMessages).where(and(may, ...(from ? [sql`${peopleMessages.place} < ${from.place}`] : []))).orderBy(desc(peopleMessages.place)).limit(MESSAGES_SHOWN + 1);
   const messages = page.slice(0, MESSAGES_SHOWN).reverse();
+  const back = await db.select({ id: peopleMessages.id }).from(peopleMessages).where(and(eq(peopleMessages.chatId, chatId), sql`${peopleMessages.takenBackAt} IS NOT NULL AND ${peopleMessages.place} > ${me.joinedAfter}`));
   const wrote = new Set(messages.map((message) => message.memberId));
   const { asks, plan } = await viewAsks(db, chat, me, seenBy(everyone, apart), locale, now);
   const [link] = chat.makerId === profileId ? await db.select().from(peopleLinks).where(eq(peopleLinks.chatId, chatId)) : [];
@@ -131,7 +136,7 @@ export async function readChat(db: Reader, profileId: string, chatId: string, be
   const people = everyone.filter((one) => one.id !== me.id && !apart.blocked.has(one.profileId) && ((one.leftAt === null && !apart.by.has(one.profileId)) || wrote.has(one.id)));
   return { id: chat.id, kind: chat.kind, topic: topicView(chat.topic, chat.topicKey, locale), me: meView, people: people.map((one) => personView(one, me, apart, locale)),
     unread: isUnread(me, page[0], asks, await metSince(db, chat, me)), muted: me.muted, over: false, mine: chat.makerId === profileId, link: link && link.expiresAt > now ? { until: iso(link.expiresAt) } : null,
-    messages: messages.map((message) => ({ id: message.id, by: message.memberId, body: message.body, at: iso(message.createdAt) })), older: page.length > MESSAGES_SHOWN, asks, plan };
+    messages: messages.map((message) => ({ id: message.id, by: message.memberId, body: message.body, at: iso(message.createdAt) })), older: page.length > MESSAGES_SHOWN, asks, plan, back: back.map((one) => one.id), canTell: false };
 }
 
 /* ── opening ───────────────────────────────────────────────────────────── */

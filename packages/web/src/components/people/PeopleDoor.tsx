@@ -94,7 +94,7 @@ export function PeopleDoor({ intro, locale, size, onLook, onTalk, home, onAway }
     {open ? <PeoplePair id={open} locale={locale} onClose={() => setOpen(null)} onAnswered={(what) => answered(
       what.kind === "waiting" ? { text: say("waiting", { name: what.name }), colour: null }
         : what.kind === "open" ? { text: say("opened", { name: what.name }), fine: say("openedFine"), colour: what.colour, chat: what.chat }
-        : what.kind === "passed" || what.kind === "reported" ? { text: say(what.kind), colour: null } : null)} /> : null}
+        : what.kind === "passed" || what.kind === "reported" || what.kind === "tooMany" ? { text: say(what.kind), colour: null } : null)} /> : null}
   </>;
 }
 

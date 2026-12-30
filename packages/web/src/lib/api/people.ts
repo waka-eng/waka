@@ -47,6 +47,10 @@ export interface ApiPeoplePlan { id: string; state: "set" | "met"; day: string |
 export interface ApiPeopleChatRow { id: string; kind: "two" | "group"; topic: string | null; people: ApiPeoplePerson[]; last: { by: string | null; text: string; at: string } | null; unread: boolean; muted: boolean; over: boolean }
 export interface ApiPeopleChat extends Omit<ApiPeopleChatRow, "last"> {
   me: ApiPeoplePerson; mine: boolean; link: { until: string } | null; messages: ApiPeopleMessage[]; older: boolean; asks: ApiPeopleAsk[]; plan: ApiPeoplePlan | null;
+  /** Taken back lately: ids that no page holds any more. */
+  back: string[];
+  /** Over, and still there to report. */
+  canTell: boolean;
 }
 /** The talk as it is now, and beside it, once and for the writer alone, where help is. */
 export interface ApiPeopleChatNow { chat: ApiPeopleChat; help?: string }

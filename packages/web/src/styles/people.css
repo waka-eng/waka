@@ -30,6 +30,8 @@
 .waka-people-know > li { padding: var(--sp-8) 0; color: var(--ink); font-size: var(--t-page-body); line-height: 1.5; text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
 .waka-people-know > li + li { border-top: 1px solid var(--line); }
 .waka-people .waka-people-row { display: grid; place-items: center; min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-14); border: 0; background: none; color: var(--ink-label); font-family: inherit; font-size: var(--t-ui); cursor: pointer; }
+/* The row is taller than its words: that is room enough above it. */
+.waka-people .waka-people-know + .waka-people-row { margin-top: calc(-1 * var(--sp-10)); }
 .waka-people-help { padding: var(--sp-14) var(--sp-16); border-radius: var(--save-card-r); background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 /* THE ONE PRESS OF A STEP stands beside the way back, on the bar's line: always on the
    screen, and never on top of what is being agreed to.
@@ -125,6 +127,8 @@ button.waka-people-word { min-height: var(--sp-44); padding: var(--sp-8) var(--s
 /* WHO IS HERE, AND THE WAYS OUT. */
 .waka-people-more, .waka-people-alone { display: flex; flex-direction: column; gap: var(--sp-14); padding-top: var(--sp-16); }
 .waka-people-alone { flex: 1 0 auto; justify-content: center; text-align: center; }
+.waka-people-over-acts { display: flex; flex-wrap: wrap; justify-content: center; }
+.waka-people-alone > .waka-people-help { text-align: start; }
 .waka-people-over-says { margin: 0; font-size: var(--t-page-body); }
 .waka-people-list, .waka-people-talks > ul { margin: 0; padding: 0; list-style: none; }
 .waka-people-list > li > button { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }

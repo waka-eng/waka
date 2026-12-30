@@ -582,7 +582,7 @@ whom to contact.
     period sound, and what must people be told about it?
 16. A report copies what the two said for the two people who read reports. The
     copied words go when dealt with and after 90 days at the longest. The record of
-    the report (who reported whom, and which act was taken) stays up to one year. What an erased person
+    the report (who reported whom, and which act was taken) stays up to one year after it was dealt with. What an erased person
     had said stays in an open report until then, without saying who it was. Does the
     right to erasure allow that, and are 90 days for the
     words and one year for the record defensible?

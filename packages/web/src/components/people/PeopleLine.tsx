@@ -27,6 +27,7 @@ import { fetchPeople, setFinding, type ApiPeopleFinding, type ApiPeopleStopped }
 import { INTRODUCTIONS_CHANGED } from "../../lib/introductions";
 import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
+import { refusedAs } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
 import { Companion } from "../Companion";
@@ -91,8 +92,8 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
       if (!alive.current) return false;
       /* Changed on another device, or no longer theirs to use: what is true now is read, never written over. */
       const moved = error instanceof ApiError && (error.status === 409 || error.status === 403);
-      setTrouble(moved ? "elsewhere" : error instanceof ApiError && error.code === "words_held" ? "heldWords" : "failed");
-      setHelp((error instanceof ApiError && error.help) || null);
+      const refused = refusedAs(error);
+      setTrouble(moved ? "elsewhere" : refused.word ?? "failed"); setHelp(refused.help);
       if (moved) await load();
       return false;
     } finally { if (alive.current) setBusy(false); }

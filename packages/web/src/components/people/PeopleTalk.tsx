@@ -26,6 +26,7 @@ import { dayKey } from "../../lib/archive-days";
 import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
 import { usePeopleTalk } from "../../lib/people-talk";
+import { wordFor } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
 import { dayWords } from "../../lib/words";
@@ -38,6 +39,7 @@ import { SurfaceHeader } from "../SurfaceHeader";
 import { inWords, nameOf, PeopleAnswers, PeopleAsk } from "./PeopleAsk";
 import { PeopleMark } from "./PeopleMark";
 import { PeopleMore } from "./PeopleMore";
+import { PeopleReasons } from "./PeopleReasons";
 import { PeopleSeats } from "./PeopleSeats";
 import "../../styles/people.css";
 
@@ -46,7 +48,6 @@ const MESSAGE_MAX = 500, ANSWER_MAX = 200;
 const BRIGHT_TURNS = 5;
 /** Half written, by talk: leaving and coming back loses none of it. Gone with the page. */
 const half = new Map<string, string>();
-const WHY: Record<string, PeopleWord> = { words_held: "heldWords", link_held: "heldLink", slow_down: "slowDown", over: "over", too_many_today: "tooMany" };
 
 type Turn = { key: string; at: string; who: ApiPeoplePerson | null; ask?: ApiPeopleAsk; said: ApiPeopleMessage[] };
 export function turnsOf(chat: ApiPeopleChat): Turn[] {
@@ -79,7 +80,7 @@ function withLinks(body: string): ReactNode {
 export function PeopleTalk({ id, locale, onClose }: { id: string; locale: SupportedLocale; onClose: () => void }): JSX.Element {
   const say = peopleSay(locale), talk = usePeopleTalk(id), { chat } = talk;
   const [draft, setDraftNow] = useState(() => half.get(id) ?? ""), [says, setSays] = useState<string | null>(null), [aside, setAside] = useState<ReadonlySet<string>>(new Set());
-  const [more, setMore] = useState(false), [pick, setPick] = useState<null | { for: "back" } | { for: "report"; person: string; reason: ApiPeopleReason }>(null), [reading, setReading] = useState(false);
+  const [more, setMore] = useState(false), [telling, setTelling] = useState(false), [pick, setPick] = useState<null | { for: "back" } | { for: "report"; person: string; reason: ApiPeopleReason }>(null), [reading, setReading] = useState(false);
   const page = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), dots = useRef<HTMLButtonElement>(null), atEnd = useRef(true), up = useRef<number | null>(null), stood = useRef(""), stepUp = useRef<() => boolean>(() => false);
   const setDraft = (text: string) => { setDraftNow(text); if (text) half.set(id, text); else half.delete(id); };
   usePageFollowsKeyboard(page);
@@ -106,7 +107,7 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
     stood.current = now; atEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32 || Math.abs(rest(node) - node.scrollTop) < 4; setReading(!atEnd.current);
   };
 
-  const did = useCallback((done: true | string, well?: PeopleWord): boolean => { if (done === "busy") return false; setSays(done === true ? (well ? say(well) : null) : say(WHY[done] ?? "notSent")); return done === true; }, [say]);
+  const did = useCallback((done: true | string, well?: PeopleWord): boolean => { if (done === "busy") return false; setSays(done === true ? (well ? say(well) : null) : say(wordFor(done) ?? "notSent")); return done === true; }, [say]);
   const answer = async (value: ApiPeopleAnswer) => {
     if (!ask) return;
     const done = did(await talk.act(() => answerPeopleAsk(id, ask.id, value)), value.yes ? "saidOnce" : value.slots ? "timesOnce" : ask.kind === "after" ? "afterOnce" : undefined);
@@ -131,15 +132,29 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
   const two = chat?.kind === "two", them = chat?.people[0], name = chat ? two ? them ? nameOf(them) : "" : chat.topic ?? "" : "";
   const names = chat?.asks.find((one) => one.kind === "names") ?? null;
   const leaveMore = () => { setMore(false); requestAnimationFrame(() => dots.current?.focus({ preventScroll: true })); };
-  const back = pick ? () => setPick(null) : more ? () => { if (!stepUp.current()) leaveMore(); } : onClose;
+  const back = telling ? () => setTelling(false) : pick ? () => setPick(null) : more ? () => { if (!stepUp.current()) leaveMore(); } : onClose;
+
+  /** The other left first: what they said can still be told, for a week. */
+  const reportOver = async (reason: ApiPeopleReason) => {
+    const done = await talk.act(() => reportPerson(id, chat!.people[0]?.id ?? id, reason, null));
+    if (done === true || done === "too_many_today") { setTelling(false); wentAway(done, "reported"); } else did(done);
+  };
+  const over = talk.state === "gone" || chat?.over === true;
 
   let inside: ReactNode;
-  if (!chat || talk.state === "gone") inside = <><SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} srTitle={say("message")} />
-    {talk.state === "gone" ? <p className="waka-people-rule waka-people-alone" role="status">{say("over")}</p> : talk.state === "unread" ? <p className="waka-account-failed waka-people-alone" role="alert">{say("notReached")}</p> : <SettingsWait words={say("message")} />}</>;
-  else if (chat.over) inside = <><SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} srTitle={say("over")} />
-    <div className="waka-people waka-people-alone">{says ? <p className="waka-people-rule" role="status">{says}</p> : null}
+  if (!chat && talk.state !== "gone") inside = <><SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} srTitle={say("message")} />
+    {talk.state === "unread" ? <p className="waka-account-failed waka-people-alone" role="alert">{say("notReached")}</p> : <SettingsWait words={say("message")} />}</>;
+  else if (!chat || over) inside = telling && chat ? <><SurfaceHeader locale={locale} back={{ kind: "back", onBack: () => setTelling(false) }} title={say("reportWhy")} />
+    <div className="waka-people waka-people-more"><p className="waka-people-rule">{say("reportOverFine")}</p>
+      {says ? <p className="waka-account-failed" role="alert">{says}</p> : null}
+      <PeopleReasons locale={locale} busy={talk.busy} onPick={(reason) => void reportOver(reason)} /></div></>
+    : <><SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} srTitle={say("over")} />
+    <div className="waka-people waka-people-alone">{talk.help ? <p className="waka-people-help" role="alert">{talk.help}</p> : null}
+      {says && says !== say("over") ? <p className="waka-people-rule" role="status">{says}</p> : null}
       <p className="waka-people-over-says">{say("over")}</p><p className="waka-people-fine">{say("overFine")}</p>
-      <button type="button" className="waka-people-row" data-people-act="take-off" disabled={talk.busy} onClick={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) onClose(); })}>{say("overTake")}</button></div></>;
+      {chat?.over && talk.state !== "gone" ? <span className="waka-people-over-acts">
+        {chat.canTell ? <button type="button" className="waka-people-row" data-people-act="report-over" disabled={talk.busy} onClick={() => { setSays(null); setTelling(true); }}>{say("report")}</button> : null}
+        <button type="button" className="waka-people-row" data-people-act="take-off" disabled={talk.busy} onClick={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) onClose(); })}>{say("overTake")}</button></span> : null}</div></>;
   else if (more) inside = <PeopleMore chat={chat} locale={locale} busy={talk.busy} nameAsked={two && names ? { mine: names.mine?.yes === true } : null} onBack={leaveMore} stepUp={stepUp}
     onName={() => void talk.act(() => (two && names ? names.mine?.yes ? takeAnswerBack(id, names.id) : answerPeopleAsk(id, names.id, { yes: true }) : showMyName(id, !chat.me.name))).then((done) => did(done))}
     onMute={() => void talk.act(() => mutePeopleChat(id, !chat.muted)).then((done) => did(done))}
