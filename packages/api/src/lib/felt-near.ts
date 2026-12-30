@@ -30,8 +30,9 @@ import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
 
-/** The most of one kind that stand near at once, the newest press first. */
-const NEAR_EACH = 2;
+/** The most of one kind that stand near at once, and of all of them, the newest press first. One that waits
+    loses none of its days: they are counted only while it is in front of them (`useReactionDay`). */
+const NEAR_EACH = 2, NEAR_MOST = 4;
 export interface NearLine { near: 'thought' | 'save' | 'asked' | 'night'; id: string; text: string; reaction: LineReaction;
   /** What it rests on, as the page shows it; for a memo that was brought up, the memo itself. */ saves: CloseSave[]; /** When the question was asked, or the evening the line is of. */ from?: string }
 export interface FeltElsewhere { told: Array<{ text: string; reaction: LineReaction }>; near: NearLine[] }
@@ -67,7 +68,7 @@ export async function feltElsewhere(db: Db, profileId: string, felt: ReadonlyMap
   /* The newest press first, whichever kind. A memo with nothing to show is not brought. */
   return { told, near: stands.flatMap(({ on, ...row }) => { const reaction = felt.get(row.text), rests = on.flatMap(shown);
     return reaction && (row.near !== 'save' || rests.length) ? [{ ...row, reaction: asFelt(reaction), saves: rests }] : []; })
-    .sort((a, b) => Date.parse(b.reaction.at) - Date.parse(a.reaction.at)) };
+    .sort((a, b) => Date.parse(b.reaction.at) - Date.parse(a.reaction.at)).slice(0, NEAR_MOST) };
 }
 /** The same, for a home that has no reading yet. */
 export async function feltBeforeReading(db: Db, profileId: string, saidNo: () => Promise<SaidNo[]>): Promise<FeltElsewhere | null> {

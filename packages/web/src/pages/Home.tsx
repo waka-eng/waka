@@ -1568,6 +1568,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     return no || others.length !== (was.profileId === own ? was.words.length : 0) ? { profileId: own, words: no ? [...others, words] : others } : was; }), [storageScope?.profileId]);
   /** What WAKA says it will do about the press just made, or that it did not arrive. */
   const [feltSays, setFeltSays] = useState<{ body: string; key: MessageKey } | null>(null);
+  /** What is said now is what they just gave a face to. */
+  const feltStays = useRef(false);
   /* WHAT THEY FELT AT THE REST OF WHAT IT SAID, and what of it stands near (`lib/felt-near`): with the reading, or before there is one with the guess. */
   const [feltFirst, setFeltFirst] = useState<{ profileId: string; felt: ApiFelt | null } | null>(null);
   const feltOwner = atWall.kind === 'self' ? storageScope?.profileId ?? null : null;
@@ -2771,7 +2773,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      after a few sec". Every tap restarts the wait; a bubble the person is
      pointing at, has focus in, or has opened is not taken from them, so the
      wait starts again instead (a finger neither points nor focuses, so on a
-     phone an opened line used to shut itself while it was read). */
+     phone an opened line used to shut itself while it was read). WHAT IS PRESSED ABOUT IT
+     STANDS UNDER WAKA NOW AND COUNTS THE SAME (2026-12-30): and one they gave a face to
+     stays until they go on, or the next press landed on another thought, and a no to a
+     principle was acted on with nobody having left it. */
   useEffect(() => {
     /* A pair to find is being remembered over, and a question thought about: both wait as long as they do.
        So does a line being taken as a picture: it is what they are looking at. */
@@ -2779,7 +2784,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
-        const held = [...document.querySelectorAll('.jar-char-bubble')]
+        /* A tap leaves both the pointing and the focus behind it, so there they count only for a mouse and for keys. */
+        const under = document.querySelector('.waka-under');
+        const held = feltStays.current || Boolean(under?.querySelector(':focus-visible') || window.matchMedia?.('(hover: hover)').matches && under?.matches(':hover')) || [...document.querySelectorAll('.jar-char-bubble')]
           .some(bubble => bubble.matches(':hover') || bubble.contains(document.activeElement));
         if (held) { arm(); return; }
         setCharSay('');
@@ -2789,7 +2796,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     };
     arm();
     return () => window.clearTimeout(timer);
-  }, [companionPrompt, promptChoice, atNowView, reviewing, picturing, promptScope, setCharSay]);
+  }, [companionPrompt, promptChoice, atNowView, reviewing, picturing, promptScope, setCharSay, feltSays]);
 
   /** What is being made right now, if anything — the bar becomes that page's own (see the dock). */
   const making: 'inspiration' | 'talk' | null = viewNavigation.view?.compose ? 'inspiration'
@@ -7528,6 +7535,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     : companionPrompt === 'pair' && pairGame?.picked ? feltKept({ id: pairGame.pair.own.id, line: pairGame.pair.pair.why }) : null;
   const feltOf = (row: { body: string; reaction?: LineReaction | null }) => feltHere.of(row.body, row.reaction);
   const feltNow = feelable ? feltOf(feelable) : null;
+  feltStays.current = Boolean(feelable && feltSays?.body === feelable.body);
   useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
   const [underWaka, setUnderWaka] = useState<HTMLElement | null>(null);
   /** The five are named until they have pressed one on two different days. */

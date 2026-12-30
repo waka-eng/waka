@@ -5570,9 +5570,13 @@ stands beside the gear, since WAKA's hand took its place.
 
 It replaces the row under the hairline (2026-10-15), the mark on the bubble's corner and the five behind a mark on
 small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `home-line-alone`, `picture-of-home`.
-**Look next** at the kinds with a label and no faces yet: what WAKA says of one inspiration, two that connect, a
-question from months ago and a principle. The server cannot keep a feeling about those, and a face that keeps nothing
-is not offered.
+**The other kinds have the five faces too** (2026-12-30, the founder: "if something is not a top of mind, still label
+this as like what type of thing it is and still let them react to it with the emojis"): what WAKA says of one
+inspiration, two that connect, a memo from before, a principle, a question from months ago, last night's line. One
+rule came of it: **what WAKA says after a press must be so of that kind.** A memo is not a sentence of WAKA's, so a no
+there is only that home does not bring it up again. A principle is one they said yes to, so a no is said plainly, waits
+until they have left it, and is undone exactly. **Held by** `react-to-everything-home` and `react-to-everything.db`.
+**Look next** at a sentence WAKA says after any other press: whether it is so for every thing it can be pressed on.
 
 ## How to use this
 
