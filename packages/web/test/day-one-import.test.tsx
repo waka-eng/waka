@@ -21,6 +21,8 @@
  * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, underWaka } from './helpers/under-waka';
+import { lineMark } from '../src/lib/line-mark';
+import { openingDay } from '../src/lib/opening-day';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -101,6 +103,15 @@ it('asks a new person once, and Not now is remembered for this profile', async (
   expect(bubble(), 'Not now was forgotten on the next visit').not.toContain(ASK);
 });
 
+it('left unanswered, it is first on three days and then lets home say it has nothing to say', async () => {
+  const day = (ago: number) => openingDay(Date.now() - ago * 86_400_000), key = `waka:guess-stood:${VIEWER_ID}`;
+  FACTS.inspirations = [ONE]; world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(ASK); await settle(2000);
+  expect(JSON.parse(localStorage.getItem(key) ?? '[]')).toEqual([[lineMark('import-ask'), [day(0)]]]);
+  world.unmount(); localStorage.setItem(key, JSON.stringify([[lineMark('import-ask'), [day(5), day(3), day(1)]]]));
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).not.toContain(ASK); expect(bubble()).toContain('Nothing to say today');
+});
 it('makes one save per picked photo, each with its own upload, and lands them all', async () => {
   world = await mountWorld(FACTS); await settle();
   await pick('photos', [photo('a.png'), photo('b.png'), photo('c.png')]);

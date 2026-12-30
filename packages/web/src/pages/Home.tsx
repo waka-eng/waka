@@ -6279,7 +6279,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineBackShown = lineBack && readingPlaceFree && atNowView ? lineBack.id : null;
   const wasSaid = useRef(before.wasSaid); wasSaid.current = before.wasSaid;
   useEffect(() => lineBackShown ? whenInFront(SAID_MS, () => wasSaid.current()) : undefined, [lineBackShown]);
-  const askToImport = importSetAside || saveUnderway || lineBack || stillDays ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  /* And it is not first on more than three days either (2026-12-30): left unanswered it stood for good. */
+  const askToImport = importSetAside || askHadItsDays('import-ask') || saveUnderway || lineBack || stillDays ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -6300,6 +6301,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        2026-11-27). */
     !claimQueue.some(claim => claim.status === 'emerging');
   askToImportRef.current = askToImport;
+  useStood(storageScope?.profileId ?? null, inFront && askToImport && readingPlaceFree ? 'import-ask' : null);
   /* EVERYTHING IT HAD TO SAY HAS HAD ITS DAYS (2026-12-30): that is said, with one easy thing beside it, and never
      that it is "looking at how these connect", which was so on the first day only. */
   const restsQuiet = !stillDays && !standingAsAgent && atWall.kind === 'self' && !offline && !lead && !hunch && hunchAsked && !saveUnderway && savedCount !== null && savedCount > 0

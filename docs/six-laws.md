@@ -5541,7 +5541,9 @@ saved since, a bare pattern stood where a thought should, and the second day ope
 **The class: something standing first because nothing had been chosen, not because it was today's.** Now guesses take
 turns as lines do, three days each and never again; what WAKA said of each save takes a turn, for no call; and with
 nothing left it says so in one light line with one easy thing. **Held by** `guess-turns`, `hunch-bubble`,
-`first-line-stands` and `hunches.db`. **Look next** at the ask to bring things in, which has no end of its own.
+`first-line-stands` and `hunches.db`. The ask to bring things in, which
+had no end either, has the same three days. **Look next** at a reading of one sentence: once that is put down, a bare
+pattern still stands in for it under "top of mind".
 
 ### Law 5 and Law 7, again: the bubble is only what is said (2026-12-30)
 
