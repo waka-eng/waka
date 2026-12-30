@@ -161,7 +161,7 @@ it('the early guess is felt by the same five, and one they said no to is not sai
 describe('while WAKA rests', () => {
   const RESTS = 'WAKA is resting for a while.\nEverything you saved is here.';
   afterEach(() => { heardResting(VIEWER_ID, false); });
-  it('home says so where it would otherwise say that it is reading, and not before', async () => {
+  it('home says so where it would otherwise say that it is reading or ask for more to read today, and not before', async () => {
     STATE.reading = false; world = await mountWorld(FACTS); await settle();
     const before = all('.jar-char-bubble')[0]?.textContent; expect(before).toBeTruthy(); expect(before).not.toBe(RESTS);
     await act(async () => { heardResting(VIEWER_ID, true); }); await settle();
