@@ -14,8 +14,9 @@ import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { conversationMessages, inspirations } from "../db/index.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
+import { wornAmong } from "./save-material.js";
 import { together } from "./together.js";
-import { wearyAmong, wearyTalk } from "./weary-words.js";
+import { wearyTalk } from "./weary-words.js";
 
 type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
 type Row = { role: string; content: string };
@@ -30,11 +31,11 @@ const stoodPlain = (rows: readonly Row[]) => rows.some((row, at) => row.role ===
 export async function homeIsStill(db: Db, profileId: string, now = new Date()): Promise<boolean> {
   const since = new Date(now.getTime() - HOURS * 3_600_000);
   const [saved, talks] = await together(
-    () => db.select({ text: inspirations.text }).from(inspirations)
+    () => db.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, profileId), gt(inspirations.createdAt, since))).orderBy(desc(inspirations.createdAt)).limit(SAVES_READ),
     () => db.selectDistinct({ id: conversationMessages.conversationId }).from(conversationMessages)
       .where(and(eq(conversationMessages.profileId, profileId), eq(conversationMessages.role, "user"), gt(conversationMessages.createdAt, since))).limit(TALKS_READ));
-  if (wearyAmong(saved.map(row => row.text)) !== null) return true;
+  if (await wornAmong(db, profileId, saved.map(row => row.id)) !== null) return true;
   if (!talks.length) return false;
   const said = await db.select({ talk: conversationMessages.conversationId, role: conversationMessages.role, content: conversationMessages.content }).from(conversationMessages)
     .where(and(eq(conversationMessages.profileId, profileId), inArray(conversationMessages.conversationId, talks.map(row => row.id)), gt(conversationMessages.createdAt, since)))

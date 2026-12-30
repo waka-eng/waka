@@ -33,7 +33,7 @@ import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
 import { usePastThoughts } from '../lib/past-thoughts';
-import { useStillDays } from '../lib/still-days';
+import { stillUnheard, useStillDays } from '../lib/still-days';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
 import { withoutRefused } from '../lib/just-refused';
 import { bodyAnswers } from '../lib/body-answer';
@@ -9121,6 +9121,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
        is where it opens again. The chat they were in, on the thought they answer. */
     const left = another || !conversationScope ? null : leftUnsent(conversationScope, undefined, undefined, true);
     if (left && !left.journal.startsWith('new:')) { openTalk(left.journal); return; }
+    /* THAT DAY AND THE NEXT, NOTHING IS BROUGHT (`lib/still-days`): WAKA is there, and they may say
+       anything. Words they left in an empty chat are still in it; the ones under a thought wait with it. */
+    if (stillDays || !standingAsAgent && stillUnheard(storageScope?.profileId)) { if (left && !/^new:[0-9a-f-]{36}$/i.test(left.journal) && left.value.opening?.kind !== 'source') openTalk(null); else chatOn({ empty: true }); return; }
     /* a line or a principle still standing opens as its own press opens it, so a
        reading proved again since does not turn it away */
     const from = left?.value.opening?.kind === 'source' ? left.value.opening.source : null;

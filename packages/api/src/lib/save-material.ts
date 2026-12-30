@@ -16,7 +16,7 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { attachments, inspirations, reflections, type AttachmentType, type InspirationKind } from '../db/index.js';
 import type { getDb } from './db.js';
-import { wearyAmong } from './weary-words.js';
+import { wearyAmong, type Weary } from './weary-words.js';
 import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
@@ -45,14 +45,25 @@ export interface SaveMaterial {
 
 /** Their own words in it say they may not want to live, or are worn out by everything: what they typed,
     answered or said aloud. A picture's words and a page's are somebody else's. */
-export const wornSave = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean =>
-  wearyAmong([save.text, ...save.reflections.map(row => row.answer), ...save.attachments.map(row => row.type === 'audio' ? row.text : null)]) !== null;
+const wornLevel = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): Weary | null =>
+  wearyAmong([save.text, ...save.reflections.map(row => row.answer), ...save.attachments.map(row => row.type === 'audio' ? row.text : null)]);
+export const wornSave = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => wornLevel(save) !== null;
 
 /** Owned, memory-included saves with their reflections and ready attachment readings. One that says such a
     thing is not among them, so nobody who writes lines from saves argues with it, cheers it up, asks about it
     or stands it beside another: each of them already goes on without a save that is not there. The save itself
     is kept, and shown to them, as any other. */
 export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
+  const out = await readMaterials(db, profileId, ids);
+  for (const [id, save] of out) if (wornSave(save)) out.delete(id);
+  return out;
+}
+/** Whether any of these says so, and how plainly: the ones that nobody who writes is handed. */
+export async function wornAmong(db: Db, profileId: string, ids: readonly string[]): Promise<Weary | null> {
+  const levels = [...(await readMaterials(db, profileId, ids)).values()].map(wornLevel);
+  return levels.includes('plain') ? 'plain' : levels.includes('unsure') ? 'unsure' : null;
+}
+async function readMaterials(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
   const unique = [...new Set(ids)];
   const out = new Map<string, SaveMaterial>();
   if (!unique.length) return out;
@@ -77,7 +88,6 @@ export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly
     out.get(row.id)?.attachments.push({ type: row.type, text: row.status === 'ready' && row.text ? row.text : null,
       title: row.title, hostname: row.hostname, name: row.name });
   }
-  for (const [id, save] of out) if (wornSave(save)) out.delete(id);
   return out;
 }
 

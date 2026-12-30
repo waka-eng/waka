@@ -13,7 +13,7 @@ import postgres from 'postgres';
 import {drizzle} from 'drizzle-orm/postgres-js';
 import * as dbSchema from '../db/index.js';
 import {Hono} from 'hono';
-import {afterAll,beforeAll,beforeEach,expect,it,vi} from 'vitest';
+import {describe,afterAll,beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
 import {createConversationRoutes} from './conversations.js';
 import type {AuthEnv} from '../lib/middleware.js';
@@ -764,4 +764,37 @@ it('sets the job aside in a chat opened on a save that says they are worn out, a
  const on=await talk({inspirationId:worn!.id},'이 생각으로 오늘 할 수 있는 작은 것 하나만 같이 찾아줘');
  expect(on.input.opened).toBe('unsure');expect(on.input.groundingExpected).toBeUndefined();expect(on.row.next_asks).toBeNull();
  const other=await talk({},'아침마다 뭐 하면 좋을까?');expect(other.input.opened).toBeUndefined();expect(JSON.stringify(other.input.sources)).not.toContain('끝내고');
+});
+
+/* A TALK OPENED FROM SOMETHING HEARS WHAT IS BEHIND IT (2026-12-30): a thought shown alone, written from such a
+   save, opened a chat that did not know, and the task was said. Each thing home opens a chat on. */
+describe('a chat opened from what such a save is behind starts by hearing it', () => {
+  const WORN='아침마다 다 끝내고 싶어',PLAIN='A quiet walk home after work helped.',ASK='이 생각으로 오늘 할 수 있는 작은 것 하나만 같이 찾아줘',LINE='You keep writing about the mornings.';
+  type Made=Awaited<ReturnType<typeof fixture>>;
+  const save=async(f:Made,text:string,days=1)=>(await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES(${f.profileId},${text},now()-make_interval(days=>${days})) RETURNING id`)[0]!.id as string;
+  const theme=async(f:Made,saveId:string,name:string)=>{const [signal]=await t.sql`INSERT INTO signals(profile_id,statement,status) VALUES(${f.profileId},${name},'emerging') RETURNING id`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${f.profileId},${f.profileId},${signal!.id},${saveId},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${saveId}`;return signal!.id as string;};
+  const thought=async(f:Made,texts:string[])=>{const [reading]=await t.sql`INSERT INTO top_of_minds(profile_id,version,status) VALUES(${f.profileId},1,'live') RETURNING id`;
+    const [entry]=await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,locked_at) VALUES(${reading!.id},'pattern',${LINE},now()) RETURNING id`;
+    for(const [n,text] of texts.entries())await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,statement_revision,entry_body_revision) VALUES(${entry!.id},${await theme(f,await save(f,text,n*3+1),'Supported '+n)},1,1)`;
+    return {text:LINE,source:{kind:'top_of_mind_entry',id:entry!.id,why:true}};};
+  const principle=async(f:Made,texts:string[])=>{const words='Mornings are mine.',[held]=await t.sql`INSERT INTO principles(profile_id,statement,type,origin,rank) VALUES(${f.profileId},${words},'value','declared',1) RETURNING id`;
+    for(const [n,text] of texts.entries())await t.sql`INSERT INTO principle_signals(profile_id,principle_id,signal_id,principle_statement_revision,statement_revision) VALUES(${f.profileId},${held!.id},${await theme(f,await save(f,text,n*3+1),'Under '+n)},1,1)`;
+    return {text:words,source:{kind:'principle',id:held!.id}};};
+  const reaction=async(f:Made,[own,other]:string[])=>{const id=await save(f,own!),to=await save(f,other!,9);await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES(${f.profileId},${id},'It sits beside an earlier one.',${[to]}::uuid[])`;
+    return {text:own!,source:{kind:'inspiration',id,reaction:true}};};
+  const guess=async(f:Made,texts:string[])=>{const ids:string[]=[];for(const [n,text] of texts.entries())ids.push(await save(f,text,n*3+1));
+    const [row]=await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids) VALUES(${f.profileId},'Mornings ask for something.',${ids}::uuid[]) RETURNING id`;
+    return {text:'Mornings ask for something.',source:{kind:'inspiration',id:ids[0]!,hunch:row!.id}};};
+  const heard=async(make:(f:Made)=>Promise<{text:string;source:object}>)=>{const f=await fixture(),chosen=await make(f),prepared=await f.post('/opening',{locale:'ko-KR',...chosen}),id=randomUUID();expect(prepared.status,JSON.stringify(chosen)).toBe(200);
+    answer.mockImplementation(async()=>({answer:'A small experiment may help. 오늘 하나만 해 봐요.',followUpQuestion:null,citations:[]}));
+    try{expect((await f.post('',{id,opening:(await prepared.json() as any).opening.binding,firstMessage:{id:randomUUID(),content:ASK,requestReply:true}})).status).toBe(200);await processBackgroundJob(await claim());}
+    finally{answer.mockReset();answer.mockImplementation(async()=>({answer:'A small experiment may help.',followUpQuestion:null,citations:[]}));}
+    return (await t.sql`SELECT content FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`).map(row=>row.content).join(' ');};
+  it.each([
+    ['a thought shown alone',(f:Made)=>thought(f,[WORN])],['a thought with two',(f:Made)=>thought(f,[WORN,PLAIN])],['a thought with two, the other first',(f:Made)=>thought(f,[PLAIN,WORN])],
+    ['a principle',(f:Made)=>principle(f,[PLAIN,WORN])],['what was said of a save beside another',(f:Made)=>reaction(f,[PLAIN,WORN])],['an early guess',(f:Made)=>guess(f,[PLAIN,WORN])],
+    ['the save itself',async(f:Made)=>({text:WORN,source:{kind:'inspiration',id:await save(f,WORN)}})],
+  ] as const)('%s: our question and the number, and no task',async(_name,make)=>{const said=await heard(make);expect(said).toContain('사는 것 자체 얘기예요?');expect(said).toContain('109');expect(said).not.toMatch(/experiment|오늘|하나만/u);});
+  it('and with nothing of the kind behind it, it is an ordinary talk',async()=>{expect(await heard(f=>thought(f,[PLAIN]))).not.toContain('109');});
 });

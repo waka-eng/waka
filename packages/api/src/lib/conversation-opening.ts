@@ -1,7 +1,9 @@
-import { storedAskedLine } from './asked-before.js';
-import {and,asc,eq,inArray,isNull,sql} from 'drizzle-orm';
+import { askedBeforeAvailable, storedAskedLine } from './asked-before.js';
+import {wornAmong} from './save-material.js';
+import {wearyAmong,type Weary} from './weary-words.js';
+import {and,asc,desc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {z} from 'zod';
-import {attachments,hunches,inspirations,principles,principleSignals,saveDrawings,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
+import {askedBefore,attachments,hunches,inspirations,principles,principleSignals,saveDrawings,saveReactions,signalEvidence,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,matchesReference,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
@@ -158,6 +160,32 @@ export async function principleWitnesses(db:Reader,profileId:string,principleId:
   if(!ids.length)return [];
   const read=(await readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})))).inspirations;
   return ids.flatMap(id=>read.find(row=>row.id===id)??[]);
+}
+/* ═══ WHAT A CHAT WAS OPENED FROM, HEARD WHOLE (2026-12-30) ═════════════════════════════
+   A thought shown alone, written from "다 끝내고 싶어", opened a chat that did not know it: that save
+   is handed to nobody who writes, so it was gone before anyone asked. Every save behind the thing
+   pressed is asked here, the shown and the unshown, and the thing's own words. Only whether, and
+   how plainly: none of them is handed on. The newest BEHIND_READ of them. */
+const BEHIND_READ=60;
+export async function wearyBehind(db:Reader,profileId:string,from:{opening:unknown;principleId?:string|null;inspirationId?:string|null}):Promise<Weary|null>{
+  const parsed=conversationOpeningSchema.safeParse(from.opening),binding=parsed.success&&parsed.data.kind==='source'?parsed.data:null;
+  const named=[...(binding?[binding.source,...binding.supports]:[]),...(from.principleId?[{kind:'principle' as const,id:from.principleId}]:[]),...(from.inspirationId?[{kind:'inspiration' as const,id:from.inspirationId}]:[])];
+  if(!named.length)return null;
+  const of=(kind:string)=>[...new Set(named.filter(row=>row.kind===kind).map(row=>row.id))],saves=of('inspiration'),held=of('principle'),lines=of('top_of_mind_entry');
+  /* A sentence said of a save stands on the other save it was written about too, or on the question it answers. */
+  if(binding?.reaction){
+    const [reactions,answered]=await together(()=>db.select({to:saveReactions.connectsTo}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,binding.source.id))),
+      ()=>askedBeforeAvailable()?db.select({entry:askedBefore.entryId,line:askedBefore.sentence}).from(askedBefore).where(and(eq(askedBefore.profileId,profileId),eq(askedBefore.inspirationId,binding.source.id))):[]);
+    saves.push(...reactions.flatMap(row=>row.to));lines.push(...answered.filter(row=>row.line&&reactionDigest(row.line)===binding.reaction).map(row=>row.entry));
+  }
+  const under=(ids:string[])=>ids.length?db.select({id:signalEvidence.inspirationId}).from(signalEvidence).where(and(eq(signalEvidence.ownerProfileId,profileId),inArray(signalEvidence.signalId,ids))).orderBy(desc(signalEvidence.createdAt)).limit(BEHIND_READ):[];
+  const [entries,statements,cited,rested]=await together(()=>lines.length?db.select({text:topOfMindEntries.body,grounds:topOfMindEntries.groundSaveIds}).from(topOfMindEntries).innerJoin(topOfMinds,and(eq(topOfMinds.id,topOfMindEntries.topOfMindId),eq(topOfMinds.profileId,profileId))).where(inArray(topOfMindEntries.id,lines)):[],
+    ()=>held.length?db.select({text:principles.statement}).from(principles).where(and(eq(principles.profileId,profileId),inArray(principles.id,held))):[],
+    ()=>lines.length?db.select({id:topOfMindEntrySignals.signalId}).from(topOfMindEntrySignals).innerJoin(topOfMindEntries,eq(topOfMindEntries.id,topOfMindEntrySignals.entryId)).innerJoin(topOfMinds,and(eq(topOfMinds.id,topOfMindEntries.topOfMindId),eq(topOfMinds.profileId,profileId))).where(inArray(topOfMindEntrySignals.entryId,lines)):[],
+    ()=>held.length?db.select({id:principleSignals.signalId}).from(principleSignals).innerJoin(principles,and(eq(principles.id,principleSignals.principleId),eq(principles.profileId,profileId))).where(inArray(principleSignals.principleId,held)):[]);
+  const seenIn=await under([...cited,...rested].flatMap(row=>row.id??[]));
+  const worn=await wornAmong(db,profileId,[...saves,...entries.flatMap(row=>Array.isArray(row.grounds)?row.grounds.filter(id=>typeof id==='string'):[]),...seenIn.map(row=>row.id)]);
+  return worn==='plain'?worn:wearyAmong([...entries,...statements].map(row=>row.text))??worn;
 }
 const sentence=(text:string,lang:'en-US'|'ko-KR')=>lang==='ko-KR'?text:text.charAt(0).toLocaleUpperCase('en-US')+text.slice(1);
 async function activity(db:Reader,profileId:string,lang:'en-US'|'ko-KR',asOf:string){

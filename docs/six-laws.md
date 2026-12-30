@@ -5291,8 +5291,10 @@ a save, and home asked for screenshots, offered "오늘 할 것 하나 고르기
 and the next it asks for nothing: a thought may stand with nothing under it, or WAKA is simply there.
 The server says only that it is so, never why, and stores nothing (`still-days`). In that talk no
 "저장" stands beside their words. And the other way round, dough is not a death: "반죽은", "호박죽은",
-"폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain. Next to look at:
-a line shown alone on home that was written from such a save opens a chat that does not know it.
+"폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain.
+Whatever a talk is opened from (a thought, shown alone or not, a principle, a guess, a sentence about a
+save) is asked whether such a save is behind it, also one nobody who writes is handed, and then the talk
+starts by hearing it (`wearyBehind`). A new chat brings no thought those two days: it is empty, WAKA is there.
 
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 

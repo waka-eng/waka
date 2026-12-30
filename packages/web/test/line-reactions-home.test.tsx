@@ -100,6 +100,15 @@ it('and with no thought yet WAKA is simply there: no early question, no screensh
   await act(async () => { markStill(VIEWER_ID); }); await settle(1);
   expect(all('.jar-char-bubble')).toHaveLength(0);
 });
+it('a new chat brings the thought; after they wrote of not going on it opens empty, and nothing is said of why', async () => {
+  onTestFinished(forgetStill);
+  const newChat = async () => { STATE.opener = null; await press(all('.waka-home-bar-chat')[0]!); await settle(2); };
+  world = await mountWorld(FACTS); await settle(); await newChat();
+  expect(STATE.opener).toMatchObject({ ask: LINE });
+  world.unmount(); await act(async () => { history.replaceState(null, '', '/'); });
+  world = await mountWorld(FACTS); await settle(); await act(async () => { markStill(VIEWER_ID); }); await newChat();
+  expect(STATE.opener).toEqual(expect.objectContaining({ empty: true })); expect(STATE.opener).toMatchObject({ ask: undefined, greets: undefined, selection: undefined, asks: undefined });
+});
 it('🙅: the line stays under their eyes until they leave, and is not said when they come back; taken back first, it is', async () => {
   world = await mountWorld(FACTS); await settle();
   const leave = async () => { await press(row()); await settle(2); await act(async () => { document.querySelector('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3); };
