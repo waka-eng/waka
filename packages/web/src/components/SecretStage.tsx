@@ -11,8 +11,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { SHAPE_EASE_MS, type Shape } from "../character/gesture";
-import { anyShape, LOOKS_MS, TURNS_MS } from "../character/shapes";
+import type { Shape } from "../character/gesture";
+import { anyShape, LOOKS_MS, SHAPE_EASE_MS, TURNS_MS } from "../character/shapes";
 import { BreathWords } from "./BreathWords";
 import { secretIn, type SecretProps } from "./SecretAsk";
 

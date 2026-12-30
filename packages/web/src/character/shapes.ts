@@ -10,13 +10,15 @@
  * second drawing. A file of its own because nobody needs it before they press;
  * importing it teaches the body.
  */
-import { along, back, FOOT, learn, wave, type BodyPose, type Move, type Shape, type Way } from "./gesture";
+import { along, back, FOOT, learn, wave, type BodyPose, type BodyPlayer, type Move, type Shape, type Way } from "./gesture";
 import { clamp01, smoothstep } from "../lib/num";
 
 /** Looking round: left, right, left again, then eyes shut. */
 export const LOOKS_MS = 2300;
 /** Then the shape itself. */
 export const TURNS_MS = 900;
+/** And the way back, from something that may be five times its size. */
+export const SHAPE_EASE_MS = 480;
 /** How high the body reaches above its middle, of its size: `FOOT` below it. */
 const CROWN = 0.36, TALL = FOOT + CROWN;
 /** Where there is nobody to say how large the screen is: a phone, held upright. */
@@ -29,7 +31,7 @@ const looking = (t: number): Partial<BodyPose> => {
 };
 /** From the crouch it ends the looking in, to `end`. */
 const into = (end: (way: Way) => Partial<BodyPose>): Move => ({
-  ms: () => Infinity, stays: LOOKS_MS + TURNS_MS, still: () => LOOKS_MS + TURNS_MS + 1,
+  ms: () => Infinity, stays: LOOKS_MS + TURNS_MS, eases: SHAPE_EASE_MS, still: () => LOOKS_MS + TURNS_MS + 1,
   at(t, way) {
     if (t < LOOKS_MS) return looking(t);
     const u = clamp01((t - LOOKS_MS) / TURNS_MS), go = back(u), from: Partial<BodyPose> = { sx: 1.084, sy: 0.88, lid: 1 }, to: Partial<BodyPose> = { ...end(way), whole: 1 }, pose: Partial<BodyPose> = {};
@@ -59,6 +61,13 @@ const SHAPES: Record<Shape, Move> = {
   peek: into(({ wide = PHONE.wide, right = wide / 2 }) => ({ dx: right - 0.05, rot: -0.3, sx: 1.7, sy: 1.7, lookX: -0.75 })),
 };
 learn(SHAPES);
+
+/** A page's own body takes a shape, sized from where it stands, or comes back from one. */
+export function shapePage(kind: Shape | null, moves: BodyPlayer, box: DOMRect | undefined, size: number): void {
+  const now = performance.now();
+  if (kind) moves.play(kind, now, box ? { wide: window.innerWidth / size, tall: window.innerHeight / size, above: (box.top + box.height / 2) / size, right: (window.innerWidth - box.left - box.width / 2) / size } : {});
+  else if (moves.shaped) moves.settle(now);
+}
 
 /** One of them, by chance, and not the one it did last. */
 export function anyShape(not: Shape | null = null): Shape {

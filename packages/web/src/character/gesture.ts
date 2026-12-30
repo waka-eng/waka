@@ -85,7 +85,8 @@ export interface Way { picture: boolean; short: boolean; x: number; y: number;
   /** The screen, in bodies: how wide and tall it is, how much of it is above the body's middle, and how much to its right. */
   wide?: number; tall?: number; above?: number; right?: number }
 export type Move = { ms: (way: Way) => number; still: (way: Way) => number; at: (t: number, way: Way) => Partial<BodyPose>;
-  /** It is held: from this many ms on, nothing in it changes. */ stays?: number };
+  /** It is held: from this many ms on, nothing in it changes. */ stays?: number;
+  /** It is a shape (`shapes.ts`): this long from it to the next thing, or to rest. */ eases?: number };
 export const for_ = (ms: number, still: number, at: Move["at"]): Move => ({ ms: () => ms, still: () => still, at });
 
 /** What it does without being taught: the answer to a touch, there from the first frame. */
@@ -115,9 +116,6 @@ const HEARD_MS = 240;
 /** How long the body takes from one move to the next, or to rest; a press gives way sooner. */
 export const GESTURE_EASE_MS = 180;
 const POKE_EASE_MS = 70;
-/** And from a shape, which may be five times its size. */
-export const SHAPE_EASE_MS = 480;
-const SHAPES: ReadonlySet<Gesture> = new Set<Gesture>(["melt", "grow", "headstand", "stretch", "shrink", "peek"]);
 /** Five presses inside this long roll it over. */
 const ROLL_WITHIN_MS = 1700;
 export const ROLL_PRESSES = 5;
@@ -136,8 +134,8 @@ export class BodyPlayer {
 
   get kind(): Gesture | null { return this.now_?.kind ?? null; }
   /** Held in a shape, which no press ends, on it or elsewhere: only being told to come back, or something else to do. */
-  get shaped(): boolean { return Boolean(this.now_ && SHAPES.has(this.now_.kind)); }
-  private joint(): number { return this.shaped ? SHAPE_EASE_MS : GESTURE_EASE_MS; }
+  get shaped(): boolean { return this.joint() !== GESTURE_EASE_MS; }
+  private joint(): number { return (this.now_ && MOVES[this.now_.kind]!.eases) || GESTURE_EASE_MS; }
 
   play(kind: Gesture, now: number, way: Partial<Way> = {}): void {
     if (!MOVES[kind]) return;

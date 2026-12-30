@@ -12,6 +12,7 @@
 import { useRef, useState } from "react";
 
 import { Companion, type CompanionHandle } from "../components/Companion";
+import { shapePage } from "../character/shapes";
 import { SecretAsk } from "../components/SecretAsk";
 import { BreathWords } from "../components/BreathWords";
 import { readStoredLocale } from "../lib/locales";
@@ -32,7 +33,7 @@ export default function SecretTry(): JSX.Element {
         {step === "over" ? <>
           <span className="jar-char-bubble-reading"><BreathWords text={say.over} /></span>
           <span className="jar-char-bubble-acts"><button type="button" className="jar-char-bubble-act" onClick={() => setStep("going")}>{say.again}</button></span>
-        </> : <SecretAsk locale={locale} going={step === "going"} alone shape={kind => creature.current?.shape(kind)}
+        </> : <SecretAsk locale={locale} going={step === "going"} alone shape={kind => creature.current?.body((...body) => shapePage(kind, ...body))}
           onSee={() => setStep("going")} onWrite={() => setStep("over")} onLater={() => setStep("over")} />}
       </div>
       <Companion size={SIZE} handle={creature} fine={3} />

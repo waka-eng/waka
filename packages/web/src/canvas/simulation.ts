@@ -2022,6 +2022,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       body: new BodyPlayer(),
       /** What it has in its hands, drawn small once (`lib/give-to-waka`). */
       thing: null as HTMLCanvasElement | null,
+      /** The large shape that stands drawn: where, and how. */
+      heldAs: "",
       /** Its bubble, while it is behind it: asked where it is at every frame. */
       screen: null as (() => { top: number; bottom: number } | null) | null,
       /** Waiting on the moves to land (`settleMoves`). */
@@ -4416,13 +4418,16 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         }
         companion.glowShown = fading;
       }
-      if (!asideRef.current && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
+      drawn: if (!asideRef.current && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
         /* the bob rides its own integrated phase: while the companion leads
            it quickens toward a walk, and at rest it is the hover it was */
         /* THE FLOAT BECOMES A TICK. A sine is how something alive hovers; a
            machine's body arrives on frames. Same amplitude, same rate — only
            the resolution of the movement changes, which is the whole idea. */
-        const bobRaw = view.reduced ? 0 : Math.sin(companion.bobPh) * 4 * stir.amp * settle;
+        const move = companion.body.pose(performance.now());
+        /* in a shape it does not breathe: it holds it */
+        const breath = 1 - (move?.whole ?? 0);
+        const bobRaw = view.reduced ? 0 : breath * Math.sin(companion.bobPh) * 4 * stir.amp * settle;
         /* the step grows with how far into the machine's mind we are: one
            pixel of quantisation at the boundary, four at the far side */
         const bobStep = 1 + mech * 3;
@@ -4434,7 +4439,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            that is delighted, not one that is bouncing on a spring. */
         const hopT = companion.hopAt > 0 ? clamp01((performance.now() - companion.hopAt) / HOP_MS) : 0;
         const hop = hopLift(hopT, companion.size);
-        const move = companion.body.pose(performance.now());
         const cyC = companion.y + bob + companion.lift + hop + liftOf(move) + companion.asideNow;
         /* THE TRAVELER'S PLACE. The companion is screen-anchored — it is the
            one who travels, so the layout slides under it — and during a
@@ -4503,7 +4507,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
               0.022 *
               Math.max(MOOD_BOB_FLOOR, 1 + companion.mood * MOOD_BOB) -
             companion.pitch * PITCH_STRETCH +
-            companion.ant) * settle;
+            companion.ant) * settle * breath;
         const bw = companion.size * (1 + sq) * (move?.sx ?? 1);
         const bh = companion.size * (1 - sq) * (move?.sy ?? 1);
 
@@ -4579,8 +4583,16 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            aura and the motes stay on the world: they are light, and soft by
            nature. Everything below is the same drawing it always was, on a
            different pen. */
-        const pen = creatureLayer.begin(charSX - cam.x, cyC - cam.y, companion.size, cam.x, cam.y, move ? Math.max(move.sx, move.sy) : 1) ?? ctx!;
+        const stretch = move ? Math.max(move.sx, move.sy) : 1;
+        /* A SHAPE THIS LARGE IS DRAWN ONCE. Every frame would clear and draw
+           the whole screen's worth of it again; it holds still, so only a
+           blink or a new place is a new drawing. */
+        const held = stretch > 1.6 && companion.body.resting(performance.now());
+        const as = held ? [charSX - cam.x, cyC - cam.y, companion.size, companion.blink * 6, view.w, view.h, view.dpr].map(Math.round).join() : "";
         drewBody = true;
+        if (held && as === companion.heldAs) break drawn;
+        companion.heldAs = as;
+        const pen = creatureLayer.begin(charSX - cam.x, cyC - cam.y, companion.size, cam.x, cam.y, stretch, !held) ?? ctx!;
         /* THE TURNAROUND. The companion is a round, lathe-symmetric form, so
            it turns like a PLANET: the silhouette never changes shape — it is
            never scaled, never squashed toward a card — and the features
@@ -4894,7 +4906,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       ctx!.globalAlpha = 1;
       ctx!.globalCompositeOperation = "source-over";
       if (!drewGlow) glowLayer.idle();
-      if (!drewBody) creatureLayer.idle();
+      if (!drewBody) { creatureLayer.idle(); companion.heldAs = ""; }
     }
 
     /** Camera-following DOM: the volume and the HQ both ride at 1x. */

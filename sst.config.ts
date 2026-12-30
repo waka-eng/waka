@@ -849,6 +849,8 @@ export default $config({
         // the build also sees the workflow's own variables, and what is said here wins over them.
         VITE_SEASON_FILM: isDevelopmentDomain ? "1" : "0",
         VITE_FILM_TRY: isDevelopmentDomain ? "1" : "0",
+        // WAKA's secret before a first save, and the address it is tried at (`/secret/try`): on dev only.
+        VITE_WAKA_SECRET: isDevelopmentDomain ? "1" : "0",
         // Public project token only. Disabled until both approved settings exist.
         ...($app.stage === "production" ? {
           VITE_POSTHOG_PROJECT_TOKEN: process.env.VITE_POSTHOG_PROJECT_TOKEN ?? "",

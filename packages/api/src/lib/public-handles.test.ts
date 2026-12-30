@@ -23,6 +23,7 @@ const WEB_PAGES = [
   "cohort-console",
   "share-setup",
   "season-film",
+  "secret",
   "join",
 ];
 

@@ -44,7 +44,7 @@ import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../li
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
 import { onStillnessChange, prefersStillness } from "../lib/motion";
-import { BodyPlayer, poseTransform, redraws, type BodyPose, type Shape } from "../character/gesture";
+import { BodyPlayer, poseTransform, redraws, type BodyPose } from "../character/gesture";
 import { onWakaFeels } from "../lib/waka-feels";
 
 /**
@@ -73,8 +73,8 @@ import { onWakaFeels } from "../lib/waka-feels";
 export interface CompanionHandle {
   spot: () => { x: number; y: number; size: number } | null;
   settle: (done: () => void) => void;
-  /** Its secret: a shape held until null brings it back (`character/shapes.ts`). */
-  shape: (kind: Shape | null) => void;
+  /** Its body, for a move only its page knows of (`character/shapes.ts`). */
+  body: (move: (moves: BodyPlayer, box: DOMRect | undefined, size: number) => void) => void;
 }
 
 /** A ref whose first value is made once, on the first render, not built
@@ -276,11 +276,10 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
         return { x: box.left + box.width / 2, y: box.top + box.height / 2, size: sized.current };
       },
       settle: (done) => settle(done),
-      shape: (kind) => {
-        const { moves } = live.current, box = canvas.current?.getBoundingClientRect(), wide = sized.current;
+      body: (move) => {
+        const { moves } = live.current;
         moves.hold(still.current, performance.now());
-        if (kind) moves.play(kind, performance.now(), box ? { wide: window.innerWidth / wide, tall: window.innerHeight / wide, above: (box.top + box.height / 2) / wide, right: (window.innerWidth - box.left - box.width / 2) / wide } : {});
-        else if (moves.shaped) moves.settle(performance.now());
+        move(moves, canvas.current?.getBoundingClientRect(), sized.current);
         run();
       },
     };

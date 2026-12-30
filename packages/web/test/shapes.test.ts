@@ -8,8 +8,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BodyPlayer, featureScale, FOOT, SHAPE_EASE_MS, type BodyPose, type Shape } from "../src/character/gesture";
-import { anyShape, LOOKS_MS, TURNS_MS } from "../src/character/shapes";
+import { BodyPlayer, featureScale, FOOT, type BodyPose, type Shape } from "../src/character/gesture";
+import { anyShape, LOOKS_MS, SHAPE_EASE_MS, TURNS_MS } from "../src/character/shapes";
 import "../src/character/answers";
 
 const ALL: Shape[] = ["melt", "grow", "headstand", "stretch", "shrink", "peek"];
