@@ -211,19 +211,19 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "read");
     if (!target.ok) return c.json(target.body, target.status);
     const id = idCheck.data.toLowerCase();
-    /* Three facts about one save of theirs, none waiting on another (each names the owner itself).
+    /* What is asked of one save of theirs, none waiting on another (each names the owner itself).
        The job is read before the line: a line written in between is found, never missed. */
-    const [[save], [job], stored, no] = await together(() => db.select({ id: inspirations.id, text: inspirations.text, source: inspirations.source, excluded: inspirations.memoryExcludedAt }).from(inspirations)
+    const [[save], [job], stored, no, words] = await together(() => db.select({ id: inspirations.id, text: inspirations.text, source: inspirations.source, excluded: inspirations.memoryExcludedAt }).from(inspirations)
       .where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1),
       () => db.select({ status: backgroundJobs.status, later: reactionIsLater(target.profileId) }).from(backgroundJobs)
         .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1),
-      () => readSaveReaction(db, target.profileId, id), () => saidNo(db, target.profileId));
+      () => readSaveReaction(db, target.profileId, id), () => saidNo(db, target.profileId), () => ownWordsIn(db, target.profileId, id));
     const reaction = stored && { ...stored, no };
     if (!save) return c.json({ error: "Inspiration not found" }, 404);
     /* Out of memory: nothing is looked for, and nothing is said. */
     if (save.excluded && !reaction) return c.json({ phase: "none" as const }, 200);
     /* Nothing is looked for over words like these, and nothing clever is said of them (`weary-words.ts`): it is saved, and that is all. */
-    const own = [save.text ?? "", ...await ownWordsIn(db, target.profileId, id)], tired = wearyAmong(own);
+    const own = [save.text ?? "", ...words], tired = wearyAmong(own);
     if (tired) return c.json({ phase: "none" as const, still: true as const, ...(tired === "plain" ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) }, 200);
     if (reaction) {
       const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
