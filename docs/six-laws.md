@@ -6138,6 +6138,26 @@ stood beside the others (`one-ask.test` holds the table of who sees what). And t
 of a save stands for the first line, and so does what is asked. That there is nothing to say is said only when there is
 nothing. An offer (the film, the home screen, notices) is an ask too, and waits for the others.
 
+**And what a review found left of it, the same day.** Reading the second, midnight passed, one glance at another window,
+and home was back on the first: the same complaint, by the clock. Also a slow answer on a later day (one sentence, then
+another), a no to a pattern whose new reading came after they had pressed on, a face that let what it was given to be
+taken away, and a save sent again by itself, which said "저장했어요" over the thought. **The class: a rule about time that
+nobody tried with the clock moved.** It is tried at 23:59, 00:01, 03:59 and 04:01, asleep for a day, in another time
+zone and with the clock set wrong (`stay-on-this-one.test`, "by the clock").
+
+**It changes only by their press, with three exceptions and no fourth:**
+
+1. **What it rests on was taken back:** they refused it, deleted its inspiration, or it is left alone now, here or on
+   another device; and the days nothing is asked.
+2. **Their own move:** a save, or words they put right, shows what it brings. Once they press on, that move is over.
+3. **They come back on a later day**, which begins at four in the morning, half an hour or more after they last pressed
+   anything. A glance away while reading opens no day, nor does an earlier day (a flight west, a clock set back). The day
+   opens on one sentence: an answer later than a moment waits for a press.
+
+A line behind that asks, and the pair to choose from, had not been counted as questions: they stood beside another.
+And Chat opened on what had just been said no to. What a chat was opened on is kept through a reload, and is now asked
+about before it is shown.
+
 ### Two that lay on each other, and one more that moved: the way on under the faces, and what came to home the same week (2026-12-30)
 
 Two rules hid 대답하기 by the height of the window, because at 200% it lay on the bar. Whether it fits is now measured
@@ -6277,6 +6297,35 @@ longer shown behind the first, nor takes a turn as the first; by its words, so o
 stored, stays in 그동안 든 생각, and is left alone when they pinned, kept, rewrote, said yes to or felt something at it. **Whoever
 else says a line asks the same**: the public page, their agents, a chat, the questions written ahead, a line for others.
 **Held by** `old-form`, `unshown-lines`. **Look next** at the first line itself: an old one that hedges keeps its place until the new writer.
+
+### Law 2 and Law 1, again: a failure costs no words (2026-12-30)
+
+No founder words. Every field in the app was tried against a server that answers 500 once. Most
+keep the words, say so, and send again. Four did not, and one lost words on a success.
+
+- **An answer that failed after they had gone on.** The words were on the device and home said
+  nothing. The bar says it did not go, and a press on that brings the field and the words back; what
+  they are reading stays, since it changes only by their press. Held by `pair-to-find`.
+- **The older card said nothing at all,** and closed over what was typed when the note was not found
+  (REPLACES "the words changing under you is the explanation"). Held by `editing-stale-answer`,
+  `home-memory`.
+- **A thought's own words: "Couldn't load this", said of a save.** It says it was not saved. Held by
+  `reading-details`.
+- **The line other people see, changed on another device.** What was typed was replaced by that one.
+  Both are there now; Cancel takes the other. Held by `people-line`, `people-pair`.
+
+- **Letters typed while a message to a person was on its way** went with it. They stay
+  (`lib/typed-since`). Held by `people-talk`.
+
+**The class: a failure may change what the page says, never what the person typed.** Where to look
+next: any `catch` that reads the page again, and any field emptied before the answer is in.
+
+### Law 12, again: our own example said "maybe" (2026-12-30)
+
+The first line anybody ever reads of WAKA, on its front page, was written by us, hedged, and told them what to do. **The class:
+a rule for what the writer says, and none for the lines we write in its place.** It is flat now and in the person's own voice.
+Every other line of ours was read: the rest are WAKA speaking for itself, or a sample only developers see. **Held by**
+`old-form.test.ts`, in both languages.
 
 ## How to use this
 

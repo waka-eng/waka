@@ -195,7 +195,7 @@ export function registerCaptureRoutes(
 
     /* The talk whose page it was taken from, theirs alone. Asked for again under the same id it is
        tied then, if a server from before knew nothing of it (`talk-owed.ts` on the page). */
-    const talk = cohortsAvailable() && !standingKey(session) && session.profile.type === 'human' && target.profileId === session.profile.id ? parsed.data.fromMoment : undefined;
+    const talk = cohortsAvailable() && session.profile.type === 'human' && !session.keyScoped && !session.guest && target.profileId === session.profile.id ? parsed.data.fromMoment : undefined;
 
     const persistInspiration = () =>
       runInspirationSave(db, {

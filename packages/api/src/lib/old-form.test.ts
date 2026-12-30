@@ -3,6 +3,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. Every line is invented. */
 import { describe, expect, it } from 'vitest';
 
+import en from '../../../web/src/lib/i18n/messages/en-US.json' with { type: 'json' };
+import ko from '../../../web/src/lib/i18n/messages/ko-KR.json' with { type: 'json' };
 import { notBehind } from './old-form.js';
 import { butTheFirst } from './unshown-lines.js';
 
@@ -17,4 +19,7 @@ it('the first line that states keeps its place, and one they pinned is first', (
   const rows = [row('ask', 'What keeps a plant?'), row('a', 'Maybe it is the kitchen.'), row('b', 'Maybe it is the rain.')];
   expect([...butTheFirst(rows, new Set(['a', 'b']))]).toEqual(['b']);
   expect([...butTheFirst([...rows, row('c', 'Rain keeps a plant.', new Date(0))], new Set(['a', 'b']))]).toEqual(['a', 'b']);
+});
+it('nor is the example on our own front page one', () => {
+  for (const said of [ko.onboardingHello, en.onboardingHello]) { expect(said.length).toBeGreaterThan(10); expect(notBehind(said), said).toBe(false); }
 });

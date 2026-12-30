@@ -57,9 +57,10 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
     if ("stopped" in next || !found) { told.current({ kind: "passed" }); return; }
     setUnread(false); setState({ me: next, found });
     setDraft(next.finding.line ? null : { line: "", from: null });
-  }, () => { if (alive.current) setUnread(true); }), [id]);
+    return next;
+  }, () => { if (alive.current) setUnread(true); return undefined; }), [id]);
   useEffect(() => { void load(); }, [load]);
-  useAgainByItself(unread, load);
+  useAgainByItself(unread, () => load().then(() => undefined));
 
   const keepLine = async () => {
     if (!state || !draft || busy) return;
@@ -72,7 +73,9 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
       const moved = error instanceof ApiError && error.status === 409;
       const refused = refusedAs(error);
       setTrouble(moved ? "elsewhere" : refused.word ?? "failed"); setHelp(refused.help);
-      if (moved) await load();
+      const now = moved ? await load() : null;
+      /* What they typed stays in the field, under what the other device says now; Cancel takes that one. */
+      if (alive.current && now && !("stopped" in now)) { setDraft({ line: draft.line, from: null }); if (now.finding.line) setTrouble("elsewhereLine"); }
     } finally { if (alive.current) setBusy(false); }
   };
   const answer = async (yes: boolean) => {
@@ -109,7 +112,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
       {reporting && them ? <div className="waka-people waka-people-pair" data-people-report>
         <Side colour={them.colour} name={them.name ?? them.colour.name} side="theirs">{them.line ? <p className="waka-people-lit" lang={textLang(them.line)}>{them.line}</p> : null}</Side>
         <p className="waka-people-rule">{say("reportLineFine")}</p>
-        {trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p> : null}
+        {trouble ? <p className="waka-account-failed" role="alert">{say(trouble, { line: state.me.finding.line ?? "" })}</p> : null}
         <PeopleReasons locale={locale} busy={busy} onPick={(reason) => void report(reason)} />
       </div> : !state || !them ? unread
         ? <p className="waka-account-failed" role="alert">{say("notReached")}{" "}<button type="button" className="waka-over-clear" onClick={() => void load()}>{say("again")}</button></p>
@@ -128,7 +131,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
           {them.line ? <p className="waka-people-lit" lang={textLang(them.line)}>{them.line}</p> : <p className="waka-people-rule">{say("theirsNone")}</p>}
         </Side>
         {help ? <p className="waka-people-rule waka-people-help" role="alert">{help}</p> : null}
-        {trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p> : null}
+        {trouble ? <p className="waka-account-failed" role="alert">{say(trouble, { line: state.me.finding.line ?? "" })}</p> : null}
         {draft ? null : <div className="waka-people-answer">
           <p className="waka-people-fine">{say("pairRule")}</p>
           <button type="button" className="waka-people-go" data-people-act="yes" disabled={busy} onClick={() => void answer(true)}>{say("pairYes")}</button>

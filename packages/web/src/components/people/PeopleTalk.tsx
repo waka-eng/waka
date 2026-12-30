@@ -29,6 +29,7 @@ import { usePeopleTalk } from "../../lib/people-talk";
 import { wordFor } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
+import { typedSince } from "../../lib/typed-since";
 import { dateWords, dayWords } from "../../lib/words";
 import { usePageFollowsKeyboard } from "../../lib/use-page-follows-keyboard";
 import { ChatBar } from "../ChatBar";
@@ -84,6 +85,9 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
   const [more, setMore] = useState(false), [telling, setTelling] = useState(false), [asking, setAsking] = useState<null | "new" | PeopleMade>(null), [pick, setPick] = useState<null | { for: "back" } | { for: "report"; person: string; reason: ApiPeopleReason }>(null), [reading, setReading] = useState(false);
   const page = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), dots = useRef<HTMLButtonElement>(null), atEnd = useRef(true), up = useRef<number | null>(null), stood = useRef(""), stepUp = useRef<() => boolean>(() => false);
   const setDraft = (text: string) => { setDraftNow(text); if (text) half.set(id, text); else half.delete(id); };
+  /* What they typed while the last one was on its way stays. */
+  const typed = useRef(draft); typed.current = draft;
+  const went = (sent: string) => setDraft(typedSince(typed.current, sent));
   usePageFollowsKeyboard(page);
 
   const turns = useMemo(() => (chat ? turnsOf(chat) : []), [chat]), ask = chat && !pick ? askNow(chat, aside) : null;
@@ -112,13 +116,13 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
   const answer = async (value: ApiPeopleAnswer) => {
     if (!ask) return;
     const done = did(await talk.act(() => answerPeopleAsk(id, ask.id, value)), value.yes ? "saidOnce" : value.slots ? "timesOnce" : ask.kind === "after" ? "afterOnce" : undefined);
-    if (done && value.text) setDraft("");
+    if (done && value.text) went(value.text);
   };
   const send = async () => {
     const body = draft.trim();
     if (!body || talk.busy) return;
     atEnd.current = true;
-    if (answering) await answer({ text: body }); else if (did(await talk.send(body))) setDraft("");
+    if (answering) await answer({ text: body }); else if (did(await talk.send(body))) went(body);
     field.current?.focus({ preventScroll: true });
   };
   const chosen = async (message: string | null) => {
