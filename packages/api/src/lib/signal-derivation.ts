@@ -77,6 +77,7 @@ import {
   type SignalCandidateExtractionResult,
 } from "./model-provider.js";
 import { quoteForEvidence } from "./salience.js";
+import { pressedIn } from "./pressed-phrase.js";
 import { loadSaveMaterials } from "./save-material.js";
 import { keepTender, listsSayTender, notTender } from "./tender.js";
 import { withdrawFromSignals } from "./withdraw-from-signals.js";
@@ -293,7 +294,7 @@ export async function deriveSignalsForInspiration(
     await wakeCommittedBackgroundJobs();
     return emptyResult('no_candidates');
   }
-  const [profileRows, existingStatements, existingCategories] = await Promise.all([
+  const [profileRows, existingStatements, existingCategories, pressed] = await Promise.all([
     db
       .select({ preferredLocale: profiles.preferredLocale, embeddingPolicy: embeddingPolicySql(profileId) })
       .from(profiles)
@@ -327,6 +328,8 @@ export async function deriveSignalsForInspiration(
       .groupBy(inspirations.category)
       .orderBy(desc(count()))
       .limit(MAX_EXISTING_CATEGORIES),
+    /* Not part of the material's identity: moving the light to another phrase is no new inspiration, and asks for no new reading. */
+    pressedIn(db, inspiration.profileId, inspiration.id),
   ]);
 
   const embeddingPolicy = parseEmbeddingPolicy(profileId, profileRows[0]?.embeddingPolicy);
@@ -381,6 +384,7 @@ export async function deriveSignalsForInspiration(
       source: inspiration.source,
       createdAt: inspiration.createdAt,
       prompt: inspiration.prompt,
+      ...(pressed ? { pressed } : {}),
     },
     reflections: reflectionRows.map((row) => ({
       question: row.question,

@@ -107,6 +107,8 @@ export interface ApiBroadcastItemInput {
   url?: string | null;
   /** Chosen from the transcript of the list's talk. */
   fromTalk?: boolean;
+  /** Where a chosen line breaks into pieces a student can press; one, or null, is the whole line. */
+  phrases?: string[] | null;
 }
 
 export interface ApiAuthoredBroadcastItem {
@@ -119,6 +121,8 @@ export interface ApiAuthoredBroadcastItem {
   url: string | null;
   revision: number;
   fromTalk?: boolean;
+  /** Where a chosen line breaks into pieces a student can press; one, or null, is the whole line. */
+  phrases?: string[] | null;
   savers: number | null;
 }
 

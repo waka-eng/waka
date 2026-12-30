@@ -67,6 +67,8 @@ export interface SignalCandidateExtractionInput {
     createdAt: Date;
     /** The question this capture answered (onboarding asks three), if any. */
     prompt?: string | null;
+    /** The words in it the person pressed as what reached them, when it is a program's line. */
+    pressed?: string | null;
   };
   /** The human's own answers — the strongest context a capture carries. */
   reflections: Array<{ question: string; answer: string }>;

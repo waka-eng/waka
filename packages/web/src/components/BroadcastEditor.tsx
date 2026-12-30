@@ -14,7 +14,9 @@ import type {
 } from "../lib/api/lists";
 import { parseBulkPaste } from "../lib/broadcast-lists";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
+import { inKorean, phrasesAfter } from "../lib/talk-words";
 import { textLang } from "../lib/text-lang";
+import { PhraseBreaks } from "./PhraseBreaks";
 
 interface DraftItemRow {
   key: string;
@@ -28,7 +30,11 @@ interface DraftItemRow {
   fromTalk?: boolean;
   /** The words as the server has them, so that new ones are known from old. */
   stored?: string;
+  /** The pieces of a chosen line a student can press, as they stand. */
+  phrases?: string[];
 }
+
+const wordsOf = (row: { body: string; secondaryText?: string | null }) => `${row.body.trim()}\n${row.secondaryText?.trim() ?? ""}`;
 
 export interface BroadcastEditorState {
   /** The speaker's yes stands for what is published already. */
@@ -90,7 +96,7 @@ export function editorFromAuthoredList(list: ApiAuthoredBroadcastList): Broadcas
       secondaryText: item.secondaryText ?? "",
       attribution: item.attribution ?? "",
       url: item.url ?? "",
-      ...(item.fromTalk ? { fromTalk: true, stored: item.body } : {}),
+      ...(item.fromTalk ? { fromTalk: true, stored: wordsOf(item), phrases: item.phrases ?? phrasesAfter([item.body.replace(/\s+/gu, " ").trim()], item.body) } : {}),
     })),
   };
 }
@@ -98,7 +104,7 @@ export function editorFromAuthoredList(list: ApiAuthoredBroadcastList): Broadcas
 /** Whether saving, or publishing, would show a speaker's words nobody has seen yet. */
 export function showsNewWords(editor: BroadcastEditorState): boolean {
   const said = editor.items.filter((row) => row.fromTalk && !isBroadcastRowBlank(row));
-  return editor.status === "draft" ? said.length > 0 : !editor.speakerYes && said.some((row) => row.stored !== row.body.trim());
+  return editor.status === "draft" ? said.length > 0 : !editor.speakerYes && said.some((row) => row.stored !== wordsOf(row));
 }
 
 export function isBroadcastRowBlank(row: DraftItemRow): boolean {
@@ -181,7 +187,7 @@ export function validateBroadcastItems(
         secondaryText: row.secondaryText.trim() || null,
         attribution: row.attribution.trim() || null,
         url: null,
-        ...(row.fromTalk ? { fromTalk: true } : {}),
+        ...(row.fromTalk ? { fromTalk: true, phrases: phrasesAfter(row.phrases, body) } : {}),
       });
     }
   }
@@ -332,11 +338,30 @@ export function BroadcastEditor({
             rows={2}
             disabled={disabled}
             value={row.body}
-            aria-label={say("broadcastItemBody")}
-            placeholder={say("broadcastItemBody")}
+            aria-label={say(row.fromTalk && row.secondaryText.trim() ? "saidKoreanLine" : "broadcastItemBody")}
+            placeholder={say(row.fromTalk && row.secondaryText.trim() ? "saidKoreanLine" : "broadcastItemBody")}
             lang={textLang(row.body)}
-            onChange={(event) => updateItem(row.key, { body: event.target.value })}
+            onChange={(event) => updateItem(row.key, { body: event.target.value, ...(row.fromTalk && event.target.value.trim() ? { phrases: phrasesAfter(row.phrases, event.target.value) } : {}) })}
           />
+          {row.fromTalk && row.body.trim() ? (
+            <PhraseBreaks phrases={phrasesAfter(row.phrases, row.body)} disabled={disabled} locale={locale} onChange={(phrases) => updateItem(row.key, { phrases })} />
+          ) : null}
+          {row.fromTalk && !row.secondaryText.trim() && row.body.trim() && !inKorean(row.body) ? (
+            <div className="waka-bc-acts">
+              <button type="button" className="waka-console-button" data-act="in-korean" disabled={disabled}
+                onClick={() => updateItem(row.key, { secondaryText: row.body, body: "", phrases: undefined })}>
+                {say("saidInKorean")}
+              </button>
+            </div>
+          ) : null}
+          {row.fromTalk && row.secondaryText.trim() && !row.body.trim() ? (
+            <div className="waka-bc-acts">
+              <button type="button" className="waka-console-button" data-act="as-said" disabled={disabled}
+                onClick={() => updateItem(row.key, { body: row.secondaryText, secondaryText: "", phrases: undefined })}>
+                {say("saidAsItWas")}
+              </button>
+            </div>
+          ) : null}
           {row.kind === "link" ? (
             <input
               className={studioMode ? "waka-adm-input" : "field-input"}
@@ -353,8 +378,8 @@ export function BroadcastEditor({
               className={studioMode ? "waka-adm-input" : "field-input"}
               disabled={disabled}
               value={row.secondaryText}
-              aria-label={say("broadcastItemSecondary")}
-              placeholder={say("broadcastItemSecondary")}
+              aria-label={say(row.fromTalk ? "saidOriginal" : "broadcastItemSecondary")}
+              placeholder={say(row.fromTalk ? "saidOriginal" : "broadcastItemSecondary")}
               lang={textLang(row.secondaryText)}
               onChange={(event) => updateItem(row.key, { secondaryText: event.target.value })}
             />

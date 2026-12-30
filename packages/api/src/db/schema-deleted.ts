@@ -29,6 +29,8 @@ export interface DeletedCarried {
   noteOrigin?: { noteId: string; markedAt: string; lineStart: number; lineEnd: number; quote: string | null; quoteKo: string | null; clientMarkId: string | null };
   /** The lines of a program it was added from (`broadcast_item_saves`). */
   programLines?: string[];
+  /** The words of that line that reached them. */
+  pressedPhrase?: string;
   /** The chat it was taken from. */
   chatOrigin?: { conversationId: string | null; messageId: string | null; authorship: 'user' | 'adopted'; createdAt: string };
 }

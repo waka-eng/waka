@@ -14,8 +14,9 @@
  * words are passed through as they wrote them.
  */
 import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
-import { attachments, inspirations, reflections, type AttachmentType, type InspirationKind } from '../db/index.js';
+import { attachments, broadcastItemSaves, inspirations, reflections, type AttachmentType, type InspirationKind } from '../db/index.js';
 import type { getDb } from './db.js';
+import { phraseStands } from './pressed-phrase.js';
 import { wearyAmong, type Weary } from './weary-words.js';
 import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 
@@ -31,6 +32,8 @@ export interface SaveMaterial {
   kind: InspirationKind | null;
   /** What the person typed. Empty for an image, link or recording saved alone. */
   text: string;
+  /** The words of a program's line that reached them, while they still stand in the save. Read first. */
+  pressed?: string;
   /** The question this save answered (onboarding), if it was an answer. */
   prompt: string | null;
   /** Their answered reflections, oldest first. */
@@ -103,8 +106,9 @@ async function readMaterials(db: Db, profileId: string, ids: readonly string[]):
   const out = new Map<string, SaveMaterial>();
   if (!unique.length) return out;
   const [saves, answers, media] = await Promise.all([
-    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, prompt: inspirations.prompt, createdAt: inspirations.createdAt, via: inspirations.arrivedVia, tender: inspirations.tender })
+    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, prompt: inspirations.prompt, createdAt: inspirations.createdAt, via: inspirations.arrivedVia, tender: inspirations.tender, pressed: broadcastItemSaves.pressedPhrase })
       .from(inspirations)
+      .leftJoin(broadcastItemSaves, and(eq(broadcastItemSaves.profileId, inspirations.profileId), eq(broadcastItemSaves.inspirationId, inspirations.id)))
       .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, unique), isNull(inspirations.memoryExcludedAt))),
     db.select({ id: reflections.inspirationId, question: reflections.question, answer: reflections.answer }).from(reflections)
       .where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, unique), eq(reflections.skipped, false)))
@@ -114,7 +118,7 @@ async function readMaterials(db: Db, profileId: string, ids: readonly string[]):
       .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, unique)))
       .orderBy(asc(attachments.id)),
   ]);
-  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, ...(row.via === 'import' ? { broughtIn: true as const } : {}), ...(row.tender === null ? {} : { tender: row.tender }), kind: row.kind, text: row.text, prompt: row.prompt, reflections: [], attachments: [] });
+  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, ...(row.via === 'import' ? { broughtIn: true as const } : {}), ...(row.tender === null ? {} : { tender: row.tender }), kind: row.kind, text: row.text, ...(row.pressed && phraseStands(row.pressed, row.text) ? { pressed: row.pressed } : {}), prompt: row.prompt, reflections: [], attachments: [] });
   for (const row of answers) {
     if (row.id && row.answer) out.get(row.id)?.reflections.push({ question: row.question, answer: row.answer });
   }
@@ -186,6 +190,7 @@ function saveMaterialParts(save: SaveMaterial): Array<{ label: string; text: str
     if (value) parts.push({ label, text: value, share });
   };
   add('asked', save.prompt, 0.3);
+  add('the words in it that reached them, pressed by them', save.pressed, 0.3);
   add('their words', save.text, 0.6);
   // A reflection is its answer: a blank one is not a part, whatever it asked.
   for (const row of save.reflections) if (oneLine(row.answer)) add('their reflection', `${oneLine(row.answer)} (answering: ${clipTo(oneLine(row.question), 80)})`, 0.4);

@@ -1,5 +1,5 @@
 {
-  "id": "a0c1fa8f-9c09-4361-8b96-42ad6f45da01",
+  "id": "c5c673c2-88c5-47fd-82f6-02fbef7ca991",
   "prevId": "ecee6586-c688-4853-8483-3718315cd4e5",
   "version": "7",
   "dialect": "postgresql",
@@ -17893,6 +17893,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "pressed_phrase": {
+          "name": "pressed_phrase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -17988,6 +17994,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "broadcast_item_saves_pressed_check": {
+          "name": "broadcast_item_saves_pressed_check",
+          "value": "\"broadcast_item_saves\".\"pressed_phrase\" IS NULL OR length(\"broadcast_item_saves\".\"pressed_phrase\") BETWEEN 1 AND 2000"
+        },
         "broadcast_item_saves_item_revision_check": {
           "name": "broadcast_item_saves_item_revision_check",
           "value": "\"broadcast_item_saves\".\"item_revision\" >= 1"
@@ -18056,6 +18066,12 @@
         "said_in": {
           "name": "said_in",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phrases": {
+          "name": "phrases",
+          "type": "text[]",
           "primaryKey": false,
           "notNull": false
         },
@@ -18181,6 +18197,10 @@
         "broadcast_items_url_check": {
           "name": "broadcast_items_url_check",
           "value": "(\"broadcast_items\".\"kind\" = 'link' AND \"broadcast_items\".\"url\" IS NOT NULL AND \"broadcast_items\".\"url\" ~ '^https?://[^[:space:]]+$' AND length(\"broadcast_items\".\"url\") <= 2048) OR (\"broadcast_items\".\"kind\" = 'text' AND \"broadcast_items\".\"url\" IS NULL)"
+        },
+        "broadcast_items_phrases_check": {
+          "name": "broadcast_items_phrases_check",
+          "value": "\"broadcast_items\".\"phrases\" IS NULL OR cardinality(\"broadcast_items\".\"phrases\") BETWEEN 2 AND 6"
         },
         "broadcast_items_revision_check": {
           "name": "broadcast_items_revision_check",
@@ -18528,6 +18548,60 @@
           "value": "(\"broadcast_lists\".\"status\" = 'draft' AND \"broadcast_lists\".\"published_at\" IS NULL AND \"broadcast_lists\".\"archived_at\" IS NULL) OR (\"broadcast_lists\".\"status\" = 'published' AND \"broadcast_lists\".\"published_at\" IS NOT NULL AND \"broadcast_lists\".\"archived_at\" IS NULL) OR (\"broadcast_lists\".\"status\" = 'archived' AND \"broadcast_lists\".\"archived_at\" IS NOT NULL)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.program_evenings": {
+      "name": "program_evenings",
+      "schema": "",
+      "columns": {
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "night": {
+          "name": "night",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shown_at": {
+          "name": "shown_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "program_evenings_profile_id_profiles_id_fk": {
+          "name": "program_evenings_profile_id_profiles_id_fk",
+          "tableFrom": "program_evenings",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "program_evenings_pk": {
+          "name": "program_evenings_pk",
+          "columns": [
+            "profile_id",
+            "night"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.brought_back": {

@@ -30,6 +30,7 @@ import {
   groupMoments,
   groups,
   inspirations,
+  inspirationSaveRequests,
   profiles,
   reflections,
   type BroadcastAudience,
@@ -40,6 +41,7 @@ import {
 import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
+import { squeezed } from './pressed-phrase.js';
 import { SPEAKER_YES_VERSION, speakerSentence } from './speaker-yes.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
@@ -106,6 +108,9 @@ const trimOptional = (max: number) =>
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null));
 
+/** One phrase is the whole line. */
+const breaksOf = (phrases: string[] | null | undefined) => (phrases && phrases.length > 1 ? phrases : null);
+
 export const broadcastItemInputSchema = z
   .object({
     id: uuidSchema.optional(),
@@ -116,9 +121,14 @@ export const broadcastItemInputSchema = z
     url: httpUrlSchema.nullable().optional(),
     /** Chosen from the transcript of the list's talk. Once said it stays said: an edit cannot take it off. */
     fromTalk: z.boolean().optional(),
+    /** Where the line breaks into phrases, in order: every word of it and no other. */
+    phrases: z.array(z.string().max(2000).transform(squeezed).pipe(z.string().min(1))).min(1).max(6).nullable().optional(),
   })
   .strict()
   .superRefine((item, ctx) => {
+    if (item.phrases && (item.kind === 'link' || item.phrases.join(' ') !== squeezed(item.body))) {
+      ctx.addIssue({ code: 'custom', path: ['phrases'], message: 'Phrases must be the words of the line, in order' });
+    }
     if (item.kind === 'link' && item.fromTalk) {
       ctx.addIssue({ code: 'custom', path: ['fromTalk'], message: 'A link was not said in a talk' });
     }
@@ -306,6 +316,7 @@ export interface AuthoredBroadcastItem {
   revision: number;
   /** Chosen from a talk's transcript. */
   fromTalk: boolean;
+  phrases: string[] | null;
   /** Distinct non-author savers, held back (null) when between 1 and 4. */
   savers: number | null;
 }
@@ -728,6 +739,8 @@ export async function readBroadcastFeedForProfile(
         eq(broadcastLists.audience, 'cohort'),
         inArray(broadcastLists.groupId, cohortIds),
         isNull(broadcastItems.removedAt),
+        /* What was said in a talk is brought in the evening (`program-evening.ts`), and is never offered here as well. */
+        isNull(broadcastItems.saidIn),
       ),
     )
     .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
@@ -854,7 +867,7 @@ export async function readProgramLinesForProfile(
 }
 
 /** Where a save came from in a program: its session, or the list where no session is named. */
-export interface SaveFromProgram { key: string; title: string }
+export interface SaveFromProgram { key: string; title: string; /** The words of it that reached them. */ pressed?: string }
 
 /**
  * Which session a save was added from, in a program its owner is still in: a
@@ -866,7 +879,7 @@ export interface SaveFromProgram { key: string; title: string }
  */
 export function savedFromProgram(profileId: string, on: boolean) {
   if (!on) return sql<SaveFromProgram | null>`NULL`;
-  return sql<SaveFromProgram | null>`(SELECT json_build_object('key', coalesce(talk.id, list.id), 'title', coalesce(talk.title, list.title))
+  return sql<SaveFromProgram | null>`(SELECT json_strip_nulls(json_build_object('key', coalesce(talk.id, list.id), 'title', coalesce(talk.title, list.title), 'pressed', added.pressed_phrase))
     FROM broadcast_item_saves added
     JOIN broadcast_items line ON line.id = added.item_id
     JOIN broadcast_lists list ON list.id = line.list_id
@@ -985,6 +998,14 @@ export async function dismissListCue(
   return true;
 }
 
+/** The save of this line they hold now, as the ledger of saves knows it; null when they hold none. */
+export async function standingListSave(tx: Pick<Db, 'select'>, profileId: string, itemId: string) {
+  const [row] = await tx.select({ inspirationId: inspirationSaveRequests.inspirationId, processing: inspirationSaveRequests.processing }).from(broadcastItemSaves)
+    .innerJoin(inspirationSaveRequests, and(eq(inspirationSaveRequests.profileId, broadcastItemSaves.profileId), eq(inspirationSaveRequests.inspirationId, broadcastItemSaves.inspirationId), eq(inspirationSaveRequests.operation, 'inspiration')))
+    .where(and(eq(broadcastItemSaves.profileId, profileId), eq(broadcastItemSaves.itemId, itemId))).limit(1);
+  return row?.inspirationId && row.processing ? { inspirationId: row.inspirationId, reflectionId: null, processing: row.processing } : null;
+}
+
 /**
  * Called inside `POST /api/inspirations` transaction when `fromList` is present.
  * Links `(profileId, itemId) -> inspirationId` with `times + 1` ONLY if the
@@ -998,6 +1019,8 @@ export async function recordBroadcastItemSaveInTx(
     inspirationId: string;
     itemId: string;
     revision: number;
+    /** The words of the line that reached them, already known to stand in the save. */
+    pressed?: string | null;
     cohortsOn: boolean;
     now: Date;
   },
@@ -1024,6 +1047,7 @@ export async function recordBroadcastItemSaveInTx(
       itemRevision: input.revision,
       times: 1,
       savedAt: input.now,
+      pressedPhrase: input.pressed ?? null,
     })
     .onConflictDoUpdate({
       target: [broadcastItemSaves.profileId, broadcastItemSaves.itemId],
@@ -1032,6 +1056,7 @@ export async function recordBroadcastItemSaveInTx(
         itemRevision: input.revision,
         times: sql`${broadcastItemSaves.times} + 1`,
         savedAt: input.now,
+        pressedPhrase: input.pressed ?? null,
       },
     });
   /* Promoting an archived item into Saved clears its passed/archived marker. */
@@ -1296,6 +1321,7 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
         url: broadcastItems.url,
         revision: broadcastItems.revision,
         saidIn: broadcastItems.saidIn,
+        phrases: broadcastItems.phrases,
       })
       .from(broadcastItems)
       .where(and(inArray(broadcastItems.listId, ids), isNull(broadcastItems.removedAt)))
@@ -1322,6 +1348,7 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
       url: item.url,
       revision: item.revision,
       fromTalk: item.saidIn !== null,
+      phrases: item.phrases,
       savers,
     });
     itemsByList.set(item.listId, arr);
@@ -1376,6 +1403,7 @@ async function insertBroadcastItemsForList(
       attribution: item.attribution ?? null,
       url: item.kind === 'link' ? item.url ?? null : null,
       saidIn: item.fromTalk ? momentId : null,
+      phrases: breaksOf(item.phrases),
       revision: 1,
       createdAt: now,
       updatedAt: now,
@@ -1742,7 +1770,7 @@ export async function updateBroadcastList(
     const yes = speakerSentence.settled && input.speakerYes === SPEAKER_YES_VERSION, stands = speakerSentence.settled && current.speakerYesWording === SPEAKER_YES_VERSION;
     if (current.status === 'published' && !yes && !stands && input.items.some((item) => {
       const prev = item.id ? existingById.get(item.id)! : null;
-      return prev ? prev.saidIn !== null && prev.body !== item.body : item.fromTalk;
+      return prev ? prev.saidIn !== null && (prev.body !== item.body || prev.secondaryText !== (item.secondaryText ?? null)) : item.fromTalk;
     })) return 'speaker_yes' as const;
 
     const now = new Date();
@@ -1773,6 +1801,9 @@ export async function updateBroadcastList(
           prev.secondaryText !== nextSecondary ||
           prev.attribution !== nextAttribution ||
           prev.url !== nextUrl;
+        /* Where a line breaks is not what it says: no new revision, so a save of it stays the one save. */
+        const phrases = item.phrases === undefined ? (prev.body === item.body ? prev.phrases : null) : breaksOf(item.phrases);
+        const broken = JSON.stringify(phrases) !== JSON.stringify(prev.phrases);
         if (contentChanged) {
           await tx
             .update(broadcastItems)
@@ -1783,14 +1814,15 @@ export async function updateBroadcastList(
               secondaryText: nextSecondary,
               attribution: nextAttribution,
               url: nextUrl,
+              phrases,
               revision: prev.revision + 1,
               updatedAt: now,
             })
             .where(and(eq(broadcastItems.id, prev.id), eq(broadcastItems.listId, current.id)));
-        } else if (prev.position !== position) {
+        } else if (prev.position !== position || broken) {
           await tx
             .update(broadcastItems)
-            .set({ position, updatedAt: now })
+            .set({ position, phrases, updatedAt: now })
             .where(and(eq(broadcastItems.id, prev.id), eq(broadcastItems.listId, current.id)));
         }
       } else {
@@ -1803,6 +1835,7 @@ export async function updateBroadcastList(
           attribution: nextAttribution,
           url: nextUrl,
           saidIn: item.fromTalk ? momentId : null,
+          phrases: breaksOf(item.phrases),
           revision: 1,
           createdAt: now,
           updatedAt: now,

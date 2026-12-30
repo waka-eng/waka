@@ -9,7 +9,7 @@ export type ListViewState = {
   archivePages?: number;
   /** The row a note was opened from: it takes focus back when that closes. */
   from?: string;
-  /** The place the list was left in: a program's id, or none for their own; and the sessions standing open in it. */
+  /** The place the list was left in: a program's id, empty for their own once they chose it; and the sessions standing open in it. */
   place?: string;
   openSessions?: string[];
   /** Called when what is looked for changes, a row is opened or the page goes, so a reload can bring it back. */
@@ -29,7 +29,7 @@ const kept = (scope: ProfileStorageScope | null, list: string): ListViewState =>
   const key = profileStorageKey(scope, SEARCHES + list), view = createListViewState();
   if (!key) return view;
   const keep = () => { try {
-    if (view.query || view.category || view.scrollTop || view.from || view.place) sessionStorage.setItem(key, JSON.stringify({ query: view.query, category: view.category,
+    if (view.query || view.category || view.scrollTop || view.from || view.place !== undefined) sessionStorage.setItem(key, JSON.stringify({ query: view.query, category: view.category,
       scrollTop: view.scrollTop, searchPages: view.searchPages, archivePages: view.archivePages, from: view.from, place: view.place, openSessions: view.openSessions, at: Date.now() }));
     else sessionStorage.removeItem(key);
   } catch { /* it lasts until the page is loaded again */ } };

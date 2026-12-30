@@ -141,6 +141,8 @@ export const broadcastItems = pgTable(
     url: text('url'),
     /** The talk these words were said in, when they were chosen from its transcript. */
     saidIn: uuid('said_in').references(() => groupMoments.id, { onDelete: 'cascade' }),
+    /** Where the line breaks into phrases a student can press, as its organizer left them; null is one phrase, the whole line. */
+    phrases: text('phrases').array(),
     revision: integer('revision').notNull().default(1),
     removedAt: timestamp('removed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -166,6 +168,7 @@ export const broadcastItems = pgTable(
       'broadcast_items_url_check',
       sql`(${table.kind} = 'link' AND ${table.url} IS NOT NULL AND ${table.url} ~ '^https?://[^[:space:]]+$' AND length(${table.url}) <= 2048) OR (${table.kind} = 'text' AND ${table.url} IS NULL)`,
     ),
+    phrasesCheck: check('broadcast_items_phrases_check', sql`${table.phrases} IS NULL OR cardinality(${table.phrases}) BETWEEN 2 AND 6`),
     revisionCheck: check('broadcast_items_revision_check', sql`${table.revision} >= 1`),
   }),
 );
@@ -186,8 +189,13 @@ export const broadcastItemSaves = pgTable(
     itemRevision: integer('item_revision').notNull(),
     times: integer('times').notNull().default(1),
     savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+    /** The words of the line that reached them. Theirs alone: no organizer, speaker or total is told
+        (`routes/pressed-phrase.test.ts`). It goes when the save goes, by a trigger of migration
+        `0168_said_in_a_talk.sql`, since this row outlives the save. */
+    pressedPhrase: text('pressed_phrase'),
   },
   (table) => ({
+    pressedCheck: check('broadcast_item_saves_pressed_check', sql`${table.pressedPhrase} IS NULL OR length(${table.pressedPhrase}) BETWEEN 1 AND 2000`),
     pk: primaryKey({ name: 'broadcast_item_saves_pk', columns: [table.profileId, table.itemId] }),
     /* Declared without `.onDelete(...)` on purpose: deleting the saved
        inspiration must null `inspiration_id` ALONE, never `profile_id`.
@@ -268,3 +276,10 @@ export const accountActivityDays = pgTable(
 );
 
 export type AccountActivityDay = typeof accountActivityDays.$inferSelect;
+
+/** The evenings WAKA brought lines from the day's talks, one row a night: brought once, whatever was pressed (`lib/program-evening.ts`). */
+export const programEvenings = pgTable('program_evenings', {
+  profileId: uuid('profile_id').notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  night: date('night').notNull(),
+  shownAt: timestamp('shown_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({ pk: primaryKey({ name: 'program_evenings_pk', columns: [table.profileId, table.night] }) }));

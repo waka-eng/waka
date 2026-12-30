@@ -61,6 +61,8 @@ export const createInspirationSchema = z.object({
     itemId: z.string().uuid(),
     revision: z.number().int().min(1),
     times: z.number().int().min(1),
+    /** The words of the line that reached them. */
+    pressed: z.string().trim().min(1).max(2000).optional(),
   }).strict().optional(),
   text: z
     .string()

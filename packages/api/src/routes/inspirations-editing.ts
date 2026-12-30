@@ -1,3 +1,4 @@
+import { dropLostPhrase } from '../lib/pressed-phrase.js';
 import { cancelBackgroundJobWakes } from '../lib/background-job-wake.js';
 /**
  * PATCH and DELETE /api/inspirations/:id — changing a capture after the fact.
@@ -151,6 +152,7 @@ export function registerEditingRoutes(
       )
       .returning(inspirationSelection);
       if (!row) return undefined;
+      if (patch.text !== undefined) await dropLostPhrase(tx, { profileId: target.profileId, inspirationId: row.id, text: patch.text });
       const processing = await requestSignalDerivation({ profileId: target.profileId, inspirationId: row.id,
         reason: "edited" }, tx);
       return { ...row, processing: processing.receipt };

@@ -495,7 +495,7 @@ export function BroadcastComposer({
             disabled={busy}
             moments={moments}
             underTalk={words && words.momentId === talkId ? (
-              <TalkWords key={talkId} lines={words.lines} already={editor.items.filter((row) => row.fromTalk).map((row) => row.body)} open={wordsOpen} disabled={busy} locale={locale}
+              <TalkWords key={talkId} lines={words.lines} already={editor.items.filter((row) => row.fromTalk).flatMap((row) => [row.body, row.secondaryText])} open={wordsOpen} disabled={busy} locale={locale}
                 onToggle={() => setWordsOpen((v) => !v)} onAdd={addWords} />
             ) : null}
             pasteFieldRef={pasteFieldRef}

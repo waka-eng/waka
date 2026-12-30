@@ -1555,7 +1555,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   const seat = seats.find((one) => one.id === shelf) ?? null;
   const months = useMemo(() => (seat ? programMonths(seat, program.lines, now) : []), [seat, program.lines, now]);
   /* Back from a talk's page: as it was left, and as far down. Read once, as it opens. */
-  const leftAt = useRef(returned && memory.place ? memory.scrollTop : null);
+  const leftAt = useRef(returned && memory.place !== undefined ? memory.scrollTop : null);
   const [openSessions, setOpenSessions] = useState<ReadonlySet<string>>(() => new Set(memory.openSessions ?? []));
   const standing = useRef(new Map<string, number>());
   const goTo = useCallback((place: string) => {
@@ -1563,7 +1563,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     /* Each place is come back to where it was left. */
     standing.current.set(shelf, memory.scrollTop);
     memory.scrollTop = standing.current.get(place) ?? 0;
-    memory.place = place || undefined;
+    /* Their own place is remembered too, once they chose it: a reload of a list's page does not take them back to the program. */
+    memory.place = place; leftAt.current = null;
     setShelf(place);
   }, [shelf, memory]);
   /* Their programs can be known a moment after the page is, on a reload above all: the place they chose is theirs then. */
@@ -1586,7 +1587,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   useEffect(() => {
     if (!askedLine || asked.current === wanted) return;
     asked.current = wanted;
-    if (leftAt.current !== null && memory.place) return;
+    if (leftAt.current !== null && memory.place !== undefined) return;
     if (seats.some((one) => one.id === askedLine.groupId)) goTo(askedLine.groupId);
   }, [askedLine, wanted, shelf, seats, goTo]);
   const listGone = Boolean(wanted) && (seats.length ? program.phase === "ready" && !askedLine : programs?.asked === true);

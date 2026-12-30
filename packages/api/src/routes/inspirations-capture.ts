@@ -30,7 +30,8 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
-import { listSaveRequestId, recordBroadcastItemSaveInTx } from "../lib/broadcast-lists.js";
+import { listSaveRequestId, recordBroadcastItemSaveInTx, standingListSave } from "../lib/broadcast-lists.js";
+import { phraseStands, squeezed } from "../lib/pressed-phrase.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
 import { readInItsTurn } from "../lib/brought-together.js";
@@ -192,13 +193,17 @@ export function registerCaptureRoutes(
 
     const arrivedVia = parsed.data.fromList ? "list" : parsed.data.arrivedVia;
 
+    /* Which words reached them is kept beside the save and is no part of what is saved: sent again with another phrase, it is the same save. */
+    const { pressed, ...listed } = parsed.data.fromList ?? {} as Partial<NonNullable<typeof parsed.data.fromList>>;
+    const reached = pressed && phraseStands(pressed, parsed.data.text) ? squeezed(pressed) : null;
+
     const persistInspiration = () =>
       runInspirationSave(db, {
         profileId: target.profileId, requestId: parseInspirationSaveRequestId(c.req.header('Idempotency-Key')), operation: 'inspiration',
         attachmentKeys: (parsed.data.attachments ?? []).flatMap((input) => input.type === 'link' ? [] : [input.key]),
         material: { text: parsed.data.text, kind: parsed.data.kind ?? null, source, visibility: visibility ?? 'private',
           ...(parsed.data.fromConversation?{fromConversation:parsed.data.fromConversation}:{}),
-          ...(parsed.data.fromList ? { fromList: parsed.data.fromList } : {}),
+          ...(parsed.data.fromList ? { fromList: listed } : {}),
           ...(parsed.data.attachments ? { attachments: parsed.data.attachments } : {}),
           experience: parsed.data.experience ?? null, citedPrincipleIds,
           ...(arrivedVia ? { arrivedVia } : {}),
@@ -206,6 +211,9 @@ export function registerCaptureRoutes(
           reflections: reflectionInputs.map((reflection) => ({ question: reflection.question, answer: reflection.answer ?? null, skipped: reflection.skipped ?? false })) },
       }, async (tx) => {
       await mayEnter?.(tx);
+      /* They hold it already: another phone added it before the organizer changed a word, so this one asks under a new key. It is that save, and no second. */
+      const standing = parsed.data.fromList && cohortsAvailable() ? await standingListSave(tx, target.profileId, parsed.data.fromList.itemId) : null;
+      if (standing) return { ...standing, response: await readSavedInspiration(tx, target.profileId, standing) };
       /* A FIRST VISIT SAVES A FEW THINGS, and hears back about fewer
          (`lib/first-visit.ts`): counted here, in the save's own commit. */
       const allowance = session.guest ? await guestAllowance(tx, target.profileId) : null;
@@ -259,6 +267,7 @@ export function registerCaptureRoutes(
           inspirationId: inserted.id,
           itemId: parsed.data.fromList.itemId,
           revision: parsed.data.fromList.revision,
+          pressed: reached,
           cohortsOn: cohortsAvailable(),
           now,
         });

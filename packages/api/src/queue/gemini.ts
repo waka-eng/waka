@@ -460,6 +460,7 @@ function buildSignalExtractionPrompt(input: SignalCandidateExtractionInput): str
      saves answer questions WAKA asked, and without the question the answer
      loses what it is about. Context only; the pattern is in the answer. */
   if (input.inspiration.prompt) sections.push(`The capture below answers this question WAKA asked. Read it for context only; the person's words are the capture.\n${fence("asked", clip(input.inspiration.prompt, 300))}`);
+  if (input.inspiration.pressed) sections.push(`The capture below is a line somebody said, and the person pressed these words in it as what reached them. Start from them; the rest of the line is their context.\n${fence("pressed", clip(input.inspiration.pressed, 600))}`);
   sections.push(fence("capture", clip(input.inspiration.text, MAX_INSPIRATION_CHARS)));
 
   for (const reflection of input.reflections) {

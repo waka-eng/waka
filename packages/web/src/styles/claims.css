@@ -10245,6 +10245,15 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-said-piece[aria-pressed="true"] + .waka-said-piece[aria-pressed="true"] { border-start-start-radius: 0; border-start-end-radius: 0; }
 .waka-said-piece:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .waka-said-in { margin-inline-start: var(--sp-8); color: var(--moon-warm); font-size: var(--t-meta); white-space: nowrap; }
+.waka-said-breaks { display: grid; gap: var(--sp-6); min-width: 0; }
+.waka-said-phrases { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.waka-said-phrase { display: flex; flex-wrap: wrap; min-width: 0; padding: 0 var(--sp-6); border-radius: var(--sp-12); background: var(--list-group-fill); }
+.waka-said-word {
+  min-width: var(--sp-24); min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: transparent;
+  color: var(--ink); font: inherit; font-size: var(--t-body); overflow-wrap: anywhere; cursor: pointer;
+}
+.waka-said-word:disabled { cursor: default; }
+.waka-said-word:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--sp-8); }
 .waka-said-foot { display: flex; flex-wrap: wrap; gap: var(--sp-10); align-items: center; }
 .waka-said-foot > .field-input {
   flex: 1 1 15rem; min-width: 0; min-height: var(--sp-48); padding: 0 var(--sp-14); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill);

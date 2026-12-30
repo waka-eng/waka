@@ -49,9 +49,10 @@ type Copy = typeof deletedInspirations.$inferSelect;
 export async function carriedWith(tx: Reader, save: Inspiration): Promise<DeletedCarried> {
   const [note] = await tx.select().from(inspirationNoteOrigins).where(and(eq(inspirationNoteOrigins.profileId, save.profileId), eq(inspirationNoteOrigins.inspirationId, save.id)));
   const [chat] = await tx.select().from(inspirationConversationOrigins).where(and(eq(inspirationConversationOrigins.profileId, save.profileId), eq(inspirationConversationOrigins.inspirationId, save.id)));
-  const lines = await tx.select({ id: broadcastItemSaves.itemId }).from(broadcastItemSaves).where(and(eq(broadcastItemSaves.profileId, save.profileId), eq(broadcastItemSaves.inspirationId, save.id)));
+  const lines = await tx.select({ id: broadcastItemSaves.itemId, pressed: broadcastItemSaves.pressedPhrase }).from(broadcastItemSaves).where(and(eq(broadcastItemSaves.profileId, save.profileId), eq(broadcastItemSaves.inspirationId, save.id)));
   return {
     ...(lines.length ? { programLines: lines.map((line) => line.id) } : {}),
+    ...(lines[0]?.pressed ? { pressedPhrase: lines[0].pressed } : {}),
     ...(save.experienceId ? { experienceId: save.experienceId } : {}),
     ...(save.arrivedVia ? { arrivedVia: save.arrivedVia } : {}),
     ...(save.reviewVersion || save.reviewAfter ? { review: { after: save.reviewAfter?.toISOString() ?? null, version: save.reviewVersion, choice: save.reviewChoice } } : {}),
@@ -73,9 +74,9 @@ export async function carriedBack(tx: Reader, copy: Copy) {
 
 /** Where it came from, once the save stands again: their note's line while the note is there, the chat while it is. */
 export async function originsBack(tx: Reader & Pick<ReturnType<typeof getDb>, "insert" | "update">, copy: Copy): Promise<void> {
-  const { noteOrigin, chatOrigin, programLines } = copy.carried, whose = { profileId: copy.profileId, inspirationId: copy.id };
+  const { noteOrigin, chatOrigin, programLines, pressedPhrase } = copy.carried, whose = { profileId: copy.profileId, inspirationId: copy.id };
   /* Unless they added the line again meanwhile: then it is that one's. */
-  if (programLines?.length) await tx.update(broadcastItemSaves).set({ inspirationId: copy.id })
+  if (programLines?.length) await tx.update(broadcastItemSaves).set({ inspirationId: copy.id, pressedPhrase: pressedPhrase ?? null })
     .where(and(eq(broadcastItemSaves.profileId, copy.profileId), inArray(broadcastItemSaves.itemId, programLines), isNull(broadcastItemSaves.inspirationId)));
   if (noteOrigin) {
     const [note] = await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.profileId, copy.profileId), eq(notes.id, noteOrigin.noteId))).for("share");

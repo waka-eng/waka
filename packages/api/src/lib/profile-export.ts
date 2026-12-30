@@ -251,6 +251,7 @@ const SECTIONS = {
     where: mine(t.groupReadLedger.readerProfileId), by: [t.groupReadLedger.day, t.groupReadLedger.groupId, t.groupReadLedger.door], groupBy: [t.groupReadLedger.groupId, t.groupReadLedger.door, t.groupReadLedger.day] }),
   broadcastListsAuthored: some(t.broadcastLists, { fields: { id: t.broadcastLists.id, groupId: t.broadcastLists.groupId, title: t.broadcastLists.title, intro: t.broadcastLists.intro, status: t.broadcastLists.status, createdAt: t.broadcastLists.createdAt, publishedAt: t.broadcastLists.publishedAt },
     where: mine(t.broadcastLists.createdByProfileId), by: [t.broadcastLists.createdAt, t.broadcastLists.id] }),
+  programEvenings: whole(t.programEvenings, { where: mine(t.programEvenings.profileId), by: [t.programEvenings.night] }),
   broadcastItemSaves: whole(t.broadcastItemSaves, { where: mine(t.broadcastItemSaves.profileId), by: [t.broadcastItemSaves.savedAt, t.broadcastItemSaves.itemId] }),
   broadcastItemDismissals: whole(t.broadcastItemDismissals, { where: mine(t.broadcastItemDismissals.profileId), by: [t.broadcastItemDismissals.dismissedAt, t.broadcastItemDismissals.itemId] }),
   broadcastListReads: whole(t.broadcastListReads, { where: mine(t.broadcastListReads.profileId), by: [t.broadcastListReads.listId] }),

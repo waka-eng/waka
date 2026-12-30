@@ -19,11 +19,15 @@ import {
   readProgramLinesForProfile,
   undismissBroadcastItem,
 } from '../lib/broadcast-lists.js';
+import { pressPhrase } from '../lib/pressed-phrase.js';
+import { markProgramEvening, readProgramEvening } from '../lib/program-evening.js';
 import { cohortsAvailable } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 
 const uuid = z.string().uuid();
+const eveningShown = z.object({ night: z.string().date() }).strict();
+const pressedPhrase = z.object({ phrase: z.string().trim().min(1).max(2000).nullable() }).strict();
 const NOT_FOUND = { error: 'List not found' } as const;
 
 export interface ListRouteDependencies {
@@ -60,6 +64,27 @@ export function createListRoutes(deps: ListRouteDependencies = {}): Hono<AuthEnv
   routes.get('/lines', async (c) => {
     const profileId = c.get('session').profile.id;
     return c.json({ lines: await readProgramLinesForProfile(getDatabase(), { profileId, cohortsOn: cohortsOn() }) });
+  });
+
+  /* The evening's two or three lines, or null: what was said today in their own sessions (`lib/program-evening.ts`). */
+  routes.get('/evening', async (c) => {
+    return c.json({ evening: await readProgramEvening(getDatabase(), { profileId: c.get('session').profile.id, cohortsOn: cohortsOn() }) });
+  });
+
+  routes.post('/evening/shown', async (c) => {
+    const body = eveningShown.safeParse(await c.req.json().catch(() => null));
+    if (!cohortsOn()) return c.json(NOT_FOUND, 404);
+    if (!body.success || Math.abs(Date.parse(body.data.night) - Date.now()) > 3 * 86_400_000) return c.json({ error: 'Invalid night' }, 400);
+    await markProgramEvening(getDatabase(), { profileId: c.get('session').profile.id, night: body.data.night });
+    return c.body(null, 204);
+  });
+
+  /* The light moves to another phrase of a line they hold. Answers nobody but them, and with nothing. */
+  routes.put('/items/:itemId/pressed', async (c) => {
+    const item = uuid.safeParse(c.req.param('itemId')), body = pressedPhrase.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'Invalid phrase' }, 400);
+    const ok = item.success && cohortsOn() && await pressPhrase(getDatabase(), { profileId: c.get('session').profile.id, itemId: item.data, phrase: body.data.phrase });
+    return ok ? c.body(null, 204) : c.json(NOT_FOUND, 404);
   });
 
   routes.put('/items/:itemId/dismiss', async (c) => {
