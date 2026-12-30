@@ -18,7 +18,9 @@
  * `fetchProfiles`, so an agent's wall can be stood on.
  * `lib/auth-context` states the owner. `helpers/canvas-stub` and
  * `helpers/render-home` replace drawing and time.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { actName, underWaka } from './helpers/under-waka';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -217,7 +219,7 @@ it('a page that keeps opening the share address pushes nothing out', async () =>
 });
 
 /* A CHAT WITH SOMEBODY ELSE'S WORDS IS NOT TAKEN (2026-12-29), by the import's own reader. */
-const controls = () => [...world.container.querySelectorAll('.jar-char-bubble button')].map(node => node.textContent?.trim());
+const controls = () => underWaka(world.container).map(actName);
 const TWO = '한봄 님과 카카오톡 대화\n\n2026년 3월 1일 오후 3:05, 도윤 : 잠이 안 와\n2026년 3월 1일 오후 3:06, 한봄 : 국이 맑더라';
 it('a chat with somebody else in it is refused kindly, never offered or put on the device, and the import is one press away', async () => {
   share(TWO); world = await mountWorld(FACTS); await settle();

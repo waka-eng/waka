@@ -14,6 +14,7 @@ import { useEffect } from "react";
 import type { SupportedLocale } from "../lib/locales";
 import type { Shape } from "../character/gesture";
 import { BreathWords } from "./BreathWords";
+import { BubbleActs } from "./UnderWaka";
 import { latePiece } from "./LatePiece";
 
 const WORDS = {
@@ -49,9 +50,9 @@ export function SecretAsk({ going, onSee, ...props }: SecretProps & { going: boo
   if (going) return <SecretStage {...props} />;
   return <>
     <span className="jar-char-bubble-reading"><BreathWords text={say.ask} /></span>
-    <span className="jar-char-bubble-acts">
+    <BubbleActs>
       <button type="button" className="jar-char-bubble-act" onClick={onSee}>{say.see}</button>
       <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet" onClick={props.onLater}>{say.later}</button>
-    </span>
+    </BubbleActs>
   </>;
 }

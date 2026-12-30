@@ -290,9 +290,24 @@ describe("making the account, then home", () => {
     expect(page.textContent).toContain("HOME");
     /* REPLACES the call with the name alone (2026-12-29): it says whose name it is too, here and below. */
     expect(updateAuthProfile).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Mina", completeOnboarding: true }), "prof-1");
+    expect(updateAuthProfile, "the name and the stamp are one request (2026-12-30)").toHaveBeenCalledTimes(1);
     expect(createInspiration).not.toHaveBeenCalled();
     /* nothing of this ever touched IndexedDB */
     expect(indexedDBSeen.open).not.toHaveBeenCalled();
+  });
+
+  it("a refusal of that one request keeps the name in its field, says so, and Continue asks again", async () => {
+    vi.mocked(signup).mockImplementation(async () => { current = viewer(); return current; });
+    const page = await toAccount();
+    await signUpByEmail(page);
+    vi.mocked(updateAuthProfile).mockRejectedValueOnce(new Error("down"));
+    await name(page);
+    await until(() => Boolean(page.querySelector('[role="alert"]')));
+    expect(atHome()).toBe(false);
+    expect(page.querySelector<HTMLInputElement>(".onb-well")!.value).toBe("Mina");
+    await name(page);
+    await until(atHome);
+    expect(updateAuthProfile).toHaveBeenCalledTimes(2);
   });
 
   it("shows the intro after the name when it was not seen before the account", async () => {

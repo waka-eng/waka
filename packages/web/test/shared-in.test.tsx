@@ -33,7 +33,8 @@ import { ShareArrival } from '../src/components/ShareArrival';
 import { clearUnsentDrafts } from '../src/lib/draft-eviction';
 import { useSharedIn, type WhoIsHere } from '../src/lib/shared-in';
 import { holdSharedPictures } from '../src/lib/shared-pictures';
-import { sharesAtTheDoor, takeSharesIn } from '../src/lib/shares-waiting';
+import { takeSharesIn } from '../src/lib/shares-come-in';
+import { sharesAtTheDoor } from '../src/lib/shares-waiting';
 
 const ME = { accountId: 'account-1', profileId: 'profile-1' };
 const words = (id: string, text: string, more: Partial<Share> = {}): Share => ({ id, title: '', text, pictures: [], ...more });

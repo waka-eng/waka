@@ -101,6 +101,13 @@ describe("a reader who was in the talk", () => {
     for (const act of ["nothing", "stopped"]) expect((await c.first.deal(reports[1].id, act)).json.code).toBe("words_gone");
     await c.first.deal(reports[0].id, "nothing"); expect((await c.first.waiting()).json).toMatchObject({ waiting: false, late: false }); expect((await c.first.list()).reports).toHaveLength(1);
   });
+  it("and it goes a year after it was made, with its talk, while a block it led to stands", async () => {
+    const c = await reported(); await t.sql`UPDATE people_chats SET created_at = now() - interval '364 days', ended_at = now() - interval '364 days'`;
+    const stands = async () => [await t.sql`SELECT 1 FROM people_reports`, await t.sql`SELECT 1 FROM people_chats`, await t.sql`SELECT 1 FROM people_blocks`].map((rows) => rows.length);
+    await t.sql`UPDATE people_reports SET created_at = now() - interval '364 days'`; await clearPeople(t.db as never); expect(await stands()).toEqual([1, 1, 1]);
+    await t.sql`UPDATE people_reports SET created_at = now() - interval '366 days'`; await clearPeople(t.db as never); expect(await stands()).toEqual([0, 0, 1]);
+    expect(c.id).toBeTruthy();
+  });
 });
 describe("what is held goes in its time, whatever the switches say", () => {
   it.each([["the switch off", { WAKA_PEOPLE: "" }], ["an address lost", { WAKA_PEOPLE: "1", WAKA_PEOPLE_WRITE_TO: "" }], ["the readers lost", { WAKA_PEOPLE: "1", WAKA_PEOPLE_REPORT_READERS: "" }]])("with %s", async (_why, env) => {

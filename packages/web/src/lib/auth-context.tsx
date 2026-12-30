@@ -283,7 +283,7 @@ export interface AuthContextValue {
   refresh: () => Promise<ApiViewer | null>;
   /** Persist and apply the language used by the UI and by generated copy. */
   updatePreferredLocale: (preferredLocale: SupportedLocale, as?: string) => Promise<ApiViewer>;
-  updateProfile: (input: UpdateProfileInput, /** whose it is, for one that may go later */ as?: string) => Promise<ApiViewer>;
+  updateProfile: (input: UpdateProfileInput, /** whose it is, for one that may go later */ as?: string, /** between the server's yes and the page knowing of it */ first?: () => Promise<void>) => Promise<ApiViewer>;
   deleteAccount: (currentPassword?: string) => Promise<void>;
   /** Take a viewer the server just answered with (a first visit begun or
       kept, a passkey sign in) as the session's own. */
@@ -656,9 +656,10 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   );
 
   const updateProfile = useCallback(
-    async (input: UpdateProfileInput, as?: string): Promise<ApiViewer> => {
+    async (input: UpdateProfileInput, as?: string, first?: () => Promise<void>): Promise<ApiViewer> => {
       const startedAt = authMutationRef.current;
       const updated = await updateAuthProfile(input, as ?? viewerRef.current?.profile?.id);
+      if (first) await first();
       if (aliveRef.current && startedAt === authMutationRef.current) applyViewer(updated);
       return updated;
     },

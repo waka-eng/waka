@@ -30,6 +30,12 @@ export function guessAsks(line: string): boolean {
   return !claim || asksOrOffers(claim);
 }
 
+/** What a line behind the first is called: only what its own ending proves. "해 보세요" offers; what ends in a question asks. */
+const ASKS = /[?？]$|(?:까|나|가|어때)요?$/u;
+export const lineKind = (line: string): 'says' | 'asks' | 'offers' => {
+  if (!asksOrOffers(line)) return 'says';
+  return ASKS.test(line.normalize('NFC').replace(/["”’'」』)\s.!…。]+$/gu, '')) ? 'asks' : 'offers';
+};
 /** WHETHER A LINE GIVES THEM SOMETHING TO DO ("오늘 저녁 8시에 알람 하나만 맞춰요."). Korean says it as it says what
  * somebody does, so what tells them apart is a time or a smallness beside the verb. Read only for the days after they
  * said that they do not want to live (`still-days`), where a statement taken for a task costs one day of not being said. */
