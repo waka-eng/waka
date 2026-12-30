@@ -22,7 +22,7 @@ export interface BubbleRow { label: string; run: () => void; at?: 'from' | 'talk
  */
 export function BubbleOf({ children, open, heading }: { children: string; open?: BubbleRow; heading?: boolean }) {
   return <span className="jar-char-bubble-of" role={heading ? 'heading' : undefined} aria-level={heading ? 1 : undefined}>
-    {open ? <button type="button" className="jar-char-bubble-door" aria-label={`${children}. ${open.label}`} title={open.label} onClick={open.run}>{children}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 5.5 6.5 6.5-6.5 6.5" /></svg></button> : children}
+    {open ? <button type="button" className="jar-char-bubble-door" aria-label={`${children}${/[?？.!]$/.test(children) ? '' : '.'} ${open.label}`} title={open.label} onClick={open.run}>{children}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 5.5 6.5 6.5-6.5 6.5" /></svg></button> : children}
   </span>;
 }
 

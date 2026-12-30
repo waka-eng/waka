@@ -9548,7 +9548,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          pattern had only the way back. */
       ask: offline ? undefined : chat ? goOn(chat) : stillDays || !opensChat(entry) ? undefined : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry), about: aboutEntry(entry) } : askUnder(entry.body, nextAsks(entry).length ? nextAsks(entry) : [entry.body], next => chatOnEntry(entry, next), aboutEntry(entry)),
       aside: toPast,
-      ...(storageScope && !offline ? { share: sendHome,
+      ...(storageScope && !offline ? { /* A question is to be answered and not shown. */ share: lineKind(entry.body) === 'asks' ? undefined : sendHome,
         /* Neither a pattern nor a line of an earlier reading has wording in this one to rewrite. "Not quite" corrects
            the pattern itself, or that line where it stands, and a new reading is asked for. */
         ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),

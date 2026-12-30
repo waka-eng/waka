@@ -53,7 +53,7 @@ export function FeelFive({ of, ...now }: Feel & { of: string | null }) {
 }
 
 function Five({ felt = null, onFeel, locale, words, unheard, leaving }: Feel & { leaving: boolean }) {
-  const group = useRef<HTMLSpanElement>(null), from = useRef<DOMRect | null>(null), back = useRef<LineReactionKind | null>(null);
+  const [group, setGroup] = useState<HTMLElement | null>(null), from = useRef<DOMRect | null>(null), back = useRef<LineReactionKind | null>(null);
   /* One that was felt before today's visit has none to put away. */
   const [away, setAway] = useState(felt !== null);
   useEffect(() => {
@@ -62,24 +62,24 @@ function Five({ felt = null, onFeel, locale, words, unheard, leaving }: Feel & {
     return () => window.clearTimeout(timer);
   }, [felt]);
   /* Taken back at the corner, the keyboard's place is the face they took back. */
-  useEffect(() => { if (felt || away || !back.current) return; group.current?.querySelector<HTMLElement>(`[data-feel="${back.current}"]`)?.focus({ preventScroll: true }); back.current = null; }, [felt, away]);
-  return <span ref={group} className="waka-feel" role="group" aria-label={t(locale, 'feelGroup')} data-felt={felt ?? undefined} data-in={felt || leaving ? '' : undefined}>
+  useEffect(() => { if (felt || away || !back.current) return; group?.querySelector<HTMLElement>(`[data-feel="${back.current}"]`)?.focus({ preventScroll: true }); back.current = null; }, [felt, away, group]);
+  return <span ref={setGroup} className="waka-feel" role="group" aria-label={t(locale, 'feelGroup')} data-felt={felt ?? undefined} data-in={felt || leaving ? '' : undefined}>
     {felt && away ? null : LINE_REACTIONS.map(kind => { const word = t(locale, FELT[kind].word);
       return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-pressed={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || leaving || felt !== null}
         onClick={event => { from.current = event.currentTarget.querySelector('.waka-face')!.getBoundingClientRect(); onFeel(kind); }}>
         <Face of={kind} play={0} />{words ? <small aria-hidden="true">{word}</small> : null}
       </button>; })}
-    {felt && !leaving ? <FeltMark key={felt} kind={felt} locale={locale} from={from} beside={group} unheard={unheard} onTakeBack={() => { back.current = felt; onFeel(null); }} /> : null}
+    {felt && !leaving && group ? <FeltMark key={felt} kind={felt} locale={locale} from={from} beside={group} unheard={unheard} onTakeBack={() => { back.current = felt; onFeel(null); }} /> : null}
   </span>;
 }
 
 /** What they felt, on the corner of the bubble that says it. It is drawn into whichever bubble stands
     over WAKA, so no kind of bubble has to know of it. `from`: where they pressed it, once. */
-function FeltMark({ kind, locale, from, beside, unheard, onTakeBack }: { kind: LineReactionKind; locale: SupportedLocale; from: { current: DOMRect | null }; beside: { current: HTMLElement | null }; unheard?: boolean; onTakeBack: () => void }) {
+function FeltMark({ kind, locale, from, beside, unheard, onTakeBack }: { kind: LineReactionKind; locale: SupportedLocale; from: { current: DOMRect | null }; beside: HTMLElement; unheard?: boolean; onTakeBack: () => void }) {
   const at = useRef<HTMLButtonElement>(null), [place, setPlace] = useState<Element | null>(null), [flew] = useState(() => from.current !== null);
   /* Every time: a bubble is drawn anew when its words change. */
   useLayoutEffect(() => {
-    let over = beside.current?.closest('.waka-under')?.previousElementSibling ?? null, body: Element | null = null;
+    let over = beside.closest('.waka-under')?.previousElementSibling ?? null, body: Element | null = null;
     for (; over && !body; over = over.previousElementSibling) body = over.querySelector('.jar-char-bubble-body');
     if (body !== place) setPlace(body);
   });
