@@ -204,7 +204,9 @@ describe('what they did on another device', () => {
   });
   it('put right: their words stand in its place, on its dot', async () => {
     await opens(1); HAS.rows = [row('a', A, 0), row('b', 'I trust whoever stays late.', 1, { old: B }), row('c', C, 2)];
-    await check(); expect(says().dot).toBe(1); expect(sentence()).toContain('I trust whoever stays late.'); expect(world.container.querySelector('.jar-char-bubble s, .jar-char-bubble del')?.textContent ?? B).toContain(B);
+    await check(); expect(says().dot).toBe(1); expect(sentence()).toContain('I trust whoever stays late.'); 
+    const saysOld = [...world.container.querySelectorAll('*')].filter(node => [...node.childNodes].some(one => one.nodeType === 3 && one.textContent!.includes(B)));
+    expect(saysOld.map(node => node.className), 'the old words stand crossed out beside theirs, and nowhere else').toEqual(['waka-reading-old']);
   });
   it('put right, and the reading written again since', async () => {
     await opens(1); lands([row('n', NEW, 0)]); HAS.before.r1 = [row('a', A, 0), row('b', 'I trust whoever stays late.', 1, { old: B }), row('c', C, 2)];
