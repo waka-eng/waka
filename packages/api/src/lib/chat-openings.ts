@@ -33,7 +33,7 @@ import { lineIsKorean } from './save-reaction-gates.js';
 import type { ConversationReference } from '../db/index.js';
 import type { ReadyAnswers } from '../db/schema-chat-openings.js';
 import type { ConversationOpenerInput, ConversationReplyInput, ModelProvider, NextQuestionsResult } from './model-provider.js';
-import { unshownLiveLines } from './old-form.js';
+import { unshownLiveLines } from './unshown-lines.js';
 import { theirWordsFor } from './person-answers.js';
 import { personalEntryReadable, personalPrincipleReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';

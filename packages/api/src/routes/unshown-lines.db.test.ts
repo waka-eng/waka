@@ -1,5 +1,5 @@
 /** A LINE HOME DOES NOT SHOW BEHIND THE FIRST IS QUOTED NOWHERE ELSE (founder, 2026-12-30;
- * `lib/old-form.ts`).
+ * `lib/unshown-lines.ts`).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `authMiddleware`, which supplies owned sessions.
  * The routes and every reader are real, on disposable SQL. All words are invented. */

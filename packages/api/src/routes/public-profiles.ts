@@ -29,7 +29,7 @@ import {
   type TopOfMindEntryType,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { unshownLiveLines } from "../lib/old-form.js";
+import { unshownLiveLines } from "../lib/unshown-lines.js";
 import { theirWordsFor } from "../lib/person-answers.js";
 import { personalEntryReadable, projectPersonalEntries } from "../lib/personal-output.js";
 import { normalizeSupportedLocale, type SupportedLocale } from "../lib/locales.js";

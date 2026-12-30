@@ -6229,7 +6229,7 @@ rule for the first line, and the same words under another name one press away.**
 longer shown behind the first, nor takes a turn as the first; by its words, so one written tomorrow is held to it too. It is
 stored, stays in 그동안 든 생각, and is left alone when they pinned, kept, rewrote, said yes to or felt something at it. **Whoever
 else says a line asks the same**: the public page, their agents, a chat, the questions written ahead, a line for others.
-**Held by** `old-form` (both). **Look next** at the first line itself: an old one that hedges keeps its place until the new writer.
+**Held by** `old-form`, `unshown-lines`. **Look next** at the first line itself: an old one that hedges keeps its place until the new writer.
 
 ## How to use this
 

@@ -61,7 +61,7 @@ import { inspirations, principles, signals, topOfMindEntries, topOfMinds } from 
 import { mayComeBack } from './brought-back.js';
 import type { getDb } from './db.js';
 import { hiddenLineIds } from './hidden-lines.js';
-import { notBehindIds } from './old-form.js';
+import { notBehindIds } from './unshown-lines.js';
 import { answerLineKey, ANSWER_WINDOW_DAYS, isTheSameSentence, type CorrectedLine, type PersonAnswers } from './person-answers.js';
 import { personalEntrySupportCurrent, personalPrincipleReadable, personalSignalReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';

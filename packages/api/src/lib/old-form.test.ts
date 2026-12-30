@@ -3,7 +3,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. Every line is invented. */
 import { describe, expect, it } from 'vitest';
 
-import { butTheFirst, notBehind } from './old-form.js';
+import { notBehind } from './old-form.js';
+import { butTheFirst } from './unshown-lines.js';
 
 describe('a line said the old way', () => {
   it.each(['화분은 창가보다 부엌에서 더 오래 갈지도 몰라요. 물 주는 사람이 거기 있으니까요.', '아마 비 오는 날이 더 잘 써지는 것 같아요.', '만약 가게를 연다면 아침부터예요.', '먼저 물어봐도 돼요.',
