@@ -46,6 +46,8 @@ export interface Ramp {
   /** The companion's own matte body, lit and shaded. */
   bodyLit: [number, number, number];
   bodyShade: [number, number, number];
+  /** Its hands, for somebody in a colour of their own; otherwise the ivory every creature has. */
+  nub?: [number, number, number];
 }
 
 /**

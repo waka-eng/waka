@@ -17,8 +17,9 @@
  * WHAT IS KEPT once it is dealt with, for a year: which act, who, and when; and who read it, by day. The copy goes in the
  * same write (the database does it). Nobody reported is told, except somebody stopped,
  * and they are told only that (`PEOPLE_STOPPED`). The reporter is told nothing either.
- * One nobody dealt with loses its words at 90 days and stands here without them: it is
- * never gone unread in silence.
+ * One nobody dealt with loses its words at 90 days and stands here without them,
+ * so it is never gone unread in silence, until a year after it was made. A stop or a
+ * block outlives the report it came from.
  */
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 

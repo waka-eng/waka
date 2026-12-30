@@ -2394,7 +2394,16 @@ the pair lays its cards by itself, so it takes only what was judged clear in the
 has judged is offered by the lists (`fit-to-show.ts`) and only a yes is left out. So it is with the
 lines of a film, which they pick too (`lib/reports.ts`).
 
-**Where they go by choice nothing changes:** its own page, 비슷한 메모, search, a chat on it. That
+**At home a no is needed too** (2026-12-30), wherever WAKA says something of theirs back by itself. A
+line of yesterday's comes back only when every inspiration of that day was judged no (`mayRecall`). A
+new one is joined to an earlier one only when it was judged no, and the earlier one too; in a written
+line either may be from before anybody was asked (`JUDGED_SINCE`), if our lists find nothing in it. A yes
+ends "잘 들었어요" over their words, and puts off "캡처나 메모도 있죠?" for a day (`later`, beside `still`,
+told to the person's own page only). The risk that stays: an old one that speaks of pain in words no list
+knows, which nobody has judged, can still be named in a line written about another.
+
+**Where they go by choice nothing changes:** its own page, search, a chat on it. Only 비슷한 메모 is not
+there, on its page or with it on another's: nobody asked for that. That
 chat begins with their words and WAKA waits: no opener is asked for. A reply does not
 bring one into a talk of something else: "아빠한테 맞았다" stays out while they ask what to give
 아빠 for his birthday. It comes when what they wrote is about that very thing: a word in both that

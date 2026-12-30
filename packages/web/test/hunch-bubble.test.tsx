@@ -40,7 +40,7 @@ vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
     visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
   createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined), fetchAnotherHunch: vi.fn(async () => HUNCH.now),
-  fetchInspiration: vi.fn(async (id: string) => ({ id, text: FACTS.inspirations.find(row => row.id === id)?.text ?? '' })) }));
+  fetchInspiration: vi.fn(async (id: string) => ({ mayRecall: true, id, text: FACTS.inspirations.find(row => row.id === id)?.text ?? '' })) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -329,6 +329,12 @@ it('with nothing left it says so lightly, with one easy thing to do, and never t
   expect(world.container.querySelectorAll('.jar-char-bubble-act').length).toBeGreaterThan(0);
   if (act_('Not now')) { await act(async () => act_('Not now')!.click()); await settle(); }
   expect(bubble()).toContain('Nothing to say today'); expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Pick my last screenshot']);
+});
+it('says nothing light, and offers nothing, on a day home is not to ask for more', async () => {
+  HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
+  localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1');
+  world = await mountWorld(FACTS, { still: 'later' } as never); await settle();
+  expect(bubble()).not.toBe(''); expect(bubble()).not.toContain('Nothing to say today'); expect(act_('Pick my last screenshot')).toBeFalsy();
 });
 it('a question that has stood first for its three days is not first on a fourth, under any name', async () => {
   const asks = 'You keep what is about to go quiet.';
