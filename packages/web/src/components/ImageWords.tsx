@@ -1,33 +1,32 @@
 /**
- * ═══ "THE WORDS I READ" (design E3, E3′) ═══════════════════════════════════
+ * ═══ THE WORDS HEARD IN A RECORDING ═══════════════════════════════════════
  *
- * The words the server read off a screenshot, quoted under it with a Fix, so
- * a person can see it understood.
+ * Folded behind one row under the recording, with a way to correct them; open
+ * when the recording is all there is (`HeardWords`). A recording cannot be read,
+ * so its words are for the person.
  *
- *   reading     — a quiet "Reading the words…".
- *   ready       — the words, quoted, with Fix when they may be edited.
- *   unreadable, retrying, failed — nothing (founder, 2026-11-12).
- *
- * Shared by the notepad (where a dev build can preview it) and a saved note,
- * which is where the words actually arrive — they are read after the save.
+ * A PICTURE'S ARE NOT HERE (founder, 2026-12-30: "its for waka to read whats in
+ * screenshot to capture inspiration"). WAKA goes on reading them, for its own
+ * thoughts, for search and for the row in 내 영감; under the picture they were
+ * the picture said twice.
  */
 import { useEffect, useRef, useState } from 'react';
 
 import { t, type SupportedLocale } from '../lib/locales';
-import type { ApiImageWordsSummary, ImageWordsStatus } from '../lib/api/attachments';
-import { useImageWords, type FixOutcome } from '../lib/use-image-words';
+import type { ImageWordsStatus } from '../lib/api/attachments';
+import type { FixOutcome } from '../lib/use-image-words';
 
 export interface ReadWords { status: ImageWordsStatus; text?: string }
 
-export function ReadWordsQuote({ words, locale, onFix, disabled, kind = 'read', startsOpen = false }: {
-  /** Read off a picture, or heard in a recording. */ kind?: 'read' | 'heard'; startsOpen?: boolean;
+export function ReadWordsQuote({ words, locale, onFix, disabled, startsOpen = false }: {
+  startsOpen?: boolean;
   words: ReadWords; locale: SupportedLocale;
   /** Absent: Fix is not offered (another account's view, a read-only session). */
   onFix?: (text: string) => Promise<FixOutcome>;
   disabled: boolean;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const label = say(kind === 'heard' ? 'worldTranscript' : 'worldReadWordsLabel');
+  const label = say('worldTranscript');
   const [fixing, setFixing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -36,11 +35,7 @@ export function ReadWordsQuote({ words, locale, onFix, disabled, kind = 'read', 
   /* Opened at the foot of a phone, the words were under the bar. */
   const shown = useRef<HTMLDivElement>(null), pressed = useRef(false);
   useEffect(() => { if (open && pressed.current) shown.current?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }); }, [open]);
-  /* ═══ A PICTURE WHOSE WORDS COULD NOT BE READ SAYS NOTHING ABOUT IT
-     (founder, 2026-11-12: of "I couldn't make out the words. Which line
-     stuck?" under a photo saved with no words, "don't write this thing") ═══
-     The photo stands on its own, large. Unreadable, failed or retrying, the
-     words line is simply not drawn: no question, no field, no retry. */
+  /* Nothing heard: nothing drawn. The recording stands on its own. */
   if (words.status === 'unknown' || words.status === 'unreadable' || words.status === 'retrying' || words.status === 'failed') return null;
   const send = async () => {
     if (!onFix || fixing === null || !fixing.trim()) return;
@@ -55,11 +50,7 @@ export function ReadWordsQuote({ words, locale, onFix, disabled, kind = 'read', 
   const act = onFix ? (fixing === null
     ? <button type="button" className="waka-note-read-act" disabled={disabled} onClick={() => { setNote(''); setFixing(words.text ?? ''); }}>{say('worldReadWordsFix')}</button>
     : <button type="button" className="waka-note-read-act" disabled={disabled || busy || !fixing.trim()} onClick={() => { void send(); }}>{say('worldReadWordsFixDone')}</button>) : null;
-  if (words.status === 'reading') return <div className="waka-note-read"><p className="waka-note-read-quiet" role="status">{say(kind === 'heard' ? 'worldTranscriptTranscribing' : 'worldReadWordsReading')}</p></div>;
-  /* ═══ FOLDED (founder, 2026-12-28, of a screenshot with all its words
-     again under it: "so messy design … so messy and long") ═══ The picture
-     is what was saved and it already says them. One quiet row opens the
-     words, to read large or to correct. */
+  if (words.status === 'reading') return <div className="waka-note-read"><p className="waka-note-read-quiet" role="status">{say('worldTranscriptTranscribing')}</p></div>;
   return <div ref={shown} className="waka-note-read">
     <button type="button" className="waka-note-read-label" aria-expanded={open} disabled={busy}
       onClick={() => { if (open) { setFixing(null); setNote(''); } pressed.current = true; setOpen(!open); }}>
@@ -72,16 +63,4 @@ export function ReadWordsQuote({ words, locale, onFix, disabled, kind = 'read', 
       {act}
     </> : null}
   </div>;
-}
-
-/** A saved image's words, read from the server and kept current. */
-export function SavedImageWords({ attachmentId, locale, readOnly = false, inline }: { attachmentId: string; locale: SupportedLocale; readOnly?: boolean;
-  /** The words the inspiration's detail already carried, when it did. */
-  inline?: ApiImageWordsSummary | null }) {
-  const { words, fix } = useImageWords(attachmentId, inline);
-  /* Unknown: a reading too old to say which part is words. Nothing to show. */
-  if (!words || words.status === 'unknown') return null;
-  const mayWrite = !readOnly && words.canEdit;
-  return <ReadWordsQuote words={{ status: words.status, text: words.text ?? undefined }} locale={locale}
-    onFix={mayWrite ? fix : undefined} disabled={false} />;
 }

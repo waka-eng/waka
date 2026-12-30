@@ -1,6 +1,6 @@
-/* Every word WAKA can say, as the app holds them (`src/lib/i18n/whole.ts`): the
-   first screen's parts read `lib/i18n`, which is only handed its words. */
-import "../src/lib/i18n/whole";
+/* Every word WAKA can say, as the app holds them once both languages
+   are in (`src/lib/i18n/words.ts`). */
+import "./helpers/whole-words";
 
 // Node 25 exposes an experimental global localStorage placeholder when
 // --localstorage-file is unset. In Vitest+jsdom, that can shadow jsdom's

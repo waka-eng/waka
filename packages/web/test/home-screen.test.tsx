@@ -8,7 +8,8 @@
  * `navigator.clipboard`, because which browser a page stands in is read from
  * the first two and an address is copied through the third; and Chrome's
  * `beforeinstallprompt`, which jsdom never sends. The page, the offer, the
- * sign-in screen and the rules are the shipped ones.
+ * sign-in screen and the rules are the shipped ones. `helpers/whole-words` only puts the
+ * words of both languages in again after a reload, as the app has them.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -33,7 +34,7 @@ const DESK = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTM
 let host: HTMLDivElement, root: Root, lib: typeof Lib;
 const set = new Set<string>();
 const say = (name: string, value: unknown) => { set.add(name); Object.defineProperty(window.navigator, name, { value, configurable: true }); };
-beforeEach(async () => { vi.resetModules(); localStorage.clear(); localStorage.setItem('waka.ui.locale', 'ko-KR'); STATE.signedIn = true; STATE.hasPassword = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); lib = await import('../src/lib/home-screen'); lib.watchForHomeScreen(); });
+beforeEach(async () => { vi.resetModules(); await import('./helpers/whole-words'); localStorage.clear(); localStorage.setItem('waka.ui.locale', 'ko-KR'); STATE.signedIn = true; STATE.hasPassword = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); lib = await import('../src/lib/home-screen'); lib.watchForHomeScreen(); });
 afterEach(() => { act(() => root.unmount()); host.remove(); for (const name of set) delete (window.navigator as unknown as Record<string, unknown>)[name]; set.clear(); });
 
 let at = '';
@@ -68,7 +69,7 @@ it('keeps Chrome from asking on arrival, asks once inside the press, and any ans
   expect(lib.homeScreenOffer()).toBe('ask');
   expect(await lib.askThePhone()).toBe(false); expect(event.prompt).toHaveBeenCalledTimes(1);
   chromeAsks(); expect(lib.homeScreenOffer(), 'a no was asked again').toBeNull();
-  vi.resetModules(); const later = await import('../src/lib/home-screen'); expect(later.homeScreenOffer(), 'and after a reload').toBeNull();
+  vi.resetModules(); await import('./helpers/whole-words'); const later = await import('../src/lib/home-screen'); expect(later.homeScreenOffer(), 'and after a reload').toBeNull();
   say('userAgent', SAFARI); expect(later.homeScreenWay(), 'Settings lost the way').toBe('by-hand');
 });
 

@@ -20,6 +20,9 @@ pnpm --filter @waka/mobile build:ios:dev
 pnpm --filter @waka/mobile build:android:dev
 ```
 
+**iPhone build stops in `ShareToWaka`, `SharedStore` or `SharedInPlugin`?** Run `node scripts/without-share-extension.mjs`
+in `packages/mobile` and build again ([why](#building-for-an-iphone)).
+
 Run builds sequentially: both native projects consume the selected `www` bundle.
 Each build first compiles/syncs the shared app. Receipts are under `.build/`;
 Android APKs are in `android/app/build/outputs/apk/`. Install the App.app/APK
@@ -143,6 +146,79 @@ is read. Android's channel is `people`, which the manifest names as the default.
 
 `@capacitor/share` 8.0.4 (MIT, 41 kB) opens the phone's own sheet for a picture
 of home, a drawn card and the export. A web view has no download.
+
+## WAKA in the phone's own share menu
+
+Words, a link and pictures from any app. The phone's half only puts them down in
+the app's own folder; `packages/web/src/lib/shared-in.ts` carries them to `/share`,
+the page the website's share menu uses, so there is one set of rules: private,
+offered on home, nothing sent before Save, a chat with somebody else's words
+refused, a picture kept for nobody.
+
+- **Android** (`SharedInPlugin.java`): pressing WAKA opens it, and home asks.
+  Another app may send anything, so only pictures are copied, six at most, 25 MB
+  each, never from a file address or WAKA's own provider. With nobody signed in no
+  picture is copied: the sign-in page says to sign in and share it once more, and
+  words wait ten minutes, as on the website. What comes while somebody signed in
+  answers the first questions waits an hour at most. The other app is read on a
+  thread of its own: signing out, an ended session and another account stop it and
+  wait for nothing, and one share has a minute to be handed over.
+- **iPhone** (`ios/App/ShareToWaka`, with `SharedStore.swift` in both targets): an
+  extension may not open its app. It says that nothing is saved yet and that home
+  will ask, and home does when WAKA is next opened with nothing in front of it. It
+  keeps nothing unless somebody is signed in, and signing out empties it. While that
+  person is signed in, theirs waits with no limit in time. A chat
+  with somebody else's words lies in that folder until WAKA is opened, and is then
+  refused and removed: the reader that knows a chat is in the page, not here.
+- **A session that ended by itself**, on both: when WAKA opens and learns that nobody
+  is signed in, what was shared under an account goes, pictures and words, and the
+  sign-in page says to share it once more. Only words shared with nobody signed in
+  (Android) wait on.
+- **300 MB in all** may wait in that folder, on both. Past it the newest is refused in
+  words, and nothing that waited is dropped.
+
+Xcode's own setting names given on the command line reach every target. Use
+`WAKA_APP_ID`, `WAKA_APP_NAME`, `WAKA_APP_INFOPLIST`, `WAKA_APP_ENTITLEMENTS` and
+`WAKA_SHARE_ENTITLEMENTS`, as `scripts/native-build.mjs` does.
+
+### Building for an iPhone
+
+**IF THE SHARE EXTENSION DOES NOT COMPILE OR SIGN, TAKE IT OUT AND GO ON.** Its Swift
+has never been compiled. From `packages/mobile`:
+
+```sh
+node scripts/without-share-extension.mjs
+```
+
+The app then builds as it did before, and only WAKA in the share sheet is missing.
+`git checkout ios` puts it back. By hand it is these lines:
+
+- `project.pbxproj`, the App target: `Embed Foundation Extensions` in `buildPhases`,
+  `PBXTargetDependency` in `dependencies`, and `SharedInPlugin.swift` and
+  `SharedStore.swift` in its Sources
+- `App/WakaViewController.swift`: the line with `SharedInPlugin()`
+- `App/App.entitlements`: the application-groups key and its array
+- `App/Info.plist`: `WakaShareGroup` and its line
+
+Before a build with it is signed, at developer.apple.com/account, Identifiers: an
+App Group `group.im.waka.app`; an App ID `im.waka.app.share`; App Groups turned on for both `im.waka.app` and
+`im.waka.app.share`, each with that group chosen. For the dev app the same with
+`im.waka.app.dev`.
+
+### What has not been seen
+
+The Java was compiled against Android 15's classes, and `test/shared-in-java` runs
+it with stand-ins for the phone around it. The Swift has never been compiled: only
+its grammar and the project file's references were checked. No share has been made
+on a phone.
+
+Only a Mac can show: that the extension and the app compile and are signed with one
+group; that the archive is accepted. Only an iPhone: that WAKA is in the sheet for
+Safari, Photos, Notes and a chat app; the extension's look, its languages, large
+text and VoiceOver; HEIC and a 25 MB picture within an extension's memory; that home
+asks after WAKA is opened, both already running and not. Only an Android phone: the
+same apps with WAKA open, closed and removed from the recent apps; pictures from a
+cloud album; that reopening from the recent apps does not ask twice; Samsung's menu.
 
 ## Public link associations
 

@@ -44,6 +44,8 @@ async function person() {
   app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware }));
   const save = async (text: string, days: number) => (await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},now()-${`${days} days`}::interval) RETURNING id`)[0]!.id as string;
   const old = await save(OLD, 30), own = await save(OWN, 0.1);
+  /* Both have been read, and are nothing to leave alone (`tender.ts`): only then is one joined to the other. */
+  await t.sql`UPDATE inspirations i SET tender=false, tender_revision=r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id=i.id AND i.profile_id=${profileId}`;
   await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${profileId},${own},${WHY},${[old]})`;
   const send = (body: unknown, id = own) => app.request(`/api/inspirations/${id}/reaction/closer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   app.route('/api/hunches', createHunchRoutes({ getDatabase: () => t.db as never, authMiddleware }));

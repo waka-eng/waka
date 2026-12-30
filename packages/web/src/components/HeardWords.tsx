@@ -33,7 +33,7 @@ export function HeardWords({ id, locale, alone }: { id: string; locale: Supporte
     return () => { control.abort(); window.clearTimeout(timer); };
   }, [id]);
   if (!row) return null;
-  if (row.status === 'pending') return <ReadWordsQuote kind="heard" words={{ status: 'reading' }} locale={locale} disabled={false} />;
+  if (row.status === 'pending') return <ReadWordsQuote words={{ status: 'reading' }} locale={locale} disabled={false} />;
   if (!row.effectiveText?.trim()) return null;
   const fix = async (correction: string): Promise<FixOutcome> => {
     try { setRow(await correctAttachmentTranscript(id, { revision: row.revision, correction })); return 'saved'; }
@@ -43,5 +43,5 @@ export function HeardWords({ id, locale, alone }: { id: string; locale: Supporte
       return 'changed';
     }
   };
-  return <ReadWordsQuote kind="heard" startsOpen={alone} words={{ status: 'ready', text: row.effectiveText }} locale={locale} onFix={row.canEdit ? fix : undefined} disabled={false} />;
+  return <ReadWordsQuote startsOpen={alone} words={{ status: 'ready', text: row.effectiveText }} locale={locale} onFix={row.canEdit ? fix : undefined} disabled={false} />;
 }

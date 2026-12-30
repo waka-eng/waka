@@ -1659,8 +1659,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    under the bar. One gap between them (`--sp-8`); the page's foot keeps
    the bar's height and its offset clear, so the last one ends above it. */
 .waka-over--note .waka-note-picture { width: 100%; max-width: var(--bar-width); margin: 0 auto var(--sp-8); }
-/* What was read off it, in the same column (declared here, before the
-   phone's column rule, for the same reason as the picture). */
+/* What was heard in a recording, in the same column (declared here, before
+   the phone's column rule, for the same reason as the picture). */
 .waka-over--note .waka-note-read { width: 100%; max-width: var(--bar-width); margin-inline: auto; box-sizing: border-box; scroll-margin-bottom: calc(var(--sp-72) + var(--sp-40) + env(safe-area-inset-bottom)); }
 /* Under a recording it is in that column already. */
 .waka-over--note .jar-saved-attachments .waka-note-read.waka-note-read { width: 100%; }
@@ -2336,6 +2336,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-week-hero > .waka-ground-being { scale: 0.7; margin-block: calc(var(--being) * -1.72) calc(var(--being) * -1.56); }
   .waka-week-lines { margin-top: calc(-1 * var(--sp-28)); }
 }
+/* MEASURED at 320x568: the third answer stood alone on a second row, in the fade over the bar. */
+@media (max-width: 359px) { .waka-week-hero .jar-char-bubble-acts { gap: var(--sp-4); } .waka-week-hero .jar-char-bubble-act { padding-inline: var(--sp-10); } }
+/* MEASURED at 844x390: the answers stood in the same fade. The row over them is empty there (its "<" is at the foot). */
+@media (max-height: 500px) and (min-width: 600px) { .waka-cohort-week { padding-top: calc(var(--sp-8) + env(safe-area-inset-top)); } .waka-week-hero { margin-top: calc(-1 * var(--sp-44)); } }
 /* THE BAR ON A PAGE ENDS WHERE THE PAGE ENDS (2026-12-28): the way back at the
    column's start, as on every page, the save at its end, as the past chats'
    door. The pill still hugs its words. It stood on the centre line beside a
@@ -9311,14 +9315,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    creature says is; the two quiet answers a step softer than the first. */
 .waka-ask--bubble { align-self: stretch; align-items: center; gap: var(--sp-4); }
 .waka-ask--bubble .waka-ask-words { text-align: center; }
-/* What it came from is a press on the sentence, which wears the mark a
-   statement on Principles has (`.waka-held-words`), in the bubble's ink. */
-.waka-ask-from { appearance: none; -webkit-appearance: none; margin: 0; padding: 0; border: 0; background: none; font-weight: inherit; }
-.waka-ask-from::after {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 0.14em var(--sp-6); transform: rotate(-45deg);
-  border: solid color-mix(in srgb, var(--waka-on-light) 45%, transparent); border-width: 0 1.5px 1.5px 0;
-}
-.waka-ask-from:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent) !important; outline-offset: var(--sp-4); border-radius: var(--sp-6); }
 .waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 16rem); }
 /* What their own words win over: one more line of the same field, a step
    back in light, and the ask is its placeholder (phase 4). */
@@ -9446,7 +9442,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-said { max-width: 100%; margin: 0; color: var(--moon-warm); font-family: var(--waka-face); font-size: var(--t-read); font-weight: 400; line-height: 1.55; text-shadow: var(--glow-lit); text-wrap: balance; overflow-wrap: anywhere; }
 .waka-line-old { max-width: 100%; margin-bottom: var(--sp-12); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-line-asks { flex: none; display: grid; justify-items: center; gap: var(--sp-4); padding: var(--sp-12) 0; }
-.waka-line-ask { box-sizing: border-box; max-width: 100%; min-height: var(--sp-44); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r); background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; cursor: pointer; }
+/* WHAT IS ASKED STANDS WITH THE WORDS IT IS ABOUT (2026-12-30), a clear night over the bar: against the bar it was a
+   second row of presses. MEASURED at 390x844 and 320x568. Where one press brings another inspiration it keeps its
+   place instead, so the next press is under the same thumb. */
+.waka-over--line > .waka-line-asks { padding-bottom: var(--sp-24); }
+.waka-over--line:not([data-turned]):not(:has([data-beside])):has(> .waka-line-asks) > .waka-line-body { flex: 0 1 auto; margin-top: auto; }
+.waka-over--line:not([data-turned]):not(:has([data-beside])):has(> .waka-line-asks) > .waka-line-made { margin-bottom: 0; }
+.waka-over--line:not([data-turned]):not(:has([data-beside])) > .waka-line-asks { margin-bottom: auto; }
+/* The pill every answer to WAKA is (`.jar-char-bubble-act`): 44 to a thumb, 36 drawn. */
+.waka-line-ask { position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; max-width: 100%; min-height: var(--bubble-act-h); margin: 0; padding: var(--sp-4) var(--sp-16); border: 0 solid transparent; border-block-width: var(--sp-4); border-radius: calc(var(--bubble-act-h) / 2); background: none; background-clip: padding-box; color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-act); line-height: 1.4; text-align: center; text-wrap: balance; cursor: pointer; }
+.waka-line-ask::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--ask-ring); pointer-events: none; }
 /* Their next question about a principle, in its own words; the row under it says what a press gives. */
 .waka-line-next { margin: var(--sp-6); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; }
 .waka-line-aside { min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer; }
@@ -9618,7 +9623,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-held-foot { position: relative; z-index: 1; }
 /* THE QUESTION IN THE CREATURE'S BUBBLE, with the saves it stands on: wide
    enough for two saves side by side, never wider than the column. */
-.waka-held-asks { box-sizing: border-box; max-width: min(100%, 26rem); }
+/* MEASURED at 320x568: as wide as the column, its light was cut square where the page clips. */
+.waka-held-asks { box-sizing: border-box; max-width: min(100% - var(--sp-24), 26rem); }
 /* ═══ A PHONE ON ITS SIDE: WAKA STANDS BESIDE WHAT IT SAYS AND HOLDS ═══
    MEASURED at 844x390 (390x844 upright is untouched): over what it says it
    took 200 of the 300px there are, so a question left it a slice of its
@@ -9635,7 +9641,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   :is(.waka-principles, .waka-ground) > .waka-ground-hero { display: contents; }
   .waka-ground-hero > .waka-ground-being.waka-ground-being { grid-column: 1; grid-row: 1; margin: calc(var(--being) * -1.5); }
   .waka-ground-hero > .waka-ground-bubble.waka-ground-bubble { grid-column: 2; grid-row: 1; justify-self: start; min-width: 0; margin: 0; }
-  .waka-principles > .waka-held-hero:has(> .waka-ground-bubble) ~ *, .waka-ground > .waka-ground-card { grid-column: 2; grid-row: 2; }
+  .waka-principles > .waka-held-hero:has(> .waka-ground-bubble) ~ *, .waka-ground > .waka-ground-card { grid-column: 2; grid-row: 3; }
+  /* What can be done stands under the words it is about: in WAKA's column it made that as wide as its three answers,
+     and the week's sentence ran to five lines over them (2026-12-30). */
+  .waka-ground-hero > .waka-under-flow.waka-under-flow { grid-column: 2; grid-row: 2; justify-self: start; display: flex; align-items: center; gap: var(--sp-8); }
+  .waka-ground-hero > .waka-under-flow.waka-under-flow > .waka-hand { position: static; order: 1; flex: none; width: auto; }
+  .waka-ground-hero > .waka-under-flow.waka-under-flow > .jar-char-bubble-acts { flex: none; width: auto; flex-wrap: nowrap; }
   .waka-principles > .waka-held-hero:not(:has(> .waka-ground-bubble)) ~ * { grid-column: 2; grid-row: 1; }
   /* It keeps its place as the list goes by. */
   .waka-principles > .waka-held-hero:not(:has(> .waka-ground-bubble)) > .waka-ground-being { align-self: start; position: sticky; top: calc(var(--being) * -1.5 + var(--sp-40)); }

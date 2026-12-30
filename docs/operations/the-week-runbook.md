@@ -153,8 +153,10 @@ has no dollar ceiling, only the hourly limits.
 
 **One person's hour.** About ten saves an hour are answered as they come
 (`MODEL_BUDGET_JOBS_PER_ACCOUNT`, 60 jobs; a save starts six or seven). Past that everything is
-kept, and what WAKA says about it, chat replies too, waits until the hour frees.
-Nothing on the phone says so.
+kept, and what WAKA says about it waits until the hour frees. The last ten of the
+sixty are for somebody who is waiting: a chat reply, and the line about the newest
+thing saved. So a talk after ten pictures is answered, for about ten turns. Past
+those it waits too, and nothing on home says so.
 
 **What no alert will tell you.** A phone that never reaches the server (venue
 wifi) is invisible to us, and so is a queue no worker is looking at. That is
