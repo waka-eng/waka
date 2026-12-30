@@ -39,6 +39,7 @@ import { comeIn, openChat, turnAwayFound } from "./people-chats.js";
 import { all, DEALT_DAYS, drawColour, GONE, HELD_DAYS, holdChat, inOne, no, one, peopleAvailable, REPORT_DAYS, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
 import { checkWords, nameShown } from "./people-held.js";
 import { standingLines } from "./people-lines.js";
+import { clearOfTender } from "./tender.js";
 import { tell } from "./people-tellings.js";
 import { colourView, plainWords, topicView, type ColourView, type PeopleLocale } from "./people-words.js";
 import { signalRefused } from "./signal-refusal.js";
@@ -79,6 +80,14 @@ async function liveThoughts(db: Db, profileId: string): Promise<Array<{ id: stri
     .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, "live"), sql`${topOfMindEntries.dismissedAt} IS NULL`)).orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id));
   return rows.filter((row) => !hidden.has(row.id)).map(({ id, line }) => ({ id, line }));
 }
+/** Of these, the ones WAKA may hold out as a line for others: every save under it judged, and none a tender one. They may type what they like. */
+async function offeredThoughts(db: Db, profileId: string, thoughts: Array<{ id: string; line: string }>): Promise<Array<{ id: string; line: string }>> {
+  if (!thoughts.length) return [];
+  const clear = new Set(all<{ id: string }>(await db.execute(sql`SELECT e.id FROM top_of_mind_entries e WHERE e.id = ANY(${uuids(thoughts.map((one) => one.id))})
+    AND NOT EXISTS (SELECT 1 FROM inspirations i WHERE i.profile_id = ${profileId}::uuid AND NOT ${clearOfTender("i")} AND CASE WHEN jsonb_typeof(e.ground_save_ids) = 'array' AND jsonb_array_length(e.ground_save_ids) > 0
+      THEN e.ground_save_ids ? i.id::text ELSE EXISTS (SELECT 1 FROM top_of_mind_entry_signals c JOIN signal_evidence ev ON ev.signal_id = c.signal_id WHERE c.entry_id = e.id AND ev.inspiration_id = i.id) END)`)).map((row) => row.id));
+  return thoughts.filter((one) => clear.has(one.id));
+}
 /** The name people in their program read, which is the one on their profile; null for somebody in none. */
 const nameInProgram = async (db: Db, profileId: string): Promise<string | null> =>
   all<{ name: string }>(await db.execute(sql`SELECT p.name FROM profiles p WHERE p.id = ${profileId}::uuid AND EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort' WHERE gm.profile_id = p.id)`))[0]?.name ?? null;
@@ -89,7 +98,7 @@ export async function readFinding(db: Db, profileId: string, locale: PeopleLocal
   const from = row?.entryId ? (await db.select({ body: topOfMindEntries.body }).from(topOfMindEntries).where(eq(topOfMindEntries.id, row.entryId)))[0]?.body : undefined;
   return { finding: { on: row?.enabled ?? false, line: standing, revision: row?.lineRevision ?? 0, lineGone: Boolean(row && row.lineRevision > 0 && !standing && (row.line || row.lineFell)),
     thoughtChanged: Boolean(standing && from !== undefined && thoughts.length && !thoughts.some((thought) => thought.line === from)) },
-  offer: !row && await meaningReady(db, profileId), thoughts: thoughts.slice(0, 5),
+  offer: !row && await meaningReady(db, profileId), thoughts: (await offeredThoughts(db, profileId, thoughts)).slice(0, 5),
   seenAs: { colours: SEEN_AS.map((key) => colourView(key, locale)), name: await nameInProgram(db, profileId) } };
 }
 export interface FindingChange { on: boolean; /** Absent: leave the line as it is. */ line?: string | null; /** The thought it was begun from. */ from?: string | null; revision: number; nightFrom: number | null }

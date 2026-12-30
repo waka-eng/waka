@@ -17,7 +17,8 @@ import { isRefused, saidNo, saysItAgain } from './said-no.js';
 import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, lineReactions, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
-import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
+import { loadLiftable, noneTender, notTender, reactionSayable } from './tender.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
 import type { HunchInput, HunchResult, ModelProvider } from './model-provider.js';
@@ -50,9 +51,9 @@ export const HUNCH_SAVE_CHARS = 500;
  * definition for the writer and for whether a read landing asks for a run. */
 async function hunchWindow(db: Pick<Db, 'select'>, profileId: string) {
   const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender()))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
-  const materials = await loadSaveMaterials(db, profileId, recent.map(row => row.id));
+  const materials = await loadLiftable(db, profileId, recent.map(row => row.id));
   return recent.flatMap(row => {
     const material = materials.get(row.id);
     return material && hasSaveMaterial(material) ? [{ ...row, material }] : [];
@@ -108,7 +109,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const whys = new Map((await db.select({ id: saveReactions.inspirationId, why: saveReactions.why }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids)))).map(row => [row.id, row.why]));
   const said = (await db.select({ line: saveReactions.line, id: saveReactions.inspirationId }).from(saveReactions)
-    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids))))
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), reactionSayable(profileId))))
     .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)).map(row => row.line).slice(0, HUNCH_SAID);
   for (const save of saves) { const why = whys.get(save.id); if (why) Object.assign(save, { why }); }
   const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
@@ -129,11 +130,11 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
     .innerJoin(lineReactions, and(eq(lineReactions.hunchId, hunches.id), eq(lineReactions.kind, 'me'))).where(eq(hunches.profileId, profileId)).orderBy(desc(lineReactions.createdAt)).limit(2);
   for (const { statement, saveIds } of felt) if (saveIds.length > 1 && saveIds.every(id => ids.includes(id))) kin.push({ statement, saveIds });
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
-    .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
+    .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined'), noneTender(profileId, sql`${hunches.inspirationIds}`)))
     .orderBy(desc(hunches.updatedAt)).limit(2);
   /* A thought about one of these they put right counts as a guess they did. */
   const right = await db.select({ body: saveReactions.closerTo, correction: saveReactions.closer }).from(saveReactions)
-    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), isNotNull(saveReactions.closerAt))).orderBy(desc(saveReactions.closerAt)).limit(2);
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), isNotNull(saveReactions.closerAt), reactionSayable(profileId))).orderBy(desc(saveReactions.closerAt)).limit(2);
   return {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     saves,
@@ -209,7 +210,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
        read cannot miss it. */
     if (await answeredSince(tx, input.profileId, mark)) return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt)));
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt), notTender())).for('share');
     if (cited.length !== result.inspirationIds.length) return 'skipped';
     await tx.update(hunches).set({ status: 'replaced', updatedAt: sql`now()` })
       .where(and(eq(hunches.profileId, input.profileId), eq(hunches.status, 'pending')));
@@ -224,8 +225,8 @@ export type HunchView = { id: string; body: string; inspirationIds: string[]; st
   asks: string[]; chatId: string | null; reaction?: LineReaction };
 
 const guessRow = { id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds };
-/** Every inspiration a guess rests on is still in memory; one deleted or edited took the guess with it. */
-const guessGrounds = sql`NOT EXISTS (SELECT 1 FROM unnest("hunches"."inspiration_ids") AS ground(id) WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.id = ground.id AND own.profile_id = "hunches"."profile_id" AND own.memory_excluded_at IS NULL))`;
+/** Every inspiration a guess rests on is still in memory, and none is one WAKA leaves alone (`tender.ts`); one deleted or edited took the guess with it. */
+const guessGrounds = sql`NOT EXISTS (SELECT 1 FROM unnest("hunches"."inspiration_ids") AS ground(id) WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.id = ground.id AND own.profile_id = "hunches"."profile_id" AND own.memory_excluded_at IS NULL AND ${notTender('own')}))`;
 /** The guesses a reaction keeps or brings back (`felt-thoughts.ts`), the newest press first, whether or not a newer
     one was written: 💓 says it stays a few days, and the next save must not make that untrue. None they refused or put right. */
 export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, felt: ReadonlyMap<string, GivenReaction>, no: Awaited<ReturnType<typeof saidNo>>): Promise<Array<{ id: string; body: string; inspirationIds: string[] }>> {
@@ -240,7 +241,7 @@ export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, fel
 export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profileId: string): Promise<HunchView | null> {
   if (await hasLiveReading(db, profileId)) return null;
   const [[newest], no, felt] = await together(() => db.select({ ...guessRow, createdAt: hunches.createdAt })
-    .from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'pending')))
+    .from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'pending'), noneTender(profileId, sql`${hunches.inspirationIds}`)))
     .orderBy(desc(hunches.createdAt)).limit(1), () => saidNo(db, profileId), () => readLineReactions(db, profileId));
   const kept = await feltGuesses(db, profileId, felt, no), read = !newest || Date.now() - newest.createdAt.getTime() > 86_400_000;
   /* Whose today it is only their phone knows; a day from the press is never less than theirs. */

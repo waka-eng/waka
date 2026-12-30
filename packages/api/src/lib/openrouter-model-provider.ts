@@ -258,7 +258,7 @@ export function createOpenRouterModelProvider(): ModelProvider {
         "WAKA_MODEL_EXTRACT",
         "signal_candidates",
       );
-      if (payload === MODEL_DECLINED) return { statements: [], category: null };
+      if (payload === MODEL_DECLINED) return { statements: [], category: null, tender: true };
       if (payload === null) throw new ModelDidNotAnswerError("signal extraction");
       return parseSignalCandidates(payload, input);
     },

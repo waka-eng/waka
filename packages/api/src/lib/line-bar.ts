@@ -23,6 +23,7 @@
 import { copiesSource, readingWords, sameStem, withoutQuotes } from './top-of-mind-quality.js';
 import { GENERIC_ASK } from './save-reaction-gates.js';
 import { madeUpAddress } from './made-up-address.js';
+import { TENDER_RULE } from './tender-words.js';
 
 /** The most saves one line rests on. */
 export const LEAD_MAX_SAVES = 3;
@@ -57,6 +58,8 @@ export const LINE_BAR_RULES = [
   '- One idea, in a sentence a friend would say out loud, with common verbs that go with their nouns. Two ideas squeezed into one sentence are neither: keep the better one.',
   '- An idea from a save in another language is said in plain words of the language you write in. In a Korean line never leave an English word in the middle of the sentence and never translate one word by word; say what it means the way a Korean friend would. Names stay as they are. (Both of these are made up, about nobody: never say either. Not this, a leftover word: "화분은 watering을 정해 두면 잎이 덜 처질지도 몰라요." This: "화분은 물 주는 날을 정해 두면 잎이 덜 처질지도 몰라요.")',
   '- Read it back as someone tired on a bus. Plain words a nineteen-year-old uses: if any word would make them stop, change it.',
+  /* 2026-12-29: "the largest thing at stake" is, too often, somebody's death. */
+  TENDER_RULE,
 ].join('\n');
 
 /**

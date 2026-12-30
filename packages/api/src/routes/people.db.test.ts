@@ -84,6 +84,13 @@ describe("turning it on, and the one line", () => {
     expect((await r.put("/finding", { on: true, line: "ok\u202Egnp.exe\u0000", revision: 2 })).json.finding.line, "plain text only").toBe("okgnp.exe");
   });
 
+  it("a thought is held out as my line only when all under it is judged and none of it tender; what I type or approved is mine", async () => {
+    const p = await person(), m = await mind(p), r = as(p), offered = async () => (await r.state()).thoughts.map((one: any) => one.id);
+    expect(await offered()).toEqual([m.entry]); await r.on("my own words", { from: m.entry });
+    const judge = (tender: boolean | null) => t.sql`UPDATE inspirations SET tender = ${tender}, tender_revision = CASE WHEN ${tender}::boolean IS NULL THEN NULL ELSE (SELECT personal_revision FROM inspiration_revisions r WHERE r.inspiration_id = inspirations.id) END WHERE id = ${m.saves[0]}`;
+    await judge(null); expect(await offered(), "not judged yet").toEqual([]); expect((await r.state()).finding).toMatchObject({ line: "my own words", thoughtChanged: false });
+    await judge(true); expect(await offered(), "judged tender").toEqual([]); expect((await r.on("typed by hand")).json.finding.line).toBe("typed by hand");
+  });
   it("a line cannot be begun from somebody else's thought", async () => {
     const a = await person(), b = await person(); await mind(a); const mb = await mind(b, "the other one's thought");
     expect((await as(a).on("mine", { from: mb.entry })).json.code).toBe("thought_not_found");
@@ -95,6 +102,7 @@ describe("turning it on, and the one line", () => {
     ["they said no to a pattern under it", async (p: any, m: any) => { await t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value) VALUES (${p.profileId},'signal',${m.signals[0]},'not_true')`; }],
     ["an inspiration under it was deleted", async (_p: any, m: any) => { await t.sql`DELETE FROM inspirations WHERE id = ${m.saves[0]}`; }],
     ["an inspiration under it left memory", async (_p: any, m: any) => { await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id = ${m.saves[3]}`; }],
+    ["an inspiration under it is judged one WAKA leaves alone", async (_p: any, m: any) => { await t.sql`UPDATE inspirations SET tender = true, tender_revision = (SELECT personal_revision FROM inspiration_revisions r WHERE r.inspiration_id = inspirations.id) WHERE id = ${m.saves[3]}`; }],
     ["the thought is gone", async (_p: any, m: any) => { await t.sql`DELETE FROM top_of_minds WHERE id = ${m.tom}`; }],
   ])("the line goes at once when %s, for everybody else too", async (_why, act) => {
     const a = await person(), b = await person(); await mind(a); const mb = await mind(b, "a thought about the river");

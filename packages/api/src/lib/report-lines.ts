@@ -54,7 +54,7 @@ export const REPORT_LINES_OFFERED = 24, REPORT_LINES_OF_ONE = 2;
 
 const allSaid = (save: ReportSave): string[] => [save.text, ...(save.answers ?? []).map(one => one.answer), ...(save.photos ?? []).map(photo => photo.reading ?? '')];
 /** The newest of these, as many as may be read. `saves` newest first. */
-export function readable(saves: readonly ReportSave[]): ReportSave[] {
+export function readable<Save extends ReportSave>(saves: readonly Save[]): Save[] {
   let left = REPORT_LETTERS_IN_ALL;
   const past = saves.findIndex(save => (left -= allSaid(save).reduce((sum, said) => sum + said.length, 0)) < 0);
   return past < 0 ? [...saves] : saves.slice(0, past);

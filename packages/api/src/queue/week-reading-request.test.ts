@@ -14,6 +14,7 @@ import { expect, it } from 'vitest';
 
 import { buildHunchRequest, buildWeekReadingRequest, MAX_WEEK_READING_SAVES, parseHunch, parseWeekReading, WEEK_READING_SYSTEM_INSTRUCTION } from './gemini.js';
 import { aboutThePerson } from '../lib/sensitive-inference.js';
+import { leavingTender } from '../lib/tender-words.js';
 import { acrossTalks } from '../lib/save-talks.js';
 import type { HunchInput } from '../lib/model-provider.js';
 
@@ -32,7 +33,7 @@ it('reads the whole week, up to 24 saves, with its own instruction, in the stude
   for (let i = 0; i < 24; i += 1) expect(body).toContain(`save s-${i}`);
   expect(body).not.toContain('save s-24');
   expect(body).toContain('Korean (ko-KR)');
-  expect(request.systemInstruction?.parts[0]).toEqual({ text: aboutThePerson(WEEK_READING_SYSTEM_INSTRUCTION) }); // its own instruction, then the shared sensitive-trait rule (2026-12-27)
+  expect(request.systemInstruction?.parts[0]).toEqual({ text: aboutThePerson(leavingTender(WEEK_READING_SYSTEM_INSTRUCTION)) }); // its own instruction, then the shared sensitive-trait rule (2026-12-27)
   /* a hunch over the same saves reads ten */
   expect(text(buildHunchRequest(input))).not.toContain('save s-10');
 });

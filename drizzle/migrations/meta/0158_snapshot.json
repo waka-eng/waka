@@ -1,5 +1,5 @@
 {
-  "id": "f690bfc6-8ffe-4a1e-8c81-3cdbffc8a3a4",
+  "id": "faaddc3a-1e2a-4f7e-89dd-b1109eb520bc",
   "prevId": "c6486e35-c03b-469e-b40c-d6b57f2cceda",
   "version": "7",
   "dialect": "postgresql",
@@ -2677,6 +2677,24 @@
         },
         "review_choice": {
           "name": "review_choice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tender": {
+          "name": "tender",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tender_revision": {
+          "name": "tender_revision",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tender_text_hash": {
+          "name": "tender_text_hash",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -12995,12 +13013,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "taken_back_at": {
-          "name": "taken_back_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
