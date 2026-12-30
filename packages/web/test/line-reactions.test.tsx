@@ -31,7 +31,7 @@ import type { HomeVisit } from '../src/lib/home-visit';
 import { LINE_REACTIONS, MOVED_DAYS, THINK_DAYS, type LineReaction, type LineReactionKind } from '../src/lib/line-reactions';
 import { useLineRead } from '../src/lib/lines-read';
 import { openingDay } from '../src/lib/opening-day';
-import { unsentFelt } from '../src/lib/felt-unsent';
+import { keepUnsent, unsentFelt } from '../src/lib/felt-unsent';
 import { clearUnsentDrafts } from '../src/lib/draft-eviction';
 import type { ProfileStorageScope } from '../src/lib/profile-storage';
 
@@ -50,8 +50,8 @@ let host: HTMLDivElement, root: Root, said: { first: string; behind: string[]; f
 function Home({ entries, away = false }: { entries: Entry[]; /** WAKA is closed: what comes after is opened anew. */ away?: boolean }) {
   return away ? null : <Opened entries={entries} />;
 }
-function Opened({ entries, visit, device }: { entries: Entry[] | null; visit?: HomeVisit; device?: ProfileStorageScope }) {
-  const here = useFeltHere(ME, entries, body => lost.push(body), undefined, visit, device);
+function Opened({ entries, visit, device, owner = ME }: { entries: Entry[] | null; visit?: HomeVisit; device?: ProfileStorageScope; owner?: string }) {
+  const here = useFeltHere(owner, entries, body => lost.push(body), undefined, visit, device);
   const { first, behind } = useHeldReading(here.entries(entries), { moving: false, scope: ME });
   const now = first && here.of(first.body, first.reaction);
   useLineRead(ME, first?.body ?? null, true, first?.id);
@@ -155,6 +155,48 @@ describe('the press', () => {
       await left('moved'); await reopened(reading(A), { accountId: 'a2', profileId: ME }); expect(sent()).toEqual([]);
       vi.setSystemTime(new Date(2026, 5, 9)); expect(unsentFelt(DEVICE)).toEqual([]); at(2); expect(unsentFelt(DEVICE)).toHaveLength(1);
       void clearUnsentDrafts(DEVICE); await reopened(reading(A)); expect(sent()).toEqual([]);
+    });
+    it('says how long ago it was pressed, so a no given since, which no reading holds, is not turned over by it', async () => {
+      await left('moved'); await reopened(reading(B)); const { ago } = API.react.mock.calls[0]![5] as { ago: number };
+      expect(ago).toBeGreaterThan(86_000_000); expect(ago).toBeLessThan(87_000_000);
+      API.react.mockClear(); await feel('think'); expect(API.react.mock.calls[0], 'one pressed now says nothing of it').toHaveLength(5);
+    });
+    it('is not given up for the press before it, which arrived late', async () => {
+      at(1); API.react.mockImplementation(() => new Promise(() => undefined)); await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />));
+      await feel('moved'); await wait(1_000); await feel('no'); await closed(); /* nothing of the closed page runs on */ vi.clearAllTimers(); const landed = felt('moved', new Date(Date.now() + 3_000)); at(2);
+      await reopened(reading({ ...A, reaction: landed })); expect(sent()).toEqual([[A.id, A.body, 'no']]); expect(API.react.mock.calls[0]![5]).toMatchObject({ over: 'moved' });
+    });
+    it('in another tab, a later press at the same words is still there once the first has gone', async () => {
+      at(1); let answer!: (row: LineReaction) => void; API.react.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+      await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />)); await feel('moved');
+      keepUnsent(DEVICE, A.body, { id: A.id, kind: 'no', at: Date.now() + 5_000 });
+      await act(async () => { answer(felt('moved', new Date())); await vi.advanceTimersByTimeAsync(0); }); expect(unsentFelt(DEVICE)).toMatchObject([{ kind: 'no' }]);
+    });
+    it('pressed just as the session ended, it waits for the same person to sign in, and goes once; nobody is told it was lost', async () => {
+      at(1); API.react.mockRejectedValue(new ApiError({ status: 401, message: 'signed out' })); await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />)); await feel('moved'); await wait(60_000);
+      expect(sent(), 'asked again of a session that is over').toHaveLength(1); expect(lost).toEqual([]); expect(said.felt).toBe('moved'); expect(unsentFelt(DEVICE)).toMatchObject([{ body: A.body, kind: 'moved' }]);
+      await closed(); at(2);
+      const other = '00000000-0000-4000-8000-000000000002'; await act(async () => root.render(<Opened key="other" owner={other} entries={reading(A)} device={{ accountId: 'a2', profileId: other }} />)); await wait(60_000);
+      expect(sent(), 'somebody else sent it').toEqual([]); expect(said.felt).toBeNull(); expect(unsentFelt(DEVICE)).toHaveLength(1);
+      await reopened(reading(A)); expect(sent()).toEqual([[A.id, A.body, 'moved']]); expect(API.react.mock.calls[0]![5]).toHaveProperty('ago'); expect(said.felt).toBe('moved');
+      await reopened(reading(A)); expect(sent()).toHaveLength(1); expect(unsentFelt(DEVICE)).toEqual([]);
+    });
+    it('signed in again with home still there, the next reading takes it, once', async () => {
+      at(1); API.react.mockRejectedValueOnce(new ApiError({ status: 401, message: 'signed out' })); const one = reading(A), next = reading(A);
+      const page = (entries: Entry[]) => act(async () => { root.render(<Opened entries={entries} device={DEVICE} />); await vi.advanceTimersByTimeAsync(0); });
+      await page(one); await feel('moved'); await page(one); expect(sent()).toHaveLength(1);
+      await page(next); await page(next); await wait(60_000); expect(sent()).toHaveLength(2); expect(said.felt).toBe('moved'); expect(unsentFelt(DEVICE)).toEqual([]);
+    });
+    it('sent again after a wait with no network, it says how long ago it was pressed', async () => {
+      at(1); API.react.mockRejectedValueOnce(new Error('down')); await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />)); await feel('moved'); await wait(AGAIN_MS[0]);
+      expect(API.react.mock.calls[0]).toHaveLength(5); expect(API.react.mock.calls[1]![5]).toMatchObject({ ago: AGAIN_MS[0] });
+    });
+    it('a week later its words are gone from the device too', async () => {
+      await left('moved'); at(9); await reopened(reading(A)); expect(sent()).toEqual([]);
+      expect(Object.values({ ...localStorage }).join(' ')).not.toContain('somebody is late');
+      /* and those of somebody whose session ended here, who never came back */
+      at(1); await left('moved'); at(9); const other = '00000000-0000-4000-8000-000000000002'; await act(async () => root.render(<Opened key="other" owner={other} entries={reading(B)} device={{ accountId: 'a2', profileId: other }} />));
+      expect(Object.values({ ...localStorage }).join(' ')).not.toContain('somebody is late');
     });
   });
   it('a line being written that moment is asked again', async () => {

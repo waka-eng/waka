@@ -142,6 +142,8 @@
 @media (max-width: 359px) {
   .waka-over--note .waka-note-bar--saved:not(.waka-note-bar--looking) :is(.waka-dock-tool:not(.waka-dock-save), .jar-note-actions-trigger) { width: var(--sp-36); min-width: 0; }
   .waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool { padding-inline: var(--sp-10); }
+  /* Stop is a word: at 200% "Done" was 80px in these 36, over the photo and the clock. */
+  .waka-over--note .waka-note-bar.waka-note-bar--saved:not(.waka-note-bar--looking) .waka-dock-tool.waka-dock-tool--live { width: auto; min-width: var(--sp-36); padding-inline: var(--sp-4); --bar-word: min(var(--t-input), 18px); font-size: var(--bar-word); }
 }
 
 /* MEASURED at 1000x800, 1440x900 and 844x390: beside a picture their words, the older one and WAKA are its second column. */

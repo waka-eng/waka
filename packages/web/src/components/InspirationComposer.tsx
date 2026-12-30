@@ -856,8 +856,8 @@ export function InspirationComposer(props: {
          Save; Camera beside Photos where there is room for it. A desk: Photos, Voice, File, Save.
          A MARK OF OUR OWN SAYS ITS WORD (2026-12-30; the founder: "이모콘만 있으니깐 뭐가 뭔지 모르겠음"):
          a picture, a camera and a microphone everybody reads, and the rest are their words. Two
-         went: Link, since an address typed or pasted is a card already ("/" and More still begin
-         one), and "Open as a page", since the page opens as it is written on. */
+         went: Link, since an address typed or pasted is a card already ("/" still begins one, and
+         on a phone More does), and "Open as a page", since the page opens as it is written on. */
       tools={props.noteBar ? <>
         <NoteBarAttach photoLabel={say('worldAddPhoto')} fileLabel={say('worldAddFile')} fileWord={say('worldComposeSlashFile')} disabled={blocked} multiple
           cameraLabel={say('worldComposeCamera')} openers={attach} cameraClassName="waka-compose-phone waka-compose-camera" fileClassName="waka-compose-desk"
