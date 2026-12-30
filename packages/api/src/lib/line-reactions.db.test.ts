@@ -257,13 +257,15 @@ describe('a guess and a pattern are thoughts too (2026-12-30)', () => {
     expect((await me.now())!.body).toBe(OLD);
   });
   it('🙅 on a guess: not said, not written again, another is asked for; taken back, said', async () => {
-    const me = await early();
+    const me = await early(), on = (await t.sql`SELECT inspiration_ids AS ids FROM hunches WHERE id=${me.ids[0]!}`)[0]!.ids as string[];
+    const opens = () => prepareConversationOpening(t.db as never, me.profileId, { locale: 'ko-KR', text: GUESS, source: { kind: 'inspiration', id: on[0]!, hunch: me.ids[0]! } } as never);
+    expect(await opens()).not.toBeNull();
     await me.give(me.ids[0]!, GUESS, 'no');
-    expect(await me.now()).toBeNull();
+    expect(await me.now()).toBeNull(); expect(await opens(), 'a new chat opened on what they had just said no to').toBeNull();
     expect((await saidNo(t.db as never, me.profileId)).map(row => row.words)).toEqual([GUESS]);
     expect(await t.sql`SELECT 1 FROM background_jobs WHERE profile_id=${me.profileId} AND type::text LIKE '%hunch%'`).toHaveLength(1);
     await me.take(me.ids[0]!, GUESS);
-    expect((await me.now())!.body).toBe(GUESS);
+    expect((await me.now())!.body).toBe(GUESS); expect(await opens()).not.toBeNull();
     expect(await saidNo(t.db as never, me.profileId)).toEqual([]);
   });
   it('😳 on a guess is a yes to the pattern under it, and only that yes goes', async () => {

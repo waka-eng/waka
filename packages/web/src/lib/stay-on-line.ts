@@ -66,12 +66,12 @@ export function useStays(owner: string, free: boolean, visit?: HomeVisit): Stays
   }).current;
 }
 
-/** A press in what is being said, or on a page of it, may answer it; one on a dot, on WAKA, in home's bar or on the way back does not. */
+/** A press in what is being said, or on a page of it, may answer it; one on a dot, on WAKA, on a face, in home's bar or on the way back does not. */
 export function useAnswersSpend(places: () => string[], spend: Stays['spend']): void {
   const at = useRef(places); at.current = places;
   useEffect(() => {
     const press = (event: Event) => {
-      if (!(event.target instanceof Element) || !event.target.closest('button, a, [role="button"]') || event.target.closest('.jar-char-line-go, .jar-char-press, [data-surface-back], .waka-surface-back, .waka-home-bar-row')) return;
+      if (!(event.target instanceof Element) || !event.target.closest('button, a, [role="button"]') || event.target.closest('.jar-char-line-go, .jar-char-press, [data-surface-back], .waka-surface-back, .waka-home-bar-row, .waka-feel, .waka-felt')) return;
       spend(...at.current());
     };
     document.addEventListener('click', press, true);

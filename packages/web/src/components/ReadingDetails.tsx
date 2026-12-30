@@ -24,11 +24,11 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
   onClose: () => void; /** The words that now stand, before the reading is read again. */ onSaved?: (words: string) => void;
 }) {
   const [entry, setEntry] = useState<ApiTopOfMindEntry | null>(null);
-  const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
+  const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false), [notSaved, setNotSaved] = useState(false), [retry, setRetry] = useState(0);
   const [words, setWords] = useState(text);
   const accountId = useOptionalAuth()?.account?.id, scope = accountId ? { accountId, profileId: actions.profileId } : null;
   const about = entry ? `reword:${entry.id}` : null;
-  const type = (next: string) => { setWords(next); if (about) keepTyped(scope, about, next !== text ? { text: next } : null); };
+  const type = (next: string) => { setWords(next); setNotSaved(false); if (about) keepTyped(scope, about, next !== text ? { text: next } : null); };
   /* A phone closing the app takes nothing off the page first, so what is put
      away here (saved, cancelled, let go) goes and what was cut off stays. */
   useEffect(() => { if (!about || !scope) return; const left = readTyped(scope, about); if (left) setWords(left.text);
@@ -54,7 +54,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
      already asks for (Law 11: a page gets one ask). */
   const write = async () => {
     if (!entry || busy || !words.trim()) return;
-    setBusy(true); setFailed(false); const finish = actions.onMutation?.();
+    setBusy(true); setNotSaved(false); const finish = actions.onMutation?.();
     try {
       await updateTopOfMindEntry(entry.id, { body: words.trim() }, { profile: actions.profileId });
       finish?.();
@@ -62,14 +62,14 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
       onSaved?.(words.trim());
       actions.onUpdated();
       onClose();
-    } catch { if (alive.current) setFailed(true); }
+    } catch { if (alive.current) setNotSaved(true); }
     finally { finish?.(); if (alive.current) setBusy(false); }
   };
   const lost = !loading && !entry;
   const acts = <>
     {asks ? <p className="waka-line-tells" role="alert">{t(locale, 'worldReadingDiscardConfirm')}</p>
       : lost ? <p className="waka-line-tells" role={failed ? 'alert' : 'status'}>{t(locale, failed ? 'worldReadingDetailsFailedBeside' : 'worldReadingDetailsChanged')}</p>
-      : failed ? <p className="waka-line-tells" role="alert">{t(locale, 'worldReadingSaveFailed')}</p> : null}
+      : notSaved ? <p className="waka-line-tells" role="alert">{t(locale, 'worldNotSaved')}</p> : null}
     {asks ? <button type="button" className="waka-line-ask" autoFocus onClick={() => { setAsks(false); field.current?.focus(); }}>{t(locale, 'worldReadingKeepEditing')}</button>
       : lost ? failed ? <button type="button" className="waka-line-ask" onClick={() => setRetry(n => n + 1)}>{t(locale, 'worldRetry')}</button> : null
       : <button type="button" className="waka-line-ask" disabled={busy || !entry || !words.trim()} onClick={() => void write()}>{t(locale, 'worldSave')}</button>}

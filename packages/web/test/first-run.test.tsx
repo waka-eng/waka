@@ -76,7 +76,7 @@ it("says hello in one sentence a stranger recognises, with one act and sign-in o
   const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(async () => { throw new Error("the hello called the network"); });
   const done = vi.fn(), signIn = vi.fn();
   await act(async () => root.render(<OnboardingIntro locale="ko-KR" onDone={done} welcome={{ onLocale: () => undefined, onSignIn: signIn }} />));
-  expect(host.querySelector(".onb-say h1")?.textContent).toBe("한 사람만 보고 말하면\n덜 떨릴지도 몰라요.");
+  expect(host.querySelector(".onb-say h1")?.textContent).toBe("듣는 사람이 많아도,\n말은 한 사람한테 하는 거예요.");
   /* its bubble holds the sentence and nothing it was made from */
   expect(host.querySelectorAll(".onb-say h1, .onb-say p")).toHaveLength(1);
   /* one solid act; everything else is the quiet line */

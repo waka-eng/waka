@@ -124,9 +124,15 @@ vi.mock("../src/lib/auth-context", async (original) => {
   return { ...await original<typeof import("../src/lib/auth-context")>(), useOptionalAuth: () => session, useAuth: () => session };
 });
 
+/* HOME AND ITS LATE PIECES ARE LOADED BEFORE ANY CASE BEGINS. `mountWorld` loads them, so the first case spent its own
+   clock on reading the whole app from disk: 7 seconds on a quiet machine, and all 30 beside other work. What it left
+   running then moved the clock of every case after it. */
+await import("../src/pages/Home");
+await (await import("../src/components/home-pieces")).fetchLatePieces();
+
 let go: ReturnType<typeof useNavigate>;
 let here = "/";
-function RouterTools() { go = useNavigate(); const at = useLocation(); here = at.pathname; return null; }
+function RouterTools() { go = useNavigate(); const at = useLocation(); here = at.pathname + at.search; return null; }
 
 let world: MountedWorld;
 beforeAll(() => {
@@ -162,6 +168,11 @@ async function openByAddress(id: string): Promise<void> {
   for (let turn = 0; turn < 40 && !card(); turn += 1) { await world.step(10); await wait(90); }
   if (!card()) throw new Error(`the address of ${id} opened no memory`);
   await world.step(12);
+  /* HOME WRITES THE ADDRESS ITS OWN WAY a moment after the card is up: "/?view=field&inspiration=…". A case that went on
+     before that stood at one address on a quick machine and at the other on a slow one (CI, 2026-12-30), so each waits
+     for home to have written it. */
+  for (let turn = 0; turn < 100 && here === `/inspirations/${id}`; turn += 1) { await world.step(1); await wait(20); }
+  expect(here, "home wrote the address of the card that is up").toBe(`/?view=field&inspiration=${id}`);
 }
 /** Step to the next memory with the card's own caret — the panel effect's path. */
 async function stepOn(): Promise<void> {
@@ -259,7 +270,7 @@ it("a failed full read: no edit, Couldn't load the rest, and Try again reads aga
 
 /** Open the archive over the world, open one note in it, and wait for its full read. */
 async function openInArchive(path: string, words: string, release?: () => Promise<void>): Promise<HTMLTextAreaElement> {
-  await act(async () => { go(`${path}?open=saves`); });
+  await act(async () => { go(`${path}${path.includes("?") ? "&" : "?"}open=saves`); });
   for (let turn = 0; turn < 30 && !world.container.querySelector(".waka-list-row"); turn += 1) { await world.step(4); await wait(30); }
   const archiveRow = [...world.container.querySelectorAll<HTMLButtonElement>(".waka-list-row")]
     .find((b) => (b.textContent ?? "").includes(words));
@@ -298,12 +309,14 @@ const archiveSave = async () => {
    them. (Home also guards the case in code — rebase an untouched draft, ask
    on a changed one — in case another door ever saves while the card is
    editing; this pins that today no door does.) */
-it("an archive save of a note the card was editing: the edit is closed first, and the next one starts from the archive's words", { timeout: 30_000 }, async () => {
+it.each([
+  ["the address home wrote", "/?view=field&inspiration=own-2"],
+  ["the address it was opened by", "/inspirations/own-2"],
+])("an archive save of a note the card was editing: the edit is closed first, and the next one starts from the archive's words, back at %s", { timeout: 30_000 }, async (_, path) => {
   const FROM_ARCHIVE = "something I kept, 2 — from the archive.";
   await openByAddress("own-2");
   await pressWords();
   expect(editBox(), "the card's edit is open").not.toBeNull();
-  const path = here;
   const page = await openInArchive(path, "something I kept, 2");
   expect(editBox(), "opening the archive closed the card's edit").toBeNull();
   await setText(page, FROM_ARCHIVE);

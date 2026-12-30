@@ -37,6 +37,7 @@ import { DialogSurface } from "./DialogSurface";
 import { SurfaceHeader } from "./SurfaceHeader";
 import type { Introductions } from "../lib/introductions";
 import { t, type SupportedLocale } from "../lib/locales";
+import { typedSince } from "../lib/typed-since";
 import { CREATURE_MARK } from "../character/sizes";
 
 /** The guest is drawn at this share of your creature's size. */
@@ -192,7 +193,7 @@ export function IntroductionChat({ intro, locale }: { intro: Introductions; loca
     const text = draft.trim();
     if (!text) return;
     const sentFor = intro.id;
-    void intro.sendMessage(text).then((sent) => { if (sent) setDraftOf((now) => (now.id === sentFor ? { id: sentFor, text: "" } : now)); });
+    void intro.sendMessage(text).then((sent) => { if (sent) setDraftOf((now) => (now.id === sentFor ? { id: sentFor, text: typedSince(now.text, text) } : now)); });
   };
   return (
     <DialogSurface className="waka-intro-chat" modal={false} focusFirst={false} escapeLeavesAsModal={false}
