@@ -40,12 +40,12 @@ const lowest = (within: HTMLElement, end: number) => {
  * lower, the letters give a little at a time until all of it is there, and never below the size everybody has.
  */
 const FIT_STEP = 0.05, FIT_LEAST = 0.5;
-function fitWords(within: HTMLElement, slot: HTMLElement, room: number, had: number): number {
+function fitWords(within: HTMLElement, slot: HTMLElement, space: number, had: number): number {
   let fit = 1, need = had;
-  while (need > room && fit > FIT_LEAST) {
+  while (need > space && fit > FIT_LEAST) {
     fit = Math.max(FIT_LEAST, fit - FIT_STEP);
     within.style.setProperty('--words-fit', fit.toFixed(2));
-    need = spaceForWords(slot) ?? room;
+    need = spaceForWords(slot) ?? space;
   }
   return need;
 }
@@ -60,7 +60,7 @@ const marksMore = (within: HTMLElement) => {
 /**
  * LARGER TEXT, AND WAKA STANDS LOWER (2026-12-29; docs/six-laws.md, Law 5). At
  * twice the text size home's bubble showed a line or two, over a third of a
- * screen with nothing in it. The words get that room. It takes the lowest place
+ * screen with nothing in it. The words get that space. It takes the lowest place
  * any line so far has needed and keeps it, so a dot turns the line and not the
  * page; a window of another size starts again. Never so low that what is under
  * WAKA would lie on the bar (2026-12-30): words that would go past that are drawn smaller (`fitWords`), and what is still too long scrolls, and opens whole at a press.
@@ -83,9 +83,9 @@ export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boo
       const had = slot ? spaceForWords(slot) : null;
       if (!slot || had === null) return;
       end.current = Math.max(end.current, underWaka(within)); asked = true;
-      const room = lowest(within, end.current);
-      most.current = Math.max(most.current, fitWords(within, slot, room, had));
-      way(Math.min(most.current, room), true);
+      const space = lowest(within, end.current);
+      most.current = Math.max(most.current, fitWords(within, slot, space, had));
+      way(Math.min(most.current, space), true);
       marksMore(within);
     };
     /* And once more when WAKA has come to rest: where it stands is where the way on is. */
