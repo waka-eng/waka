@@ -61,6 +61,8 @@ export interface BroadcastFeedState {
   shared: ApiReaderBroadcastFeedItem[];
   archived: ApiReaderBroadcastFeedItem[];
   settled: boolean;
+  /** What is here is what the server last said, and not an offline moment. */
+  heard: boolean;
   refresh: () => void;
   markSavedLocally: (itemId: string) => void;
   markArchivedLocally: (itemId: string) => void;
@@ -74,7 +76,7 @@ export function useBroadcastFeed(
   const [rawShared, setRawShared] = useState<ApiReaderBroadcastFeedItem[]>([]);
   const [rawArchived, setRawArchived] = useState<ApiReaderBroadcastFeedItem[]>([]);
   const [waitingIds, setWaitingIds] = useState<Set<string>>(() => (scope ? listItemsWaiting(scope) : new Set()));
-  const [settled, setSettled] = useState(false);
+  const [settled, setSettled] = useState(false), [heard, setHeard] = useState(false);
   const lastFetchedAt = useRef<number>(0);
   const pullSeqRef = useRef<number>(0);
   const [tick, setTick] = useState(0);
@@ -90,7 +92,7 @@ export function useBroadcastFeed(
       setRawShared([]);
       setRawArchived([]);
       setWaitingIds(scope ? listItemsWaiting(scope) : new Set());
-      setSettled(true);
+      setSettled(true); setHeard(false);
       lastFetchedAt.current = 0;
       return;
     }
@@ -105,7 +107,7 @@ export function useBroadcastFeed(
           if (!alive || seq !== pullSeqRef.current) return;
           setRawShared(feed.shared);
           setRawArchived(feed.archived);
-          setSettled(true);
+          setSettled(true); setHeard(true);
         })
         .catch(() => {
           if (!alive || seq !== pullSeqRef.current) return;
@@ -181,5 +183,5 @@ export function useBroadcastFeed(
     });
   }, []);
 
-  return { shared, archived, settled, refresh, markSavedLocally, markArchivedLocally };
+  return { shared, archived, settled, heard, refresh, markSavedLocally, markArchivedLocally };
 }
