@@ -216,6 +216,11 @@ describe('a guess after a save whose own line did not come', () => {
     lands(OF_IT, { others: [{ ...OLD, reaction: { kind: 'me', at: new Date().toISOString(), days: [] } }] });
     await settle(1_000); expect(bubble()).toContain(OF_IT.body);
   });
+  it('it comes though it took the server most of a minute', async () => {
+    FACTS.inspirations = []; HUNCH.now = null; world = await mountWorld(FACTS); await settle(); await saves();
+    await settle(5_000); expect(bubble()).toContain('put it in here'); lands(OF_IT);
+    await settle(1_000); expect(bubble()).toContain(OF_IT.body);
+  });
   it('one that does not rest on it waits for a press', async () => {
     world = await mountWorld(FACTS); await settle(); await saves();
     lands({ ...OF_IT, inspirationIds: ['quit'] });
