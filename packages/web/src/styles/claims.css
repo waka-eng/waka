@@ -9554,7 +9554,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 /* MEASURED at 320x568: the third of theirs began under the edge, and nothing said that it was there. */
 @media (max-height: 600px) and (max-width: 599px) {
-  .waka-line-page.waka-line-page { padding-top: calc(var(--sp-12) + env(safe-area-inset-top)); padding-bottom: var(--sp-6); }
+  .waka-line-page.waka-line-page { padding-top: calc(var(--sp-12) + env(safe-area-inset-top)); padding-bottom: var(--sp-6); mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-8), var(--ink) calc(100% - var(--sp-12)), transparent); }
   .waka-line-waka { height: var(--sp-56); margin-top: 0; }
   .waka-line-theirs.waka-line-theirs { gap: var(--sp-6); margin-top: var(--sp-4); }
   .waka-line-theirs .waka-line-froms { gap: var(--sp-6); }
@@ -9603,6 +9603,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-past-said { font-size: var(--t-read); line-height: 1.5; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-past-one[data-now] .waka-past-said { color: var(--moon-warm); font-size: var(--t-bubble-reading); text-shadow: var(--glow-lit); }
 .waka-past-says { flex: none; display: grid; justify-items: center; margin: var(--sp-40) 0 0; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); text-align: center; }
+/* MEASURED at 844x390: Past thoughts and somebody who answers have little height there. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .waka-over--line > .waka-line-title { padding-top: var(--sp-10); }
+  .waka-past-moved .waka-line-from > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { -webkit-line-clamp: 3; line-clamp: 3; }
+  .waka-line-stem { height: var(--sp-16); margin: var(--sp-6) 0; }
+}
 /* A LIT WORD IS LIGHT (2026-12-28). The page is dark, so light ink is what it
    is anywhere; only in WAKA's pale bubble is it the dark ink. The other way
    round, the word that joins two saves was a gap in the card under an opened
