@@ -123,6 +123,7 @@ import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
+import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-answers";
@@ -139,6 +140,8 @@ import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-reco
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
 import type { ReadWords } from '../components/InspirationComposer';
 import { ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
+import { SecretAsk } from '../components/SecretAsk';
+import { SECRET_ON, useSecret } from '../lib/waka-secret';
 import { attachmentLabel } from '../lib/attachment-label';
 import { Menu } from '../components/Menu';
 import { usePageMenu } from '../lib/page-menu';
@@ -6261,10 +6264,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
      alone (2026-11-09). */
   const asksForFirst = !saveUnderway && !stillDays && !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
     !askToImport && !importRun && !lead && !hunch && !canOfferReview && companionPrompt === 'reading';
+  /* Before it asks for one of theirs it offers one of its own, once (`SecretAsk`), without glasses. */
+  const secret = useSecret(storageScope, { asks: asksForFirst, writing: mouthOpen, offline });
   useEffect(() => {
     if (asking || askingBroadcast) return;
-    simApiRef.current?.think(asksForFirst && !mouthOpen);
-  }, [asksForFirst, mouthOpen, asking, askingBroadcast]);
+    simApiRef.current?.think(asksForFirst && !mouthOpen && !secret.stands);
+  }, [asksForFirst, mouthOpen, secret.stands, asking, askingBroadcast]);
   /* THE SAME LANDING A SAVE FROM THE NOTEPAD GETS (`onResolved` above):
      known to the details, born on the field, counted, its processing tracked. */
   const landImported = (made: ApiInspiration) => {
@@ -6967,7 +6972,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => {
     if (!mouthOpen) return;
     const el = mouthFieldRef.current;
-    if (!el) return;
+    if (!el || wordsAreComing()) return;
     el.focus();
     const end = el.value.length;
     el.setSelectionRange(end, end);
@@ -9888,6 +9893,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
     refuse: () => { if (atTheList || atPrinciples) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
   useEffect(() => { if (!takesDrop) { attention.current.held = null; setDropOver(false); } }, [takesDrop]);
+  /* AT A DESK A LETTER BEGINS A NOTE (2026-12-30, `lib/just-start`): a page of
+     its own, as the picture button and the microphone open; a draft begun
+     before is set aside and comes back when this one is done. */
+  useJustStart({
+    here: takesDrop && homeChromeShown && !backgroundHidden && !settingsUp && composerDraft.ready, busy: preparingInspiration,
+    begin: () => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); return draftRef.current; },
+    onWords: words => { draftRef.current = words; setDraft(words); },
+    onFind: () => openSeekRef.current(), label: say('worldBarKeepThought'),
+  });
   /* Going through the rest of theirs, while the server says it is. (Eyes down
      for "I'll read it first" was tried: 3px, and nobody would see it.) */
   const seeking = keptMoment?.kind === 'looking' && keptMoment.at === 'comparing';
@@ -12085,6 +12099,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                              and any answer gives the bubble back. */
                           <ImportAsk locale={locale} onPhotos={() => importPhotosRef.current?.click()} onWords={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'bring' }))}
                             onNotNow={() => answerImport('not_now')} />
+                        ) : SECRET_ON && secret.stands ? (
+                          <SecretAsk locale={locale} going={secret.going} onSee={secret.see} shape={kind => simApiRef.current?.shape(kind)}
+                            alone={cohort.asked && cohort.seats.length === 0} onWrite={() => { secret.end(); startNewInspiration(); }} onLater={secret.end} />
                         ) : asksForFirst && !offline && storageScope ? (
                           <FirstAsk locale={locale} photos={importPhotosRef} onWrite={startNewInspiration} />
                         ) : <>

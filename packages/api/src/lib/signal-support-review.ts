@@ -10,6 +10,7 @@ import { hashEmbeddingInput } from "./inspiration-embeddings.js";
 import { loadInspirationMaterial, type InspirationMaterial } from "./inspiration-material.js";
 import type { ModelProvider, SignalSupportAssessmentInput } from "./model-provider.js";
 import { evidenceSupportCurrent } from './signal-support-state.js';
+import { noneTender } from './tender.js';
 
 /** The assessed source is gone. An ordinary outcome, not a retryable fault.
  * (Was `GroupInputUnavailableError` from the retired room input contract,
@@ -35,7 +36,10 @@ export interface SignalSupportReviewItem {
 }
 
 /** Current links plus previously assessed links: a withdrawn witness remains
- * eligible for a new explicit assessment without retaining its old words. */
+ * eligible for a new explicit assessment without retaining its old words.
+ * None for a save judged to speak of something WAKA leaves alone (`tender.ts`):
+ * nothing is asked about it, and a review begun before the yes finds its claims
+ * changed and restores nothing. */
 export async function loadSupportClaims(db: Pick<ReturnType<typeof getDb>, "select">,
   profileId: string, ownerProfileId: string, inspirationId: string) {
   return db.select({ signalId: signals.id, statement: signals.statement,
@@ -48,7 +52,7 @@ export async function loadSupportClaims(db: Pick<ReturnType<typeof getDb>, "sele
       AND r.inspiration_id = ${inspirationId}::uuid ORDER BY r.created_at DESC, r.review_id DESC LIMIT 1)`,
   }).from(signals).leftJoin(signalEvidence, and(eq(signalEvidence.signalId, signals.id),
     eq(signalEvidence.ownerProfileId, ownerProfileId), eq(signalEvidence.inspirationId, inspirationId)))
-    .where(and(eq(signals.profileId, profileId), or(isNotNull(signalEvidence.id), sql`EXISTS (
+    .where(and(eq(signals.profileId, profileId), noneTender(ownerProfileId, sql`ARRAY[${inspirationId}::uuid]`), or(isNotNull(signalEvidence.id), sql`EXISTS (
       SELECT 1 FROM signal_support_reviews r WHERE r.signal_id = ${signals.id}
       AND r.owner_profile_id = ${ownerProfileId}::uuid AND r.inspiration_id = ${inspirationId}::uuid)`)))
     .orderBy(asc(signals.id));

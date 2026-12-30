@@ -186,8 +186,8 @@ describe('names', () => {
   it.each(['Monday', 'January', 'Instagram', 'Seoul'])('%s is never a name', word => {
     expect(selectDistantGroups(rows(word)).some(group => group.reason.includes('same name'))).toBe(false);
   });
-  it('is a name only when both saves capitalise it mid-sentence and the pool never writes it in lower case', () => {
-    expect(selectDistantGroups(rows('Lupe')).some(group => group.reason.includes('same name "Lupe"'))).toBe(true);
+  it('joins nothing by itself, however it is written: somebody in both is only somebody in both', () => {
+    expect(selectDistantGroups(rows('Lupe'))).toEqual([]);
     const lower = [...rows('Square'), save('2026-08-01', 'shop', 'sig-c', 'Bought a square tile for the hall.')];
     expect(selectDistantGroups(lower).some(group => group.reason.includes('same name'))).toBe(false);
     const opening = [save('2026-01-05', 'work', 'sig-a', 'Lupe called about the launch plan.'), rows('Lupe')[1]!];

@@ -9,7 +9,7 @@ import {
   buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest, buildWeekReadingRequest, parseWeekReading, buildPodStepRequest, parsePodStep, buildTonightLineRequest, parseTonightLine,parseHunchDrafts,buildSaveReactionRequest,parseSaveReaction,buildTwinRelationRequest,parseTwinRelation,buildReviewQuestionRequest,parseReviewQuestion,
   buildConversationReplyRequest,parseConversationReply,buildConversationOpenerRequest,parseConversationOpener,buildNextQuestionsRequest,parseNextQuestions,buildReviewAnswerDerivationRequest,parseReviewAnswerDerivation,
 } from '../queue/gemini.js';
-import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type TopOfMindJudgeInput} from './model-provider.js';
+import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type SignalCandidateExtractionResult,type TopOfMindJudgeInput} from './model-provider.js';
 import type {GenerationTask} from './model-routing.js';
 import {buildAskedAnswerRequest,parseAskedAnswer} from './asked-before-request.js';
 import type {GeminiShapedRequest} from './generation-schema.js';
@@ -70,7 +70,7 @@ export function createDirectModelProvider(
     deriveReviewAnswer:input=>ask('extract','review derivation','review_derivation',buildReviewAnswerDerivationRequest(input),value=>parseReviewAnswerDerivation(value,input)),
     async extractSignalCandidates(input){
       if(!input.inspiration.text.trim()&&!input.reflections.length&&!input.attachments.length)return {statements:[],category:null};
-      return ask('extract','signal extraction','signal_candidates',buildSignalExtractionRequest(input),value=>parseSignalCandidates(value,input),()=>({statements:[],category:null}));
+      return ask('extract','signal extraction','signal_candidates',buildSignalExtractionRequest(input),value=>parseSignalCandidates(value,input),():SignalCandidateExtractionResult=>({statements:[],category:null,tender:true}));
     },
     assessSignalSupport:input=>ask('support','signal support assessment','signal_support',buildSignalSupportRequest(input),parseSignalSupport),
     judgeSignalMatch:input=>ask('judge','signal match judgement','signal_match',buildSignalMatchJudgementRequest(input),value=>parseSignalMatchJudgement(value,input.alternativeStatement!==undefined)),

@@ -511,6 +511,23 @@ iPhone, the address filled in. Settings keeps the same row. No date, no count, n
 typing. It can be shown now, on both forms, and both name their fields for a password manager.
 Held by `home-screen`, `kept-bubble` and `browser-locale`.
 
+### Law 2, for the way in as much as the way out: it is where the thumb already is (2026-12-29)
+
+On a phone every page's "<" stands at the foot, and search stood in the far top corner of the two
+lists that have it, 572px over the "<", and opened up there too. It is the round door at the other
+end of the "<"'s own line now, opens where it was pressed, and stands on the keys while they are
+up, with the list ending over them. The month and the title no longer make way for it. An
+always-open field was weighed: it stands where home's 영감 저장 does and looks like it.
+
+The same walk, of what a first visitor meets: **a thing takes the room its words need, and no
+more.** The two to pick between were always 128 tall, so two short ones were half empty, and on a
+320 phone WAKA left the screen to make way for the empty half. On a phone on its side the last step
+to the home screen, and the way back, were past the foot. And **one sentence says one thing**: the
+home screen's offer on Android said two, and its steps read out the names of three browsers.
+
+Found by the lead, rereading the quiet corners. **Held by** `archive-days`, `home-screen`.
+**Look next** at any act that stands alone in a phone's top corner: home's settings, an open save's.
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*
@@ -5187,6 +5204,18 @@ words, so a pain said in others gets through, and so does a photo whose words ha
 rows are pressed by them, and the line stands whole and large before Send, for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
 
+**A wake is not a card (the same day).** Found by a review that ran 184 invented lines through what is live,
+not said by the founder. *Law 12's other side: a thought to argue with is WAKA at its best, and over somebody's
+death it is WAKA at its worst.* **The class: a list of words stood where understanding was needed.** The calls
+that already read an inspiration now say whether it speaks of a death, an illness, harm, or a wound still open;
+yes, and WAKA is quiet and never brings it up. A game lays its own cards and takes only what was judged clear; a picture's line and a film's are pressed by them, and only a yes is left out. A reply does not bring one into a talk of something else. Two inspirations that
+share only a person are no pair. Home is not quieter for anything else. Held by `tender.db`,
+`tender-everywhere.db`, `tender-in-reading.db` and `tender-words`. **Look next** at what no reading ever picks:
+saved before this and never read again, it stays not judged. A second review found the other half: a yes that
+deleted what they had typed and pressed, and a check of the evidence that put it back under a pattern. **A
+judgement of WAKA's is never a reason to lose their words, and a thing let go is let go by every writer, not by
+the one that was looked at** (`tender-yes-and-no.db`).
+
 ### Law 12, again: what stands for them is picked by them (2026-12-29)
 
 The founder: "자랑 가능이 젤 중요한듯". The film of their season first chose its lines by rule,
@@ -5242,6 +5271,10 @@ in one sentence. Nothing of the chat is written on the device or sent back. A ch
 is asked about first, as the import asks. **What it cannot do:** a picture of a chat is not known for one.
 The same day the door stopped reading its address: `?to=cohort` let whoever held the key put something in
 front of the program. What comes from outside is private, always.
+**The next day a reviewer still got two chats in:** one copied line with somebody's name and the hour on it, and two
+messages out of another app. The import takes such a line for a note that quotes a chat, and shows it to the person;
+nobody sees it here. So at this door one dated line in another name is enough. "이름: ..." with no hour is still
+taken: a recipe is written so. And a hundred sent together all came in, each counted before any was saved.
 **Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
 at what an AI tool sends in: neither asks.
 
@@ -5347,6 +5380,16 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
 
+### Law 1, before asking for something: give something first (2026-12-30)
+
+Home's first sentence asked a newcomer for one of theirs before WAKA had shown anything of its own.
+So once, before a first save, it offers a secret and then does one of six things with its whole
+body, held until it is told to come back, because a phone is turned to a friend after the thing has
+happened. **A promise is said only where it is true:** "이건 진짜로 혼자만 봐요" is not said to
+somebody in a program, where a save can be shown. It costs nobody a press: the bar writes over it.
+**Held by** `secret-home`, `shapes`, `secret-absent`. **Look next** at any line that says who can
+see something and was written before programs were.
+
 ### What they post is read by somebody else, small and in silence (2026-12-29)
 
 Found by putting the film's last picture in a story, at the size a friend holds it: the line it was all for
@@ -5416,6 +5459,15 @@ place behind. What has answers of its own keeps those: "Is this you?", a pattern
 their own words and principles are theirs, not WAKA's to be felt. **Held by** `line-reactions-home`,
 `line-reactions.db`, `tried-today`. **Look next** at what WAKA says of one save when it stands
 as a dot: it goes by itself after its days and has no five yet.
+
+### Law 3, again: what they copied goes in with one press (2026-12-30)
+
+Somebody back from another app with a thing copied had to open More to find 붙여 넣기, or know to press and hold.
+A line on the empty paper was drawn and refused: the paper says 영감 저장 and nothing else. So a press stands in the
+bar **while the paper is empty**, last of the tools, and goes with the first letter; nothing beside it moves. WAKA
+looks at the clipboard only when it is pressed. **The mark is a sheet coming off a board**, as phones draw it: the
+board with two lines read as a page once it stood without its word. More keeps 붙여 넣기 too, where the mark has its
+word. **Look next** at an iPhone, which shows its own 붙여넣기 over it once before it gives the copy.
 
 ## How to use this
 

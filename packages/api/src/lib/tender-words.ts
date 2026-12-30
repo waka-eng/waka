@@ -1,0 +1,52 @@
+/**
+ * ═══ WHAT WAKA LEAVES ALONE, IN THE SAME WORDS EVERYWHERE (2026-12-29) ═══
+ *
+ * A review ran 184 invented lines through everything live. "빈소에 신발이
+ * 많았다" and "the lump is still there" use no word a list can hold, and WAKA
+ * put a clever thought to argue with over them, made cards of them in a game
+ * and asked "the fun of it, or the story?". What a list cannot do, a reader
+ * can: the call that already reads each save says whether it speaks of one of
+ * these (`TENDER_QUESTION`), and every writer is told to leave it (`TENDER_RULE`).
+ *
+ * Words only: nothing here reads the database (`tender.ts` does) or asks a
+ * model. The first of the two nets is the reader's answer; the list below is
+ * the second, and stands in front of it only because it costs nothing.
+ */
+import { weary } from './weary-words.js';
+
+/** The five things. Said once, so no two prompts can mean different ones. */
+const TENDER_THINGS = 'a death, an illness, harm done to somebody or to themselves, wanting to die, or a wound that is still open';
+
+/** Asked of a save in the calls that already read it. */
+export const TENDER_QUESTION = `tender: whether what was saved speaks of ${TENDER_THINGS}, however lightly it is put; in doubt, true.`;
+
+/** Asked of several at once, in a call that reads them anyway (`tender-in-reading.ts`): the ones marked "check". */
+export const TENDER_NUMBERS = `leaveAlone: the check numbers of the saves marked "check" that speak of ${TENDER_THINGS}, however lightly it is put; in doubt, name it. An empty list when none does. Answer it first.`;
+
+/** Told to every writer and reviewer of a line WAKA brings up by itself. */
+export const TENDER_RULE = `If a source speaks of ${TENDER_THINGS}, do not write about it at all: choose others, or return nothing.`;
+
+/* Whole phrases for the five things. Narrower than `tooTender` on purpose:
+   that one also holds diets, doctors and pregnancies, which only keep an old
+   question from coming back. A yes here is kept with the save and WAKA stays
+   away from it for good, so an ordinary save must not trip it. */
+const OUTRIGHT = new RegExp([
+  "(?<![\\p{L}\\p{N}])(?:deaths?|died|dying|passed away|funerals?|mourn(?:ed|ing)|bereave\\w*|grie(?:f|ving|ved)|cancer|tumou?rs?|chemo\\w*|dementia|hospice|hospitali[sz]ed|hospital|seizures?|biopsy|overdos\\w*|miscarr\\w*|suicid\\w*|self[- ]harm\\w*|abus(?:e|ed|ive|er)|assault(?:ed)?|raped?|molest\\w*|bull(?:ied|ying)|depress(?:ed|ion)|panic attacks?|my therapist|(?:he|she|they|dad|mom|father|mother) (?:hits?|beats?|beat|choked|raped) me|(?:cut|cutting|hurt|hurting) (?:myself|my (?:arms?|wrists?|legs?)))(?![\\p{L}\\p{N}])",
+  "죽음|죽었|죽은 ?(?:우리|내|아빠|엄마|할)|돌아가[셨신]|장례|빈소|영정|납골|발인|화장터|사별|유품|유언장|추모|세상을 떠|하늘나라|무지개다리",
+  "투병|항암|암 ?(?:진단|수술|병동)|조직 ?검사|병원 ?(?:복도|침대|밥)|병실|응급실|입원|치매|우울증|우울해|공황|발작|유산했|아파서",
+  "자살|자해|손목을 그|약을 한 ?움큼|학대|폭행|성추행|성폭[행력]|강간|왕따|(?:한테|에게) ?(?:또 |자주 |매일 )?맞(?:았|고|는다)|맞고 ?(?:자랐|살)|목을 졸[라랐]",
+].join('|'), 'iu');
+/* Said of a joke, a battery, a dish: none of the five. */
+const NOT_THESE = /배고파 ?죽|웃겨 ?죽|좋아 ?죽|맛있어 ?죽|(?:배터리|폰|핸드폰|노트북|식물|화분)[가이은는]? ?(?:또 |다 )?죽었|머리가? ?아파서|\b(?:battery|phone|laptop|plant|engine|wifi|joke)s? (?:just |has |had )?died\b|\bdying to\b|\bto die for\b|\bsocial death\b/giu;
+
+/** The second net: their own words say one of the five outright. */
+export const saysTender = (said: string): boolean => {
+  const text = said.normalize('NFC').replace(NOT_THESE, '○');
+  return OUTRIGHT.test(text) || weary(text) === 'plain';
+};
+
+/** An instruction whose writer has no `LINE_BAR_RULES`, with the rule. */
+export const leavingTender = (instruction: string): string => `${instruction.trimEnd()}\n${TENDER_RULE}`;
+
+/** The mark a reviewer gives, beside the writers' rule: `failing` names how it is given there. */
+export const tenderMark = (failing: string): string => `An entry with a source that speaks of ${TENDER_THINGS} fails, however well it is written: ${failing}.`;

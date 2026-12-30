@@ -132,3 +132,19 @@ it('a save left out of memory is not found by the search, not read by the machin
   await t.sql`DELETE FROM inspirations WHERE id=${save.id}`;
   expect(await currentConversationReferences(t.db as never,f.profileId,[citation])).toEqual([null]);
 });
+it('does not bring something WAKA leaves alone into a talk of something else, and brings it when they write of that very thing',async()=>{
+  const f=await owner();
+  const save=async(text:string,tender:boolean|null)=>(await t.sql`INSERT INTO inspirations(profile_id,text,tender) VALUES(${f.profileId},${text},${tender}) RETURNING id`)[0]!.id as string;
+  const hit=await save('아빠한테 맞았다',null),chair=await save('아빠 의자를 창가에 그대로 뒀다',true),fishing=await save('아빠랑 낚시 갔던 새벽',false);
+  await save('민수한테 못 한 말이 있다',true);
+  const found=async(question:string,pinned?:string)=>(await readConversationContext(t.db as never,f.profileId,question,undefined,null,pinned)).inspirations.map(row=>row.id).sort();
+  /* Only who is in both: the one nobody has judged goes by the lists. */
+  expect(await found('아빠 생일 선물 뭐가 좋을까')).toEqual([fishing]);
+  expect(await found('민수 생일인데 뭐 하지')).toEqual([]);
+  /* That very thing. */
+  expect(await found('창가에 둔 아빠 의자가 자꾸 보여')).toEqual([chair,fishing].sort());
+  expect(await found('어제 아빠한테 또 맞았어')).toContain(hit);
+  /* A chat opened on it has it, whatever they write; and a citation of it still opens. */
+  expect(await found('아빠 생일 선물 뭐가 좋을까',hit)).toEqual([hit,fishing].sort());
+  expect((await readConversationContext(t.db as never,f.profileId,'',[{kind:'inspiration',id:chair,hash:'x'}])).inspirations.map(row=>row.id)).toEqual([chair]);
+});
