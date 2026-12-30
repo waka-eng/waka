@@ -316,6 +316,7 @@
   "worldConversationPhotoLeft": "지운 대화에 있던 사진이나 파일은 못 옮겼어요. 다시 추가해 주세요.",
   "worldConversationNotConfirmed": "메시지가 갔는지 확인하지 못했어요. 쓴 내용은 그대로 있어요.",
   "worldConversationSendsAgain": "보내졌는지 아직 몰라요. 알아서 다시 보낼게요.",
+  "worldAnswerKept": "쓰던 내용은 그대로 있어요.",
   "worldConversationNotSent": "메시지를 보내지 못했어요. 쓴 내용은 그대로예요.",
   "worldConversationReadFailed": "대화를 열지 못했어요.",
   "worldConversationRepliesUnavailable": "지금은 답변을 받을 수 없어요. 메시지는 그대로예요.",
