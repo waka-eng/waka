@@ -54,7 +54,7 @@ vi.mock('../src/lib/auth-context', async (original) => {
 vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: { opener?: unknown; id?: string | null; onClose?: () => void }) => { STATE.opener = props.opener ?? null; STATE.talk = props.id ?? null; STATE.close = props.onClose ?? null; return <main className="chat-page" />; } }));
 
 vi.mock('../src/lib/use-together-door', async original => ({ ...await original<typeof import('../src/lib/use-together-door')>(),
-  useBroadcastFeed: () => ({ shared: STATE.shared, archived: [], settled: true, refresh: () => undefined, markSavedLocally: () => undefined, markArchivedLocally: () => undefined }) }));
+  useBroadcastFeed: () => ({ shared: STATE.shared, archived: [], settled: true, refresh: () => undefined, markSavedLocally: () => undefined }) }));
 
 const API = vi.hoisted(() => ({ react: vi.fn(), still: vi.fn(async (_profile: string) => false) }));
 vi.mock('../src/lib/api/still', () => ({ fetchStill: API.still }));

@@ -18,6 +18,8 @@
  *      without user confirmation, reports added / already in / unmatched, lets
  *      newly added accounts immediately read broadcasts, and removes non-owners
  *      with a 2-tap confirm.
+ *   7. /admin/c/:groupId opens the program's talks inside the admin menu and
+ *      Back returns to the program.
  *
  * Usage:
  *   WAKA_ADMIN_HUB=1 WAKA_ADMIN_EMAILS=admin-console@e2e.waka.test \
@@ -209,6 +211,10 @@ async function main() {
         await page.locator("[data-bulk-paste] textarea").fill("Keep small sharp tools.\n\nWrite down what stayed.");
         const previewText = await page.locator("[data-send-live-preview]").innerText();
         assert.ok(previewText.includes("Keep small sharp tools."), "Broadcast Studio live preview must show first item");
+        await page.locator('[data-act="preview-next"]').click();
+        const previewStep2 = await page.locator("[data-send-live-preview]").innerText();
+        assert.ok(previewStep2.includes("Write down what stayed."), "Interactive preview Next must step to second item");
+        await page.locator('[data-act="preview-prev"]').click();
         await page.locator(`[data-send-program="${p1.id}"] input[type="checkbox"]`).check();
         await page.locator(`[data-send-program="${p2.id}"] input[type="checkbox"]`).check();
         await snap(page, "05-admin-send-filled-1440-en");
@@ -216,6 +222,7 @@ async function main() {
         await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
         const confirmText = await page.locator("[data-send-confirm]").innerText();
         assert.ok(confirmText.includes("E2E Alpha") && confirmText.includes("E2E Beta"), "Confirm must name both programs");
+        await snap(page, "05b-admin-send-confirm-1440-en");
         await page.locator('[data-act="confirm-send"]').click();
         await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
         await snap(page, "06-admin-send-result-1440-en");
@@ -325,6 +332,20 @@ async function main() {
         assert.equal(alphaAfter.status, 200);
         assert.equal(alphaAfter.json.list.title, "Opening Notes Revised");
         assert.equal(betaAfter.status, 404);
+
+        // 3c. The rest of a program is run from the same page, without leaving the admin menu
+        step("3c. /admin/c/:id opens talks inside the admin menu, saves one, and Back returns to the program");
+        await page.goto(`${baseUrl}/admin/c/${p1.id}`, { waitUntil: "networkidle" });
+        await page.locator('[data-console-hub] [data-door="talks"]').click();
+        await page.locator('[data-act="add-talk"]').click();
+        await page.locator("[data-talk-form] input").first().fill("Opening talk");
+        await page.locator('[data-act="save-talk"]').click();
+        await page.locator("[data-schedule]").filter({ hasText: "Opening talk" }).waitFor({ timeout: 8_000 });
+        assert.equal(new URL(page.url()).pathname, `/admin/c/${p1.id}/talks`);
+        assert.equal(await page.locator("[data-admin-doors]").count(), 1, "the admin menu must stay beside a program's talks");
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/talks 1440 EN");
+        await page.locator('[data-act="console-back"]').click();
+        await page.locator(`[data-admin-cohort="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
 
         // 4. Drop response AFTER server commits -> Try again replays identically with 1 list per program
         step("4. drop response after server commit -> Try again replays idempotently");

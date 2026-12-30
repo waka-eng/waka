@@ -18,6 +18,7 @@ import {
 } from "../../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
+import { useConsoleBase } from "./console-base";
 import { ConsoleFrame } from "./ConsoleFrame";
 
 const MIN_WAITING_TO_PROPOSE = 4;
@@ -214,6 +215,7 @@ export function ConsolePods({
   onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { base } = useConsoleBase(cohortId);
   const [review, setReview] = useState<ApiPodReview | null>(null);
   const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -301,7 +303,7 @@ export function ConsolePods({
       locale={locale}
       programName={programName}
       back={{ kind: "back", onBack }}
-      gesture={`/cohort-console/c/${cohortId}/pods`}
+      gesture={`${base}/pods`}
     >
       <h1 className="waka-console-title">{say("consolePods")}</h1>
       <p className="waka-cohort-saver">{say("consolePodsIntro")}</p>

@@ -95,3 +95,8 @@ it('keeps the profile in conversation and principle URLs across reloads', () => 
     expect(url.searchParams.get('profile')).toBe(view.wallId);
   }
 });
+it('names a shared list only beside the saves it stands in', () => {
+  expect(readViewLocation('/', '?open=saves&list=list-1')).toMatchObject({ open: 'saves', list: 'list-1' });
+  expect(viewHref({ ...EMPTY_VIEW, open: 'saves', list: 'list-1' })).toBe('/?open=saves&list=list-1');
+  expect(readViewLocation('/', '?open=claims&list=list-1')).toMatchObject({ list: null });
+});

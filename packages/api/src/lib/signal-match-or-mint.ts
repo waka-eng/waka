@@ -24,6 +24,7 @@
  * ordinary discovery. Refusals are recorded without reviving their anchor.
  */
 
+import { InputsMovedError } from "./generation-revision.js";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
 import {
@@ -189,6 +190,9 @@ interface ApplyCandidatesInput {
   beforeWrites: () => Promise<void>;
   /** Completed verdicts for this exact candidate batch, on a local replan. */
   priorJudgements?: ReadonlyMap<number, MatchJudgement>;
+  /** Every answered question of this batch, by its exact words. The caller holds
+   * it, so a transaction run again (`whileBusy`) asks only what is new. */
+  answered?: Map<string, SignalMatchJudgement>;
 }
 
 const isDraft = (target: Pick<MatchTarget, "status" | "locked" | "withdrawn">) =>
@@ -208,13 +212,19 @@ export class ReadingCitationPlanChangedError extends Error {
 /** Plan every model decision before touching evidence. Virtual targets mirror
  * same-batch mint/restatement, so the write pass needs no network under source locks. */
 async function prepareJudgements(input: ApplyCandidatesInput, targets: MatchTarget[], anchors: SuppressionAnchor[]) {
+  const ask = async (question: Parameters<ModelProvider["judgeSignalMatch"]>[0]) => {
+    const words = JSON.stringify([question.candidateStatement, question.existingStatement, question.alternativeStatement ?? null]);
+    const verdict = input.answered?.get(words) ?? await input.provider.judgeSignalMatch(question);
+    input.answered?.set(words, verdict);
+    return verdict;
+  };
   const projected = targets.map((row) => ({ ...row }));
   const judgements = new Map<number, MatchJudgement>();
   const refusals = new Map<number, NonNullable<ReturnType<typeof findSuppressionAnchor>>>();
   for (const [index, candidate] of input.candidates.entries()) {
     const anchor = findSuppressionAnchor(candidate, anchors,input.embeddingPolicy);
     if (anchor && (candidate.statement.trim() === anchor.anchor.statement.trim() ||
-      (await input.provider.judgeSignalMatch({ preferredLocale: input.preferredLocale,
+      (await ask({ preferredLocale: input.preferredLocale,
         candidateStatement: candidate.statement, existingStatement: anchor.anchor.statement })).relation === 'same')) {
       refusals.set(index, anchor);
       continue;
@@ -228,7 +238,7 @@ async function prepareJudgements(input: ApplyCandidatesInput, targets: MatchTarg
       const prior = input.priorJudgements?.get(index);
       const verdict = prior && sameComparison(prior.targets, targets)
         ? prior.verdict
-        : await input.provider.judgeSignalMatch({
+        : await ask({
           preferredLocale: input.preferredLocale, candidateStatement: candidate.statement,
           existingStatement: primary.target.statement,
           ...(alternate ? { alternativeStatement: alternate.target.statement } : {}),
@@ -275,7 +285,7 @@ export async function applyCandidates(
   const matchInputs = (rows: MatchTarget[], suppressionAnchors: SuppressionAnchor[]) =>
     JSON.stringify({ targets: rows, anchors: suppressionAnchors }, (key, value: unknown) => key === "citedInReading" ? undefined : value);
   if (matchInputs(targets, currentAnchors) !== matchInputs(initialTargets, anchors)) {
-    throw new Error("Signal inputs changed during judgement; retry current statements");
+    throw new InputsMovedError("Signal inputs changed during judgement; retry current statements");
   }
   const readingChanged = targets.some((row, index) => row.citedInReading !== initialTargets[index]!.citedInReading);
   const mintedPlanIds = new Map<string, string>();
@@ -313,7 +323,7 @@ export async function applyCandidates(
       const judged = judgements.get(candidateIndex);
       if (!judged || !sameComparison(judged.targets, comparedTargets(matches, mintedPlanIds))) {
         if (readingChanged) throw new ReadingCitationPlanChangedError(judgements);
-        throw new Error("Signal judgement plan changed");
+        throw new InputsMovedError("Signal judgement plan changed");
       }
       const chosen = chosenMatch(judged.verdict, matches);
       match = judged.verdict.relation === "same" ? chosen : undefined;
