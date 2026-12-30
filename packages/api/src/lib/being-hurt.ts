@@ -137,13 +137,14 @@ export function hurtStands(history: readonly Turn[]): HurtStands {
   /** Said in this talk and not taken back; a weary word since then, which a "그런 뜻 아니야" may be about instead. */
   let of = '', known = false, tired = false, left = 0, joked = 0, at: HurtStands['at'] = null, danger = false, near = false;
   for (const { content } of history.filter(row => row.role === 'user').slice(-FAR_BACK)) {
-    const said = saysBeingHurt(content), before = danger;
+    const said = saysBeingHurt(content), before = danger, told = known;
     near = before;
     /* "농담이야", and then "근데 진짜 무서워": it was not a joke. */
     if (joked-- > 0 && !said && (inDanger(content, of) || callsForHelp(content) || FEAR.test(plainly(content)) && !DAY.test(plainly(content)))) { known = true; left = MINDED; }
     if (said) { known = true; tired = false; of += ` ${plainly(content)}`; }
     danger = known && (inDanger(content, of) || (said || left > 0) && callsForHelp(content));
-    if (said) { at = 'now'; left = MINDED; }
+    /* "또 맞을까 봐 무서워", once they told who: the fear is what is answered. */
+    if (said) { at = told && FEAR.test(plainly(content)) && !OF_PEOPLE.test(plainly(content)) ? 'after' : 'now'; left = MINDED; }
     else if (!known) continue;
     else if (danger) { at = 'after'; left = MINDED; }
     else if (!tired && MADE_UP.test(plainly(content))) { known = false; at = null; left = 0; joked = MINDED; }
