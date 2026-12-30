@@ -9,7 +9,8 @@
  *   still      still want to
  *   quiet      it has gone quiet
  *
- * ALWAYS BESIDE HOW MANY NEVER OPENED WAKA in that time: "most of those who answered" is
+ * ALWAYS BESIDE HOW MANY NEVER OPENED WAKA in that time (somebody in a second program since
+ * is marked under that one, and did open it): "most of those who answered" is
  * a sentence about the ones who came back, and without the others it would flatter us.
  *
  * COUNTED ONCE. Not before the question has closed for everybody, and then kept as it was
@@ -53,7 +54,8 @@ export async function readProgramMonthOn(db: Db, groupId: string, now = new Date
       WITH program AS (SELECT (((max(m.ends_at) - interval '5 hours') AT TIME ZONE coalesce(g.timezone, 'Asia/Seoul'))::date + 1 + time '05:00') AT TIME ZONE coalesce(g.timezone, 'Asia/Seoul') AS home
         FROM groups g JOIN group_moments m ON m.group_id = g.id AND m.removed_at IS NULL WHERE g.id = ${groupId}::uuid AND g.kind = 'cohort' GROUP BY g.id),
       per AS (SELECT gm.profile_id,
-          bool_or(back.kind = 'here') AS opened, bool_or(back.kind = 'stayed') AS asked, bool_or(back.kind = 'stayed' AND back.answer IS NOT NULL) AS answered,
+          bool_or(back.kind = 'here') OR EXISTS (SELECT 1 FROM brought_back elsewhere, program WHERE elsewhere.profile_id = gm.profile_id
+            AND elsewhere.shown_at >= program.home AND elsewhere.shown_at < program.home + ${STAYED_UNTIL_DAY} * interval '1 day') AS opened, bool_or(back.kind = 'stayed') AS asked, bool_or(back.kind = 'stayed' AND back.answer IS NOT NULL) AS answered,
           max(back.answer) FILTER (WHERE back.kind = 'stayed') AS said
         FROM group_members gm LEFT JOIN brought_back back ON back.group_id = gm.group_id AND back.profile_id = gm.profile_id
         WHERE gm.group_id = ${groupId}::uuid AND gm.role = 'member' GROUP BY gm.profile_id)

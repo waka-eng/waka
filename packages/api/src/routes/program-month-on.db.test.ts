@@ -71,3 +71,12 @@ it('is the organizer\'s door only, and shut while programs are off', async () =>
   expect((await p.read(await person())).status).toBe(404);
   expect((await p.read(p.owner, false)).status).toBe(404);
 });
+
+it('somebody in a second program that ended later did open WAKA, though it was marked there', async () => {
+  const p = await program(61, [...five(null), ...five(null), ...five('did'), ...five('still')]), later = await program(30, []);
+  for (const id of p.ids.slice(0, 5)) {
+    await t.sql`INSERT INTO group_members (group_id, profile_id, role) VALUES (${later.groupId}, ${id}, 'member')`;
+    await t.sql`INSERT INTO brought_back (group_id, profile_id, kind, shown_at) VALUES (${later.groupId}, ${id}, 'here', now() - interval '20 days')`;
+  }
+  expect((await p.read(p.owner)).body).toMatchObject({ state: 'counted', neverOpened: 5, asked: 10 });
+});

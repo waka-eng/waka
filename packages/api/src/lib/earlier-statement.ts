@@ -66,7 +66,7 @@ import { personalEntrySupportCurrent, personalPrincipleReadable, personalSignalR
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { evidenceSupportCurrent } from './signal-support-state.js';
-import { groundNotTender } from './tender.js';
+import { groundNotTender, loadLiftable } from './tender.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
 
@@ -129,11 +129,14 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
     .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId)).where(and(inArray(topOfMindEntries.id, [...stands]), eq(topOfMinds.profileId, profileId))) : [];
   const held = [...new Set(stands.flatMap(id => named.find(row => row.id === id)?.body ?? []))].filter(words => standing[0] && sameLanguage(words, standing[0]) && !standing.includes(words));
   const fits = rows.filter(row => held.includes(row.body) || standsFirstOver(row.body, standing));
-  const hidden = fits.length ? await hiddenLineIds(db, profileId, fits, now) : new Set<string>();
-  const offered = eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, said, EARLIER_OFFERED, held.map(words => fits.find(row => row.body === words && !hidden.has(row.id))));
+  /* A save nobody has judged goes by our own word lists, as it does for every writer. Read beside the
+     hidden lines, so the page waits for nothing more. */
+  const grounds = (row: { groundSaveIds: unknown }) => Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [];
+  const [hidden, liftable] = fits.length ? await Promise.all([hiddenLineIds(db, profileId, fits, now), loadLiftable(db, profileId, fits.flatMap(grounds))]) : [new Set<string>(), new Map<string, unknown>()];
+  const open = fits.filter(row => !hidden.has(row.id) && grounds(row).every(id => liftable.has(id)));
+  const offered = eachNew(open, row => row.body, standing, said, EARLIER_OFFERED, held.map(words => open.find(row => row.body === words)));
   if (!offered.length && !older && !await savedSince(db, profileId, since)) return earlierStatements(db, profileId, standing, said, now, stands, true);
-  return offered.map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
-    groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [] }));
+  return offered.map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds, groundSaveIds: grounds(row) }));
 }
 
 /** The newest thing they put right in the first line's place, or in a reading before this one, that nothing closer has
