@@ -16,6 +16,7 @@ import {weary} from './weary-words.js';
 import {cohortSpendHold} from './cohort-spend.js';
 import {CARE_WAIT_MS,careInTransaction,careNow,careWords} from './care-now.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
+import {citedLine} from './cited-line.js';
 import {onlyAnAnswer} from './only-an-answer.js';
 import {gateNextAsks} from './chat-opening-gates.js';
 import {readStandingOpenings,readyAnswerFor} from './chat-openings.js';
@@ -107,7 +108,7 @@ export async function projectConversationMessages(db:Reader,profileId:string,id:
       /* Written from the saves the reply used: gone with them. */
       nextAsks:memoryChanged?[]:request?.nextAsks??[],memoryChanged,replyRequestId:request?.id??null,
       citations:request?.references.map((reference,index)=>({index,kind:reference.kind,id:reference.id,available:current[index]!==null,
-        ...(current[index]?{preview:(current[index]!.quoted??current[index]!.text).replace(/\s+/g,' ').slice(0,96),...(current[index]!.photoId&&current[index]!.owner!=='agent'?{photoId:current[index]!.photoId}:{}),...(current[index]!.historical?{historical:true,recordedAt:current[index]!.recordedAt}:{} )}:{})}))??[]};
+        ...(current[index]?{preview:citedLine(current[index]!.quoted??current[index]!.text).slice(0,96),...(current[index]!.photoId&&current[index]!.owner!=='agent'?{photoId:current[index]!.photoId}:{}),...(current[index]!.historical?{historical:true,recordedAt:current[index]!.recordedAt}:{} )}:{})}))??[]};
   });
 }
 /**

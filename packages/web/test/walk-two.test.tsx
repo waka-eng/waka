@@ -71,6 +71,10 @@ it("what is read is one size and one weight: a chat, a save, a principle, a page
   expect(system).toMatch(/--t-read: var\(--bubble-text\);/);
   expect(system).toMatch(/--w-read: 400;/);
   expect(system).toMatch(/--t-chat: var\(--t-read\);/);
+  /* REPLACED for the chat on a laptop alone (founder, 2026-12-30, of the chat at 1728 wide: "text size
+     maybe too big...?"): one step down there, and the field with it. A phone and a tablet keep the one size. */
+  expect(system).toMatch(/@media \(pointer: fine\) and \(min-width: 740px\) \{ :root \{ --t-chat: var\(--t-body\); \} \}/);
+  expect(chat).toMatch(/@media \(pointer: fine\) and \(min-width: 740px\) \{\s*\.chat-page \.chat-pill\[data-note-bar\] textarea \{ font-size: var\(--t-body\); \}/);
   expect(system).toMatch(/--t-page-body: var\(--t-read\);/);
   expect(material).toMatch(/\.waka-held-words \{[^}]*font-size: var\(--t-read\);[^}]*font-weight: var\(--w-read\)/);
 });
