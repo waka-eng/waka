@@ -229,8 +229,8 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
         <span className="waka-line-light" aria-hidden="true" />
         <LinkedSave older save={link.save} locale={locale} onOpen={onOpen} still={!onOpen} onOpened={counted} />
       </div> : null}
-      {said ? <div ref={waka} className="waka-became-says">
-        <div className="jar-char-bubble-body waka-ground-bubble">
+      {said ? <div className="waka-became-says">
+        <div ref={waka} className="jar-char-bubble-body waka-ground-bubble">
           <BubbleOf open={behind ? { label: similar, run: turn, open } : undefined}>{say(read.thought ? 'kindFromSave' : 'kindTwo')}</BubbleOf>
           {read.old ? <del className="waka-reading-old" lang={textLang(read.old)}>{read.old}</del> : null}
           <span className="jar-char-bubble-reading" data-line lang={textLang(said)} {...wordsOpen(behind ? turn : undefined)}><BreathWords text={said} comes={comes.current === 'said'} /></span>

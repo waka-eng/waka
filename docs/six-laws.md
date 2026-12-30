@@ -6177,6 +6177,8 @@ still cut at 320), an older one of one line (their words cut, and still faded), 
 **The rule: what is pressed is whole or it is not there.** The foot of a page that is read is empty between its two
 round buttons, so the button waits there and goes to its own place under WAKA as the page goes down. Nothing of theirs
 moves. A picture with no room at all was also drawn as large as with nothing under it; it is as small as it goes.
+At 320x568 with the text at 200% WAKA's bubble begins under the window, and the button was cut there after all: it is
+held by the whole page's column now, and no longer by WAKA's part of it.
 **Held by** `opened-again`. **Look next** at a page whose foot is a full bar, where there is no empty place.
 
 ### Law 5, again: a sentence under its own bubble at twice the text size (2026-12-30)
