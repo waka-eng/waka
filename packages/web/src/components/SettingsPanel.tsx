@@ -10,6 +10,7 @@ import { fetchSessions, revokeSession, type ApiSession } from "../lib/api/sessio
 import { fetchIntroductions, setIntroductionConsent } from "../lib/api/introductions";
 import { listPasskeys, removePasskey, type ApiPasskey } from "../lib/api/first-visit";
 import { INTRODUCTIONS_CHANGED } from "../lib/introductions";
+import { latePiece } from "./LatePiece";
 import { supportedLocales } from "../lib/i18n";
 import { formatMessage, t, type MessageKey, type SupportedLocale } from "../lib/locales";
 import { publicWebOrigin } from "../lib/public-origins";
@@ -53,7 +54,7 @@ export interface SettingsPanelProps {
   /** The doors saves from other apps come in by (`SettingsBringIn`). */
   bringIn?: BringIn;
   /** The page it opens on, when it was not opened by its own cog. */
-  startsAt?: "bring";
+  startsAt?: "bring" | "people";
   /** How to keep WAKA on this phone's home screen; absent where it is there already, or cannot be. */
   onHomeScreen?: () => void;
   /** Opens the notepad, from the end of How WAKA works. */
@@ -64,13 +65,17 @@ export interface SettingsPanelProps {
   onAdminHub?: () => void;
 }
 
+/** Finding people is a file of its own, brought only by whoever opens it, and its words only where the server says it is there. */
+const PeopleLine = latePiece(() => import("./people/PeopleLine").then((m) => m.PeopleLine), { name: "finding people", leave: (p) => p.back.onBack, place: "inside" });
+type PeopleSay = typeof import("../lib/people-words").peopleSay;
+
 /** The current Settings subpage; null is the overview. */
-type Page = "account" | "sessions" | "password" | "danger" | "intro" | "bring" | "trash" | "data" | "info" | "terms" | "privacy" | "developer";
+type Page = "account" | "sessions" | "password" | "danger" | "intro" | "people" | "bring" | "trash" | "data" | "info" | "terms" | "privacy" | "developer";
 /* PROGRESSIVE DISCLOSURE (founder, 2026-11-27: "use more progressive
    disclosure"): how you sign in sits behind one Account row, and its own
    pages step back to it, not to the overview. */
 const PARENT: Partial<Record<Page, Page>> = { password: "account", sessions: "account", danger: "account", intro: "account" };
-const TITLE: Record<Page, MessageKey> = {
+const TITLE: Record<Exclude<Page, "people">, MessageKey> = {
   account: "settingsGroupAccount", sessions: "profileSessionsTitle", password: "profileChangePassword", danger: "profileDelete",
   intro: "settingsIntroductions", bring: "settingsBringIn", trash: "worldDeletedShelf", data: "profileExportPrepare",
   info: "worldHowItWorksTitle", terms: "legalTermsLink", privacy: "legalPrivacyLink", developer: "settingsDeveloper",
@@ -126,8 +131,10 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const go = (page: Page) => { setNaming(false); setOriginal(false); setOpen(page); };
+  const peopleBack = useRef<(() => boolean) | null>(null);
   const stepUp = () => {
-    if (open === null) props.onClose();
+    if (open === "people" && peopleBack.current?.()) return;
+    if (open === null || (open === "people" && props.startsAt === "people")) props.onClose();
     else if (original) setOriginal(false);
     else { setConfirmDelete(false); setDeletePassword(""); setDeleteTrouble(undefined); setOpen(PARENT[open] ?? null); }
   };
@@ -174,7 +181,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
     </button>
   );
   const page = (body: ReactNode, line?: ReactNode) => (
-    <SettingsFrame key={open} locale={locale} back={{ kind: "back", onBack: stepUp }} titleRef={heading} title={say(TITLE[open!])} line={line}>{body}</SettingsFrame>
+    <SettingsFrame key={open} locale={locale} back={{ kind: "back", onBack: stepUp }} titleRef={heading} title={say(TITLE[open as keyof typeof TITLE])} line={line}>{body}</SettingsFrame>
   );
   const trouble = props.failed ? <p className="waka-account-failed" role="alert">{say(props.said ?? "profileSaveError")}</p> : null;
 
@@ -250,7 +257,9 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           {signIn.hasPassword === false ? null : row("password", say("profileChangePassword"))}
           <PasskeyRows locale={locale} signIn={signIn} />
           {/* Shown where the feature is offered, and always while it is on. */}
-          {intro.shown ? row("intro", say("settingsIntroductions"), { state: say(intro.state?.enabled ? "settingsOn" : "settingsOff") }) : null}
+          {intro.people ? row("people", intro.people(locale)("title")) : null}
+          {/* On from before: it can still be turned off. */}
+          {intro.people ? intro.state?.enabled ? row("intro", say("settingsIntroductions"), { state: say("settingsOn") }) : null : intro.shown ? row("intro", say("settingsIntroductions"), { state: say(intro.state?.enabled ? "settingsOn" : "settingsOff") }) : null}
         </SettingsGroup>
         {/* DELETE ACCOUNT AT THE VERY BOTTOM OF ACCOUNT, as iOS keeps it: never
             on the overview, one page and two presses away. */}
@@ -294,6 +303,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             {say(intro.state?.enabled ? "introTurnOff" : "introTurnOn")}
           </button>
         </SettingsGroup>)
+        : open === "people" ? <PeopleLine key="people" locale={locale} titleRef={heading} back={{ kind: props.startsAt === "people" ? "close" : "back", onBack: stepUp }} stepBack={peopleBack} onDone={props.onClose} />
         : open === "bring" ? page(props.bringIn ? <BringInGroups locale={locale} bringIn={props.bringIn} here={here} /> : null,
           props.bringIn ? <BringInLine locale={locale} here={here} onSee={() => { props.onClose(); props.bringIn?.onSaves(); }} /> : null)
         : open === "trash" ? page(props.activeProfileId ? <TrashGroups locale={locale} profileId={props.activeProfileId} trash={trash} onRestored={props.onArchiveChanged} /> : null, say("worldDeletedKeptFor"))
@@ -496,14 +506,15 @@ const matches = (query: string) => typeof window.matchMedia === "function" && wi
  * that was just done. Its row stands where the feature is offered, and
  * always while it is on, so withdrawing never depends on being offered.
  */
-function useIntroductions(): { state: { available: boolean; enabled: boolean } | null; shown: boolean; busy: boolean; failed: boolean; flip: () => void } {
+function useIntroductions(): { state: { available: boolean; enabled: boolean } | null; people: PeopleSay | null; shown: boolean; busy: boolean; failed: boolean; flip: () => void } {
   const [state, setState] = useState<{ available: boolean; enabled: boolean } | null>(null);
+  const [people, setPeople] = useState<{ say: PeopleSay } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     const read = (event?: Event) => (event as CustomEvent<{ source?: string }> | undefined)?.detail?.source === "settings" ? undefined : void fetchIntroductions()
-      .then((next) => { if (live) setState({ available: next.available, enabled: next.consent.enabled }); }).catch(() => undefined);
+      .then((next) => { if (live) { if (next.people) void import("../lib/people-words").then((words) => { if (live) setPeople({ say: words.peopleSay }); }, () => undefined); setState({ available: next.available, enabled: next.consent.enabled }); } }).catch(() => undefined);
     read();
     window.addEventListener(INTRODUCTIONS_CHANGED, read);
     return () => { live = false; window.removeEventListener(INTRODUCTIONS_CHANGED, read); };
@@ -519,7 +530,7 @@ function useIntroductions(): { state: { available: boolean; enabled: boolean } |
     })
       .catch(() => setFailed(true)).finally(() => setBusy(false));
   };
-  return { state, shown: Boolean(state && (state.available || state.enabled)), busy, failed, flip };
+  return { state, people: people?.say ?? null, shown: Boolean(state && (state.available || state.enabled)), busy, failed, flip };
 }
 
 /**

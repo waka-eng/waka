@@ -3,6 +3,7 @@
  * own (`LatePiece`). A page imported straight into `Home.tsx` comes before the
  * first line again; `test/late-piece.test.tsx` holds that none is.
  */
+import { useEffect, useState } from 'react';
 import { latePiece } from './LatePiece';
 
 /** Writing comes first: it is the press that must never be late. Leaving one that never came is leaving
@@ -23,6 +24,23 @@ export const ShareSheet = latePiece(() => import('./ShareSheet').then(m => m.Sha
 export const HomePicture = latePiece(() => import('./HomePicture').then(m => m.HomePicture), { name: 'the picture of home', leave: p => p.onClose });
 export const PairShare = latePiece(() => import('./PairShare').then(m => m.PairShare), { name: 'the pair card', leave: p => p.onClose });
 export const PrincipleShare = latePiece(() => import('./PrincipleShare').then(m => m.PrincipleShare), { name: 'the principle card', leave: p => p.onClose });
+
+/** A talk with people, and the list of them: asked for only once one is opened. */
+export const PeopleTalk = latePiece(() => import('./people/PeopleTalk').then(m => m.PeopleTalk), { name: 'the talk', leave: p => p.onClose });
+export const PeopleList = latePiece(() => import('./people/PeopleList').then(m => m.PeopleList), { name: 'talks with people', place: 'inside' });
+/** Somebody at the door, or WAKA's offer to look for somebody: brought only when the server says there is one.
+    Until it is here, and if it never comes, home says what it would have said. */
+const loadVisits = { visit: () => import('./IntroductionVisit'), people: () => import('./people/PeopleDoor') };
+type Visits = { [K in keyof typeof loadVisits]?: Awaited<ReturnType<(typeof loadVisits)[K]>> };
+export function useVisits(which: keyof typeof loadVisits | null): Visits {
+  const [here, setHere] = useState<Visits>({});
+  useEffect(() => {
+    let live = true;
+    if (which) void loadVisits[which]().then(piece => { if (live) setHere(was => ({ ...was, [which]: piece })); }, () => undefined);
+    return () => { live = false; };
+  }, [which]);
+  return here;
+}
 
 /** WAKA's hands (`lib/give-to-waka`): nothing is given before home stands. Until they are here a save is only said. */
 export const wakaHands: { current: typeof import('../lib/give-to-waka') | null } = { current: null };

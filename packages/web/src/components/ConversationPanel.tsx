@@ -2,7 +2,8 @@ import { BubbleActs, useUnderWaka } from "./UnderWaka";
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
 import { useAgainByItself } from "../lib/again-by-itself";
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
-import {noteChatOn,noteTried} from '../lib/chat-subjects';
+import {noteChatOn} from '../lib/chat-subjects';
+import {noteTried} from '../lib/note-tried';
 import {textLang} from '../lib/text-lang';
 import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming } from '../lib/journey-performance';
 /**

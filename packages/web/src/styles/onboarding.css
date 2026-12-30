@@ -211,6 +211,13 @@
 /* ─── reading and reveal ───────────────────────────────────────────── */
 
 /* Waiting before home: the app's three lights where the one act will stand. */
+/* PRESSED, AND STILL COMING (2026-12-30). WAKA hops at once (720ms, `character/hop.ts`);
+   what takes longer than that shows the lights every page waits with, in the
+   place of the pressed words, so nothing moves. */
+.onb-heard { position: relative; }
+.onb-heard > span:first-child { animation: onb-heard 200ms 720ms reverse both; }
+.onb-heard > .chat-thinking-dots { position: absolute; inset: 0; justify-content: center; animation: onb-heard 200ms 720ms both; }
+@keyframes onb-heard { from { opacity: 0; } to { opacity: 1; } }
 .onb-wait-lights { justify-content: center; min-height: var(--sp-56); color: var(--onb-ink-soft); }
 
 /* DEV PREVIEW MARK — small, faint, out of the way, but always there. */

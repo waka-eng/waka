@@ -5352,6 +5352,28 @@ Whatever a talk is opened from (a thought, shown alone or not, a principle, a gu
 save) is asked whether such a save is behind it, also one nobody who writes is handed, and then the talk
 starts by hearing it (`wearyBehind`); behind a thing they count as they do for home, theirs and of these two days. A new chat brings no thought those two days: it is empty, WAKA is there.
 
+### Law 1, before a yes: the thing itself (2026-12-29)
+
+Turning on finding people is two short steps. First the card somebody else will see: a colour, one
+line, nothing else that they get. Then six sentences at reading size, whole on a phone, with the
+one press last. On one page what was agreed to had stood under the button, in small grey rows, off
+the screen: **a yes given before it could be read is not a yes.** There is no page for having pressed
+it: WAKA says at home that it goes, and goes. The offer at home turns nothing on, and is said once. Two
+promises were made smaller, because they were not true: "nobody learns of a no" became "your answer
+is shown to nobody", since a talk that never opens can be guessed at; and an older switch that was
+left on keeps its row, so taking a yes back never depends on what replaced it. **Look next** at any
+sentence that promises what somebody else can work out for themselves, and at any press that stands
+above what it agrees to.
+
+### Law 5, for somebody at the door: an answer is said to once (2026-12-29)
+
+Somebody found stands half in at the edge of home, in their colour, and nothing they wrote is read
+until "who is it?" is pressed. Then two lines, face to face, mine exactly as they read it and
+changeable before the yes. A yes is answered with one sentence and then there is no waiting state
+anywhere: a row that says "still waiting" is a way of being told no, every day. "Later" is not again
+today and is no answer. The promise is the true one: the answer is shown to nobody. **Look next** at
+any row that keeps saying what somebody else has not done.
+
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 
 A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
@@ -5381,6 +5403,17 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 **The class: nothing of theirs is lifted out before they pressed it**, and a page they came back to knows that
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
+
+### Law 4, among people: whose words these are, and who hears them (2026-12-30)
+
+A talk between people has no boxes. Mine stand right, theirs left, each in its light with a name
+over it, so a colour is never the only thing that says who. WAKA sits between them, and the page
+says so in every talk, always: **somebody who reads along is said to, not once in the terms.** Its
+question comes first, both answers are shown together, and nothing anywhere says who has not
+answered, who is writing or who has read. What is refused stays in the field, with where help is
+beside it when the words hold pain. What is taken back goes from everybody at once, and in that
+moment they are told it is held a week for a report. **Look next** at any page that says something
+about somebody who is not there to answer it.
 
 ### Law 1, before asking for something: give something first (2026-12-30)
 
@@ -5540,6 +5573,16 @@ class: two places that each work out for themselves what one place decides.** Bo
 words; where home says none, nothing is 지금. **Held by** `past-thoughts`. **Look next** at anything that reads the
 newest of a list to say what is on their mind.
 
+### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
+
+Found by walking one line of loss, in words no list knows, through a day with a reader that says yes. It was
+left alone everywhere the server decides; but home said it back ("잘 들었어요", their words lit), asked for
+screenshots, joined it to another when the reader was down, named it under 비슷한 메모, and opened the next morning
+on 어제 "…". **The class: a place that decides from its own words, or before anybody has judged.** Each asks the
+server now, and what is not judged is not said; only where it is their first few does "잘 들었어요" stand until the
+answer comes. Nothing says why. **Held by** `save-close.db`, `inspirations-pair.db`, `last-words-home`,
+`day-one-import`, `own-words`. **Look next** at anything new that quotes them from what the phone holds.
+
 ### Law 5 and Law 7, again: the bubble is only what is said (2026-12-30)
 
 > *"좋긴 한데 어디서 나온 생각인지 보기랑 공유 저게 액션이 스피치 버블에 갇히는 게 좀 별로인 것 같았어. Maybe the speech
@@ -5626,6 +5669,19 @@ its first line after every answer. **The class: a second drawing of something th
 centred; one "<", its mark in one place on a phone; home's bubble, tail and all, in a chat; and WAKA stands by the newest
 of its own words. The months of a list are its dates, not its title, and stay as they are. **Held by** `one-bubble-light`,
 `talk-goes-on`, `past-chats-desktop`. **Look next** at a page whose first line is a question.
+
+### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
+
+The hello could be pressed in three seconds, and then a dim button stood for five more. Where the
+line failed it stood for good, or the same hello came back with nothing said. **The class: a press
+that has only a dimmed button to show for it.** What it opens now comes before everything else
+(the account page before the app's whole sheet, one language, then home). WAKA hops as it is
+pressed, and the lights stand where the press was. It ends in the page, in one reload that brings
+the press along, or in a sentence and Try again. A blank page is the same class with no button at
+all: a language file that hangs is waited for eight seconds, then WAKA stands in the other one,
+and with neither there is one line in both and a press. **Held by** `first-hello`, `dress`,
+`one-language`, `words-hang`, `pages-ahead`. **Look next** at every other button that only dims
+while something is fetched.
 
 ## How to use this
 
