@@ -2010,6 +2010,7 @@
   "feelYours": "You felt: {word}",
   "feelTakeBack": "You felt: {word}. Press to take it back.",
   "feelRemove": "Take back my reaction",
+  "feelFailedBehind": "A reaction didn’t reach me. Send it again?",
   "feelFailed": "That didn’t reach me. Press it again.",
   "filmWhich": "Which lines should go by?",
   "filmWhichHow": "Four or five is about right. If someone else is in a line, only pick it if they’re fine with it.",

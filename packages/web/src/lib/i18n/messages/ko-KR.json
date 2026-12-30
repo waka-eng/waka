@@ -2010,6 +2010,7 @@
   "feelYours": "내 반응: {word}",
   "feelTakeBack": "내 반응: {word}. 누르면 지워요.",
   "feelRemove": "반응 지우기",
+  "feelFailedBehind": "반응이 전해지지 않았어요. 다시 보낼까요?",
   "feelFailed": "반응이 전해지지 않았어요. 다시 눌러 주세요.",
   "filmWhich": "어떤 줄이 지나가면 좋을까요?",
   "filmWhichHow": "네다섯 줄쯤이 좋아요. 다른 사람이 나오는 줄은 그 사람도 괜찮을 때만 골라 주세요.",

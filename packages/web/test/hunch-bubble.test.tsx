@@ -108,6 +108,23 @@ it('stops saying it is rethinking when no other guess comes', async () => {
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toBe('Top of Mind');
 });
 
+/* 2026-12-30: up to a minute with no dots, and a WAKA that did nothing when pressed. */
+it('while a guess is thought about again they can go on, and what they read then stays', async () => {
+  vi.mocked(listClaims).mockResolvedValue({ claims: [{ id: 'pattern-one', statement: 'You like work you can finish alone.', status: 'active', confidence: 80, evidenceCount: 3, lastEvidenceAt: null, locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-08-01T00:00:00Z' }], more: false } as never);
+  world = await mountWorld(FACTS); await settle();
+  await more(); await act(async () => row_('Not quite')!.click()); await settle();
+  const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Room to grow.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  expect(bubble()).toContain('Rethinking');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
+  expect(world.container.querySelector('.jar-pick'), 'a press did not go on').not.toBeNull();
+  HUNCH.now = { id: 'h2', body: 'You keep saving places with room to grow. Am I close?', inspirationIds: ['quit'], status: 'pending' }; await settle(1000);
+  expect(world.container.querySelector('.jar-pick'), 'what they were reading was taken').not.toBeNull();
+  await act(async () => world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[0]!.click()); await settle();
+  expect(bubble()).toContain('You keep saving places with room to grow. Am I close?');
+});
+
 it('gives the words back when the correction of a guess does not go', async () => {
   vi.mocked(answerHunch).mockRejectedValueOnce(new Error('down'));
   world = await mountWorld(FACTS); await settle();

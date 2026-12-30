@@ -248,7 +248,22 @@ it('one that did not arrive is taken off, and said, and can be pressed again', a
   API.react.mockRejectedValue(new Error('down'));
   world = await mountWorld(FACTS); await settle();
   await feel('moved');
+  /* 2026-12-30: it is sent again by itself first, twice, and stands meanwhile. */
+  expect(mark()!.dataset.felt).toBe('moved'); expect(says()).not.toBe('That didn’t reach me. Press it again.');
+  await settle(60); expect(API.react).toHaveBeenCalledTimes(3);
   expect(mark()).toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('That didn’t reach me. Press it again.');
+  expect(all('.waka-home-bar-notice-open'), 'said twice').toHaveLength(0);
+});
+it('one that did not arrive after they had pressed on: the bar says so over what they are reading, and a press sends it again (2026-12-30)', async () => {
+  API.react.mockRejectedValue(new Error('down')); STATE.second = TODO;
+  world = await mountWorld(FACTS); await settle();
+  await feel('moved'); await press(all('.jar-char-line-go')[1]!); await settle(60);
+  expect(line(), 'what they were reading moved').toBe(TODO); expect(says() ?? '', 'said of the line they are reading').toBe('');
+  const again = all('.waka-home-bar-notice-open')[0]!; expect(again.textContent).toContain('A reaction didn’t reach me. Send it again?');
+  API.react.mockImplementation(async (_id: string, _line: string, kind: string) => ({ kind, at: new Date().toISOString(), days: [] }));
+  await press(again);
+  expect(API.react.mock.lastCall!.slice(0, 3)).toEqual(['entry', LINE, 'moved']); expect(all('.waka-home-bar-notice-open')).toHaveLength(0); expect(line()).toBe(TODO);
+  await press(all('.jar-char-line-go')[0]!); await settle(4); expect(mark()!.dataset.felt).toBe('moved');
 });
 it('offline there is nothing to press, and before there is a thought there is nothing to feel at', async () => {
   world = await mountWorld(FACTS); await settle();

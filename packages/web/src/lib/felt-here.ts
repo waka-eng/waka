@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useVisitRef, type HomeVisit } from './home-visit';
+import { ApiError } from './api/http';
 import { reactToLine, reportReactionDay } from './api/top-of-mind';
 import type { Entry } from './data';
 import type { Answered } from './line-does';
@@ -8,20 +9,29 @@ import { LINE_MET_MS, whenInFront } from './line-met';
 import { placeFor, type LineReaction, type LineReactionKind } from './line-reactions';
 import { daysStood } from './lines-read';
 import { openingDay } from './opening-day';
+import { orStalled } from './or-stalled';
 
 /**
  * WHAT THEY FELT AT A LINE, AS THIS PAGE KNOWS IT (founder, 2026-12-29: "so reacting is
  * so easy"). The press is shown at once and sent behind it. Pressed again before the
- * answer is back, only the last press is sent. One that did not go is taken off again and
- * said (`onLost`), so nothing is shown that is not kept.
+ * answer is back, only the last press is sent. One that did not go is sent again by itself
+ * (`AGAIN_MS`, and with no network once there is one); one that still did not is taken off
+ * and said wherever they are by then (`onLost`), so nothing is shown that is not kept
+ * (2026-12-30: pressed on from, it was gone and nobody was told).
  *
  * The line does not move under the press. What it changes about the line's place is seen
  * the next time home is come back to (`held-lead`).
  */
-interface Here { reaction: LineReaction | null; /** When it was settled; null while it is on its way. */ at: number | null }
+interface Here { /** What was pressed, while it is on its way. */ sent?: { id: string; kind: LineReactionKind | null; to?: Answered; /** What stands if it never goes. */ sure: LineReaction | null }; reaction: LineReaction | null; /** When it was settled; null while it is on its way. */ at: number | null }
 /** A reading asked for this long before a press can still land after it. */
 const LANDING_MS = 5_000;
 const NONE: ReadonlyMap<string, Here> = new Map();
+/** One that did not go is sent again after this long, and after this long once more. */
+export const AGAIN_MS = [2_000, 8_000] as const;
+/** The server heard it and will not have it: the same again is the same answer. */
+const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+/** The page of home that sends now: one opened since sends what was still on its way, and the old one stops. */
+let sender: object | null = null;
 
 export interface FeltHere {
   /** What they feel at these words now; `was`: what the server said of them. */
@@ -35,11 +45,12 @@ export interface FeltHere {
   entries: (rows: Entry[] | null) => Entry[] | null;
 }
 
-export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null) => void, told?: ReadonlyArray<{ text: string; reaction: LineReaction }>, visit?: HomeVisit): FeltHere {
+export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null, again: () => void) => void, told?: ReadonlyArray<{ text: string; reaction: LineReaction }>, visit?: HomeVisit): FeltHere {
   const stood = useVisitRef<{ scope: string | null; by: ReadonlyMap<string, Here> }>(visit, 'felt', () => ({ scope: null, by: NONE }));
   const [held, setHeld] = useState(stood.current); stood.current = held;
   const by = held.scope === scope ? held.by : NONE;
-  const sending = useRef(new Map<string, { turn: object; sure: LineReaction | null; last: Promise<unknown> }>());
+  const sending = useRef(new Map<string, { turn: object; sure: LineReaction | null; last: Promise<unknown>; /** Ends the wait before it is sent again. */ wake?: () => void }>());
+  const self = useRef({});
   const lost = useRef(onLost); lost.current = onLost;
   const put = useCallback((body: string, here: Here) => setHeld(was => ({ scope, by: new Map(was.scope === scope ? was.by : NONE).set(body, here) })), [scope]);
   const server = useMemo(() => new Map([...(told ?? []).map(one => [one.text, one.reaction] as const), ...(notes ?? []).flatMap(row => [[row.body, row.reaction ?? null] as const, ...[...(row.also ?? []), ...(row.states ? [row.states] : [])].flatMap(one => one.principleId && !one.reaction ? [] : [[one.text, one.reaction ?? null] as const])])]), [notes, told]);
@@ -51,24 +62,47 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
   const of = useCallback((body: string, was?: LineReaction | null) => by.has(body) ? by.get(body)!.reaction : server.has(body) ? server.get(body)! : was ?? null, [by, server]);
   const give = useCallback<FeltHere['give']>((line, kind, to) => {
     if (!scope) return;
-    const { id, body } = line, key = `${scope}:${body}`, before = sending.current.get(key), turn = {};
+    const { id, body } = line, key = `${scope}:${body}`, before = sending.current.get(key), turn = {}, from = self.current;
     const days = kind === 'moved' ? daysStood(scope, body) : [];
     const mine = () => sending.current.get(key)?.turn === turn;
+    const wait = (ms: number) => new Promise<void>(done => {
+      const over = () => { window.clearTimeout(timer); window.removeEventListener('online', over); done(); };
+      const timer = window.setTimeout(() => { if (navigator.onLine !== false) over(); }, ms);
+      if (navigator.onLine === false) window.addEventListener('online', over);
+      const now = sending.current.get(key); if (now?.turn === turn) now.wake = over; else over();
+    });
+    const send = async () => {
+      for (let tried = 0; ; tried += 1) {
+        try { return await orStalled(reactToLine(id, body, kind, days, to)); } catch (error) {
+          if (tried >= AGAIN_MS.length || refused(error) || !mine()) throw error;
+          await wait(AGAIN_MS[tried]!);
+          if (!mine() || sender !== from) throw error;
+        }
+      }
+    };
     const last = (before?.last ?? Promise.resolve()).then(async () => {
       if (!mine()) return;
       try {
-        const kept = await reactToLine(id, body, kind, days, to);
+        const kept = await send();
         if (!mine()) { const next = sending.current.get(key); if (next) next.sure = kept; return; }
         sending.current.delete(key); put(body, { reaction: kept, at: Date.now() });
       } catch {
-        if (!mine()) return;
+        if (!mine() || sender !== from) return;
         const stands = sending.current.get(key)!.sure;
-        sending.current.delete(key); put(body, { reaction: stands, at: Date.now() }); lost.current(body, stands);
+        sending.current.delete(key); put(body, { reaction: stands, at: Date.now() }); lost.current(body, stands, () => again.current(line, kind, to));
       }
     });
-    sending.current.set(key, { turn, sure: before ? before.sure : of(body, line.reaction), last });
-    put(body, { reaction: kind && { kind, at: new Date(Date.now()).toISOString(), days: [...days], ...(to ? { to } : {}) }, at: null });
-  }, [scope, of, put]);
+    before?.wake?.();
+    const left = stood.current.scope === scope ? stood.current.by.get(body)?.sent : undefined, sure = before ? before.sure : left ? left.sure : of(body, line.reaction);
+    sending.current.set(key, { turn, sure, last });
+    put(body, { reaction: kind && { kind, at: new Date(Date.now()).toISOString(), days: [...days], ...(to ? { to } : {}) }, at: null, sent: { id, kind, sure, ...(to ? { to } : {}) } });
+  }, [scope, of, put, stood]);
+  const again = useRef(give); again.current = give;
+  /* Home was left while one was on its way: it is sent from here. */
+  useEffect(() => {
+    sender = self.current;
+    for (const [body, here] of stood.current.scope === scope ? stood.current.by : NONE) if (here.sent && !sending.current.has(`${scope}:${body}`)) again.current({ id: here.sent.id, body }, here.sent.kind, here.sent.to);
+  }, [scope, stood]);
   const entries = useCallback((rows: Entry[] | null) => rows && by.size ? rows.map(row => {
     const here = <One extends { text: string }>(one: One) => by.has(one.text) ? { ...one, reaction: by.get(one.text)!.reaction ?? undefined } : one;
     const also = row.also?.some(one => by.has(one.text)) ? row.also.map(here) : row.also, states = row.states && here(row.states);

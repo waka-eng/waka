@@ -6355,6 +6355,21 @@ Found by walking the whole of it at 320, 390 and 1728, in both languages and at 
 `empty-home-asks`, `ground-saves.db`, `hunches.db`. **Look next** at the marks that still have no word: link, paste, open as
 a page and ⋯ in the notepad; search over the lists; ⋯ on a past chat; the gear; download on a picture and a talk's 메모.
 
+### Law 2, again: nothing holds them, and nothing is lost in silence (2026-12-30)
+
+No founder words; found by walking it with a slow and a failing server.
+
+- **"다시 생각하는 중…" held home for up to a minute and a half**: no dots, and a press on WAKA did nothing. **The class: a wait
+  of ours that takes away what they could do meanwhile.** Once what is closer has gone, every dot is back. The sentence that
+  comes takes the place the thinking has, and what they read by then stays. The same for an early guess.
+- **A face that did not arrive** was taken off and said only on its own line: pressed on from, it was gone and nobody was
+  told, and it was never sent again. It is sent twice more by itself, or when there is a network, and stands meanwhile. If
+  that fails too it comes off, and the bar says so wherever they are; a press there sends it.
+- **A correction that did not go** no longer pulls them back from what they went on to. The bar brings the words back.
+
+**Held by** `reading-not-quite`, `hunch-bubble`, `line-reactions`, `line-reactions-home`. **Look next** at a face pressed
+just before the app is closed: what had not gone by then is not kept on the device.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
