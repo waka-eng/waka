@@ -621,6 +621,16 @@ describe("a group, and its link", () => {
     expect(await t.sql`SELECT profile_id, kind FROM people_tellings WHERE kind = 'joined'`).toMatchObject([{ profile_id: g.maker.profileId }]);
   });
 
+  it("asks what its maker asks; an answer brings them in, and those who answered see each other's", async () => {
+    const g = await group(), ask = g.made.chat.asks[0]; expect(ask).toMatchObject({ kind: "first", text: "Sunday drawing", mine: null });
+    await g.rm.post(`/chats/${g.id}/answers`, { ask: ask.id, value: { text: "a bridge" } }); await t.sql`UPDATE people_asks SET created_at = now() - interval '6 days'`;
+    const rb = as(await person()), join = (r: typeof rb, answer?: string) => r.post("/links/join", { token: g.token, as: "colour", ...(answer === undefined ? {} : { answer }) });
+    const held = await join(rb, "go die"); expect(held.json.code).toBe("words_held"); expect(held.json).not.toHaveProperty("chat"); expect(await t.sql`SELECT 1 FROM people_chat_members`, "refused words let nobody in").toHaveLength(1);
+    const inside = (await join(rb, "  my cat  ")).json.chat.asks[0]; expect(inside).toMatchObject({ mine: { text: "my cat" }, answers: [{ value: { text: "a bridge" } }] });
+    const quiet = (await join(as(await person()))).json.chat.asks[0]; expect(quiet.mine).toBeNull(); expect(quiet, "nobody's words before one's own").not.toHaveProperty("answers");
+    expect((await g.rm.chat(g.id)).asks[0].answers).toMatchObject([{ value: { text: "my cat" } }]);
+  });
+
   it("wrong, old, turned off, renewed, full, its maker gone, and blocked are one answer", async () => {
     const p = await person(), r = as(p), closed = async (token: string, why: string) => { for (const path of ["/links/open", "/links/join"]) { const said = await r.post(path, { token, ...(path.endsWith("join") ? { as: "colour" } : {}) }); expect([said.status, said.json], `${why} ${path}`).toEqual([404, CLOSED]); } };
     await closed("x", "not one"); await closed("A".repeat(43), "wrong");
