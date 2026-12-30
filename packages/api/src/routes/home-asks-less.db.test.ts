@@ -100,8 +100,9 @@ it('and tells nobody else', async () => {
 
 /* The number of questions, not of waits (`pages-sooner.db.test.ts` holds those): what a hall costs the database. */
 it('asks no more than it needs', async () => {
-  /* For three, and for two hundred with an earlier reading and a line that is not said. They were 29 and 43, 29 and 45, 7, 12 and 6. */
-  const most: Record<string, [number, number]> = { 'the reading': [24, 37], 'the reading, with the line that stands': [24, 39], 'the patterns': [6, 6], 'whether home is still': [9, 9], 'a pair to find': [4, 4] };
+  /* For three, and for two hundred with an earlier reading and a line that is not said. They were 29 and 43, 29 and 45, 7, 12 and 6.
+     Since 2026-12-31 the reading also asks which lines stand only in the first place (`unshown-lines.ts`): 30 and 45, 30 and 47 without this. */
+  const most: Record<string, [number, number]> = { 'the reading': [25, 39], 'the reading, with the line that stands': [25, 41], 'the patterns': [6, 6], 'whether home is still': [9, 9], 'a pair to find': [4, 4] };
   for (const n of [3, 200]) for (const [name, path] of pages(n)) {
     if (!most[name]) continue;
     await send(n, path); asked = 0; expect(await send(n, path)).toMatch(/^200 /);
