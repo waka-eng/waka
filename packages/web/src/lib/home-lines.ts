@@ -44,6 +44,8 @@ import { placeFor } from './line-reactions';
 import { sameWords } from './same-words';
 import { standsFirstOver, statedFor } from './stated-for';
 
+/** A principle is not a top of mind: a face keeps it near, and never first (`felt-near`). */
+const leads = (row: Entry) => row.from !== 'principle';
 /** How many of the lines behind it get a dot of their own. */
 const BEHIND = 2;
 /** The id of the first line when nothing can be stated; it has no page and no words of its own here. */
@@ -89,10 +91,10 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const when = new Map(can.map(row => { const on = read?.(row.body) ?? ''; return [row, row.old && on.endsWith(' ') ? '' : on || (row.reaction ? READ : '')]; }));
   const places = new Map(day ? order.concat(can, others).map(row => [row, placeFor(row.reaction, day)]) : []), rests = (row: Entry) => places.get(row) === 'rests';
   const turns = [...can].sort((a, b) => Number(rests(a)) - Number(rests(b)) || (when.get(a)! < when.get(b)! ? -1 : when.get(a)! > when.get(b)! ? 1 : 0));
-  const kept = can.filter(row => places.get(row) === 'stays').sort((a, b) => Date.parse(b.reaction!.at) - Date.parse(a.reaction!.at));
-  const back = can.find(row => places.get(row) === 'back'), today = back && back.reaction!.days.includes(day!) ? back : undefined;
+  const kept = can.filter(row => leads(row) && places.get(row) === 'stays').sort((a, b) => Date.parse(b.reaction!.at) - Date.parse(a.reaction!.at));
+  const back = can.find(row => leads(row) && places.get(row) === 'back'), today = back && back.reaction!.days.includes(day!) ? back : undefined;
   /* A reaction has said how long: this device's own count does not begin again after it. */
-  const counted = (row: Entry) => !day || row.reaction?.kind !== 'moved' && row.reaction?.kind !== 'think';
+  const counted = (row: Entry) => !day || !(leads(row) && row.reaction?.kind === 'moved') && row.reaction?.kind !== 'think';
   const stood = stands && (kept[0] ?? today ?? can.find(row => counted(row) && stands(row)));
   const returns = !stood && back && turns[0] && when.get(turns[0]) !== '' ? back : undefined;
   const first: Entry = (stated[0]?.pinned ? stated[0] : stood ?? returns ?? turns[0])
@@ -102,7 +104,7 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const next = first === stood ? turns.find(row => row !== first && when.get(row) === '' && !rests(row) && !again(row)) : undefined;
   const behind: Entry[] = [], most = first.from || next?.from ? BEHIND + 1 : BEHIND;
   /* One that asks and moved them, or that they asked to hear again, is the next of those behind. */
-  const near = order.concat(others).filter(row => asksOrOffers(row.body) && ['stays', 'back'].includes(places.get(row) ?? ''));
+  const near = order.concat(others).filter(row => (asksOrOffers(row.body) || !leads(row)) && ['stays', 'back'].includes(places.get(row) ?? ''));
   for (const row of [...(next ? [next] : []), ...near, ...order]) if (row !== first && !rests(row) && behind.length < most && !(first.from && again(row)) && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
   const own = [...stated, ...instead];
   return { first, behind, allRead: Boolean(read) && own.length > 0 && !stated[0]?.pinned && own.every(row => read!(row.body) !== null) };

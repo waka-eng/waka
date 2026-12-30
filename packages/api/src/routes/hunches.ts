@@ -2,7 +2,7 @@
  * /api/hunch — the creature's guess from the first saves, and the answer to it
  * (insight goal, phase 3, 2026-11-26). See `lib/hunches.ts`.
  *
- *   GET  /api/hunch?profile=…           the pending hunch, or null
+ *   GET  /api/hunch?profile=…           the pending hunch, or null; `felt`: what they felt at the rest of what WAKA said
  *   POST /api/hunch/:id/answer?profile=…  { answer: "yes" } | { answer: "not_quite", correction }
  *
  * Yes affirms the signals resting on the cited saves (the same verdict a
@@ -15,6 +15,8 @@ import { z } from "zod";
 
 import { hunches } from "../db/index.js";
 import { getDb } from "../lib/db.js";
+import { feltBeforeReading } from "../lib/felt-near.js";
+import { saidNo } from "../lib/said-no.js";
 import { lockProfileHunches, readCurrentHunch, signalsBehind } from "../lib/hunches.js";
 import { correctSaveReaction } from "../lib/save-reactions.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
@@ -49,7 +51,14 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
     const db = getDatabase();
     const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "read", loadProfile);
     if (!scope.ok) return c.json(scope.body, scope.status);
-    return c.json({ hunch: await readCurrentHunch(db, scope.profileId) });
+    const session = c.get("session"), hunch = await readCurrentHunch(db, scope.profileId);
+    /* How they felt is theirs alone; with no reading yet, what a face keeps near comes with the guess (`felt-near.ts`). */
+    if (session.profile.type !== "human" || session.keyScoped || session.guest || scope.profileId !== session.profile.id) {
+      if (hunch) delete hunch.reaction;
+      return c.json({ hunch });
+    }
+    const felt = await feltBeforeReading(db, scope.profileId, () => saidNo(db, scope.profileId));
+    return c.json({ hunch, ...(felt ? { felt } : {}) });
   });
 
   routes.post("/:id/answer", async (c) => {

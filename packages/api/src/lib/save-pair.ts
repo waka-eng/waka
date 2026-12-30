@@ -79,6 +79,8 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   const rows = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, moment: saveReactions.moment })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), clearOfTender(), reactionSayable(profileId), eq(inspirations.source, 'app'),
+      /* What they said no to is not the answer to a game either. */
+      sql`NOT EXISTS (SELECT 1 FROM line_reactions felt WHERE felt.thought_id = ${saveReactions.inspirationId} AND felt.kind = 'no')`,
       lt(inspirations.createdAt, before), ...(exclude.length ? [notInArray(saveReactions.inspirationId, [...exclude])] : [])))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(PAIR_LINKS_READ);
   if (!rows.length) return null;
