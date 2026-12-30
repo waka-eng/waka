@@ -1597,6 +1597,12 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                   ) : null}
                 </div>
   );
+  /* The words on the top's line: they stay while the field is open at the foot. */
+  const topWords = <>
+    {onCard ? <button type="button" className="waka-days-trash" data-act="card" onClick={onCard}>{say("handCardOpen")}</button> : null}
+    {filmThere ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
+    {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
+  </>;
   const chips = phase === "ready" && showBroadcastTabs ? (
                 <div className="waka-tabs" role="tablist" aria-label={say("worldInspirationsShelves")}>
                   {(["saved", "shared", "archived"] as const).map((tab) => (
@@ -1942,23 +1948,21 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
               <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
                 {nothingYet ? null : shelf !== "saved" ? (
                   <span className="waka-days-tools" aria-hidden="true" />
-                ) : findOpen ? findField : (
+                ) : findOpen ? <>{findField}{pinned && (onCard || filmThere || trashHolds) ? <span className="waka-days-tools">{topWords}</span> : null}</> : (
                   <span className="waka-days-tools">
                   {/* WHERE A DELETED SAVE WENT, SAID ON THE LINE A DELETE COMES BACK
                       TO (2026-12-28). It was the list's last word (audit DEL-01,
                       2026-12-27): months of saves had to be scrolled past, and
                       read on, before it was there. A word, not a can: beside a
                       search glyph a bare can says "delete". Nothing in Trash, no word. */}
-                  {onCard ? <button type="button" className="waka-days-trash" data-act="card" onClick={onCard}>{say("handCardOpen")}</button> : null}
-                  {filmThere ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
-                  {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
+                  {topWords}
                   <button type="button" ref={(node) => { if (node && leftFind.current) { leftFind.current = false; node.focus({ preventScroll: true }); } }} className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} title={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>
                   </span>
                 )}
                 {nothingYet ? null : pinned ? (
-                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen} />
+                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={searching} />
                 ) : chips}
               </div>
               {broadcastErr ? <p className="waka-over-status" role="alert">{broadcastErr}</p> : null}
