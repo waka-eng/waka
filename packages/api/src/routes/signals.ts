@@ -1016,10 +1016,9 @@ export function createSignalRoutes(deps: SignalRouteDependencies = {}): Hono<Aut
       query: parsedQuery.data.q,
       experience: parsedQuery.data.experience,
       profileId: scope.profileId,
-      ...(scope.profileId===c.get('session').profile.id?{profileType:c.get('session').profile.type}:{}),
       status: parsedQuery.data.status,
       limit: parsedQuery.data.limit ?? DEFAULT_SIGNAL_LIMIT,
-      ...(parsedQuery.data.include?{includeInspirationIds:true}:{}),
+      ...(parsedQuery.data.include?{includeInspirationIds:true,...(scope.profileId===c.get('session').profile.id?{profileType:c.get('session').profile.type}:{})}:{}),
     });
     /* the read side answers for itself: this serve is on the record before
        the response leaves — goals/no-quiet-corners.md Phase 1 */

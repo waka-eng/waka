@@ -4,7 +4,8 @@
  * it failed. So an opening costs no request more than it did, only sooner.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). The network (`fetch`) and the `window` the
- * document leaves its answers on, so requests can be counted. The client and the list of
+ * document leaves its answers on, so requests can be counted; and `localStorage`,
+ * which holds the line that stands first here. The client and the list of
  * addresses in `pages-ahead` are the real ones. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FIRST_READS, STANDS_KEY } from '../pages-ahead';
