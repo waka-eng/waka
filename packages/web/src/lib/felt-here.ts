@@ -7,9 +7,11 @@ import type { Entry } from './data';
 import type { Answered } from './line-does';
 import { LINE_MET_MS, whenInFront } from './line-met';
 import { placeFor, type LineReaction, type LineReactionKind } from './line-reactions';
+import { keepUnsent, unsentFelt } from './felt-unsent';
 import { daysStood } from './lines-read';
 import { openingDay } from './opening-day';
 import { orStalled } from './or-stalled';
+import type { ProfileStorageScope } from './profile-storage';
 
 /**
  * WHAT THEY FELT AT A LINE, AS THIS PAGE KNOWS IT (founder, 2026-12-29: "so reacting is
@@ -17,7 +19,8 @@ import { orStalled } from './or-stalled';
  * answer is back, only the last press is sent. One that did not go is sent again by itself
  * (`AGAIN_MS`, and with no network once there is one); one that still did not is taken off
  * and said wherever they are by then (`onLost`), so nothing is shown that is not kept
- * (2026-12-30: pressed on from, it was gone and nobody was told).
+ * (2026-12-30: pressed on from, it was gone and nobody was told). Closed before it went, it
+ * is on this device (`felt-unsent`) and goes when home is opened next.
  *
  * The line does not move under the press. What it changes about the line's place is seen
  * the next time home is come back to (`held-lead`).
@@ -28,8 +31,8 @@ const LANDING_MS = 5_000;
 const NONE: ReadonlyMap<string, Here> = new Map();
 /** One that did not go is sent again after this long, and after this long once more. */
 export const AGAIN_MS = [2_000, 8_000] as const;
-/** The server heard it and will not have it: the same again is the same answer. */
-const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+/** The server heard it and will not have it: the same again is the same answer. Not while it is writing that very line. */
+const refused = (error: unknown) => error instanceof ApiError && error.code !== 'line_busy' && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 /** The page of home that sends now: one opened since sends what was still on its way, and the old one stops. */
 let sender: object | null = null;
 
@@ -45,13 +48,14 @@ export interface FeltHere {
   entries: (rows: Entry[] | null) => Entry[] | null;
 }
 
-export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null, again: () => void) => void, told?: ReadonlyArray<{ text: string; reaction: LineReaction }>, visit?: HomeVisit): FeltHere {
+export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null, again: () => void) => void, told?: ReadonlyArray<{ text: string; reaction: LineReaction }>, visit?: HomeVisit, device: ProfileStorageScope | null = null): FeltHere {
   const stood = useVisitRef<{ scope: string | null; by: ReadonlyMap<string, Here> }>(visit, 'felt', () => ({ scope: null, by: NONE }));
   const [held, setHeld] = useState(stood.current); stood.current = held;
   const by = held.scope === scope ? held.by : NONE;
   const sending = useRef(new Map<string, { turn: object; sure: LineReaction | null; last: Promise<unknown>; /** Ends the wait before it is sent again. */ wake?: () => void }>());
   const self = useRef({});
   const lost = useRef(onLost); lost.current = onLost;
+  const mineHere = useRef(device); mineHere.current = device?.profileId === scope ? device : null;
   const put = useCallback((body: string, here: Here) => setHeld(was => ({ scope, by: new Map(was.scope === scope ? was.by : NONE).set(body, here) })), [scope]);
   const server = useMemo(() => new Map([...(told ?? []).map(one => [one.text, one.reaction] as const), ...(notes ?? []).flatMap(row => [[row.body, row.reaction ?? null] as const, ...[...(row.also ?? []), ...(row.states ? [row.states] : [])].flatMap(one => one.principleId && !one.reaction ? [] : [[one.text, one.reaction ?? null] as const])])]), [notes, told]);
   /* The server's own word again, once a reading asked for after the press has landed. */
@@ -60,8 +64,10 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
     return still.length === was.by.size ? was : { ...was, by: new Map(still) };
   }), [server]);
   const of = useCallback((body: string, was?: LineReaction | null) => by.has(body) ? by.get(body)!.reaction : server.has(body) ? server.get(body)! : was ?? null, [by, server]);
-  const give = useCallback<FeltHere['give']>((line, kind, to) => {
+  /** `before`: pressed when WAKA was last open, at this time. */
+  const send = useCallback((line: Parameters<FeltHere['give']>[0], kind: LineReactionKind | null, to?: Answered, pressed?: number) => {
     if (!scope) return;
+    const here = mineHere.current;
     const { id, body } = line, key = `${scope}:${body}`, before = sending.current.get(key), turn = {}, from = self.current;
     const days = kind === 'moved' ? daysStood(scope, body) : [];
     const mine = () => sending.current.get(key)?.turn === turn;
@@ -71,7 +77,7 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
       if (navigator.onLine === false) window.addEventListener('online', over);
       const now = sending.current.get(key); if (now?.turn === turn) now.wake = over; else over();
     });
-    const send = async () => {
+    const go = async () => {
       for (let tried = 0; ; tried += 1) {
         try { return await orStalled(reactToLine(id, body, kind, days, to)); } catch (error) {
           if (tried >= AGAIN_MS.length || refused(error) || !mine()) throw error;
@@ -83,26 +89,44 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
     const last = (before?.last ?? Promise.resolve()).then(async () => {
       if (!mine()) return;
       try {
-        const kept = await send();
+        const kept = await go();
         if (!mine()) { const next = sending.current.get(key); if (next) next.sure = kept; return; }
-        sending.current.delete(key); put(body, { reaction: kept, at: Date.now() });
-      } catch {
+        sending.current.delete(key); keepUnsent(here, body, null); put(body, { reaction: kept, at: Date.now() });
+      } catch (error) {
         if (!mine() || sender !== from) return;
         const stands = sending.current.get(key)!.sure;
-        sending.current.delete(key); put(body, { reaction: stands, at: Date.now() }); lost.current(body, stands, () => again.current(line, kind, to));
+        sending.current.delete(key); keepUnsent(here, body, null); put(body, { reaction: stands, at: Date.now() });
+        /* The line was refused or deleted since: there is nothing to tell them about it. */
+        if (pressed === undefined || !refused(error)) lost.current(body, stands, () => again.current(line, kind, to));
       }
     });
     before?.wake?.();
     const left = stood.current.scope === scope ? stood.current.by.get(body)?.sent : undefined, sure = before ? before.sure : left ? left.sure : of(body, line.reaction);
     sending.current.set(key, { turn, sure, last });
-    put(body, { reaction: kind && { kind, at: new Date(Date.now()).toISOString(), days: [...days], ...(to ? { to } : {}) }, at: null, sent: { id, kind, sure, ...(to ? { to } : {}) } });
+    const at = pressed ?? Date.now();
+    keepUnsent(here, body, { id, kind, at, ...(to ? { to } : {}), ...(sure ? { stood: true } : {}) });
+    put(body, { reaction: kind && { kind, at: new Date(at).toISOString(), days: [...days], ...(to ? { to } : {}) }, at: null, sent: { id, kind, sure, ...(to ? { to } : {}) } });
   }, [scope, of, put, stood]);
-  const again = useRef(give); again.current = give;
+  const again = useRef(send); again.current = send;
+  const give = useCallback<FeltHere['give']>((line, kind, to) => send(line, kind, to), [send]);
   /* Home was left while one was on its way: it is sent from here. */
   useEffect(() => {
     sender = self.current;
     for (const [body, here] of stood.current.scope === scope ? stood.current.by : NONE) if (here.sent && !sending.current.has(`${scope}:${body}`)) again.current({ id: here.sent.id, body }, here.sent.kind, here.sent.to);
   }, [scope, stood]);
+  /* WAKA was closed while one was on its way: it goes once, now that what the server knows is here to
+     say whether they have answered since, on another device, or taken it back there. */
+  const opened = useRef<string | null>(null), read = notes !== null;
+  useEffect(() => {
+    if (!read || !scope || opened.current === scope || !mineHere.current) return;
+    opened.current = scope;
+    for (const { id, body, kind, to, at, stood: some } of unsentFelt(mineHere.current)) {
+      if (sending.current.has(`${scope}:${body}`)) continue;
+      const now = server.get(body);
+      if (server.has(body) && (now ? Date.parse(now.at) > at : some)) keepUnsent(mineHere.current, body, null);
+      else again.current({ id, body, reaction: now }, kind, to, at);
+    }
+  }, [read, scope, server]);
   const entries = useCallback((rows: Entry[] | null) => rows && by.size ? rows.map(row => {
     const here = <One extends { text: string }>(one: One) => by.has(one.text) ? { ...one, reaction: by.get(one.text)!.reaction ?? undefined } : one;
     const also = row.also?.some(one => by.has(one.text)) ? row.also.map(here) : row.also, states = row.states && here(row.states);

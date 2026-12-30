@@ -111,6 +111,8 @@ const INDEXED_DB_EVICTION_DEADLINE_MS = 2_000;
 export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | 'stays'>> = {
   draft: 'goes', activeInspirationDraft: 'goes', inspirationDraft: 'goes', draftPageSettled: 'stays',
   'conversation:': 'unsent stays', 'draftLineage:': 'goes', 'listSearch:': 'goes', 'conversationScroll:': 'stays', chatOpener: 'goes',
+  /* A face not arrived yet, with the line it was given to (`felt-unsent`). */
+  feltUnsent: 'goes',
   'typedAnswer:': 'goes', 'principleArtifact:': 'goes', 'principleArtifactRecovery:': 'stays',
   'noteEdit:': 'unsent stays', 'weekNote:': 'unsent stays', 'weekNoteMarks:': 'unsent stays',
   /* Broadcast composer & multi-program send drafts: scoped per account, cleared on sign-out. */
