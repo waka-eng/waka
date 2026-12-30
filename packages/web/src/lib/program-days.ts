@@ -12,6 +12,7 @@
  *   a session with lines          its name, its time, its lines
  *   a session over, no line yet   its name, for a week: a transcript lives
  *                                 seven days, so after that none is coming
+ *   a session going on now        its name, and that here is where to write
  *   a session still to come       not here; the program's page has the schedule
  *   a list of no session          the list's own title, on the day it was sent
  */
@@ -28,6 +29,8 @@ export interface ProgramSession {
   momentId: string | null;
   title: string;
   ms: number;
+  /** It is going on now: its own page is where what is heard there is written. */
+  on?: true;
   lines: ApiProgramLine[];
 }
 export interface ProgramDay { key: string; /** Local midnight of that date, for the words of it. */ ms: number; sessions: ProgramSession[] }
@@ -47,10 +50,10 @@ export function programMonths(seat: Pick<CohortSeat, "id" | "timezone" | "moment
     else sessions.set(key, { key, momentId: talk?.id ?? null, title: talk?.title ?? line.listTitle, ms: Date.parse(talk?.startsAt ?? line.publishedAt), lines: [line] });
   }
   for (const talk of talks.values()) {
-    const over = Date.parse(talk.endsAt);
+    const begins = Date.parse(talk.startsAt), over = Date.parse(talk.endsAt), on = begins <= now && now < over;
     /* Another team's hour, or a tour nobody said is theirs, is not a place they are waiting on. */
-    if (sessions.has(talk.id) || over > now || now - over > WAITS_MS || (talk.groupingId && talk.mine !== true)) continue;
-    sessions.set(talk.id, { key: talk.id, momentId: talk.id, title: talk.title, ms: Date.parse(talk.startsAt), lines: [] });
+    if (sessions.has(talk.id) || begins > now || now - over > WAITS_MS || (talk.groupingId && talk.mine !== true)) continue;
+    sessions.set(talk.id, { key: talk.id, momentId: talk.id, title: talk.title, ms: begins, ...(on ? { on } : {}), lines: [] });
   }
   const months: ProgramMonth[] = [];
   for (const session of [...sessions.values()].sort((a, b) => b.ms - a.ms || a.key.localeCompare(b.key))) {

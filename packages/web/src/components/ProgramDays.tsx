@@ -124,7 +124,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
           ) : <span className="waka-from-door" tabIndex={-1}>{name}</span>}
           {one.momentId ? <span className="waka-from-time">{timeIn(one.ms, timezone, locale)}</span> : null}
         </h5>
-        {!one.lines.length ? <p className="waka-from-none">{t(locale, "programSessionNone")}</p> : stands ? (
+        {!one.lines.length ? <p className="waka-from-none">{t(locale, one.on ? "weekNoteLabel" : "programSessionNone")}</p> : stands ? (
           <ul className="waka-from-lines">
             {(all ? one.lines : one.lines.slice(0, FIRST_LINES)).map((line) => (
               <Line key={line.id} line={line} added={added(line)} refused={refused === line.id} locale={locale} onAdd={() => { setPressed(line); onAdd(line); }} onOpen={onOpenSave} />

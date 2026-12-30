@@ -10,7 +10,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 
-import { answerBrought, markBrought, markHere, readBroughtBack, type BroughtResult } from '../lib/brought-back.js';
+import { answerBrought, markBrought, openBroughtBack, type BroughtResult } from '../lib/brought-back.js';
 import { cohortsAvailable } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
@@ -34,9 +34,7 @@ export function createBroughtBackRoutes(deps: { getDatabase?: typeof getDb; auth
   routes.get('/', async (c) => {
     const asked = z.string().datetime().safeParse(c.req.query('today')), today = asked.success ? day(asked.data) : null;
     if (!today) return c.json({ error: 'Invalid day' }, 400);
-    const at = now();
-    if (programs()) await markHere(database(), me(c), at);
-    return c.json({ back: await readBroughtBack(database(), me(c), asking(today)) }, 200);
+    return c.json({ back: await openBroughtBack(database(), me(c), asking(today)) }, 200);
   });
   routes.post('/shown', async (c) => {
     const body = shownSchema.safeParse(await c.req.json().catch(() => null)), today = body.success ? day(body.data.today) : null;
