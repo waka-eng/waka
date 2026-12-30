@@ -71,7 +71,7 @@ import type { SupportedLocale } from './locales.js';
 import { personalEntryReadable, personalSignalReadable } from './personal-output.js';
 import { fence } from './prompt-fence.js';
 import { answerLineKey, SAME_SENTENCE_MIN_WORDS } from '../../../web/src/lib/same-thought.js';
-import { notTender } from './tender.js';
+import { noneTender, notTender, reactionSayable } from './tender.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
 
 /* Home asks the same of what it says (`just-refused`), so the rule lives there. */
@@ -397,11 +397,11 @@ export async function theirWordsFor(db: Db, profileId: string, rows: ReadonlyArr
 export async function withSaveCorrections(db: Db, profileId: string, answers: PersonAnswers, now: Date): Promise<PersonAnswers> {
   const rows = await db.select({ before: saveReactions.closerTo, after: saveReactions.closer, at: saveReactions.closerAt, id: saveReactions.inspirationId, joined: saveReactions.connectsTo })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender(), gte(saveReactions.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
+    .where(and(eq(saveReactions.profileId, profileId), isNull(inspirations.memoryExcludedAt), reactionSayable(profileId), gte(saveReactions.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
     .orderBy(desc(saveReactions.closerAt)).limit(ANSWER_PROMPT_LINES);
   /* And of what answered a question from months ago (`asked-before.ts`). It joins no two inspirations to go back to. */
   const asked = !askedBeforeAvailable() ? [] : await db.select({ before: askedBefore.sentence, after: askedBefore.closer, at: askedBefore.closerAt, id: askedBefore.inspirationId })
-    .from(askedBefore).where(and(eq(askedBefore.profileId, profileId), gte(askedBefore.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
+    .from(askedBefore).where(and(eq(askedBefore.profileId, profileId), noneTender(profileId, sql`ARRAY[${askedBefore.inspirationId}]`), gte(askedBefore.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
     .orderBy(desc(askedBefore.closerAt)).limit(ANSWER_PROMPT_LINES);
   rows.push(...asked.flatMap(row => row.id ? [{ ...row, id: row.id, joined: [] }] : []));
   rows.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));

@@ -5,6 +5,7 @@ import {attachments,hunches,inspirations,principles,principleSignals,saveDrawing
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,matchesReference,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
+import {noneTender,reactionSayable} from './tender.js';
 import {together} from './together.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
@@ -63,17 +64,17 @@ async function storedDrawingLine(db:Reader,profileId:string,inspirationId:string
   return row?.line??undefined;
 }
 async function storedReaction(db:Reader,profileId:string,inspirationId:string){
-  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt))).limit(1);
+  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt),reactionSayable(profileId))).limit(1);
   return row?.line;
 }
 /* HOME'S EARLY GUESS OPENS A CHAT AS A LINE OF THE READING DOES (2026-12-28).
    The chat stands on the saves the guess rests on, the first as its source and
    the other beside it, and opens on the guess itself. A guess is named by its
    row and its words: answered or replaced later, the chat already begun on it
-   still opens; deleted with its save, it does not. */
+   still opens; deleted with its save, or resting on something WAKA leaves alone (`tender.ts`), it does not. */
 const hunchDigest=(body:string)=>conversationHash(['hunch',body]);
 async function storedHunch(db:Reader,profileId:string,id:string){
-  const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id))).limit(1);
+  const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id),noneTender(profileId,sql`${hunches.inspirationIds}`))).limit(1);
   return row??null;
 }
 /** The binding hash: the source proof alone. */

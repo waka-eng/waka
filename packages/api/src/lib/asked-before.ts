@@ -42,7 +42,7 @@ import { besideAddress } from './quoted-save.js';
 import { lineIsKorean } from './save-reaction-gates.js';
 import { firstPhotos } from './save-close.js';
 import { loadSaveMaterials } from './save-material.js';
-import { notTender } from './tender.js';
+import { noneTender, notTender } from './tender.js';
 import { saysTender } from './tender-words.js';
 import { RELATED_INSPIRATION_MIN_COSINE } from './signal-derivation-thresholds.js';
 import { isRefused, saidNo, saysItAgain } from './said-no.js';
@@ -281,7 +281,7 @@ export async function readAsked(db: Reader, profileId: string, now = new Date())
 /** The sentence said of this inspiration, for a chat begun from its page (`conversation-opening.ts`). */
 export async function storedAskedLine(db: Pick<Db, 'select'>, profileId: string, inspirationId: string): Promise<string[]> {
   if (!askedBeforeAvailable()) return [];
-  const rows = await db.select({ line: askedBefore.sentence }).from(askedBefore).where(and(eq(askedBefore.profileId, profileId), eq(askedBefore.inspirationId, inspirationId), isNotNull(askedBefore.sentence)));
+  const rows = await db.select({ line: askedBefore.sentence }).from(askedBefore).where(and(eq(askedBefore.profileId, profileId), eq(askedBefore.inspirationId, inspirationId), isNotNull(askedBefore.sentence), noneTender(profileId, sql`ARRAY[${inspirationId}::uuid]`)));
   return rows.map(row => row.line!);
 }
 

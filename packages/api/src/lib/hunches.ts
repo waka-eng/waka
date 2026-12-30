@@ -18,7 +18,7 @@ import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
-import { loadLiftable, notTender } from './tender.js';
+import { loadLiftable, noneTender, notTender, reactionSayable } from './tender.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
 import type { HunchInput, HunchResult, ModelProvider } from './model-provider.js';
@@ -107,7 +107,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const whys = new Map((await db.select({ id: saveReactions.inspirationId, why: saveReactions.why }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids)))).map(row => [row.id, row.why]));
   const said = (await db.select({ line: saveReactions.line, id: saveReactions.inspirationId }).from(saveReactions)
-    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids))))
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), reactionSayable(profileId))))
     .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)).map(row => row.line).slice(0, HUNCH_SAID);
   for (const save of saves) { const why = whys.get(save.id); if (why) Object.assign(save, { why }); }
   const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
@@ -124,11 +124,11 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const kin = [...bySignal.values()].filter(group => group.saveIds.size >= 2)
     .map(group => ({ statement: group.statement, saveIds: ids.filter(id => group.saveIds.has(id)) }));
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
-    .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
+    .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined'), noneTender(profileId, sql`${hunches.inspirationIds}`)))
     .orderBy(desc(hunches.updatedAt)).limit(2);
   /* A thought about one of these they put right counts as a guess they did. */
   const right = await db.select({ body: saveReactions.closerTo, correction: saveReactions.closer }).from(saveReactions)
-    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), isNotNull(saveReactions.closerAt))).orderBy(desc(saveReactions.closerAt)).limit(2);
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), isNotNull(saveReactions.closerAt), reactionSayable(profileId))).orderBy(desc(saveReactions.closerAt)).limit(2);
   return {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     saves,

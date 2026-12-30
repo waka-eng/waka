@@ -82,7 +82,7 @@ import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
 import { renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
 import { keepLeftAlone, numbered, shownInFull, unjudgedOf } from './tender-in-reading.js';
 import { TENDER_RULE } from './tender-words.js';
-import { loadLiftable, notTender } from './tender.js';
+import { groundNotTender, loadLiftable, notTender } from './tender.js';
 import { saysTender } from './tender-words.js';
 import { citeDistantGroups, DISTANT_GROUP_LIMIT, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
 import { boardDistinctness, countSittings, distinctReadingOrigins, readingFeedback, readingOccasions, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
@@ -1488,6 +1488,7 @@ async function loadRecentFeedback(
       and(eq(feedback.targetType, "top_of_mind_entry"), sql`EXISTS (SELECT 1 FROM top_of_mind_entries
         JOIN top_of_minds fm ON fm.id = top_of_mind_entries.top_of_mind_id
         WHERE top_of_mind_entries.id = ${feedback.targetId} AND fm.profile_id = ${profileId}::uuid
+          AND ${groundNotTender(profileId, sql`top_of_mind_entries.ground_save_ids`)}
           AND ${personalEntryReadable(profileId)})`),
     )))
     .orderBy(desc(feedback.createdAt))

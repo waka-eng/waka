@@ -26,7 +26,7 @@ import { judgeSaveReaction, saysWord } from './save-reaction-gates.js';
 import { MAX_TONIGHT_LINE_SAVES } from '../queue/gemini.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 import { hasSaveMaterial, renderSaveMaterial, type SaveMaterial } from './save-material.js';
-import { loadLiftable, notTender } from './tender.js';
+import { loadLiftable, noneTender, notTender } from './tender.js';
 import { saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
 import { eachOnce } from './shared-words.js';
@@ -155,7 +155,7 @@ export interface TonightLineView {
 /** The latest line said to them. A silent evening leaves the one before it. */
 export async function readTonightLine(db: Pick<Db, 'select'>, profileId: string, groupId: string): Promise<TonightLineView | null> {
   const [row] = await db.select().from(tonightLines)
-    .where(and(eq(tonightLines.groupId, groupId), eq(tonightLines.profileId, profileId), isNotNull(tonightLines.body)))
+    .where(and(noneTender(profileId, sql`${tonightLines.inspirationIds}`), eq(tonightLines.groupId, groupId), eq(tonightLines.profileId, profileId), isNotNull(tonightLines.body)))
     .orderBy(desc(tonightLines.evening)).limit(1);
   if (!row) return null;
   return { id: row.id, body: row.body!, evening: row.evening, saves: await citedSaves(db, profileId, groupId, row.inspirationIds, OWN_ONLY),

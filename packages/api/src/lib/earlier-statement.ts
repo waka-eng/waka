@@ -58,6 +58,7 @@ import { personalEntrySupportCurrent, personalPrincipleReadable, personalSignalR
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { evidenceSupportCurrent } from './signal-support-state.js';
+import { groundNotTender } from './tender.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
 
@@ -78,8 +79,8 @@ function eachNew<Row extends object>(rows: readonly Row[], words: (row: Row) => 
   return chosen;
 }
 
-/** Each save a line was written from still stands under what it cites, and is as it was then. */
-export const groundStands = (profileId: string) => sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
+/** Each save a line was written from still stands under what it cites, is as it was then, and is not one WAKA leaves alone (`tender.ts`). */
+export const groundStands = (profileId: string) => sql`${groundNotTender(profileId, sql`"top_of_mind_entries"."ground_save_ids"`)} AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
           THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
         WHERE NOT EXISTS (SELECT 1 FROM top_of_mind_entry_signals cited JOIN signals ON signals.id = cited.signal_id
           JOIN signal_evidence proof ON proof.signal_id = cited.signal_id AND proof.profile_id = ${profileId}::uuid AND proof.owner_profile_id = ${profileId}::uuid

@@ -23,13 +23,14 @@
  * NOTHING IS DELETED. The row stays, and a line the person kept, pinned,
  * rewrote or dismissed is theirs and is never judged here.
  */
-import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, not } from 'drizzle-orm';
 
 import { topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { LINE_BAR_SINCE, leavesForeignWord, pointsAtNothing } from './line-bar.js';
 import { answerLineKey, loadPersonAnswers } from './person-answers.js';
 import { isRefused, saidNo } from './said-no.js';
+import { groundNotTender } from './tender.js';
 import { together } from './together.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
@@ -51,8 +52,7 @@ export async function hiddenLineIds(db: Db, profileId: string, rows: readonly Li
       .where(and(eq(topOfMinds.profileId, profileId), lt(topOfMinds.createdAt, LINE_BAR_SINCE),
         inArray(topOfMindEntries.body, judged.map(row => row.body)))) : [],
     () => open.length ? db.select({ id: topOfMindEntries.id }).from(topOfMindEntries).where(and(inArray(topOfMindEntries.id, open.map(row => row.id)),
-      sql`EXISTS (SELECT 1 FROM inspirations AS left_alone WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE
-        AND jsonb_typeof(${topOfMindEntries.groundSaveIds}) = 'array' AND ${topOfMindEntries.groundSaveIds} ? left_alone.id::text)`)) : []);
+      not(groundNotTender(profileId, topOfMindEntries.groundSaveIds)))) : []);
   for (const row of left) hidden.add(row.id);
   const crossed = new Set(refused.filter(row => row.crossedOut).map(row => row.words));
   if (refused.length) for (const row of open) if (!crossed.has(row.body) && isRefused(row.body, refused)) hidden.add(row.id);

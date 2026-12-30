@@ -56,7 +56,7 @@ import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { readInspirationRevision } from './inspiration-processing.js';
 import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
-import { isTender, keepTender, listsSayTender, notTender } from './tender.js';
+import { isTender, keepTender, listsSayTender, notTender, reactionSayable } from './tender.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { lineBarIssue } from './line-bar.js';
@@ -230,7 +230,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
 }): Promise<SaveReactionOutcome> {
   if (!provider.reactToSave) return 'skipped';
   /* One line per save: a second read landing never buys a second call. */
-  if (await readSaveReaction(db, input.profileId, input.inspirationId)) return 'skipped';
+  if ((await db.select({ id: saveReactions.inspirationId }).from(saveReactions).where(and(eq(saveReactions.profileId, input.profileId), eq(saveReactions.inspirationId, input.inspirationId))).limit(1)).length) return 'skipped';
   const [loaded, no] = await together(() => loadSaveReactionInput(db, input.profileId, input.inspirationId, input.findEchoes), () => saidNo(db, input.profileId));
   if (!loaded) return 'skipped';
   /* SOMETHING WAKA LEAVES ALONE (2026-12-29, `tender.ts`): the call says so in
@@ -245,7 +245,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
         await input.beforeCommit?.(tx);
         if (yes) await acquireSignalDerivationLock(tx, input.profileId);
         const kept = await keepTender(tx, { profileId: input.profileId, inspirationId: input.inspirationId, read, listed: loaded.listed, revision: loaded.revision, whole: loaded.whole });
-        if (kept.turned) await withdrawFromSignals(tx, input.profileId, input.inspirationId, 'if_it_stood');
+        if (kept.yes) await withdrawFromSignals(tx, input.profileId, input.inspirationId, 'if_it_stood');
         return kept.yes;
       }));
     } catch (error) {
@@ -443,7 +443,7 @@ export async function readSaveReaction(db: Reader, profileId: string, inspiratio
   const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), moment: saveReactions.moment, question: saveReactions.question,
     closer: saveReactions.closer, closerTo: saveReactions.closerTo,
     options: saveReactions.options, answeredAt: saveReactions.answeredAt }).from(saveReactions)
-    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId), reactionSayable(profileId))).limit(1);
   if (!row) return null;
   const { question, options, answeredAt, held, closer, closerTo, moment, ...rest } = row;
   const standsOn = lineWordsAvailable() ? readLineWords(moment) : null;
@@ -493,7 +493,7 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
     question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), notTender(),
+    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), reactionSayable(profileId),
       gt(inspirations.createdAt, new Date(now.getTime() - (later ? EARLIER_LINE_WINDOW_MS : LATE_LINE_WINDOW_MS))),
       /* What was passed over for a newer line stays passed over for the day. */
       later || !said?.newest ? undefined : sql`${saveReactions.createdAt} > ${said.newest}::timestamptz`))

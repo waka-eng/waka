@@ -35,7 +35,7 @@ import type { getDb } from './db.js';
 import { asShown, firstPhotos, nearest, readSaveLink, type CloseSave, type ShownSaveLink } from './save-close.js';
 import { readLineWords } from './line-words.js';
 import { lineWordsAvailable } from './line-words-flag.js';
-import { clearOfTender, loadLiftable } from './tender.js';
+import { clearOfTender, loadLiftable, reactionSayable } from './tender.js';
 import { lineOverEarlier } from './save-thought.js';
 import { letters, overlapSpans } from './shared-words.js';
 
@@ -78,7 +78,7 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   const before = new Date(midnight - (PAIR_MIN_DAYS + 1) * DAY_MS);
   const rows = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, moment: saveReactions.moment })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), clearOfTender(), eq(inspirations.source, 'app'),
+    .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), clearOfTender(), reactionSayable(profileId), eq(inspirations.source, 'app'),
       lt(inspirations.createdAt, before), ...(exclude.length ? [notInArray(saveReactions.inspirationId, [...exclude])] : [])))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(PAIR_LINKS_READ);
   if (!rows.length) return null;
