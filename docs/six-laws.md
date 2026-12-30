@@ -5647,6 +5647,16 @@ A recording keeps its row, because nobody can read a recording. Somebody who can
 **Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
 in one column, and no telling who is speaking.
 
+### Law 3, again: the one answer that may not wait (2026-12-30)
+
+Found while a program's ceiling was given words. "나 진짜 죽고 싶어", written in a chat, waited like any
+other message: in a used-up hour until the hour was over, at a program's ceiling until the month was,
+under "지금은 답변이 밀려 있어요". **The class: help built as a kind of answer, so whatever stops answers
+stops help.** It is now said by code wherever an answer is put off, late, refused or fails, in WAKA's own
+words that were there already, with no model. The same for being hurt by somebody, and a 메모 of that shows
+the row that one of not wanting to live shows. **Held by** `care-now.db`.
+**Look next** at a phone with no network, where nothing of ours is reached: the words would have to be on it.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
