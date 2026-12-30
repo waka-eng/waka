@@ -6281,3 +6281,12 @@ drawn in them; "새 대화" stands in the same round place in the list of chats.
 drawn as, and stay. No place is wider in Korean and none is brighter. With larger text on a narrow phone the picture and
 the microphone give way to the three words, since the page the middle one opens has both. **Held by** `home-bar-kept`,
 `chat-list-new-hugs`. **Look next** at the search glass over the lists.
+
+### Law 1, again: a button the server refuses (2026-12-30)
+
+In the console, 링크 닫기 stood beside every program's link, and where the admin menu is off its press was refused each
+time. **The class: a button shown on one permission and answered on another.** The console asks for the program's own
+seat; closing a link asks for the admin menu and a listed, proven address. The seat was not made enough, since that
+would let in an organizer who was taken off the list. The server now says whether this person may close it, by the
+door's own check, and without a yes there is no button. **Held by** `cohort-console`, `admin-cohort-members`. **Look
+next** at whatever else the console sends to `/api/admin`.
