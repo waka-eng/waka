@@ -377,3 +377,12 @@ it('on the next day their own line goes before the reply WAKA gave it, and WAKA 
   for (let turn = 0; turn < 2; turn += 1) { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(500); }
   expect(bubble()).toContain(reply);
 });
+/* 2026-12-30: the same sentence about one save was "From what you saved" with a way to hear more on the day of the save, and "An early guess" without one after. */
+it.each([[['river'], 'From what you saved', 'Tell me more'], [['river', 'quit'], 'Two that connect', null]])('a reply said again as the guess keeps the name and the way on it had (%s)', async (inspirationIds, name, more) => {
+  const reply = 'A river is better company than a bus.';
+  HUNCH.now = { id: 'h1', body: reply, inspirationIds, status: 'pending', does: 'idea', asks: ['What does the river have?'], said: new Date(Date.now() - 86_400_000).toISOString(), newest: 'h1', others: [] } as never;
+  world = await mountWorld(FACTS); await settle();
+  for (let turn = 0; turn < 3 && !bubble().includes(reply); turn += 1) { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(500); }
+  expect(bubble()).toContain(reply); expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toContain(name);
+  if (more) expect(act_(more), 'the way on it had the day before').toBeTruthy();
+});

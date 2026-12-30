@@ -34,10 +34,26 @@ const lowest = (within: HTMLElement, end: number) => {
   return bar && bar.top > over ? bar.top - over : Infinity;
 };
 
+/**
+ * THE WHOLE OF IT FITS (2026-12-30). At twice the size on a small phone a question of six words showed four, and
+ * the third row was cut through its letters: nobody can answer what they cannot read. Where WAKA can stand no
+ * lower, the letters give a little at a time until all of it is there, and never below the size everybody has.
+ */
+const FIT_STEP = 0.05, FIT_LEAST = 0.5;
+function fitWords(within: HTMLElement, slot: HTMLElement, room: number, had: number): number {
+  let fit = 1, need = had;
+  while (need > room && fit > FIT_LEAST) {
+    fit = Math.max(FIT_LEAST, fit - FIT_STEP);
+    within.style.setProperty('--words-fit', fit.toFixed(2));
+    need = spaceForWords(slot) ?? room;
+  }
+  return need;
+}
+
 /** What a bubble holds back says so: its foot fades until it has been read to the end. A line of `ReadingBubbleText`
     says it itself, since a press on it then opens the whole. */
 const marksMore = (within: HTMLElement) => {
-  for (const part of within.querySelectorAll<HTMLElement>('.jar-char-bubble-body > :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all), :is(.waka-broadcast-bubble-btn, .waka-ask--bubble) > .jar-char-bubble-reading, .jar-pick-said'))
+  for (const part of within.querySelectorAll<HTMLElement>('.jar-char-bubble-body > :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all, .waka-pair-own), :is(.waka-broadcast-bubble-btn, .waka-ask--bubble) > .jar-char-bubble-reading, .jar-pick-said'))
     part.toggleAttribute('data-more', part.scrollHeight - part.scrollTop - part.clientHeight > 2);
 };
 
@@ -47,7 +63,7 @@ const marksMore = (within: HTMLElement) => {
  * screen with nothing in it. The words get that room. It takes the lowest place
  * any line so far has needed and keeps it, so a dot turns the line and not the
  * page; a window of another size starts again. Never so low that what is under
- * WAKA would lie on the bar (2026-12-30): words past that scroll, and open whole at a press.
+ * WAKA would lie on the bar (2026-12-30): words that would go past that are drawn smaller (`fitWords`), and what is still too long scrolls, and opens whole at a press.
  */
 export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boolean, way: MakeWay) {
   const most = useRef(0), end = useRef(0);
@@ -62,11 +78,15 @@ export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boo
       marksMore(within);
       const body = slot?.querySelector('.jar-char-bubble-body') ?? null;
       if (body !== seen) { if (seen) sizes.unobserve(seen); seen = body; if (body) sizes.observe(body); }
+      within.style.removeProperty('--words-fit');
       if (!larger) { most.current = end.current = 0; if (asked) { asked = false; way(null); } return; }
-      const need = slot ? spaceForWords(slot) : null;
-      if (!slot || need === null) return;
-      most.current = Math.max(most.current, need); end.current = Math.max(end.current, underWaka(within)); asked = true;
-      way(Math.min(most.current, lowest(within, end.current)), true);
+      const had = slot ? spaceForWords(slot) : null;
+      if (!slot || had === null) return;
+      end.current = Math.max(end.current, underWaka(within)); asked = true;
+      const room = lowest(within, end.current);
+      most.current = Math.max(most.current, fitWords(within, slot, room, had));
+      way(Math.min(most.current, room), true);
+      marksMore(within);
     };
     /* And once more when WAKA has come to rest: where it stands is where the way on is. */
     const soon = () => { cancelAnimationFrame(frame); window.clearTimeout(rest); frame = requestAnimationFrame(fit); rest = window.setTimeout(fit, REST_MS); };

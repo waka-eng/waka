@@ -18,7 +18,8 @@ import { openingDay } from './opening-day';
 /** What was said: a line of a reading, a pattern or a guess (`line`), or one of the other kinds. */
 export type FeltOf = 'line' | 'pattern' | 'thought' | 'save' | 'principle' | 'asked' | 'night';
 export interface Feelable { id: string; body: string; reaction?: LineReaction | null; of?: FeltOf; /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null }
-export interface ApiNear { near: 'thought' | 'save' | 'asked' | 'night'; id: string; text: string; reaction: LineReaction; saves: CloseSave[]; from?: string }
+export interface ApiNear { near: 'thought' | 'save' | 'asked' | 'night'; id: string; text: string; reaction: LineReaction; saves: CloseSave[]; from?: string;
+  /** Of a thought about one save: its writer's word for what it does, and what they might ask next. */ does?: string | null; asks?: string[] }
 export interface ApiFelt { told: Array<{ text: string; reaction: LineReaction }>; near: ApiNear[] }
 
 /** WAKA says after a press only what is so of that kind; every other pairing is what `saidAs` says. */

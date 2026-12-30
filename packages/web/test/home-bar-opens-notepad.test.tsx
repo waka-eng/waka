@@ -98,7 +98,7 @@ describe('the bar alone', () => {
     await draw();
     expect(door().tagName).toBe('BUTTON');
     expect(door().getAttribute('aria-label')).toBe('New inspiration');
-    expect(door().textContent!.trim()).toBe('New');
+    expect(door().textContent!.trim()).toBe('Save');
     expect(noField(), 'the bar holds a field').toBeNull();
     expect([...host.querySelectorAll('.waka-home-bar-pill button')].map(node => node.getAttribute('aria-label')))
       .toEqual(['New inspiration', 'Save a screenshot', 'Save your voice']);
