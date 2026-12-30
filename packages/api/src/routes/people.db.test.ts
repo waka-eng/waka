@@ -103,6 +103,8 @@ describe("turning it on, and the one line", () => {
     ["an inspiration under it was deleted", async (_p: any, m: any) => { await t.sql`DELETE FROM inspirations WHERE id = ${m.saves[0]}`; }],
     ["an inspiration under it left memory", async (_p: any, m: any) => { await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id = ${m.saves[3]}`; }],
     ["an inspiration under it is judged one WAKA leaves alone", async (_p: any, m: any) => { await t.sql`UPDATE inspirations SET tender = true, tender_revision = (SELECT personal_revision FROM inspiration_revisions r WHERE r.inspiration_id = inspirations.id) WHERE id = ${m.saves[3]}`; }],
+    ["the thought does not say what it was written from, and one save under a pattern is judged one WAKA leaves alone", async (_p: any, m: any) => { await t.sql`UPDATE top_of_mind_entries SET ground_save_ids = '[]'::jsonb WHERE id = ${m.entry}`;
+      await t.sql`UPDATE inspirations SET tender = true, tender_revision = (SELECT personal_revision FROM inspiration_revisions r WHERE r.inspiration_id = inspirations.id) WHERE id = ${m.saves[1]}`; }],
     ["the thought is gone", async (_p: any, m: any) => { await t.sql`DELETE FROM top_of_minds WHERE id = ${m.tom}`; }],
   ])("the line goes at once when %s, for everybody else too", async (_why, act) => {
     const a = await person(), b = await person(); await mind(a); const mb = await mind(b, "a thought about the river");
