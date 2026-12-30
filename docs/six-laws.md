@@ -5561,6 +5561,17 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### Law 4, again: asking friends one thing is the whole of a group's link (2026-12-30)
+
+The founder asked for "a way to share group chat link to let others join". Drawn eight ways, then three. A name for
+the group, an invitation and a first question were three things to read and write. **The class: one act asked for in
+several fields.** One line is now all of them: what the maker asks is what the group is about, what the link says,
+and the way in, since answering it is coming in. WAKA picks one for somebody with nothing to ask. The bubble holds
+its label and words; choosing one and sending the link stand at WAKA's hand, and what is pressed in a talk about a
+question, a plan or a day stands under its bubble too. The link stays behind the `#`, so no log has it; the server
+is asked for it in a body. Built off, behind `WAKA_PEOPLE`. **Held by** `people-link` and `people.db`.
+**Look next** at a preview in a chat app: it cannot show the question, so the question goes in the message.
+
 ### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
 
 Found by walking one line of loss, in words no list knows, through a day with a reader that says yes. It was

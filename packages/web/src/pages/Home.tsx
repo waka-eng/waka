@@ -14116,7 +14116,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}
         above={intro.people ? <PeopleList locale={locale} open={talkOpen} onTalk={setTalkOpen} /> : undefined}/>:null}
       {/* Closed, it is where they came from: home, or the chats. */}
-      {talkOpen ? <PeopleTalk key={talkOpen} id={talkOpen} locale={locale} onClose={() => setTalkOpen(null)} /> : null}
+      {talkOpen ? <PeopleTalk key={talkOpen} id={talkOpen} locale={locale} onClose={() => setTalkOpen(null)} onTalk={setTalkOpen} /> : null}
 
       {/* THE CONVERSATION ITSELF, ALSO OVER THE WORLD.
           Founder: "also dont move talk to waka in a new page. find better
