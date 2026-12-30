@@ -443,7 +443,7 @@ function MoreMenu(props: {
   return (
     <span ref={menu.wrap} className="jar-note-actions">
       <button {...menu.buttonProps} type="button" className={`jar-note-actions-trigger ${props.round ? "waka-home-bar-round waka-says-word" : "waka-dock-word"}`} disabled={props.disabled}>
-        {props.round ? <HomeActionIcon kind="more" /> : null}<span>{props.label}</span>
+        <span>{props.label}</span>
       </button>
       {menu.open ? (
         /* ANCHORED TO THE BUTTON'S RIGHT EDGE, not centred on it like the ＋'s:

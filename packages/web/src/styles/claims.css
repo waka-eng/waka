@@ -6707,7 +6707,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-picture-bar .waka-home-bar-row:has(.waka-picture-act + .waka-picture-act)::after { display: var(--picture-third, block); }
 .waka-picture-bar .waka-picture-act { gap: var(--sp-8); padding-inline: var(--sp-16); transition: opacity var(--dur-slow) var(--ease-settle); }
 .waka-picture-bar .waka-picture-act:not(:only-child) { min-width: 0; padding-inline: clamp(6px, 4vw - 7px, var(--sp-16)); line-height: 1.2; white-space: normal; }
-.waka-picture-act > svg { flex: none; }
 /* MEASURED at 390: the way back and the pair are 278px together (English), and at 320 with a third place kept for balance they ran past the edge. Past 480 the pair sits on WAKA's own line. */
 @media (max-width: 480px) { .waka-picture-bar { --picture-third: none; } }
 .jar .waka-under { transition: opacity 200ms var(--ease-settle); }
@@ -6833,7 +6832,6 @@ button.waka-card-line { cursor: pointer; }
 @media (max-width: 359px) { .waka-film-bar > .waka-film-acts { margin-inline-end: 0; } }
 .waka-film-acts { display: flex; gap: var(--sp-8); }
 .waka-film-acts > button { all: unset; box-sizing: border-box; min-height: var(--sp-48); padding-inline: var(--sp-20); display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8); border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); transition: opacity var(--dur-slow) var(--ease-settle); }
-.waka-film-acts > button > svg { flex: none; }
 .waka-film-acts > button[aria-disabled] { opacity: var(--act-off); cursor: default; }
 .waka-film :is(.waka-film-acts, .waka-film-asides) > button:focus-visible, .waka-film-line:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 2px; }
 .waka-film[data-over] :is(.waka-film-acts, .waka-film-asides) { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards; }
@@ -9572,9 +9570,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @media (min-width: 900px) and (pointer: fine) {
   .waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { top: calc(100% + var(--sp-8)); bottom: auto; left: auto; right: 0; }
 }
-/* A MARK OF OUR OWN SAYS ITS WORD (founder, 2026-12-29: "이모콘만 있으니깐 뭐가 뭔지 모르겠음"): the round is as wide as it takes. */
-.waka-home-bar-round.waka-says-word { --bar-word: min(var(--t-ui), 18px); flex: none; width: auto; gap: var(--sp-6); padding: 0 var(--sp-16); border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
-.waka-says-word > svg { width: var(--sp-16); height: var(--sp-16); }
+/* A MARK OF OUR OWN SAYS ITS WORD (founder, 2026-12-29: "이모콘만 있으니깐 뭐가 뭔지 모르겠음"): the word alone, one way everywhere (2026-12-30), and the round is as wide as it takes. */
+.waka-home-bar-round.waka-says-word { --bar-word: min(var(--t-ui), 18px); flex: none; width: auto; min-width: var(--sp-64); padding: 0 var(--sp-16); border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
 /* In a row of tools the word is the press (2026-12-30, from five drawn at 390x664, 320x568 and 1728x993): a mark and its word
    is 20px more each, and pushed Save off a phone; a word under each mark was 10px type; one "Add" hid Paste behind a press. */
 .waka-note-bar.waka-note-bar.waka-note-bar .waka-note-bar-row .waka-dock-word.waka-dock-word.waka-dock-word {
@@ -9854,7 +9851,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @media (max-width: 899px) {
   .waka-over:is(.waka-days-card, .waka-over--chats) { --find-foot: var(--bar-bottom); --find-side: var(--sp-16); --find-end: var(--find-side); }
   /* a new chat keeps the line's end, and the line is the bar's own width */
-  .waka-over.waka-over--chats.waka-over--chats { --find-side: calc((100% - var(--bar-width)) / 2); --find-end: calc(var(--find-side) + var(--bar-height) + var(--sp-8)); }
+  .waka-over.waka-over--chats.waka-over--chats { --find-side: calc((100% - var(--bar-width)) / 2); --find-end: calc(var(--find-side) + var(--new-chat) + var(--sp-8)); }
   .waka-over:is(.waka-days-card, .waka-over--chats)[data-keyboard] { --find-foot: calc(100% - var(--dialog-visible-top) - var(--dialog-visible-height) + var(--bar-bottom-keyboard)); }
   /* the list ends at the keys too, or its last rows were under them */
   .waka-over.waka-days-card[data-keyboard] { margin-block: 0 auto; top: var(--dialog-visible-top); height: var(--dialog-visible-height); }
@@ -9882,7 +9879,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-note-bar .waka-dock-tool:hover:not(:disabled) { color: var(--ink); filter: var(--glow-glyph-lit); }
   .waka-back:is(.waka-back, #waka-back):hover:not(:disabled) svg,
   .waka-voice .waka-voice-press:hover svg,
-  .waka-line-more > .waka-home-bar-round:hover svg { filter: var(--glow-glyph-lit); }
+  .waka-says-word:hover { text-shadow: var(--glow-quiet); }
   .waka-line-ask:hover:not(:disabled) { background: var(--save-card-fill); }
   .waka-line-theirs .waka-line-from:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
   /* Two answers side by side, the first already in full ink: the other

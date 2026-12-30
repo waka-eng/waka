@@ -452,9 +452,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
         {/* ═══ THE FOOT: THE WAY OUT AND THE DOOR, ON THE BAR'S LINE
             (founder, 2026-12-27: "새 대화도 버튼 좀 쓸데없이 큰 듯") ═══ New
             chat was a pill of two words floating at the centre with the
-            "<" 240px to its left. It is home's own round Chat now: the same
-            door, the same 64px circle of the raised
-            material, at the end of the bar's line, which is the column's
+            "<" 240px to its left. It is home's own Chat now: the same
+            raised material, a pill with 10px beside its words, at the end of the bar's line, which is the column's
             right edge; the "<" is at the line's start, the column's left
             edge, where every page keeps it. Its two words stand in it where a
             bare bubble was (2026-12-30, as home's own). */}

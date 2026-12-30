@@ -6403,6 +6403,9 @@ mark*: 10px type, and a photo does not need one. *Every mark with its word besid
 for the rest*: Paste was two presses again. *Paste and More in one place by turns*: on empty paper a file could not be
 reached. **Kept: a word alone beside what everybody reads.** The camera gave its place on phones under 440 wide and is
 the first thing behind More; Photos opens the phone's own chooser, which has it too.
+**One way everywhere: the word alone.** Share and More on a line's page, an opened inspiration, home's picture and the
+film wore the mark and the word both, so one press had two looks. New chat's words filled their circle edge to edge; it is
+a pill with 10px beside them.
 
 **Held by** `marks-say-their-word`, which reads every press in the source. **Look next** at the two arrows in a picture's
 corner: the whole picture is the press, so they are decoration, but they are a mark of ours.

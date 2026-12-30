@@ -1567,16 +1567,22 @@
    so the line holds the way out at one edge of the column and the door at
    the other. No pill is drawn around it: the circle is the material.
    REPLACES "it HUGS ITS TWO WORDS" (2026-12-09, "isnt this new chat button
-   too big lol"), which fitted the pill to its words and left it a pill. */
+   too big lol"), which fitted the pill to its words and left it a pill.
+   A PILL WITH ROOM AT ITS SIDES (2026-12-30): its words were 49 and 58 of the
+   circle's 64, edge to edge. They are the size of every other word at a foot
+   now, 43 and 58, with 10px each side and never less: 64 in Korean, so search
+   did not move, and 79 in English, where it gave 15px (`--new-chat`). */
+.waka-over--chats { --new-chat-word: min(var(--t-ui), 18px); --new-chat: max(var(--bar-height), 3.3 * var(--new-chat-word) + var(--sp-20)); }
+.waka-over--chats:lang(en) { --new-chat-word: min(var(--t-ui), 14px); --new-chat: max(var(--bar-height), 4.5 * var(--new-chat-word) + var(--sp-20)); }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar] {
-  grid-column: 2 / -1; justify-self: end; flex: none; width: var(--bar-height); min-width: 0; min-height: var(--bar-height); padding: 0;
-  border-radius: 50%; background: none; box-shadow: none;
+  grid-column: 2 / -1; justify-self: end; flex: none; width: var(--new-chat); min-width: 0; min-height: var(--new-chat-height, var(--bar-height)); padding: 0;
+  border-radius: var(--bar-radius); background: none; box-shadow: none;
 }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar]::before { content: none; }
-.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: var(--bar-height); height: var(--bar-height); gap: 0; }
-/* Its words are home's bar's (`--bar-word`), as large as the circle holds. */
-.chat-list-new { --bar-word: min(var(--t-body), 18px); padding: 0; font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
-.chat-list-new:lang(en) { --bar-word: min(var(--t-ui), 14px); }
+.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: 100%; height: var(--new-chat-height, var(--bar-height)); gap: 0; }
+/* MEASURED at 1728x1000: alone at the foot there, it is no taller than a line page's words. */
+@media (min-width: 900px) { .waka-over--chats { --new-chat-height: var(--sp-44); } }
+.chat-list-new.waka-home-bar-round { --bar-word: var(--new-chat-word); width: 100%; height: 100%; padding: 0; border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new, .waka-line-marks) { display: none; }
 /* WHAT SCROLLS UNDER THE FOOT GOES INTO THE NIGHT (MEASURED at 1440x900 with
    ten chats: a row's words stood between the "<" and the door, and under
