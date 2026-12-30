@@ -119,6 +119,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   weekSeat: 'goes', weekSeats: 'goes',
   /* The lines they picked for their film, and the one they wrote; and which program's evening was answered. */
   filmPicks: 'goes', 'filmAnswered:': 'stays',
+  /* The lines they put on their card, and that somebody else holds it; which way they want it to read. */
+  cardLines: 'goes', cardHeld: 'goes', cardUpright: 'stays',
   /* That they were asked their team, tour or bus, and passed. */
   'groupingsAsked:': 'stays',
   /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */
