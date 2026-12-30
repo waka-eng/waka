@@ -6271,7 +6271,8 @@ No founder words. Every field in the app was tried against a server that answers
 keep the words, say so, and send again. Four did not, and one lost words on a success.
 
 - **An answer that failed after they had gone on.** The words were on the device and home said
-  nothing. They are back in the field, never over another answer begun since. Held by `pair-to-find`.
+  nothing. The bar says it did not go, and a press on that brings the field and the words back; what
+  they are reading stays, since it changes only by their press. Held by `pair-to-find`.
 - **The older card said nothing at all,** and closed over what was typed when the note was not found
   (REPLACES "the words changing under you is the explanation"). Held by `editing-stale-answer`,
   `home-memory`.

@@ -2649,12 +2649,16 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      answer if it still stands; sent or put away, they go. */
   const typedBack = useRef(false);
   const answerPutAway = (about: string) => keepTyped(storageScope, about, null);
-  /* IT DID NOT GO: their words are back in the field, also when they had gone on
-     to another page meanwhile (2026-12-30; they stayed on the device and home said
-     nothing). Never over another answer they have begun since. */
+  /* IT DID NOT GO: their words are back in the field. Once they have gone on, what
+     they read now stays: the bar says it did not go, and a press on that brings the
+     words back (2026-12-30). Never over another answer they have begun since. */
+  const [notGone, setNotGone] = useState<null | { profile: string | undefined; asked: NonNullable<typeof notQuite> }>(null);
   const profileNow = useRef(storageScope?.profileId); profileNow.current = storageScope?.profileId;
-  const didNotGo = (asked: NonNullable<typeof notQuite>, text: string) => { if (profileNow.current === storageScope?.profileId)
-    setNotQuite(was => was && was.entryId !== asked.entryId ? was : { ...asked, unsent: text }); };
+  const didNotGo = (asked: NonNullable<typeof notQuite>, text: string) => { if (profileNow.current !== storageScope?.profileId) return;
+    if (notQuiteRef.current?.entryId === asked.entryId) setNotQuite({ ...asked, unsent: text });
+    else setNotGone({ profile: storageScope?.profileId, asked: { ...asked, unsent: text } }); };
+  const bringBack = notGone && !notQuite && notGone.profile === storageScope?.profileId ? () => { setCharSay(''); setNotQuite(notGone.asked); } : undefined;
+  useEffect(() => { if (notGone && notQuite?.entryId === notGone.asked.entryId) setNotGone(null); }, [notGone, notQuite]);
   const sendNotQuite = useCallback((text: string) => {
     const asked = notQuiteRef.current;
     if (!asked) return;
@@ -14195,6 +14199,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : hunchStep?.phase === 'asking' ? { text: hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
             : undefined}
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
+            : bringBack && !standingAsAgent ? { text: say('worldConversationNotSent'), onOpen: bringBack }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }
             : standingAsAgent ? undefined
             : importRun === 'bringing' && !importInBubble && !outbox.waiting ? { text: say('worldImportBringing'), waiting: 'said' as const }
