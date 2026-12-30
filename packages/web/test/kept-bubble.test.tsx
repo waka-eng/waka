@@ -25,7 +25,7 @@
  * before: the row opens that earlier one itself.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/week-outbox`'s `watchOutbox` alone (the news that a
- * waiting save landed, which a network coming back would send); `lib/data` (the three layers, the seam
+ * waiting save landed, which a network coming back would send); `lib/api/still` (whether home may ask); `lib/data` (the three layers, the seam
  * `helpers/render-home` names), `lib/api`'s save, the question asked about it
  * and the verbs a mounted world asks for on boot, `lib/api/principles` and `lib/api/conversations` (the
  * reads a mounted world makes), `lib/auth-context` (a signed-in owner, so the

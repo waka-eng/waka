@@ -105,6 +105,14 @@ it('🔥, and they chose: the row says what, and opens that talk and no other (2
   noteTried(VIEWER_ID, talk(Date.now(), TRY, 'ok', 'Phone off at nine')); await back();
   expect(row().textContent).toBe('Today: Phone off at nine'); expect(row().dataset.invites).toBe('chat');
 });
+const HERE = 'I’m here.', asks = () => all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open, .jar-char-line-go');
+it('that day and the next: the thought may stand, and WAKA says that it is here; not one of the five, no row, not what they chose for today', async () => {
+  world = await mountWorld(FACTS); STATE.reaction = { kind: 'try', at: new Date(Date.now()).toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } }; world.unmount();
+  world = await mountWorld(FACTS); await settle(); expect(world.container.textContent).toContain('Today: Phone off at nine'); world.unmount();
+  STATE.second = 'You keep a door open and call it rest.';
+  API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: true }); await settle();
+  expect(line()).toBe(LINE); expect(says()).toBe(HERE); expect(asks()).toHaveLength(0); expect(world.container.textContent).not.toContain('Phone off');
+});
 it('🔥 of another phone is the same row; the next day the row is gone and the 🔥 is not', async () => {
   world = await mountWorld(FACTS); const now = Date.now(); world.unmount();
   STATE.reaction = { kind: 'try', at: new Date(now).toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } };
@@ -145,16 +153,8 @@ it('the early guess is felt by the same five, and one they said no to is not sai
 });
 /* THEY SAID THAT THEY DO NOT WANT TO LIVE (`lib/still-days`): only the server says so, and never why. */
 describe('that day and the next', () => {
-  const HERE = 'I’m here.', asks = () => all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open, .jar-char-line-go');
   const back = async () => { await act(async () => STATE.close!()); await settle(4); };
   const newChat = async () => { STATE.opener = null; await press(all('.waka-home-bar-chat')[0]!); await settle(2); };
-  it('the thought may stand, and WAKA says that it is here; not one of the five, no row, not what they chose for today', async () => {
-    STATE.second = 'You keep a door open and call it rest.';
-    STATE.reaction = { kind: 'try', at: new Date().toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } };
-    world = await mountWorld(FACTS); await settle(); expect(world.container.textContent).toContain('Today: Phone off at nine'); world.unmount();
-    API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: true }); await settle();
-    expect(line()).toBe(LINE); expect(says()).toBe(HERE); expect(asks()).toHaveLength(0); expect(world.container.textContent).not.toContain('Phone off');
-  });
   it('and where no thought may stand, that is all it says', async () => {
     STATE.reading = false; STATE.hunch = { id: 'h', body: 'Do you want the evening back?', inspirationIds: ['six'], status: 'pending' }; API.still.mockResolvedValue(true);
     world = await mountWorld(FACTS, { still: true }); await settle();
@@ -192,7 +192,7 @@ describe('that day and the next', () => {
   });
   it('a question that failed is asked once more by itself', async () => {
     API.still.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true);
-    world = await mountWorld(FACTS, { still: null }); await settle(4); expect(API.still).toHaveBeenCalledTimes(2); expect(says()).toBe(HERE);
+    world = await mountWorld(FACTS, { still: null }); await act(async () => { await vi.advanceTimersByTimeAsync(800); }); await settle(3); expect(API.still).toHaveBeenCalledTimes(2); expect(says()).toBe(HERE);
   });
 });
 it('🙅: the line stays under their eyes until they leave, and is not said when they come back; taken back first, it is', async () => {

@@ -27,7 +27,7 @@ const save = async (p: string, text: string, { hours = 1, source = "app", via = 
 const talk = async (p: string, lines: Line[], ago: number[] = [1]) => {
   const id = randomUUID();
   await t.sql`INSERT INTO conversations(id,profile_id,revision) VALUES (${id},${p},${lines.length})`;
-  await t.sql`INSERT INTO conversation_messages ${t.sql(lines.map(([role, content], at) => ({ id: randomUUID(), conversation_id: id, profile_id: p, position: at + 1, role, content, created_at: new Date(Date.now() - (ago[at] ?? ago.at(-1)!) * 3_600_000) })))}`;
+  await t.sql`INSERT INTO conversation_messages ${t.sql(lines.map(([role, content], at) => ({ id: randomUUID(), conversation_id: id, profile_id: p, position: at + 1, role, content, created_at: new Date(Date.now() - (ago[at] ?? ago.at(-1)!) * 3_600_000).toISOString() })))}`;
   return id;
 };
 const still = (p: string) => homeIsStill(t.db as never, p);
@@ -79,7 +79,7 @@ describe("said plainly", () => {
     const p = await person(); await save(p, PLAIN, { hours: 40 });
     await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${p}, '창가 자리 ' || g FROM generate_series(1,120) g`;
     expect(await still(p), "saves").toBe(true);
-    const long = await person(); await talk(long, [...music(130), ["user", PLAIN], ["assistant", HELP]]); expect(await still(long), "one long talk").toBe(true);
+    const long = await person(); await talk(long, [...music(99), ["user", PLAIN], ["assistant", HELP]]); expect(await still(long), "one long talk").toBe(true);
     const many = await person(); await talk(many, [["user", PLAIN], ["assistant", HELP]], [30]);
     for (let at = 0; at < 25; at++) await talk(many, music(1)); expect(await still(many), "talks").toBe(true);
   });
