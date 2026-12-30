@@ -11019,6 +11019,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
   color: var(--adm-blue);
 }
+.waka-adm-chip--violet {
+  border-color: color-mix(in srgb, var(--adm-violet) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 14%, transparent);
+  color: var(--adm-violet);
+}
 .waka-adm-toolbar {
   display: flex;
   align-items: center;
@@ -11294,6 +11299,56 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-size: var(--t-meta);
   font-weight: 500;
 }
+.waka-adm-extract {
+  display: grid;
+  gap: var(--sp-12);
+}
+.waka-adm-extract-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-extract-clear {
+  all: unset;
+  cursor: pointer;
+  margin-inline-start: var(--sp-4);
+  padding: 0 var(--sp-4);
+  color: inherit;
+  font-size: var(--t-ui);
+  line-height: 1;
+}
+.waka-adm-extract-opts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  gap: var(--sp-12);
+  align-items: end;
+}
+.waka-adm-extract-error {
+  margin: 0;
+  color: var(--adm-rose);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+}
+.waka-adm-extract-ready {
+  display: grid;
+  gap: var(--sp-10);
+  padding: var(--sp-14) var(--sp-16);
+  border-radius: var(--sp-12);
+  border: 1px solid color-mix(in srgb, var(--adm-violet) 38%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 10%, var(--adm-card-elev));
+}
+.waka-adm-extract-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-14);
+  border-radius: var(--sp-12);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+}
 .waka-adm-send-card-row {
   display: grid;
   gap: var(--sp-10);
@@ -11534,7 +11589,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 @media (max-width: 1024px) {
   .waka-adm-shell { grid-template-columns: minmax(0, 1fr); }
   .waka-adm-rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
-  .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split, .waka-adm-send-cohorts { grid-template-columns: minmax(0, 1fr); }
+  .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split, .waka-adm-send-cohorts, .waka-adm-extract-opts { grid-template-columns: minmax(0, 1fr); }
   .waka-adm-phone-wrap { position: static; }
 }
 
