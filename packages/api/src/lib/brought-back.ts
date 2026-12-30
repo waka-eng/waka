@@ -10,6 +10,7 @@
  *   quiet    the first time they have been home, and saved nothing, for five days: the one
  *            they picked, once, with one small act.
  *   stayed   three weeks on, until two months: the one they picked. What became of it?
+ *            Asked only of something to do; else it comes back plainly (`meansToDo`).
  *
  * ONLY WHAT THEY PRESSED COMES BACK BY ITSELF. No rule here can know what an inspiration
  * says, so WAKA lifts none of them on its own, and nowhere asks whether an old one still
@@ -36,7 +37,8 @@
  */
 import { and, asc, eq, gte, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 
-import { broughtBack, inspirations, type BroughtBackAnswer, type BroughtBackKind } from '../db/index.js';
+import { broughtBack, inspirations, lineReactions, type BroughtBackAnswer, type BroughtBackKind } from '../db/index.js';
+import { meansToDo } from '../../../web/src/lib/line-asks.js';
 import { fitToShow } from './fit-to-show.js';
 import type { getDb } from './db.js';
 import { letters } from './shared-words.js';
@@ -197,6 +199,9 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
   const first = mine.reduce<Date | null>((least, row) => !least || row.shownAt < least ? row.shownAt : least, null);
   if (first && now.getTime() - first.getTime() > STAYED_STANDS_DAYS * DAY) return null;
   const item = mine.some(row => row.answer) ? null : await held();
+  /* One that gave them nothing to do is not asked about. It comes back as a memo does, in the first of those days and
+     never counted as a question; whatever they have felt at it, they have answered. */
+  if (item && !meansToDo(item.text) && (daysHome >= STAYED_FROM_DAY + STAYED_STANDS_DAYS || await feltAt(db, profileId, item.id))) return null;
   return item ? { ...base, items: [view(item)] } : null;
 }
 
@@ -209,9 +214,13 @@ async function alone(db: Reader, profileId: string, today: Date, now: Date): Pro
   if (!standing && rows.some(row => (row.answeredAt ?? row.shownAt) > monthAgo)) return null;
   const asked = new Set(rows.map(row => row.inspirationId)), pressed = await holds(db, profileId);
   const own = (await ownWords(db, profileId, lt(inspirations.createdAt, monthAgo))).reverse();
-  const item = standing ? own.find(row => row.id === standing.inspirationId) : own.filter(row => pressed.has(row.id) && !asked.has(row.id)).sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)))[0];
+  const item = standing ? own.find(row => row.id === standing.inspirationId) : own.filter(row => pressed.has(row.id) && !asked.has(row.id) && meansToDo(row.text)).sort((a, b) => Number(wishes(b.text)) - Number(wishes(a.text)))[0];
   return item ? { kind: 'alone', groupId: null, items: [view(item)] } : null;
 }
+
+/** Whether they have pressed a face at this memo (`line-reactions.ts`). */
+const feltAt = async (db: Pick<Db, 'select'>, profileId: string, id: string): Promise<boolean> =>
+  (await db.select({ id: lineReactions.id }).from(lineReactions).where(and(eq(lineReactions.profileId, profileId), eq(lineReactions.saveId, id))).limit(1)).length > 0;
 
 export type BroughtResult = 'kept' | 'missing' | 'closed';
 

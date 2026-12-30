@@ -53,3 +53,17 @@ export function tellsToDo(line: string): boolean {
   const parts = line.normalize('NFC').replace(/["”’'」』)]+/gu, '').split(/(?<=[.!?？。…])\s+/u).map(part => part.replace(/[\s.!…。]+$/u, '').trim()).filter(Boolean);
   return parts.some(part => TOLD_EN.test(part) || TOLD_KO.test(part) || /요$/u.test(part) && !HABIT.test(part) && SMALL_OR_SOON.test(part) && !STATES_KO.test(part));
 }
+
+/**
+ * WHETHER SOMETHING THEY SAVED IS A THING TO DO, so that "해 봤어요?" can be asked of it (founder, 2026-12-30: "the reactions
+ * should change depending on the thing"). Only where the words themselves say so, at the end of a sentence: a wish to
+ * do it, or that they will. A thing they saw, a line of somebody else's, a hope that something were so
+ * ("…있으면 좋겠다") and "보고 싶다" (to see, or to miss) are not.
+ * Unsure is no: a memo has answers of its own.
+ */
+const MEANT_KO = /(?:^|\s)(?:가|와|해|[가-힣]*[어여려아해]) 보고 ?싶(?:다|어|어요|네|네요|습니다)$|(?:^|\s)(?!(?:보고|울고|죽고|잊고|되고|알고|살고|있고|남고|닮고|사라지고|없어지고|끝내고) ?싶)[가-힣]+고 ?싶(?:다|어|어요|네|네요|습니다)$|(?:해|가|써|먹어|만들어|찾아|배워|읽어) ?(?:볼까|봐야지|봐야겠다|보자)$|(?:하자|해야지|해야겠다|가야지|가야겠다)$|\S\s+(?:[가-힣]*하|해 ?보|가 ?보|찾아가|쓰|읽|만들|배우|가)기$/u;
+const MEANT_EN = /^(?:(?:someday|one day|maybe|today|tomorrow|this week)[, ]+)?(?:i (?:really )?(?:want|would (?:like|love)|need|plan|have) to|i['’]d (?:like|love) to|i['’]m going to|i (?:will|should)|let['’]?s|we (?:could|should)) (?!(?:be|know|remember|forget|cry|die|disappear|miss)\b)/iu;
+export function meansToDo(saved: string): boolean {
+  const parts = saved.normalize('NFC').split(/\n+|(?<=[.!?？。…])\s+/u).map(part => part.replace(/[\s.!?？。…"”’'」』)]+$/u, '').trim()).filter(Boolean);
+  return parts.some(part => MEANT_KO.test(part) || MEANT_EN.test(part));
+}

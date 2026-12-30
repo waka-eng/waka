@@ -18,6 +18,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeelFaces } from '../src/components/LineReactions';
 import { ANSWERS, answeredBy, saidAs } from '../src/lib/line-answers';
+import { meansToDo } from '../src/lib/line-asks';
 import { ANSWERED, HELD_OUT_FOR } from '../src/lib/line-does';
 import { bodyAnswers } from '../src/lib/body-answer';
 import { onWakaFeels } from '../src/lib/waka-feels';
@@ -217,12 +218,16 @@ describe('what is held out is what somebody would say back', () => {
     expect(saidAs('moved', null).word).toBe('feelMoved');
   });
   it('a statement nobody named, or named oddly, is never guessed', () => {
-    const lines = ['고친 자리가 보이는 물건을 고르는 편이에요.', '작은 서점을 연다면 의자를 먼저 들이는 게 나을지도 몰라요. 오래 앉은 사람이 책을 고르니까요.', '잘 만든 사과는 이유보다 먼저 도착해요.', 'You keep the ones that were mended.', 'A small sign is for the people who already came.'];
+    const lines = ['고친 자리가 보이는 물건을 고르는 편이에요.', '작은 서점은 책보다 의자를 먼저 들이는 게 나을지도 몰라요. 오래 앉은 사람이 책을 고르니까요.', '잘 만든 사과는 이유보다 먼저 도착해요.', 'You keep the ones that were mended.', 'A small sign is for the people who already came.'];
     for (const line of lines) for (const does of [undefined, null, '', 'ME', 'love', 'ask']) expect(answeredBy(line, 'line', does), `${line} ${does}`).toBe('any');
     expect(answeredBy(lines[0]!, 'line', 'me')).toBe('me'); expect(answeredBy(lines[1]!, 'thought', 'idea')).toBe('idea');
   });
   it('how it ends is stronger than what it was called', () => {
     for (const does of ['me', 'idea', undefined]) { expect(answeredBy('마지막까지 남은 사람은 뭘 보고 있었어요?', 'line', does)).toBe('ask'); expect(answeredBy('그 노래를 한 명한테만 먼저 들려주면 어때요?', 'line', does)).toBe('todo'); expect(answeredBy('오늘 한 정거장만 먼저 내려 봐요.', 'line', does)).toBe('todo'); }
+  });
+  it('"did you try it?" is asked only of what they meant to do; unsure is no', () => {
+    for (const saved of ['언젠가 동네 극장에서 혼자 영화를 보고 와야지. 내일 가 봐야지', '작은 전시를 열어 보고 싶다', '할머니한테 요리 배우고 싶어', '이번엔 손으로 써 볼까?', '친구들이랑 새벽 시장 가기', 'I want to learn to bind a book.', 'Let’s cook for the whole floor.']) expect(meansToDo(saved), saved).toBe(true);
+    for (const saved of ['빈 의자', '글쓰기', '비 오는 날 이야기', '엄마가 보고 싶다', '우리 동네에도 이런 저녁이 있으면 좋겠다', '밤새 종이로 앱 화면을 그렸다', '사과를 먹는 남자', '사라지고 싶다', 'Stay close to the work.', 'I want to be alone.', 'The bench was still warm.', '']) expect(meansToDo(saved), saved).toBe(false);
   });
   it('what the thing is settles a memo, a principle, a pattern and an evening', () => {
     expect([answeredBy('save:1', 'save'), answeredBy('먼저 해 보고 권한다.', 'principle'), answeredBy('작은 방을 선호한다.', 'pattern'), answeredBy('어제는 전부 먹는 얘기였네요.', 'night')]).toEqual(['memory', 'me', 'me', 'today']);

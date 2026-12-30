@@ -148,15 +148,23 @@ function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }
 }
 
 /** WAKA's answer to a press: it is read and goes by itself (founder, 2026-12-30: "it should disappear
-    after a while"). One that did not arrive stays until they press again. */
+    after a while"). One that did not arrive stays until they press again, or, where something else is to be
+    pressed there, twice as long.
+    A BUTTON UNDER THE THOUGHT IS NO REASON TO SAY NOTHING (2026-12-30): "기억해 둘게요." was hidden wherever one stood.
+    The button stays where it was at the press and the line stands over it; with no room for both, the line has its
+    place for as long as it is said (`under-waka.css`). */
 const SAYS_MS = 4200;
-export function FeltSays({ text, stays, going, locale }: { text: string | null; stays?: boolean; /** With the words it is about. */ going?: boolean; locale: SupportedLocale }) {
-  const [gone, setGone] = useState<string | null>(null);
+export function FeltSays({ text, named = false, stays, going, locale }: { text: string | null; /** The faces have their words under them, so what stands below stands lower. */ named?: boolean; stays?: boolean; /** With the words it is about. */ going?: boolean; locale: SupportedLocale }) {
+  const [gone, setGone] = useState<string | null>(null), at = useRef<HTMLParagraphElement>(null);
+  /* As it was at the press, which may itself be the last that is named. */
+  const stood = useRef(named); if (!text) stood.current = named;
   useEffect(() => {
     setGone(null);
-    if (!text || stays) return undefined;
-    const timer = window.setTimeout(() => setGone(text), SAYS_MS);
+    if (!text) return undefined;
+    const beside = at.current?.parentElement?.querySelector('.waka-under-acts button');
+    if (stays && !beside) return undefined;
+    const timer = window.setTimeout(() => setGone(text), stays ? 2 * SAYS_MS : SAYS_MS);
     return () => window.clearTimeout(timer);
   }, [text, stays]);
-  return <p className="waka-feel-says" role="status" lang={locale} data-gone={text && (going || gone === text) ? '' : undefined}>{text ? <span key={text}>{text}</span> : null}</p>;
+  return <p ref={at} className="waka-feel-says" role="status" lang={locale} data-named={text && stood.current ? '' : undefined} data-gone={text && (going || gone === text) ? '' : undefined}>{text ? <span key={text}>{text}</span> : null}</p>;
 }

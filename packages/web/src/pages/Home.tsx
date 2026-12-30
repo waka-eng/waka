@@ -18,7 +18,7 @@ import { useCohortSeat } from '../lib/use-cohort-seat';
 import { BroughtBack } from '../components/BroughtBack';
 import { WhatStayed } from '../components/WhatStayed';
 import { WeekBack } from '../components/WeekBack';
-import { useBroughtBack, useBroughtShown } from '../lib/brought-back';
+import { plainlyBack, useBroughtBack, useBroughtShown } from '../lib/brought-back';
 import { isBroadcastSetAside, notifyBroadcastFeedChanged, setAsideBroadcast, useBroadcastFeed } from '../lib/use-together-door';
 import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
@@ -2093,7 +2093,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      never comes up by itself, and it is not counted as seen until they are at it. It does
      not wait for a reading: an evening happens once. */
   const brought = useBroughtBack(atWall.kind === 'self' && !offline && !stillDays ? storageScope?.profileId ?? null : null, atNowView);
-  const bringsBack = Boolean(brought);
+  const plainBack = plainlyBack(brought), bringsBack = Boolean(brought) && !(plainBack && refusedWords.includes(feltSave(plainBack.id)));
   const screenOffer = useHomeScreenOffer(), screenWay = useHomeScreenWay();
   const offersHomeScreen = Boolean(screenOffer) && !stillDays && atWall.kind === 'self' && !offline
     && (hasLead || keptStands.some(row => row.moment?.kind === 'thought' || row.moment?.kind === 'link'));
@@ -2105,9 +2105,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const lastNight = useLastNight(atWall.kind === 'self' && !offline && !stillDays ? storageScope : null, cohort.seats);
   const saysLastNight = Boolean(lastNight) && !refusedWords.includes(lastNight!.body) && !(firstSaid && sameWords(lastNight!.body, firstSaid));
   /* What a face keeps near and no reading holds: always behind the first line, each under its own name. */
-  const nearLines = useMemo(() => atWall.kind !== 'self' || offline ? [] : felt.near.filter(row => !refusedWords.includes(row.text) && !(row.near === 'night' && lastNight?.id === row.id)
+  const nearLines = useMemo(() => atWall.kind !== 'self' || offline ? [] : felt.near.filter(row => !refusedWords.includes(row.text) && !(row.near === 'save' && row.id === plainBack?.id) && !(row.near === 'night' && lastNight?.id === row.id)
     && ![lead?.body, hunch?.body, ...linesBehind.map(one => one.body), ...keptWordsSaid, monthsAsked?.sentence].some(said => said && (sameWords(said, row.text) || row.near === 'save' && said === row.id))),
-  [atWall.kind, offline, felt.near, refusedWords, lastNight?.id, lead?.body, hunch?.body, linesBehind, keptWordsSaid, monthsAsked?.sentence]);
+  [atWall.kind, offline, felt.near, plainBack?.id, refusedWords, lastNight?.id, lead?.body, hunch?.body, linesBehind, keptWordsSaid, monthsAsked?.sentence]);
   const ownFieldThere = (SEASON_FILM_OPEN || WAKA_CARD_OPEN) && phase === 'ready' && atWall.kind === 'self' && !offline;
   useEffect(() => {
     if (!ownFieldThere || !storageScope) return;
@@ -7604,6 +7604,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const feelable: Feelable | null = standingAsAgent || atWall.kind !== 'self' || stillDays || notQuite !== null ? null
     : savedUp ? keptFelt : readingPlaceFree ? lead ? canFeel(leadSaid) : guessSaid ?? (lineBack ? feltKept({ id: lineBack.id, line: null, save: lineBack }) : null)
     : !bubbleFree ? null : lineBehind ? canFeel(lineBehind) : nearSaid ? { id: nearSaid.id, body: nearSaid.text, reaction: nearSaid.reaction, of: nearSaid.near }
+    : companionPrompt === 'back' && plainBack ? feltKept({ id: plainBack.id, line: null, save: plainBack })
     : companionPrompt === 'principles' && todaysPrinciple ? { id: todaysPrinciple.id, body: todaysPrinciple.statement, of: 'principle' }
     : companionPrompt === 'months' && monthsAsked && !monthsAsked.closer ? { id: monthsAsked.id, body: monthsAsked.sentence, of: 'asked' }
     : companionPrompt === 'last-night' && lastNight ? { id: lastNight.id, body: lastNight.body, of: 'night' }
@@ -12608,7 +12609,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
             <FeelFaces of={feltHeld?.body ?? null} to={answers} going={dissolving} felt={feltNow?.kind ?? null} feltTo={feltNow?.to} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
-            {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
+            {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} named={!feltKnown} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
           </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The

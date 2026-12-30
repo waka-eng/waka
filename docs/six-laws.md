@@ -5994,8 +5994,14 @@ that do different things.** A person answers what was said, so what is held out 
   name, or an odd one, as for every line from before, it gets the answers that fit anything.
 - **What was pressed before keeps its word and its face.** An old 설레 still shows its heart.
 
-**Held by** `line-reactions` (both sides) and `line-words`. **Look next** at "해 봤어요 / 하고 싶어요 / 조용해졌어요" under an
-older inspiration that was never something to do.
+- **"해 봤어요?" is asked only of something they meant to do.** Three weeks after a program, one that was a thing they
+  saw comes back as a memo, with a memo's faces. Unsure counts as no, and it is never counted as a question asked.
+- **What WAKA says after a press is seen everywhere.** "기억해 둘게요." had been hidden wherever a button stood under the
+  thought, so the press seemed to have no answer. The line stands over the button; where there is no room for both, it
+  has the button's place while it is said.
+
+**Held by** `line-reactions` (both sides), `line-words` and `brought-back` (both sides). **Look next** at the questions
+of the last evening, which ask one thing of whatever was picked.
 
 ## How to use this
 

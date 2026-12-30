@@ -28,7 +28,7 @@ let t: TestDatabase, seq = 0, now = new Date(), programs = true, anybody = false
 const seoul = (day: string, time = '12:00') => new Date(`${day}T${time}:00+09:00`);
 const HOME = seoul('2027-01-30', '05:00');
 const after = (days: number, hours = 6) => new Date(HOME.getTime() + days * 86_400_000 + hours * 3_600_000);
-const WISH = '우리 동네에도 이런 저녁이 있으면 좋겠다. 네 명이면 되지 않을까';
+const WISH = '우리 동네에서도 이런 저녁을 열어 보고 싶다. 네 명이면 되지 않을까';
 const GARAGE = '차고 문을 열어 놓고 지나가는 사람한테 만들던 걸 보여 준다고 했다';
 const PAPER = '호텔 방에서 밤새 종이로 앱 화면을 그렸다. 오랜만에 시간 가는 줄 몰랐다';
 
@@ -185,22 +185,30 @@ describe('the first quiet days at home', () => {
 
 describe('which wants stayed', () => {
   it('three weeks on, the one they picked that evening and nothing else of the week, and not before', async () => {
-    const { who, garage } = await student(); await pick(who, garage);
+    const { who, wish } = await student(); await pick(who, wish);
     now = after(20.5); expect((await stands(who))?.kind).toBe('quiet');
-    now = after(21); expect(await stands(who)).toMatchObject({ kind: 'stayed', items: [{ id: garage, answer: null }] });
+    now = after(21); expect(await stands(who)).toMatchObject({ kind: 'stayed', items: [{ id: wish, answer: null }] });
     now = after(59); expect((await stands(who))?.kind).toBe('stayed');
     now = after(61); expect(await stands(who), 'the program has no question left, and nobody else is asked one').toBeNull();
   });
   it('one press, changed and taken back the same visit and not later', async () => {
-    const { who, garage, wish } = await student(); await pick(who, garage); now = after(21);
-    expect(await answer(who, 'stayed', wish, 'did'), 'one they never picked').toBe(404);
-    expect(await answer(who, 'stayed', garage, 'did')).toBe(200); expect(await stands(who)).toBeNull();
-    expect(await answer(who, 'stayed', garage, 'gone_quiet')).toBe(200);
-    expect(await answer(who, 'stayed', garage, null)).toBe(200);
-    expect((await stands(who))!.items).toMatchObject([{ id: garage, answer: null }]);
-    expect(await answer(who, 'stayed', garage, 'still')).toBe(200);
-    now = after(23); expect(await answer(who, 'stayed', garage, 'gone_quiet'), 'changed two days later').toBe(409);
+    const { who, wish, garage } = await student(); await pick(who, wish); now = after(21);
+    expect(await answer(who, 'stayed', garage, 'did'), 'one they never picked').toBe(404);
+    expect(await answer(who, 'stayed', wish, 'did')).toBe(200); expect(await stands(who)).toBeNull();
+    expect(await answer(who, 'stayed', wish, 'gone_quiet')).toBe(200);
+    expect(await answer(who, 'stayed', wish, null)).toBe(200);
+    expect((await stands(who))!.items).toMatchObject([{ id: wish, answer: null }]);
+    expect(await answer(who, 'stayed', wish, 'still')).toBe(200);
+    now = after(23); expect(await answer(who, 'stayed', wish, 'gone_quiet'), 'changed two days later').toBe(409);
     expect(await stands(who)).toBeNull();
+  });
+  it('one that gave them nothing to do comes back plainly in the first of those days, is never counted as asked, and not once they have felt it', async () => {
+    const { who, garage } = await student(), felt = await student(); await pick(who, garage); await pick(felt.who, felt.garage);
+    now = after(21); expect(await stands(who)).toMatchObject({ kind: 'stayed', items: [{ id: garage }] });
+    now = after(27); expect((await stands(who))?.kind).toBe('stayed'); now = after(29); expect(await stands(who), 'nothing was marked, and it does not stand for five weeks').toBeNull();
+    now = after(21); expect((await stands(felt.who))?.kind).toBe('stayed');
+    await t.sql`INSERT INTO line_reactions(profile_id, save_id, body_revision, kind, said_to) VALUES (${felt.who.profileId}, ${felt.garage}, 1, 'no', 'memory')`;
+    expect(await stands(felt.who)).toBeNull();
   });
   it('seen and left, it stands for a week and is not asked again; somebody who opens WAKA on day fifty is asked then', async () => {
     const { who, wish } = await student(), late = await student(); await pick(who, wish); await pick(late.who, late.wish);
@@ -259,11 +267,11 @@ describe('anybody, in no program, who has saved nothing for a month', () => {
     expect(await answer(who, 'alone', wish, 'still')).toBe(404);
   });
   it('were it on: only one they pressed themselves, that day, once', async () => {
-    const { who, garage } = await alone(); programs = false; anybody = true;
+    const { who, wish } = await alone(); programs = false; anybody = true;
     expect(await stands(who), 'nothing they pressed').toBeNull();
-    await pressed(who, garage);
-    expect(await stands(who)).toMatchObject({ kind: 'alone', groupId: null, items: [{ id: garage }] });
-    expect(await answer(who, 'alone', garage, 'still')).toBe(200);
+    await pressed(who, wish);
+    expect(await stands(who)).toMatchObject({ kind: 'alone', groupId: null, items: [{ id: wish }] });
+    expect(await answer(who, 'alone', wish, 'still')).toBe(200);
     expect(await stands(who)).toBeNull();
     now = after(31); expect(await stands(who), 'the same one asked twice').toBeNull();
   });
