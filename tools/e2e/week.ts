@@ -148,7 +148,7 @@ async function main() {
     const [noteRow] = await sql`SELECT text FROM notes WHERE profile_id = ${student.profileId} AND group_moment_id = ${momentId}`;
     assert.ok(String(noteRow?.text).includes(UNMARKED), "the unmarked line is in the note");
     const columns = await sql`SELECT table_name, column_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name <> 'notes' AND data_type IN ('text', 'character varying', 'jsonb', 'json', 'ARRAY')`;
+      WHERE table_schema = current_schema() AND table_name <> 'notes' AND data_type IN ('text', 'character varying', 'jsonb', 'json', 'ARRAY')`;
     const leaks: string[] = [];
     for (const { table_name: table, column_name: column } of columns) {
       const [row] = await sql.unsafe(`SELECT count(*)::int AS n FROM "${table}" WHERE "${column}"::text LIKE '%' || $1 || '%'`, [UNMARKED]);
