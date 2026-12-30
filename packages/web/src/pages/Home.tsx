@@ -5682,11 +5682,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** Nothing to press that could be lost. */
   const unheard = useNetworkGone() || offline;
   const [underWaka, setUnderWaka] = useState<HTMLElement | null>(null);
-  /** The five are named until they have pressed one on two different days. */
-  const [feltDays, setFeltDays] = useState<readonly string[]>([]);
-  const feltOnceKey = storageScope?.profileId ? `waka:felt-once:${storageScope.profileId}` : null;
-  useEffect(() => { if (feltOnceKey) try { setFeltDays((localStorage.getItem(feltOnceKey) ?? '').split(',').filter(Boolean)); } catch { /* they are named again */ } }, [feltOnceKey]);
-  const feltKnown = new Set([...feltDays, ...[...(notes ?? []).flatMap(row => [row, ...(row.also ?? [])]), hunch].flatMap(row => row?.reaction ? [openingDay(Date.parse(row.reaction.at))] : [])]).size > 1;
   /* A no stands under their eyes until they leave, so it can be taken back; then it is not said again. */
   const feltNo = standingAsAgent ? '' : [leadSaid, ...linesBehind, hunch].flatMap(row => row && feltOf(row)?.kind === 'no' ? [row.body] : []).join('\u0000');
   useEffect(() => { if (!leadAway) return; setFeltSays(null); if (feltNo) for (const words of feltNo.split('\u0000')) refuseFelt(words, true); }, [leadAway, feltNo, refuseFelt]);
@@ -5695,10 +5690,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     feltHere.give(feelable, kind);
     setFeltSays(kind ? { body: feelable.body, key: FELT[kind].says } : null);
     feel('light');
-    if (kind) {
-      pressFlareRef.current?.(); bodyAnswers(kind);
-      const days = [...new Set([...feltDays, openingDay()])].slice(-2); setFeltDays(days); if (feltOnceKey) try { localStorage.setItem(feltOnceKey, days.join(',')); } catch { /* they are named again */ }
-    }
+    if (kind) { pressFlareRef.current?.(); bodyAnswers(kind); }
   };
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
@@ -12406,7 +12398,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div ref={setUnderWaka} className="waka-under-acts" />
             {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
-            <FeelFive of={feltHeld?.body ?? null} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
+            <FeelFive of={feltHeld?.body ?? null} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} onFeel={giveFeeling} />
             {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} locale={locale} /> : null}
           </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">

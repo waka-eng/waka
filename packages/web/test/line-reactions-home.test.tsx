@@ -76,7 +76,7 @@ const feel = (kind: string) => press(five().find(node => node.dataset.feel === k
 
 it('one press: its face stands at the bubble’s corner, the five are gone and WAKA says what it will do, for a while; pressed there, the five are back', async () => {
   world = await mountWorld(FACTS); await settle();
-  expect(five()).toHaveLength(5); expect(five()[0]!.textContent, 'not named the first time').toContain('Love it');
+  expect(five()).toHaveLength(5); expect(five()[0]!.textContent, 'a face alone').toContain('Love it');
   await feel('moved');
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, 'moved', expect.anything());
   expect(five(), 'the faces stayed after the press').toHaveLength(0); expect(mark()!.dataset.felt).toBe('moved'); expect(document.activeElement, 'the keyboard lost its place').toBe(mark());
@@ -85,9 +85,9 @@ it('one press: its face stands at the bubble’s corner, the five are gone and W
   await press(mark()!);
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, null, []);
   expect(mark()).toBeUndefined(); expect(five()).toHaveLength(5); expect(says()).toBe('');
-  expect(five()[0]!.textContent, 'one day is not knowing them').toContain('Love it');
+  expect(five()[0]!.textContent, 'its word went after a press').toContain('Love it');
   const today = Date.now(), later = vi.spyOn(Date, 'now').mockReturnValue(today + 86_400_000); await feel('moved'); await press(mark()!); later.mockRestore();
-  expect(five()[0]!.textContent, 'named after two different days').toBe(''); expect(five()[0]!.getAttribute('aria-label')).toBe('Love it');
+  expect(five().map(node => node.textContent), 'a face alone after two different days').toEqual(five().map(node => node.getAttribute('aria-label'))); expect(five()[0]!.getAttribute('aria-label')).toBe('Love it');
 });
 it('🔥: the row is one small thing to do, and only a press of it begins a chat', async () => {
   world = await mountWorld(FACTS); await settle();

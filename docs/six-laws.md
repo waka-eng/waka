@@ -187,6 +187,16 @@ signed-in device (name over its state, its Disconnect at the end) and to
 every confirm under Settings (Cancel at the row's left, the act at its
 right). Where else to look: the Trash shelf's rows; a chat row's menu.
 
+2026-12-30, home's faces on a phone, *"이뫁콘만 있으니깐 뭐가 뭔지 모르렜음"* (with only
+the emoji I can't tell what is what). Cause: each face had its word only until one had
+been pressed on two different days, on the guess that they were learned by then. They
+were not. **A mark of our own making carries its word every time; being used twice is
+not being understood.** Applied: the word stands under every face, for everybody, and
+the count of days is gone. Held by `test/line-reactions-home.test.tsx`. Where else to
+look: any press on home, in a chat or on an opened 메모 that is only a drawing WAKA
+invented. On a window 501 to 630 tall the way on under the faces waits until one is
+pressed, as it did for a newcomer; it wants a place beside them.
+
 ---
 
 2026-12-28, the empty note's hint (founder, on a phone: *"the placeholder
