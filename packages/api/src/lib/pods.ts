@@ -24,6 +24,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { groupMembers, groupMembershipEvents, groups, podOptIns, podProposalMembers, podProposals, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
+import { apartAmong } from './people-apart.js';
 import { formPods, podAffinity, POD_RULE_VERSION, type PodCandidate } from './pod-former.js';
 import { readCohortAffinity } from './cohort-affinity.js';
 import { readMutualPairs } from './meetings.js';
@@ -180,9 +181,11 @@ export async function proposePods(db: Db, groupId: string): Promise<{ proposals:
     }
     /* What each pair shares, rare above common, from the same visible saves. */
     const affinity = await readCohortAffinity(tx as unknown as Db, groupId, ids);
+    const apart = await apartAmong(tx as unknown as Db, ids);
     const candidates: PodCandidate[] = optIns.map((row) => ({
       profileId: row.profileId,
       mutual: mutual.get(row.profileId) ?? [],
+      apart: new Set(ids.filter((other) => apart(row.profileId, other))),
       shared: new Map(ids.map((other) => [other, affinity.between(row.profileId, other)])),
       moments: [...new Set(visible.filter((v) => v.profile_id === row.profileId && v.group_moment_id).map((v) => v.group_moment_id!))].sort(),
       centroid: centroid(vectors.filter((v) => v.profile_id === row.profileId && v.model === model).map((v) => v.embedding)),
@@ -309,6 +312,9 @@ export async function decidePodProposal(db: Db, input: { groupId: string; propos
     const yeses = await tx.select({ profileId: podOptIns.profileId, city: podOptIns.city }).from(podOptIns).where(eq(podOptIns.groupId, input.groupId));
     const said = new Set(yeses.map((o) => o.profileId));
     const seated = new Set((await podsOf(tx as unknown as Db, input.groupId)).flatMap((pod) => pod.members));
+    /* Said as every other reason is: that these cannot form a pod, and not that two of them are apart. */
+    const apart = await apartAmong(tx as unknown as Db, chosen);
+    if (chosen.some((one, at) => chosen.slice(at + 1).some((other) => apart(one, other)))) return { ok: false as const, reason: 'members' as const };
     if (chosen.length < POD_EDIT_MIN || chosen.length > POD_EDIT_MAX || chosen.some((id) => !said.has(id) || seated.has(id))) return { ok: false as const, reason: 'members' as const };
 
     const [cohort] = await tx.select({ name: groups.name, timezone: groups.timezone }).from(groups).where(eq(groups.id, input.groupId));

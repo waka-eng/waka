@@ -62,7 +62,7 @@ function Report({ report, locale, onDealt, onGone }: { report: ApiPeopleReport; 
           <div key={at} data-by={one.by}><dt>{who(one.by)}</dt><dd lang={textLang(one.body)}>{one.body}</dd></div>
         ))}
       </dl>
-      {asked ? (
+      {report.empty ? <p className="waka-cohort-saver" data-report-empty>{say("reportsEmpty")}</p> : asked ? (
         <div className="waka-bc-confirm" role="status" data-report-sure={asked}>
           <p className="waka-bc-error">{say(ACTS[asked].sure)}</p>
           <div className="waka-console-row">
@@ -91,6 +91,7 @@ export function AdminReports({ locale, onBack }: { locale: SupportedLocale; onBa
   const [phase, setPhase] = useState<"loading" | "ready" | "closed" | "unread">("loading");
   const [reports, setReports] = useState<ApiPeopleReport[]>([]);
   const [more, setMore] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -99,6 +100,7 @@ export function AdminReports({ locale, onBack }: { locale: SupportedLocale; onBa
         if (controller.signal.aborted) return;
         setReports(found.reports);
         setMore(found.more);
+        setUnreadable(found.unreadable);
         setPhase("ready");
       })
       .catch((error) => {
@@ -125,7 +127,8 @@ export function AdminReports({ locale, onBack }: { locale: SupportedLocale; onBa
       ) : null}
       {phase === "ready" ? (
         <>
-          <p className="waka-cohort-saver" data-reports-explain>{say(reports.length ? "reportsExplain" : "reportsNone")}</p>
+          {unreadable ? <p className="waka-bc-error" data-reports-unreadable>{say("reportsUnreadable")} {say("reportsUnreadableNext")}</p> : null}
+          {reports.length || !unreadable ? <p className="waka-cohort-saver" data-reports-explain>{say(reports.length ? "reportsExplain" : "reportsNone")}</p> : null}
           <ul className="waka-report-list">
             {reports.map((report) => (
               <Report key={report.id} report={report} locale={locale} onGone={readAgain}
