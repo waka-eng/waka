@@ -32,6 +32,7 @@
  * save has a scope), `indexedDB` (fake-indexeddb, the draft store) and the
  * canvas (`helpers/canvas-stub`) — the world outside the page. The page, its
  * timers and the save pipeline are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, underWaka, wayOn } from './helpers/under-waka';
 import { forgetStill } from '../src/lib/still-days';

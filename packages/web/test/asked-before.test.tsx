@@ -8,6 +8,7 @@
  * one fail; `lib/auth-context` (a signed-in owner, in each language) and the canvas (`helpers/canvas-stub`).
  * The dots, the bubble, the page and the answer bar are the shipped ones. What may be
  * served at all is the server's (`asked-before.db.test.ts`).
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName } from './helpers/under-waka';
 import { act } from 'react';

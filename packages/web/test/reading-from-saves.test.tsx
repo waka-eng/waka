@@ -33,6 +33,7 @@
  * `lib/api` (the verbs a mounted world asks for on boot), `lib/auth-context`
  * (a signed-in owner) and the canvas (`helpers/canvas-stub`). The page, the
  * cards and the navigation are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, underWaka } from './helpers/under-waka';
 import { act } from 'react';

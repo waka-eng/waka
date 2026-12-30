@@ -15,6 +15,7 @@
  * `indexedDB` (fake-indexeddb, the draft store) and the canvas
  * (`helpers/canvas-stub`). The page, its bubble precedence, the Principles
  * place and the visit rules are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, underWaka } from './helpers/under-waka';
 import { act } from 'react';
