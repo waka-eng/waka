@@ -18,6 +18,7 @@
  * through, so the test needs no real image bytes) and the canvas
  * (`helpers/canvas-stub`). The page, the bubble and the queue are the
  * shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, underWaka } from './helpers/under-waka';
 import { act } from 'react';

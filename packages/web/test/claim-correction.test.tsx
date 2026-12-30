@@ -10,6 +10,7 @@
  * press either. `lib/auth-context` supplies
  * the viewer. `helpers/render-home` and `helpers/canvas-stub` replace time,
  * frames, randomness and drawing, not Home's behavior.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  *
  * ── WHY THIS SUITE EXISTS ──────────────────────────────────────────────────
  *

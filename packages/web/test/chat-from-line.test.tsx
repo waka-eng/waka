@@ -18,7 +18,8 @@
  * gone state in this file exactly as it did for the founder. Every reply
  * word is synthetic; no model is reached. `components/Companion` is the shipped one with
  * its `look` noted as it is drawn (jsdom paints no eyes). The stylesheet and Home's source
- * are read from disk, unmocked. */
+ * are read from disk, unmocked.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA. */
 import { underWaka } from './helpers/under-waka';
 import {act} from 'react';
 import {readFileSync} from 'node:fs';
