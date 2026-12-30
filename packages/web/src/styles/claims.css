@@ -2329,7 +2329,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child::before { content: none; }
 /* And it is as wide as its words: one short press in a bubble the width of
    the page read as a sentence with nothing to do (2026-12-28). */
-.waka-week-says:has(> .waka-ask > .jar-char-bubble-acts:first-child) { width: auto; }
+.waka-week-says:has(> .waka-ask > .jar-char-bubble-acts:first-child), .waka-week-says:has(> .jar-char-bubble-thinking) { width: auto; }
+.waka-week-says > .jar-char-bubble-thinking { margin-top: 0; }
 /* Two lines to say: the dots home steps its lines with, under the creature. */
 .waka-week-lines { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: calc(-1 * var(--sp-56)); }
 /* MEASURED at 390x664 (390x844 upright is untouched): the line, WAKA and the
@@ -10385,4 +10386,13 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 /* MEASURED at 844x390: WAKA stands beside what it says, the bubble 84px from its middle and the bar 41, with 120px of night over its head: this is said there. */
 @media (max-height: 500px) and (min-width: 600px) { .waka-feel-under { left: calc(50% + var(--jar-char-x, 0px)); width: 152px; top: auto; bottom: calc(100% - var(--jar-char-mid, 50%) + var(--jar-char, 120px) / 2); } }
 @media (prefers-reduced-motion: reduce) { .waka-feel-one > .waka-emoji, .waka-felt > .waka-emoji, .jar :is(.waka-felt, .waka-feel-under) { transition: none; } }
+/* WAKA'S SECRET (`SecretStage`): while it is a shape its bubble is out of the way, and the one act stands over the bar. */
+.jar-char-bubble:has([data-secret-out]), .waka-secret-try > .waka-ground-bubble:has([data-secret-out]) { visibility: hidden; }
+.waka-secret-who { display: block; margin-top: var(--sp-8); text-wrap: balance; }
+.waka-secret-foot { position: fixed; z-index: 60; left: 0; right: 0; bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-16)); display: flex; flex-direction: column; align-items: center; gap: var(--sp-16); pointer-events: none; font-family: var(--waka-face); color: var(--ink); }
+.waka-secret-here { font-size: var(--t-body); }
+.waka-secret-back { all: unset; box-sizing: border-box; pointer-events: auto; min-height: var(--sp-48); padding-inline: var(--sp-24); display: inline-flex; align-items: center; border-radius: var(--r-pill); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow), var(--ask-ring); color: var(--ink); font-size: var(--t-body); cursor: pointer; }
+.waka-secret-back:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.waka-secret-try { --jar-live: var(--moon-warm); --jar-deep: var(--moon-ground); position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--bg); }
+.waka-secret-try > .waka-companion { margin-block: calc(var(--waka-companion-size) * -1.4); }
 }
