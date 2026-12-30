@@ -60,12 +60,12 @@
 /* MEASURED at 1000x575: a wide window as low as that has the faces as near, and two of them lay on the dots. */
 @media (min-height: 501px) and (max-height: 610px) and (min-width: 600px) { .jar-char-lines { translate: 0 calc(-1 * var(--sp-8)); } }
 @media (max-height: 610px) { .waka-under { --lift: 34px; } .waka-under:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { top: 116px; } }
-/* MEASURED (2026-12-30) at 390x664 and 1728x993, while the faces have their words: the middle word ends 164 under
+/* MEASURED (2026-12-30) at 390x664 and 1728x993, with a word under each face: the middle word ends 164 under
    WAKA's middle and the way on began at 148, over it (founder: "also overlapping buttons"). It stands under the words.
    Its press area ends at 171, and no part of the way on lies on it: a press there went to the other one. Without
    the words it ends at 150, or 116 on a short phone.
-   Where there is no room for both over the bar (a short phone, or the bar grown with the text at 1440x800), it waits
-   for the words to go, and the bar's chat opens on the same line. Whether there is, is measured (`wayFits`). */
+   Where there is no room for both over the bar (a short phone, or the bar grown with the text), it waits until a face
+   is pressed and the five are gone; the bar's chat opens on the same line. Whether there is, is measured (`wayFits`). */
 @media (min-height: 501px) { .waka-under:has(> .waka-feel:not([data-felt]) small) > .waka-under-acts > .jar-char-bubble-acts { top: 176px; } }
 [data-way-waits] .waka-under:has(> .waka-feel:not([data-felt]) small) > .waka-under-acts > .jar-char-bubble-acts { visibility: hidden; }
 /* A phone on its side. MEASURED at 844x390: WAKA stands left of its bubble and 110px over the bar, so what to do

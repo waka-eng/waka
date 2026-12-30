@@ -282,7 +282,7 @@ jobs:
         run: node scripts/set-openai-secret.mjs --turnstile
 
       - name: Set production Tiro secret through stdin
-        if: ${{ !inputs.preview_only && secrets.TIRO_API_KEY_PRODUCTION != '' }}
+        if: ${{ !inputs.preview_only }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}

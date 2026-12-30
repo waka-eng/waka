@@ -187,6 +187,16 @@ signed-in device (name over its state, its Disconnect at the end) and to
 every confirm under Settings (Cancel at the row's left, the act at its
 right). Where else to look: the Trash shelf's rows; a chat row's menu.
 
+2026-12-30, home's faces on a phone, *"이뫁콘만 있으니깐 뭐가 뭔지 모르렜음"* (with only
+the emoji I can't tell what is what). Cause: each face had its word only until one had
+been pressed on two different days, on the guess that they were learned by then. They
+were not. **A mark of our own making carries its word every time; being used twice is
+not being understood.** Applied: the word stands under every face, for everybody, and
+the count of days is gone. Held by `test/line-reactions-home.test.tsx`. Where else to
+look: any press on home, in a chat or on an opened 메모 that is only a drawing WAKA
+invented. On a window 501 to 630 tall the way on under the faces waits until one is
+pressed, as it did for a newcomer; it wants a place beside them.
+
 ---
 
 2026-12-28, the empty note's hint (founder, on a phone: *"the placeholder
@@ -6006,6 +6016,12 @@ minute. Two of our own rules did it, and neither needed anything new to happen:
 behind the dots and comes when they press on, save, or open WAKA anew (a load, or a later day). A film's evening
 and what came in for a list wait there too. Held never beats their own no: what they answered, deleted or refused
 goes at once, and so does everything that is quiet on the days nothing is asked.
+
+**What the holding broke, the same day (review with two devices):** a line refused, or put right, on the phone stayed
+on the laptop for good, and a later day opened on yesterday's line. Held means that nothing *new* takes the place.
+What they took back is not new, on whichever device they did it. So a line's own reading is read again: what it no
+longer says goes, and words they put right come in its place. A newer reading that only lacks the line says nothing
+of it. Where the answer cannot be heard, the line stays.
 
 **Held by** `lib/stay-on-line`, `lib/held-lead` and `stay-on-this-one.test`, which changes each source under
 somebody on the second, the third and the last dot. **Look next** at pages with an address of their own (together,

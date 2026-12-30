@@ -60,6 +60,7 @@ it('passes deployment secrets only to named runner steps, outside setup and arti
     for(const job of Object.values(workflow.jobs) as any[]){
       expect(JSON.stringify(job.env??{})).not.toContain('secrets.');
       for(const step of job.steps??[]){
+        expect(String(step.if??'')).not.toContain('secrets.');
         if(step.uses||step.run?.includes('pnpm install')){
           expect(JSON.stringify(step)).not.toContain('secrets.');
         }
@@ -94,6 +95,9 @@ it('rejects invalid privacy/destination settings without manufacturing missing c
   /* empty is unset: the reconciled default; valid WAKA_TIRO=on requires id.secret shape */
   expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:'',WAKA_TIRO:''})).not.toThrow();
   expect(()=>validateStageOptions({WAKA_TIRO:'on',TIRO_API_KEY:'ws_1.secret_token_123456'})).not.toThrow();
+  const {setTiroSecret}=await load('set-openai-secret.mjs');
+  expect(await setTiroSecret({key:'',stage:'development'})).toMatchObject({secret:'TiroApiKey',skipped:true});
+  await expect(setTiroSecret({key:'badformat',stage:'development'})).rejects.toThrow('Tiro key');
 });
 
 /* docs/operations/the-week-runbook.md: three settings and a deploy. No default anywhere is on. */
@@ -138,7 +142,7 @@ it('auto-releases only main pushes, with exact-event CI and no duplicate direct 
  const alias=steps.find((s:any)=>s.name==='Release legacy CloudFront alias');
  expect(alias.if).toContain("github.event_name == 'workflow_dispatch'");
  expect(alias.if).toContain('inputs.release_legacy_alias');
- for(const s of steps.filter((s:any)=>/secret set|set-(?:openai|generation)-secret\.mjs|db:migrate|sst deploy|change-resource-record-sets/.test(s.run??'')))expect(s.if).toBe(s.name==='Set production signup secret through stdin'?"${{ !inputs.preview_only && env.WAKA_SIGNUP_ADMISSION == 'turnstile' }}":s.name==='Set production Tiro secret through stdin'?"${{ !inputs.preview_only && secrets.TIRO_API_KEY_PRODUCTION != '' }}":'${{ !inputs.preview_only }}');
+ for(const s of steps.filter((s:any)=>/secret set|set-(?:openai|generation)-secret\.mjs|db:migrate|sst deploy|change-resource-record-sets/.test(s.run??'')))expect(s.if).toBe(s.name==='Set production signup secret through stdin'?"${{ !inputs.preview_only && env.WAKA_SIGNUP_ADMISSION == 'turnstile' }}":'${{ !inputs.preview_only }}');
  // Absent inputs on push take the actual-deploy path; preview remains explicit.
  const deployFor=(event:string,branch:string,preview=false)=>event==='push'?branch==='main':event==='workflow_dispatch'&&!preview;
  expect(deployFor('push','main')).toBe(true);expect(deployFor('push','dev')).toBe(false);expect(deployFor('push','release/candidate')).toBe(false);

@@ -182,7 +182,7 @@ import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkO
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchAnotherHunch, fetchHunch, type ApiHunch } from '../lib/api';
-import { asksForAnother, hadItsDays, newestGuess, putRight, saidYesterday, stoodHere, useGuess, useStood } from '../lib/guess-turns';
+import { asksForAnother, hadItsDays, newestGuess, putRight as guessPutRight, saidYesterday, stoodHere, useGuess, useStood } from '../lib/guess-turns';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
@@ -1076,6 +1076,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (!readingMountedRef.current || mutation !== readingMutationRef.current || readingActionsPendingRef.current) throw new Error("Reading request superseded");
     return tom;
   }, [storageScope?.profileId]);
+  /** The newest reading as it was last heard, with what it lets stand in, and how often that was. */
+  const homeHeard = useRef<{ answers: number; entries: readonly Entry[] }>({ answers: 0, entries: [] });
+  /** The earlier readings some of what stands is from, and how to read one of them again. */
+  const olderReadings = useRef<{ ids: readonly string[]; turn: number; ask: (id: string, signal?: AbortSignal) => Promise<void> }>({ ids: [], turn: 0, ask: async () => undefined });
   /** When the person last changed the reading themselves: a new line that
       follows their own act is shown at once, never held (`useHeldReading`). */
   const readingOwnMoveAtRef = useRef(Number.NEGATIVE_INFINITY);
@@ -1590,14 +1594,39 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
   const stillDays = saysHere || stillHeld;
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
-  /** Among what the server says now. */
-  const saidStill = (row: Entry) => (notes ?? []).flatMap(one => [one, ...(one.also ?? []), ...(one.states ? [one.states] : [])]).some(one => ('body' in one ? one.body : one.text) === row.body);
-  /** They said no to it, or what it rests on was changed or deleted and the server says it no more; on a quiet day, whatever the server says no more. Held never beats these. */
-  const lineTaken = (row: Entry) => (saysHere || topOfMind?.supportChanged === true) && row.from !== 'nothing' && !saidStill(row) || !row.pinned && !row.locked && !row.old && isTheSameSentence(row.body, refusedWords)
-    || deletedHere.current.size > 0 && (row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId)).some(id => deletedHere.current.has(id))
-      && !saidStill(row);
-  const { first: heldFirst, behind: linesBehind, allRead } = useHeldReading(standingNotes, { owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
+  /* WHAT WAS TAKEN BACK ON ANOTHER DEVICE GOES FROM THIS ONE (2026-12-30). A newer reading that merely lacks a
+     line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
+     rested on something deleted or now tender, and has their words where they put it right. One that stands in
+     from elsewhere stands while the newest answer still names it. Not known, it stays. */
+  const [olderHeard, setOlderHeard] = useState<ReadonlyMap<string, readonly Entry[]>>(() => new Map());
+  const saidOf = (row: Entry, reading: string | null): readonly Entry[] | null => row.from && atWall.kind === 'self' ? homeHeard.current.answers ? homeHeard.current.entries : null : reading === null || reading === topOfMind?.id ? notes : olderHeard.get(reading) ?? null;
+  /** Among what the server says now, or `in` an answer of it. */
+  const saidStill = (row: Entry, of: readonly Entry[] | null = notes) => (of ?? []).flatMap(one => [one, ...(one.also ?? []), ...(one.states ? [one.states] : [])]).some(one => ('body' in one ? one.body : one.text) === row.body);
+  const putRight = (row: Entry, reading: string | null): Entry | null => { const own = saidOf(row, reading);
+    if (!own || row.from === 'nothing' || saidStill(row, own)) return null;
+    const theirs = own.find(one => row.from ? false : one.id === row.id || one.old === row.body); if (theirs) return theirs;
+    const also = own.flatMap(one => [...(one.also ?? []), ...(one.states ? [one.states] : [])]).find(one => one.old === row.body);
+    return also ? { ...row, body: also.text, old: also.old } : null; };
+  /** They said no to it here or elsewhere, or what it rests on was changed or deleted; on a quiet day, whatever the server says no more. Held never beats these. A no pressed here stands to be taken back until they leave. */
+  const lineTaken = (row: Entry, reading: string | null) => { if (row.from === 'nothing') return false;
+    const own = saidOf(row, reading), noHere = feltHere.of(row.body, row.reaction)?.kind === 'no';
+    return own !== null && !noHere && !saidStill(row, own) && !putRight(row, reading) || (saysHere || topOfMind?.supportChanged === true) && !saidStill(row) && !putRight(row, reading)
+      || !row.pinned && !row.locked && !row.old && isTheSameSentence(row.body, refusedWords)
+      || deletedHere.current.size > 0 && (row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId)).some(id => deletedHere.current.has(id)) && !saidStill(row); };
+  const { first: heldFirst, behind: linesBehind, allRead, of: linesOf } = useHeldReading(standingNotes, { reading: topOfMind?.id ?? null, heard: homeHeard.current.answers, right: putRight, owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
+  /* Asked when a newer reading comes and each time the newest is heard again, then in turn with the check of the one that is here (`verify`). */
+  const olderIds = atWall.kind === 'self' ? [...new Set([heldFirst, ...linesBehind].flatMap(row => { const of = row && !row.from ? linesOf.get(row.id) : null; return row && of && of !== topOfMind?.id && !saidStill(row) ? [of] : []; }))] : [];
+  const olderKey = olderIds.join(' '), heardTimes = homeHeard.current.answers;
+  olderReadings.current.ids = olderIds;
+  olderReadings.current.ask = async (id, signal) => { const heard = await loadTopOfMindVersion(id, storageScope?.profileId, signal);
+    if (heard.id === id && olderReadings.current.ids.includes(id)) setOlderHeard(was => new Map([...was].filter(([one]) => olderReadings.current.ids.includes(one))).set(id, heard.entries)); };
+  useEffect(() => {
+    if (!olderKey || offlineRef.current) return undefined;
+    const stop = new AbortController(); olderReadings.current.turn = 1;
+    for (const id of olderKey.split(' ')) void olderReadings.current.ask(id, stop.signal).catch(() => { /* not known: what stands, stands */ });
+    return () => stop.abort();
+  }, [olderKey, heardTimes, storageScope?.profileId]);
 
   const auth = useOptionalAuth();
   const locale = normalizeSupportedLocale(auth?.profile?.preferredLocale);
@@ -2030,7 +2059,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      its dot goes while anything else is being said. */
   const { game: pairNow, pick: pickPair, gone: pairGone } = usePairToFind(storageScope,
     phase === 'ready' && atWall.kind === 'self' && !offline && !stillDays && !charSay && !reviewing && atNowView && (inspirations?.length ?? 0) > 2, atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line));
-  const pairGame = stays.one('pair', stillDays || atWall.kind !== 'self' ? null : pairNow, pairNow?.pair.own.id ?? '');
+  /* Another pair, or none, can mean that one of these three was deleted on another device: then its words go. */
+  const pairStood = useRef<typeof pairNow>(null), [deletedElsewhere, setDeletedElsewhere] = useState<string | null>(null), pairOf = pairStood.current?.pair;
+  const pairGame = stays.one('pair', stillDays || atWall.kind !== 'self' ? null : pairNow, pairNow?.pair.own.id ?? '', deletedElsewhere !== null && pairOf?.own.id === deletedElsewhere);
+  pairStood.current = pairGame;
+  const pairUnsure = pairGame && pairGame.pair.own.id !== pairNow?.pair.own.id ? [pairGame.pair.own.id, pairGame.pair.pair.save.id, pairGame.pair.other.id].join(' ') : '';
+  useEffect(() => {
+    if (!pairUnsure || offlineRef.current) return undefined;
+    let here = true; const ids = pairUnsure.split(' ');
+    void Promise.all(ids.map(id => loadInspiration(id, storageScope?.profileId).then(() => false, error => error instanceof ApiError && error.status === 404)))
+      .then(missing => { if (here && missing.some(Boolean)) setDeletedElsewhere(ids[0]!); });
+    return () => { here = false; };
+  }, [pairUnsure, heardTimes, storageScope?.profileId]);
   const pairAsks = Boolean(pairGame);
   /* A SAVE THE SERVER WOULD NOT TAKE IS THE ONE THING IT SAYS (founder,
      2026-12-28: "저장하지 못한 게 있다는 문구랑 열기 버튼의 위치가 별로야"). It was a line
@@ -2112,13 +2152,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     cohort.seats.length > 0,
   );
   const sharedNow = atWall.kind === 'self' && !offline && !stillDays ? broadcastFeed.shared.find((item) => !item.own) ?? null : null;
-  const leadSharedItem = stays.one('broadcast', sharedNow, sharedNow?.id ?? '');
+  /* Taken back by who sent it, or answered on another device: it goes. */
+  const sharedStood = useRef<string | null>(null), sharedGone = broadcastFeed.heard && !offline && sharedStood.current !== null && !broadcastFeed.shared.some(item => item.id === sharedStood.current);
+  const leadSharedItem = stays.one('broadcast', sharedNow, sharedNow?.id ?? '', sharedGone);
+  sharedStood.current = leadSharedItem?.id ?? null;
   /* ONE OF THEIR OWN, BROUGHT BACK (2026-12-29; `components/BroughtBack`): on the dot
      behind the first. Opening home is always the first line (founder, 2026-12-29), so it
      never comes up by itself, and it is not counted as seen until they are at it. It does
      not wait for a reading: an evening happens once. With the network gone for a moment it stands. */
   const broughtNow = useBroughtBack(atWall.kind === 'self' && !offline && !stillDays ? storageScope?.profileId ?? null : null, atNowView);
-  const brought = stays.one('back', broughtNow, broughtNow ? [broughtNow.back.kind, broughtNow.item?.id, broughtNow.last?.id, broughtNow.back.reading?.id].join() : '', !offline);
+  const broughtStood = useRef<{ of: string; row: typeof broughtNow }>({ of: promptScope, row: null });
+  const brought = broughtNow ?? (offline && !stillDays && atWall.kind === 'self' && broughtStood.current.of === promptScope ? broughtStood.current.row : null);
+  broughtStood.current = { of: promptScope, row: brought };
   const bringsBack = Boolean(brought);
   const screenNow = useHomeScreenOffer(), screenWay = useHomeScreenWay();
   const screenFits = Boolean(screenNow) && !stillDays && atWall.kind === 'self' && !offline
@@ -2133,11 +2178,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const lastNight = stays.one('last-night', nightNow, nightNow?.id ?? '');
   const saysLastNight = Boolean(lastNight) && !refusedWords.includes(lastNight!.body) && !(firstSaid && sameWords(lastNight!.body, firstSaid));
   /* What a face keeps near and no reading holds: always behind the first line, each under its own name. */
-  /* With the network gone for a moment they stand. */
-  const nearStood = useRef(false);
-  const nearLines = useMemo(() => atWall.kind !== 'self' || offline && !nearStood.current ? [] : felt.near.filter(row => !refusedWords.includes(row.text) && !(row.near === 'save' && deletedHere.current.has(row.id)) && !row.saves.some(save => deletedHere.current.has(save.id)) && !(row.near === 'night' && lastNight?.id === row.id)
+  /* With the network gone for a moment they stand. One they said no to on another device goes; a no pressed here can be taken back. */
+  const nearStood = useRef(false), noGiven = useRef(new Set<string>());
+  const nearLines = useMemo(() => atWall.kind !== 'self' || offline && !nearStood.current ? [] : felt.near.filter(row => !refusedWords.includes(row.text) && (noGiven.current.has(row.text) || !topOfMind?.felt?.told.some(one => one.text === row.text && one.reaction.kind === 'no')) && !(row.near === 'save' && deletedHere.current.has(row.id)) && !row.saves.some(save => deletedHere.current.has(save.id)) && !(row.near === 'night' && lastNight?.id === row.id)
     && ![lead?.body, hunch?.body, ...linesBehind.map(one => one.body), ...keptWordsSaid, monthsAsked?.sentence].some(said => said && (sameWords(said, row.text) || row.near === 'save' && said === row.id))),
-  [atWall.kind, offline, felt.near, refusedWords, lastNight?.id, lead?.body, hunch?.body, linesBehind, keptWordsSaid, monthsAsked?.sentence]);
+  [atWall.kind, offline, felt.near, topOfMind?.felt?.told, refusedWords, lastNight?.id, lead?.body, hunch?.body, linesBehind, keptWordsSaid, monthsAsked?.sentence]);
   nearStood.current = nearLines.length > 0;
   const ownFieldThere = (SEASON_FILM_OPEN || WAKA_CARD_OPEN) && phase === 'ready' && atWall.kind === 'self' && !offline;
   useEffect(() => {
@@ -2558,7 +2603,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       }
       void orStalled(correctSaveReaction(save, asked.old, text, { profile: storageScope?.profileId })).then(() => { if (asked.about) keepTyped(storageScope, asked.about, null); keptRef.current.changed(save); pairGone(save);
         /* An early guess can be that very thought. */
-        setHunch(was => putRight(was, asked.old, text)); })
+        setHunch(was => guessPutRight(was, asked.old, text)); })
         .catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
       return;
     }
@@ -2627,7 +2672,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const heardGuess = useRef(() => {});
   heardGuess.current = () => {
     if (hunchStep?.phase !== 'thinking') return;
-    if (hunchStep.closer) setHunch(was => putRight(was, hunchStep.old, hunchStep.closer!));
+    if (hunchStep.closer) setHunch(was => guessPutRight(was, hunchStep.old, hunchStep.closer!));
     setHunchStep(null);
   };
   const stillDaysNow = useRef(stillDays); stillDaysNow.current = stillDays;
@@ -3907,8 +3952,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * different sentence than the one it showed. Absorption updates all three;
    * it never moves the camera or replaces an open inspiration/reflection.
    */
-  const absorbBoard = useCallback((tom: TopOfMind | null) => {
+  /* `again`: the reading that is here already, read once more by its id. That answer leaves out what may stand in from elsewhere. */
+  const absorbBoard = useCallback((tom: TopOfMind | null, again = false) => {
     if (!acceptsReadingSnapshot(latestReadingRef.current, tom, storageScope?.profileId)) return false;
+    if (!again) homeHeard.current = { answers: homeHeard.current.answers + 1, entries: tom?.entries ?? [] };
     if (tom?.supportChanged && atWallRef.current.kind === "self") {
       setProv((current) => current && !tom.entries.some((entry) => entry.body === current.lead && !entry.supportChanged) ? null : current);
     }
@@ -7600,9 +7647,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const feltNow = feelable ? feltOf(feelable) : null;
   useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
   const [underWaka, setUnderWaka] = useState<HTMLElement | null>(null);
-  /** The five are named until they have pressed one on two different days. */
-  const [feltDays, feltOnce] = useFirstDays('felt-once', storageScope?.profileId);
-  const feltKnown = new Set([...feltDays, ...[...(notes ?? []).flatMap(row => [row, ...(row.also ?? [])]), hunch, ...felt.told].flatMap(row => row?.reaction ? [openingDay(Date.parse(row.reaction.at))] : [])]).size > 1;
   /* A no stands under their eyes until they leave, so it can be taken back; then it is not said again.
      One given on another day is not said at all, unless it is what they are looking at. */
   const feltNo = standingAsAgent ? '' : feltHere.noes.join('\u0000'), feltShown = useRef(new Set<string>());
@@ -7623,12 +7667,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const giveFeeling = (kind: LineReactionKind | null) => {
     /* What is on the screen now, and never while it is on its way out (`FeelFive`). */
     if (!feelable || dissolveTimer.current !== null) return;
-    feltHere.give(feelable, kind);
+    feltHere.give(feelable, kind); if (kind === 'no') noGiven.current.add(feelable.body); else noGiven.current.delete(feelable.body);
     setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? FELT[kind].says } : null);
     feel('light');
     if (kind) {
       pressFlareRef.current?.(); bodyAnswers(kind);
-      feltOnce();
     }
   };
   /** What it is doing, in the one sentence that says it is saved. */
@@ -8674,6 +8717,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const mutation = readingMutationRef.current;
       const needsLatest = readingNeedsLatestRef.current;
       inFlight = true;
+      /* What stands may be of an earlier reading: the two are asked for in turn, one at a time. */
+      const older = olderReadings.current, earlier = !needsLatest && !manual && older.ids.length && older.turn++ % 2 === 0 ? older.ids[(older.turn >> 1) % older.ids.length]! : null;
       if (manual) setReadingChecking(true);
       controller = new AbortController();
       const signal = controller.signal;
@@ -8684,11 +8729,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
         }, 30_000);
       });
       try {
+        if (earlier) { await Promise.race([older.ask(earlier, signal), deadline]).catch(() => undefined); return; }
         const checked = await Promise.race([needsLatest ? loadPersonalReading(signal)
           : loadTopOfMindVersion(shown.id, storageScope?.profileId, signal), deadline]);
         if (!active || mutation !== readingMutationRef.current || (!needsLatest && latestReadingRef.current?.id !== shown.id)) return;
         if (!needsLatest && checked?.id !== shown.id) throw new Error("Reading check returned a different version");
-        absorbBoard(checked);
+        absorbBoard(checked, !needsLatest);
       } catch {
         if (active && (timedOut || !signal.aborted)) setReadingCheckFailed(true);
       } finally {
@@ -12590,7 +12636,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div ref={setUnderWaka} className="waka-under-acts" />
             {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
-            <FeelFive of={feltHeld?.body ?? null} going={dissolving} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
+            <FeelFive of={feltHeld?.body ?? null} going={dissolving} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} onFeel={giveFeeling} />
             {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
           </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
