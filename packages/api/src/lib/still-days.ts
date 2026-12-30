@@ -18,10 +18,9 @@
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
 import { conversationMessages, conversations, inspirations, saveReactions } from "../db/index.js";
-import { hurtTalk, saysBeingHurt } from "./being-hurt.js";
+import { hurtTalk, saveSaysHurt } from "./being-hurt.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
-import { readWords } from "./people-held.js";
 import { loadSaveMaterials, MINDED_HOURS, ownWordsSince, wornAmong } from "./save-material.js";
 import { isTender } from "./tender.js";
 import { together } from "./together.js";
@@ -33,8 +32,8 @@ type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
 export const talkIsWeary = (rows: ReadonlyArray<{ role: string; content: string }>): boolean =>
   wearyTalk(rows) !== null || hurtTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
 
-/** Plainly not wanting to live, or being hurt by somebody. */
-const saysHelp = (text: string): boolean => weary(text) === "plain" || readWords(text, false).help || saysBeingHurt(text);
+/** A save that says plainly they do not want to live, or that somebody hurts them: the same as its own page asks before it shows the way to somebody. */
+const saysHelp = (text: string): boolean => weary(text) === "plain" || saveSaysHurt(text);
 
 export async function homeIsStill(db: Db, profileId: string, now = new Date()): Promise<boolean> {
   const since = new Date(now.getTime() - MINDED_HOURS * 3_600_000);

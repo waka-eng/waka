@@ -2705,6 +2705,12 @@ that what waited is in now have no clock: they stand until a press, and a press 
 before (`overLine`, `kept-lines` `before`). REPLACES "passes in its own time" (`bubbleStayMs`). Only a
 whisper about a press they made (a failed talk, a kept sentence) still goes after four seconds.
 
+**But what is made from the save is the answer to it.** With no clock, a guess that rested on the save
+just made waited behind "Saved" for a press nobody was told about, and the first minute with WAKA ended
+there. Such a guess comes by itself in place of "Saved", as the save's own line does, once "Saved" could be
+read and after the save's own line had its turn. One about earlier saves waits for a press; so does any
+once they pressed on or began another note; and none comes over words of pain. Held by `hunch-bubble`.
+
 **And never two sentences in the time it takes to read the first.** A picture said "I'll put the photo in
 here." for a tenth of a second, then "Saved. Let me read it first.". A picture, a link or a recording now
 says from the start that it is read, and whatever the server is quick with waits until what stands has
@@ -6327,6 +6333,17 @@ a rule for what the writer says, and none for the lines we write in its place.**
 Every other line of ours was read: the rest are WAKA speaking for itself, or a sample only developers see. **Held by**
 `old-form.test.ts`, in both languages.
 
+### Overlapping buttons, again: what opens or speaks over a page (2026-12-31)
+
+Founder, before: "also overlapping buttons". Two more, both at 390x664. The menu of an opened inspiration lay UNDER the
+button that waits at its foot, which took the press of "Add file". And what the bar says lay on the button under the faces.
+
+**The class: a thing that comes for a moment was placed without asking what stands there.** An open menu is over everything
+of its page. A sentence over the bar moves nothing of theirs: what it would lie on is out of sight and not pressed for as
+long as it is said, and then back (`lib/gives-place`); a sentence with an act of its own stays pressable. A light has no
+words, so it stands clear and hides nothing. With larger text on a short window the sentence lay on the dots, and nobody
+could turn the thought. **Held by** `gives-place`. **Look next** at anything new said over the bar on a page that is not home.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
@@ -6363,3 +6380,12 @@ drawn in them; "새 대화" stands in the same round place in the list of chats.
 drawn as, and stay. No place is wider in Korean and none is brighter. With larger text on a narrow phone the picture and
 the microphone give way to the three words, since the page the middle one opens has both. **Held by** `home-bar-kept`,
 `chat-list-new-hugs`. **Look next** at the search glass over the lists.
+
+### Law 1, again: a button the server refuses (2026-12-30)
+
+In the console, 링크 닫기 stood beside every program's link, and where the admin menu is off its press was refused each
+time. **The class: a button shown on one permission and answered on another.** The console asks for the program's own
+seat; closing a link asks for the admin menu and a listed, proven address. The seat was not made enough, since that
+would let in an organizer who was taken off the list. The server now says whether this person may close it, by the
+door's own check, and without a yes there is no button. **Held by** `cohort-console`, `admin-cohort-members`. **Look
+next** at whatever else the console sends to `/api/admin`.

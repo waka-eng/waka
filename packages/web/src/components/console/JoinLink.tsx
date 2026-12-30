@@ -4,7 +4,8 @@
  * Shows the link as selectable text (`user-select: all`) beside a one-tap Copy
  * button, with one plain line explaining what the link does. The link can be
  * closed when everybody is in, and the same one opened again: one press each
- * way, since neither takes anything from anybody.
+ * way, since neither takes anything from anybody. Where the server would refuse
+ * that press (`closes`), there is no such button.
  */
 import { useEffect, useState } from "react";
 
@@ -16,12 +17,14 @@ export function JoinLink({
   cohortId,
   joinCode,
   joinOpen = true,
+  closes = true,
   locale,
   onChanged,
 }: {
   cohortId: string;
   joinCode: string | null | undefined;
   joinOpen?: boolean;
+  closes?: boolean;
   locale: SupportedLocale;
   onChanged?: (open: boolean) => void;
 }): JSX.Element | null {
@@ -76,9 +79,11 @@ export function JoinLink({
                 {say("consoleLinkCopy")}
               </button>
             ) : null}
-            <button type="button" className="waka-console-button" data-act={open ? "close-link" : "open-link"} disabled={busy} onClick={() => void change()}>
-              {say(open ? "consoleLinkClose" : "consoleLinkOpen")}
-            </button>
+            {closes ? (
+              <button type="button" className="waka-console-button" data-act={open ? "close-link" : "open-link"} disabled={busy} onClick={() => void change()}>
+                {say(open ? "consoleLinkClose" : "consoleLinkOpen")}
+              </button>
+            ) : null}
           </div>
         </div>
         {open ? (

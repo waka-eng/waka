@@ -56,6 +56,7 @@
  * Past chats and Search are not here. Search is the field at the top of
  * Inspirations; past chats are reached from the chat page, through Chat.
  */
+import { useGivesPlace } from '../lib/gives-place';
 import { useRef, useState } from 'react';
 
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
@@ -117,6 +118,9 @@ export function HomeBar(props: {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   const photos = useRef<HTMLInputElement>(null);
   const save = props.save;
+  const said = useRef<HTMLDivElement>(null);
+  /* A light has no words to be read: it stands clear of the button, and hides nothing. */
+  useGivesPlace(said, props.away || props.notice?.waiting === 'light' ? undefined : props.notice?.text);
   return (
     <div className={`waka-home-bar${props.away ? ' waka-home-bar--away' : ''}${props.back ? ' waka-home-bar--page' : ''}`} data-jar-chrome="1" data-jar-interactive="1"
       {...(props.dropping && !props.away ? { 'data-dropping': '' } : {})}
@@ -127,7 +131,7 @@ export function HomeBar(props: {
         /* The words are a polite live region; the press over them is named
            for what it does (final review, 2026-11-27). When `onOpen` is set,
            the words open the destination and a separate quiet × dismisses it. */
-        <div className={`waka-home-bar-notice${props.notice.onOpen ? ' waka-home-bar-notice--linked' : ''}`} aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
+        <div ref={said} className={`waka-home-bar-notice${props.notice.onOpen ? ' waka-home-bar-notice--linked' : ''}`} aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
           {props.notice.onOpen ? (
             <>
               <button type="button" className="waka-home-bar-notice-open" onClick={props.notice.onOpen}>

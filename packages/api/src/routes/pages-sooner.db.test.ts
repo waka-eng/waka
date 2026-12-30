@@ -80,13 +80,16 @@ async function usual(run:()=>Promise<{status:number}>){
 type Seat='programs off'|'in no program'|'in one program';
 const SEATS:Seat[]=['programs off','in no program','in one program'];
 afterEach(()=>{vi.stubEnv('WAKA_COHORTS',undefined);});
-async function seated(seat:Seat,p:{profileId:string}){
+/** Where it is about noon now. In Seoul, between five and six in the morning, a talk that ended an hour ago is yesterday's:
+    the program is over, home reads the week instead of the evening, and these numbers were of another page (2026-12-31). */
+const noonZone=()=>{const west=new Date().getUTCHours()-12;return west===0?'Etc/GMT':`Etc/GMT${west>0?'+':''}${west}`;};
+async function seated(seat:Seat,p:{profileId:string},ended='1 hour'){
   vi.stubEnv('WAKA_COHORTS',seat==='programs off'?undefined:'1');
   if(seat!=='in one program')return null;
   const by=await person();
-  const [g]=await t.sql`INSERT INTO groups(name,join_code,created_by_profile_id,kind,timezone) VALUES('Winter',${randomUUID().slice(0,8)},${by.profileId},'cohort','Asia/Seoul') RETURNING id`;
+  const [g]=await t.sql`INSERT INTO groups(name,join_code,created_by_profile_id,kind,timezone) VALUES('Winter',${randomUUID().slice(0,8)},${by.profileId},'cohort',${noonZone()}) RETURNING id`;
   await t.sql`INSERT INTO group_members(group_id,profile_id,role) VALUES(${g.id},${by.profileId},'owner'),(${g.id},${p.profileId},'member')`;
-  const [m]=await t.sql`INSERT INTO group_moments(group_id,title,starts_at,ends_at) VALUES(${g.id},'Opening',now()-interval '2 hours',now()-interval '1 hour') RETURNING id`;
+  const [m]=await t.sql`INSERT INTO group_moments(group_id,title,starts_at,ends_at) VALUES(${g.id},'Opening',now()-${ended}::interval-interval '1 hour',now()-${ended}::interval) RETURNING id`;
   const [l]=await t.sql`INSERT INTO broadcast_lists(audience,group_id,created_by_profile_id,title,status,published_at,group_moment_id) VALUES('cohort',${g.id},${by.profileId},'Said on the first day','published',now(),${m.id}) RETURNING id`;
   await t.sql`INSERT INTO broadcast_items(list_id,position,kind,body) VALUES(${l.id},0,'text','Ask before you build.'),(${l.id},1,'text','Say the small thing first.')`;
   return {program:g.id as string,talk:m.id as string,list:l.id as string};
@@ -119,6 +122,22 @@ it('the pages of a program ask together too',async()=>{
   const found:Record<string,number>={};
   for(const [name,path,limit] of pages)found[name]=await cost(limit,()=>p.send(path));
   for(const [name,,limit] of pages)expect(found[name],`${name}, in ${JSON.stringify(found)}`).toBeLessThanOrEqual(limit);
+},60_000);
+/* THE MORNING AFTER. Home asks about the week and no longer about the evening, on the day most of them open it. With
+   nothing written yet this took six, and nothing here looked: the page was met once, by the hour a test happened to run. */
+it('the morning after a program costs no more than its last evening, and one trip more only where there may be a week to read',async()=>{
+  const path='/brought-back?today='+new Date().toISOString(),found:Record<string,number>={},most={'one save':3,'three saves':4,'a reading written':3};
+  const few=await person(),full=await person(),read=await person();
+  for(const p of [few,full,read]){
+    const {program}=(await seated('in one program',p,'20 hours'))!,ids:string[]=[];
+    for(const text of ['Kelp ropes drying on a rail.','A foghorn answered the lighthouse.','Crab pots stacked by the door.'].slice(0,p===few?1:3))ids.push((await p.send('/inspirations','POST',{kind:'note',text})).body.inspiration.id);
+    if(p===read)await t.sql`INSERT INTO week_readings(group_id,profile_id,body,inspiration_ids,saves_read) VALUES(${program},${p.profileId},'The harbour keeps coming back.',${ids},3)`;
+  }
+  for(const [name,p,back] of [['one save',few,null],['three saves',full,{kind:'week',reading:null}],['a reading written',read,{kind:'week',reading:{body:'The harbour keeps coming back.'}}]] as const){
+    const {body}=await p.send(path);if(back)expect(body.back,name).toMatchObject(back);else expect(body.back,name).toBeNull();
+    found[name]=await cost(most[name],()=>p.send(path));
+  }
+  for(const [name,limit] of Object.entries(most))expect(found[name],`${name}, in ${JSON.stringify(found)}`).toBeLessThanOrEqual(limit);
 },60_000);
 it('and tell somebody outside it nothing, asked together or not',async()=>{
   const p=await person(),{program,talk,list}=(await seated('in one program',p))!,G='/groups/'+program,other=await person();
