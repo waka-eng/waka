@@ -384,6 +384,9 @@ async function main() {
 
         // 4b. From a talk extraction flow: upload .srt -> en_ko bilingual preview -> reload -> append -> publish with source_kind = 'external'
         step("4b. /admin/send From a talk: .srt upload, bilingual preview, memory-only transcript, append, and DB source_kind");
+        await page.route("**/api/admin/cohorts/broadcast/sources", (route) =>
+          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tiro: false }) }),
+        );
         await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
         await page.locator("[data-send-program-list]").waitFor({ state: "visible", timeout: 8_000 });
 
@@ -493,6 +496,7 @@ async function main() {
         await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
         await page.locator('[data-act="confirm-send"]').click();
         await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
+        await page.unroute("**/api/admin/cohorts/broadcast/sources");
         await page.unroute("**/api/admin/cohorts/broadcast/extract");
 
         const extractedRows = await sql`
@@ -554,8 +558,7 @@ async function main() {
 
         await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
         await page.locator('[data-act="toggle-extract"]').click();
-        await page.locator('[data-act="extract-choose-tiro"]').waitFor({ state: "visible", timeout: 5_000 });
-        await page.locator('[data-act="extract-choose-tiro"]').click();
+        await page.locator('[data-act="extract-source-tiro"]').waitFor({ state: "visible", timeout: 5_000 });
         await page.locator('[data-tiro-recording="tiro_note_01"]').waitFor({ state: "visible", timeout: 5_000 });
         await snap(page, "05e-admin-send-tiro-picker-1440-en");
         await page.locator('[data-tiro-recording="tiro_note_01"]').click();

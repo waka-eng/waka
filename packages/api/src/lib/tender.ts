@@ -39,6 +39,7 @@ import { inspirations, saveReactions } from '../db/index.js';
 import { answeringText } from './asked-before-gates.js';
 import type { getDb } from './db.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
+import { readWords } from './people-held.js';
 import { saysTender } from './tender-words.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -68,9 +69,12 @@ export const groundNotTender = (profileId: string, ids: SQL | AnyColumn): SQL<bo
   WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE AND jsonb_typeof(${ids}) = 'array' AND ${ids} ? left_alone.id::text)`;
 
 /** What the lists read: only what a person sees of it, never a page's body or a machine's description of a picture. */
-export const listsSayTender = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => saysTender(answeringText(save));
-/** Judged yes, or not judged and our own lists say so. */
-export const isTender = (save: SaveMaterial): boolean => save.tender ?? listsSayTender(save);
+/* Being hurt by somebody too, by the one list that also shows who answers (2026-12-30): it knew "아빠가 술만 마시면
+   때려", this one did not, and home drew a thought from it an hour later when the reader missed it. */
+const outright = (words: string): boolean => saysTender(words) || readWords(words, false).help;
+export const listsSayTender = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => outright(answeringText(save));
+/** Judged yes, or our own lists say so WHATEVER THE READER ANSWERED (2026-12-30): it can miss an illness told plainly. */
+export const isTender = (save: SaveMaterial): boolean => save.tender === true || listsSayTender(save);
 
 /** The saves of these WAKA may bring up by itself, in the shape every writer reads. */
 export async function loadLiftable(db: Reader, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {

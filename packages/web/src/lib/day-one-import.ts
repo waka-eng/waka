@@ -249,7 +249,7 @@ async function handOn(onUnsent: Unsent | undefined, save: WaitingSave): Promise<
  * hourly budget for bytes already there), and the save keeps one request id
  * across both tries, so the server replays rather than saving it twice.
  */
-async function bringOne(item: Ready, profileId: string, signal: AbortSignal, onUnsent?: Unsent): Promise<ApiInspiration | 'waits' | null> {
+async function bringOne(item: Ready, profileId: string, signal: AbortSignal, onUnsent?: Unsent, fromMoment?: string): Promise<ApiInspiration | 'waits' | null> {
   const requestId = crypto.randomUUID();
   if (item.type === 'words') return bringWords(item, profileId, requestId, signal, onUnsent);
   let uploaded: { key: string; contentType: string; size: number; small?: string } | null = null;
@@ -276,7 +276,7 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal, onU
       /* A FILE DOES NOT NAME A KIND (as in `keepIt`): a photo alone is an
          'image', a file alone is a 'note'. */
       body = {
-        text: '', kind: item.type === 'image' ? 'image' : 'note', source: 'app', arrivedVia: 'import',
+        text: '', kind: item.type === 'image' ? 'image' : 'note', source: 'app', arrivedVia: 'import', ...(fromMoment ? { fromMoment } : {}),
         attachments: [{ type: item.type, ...uploaded, ...(item.name ? { name: item.name } : {}) }],
       };
       return await createInspiration(body, { profile: profileId, requestId, signal: transfer.signal });
@@ -285,7 +285,7 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal, onU
       if (stop) throw stop;
       if (signal.aborted || !triedAgain(reason, stage)) return null;
       if (attempt === 1 || navigator.onLine === false) {
-        return handOn(onUnsent, { text: '', arrivedVia: 'import', ...(body ? { sent: { requestId, input: body } } : {}),
+        return handOn(onUnsent, { text: '', arrivedVia: 'import', ...(fromMoment ? { fromMoment } : {}), ...(body ? { sent: { requestId, input: body } } : {}),
           media: [{ id: crypto.randomUUID(), type: item.type, blob: item.blob, ...(item.name ? { name: item.name } : {}), ...(uploaded ? { uploaded } : {}) }] });
       }
       pause = attempt === 0 ? pauseBefore(reason, stage) : 0;
@@ -352,6 +352,8 @@ export async function bringInImports(input: {
   onLanded: (saved: ApiInspiration, from: File) => void;
   /** Takes what the network would not (see `handOn`). */
   onUnsent?: Unsent;
+  /** The talk whose page they were chosen on. */
+  fromMoment?: string;
 }): Promise<ImportOutcome> {
   const checked = await Promise.all(input.files.map(file => readyForImport(file, input.door)));
   const queue: Array<{ item: Ready; from: File }> = [];
@@ -369,7 +371,7 @@ export async function bringInImports(input: {
     while (!stopped && !input.signal.aborted && next < queue.length) {
       const { item, from } = queue[next++]!;
       try {
-        const saved = await bringOne(item, input.profileId, input.signal, input.onUnsent);
+        const saved = await bringOne(item, input.profileId, input.signal, input.onUnsent, input.fromMoment);
         if (saved === 'waits') waits += 1;
         else if (saved && !input.signal.aborted) { landed += 1; input.onLanded(saved, from); }
       } catch (reason) {

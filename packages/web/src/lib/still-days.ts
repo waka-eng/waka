@@ -61,6 +61,8 @@ export const stillUnheard = (scope: ProfileStorageScope | null | undefined): boo
   Boolean(scope) && (late.has(scope!.profileId) || waiting.has(scope!.profileId) && readProfileText(scope!, NOT) !== '1');
 /** Something just read may bear on it (`still` of a save's or a talk's answer): asked, and not more than once a while. */
 export function mayBeStill(profile: string): void { if (!still.has(profile) && !waiting.has(profile) && Date.now() - (heardAt.get(profile) ?? 0) > 2_000) askStill(profile); }
+/** One of theirs has been read since: whether more may be asked for is asked again (`savedSomethingHard`). */
+export function newestRead(profile: string): void { if (another.has(profile) && !waiting.has(profile)) askStill(profile); }
 export function forgetStill(): void { still.clear(); another.clear(); newest.clear(); waiting.clear(); heardAt.clear(); late.clear(); tell(); }
 
 type Place = { open: unknown; conversationId: unknown; compose: boolean; sharePrinciple: boolean; principleId: unknown; inspirationId: string | null };

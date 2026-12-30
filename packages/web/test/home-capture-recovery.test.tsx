@@ -149,6 +149,8 @@ it('a server in trouble is not called their internet; the words follow the netwo
   await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(field()).toBeNull();});
   const said=()=>document.querySelector('.jar-char-bubble')?.textContent;
   expect(said()).toContain('Not sent yet. It will send itself.');
+  /* the first one, still on the phone, is one they have saved (2026-12-30) */
+  expect(document.body.textContent,'asked for "just one" over the one that waits').not.toContain('save just one');
   network(false);await act(async()=>{window.dispatchEvent(new Event('offline'));});
   expect(said()).toContain('Waiting for the network. It will send itself.');
   network(true);await act(async()=>{window.dispatchEvent(new Event('online'));});
@@ -158,6 +160,8 @@ it('a server in trouble is not called their internet; the words follow the netwo
     createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]} as ApiInspiration));
   await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});
   await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(0);});
+  /* gone, and the list has not brought it yet */
+  expect(document.body.textContent,'asked for "just one" as the one that waited went').not.toContain('save just one');
   expect(new Set(vi.mocked(createInspiration).mock.calls.map(call=>call[1]?.requestId)).size,'one save, one id').toBe(1);
 });
 
@@ -367,6 +371,19 @@ it('a voice pressed on a talk’s page is still listening once home has arrived'
   await act(async()=>{await new Promise(done=>setTimeout(done,600));});
   expect(told).toEqual(['start']);
   expect(document.querySelector('.waka-listening-done')).not.toBeNull();
+});
+
+it('what is said from a talk’s page is saved with the talk it was said on, and the next note is not',async()=>{
+  class Ear{onresult?:(event:unknown)=>void;onend?:()=>void;start(){setTimeout(()=>{const said=Object.assign([{transcript:'첫차 타는 사람들 얘기'}],{isFinal:true});this.onresult?.({resultIndex:0,results:[said]});},20);}stop(){setTimeout(()=>this.onend?.(),5);}abort(){this.stop();}}
+  vi.stubGlobal('SpeechRecognition',Ear);
+  const {handToHome}=await import('../src/lib/bar-handoff');handToHome({kind:'say',groupId:'g-1',momentId:'m-1'});
+  storage.readHold=new Promise(done=>setTimeout(done,150));
+  world=await mountWorld(facts);
+  await vi.waitFor(async()=>{await act(async()=>{});expect(document.querySelector('.waka-listening-done')).not.toBeNull();});
+  storage.readHold=null;await act(async()=>{await new Promise(done=>setTimeout(done,600));});
+  await act(async()=>document.querySelector<HTMLButtonElement>('.waka-listening-done')!.click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledOnce();});
+  expect(vi.mocked(createInspiration).mock.calls[0]![0]).toMatchObject({text:'첫차 타는 사람들 얘기',fromMoment:'m-1'});
 });
 
 /* NOBODY SIGNS IN AS AN AGENT (2026-12-29): what waited for one was never sent. */

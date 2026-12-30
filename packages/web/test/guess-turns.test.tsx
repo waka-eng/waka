@@ -51,6 +51,14 @@ it('another day changes it when they come back to it or press on, and never whil
   localStorage.clear(); for (const day of [1, 2, 3]) await open(day, row);
   at(4); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); expect(await draw({ row })).toBe(CALL);
 });
+it('a glance at another window changes nothing; coming back on another day does', async () => {
+  const row = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b'])), now = { [VOICE]: felt('think', 1) }; let seen: DocumentVisibilityState = 'visible';
+  const look = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => seen), turn = async (to: typeof seen) => { seen = to; await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
+  at(1); await draw({ row }); await draw({ row, now });
+  await turn('hidden'); await turn('visible'); expect(await draw({ row, now })).toBe(VOICE);
+  at(2); expect(await draw({ row, now }), 'midnight, under their eyes').toBe(VOICE);
+  await turn('hidden'); await turn('visible'); expect(await draw({ row, now })).toBe(CALL); look.mockRestore();
+});
 /* January 10 walked again (2026-12-30): one face pressed on a guess, and no dot under WAKA did anything after it. */
 it('a guess with a face on it is the same one from one drawing to the next, until the face changes', async () => {
   const row = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b']));

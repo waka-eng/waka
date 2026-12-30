@@ -145,6 +145,17 @@ it('an answer opened again stands whole, with nothing to wait for', async () => 
   expect(comes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull();
 });
 
+it('what they said on another of their devices is held like what they say here, and its answer comes under it', async () => {
+  const first = talk('책방 얘기', { content: '좋아요.' }), pressed = vi.spyOn(TheirWordsStay.prototype, 'pressed');
+  vi.mocked(fetchConversation).mockResolvedValue(first); vi.mocked(fetchConversationReply).mockResolvedValue(reply('ready'));
+  await open(first); await wait(400); expect(pressed, 'opening a chat is not a press').not.toHaveBeenCalled();
+  const more = { ...first, revision: 3, messages: [...first.messages, { ...first.messages[0]!, id: '55555555-5555-4555-8555-555555555555', position: 3, content: '지금 버스 안이야' }] };
+  vi.mocked(fetchConversation).mockResolvedValue(more); vi.mocked(fetchConversationReply).mockResolvedValue({ ...(reply('running') as object), messageId: '55555555-5555-4555-8555-555555555555', revision: 3 } as never);
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  for (let turn = 0; turn < 60 && !host.textContent!.includes('버스'); turn += 1) await wait(100);
+  expect(host.textContent).toContain('지금 버스 안이야'); expect(pressed.mock.calls).toEqual([['지금 버스 안이야']]); pressed.mockRestore();
+});
+
 describe('what they said stays where it is', () => {
   /** A page of blocks, each as tall as it says, laid out as `chat.css` lays the thread out. */
   function page(tall: number, blocks: Array<['user' | 'assistant', number]>) {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVisitRef, type HomeVisit } from './home-visit';
 import { reactToLine, reportReactionDay } from './api/top-of-mind';
 import type { Entry } from './data';
+import type { Answered } from './line-does';
 import { LINE_MET_MS, whenInFront } from './line-met';
 import { placeFor, type LineReaction, type LineReactionKind } from './line-reactions';
 import { daysStood } from './lines-read';
@@ -25,7 +26,7 @@ const NONE: ReadonlyMap<string, Here> = new Map();
 export interface FeltHere {
   /** What they feel at these words now; `was`: what the server said of them. */
   of: (body: string, was?: LineReaction | null) => LineReaction | null;
-  give: (line: { id: string; body: string; reaction?: LineReaction | null }, kind: LineReactionKind | null) => void;
+  give: (line: { id: string; body: string; reaction?: LineReaction | null }, kind: LineReactionKind | null, to?: Answered) => void;
   /** Whatever stands at a no now, by its words. */
   noes: readonly string[];
   /** Once the last press at these words has arrived, or was lost. */
@@ -48,7 +49,7 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
     return still.length === was.by.size ? was : { ...was, by: new Map(still) };
   }), [server]);
   const of = useCallback((body: string, was?: LineReaction | null) => by.has(body) ? by.get(body)!.reaction : server.has(body) ? server.get(body)! : was ?? null, [by, server]);
-  const give = useCallback<FeltHere['give']>((line, kind) => {
+  const give = useCallback<FeltHere['give']>((line, kind, to) => {
     if (!scope) return;
     const { id, body } = line, key = `${scope}:${body}`, before = sending.current.get(key), turn = {};
     const days = kind === 'moved' ? daysStood(scope, body) : [];
@@ -56,7 +57,7 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
     const last = (before?.last ?? Promise.resolve()).then(async () => {
       if (!mine()) return;
       try {
-        const kept = await reactToLine(id, body, kind, days);
+        const kept = await reactToLine(id, body, kind, days, to);
         if (!mine()) { const next = sending.current.get(key); if (next) next.sure = kept; return; }
         sending.current.delete(key); put(body, { reaction: kept, at: Date.now() });
       } catch {
@@ -66,7 +67,7 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
       }
     });
     sending.current.set(key, { turn, sure: before ? before.sure : of(body, line.reaction), last });
-    put(body, { reaction: kind && { kind, at: new Date(Date.now()).toISOString(), days: [...days] }, at: null });
+    put(body, { reaction: kind && { kind, at: new Date(Date.now()).toISOString(), days: [...days], ...(to ? { to } : {}) }, at: null });
   }, [scope, of, put]);
   const entries = useCallback((rows: Entry[] | null) => rows && by.size ? rows.map(row => {
     const here = <One extends { text: string }>(one: One) => by.has(one.text) ? { ...one, reaction: by.get(one.text)!.reaction ?? undefined } : one;

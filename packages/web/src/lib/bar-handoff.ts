@@ -9,8 +9,8 @@ import { holdTheKeyboard } from "./desk-focus";
 
 export type BarPress =
   | { kind: "write"; /** typed while home was still coming */ words?: string; groupId?: string }
-  | { kind: "photos"; files: File[]; groupId?: string }
-  | { kind: "say"; groupId?: string };
+  | { kind: "photos"; files: File[]; groupId?: string; /** the talk whose page it was pressed on */ momentId?: string }
+  | { kind: "say"; groupId?: string; momentId?: string };
 
 let waiting: { press: BarPress; at: number; typed?: () => string } | null = null;
 /** A press older than this was not this arrival's. Pictures already chosen

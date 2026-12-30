@@ -20,6 +20,9 @@ export const hunches = pgTable('hunches', {
   body: text('body').notNull(),
   inspirationIds: uuid('inspiration_ids').array().notNull(),
   status: text('status').$type<HunchStatus>().notNull().default('pending'),
+  /** What the sentence does, in its writer's own word (`web/src/lib/line-answers.ts`): about them, an idea, something
+      to do, a question. Null: not said, or written before it was asked. It never decides what may be said. */
+  does: text('does'),
   /** What the person said instead, on Not quite. */
   correction: text('correction'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

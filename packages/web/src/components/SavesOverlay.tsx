@@ -151,7 +151,7 @@ const OWN = "";
 const BACK_HERE = { fromPlace: true };
 
 /** How long a picture waits to know its room, and what an older one and a thought of two lines each take of it. */
-const SPACE_WAIT_MS = 1200, SPACE_FOR_WAKA = 340, SPACE_FOR_WORDS = 64;
+const SPACE_WAIT_MS = 700, SPACE_FOR_WAKA = 340, SPACE_FOR_WORDS = 64;
 
 export function SavesOverlay({ cohort, programs, returned = false, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onCard, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
@@ -1898,7 +1898,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. What it said of
                     the old words goes when the new ones are saved, and is asked again. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>

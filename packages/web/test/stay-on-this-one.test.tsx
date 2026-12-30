@@ -63,8 +63,10 @@ const mount = async (options: { comesBack?: boolean } = {}) => { world = await m
 const wait = (ms: number) => act(async () => { later += ms; await vi.advanceTimersByTimeAsync(Math.min(ms, 60_000)); });
 const settle = async (turns = 6, ms = 200) => { for (let turn = 0; turn < turns; turn += 1) { await world.step(60); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } };
 const dots = () => [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
+/** What the bubble says. The word on its corner is what THEY felt, and may come from another device. */
+const said = () => { const bubble = world.container.querySelector('.jar-char-bubble')?.cloneNode(true) as Element | undefined; bubble?.querySelector('.waka-felt')?.remove(); return bubble?.textContent ?? null; };
 const says = () => ({ dot: dots().findIndex(one => one.getAttribute('aria-current') === 'true'), of: dots().length,
-  label: world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent ?? null, words: world.container.querySelector('.jar-char-bubble')?.textContent ?? null });
+  label: world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent ?? null, words: said() });
 const press = async (dot: number) => { await act(async () => dots()[dot]!.click()); await settle(4); };
 const event = async (name: string, on: EventTarget = window) => act(async () => { on.dispatchEvent(new Event(name)); });
 const looksAway = async (ms: number) => { const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'), hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
