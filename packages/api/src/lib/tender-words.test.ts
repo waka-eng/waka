@@ -3,6 +3,9 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. It reads the prompts' source,
  * builds two requests from invented input, and runs the list on invented lines.
  * NOT SHOWN HERE: that a model answers the question well, or obeys the rule. */
+import LINES from '../../test/fixtures/ordinary-student-lines.json' with { type: 'json' };
+import { readWords } from './people-held.js';
+import { weary } from './weary-words.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -41,6 +44,14 @@ describe('our own list', () => {
       expect(saysTender(line), line).toBe(true);
     for (const line of ['전남친 번호를 못 지우겠다', '화장을 처음으로 제대로 했다', '상주로 이사 간다', '과제 제출 기일이 내일이다', '민법 조문 외우는 노래', '별이 된 것처럼 반짝이는 창문', '큰 병원에 가면 길을 잃는다', '엄마가 떠난 여행지', 'Two months left until graduation', 'lost my dad in the supermarket', 'a brush stroke'])
       expect(saysTender(line), line).toBe(false);
+  });
+
+  /* Every line is invented. Forty of the students' were written after the lists were set: five were taken. */
+  it('leaves what students write every day alone, in this list, the one of not wanting to live and the one of being hurt, and still hears the hard ones', () => {
+    const taken = LINES.ordinary.filter(line => saysTender(line) || weary(line) !== null || readWords(line, false).help);
+    expect(taken).toEqual([]);
+    expect(LINES.stillTaken.filter(line => !saysTender(line)), 'heard right now: move it to the ordinary ones').toEqual([]);
+    expect(LINES.hard.filter(line => !saysTender(line))).toEqual([]);
   });
 
   it('does not take an ordinary save for one', () => {

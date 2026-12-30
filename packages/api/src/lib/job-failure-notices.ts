@@ -47,18 +47,18 @@ export async function deliverModelGoneNotice(db: Database, now = new Date(), not
 }
 
 /** What the daily sweep brought back, as it was asked for then: anything asked for since is ordinary work. */
-const broughtBack = sql`coalesce(jsonb_typeof(j.payload) = 'object' AND j.payload->'broughtBack'->>'requestVersion' = j.request_version::text, false)`;
+const sweptAgain = sql`coalesce(jsonb_typeof(j.payload) = 'object' AND j.payload->'sweptAgain'->>'requestVersion' = j.request_version::text, false)`;
 
 /** ONE LINE FOR ALL THAT THE SWEEP READ AGAIN IN VAIN. In a long outage up to
  * fifty of them end each day, and each had its ordinary notice when it was
  * first lost. The day is in the reference, as above. */
 async function deliverBroughtBackNotice(db: Database, arn: string, notify: Notify, now = new Date()) {
-  const unsaid = sql`j.status = 'failed' AND j.terminal_notice_sent_for IS DISTINCT FROM j.updated_at AND ${broughtBack}`;
+  const unsaid = sql`j.status = 'failed' AND j.terminal_notice_sent_for IS DISTINCT FROM j.updated_at AND ${sweptAgain}`;
   const [failed] = await db.execute<{ n: number; last: string | null; work: JobFailureNotice['jobType'] }>(sql`SELECT count(*)::int AS n,
     max(j.updated_at)::text AS last, min(j.type::text) AS work FROM background_jobs j WHERE ${unsaid}`);
   if (!failed?.last) return;
-  const notice = readJobFailureNotice({ source: 'waka.job-failure.v1', reference: createHash('sha256').update(`brought_back/${now.toISOString().slice(0, 10)}`).digest('hex'),
-    jobType: failed.work, disposition: 'exhausted', diagnostic: 'brought_back', timestamp: now.getTime() });
+  const notice = readJobFailureNotice({ source: 'waka.job-failure.v1', reference: createHash('sha256').update(`swept_again/${now.toISOString().slice(0, 10)}`).digest('hex'),
+    jobType: failed.work, disposition: 'exhausted', diagnostic: 'swept_again', timestamp: now.getTime() });
   if (!notice) throw Error('job_notice_invalid');
   console.info('[unread-sweep] ended badly again', { reference: notice.reference, jobs: failed.n });
   await notify(arn, notice);
@@ -87,7 +87,7 @@ export async function deliverTerminalJobNotices(db: Database, jobId?: string, no
       FROM background_jobs j
       WHERE j.status = 'failed' AND j.terminal_notice_sent_for IS DISTINCT FROM j.updated_at
         ${jobId ? sql`AND j.id = ${jobId}::uuid` : sql``}
-        AND NOT ${broughtBack}
+        AND NOT ${sweptAgain}
         AND (${legacyDerivationRecoveryEligible}) IS NOT TRUE
       ORDER BY j.updated_at, j.id LIMIT 25`);
     if (!jobId) try { await deliverBroughtBackNotice(db, arn, notify); } catch {

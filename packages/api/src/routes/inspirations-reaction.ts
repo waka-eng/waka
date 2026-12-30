@@ -73,7 +73,7 @@ import { readBeside } from "../lib/save-beside.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
-import { saysBeingHurt } from "../lib/care-now.js";
+import { saysBeingHurt } from "../lib/being-hurt.js";
 import { lastToSayHelp } from "../lib/still-days.js";
 import { saysTender } from "../lib/tender-words.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";

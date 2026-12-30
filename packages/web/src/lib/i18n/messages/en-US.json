@@ -745,6 +745,7 @@
   "worldTalkGoOn": "Pick it up",
   "worldTalkNew": "New chat",
   "worldTalkNothingYet": "I haven’t found anything to say yet. Would you start?",
+  "worldTalkHello": "Hi there.",
   "worldTalkFailed": "Couldn’t start a chat. What you saved is still here.",
   "worldTalkOpening": "Loading…",
   "worldAskSomethingElse": "Something else",

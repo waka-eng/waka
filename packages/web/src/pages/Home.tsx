@@ -1602,7 +1602,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* THEY SAID, OR SAVED, THAT THEY DO NOT WANT TO LIVE (2026-12-29; `lib/still-days`): that day and the
      next, home asks for nothing, offers nothing and plays no game. A thought may stand, with nothing
      under it, and WAKA says one thing, that it is here: under itself, or in the bubble when that is free. */
-  const { still: saysHere, held: stillHeld, more: mayAskForMore } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
+  const { still: saysHere, held: stillHeld, more: mayAskForMore, hello: onlyGreets } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
   /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
   const stillDays = saysHere || stillHeld;
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
@@ -9452,8 +9452,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (own) { passedOver.current.add(own.id); if (own.asks?.length) chatOnPrinciple(own); else chatOn({}, own.id); return; }
     /* Saves, no thought from them yet and no talk before: WAKA says that it has none, and
        hands it over. Not where an earlier talk stands and is not asked about: it may be a hard one. Nor after
-       something hard they saved: the chat opens silent. */
-    if (!offline && !standingAsAgent && !earlierChat && !notes?.length && !lead && !hunch && inspirations?.length && mayAskForMore) { chatOn({ empty: true, greets: { line: 'worldTalkNothingYet' } }); return; }
+       something hard they saved: the chat opens silent, and once that week is over with nothing ordinary saved it says hello and asks nothing. */
+    if (!offline && !standingAsAgent && !earlierChat && !notes?.length && !lead && !hunch && inspirations?.length && (mayAskForMore || onlyGreets)) { chatOn({ empty: true, greets: { line: onlyGreets ? 'worldTalkHello' : 'worldTalkNothingYet' } }); return; }
     if (another) chatOn({ empty: true }); else openTalk(null); };
   /** The answers to "이어서 할까요?". That very chat, or what a new one brings today. */
   const greetsWith = (greets: { line: MessageKey; talk?: string } | undefined) => greets && { line: say(greets.line),
