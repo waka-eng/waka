@@ -15,7 +15,9 @@
  * world asks for on boot, and `fetchHunch` / `answerHunch`, the hunch's read
  * and its one write, and the patterns that wait to be asked about), `lib/auth-context` (a signed-in owner) and the canvas
  * (`helpers/canvas-stub`). The page, the bar and the bubble are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { actName, underWaka, wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -59,10 +61,10 @@ const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textCon
 const row_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(b => b.textContent === label);
 /** The ⋯ of the page the line's row opens (`LinePage`). */
 const more = async () => {
-  if (!world!.container.querySelector('.waka-over--line')) { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle(); }
+  if (!world!.container.querySelector('.waka-over--line')) { await act(async () => wayOn(world!.container)!.click()); await settle(); }
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle();
 };
-const act_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === label);
+const act_ = (label: string) => underWaka(world!.container).find(b => actName(b) === label);
 
 it('says the hunch before any reading, and Not quite takes the answer in the bar, then shows the new hunch', async () => {
   world = await mountWorld(FACTS); await settle();
@@ -122,7 +124,7 @@ it('gives the words back when the correction of a guess does not go', async () =
 it('goes on with the chat begun on a guess when its page is come back to', async () => {
   HUNCH.now = { ...HUNCH.now!, asks: ['Where was I trying to go?'] };
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   expect(world.container.querySelector('.waka-line-ask')?.textContent).toBe('Where was I trying to go?');
   noteChatOn(VIEWER_ID, HUNCH.now!.body, 'begun-chat');
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-over--line [data-ground-save]')!.click()); await settle();
@@ -142,7 +144,7 @@ it('marks the hunch as an early guess that stands alone, and its row opens what 
   const said = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(said.querySelector('.jar-char-bubble-of')?.textContent).toBe('An early guess');
   expect(said.querySelectorAll('[data-ground-save]')).toHaveLength(0);
-  await act(async () => said.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-over--line [data-ground-save]')];
   expect(cards.map(card => [card.dataset.groundSave, card.querySelector('.jar-char-bubble-close-to-words')?.textContent])).toEqual([
     ['quit', 'I want to quit my job and build something of my own.'], ['river', 'Walked home the long way to hear the river.']]); // the earliest first
@@ -155,7 +157,7 @@ it('leads on with their next question on its page, and a press opens the chat on
   HUNCH.now = { ...HUNCH.now!, asks: ['Where was I trying to go?', 'What would staying look like?'] };
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect(bubble(), 'a second question under the guess').not.toContain('Where was I trying to go?');
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-line-ask')!.click()); await settle();
   expect(new URLSearchParams(location.search).get('chat') ?? location.pathname).toMatch(/new|conversations/);
 });
@@ -216,7 +218,7 @@ it('keeps a guess while its page is open and while it is being corrected, and le
   for (let turn = 0; turn < 28 && !bubble().includes('Two of your saves'); turn += 1) await settle(125);
   HUNCH.now = { id: 'h4', body: 'You keep going back to the water. Am I close?', inspirationIds: ['river'], status: 'pending' };
   await settle(1000); await settle(1000);
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   expect(world.container.querySelector('.waka-over--line')?.textContent).toContain('Two of your saves are about leaving somewhere');
   const more = world.container.querySelector<HTMLButtonElement>('.waka-line-more > button');
   expect(more, 'what can be done with it left its page').not.toBeNull();
@@ -250,7 +252,7 @@ it('does not put the next question up by itself after the one they chose was ans
   world = await mountWorld(FACTS); await settle();
   await act(async () => world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[1]!.click()); await settle();
   expect(world.container.querySelector('.jar-pick'), 'the question is not there to choose').not.toBeNull();
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-pick [data-answer="yes"]')!.click()); await settle(700);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-under [data-answer="yes"]')!.click()); await settle(700);
   expect(bubble()).toContain('Two of your saves are about leaving somewhere');
   vi.mocked(listClaims).mockResolvedValue({ claims: [{ ...review, id: 'pattern-two', statement: 'You keep old tools.' }], more: false } as never);
   await act(async () => act_('See where this came from')!.click()); await settle();
@@ -326,7 +328,7 @@ it('with nothing left it says so lightly, with one easy thing to do, and never t
   expect(bubble()).not.toContain('about leaving somewhere'); expect(bubble()).not.toContain('looking at how these connect');
   expect(world.container.querySelectorAll('.jar-char-bubble-act').length).toBeGreaterThan(0);
   if (act_('Not now')) { await act(async () => act_('Not now')!.click()); await settle(); }
-  expect(bubble()).toContain('Nothing to say today'); expect([...world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Pick my last screenshot']);
+  expect(bubble()).toContain('Nothing to say today'); expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Pick my last screenshot']);
 });
 it('on the next day their own line goes before the reply WAKA gave it, and WAKA goes on to the reply', async () => {
   const mine = 'Walked home the long way to hear the river.', reply = 'A river is better company than a bus.';

@@ -116,7 +116,7 @@ it('the principle line opens its page, is not taken away behind it, and an inspi
     await act(async () => { lines[lines.length - 1]!.click(); }); await settle();
     expect(speech()).toBe('Choose what you can undo.');
     expect($('[data-ground-save]'), 'a save was drawn before a press').toBeNull();
-    await press('.jar-char-bubble-act');
+    await press('.waka-under .jar-char-bubble-act, .waka-hand');
     expect($('.waka-over--line .waka-line-said')?.textContent).toBe('Choose what you can undo.');
     expect($(`.jar-char-bubble [data-ground-save]`), 'it was drawn in the bubble').toBeNull();
     (document.activeElement as HTMLElement | null)?.blur();

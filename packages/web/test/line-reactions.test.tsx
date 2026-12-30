@@ -16,7 +16,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FeelFive, FELT, FeltMark } from '../src/components/LineReactions';
+import { FeelFive } from '../src/components/LineReactions';
 import { bodyAnswers } from '../src/lib/body-answer';
 import { onWakaFeels } from '../src/lib/waka-feels';
 import type { Entry } from '../src/lib/data';
@@ -155,32 +155,29 @@ it('a line they pinned gives its place to no reaction', () => {
 });
 
 describe('what is pressed', () => {
-  it('five buttons in one group, each named, and one press gives which and where', async () => {
-    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive className="x" locale="ko-KR" words onFeel={onFeel} />));
+  it('five buttons in one group, each named, and one press gives which', async () => {
+    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive locale="ko-KR" words onFeel={onFeel} />));
     const five = [...host.querySelectorAll('button')];
     expect(host.querySelector('[role=group]')!.getAttribute('aria-label')).toBe('이 생각에 반응하기');
     expect(five.map(node => node.getAttribute('aria-label'))).toEqual(['설레', '나잖아', '해볼래', '글쎄', '아니야']);
-    expect(five.map(node => node.querySelector('.waka-emoji')!.textContent)).toEqual(LINE_REACTIONS.map(kind => FELT[kind].emoji));
-    five[2]!.click(); expect(onFeel).toHaveBeenCalledWith('try', expect.anything());
+    expect(five.map(node => node.querySelector('.waka-face')!.getAttribute('data-face')), 'WAKA\'s own faces, and no emoji').toEqual([...LINE_REACTIONS]);
+    expect(host.textContent).toBe('설레나잖아해볼래글쎄아니야');
+    five[2]!.click(); expect(onFeel).toHaveBeenCalledWith('try');
   });
-  it('the corner says what it is and what a press does, takes the keyboard with it, and takes it back', async () => {
-    const back = vi.fn(), from = { current: { x: 0, y: 0, width: 1, height: 1 } as DOMRect | null };
-    await act(async () => root.render(<FeltMark kind="moved" locale="en-US" from={from} onTakeBack={back} />));
-    const mark = host.querySelector('button')!;
-    expect(mark.getAttribute('aria-label')).toBe('You felt: Love it. Press to take it back.'); expect(document.activeElement).toBe(mark);
-    mark.click(); expect(back).toHaveBeenCalledOnce();
-    await act(async () => root.render(<FeltMark kind="moved" locale="en-US" from={from} />));
-    expect(mark.disabled, 'offline').toBe(true); expect(mark.getAttribute('aria-label')).toBe('You felt: Love it');
+  it('the one that stands is pressed, takes itself back, and any other takes its place; offline none can be', async () => {
+    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive felt="moved" locale="en-US" words onFeel={onFeel} />));
+    const [moved, me] = [...host.querySelectorAll('button')];
+    expect(moved!.getAttribute('aria-pressed')).toBe('true'); expect(me!.getAttribute('aria-pressed')).toBe('false'); expect(host.textContent, 'WAKA\'s line stands where the words were').toBe('');
+    moved!.click(); expect(onFeel).toHaveBeenLastCalledWith(null); me!.click(); expect(onFeel).toHaveBeenLastCalledWith('me');
+    await act(async () => root.render(<FeelFive felt="moved" locale="en-US" unheard onFeel={onFeel} />));
+    expect([...host.querySelectorAll('button')].every(node => node.disabled)).toBe(true);
   });
   it('the body answers each at the press, as it answers the yes, the later or the no it equals', () => {
     const felt: string[] = [], away = onWakaFeels(feeling => felt.push(feeling));
     LINE_REACTIONS.forEach(bodyAnswers); away();
     expect(Object.fromEntries(LINE_REACTIONS.map((kind, at) => [kind, felt[at]]))).toEqual({ moved: 'yes', me: 'yes', try: 'yes', think: 'later', no: 'no' });
   });
-  it('the phone\'s own emoji font is asked first, and none of ours is asked at all', () => {
-    const css = readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8'), rule = /--emoji-face: ([^;]+);/.exec(css)![1]!;
-    expect(css).toContain('.waka-emoji { font-family: var(--emoji-face);');
-    expect(rule.startsWith('"Apple Color Emoji"')).toBe(true); expect(rule).not.toMatch(/Pretendard|WAKA|var\(/);
-    expect(css).toContain('.jar[data-picture] :is(.waka-felt, .waka-feel-open, .waka-feel-under) { opacity: 0; visibility: hidden;');
+  it('the plain picture of home holds none of them', () => {
+    expect(readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8')).toContain('.jar[data-picture] .waka-under { opacity: 0; visibility: hidden;');
   });
 });

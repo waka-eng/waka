@@ -44,6 +44,7 @@
  * places; the sentence opens where it came from (`LinePage`). REPLACED: the
  * save cards under the sentence on the Principles place.
  */
+import { BubbleActs } from "./UnderWaka";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { usePressGoes } from "../lib/again-by-itself";
@@ -108,7 +109,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   useEffect(() => {
     if (!said) return;
     /* NEVER IN THE WAY: going on to anything else is the answer "not now". */
-    const leave = (event: Event) => { if (!whole.current?.contains(event.target as Node)) principleVisitDone(profileId); };
+    const leave = (event: Event) => { const at = event.target as Element; if (!whole.current?.contains(at) && !at.closest?.(".waka-under, .waka-under-flow")) principleVisitDone(profileId); };
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") principleVisitDone(profileId); };
     document.addEventListener("pointerdown", leave, true);
     document.addEventListener("keydown", escape);
@@ -162,19 +163,20 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   const quiet = `${act} ${act}--quiet`;
   if (said && went && onward) return (
     <span ref={whole} className="waka-ask waka-ask--bubble" data-principle-question={row.id} data-principle-onward="1">
-      {onward.of ? <span className="jar-char-bubble-of">{onward.of}</span> : null}
+      <span className="jar-char-bubble-of">{onward.of ?? say("kindPrinciple")}</span>
       <span className="jar-char-bubble-reading waka-ask-words" lang={textLang(onward.says)}>{onward.says}</span>
-      <BubbleFoot row={{ ...onward.row, run: () => { principleVisitDone(profileId); onward.row.run(); } }} />
+      <BubbleFoot locale={locale} row={{ ...onward.row, run: () => { principleVisitDone(profileId); onward.row.run(); } }} />
     </span>
   );
   if (said) return (
     <span ref={whole} className="waka-ask waka-ask--bubble" data-principle-question={row.id} data-principle-second="1">
+      <span className="jar-char-bubble-of">{say("kindPrinciple")}</span>
       <span className="jar-char-bubble-reading waka-ask-words">{row.statement}</span>
       {goes.said ? <span className="waka-ask-failed" role="alert">{say(goes.said)}</span> : null}
-      <span className="jar-char-bubble-acts">
+      <BubbleActs>
         <button type="button" className={quiet} data-answer="knew" disabled={busy} onClick={() => second("knew")}>{say("backKnew")}</button>
         <button type="button" className={quiet} data-answer="new" disabled={busy} onClick={() => second("new")}>{say("backNew")}</button>
-      </span>
+      </BubbleActs>
     </span>
   );
   return (
@@ -184,11 +186,11 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
         <span className="jar-char-bubble-of">{say("worldPrincipleAsk")}</span>
         <AskWords text={row.statement} locale={locale} from={onFrom} />
         {goes.said ? <span className="waka-ask-failed" role="alert">{say(goes.said)}</span> : null}
-        <span className="jar-char-bubble-acts">
+        <BubbleActs>
           <button type="button" className={act} data-answer="yes" disabled={busy} onClick={yes}>{say("worldBubbleYes")}</button>
           <button type="button" className={quiet} data-answer="not-quite" disabled={busy} onClick={() => { clear(); setDraft(row.statement); }}>{say("worldReadingNotQuite")}</button>
           <button type="button" className={quiet} data-answer="no" disabled={busy} onClick={no}>{say("worldPrincipleAskNo")}</button>
-        </span>
+        </BubbleActs>
       </> : <>
         <textarea ref={field} className="waka-ask-edit" aria-label={say("worldPrincipleInYourWords")} value={draft} rows={1} autoFocus={!left} readOnly={busy} dir="auto"
           data-jar-interactive="1"
@@ -202,10 +204,10 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
             else if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); save(); }
           }} />
         {goes.said ? <span className="waka-ask-failed" role="alert">{say(why ?? goes.said)}</span> : null}
-        <span className="jar-char-bubble-acts">
+        <BubbleActs>
           <button type="button" className={act} data-answer="save" disabled={busy || !draft.trim()} onClick={save}>{say(busy ? "worldSaving" : "worldSave")}</button>
           <button type="button" className={quiet} disabled={busy} onClick={putAway}>{say("worldLeaveIt")}</button>
-        </span>
+        </BubbleActs>
       </>}
     </span>
   );

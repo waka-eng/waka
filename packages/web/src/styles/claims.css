@@ -40,7 +40,6 @@
      Korean sans, for the moment before the files arrive. */
   --waka-face: "Pretendard Variable", Pretendard, "WAKA Fallback", "WAKA Fallback Noto", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   /* An emoji is the phone's own, and none of the faces above is asked for one. */
-  --emoji-face: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   /* Was Fraunces, for the dump-anything page's title and quotes
      (2026-11-30, the chosen mockups). Replaced 2026-12-27 ("i dont want
      first sentence to be big title like this"): the same one face. The
@@ -2318,18 +2317,12 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 /* The bubble is as wide as the question a sitting asks (`.waka-held-asks`). */
 .waka-week-hero { margin: 0; }
 .waka-week-says { box-sizing: border-box; width: min(100%, 26rem); max-width: 100%; }
+/* With nothing said but the press that asks, the press stands under WAKA alone. */
+.waka-ground-bubble[hidden] { display: none; }
 .waka-week-says > .waka-ask { display: flex; flex-direction: column; align-items: stretch; }
-/* What it came from: one quiet word under the answers, no second rule. */
-.waka-week-from { display: flex; justify-content: center; }
 .waka-week-arriving .jar-bubble-ph { animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) backwards; animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger)); }
-/* Only the press that asks: no rule above it, and it is the bubble's whole
-   height. The row cancels the bubble's bottom padding because it is a foot;
-   alone it cancels the top as well, or its words sit low (they did, by about 6px at 390 by 844). */
-.waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child { margin-top: calc(-1 * var(--bubble-pad-y)); padding-top: 0; }
-.waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child::before { content: none; }
-/* And it is as wide as its words: one short press in a bubble the width of
-   the page read as a sentence with nothing to do (2026-12-28). */
-.waka-week-says:has(> .waka-ask > .jar-char-bubble-acts:first-child), .waka-week-says:has(> .jar-char-bubble-thinking) { width: auto; }
+/* Being written: the lights are what is said, in a bubble their own size (2026-12-30). */
+.waka-week-says:has(> .jar-char-bubble-thinking) { width: auto; }
 .waka-week-says > .jar-char-bubble-thinking { margin-top: 0; }
 /* Two lines to say: the dots home steps its lines with, under the creature. */
 .waka-week-lines { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: calc(-1 * var(--sp-56)); }
@@ -4082,13 +4075,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .jar-pick-said { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: var(--sp-4); transition: opacity 0.24s var(--ease-settle), transform 0.24s var(--ease-settle); }
 .jar-pick-slip--leaving-keep .jar-pick-said { opacity: 0.4; transform: translateX(var(--sp-12)); }
 .jar-pick-slip--leaving-not .jar-pick-said { opacity: 0.4; transform: translateX(calc(var(--sp-12) * -1)); }
-/* Three answers share the foot by their own widths: the Korean pair is
-   longer than a third of the bubble each. */
-.jar-pick .jar-char-bubble-act { flex: 1 1 auto; padding-inline: var(--sp-10); }
-/* The answer the bubble is moving toward lights in the foot. */
-.jar-pick--toward-keep .jar-pick-act--keep, .jar-pick--toward-not .jar-pick-act--not { color: var(--waka-on-light); }
-.jar-pick--toward-keep .jar-pick-act:not(.jar-pick-act--keep), .jar-pick--toward-not .jar-pick-act:not(.jar-pick-act--not) { opacity: 0.45; }
-/* An answer on its way: the three lights stand in the foot, at its height. */
+/* The answer the bubble is moving toward is lit; the others go quiet. */
+.jar-pick-act[data-toward="this"] { color: var(--jar-live); }
+.jar-pick-act[data-toward="other"] { opacity: 0.45; }
+/* An answer on its way: the three lights stand where it was, at its height. */
 .jar-pick-wait { align-items: center; justify-content: center; min-height: var(--bubble-act-h); }
 @media (prefers-reduced-motion: reduce) {
   .jar-pick-slip, .jar-pick-said { transition: none; }
@@ -4710,20 +4700,13 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    WHY IT IS VISIBLY A CONTROL AT ALL: this offer appears on its own, under
    a sentence that is not pressable, so nothing else says it can be. */
 
-/* The bubble's offers, side by side when there are two. Spoken lines, so
-   the gap is a word space and a half, not a toolbar's. */
-.jar-char-bubble-acts {
-  display: flex;
-  align-self: stretch;
-  /* Out to the bubble's own edges: the row is the bubble's foot, so it
-     cancels the body's side and bottom padding rather than sitting inside it. */
-  margin: var(--sp-4) calc(var(--bubble-pad-x) * -1) calc(var(--bubble-pad-y) * -1);
-  border-top: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent);
-}
+/* ═══ AN ANSWER IN WORDS STANDS UNDER WAKA (2026-12-30; `UnderWaka`) ═══ The
+   bubble holds only what is said. On the night words alone read as one more
+   sentence, so each is an outline, as every act on the dark is (below). */
+.jar-char-bubble-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--sp-8); }
 
-/* ═══ THE GROUND SAYS WHICH (2026-12-28) ═══ In WAKA's pale bubble an act is
-   the row under the hairline (below). On the dark ground, where there is no
-   bubble to be the foot of, it is an outline (`--ask-ring`): the
+/* ═══ THE GROUND SAYS WHICH (2026-12-28) ═══ Everything that can be
+   pressed stands on the dark ground (2026-12-30), and a word there is an outline (`--ask-ring`): an answer to WAKA, the
    question under a thought, a chat's next ones, an open principle's first word, an empty
    page's one step. The line is drawn 4px inside a thumb's 44. */
 .waka-over .waka-over-empty > button, .waka-days-card .waka-over-empty > button, .jar-principle-actions > button:not(.jar-principle-quiet) {
@@ -4741,125 +4724,30 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   line-height: 1.4;
 }
 
-/* ═══ A ROW AT THE BUBBLE'S FOOT (2026-10-15) ════════════════════════════
-   Founder, shown six ways to offer the act: "i like this the most" — the
-   one where a hairline runs across the bubble and the acts are the row
-   under it. It keeps everything in one layer (the founder's worry about a
-   button above the bubble: "so many layers of items"), it reads as part of
-   what was said rather than a control bolted on, and two acts split the row
-   with a second hairline. The first act is the one the eye lands on. */
 .jar-char-bubble-act {
-  appearance: none;
-  -webkit-appearance: none;
-  flex: 1 1 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* SMALL AND LIGHT. Founder, of the first cut at its regular height and
-     medium weight: "maybe make the cta button much smaller and lighter font
-     though." The sentence above stays the loudest thing in the bubble; the
-     row is a quiet foot under it. Touch screens still get the full floor —
-     see the coarse-pointer rule for this class further down.
-     44 AND 15 EVERYWHERE NOW (2026-11-09, the one-bubble spec): the row
-     under every bubble is a thumb's target on every pointer, and its words
-     a step under the sentence rather than three. */
-  min-height: var(--bubble-act-h);
-  margin: 0;
-  padding: 0 var(--sp-12);
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: color-mix(in srgb, var(--waka-on-light) 78%, transparent);
-  font: inherit;
-  font-size: var(--bubble-act);
-  font-weight: 400;
-  letter-spacing: normal;
-  text-transform: none;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 160ms var(--ease-settle);
+  appearance: none; -webkit-appearance: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  /* 44 to a thumb, 36 drawn: the line is inside the press. */
+  min-width: var(--bubble-act-h); min-height: var(--bubble-act-h); max-width: 100%; margin: 0; padding: var(--sp-4) var(--sp-16);
+  border: 0 solid transparent; border-block-width: var(--sp-4); border-radius: calc(var(--bubble-act-h) / 2);
+  background: none; background-clip: padding-box; box-shadow: none; position: relative;
+  color: color-mix(in srgb, var(--jar-live) 88%, transparent); font: inherit; font-family: var(--waka-face); font-size: var(--bubble-act); font-weight: 400; line-height: 1.3;
+  letter-spacing: normal; text-transform: none; text-decoration: none; text-wrap: balance; overflow-wrap: anywhere; cursor: pointer; pointer-events: auto;
 }
+.jar-char-bubble-act::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--jar-live) 26%, transparent); pointer-events: none; }
+.jar-char-bubble-act--quiet { color: color-mix(in srgb, var(--jar-live) 66%, transparent); }
+.jar-char-bubble-act:hover:not(:disabled) { color: var(--jar-live); }
 
 .jar-char-bubble-theirs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jar-char-bubble-act:first-child { border-bottom-left-radius: 20px; }
-.jar-char-bubble-act:last-child { border-bottom-right-radius: 20px; }
-/* THE OUTER WORDS CLEAR THE CORNER (audit, 2026-12-06): a bubble is as wide
-   as its row needs, so with three acts ("Just save it / Add words / Not this")
-   the first and last words sat 12px in from a 20px curve, against the edge.
-   The outer side of each end act takes the corner's own measure. Icon acts
-   are a fixed square and keep theirs. */
-.jar-char-bubble-act:first-child:not(.jar-char-bubble-act--icon) { padding-inline-start: var(--sp-20); }
-.jar-char-bubble-act:last-child:not(.jar-char-bubble-act--icon) { padding-inline-end: var(--sp-20); }
-/* SHARE AND EDIT ARE ICONS AT THE ROW'S END (2026-11-12): a thumb's square
-   each, so the words keep the width. */
-
-.jar-char-bubble-act + .jar-char-bubble-act {
-  border-left: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent);
-}
-
-.jar-char-bubble-act:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--waka-on-light) 6%, transparent);
-}
-
-/* "Dive into review" wears the foot row's own type, exactly like "Let's chat
-   about it" — founder, 2026-10-15: "dive into review should have same font as
-   lets chat about it." It briefly had full ink and weight 500; it does not. */
-
 .jar-char-bubble-act:disabled {
-  color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
+  color: color-mix(in srgb, var(--jar-live) 45%, transparent);
   cursor: default;
 }
 
-/* ═══ THE ONE `!important` THIS SHEET'S LAYERING NEEDED, AND SPECIFICITY
-   CANNOT REPLACE IT (2026-10-12) ══════════════════════════════════════════
-   `layers.css` holds `:focus-visible { outline: none }` UNLAYERED, on
-   purpose, to enforce a founder ruling — "never show this white border
-   ANYWHERE" — and an unlayered rule beats every layered one AT ANY
-   SPECIFICITY. So from inside `@layer chrome` there is no selector, however
-   long, that can draw an outline. That is the whole point of that rule and
-   it is working as designed; the problem is that it is working on the one
-   surface the design was not written for.
-
-   WHY THIS SURFACE IS THE EXCEPTION, in `layers.css`'s own words: "the two
-   grounds this product has are opposites: the world is near-black with pale
-   ink, where brightening a word makes it clearer, and the flat pages are
-   cream with dark ink, where brightening it would wash it out." The speech
-   bubble is a LIGHT ground that lives INSIDE `.jar`, so it gets the world's
-   focus — `filter: brightness(1.75)` — on dark ink. That is the washing-out
-   case, inside the selector written for the other one.
-
-   MEASURED IN CHROMIUM at 1440x900, this element's own box photographed at
-   rest and focused, differenced pixel by pixel:
-
-     with the ring    23.6% of pixels move, mean |Δ| 24.97/255, max Δ 188
-     without it        8.9% of pixels move, mean |Δ|  1.62/255, max Δ  20
-
-   20/255 at its strongest point is not a focus indicator; WCAG 2.2 asks for
-   3:1 between the focused and unfocused states (2.4.11) and this is nowhere
-   near it. The control is the offer inside the creature's speech — the home
-   screen's one call to action.
-
-   `!important` AND NOT A LONGER SELECTOR, because a longer selector does
-   nothing here: the rival is unlayered. For `!important` declarations the
-   cascade REVERSES layer order and the implicit outer layer sorts last, so a
-   layered `!important` is the only thing in author CSS that outranks an
-   unlayered normal declaration. It is scoped to the one property that is
-   contested — `outline-offset` and `border-radius` below are not, and are
-   left alone, so this does not take a whole focus state out of the cascade.
-
-   WHAT WAS REJECTED. (1) Moving `layers.css`'s rule into `@layer base`:
-   that would let this sheet beat it everywhere and restore every ring it
-   currently suppresses — 144 tab stops across 9 controls, 120 of them the
-   near-white rectangle the founder banned. (2) Re-drawing this focus as a
-   `box-shadow`, which `layers.css` does not touch: it would work, and it is
-   a DESIGN change to the one control on the first screen — that is the
-   founder's to make, not a side effect of a cascade repair. This keeps the
-   ring that is already there. (3) Leaving it: measured above. */
+/* The ring is this sheet's own over `layers.css`'s unlayered `outline: none`, which only
+   `!important` can answer from inside a layer (2026-10-12; measured there on the pale bubble). */
 .jar-char-bubble-act:focus-visible {
   outline: 2px solid currentColor !important;
-  outline-offset: 3px;
-  border-radius: var(--waka-r-hand-sm);
+  outline-offset: -2px;
 }
 
 .jar-char-bubble-body {
@@ -4922,15 +4810,11 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    While it fits, and it does at the size WAKA is drawn at, nothing is cut. */
 .jar-char-bubble > .jar-char-bubble-body { max-height: calc(100% - var(--sp-8) - env(safe-area-inset-top)); }
 .jar-char-bubble > .jar-char-bubble-body > .jar-char-bubble-reading { flex: 0 1 auto; min-height: 1.4em; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
-.jar-char-bubble > .jar-char-bubble-body > .jar-char-bubble-acts { flex: none; flex-wrap: wrap; }
-.jar-char-bubble-act { max-width: 100%; }
-.jar-char-bubble-act:only-child { white-space: normal; text-wrap: balance; }
 /* A question with answers holds its words one box further in; its margin is the
    room its own light needs. */
 .jar-pick .waka-ask--bubble { flex: 0 1 auto; min-height: 0; }
 .jar-pick .jar-pick-said { min-height: 0; margin: calc(-1 * var(--sp-6)) calc(-1 * var(--sp-8)); padding: var(--sp-6) var(--sp-8); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .jar-pick .jar-pick-said > * { flex: none; }
-.jar-pick .jar-char-bubble-acts { flex: none; flex-wrap: wrap; }
 
 /* Keep a complete-line preview above WAKA. The full reading opens in its
    own scrolling surface; actions stay below the preview. */
@@ -4953,8 +4837,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   max-height: 100%;
   min-height: 0;
 }
-.jar-char-bubble--reading .jar-char-bubble-of,
-.jar-char-bubble--reading .jar-char-bubble-acts {
+.jar-char-bubble--reading .jar-char-bubble-of {
   flex-shrink: 0;
 }
 .jar-char-bubble--reading .jar-char-bubble-reading {
@@ -6188,23 +6071,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
     align-items: center;
   }
 
-  /* It keeps the costume it was given — a row of the same speech (founder:
-     "talk about this rather than put it in a button") — and gains only the
-     air around it. The words do not move because they are centred in the
-     taller box.
-
-     THE SELECTOR WAS `.jar-char-bubble-go` AND THAT CLASS NO LONGER EXISTS.
-     Its tombstone is at the family's own block above. The offer inside the
-     speech is `.jar-char-bubble-act` now, and it arrived WITHOUT this rule:
-     measured in Chromium at 320x568 with touch, the world's "Add an
-     inspiration" offer was 93.8 x 18 with `min-height: auto`. So this is the
-     same rule, moved to the control it was always about. */
-  .jar-char-bubble-act {
-    min-height: var(--waka-corner);
-    display: inline-flex;
-    align-items: center;
-  }
-
   /* To the floor, not to 44. See the note above. */
   .waka-drawer-items button {
     min-width: var(--sp-24);
@@ -6772,22 +6638,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   position: relative;
 }
 /* ═══ HOME, AS A PICTURE (founder, 2026-12-29; docs/six-laws.md, Law 1) ═══
-   The way in: the end of the thought's own row, a share mark as wide as a
-   thumb, so the row's words keep the rest. */
-.jar-char-bubble-acts > .jar-char-bubble-act--picture { flex: none; width: var(--sp-48); padding: 0; }
-.jar-char-bubble-act--picture > svg { width: var(--sp-18); height: var(--sp-18); stroke-width: 1.5; }
-.jar-char-bubble-acts[data-picture] > .jar-char-bubble-act--picture:only-child { margin-inline-start: auto; }
-/* The words stay on the sentence's own middle, and no line stands between: it is one row. */
-.jar .jar-char-bubble-body > .jar-char-bubble-acts[data-picture] { flex-wrap: nowrap; }
-.jar-char-bubble-acts[data-picture] > .jar-char-bubble-act:first-child:not(:only-child):not(.jar-char-bubble-act--picture) { padding-inline: var(--sp-48) 0; min-width: 0; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; }
-.jar-char-bubble-acts[data-picture] > .jar-char-bubble-act--picture::before { content: none; }
-/* Pressed, home puts its controls away where they stand: the row closes and
-   the bubble with it, and the corner and the dots go out. */
-.jar .jar-char-bubble-body > .jar-char-bubble-acts { max-height: 9em; transition: opacity 200ms var(--ease-settle), max-height 300ms var(--ease-settle), margin 300ms var(--ease-settle); }
-.jar[data-picture] .jar-char-bubble-body > .jar-char-bubble-acts {
-  max-height: 0; min-height: 0; margin-block: 0; overflow: hidden; opacity: 0; visibility: hidden;
-  transition: opacity 140ms var(--ease-settle), visibility 0s 140ms, max-height 300ms var(--ease-settle), margin 300ms var(--ease-settle);
-}
+   Pressed, home puts its controls away where they stand: what is under WAKA,
+   the corner and the dots go out. The bubble holds only words, so it stays as it is. */
 .jar :is(.waka-corners, .jar-char-lines) { transition: opacity 200ms var(--ease-settle); }
 .jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines) { opacity: 0; visibility: hidden; transition: opacity 140ms var(--ease-settle), visibility 0s 140ms; }
 .waka-picture.waka-picture { position: fixed; inset: 0; z-index: 70; width: auto; height: auto; max-width: none; max-height: none; outline: none; overflow: hidden; }
@@ -6806,10 +6658,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-picture-act > svg { flex: none; }
 /* MEASURED at 390: the way back and the pair are 278px together (English), and at 320 with a third place kept for balance they ran past the edge. Past 480 the pair sits on WAKA's own line. */
 @media (max-width: 480px) { .waka-picture-bar { --picture-third: none; } }
-.jar :is(.waka-felt, .waka-feel-open, .waka-feel-under) { transition: opacity 200ms var(--ease-settle); }
-.jar[data-picture] :is(.waka-felt, .waka-feel-open, .waka-feel-under) { opacity: 0; visibility: hidden; transition: none; }
+.jar .waka-under { transition: opacity 200ms var(--ease-settle); }
+.jar[data-picture] .waka-under { opacity: 0; visibility: hidden; transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .jar .jar-char-bubble-body > .jar-char-bubble-acts, .jar[data-picture] .jar-char-bubble-body > .jar-char-bubble-acts, .jar :is(.waka-corners, .jar-char-lines),
+  .jar .waka-under, .jar :is(.waka-corners, .jar-char-lines),
   .jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines), .waka-picture-act { transition: none; }
   .waka-picture-around, .waka-picture-bar { animation: none; }
 }
@@ -8560,7 +8412,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 /* MEASURED at 1000 and 1440: the "<" stands outside this page's own column, with the 100px a side the list keeps for it. */
 @media (min-width: 900px) {
-  .waka-over-one[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --back-column: min(var(--wide), var(--beside)); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
+  .waka-over-one[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
 }
 
 /* ONE COLUMN ON A SAVED NOTE TOO (2026-12-27): what a save became stands
@@ -8859,14 +8711,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* and what it asks comes with it: the question stood whole for half a second
    under a bubble with nothing in it yet (2026-12-28). Said past the breath's
    own rule, so the end of the breath never starts it over. */
-.jar .jar-char-bubble > .jar-char-bubble-body.jar-char-bubble-body:has(.jar-char-bubble-reaction) > .jar-char-bubble-acts { animation: jar-bubble-reaction-in var(--dur-slow) var(--ease) both; }
 @keyframes jar-bubble-reaction-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-char-bubble-reaction { animation: none; }
-  .jar .jar-char-bubble > .jar-char-bubble-body.jar-char-bubble-body:has(.jar-char-bubble-reaction) > .jar-char-bubble-acts { animation: none; }
 }
 }
 
@@ -8984,21 +8834,12 @@ span.waka-linked-save { cursor: default; }
 .waka-late > .chat-thinking-dots { margin: auto; color: var(--moon-warm); }
 /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06) ══════════════════════
    The question is said under the reaction in the same voice and size: it
-   is speech, not a form. Its readings are the bubble's foot row (the
-   hairline row the founder chose, 2026-10-15), one per line because a
-   reading is a phrase, not a verb, and the last line is the chat for an
-   answer that is none of them. A picked reading stays, at full ink (light
+   is speech, not a form. Its readings stand under WAKA, and the last is the
+   chat for an answer that is none of them. A picked reading stays, at full ink (light
    is the only meaning channel); the others go. */
 .jar-char-bubble-ask { display: block; margin-top: var(--sp-6); animation: jar-bubble-reaction-in var(--dur-slow) var(--ease) both; }
 @media (prefers-reduced-motion: reduce) { .jar-char-bubble-ask { animation: none; } }
-.jar-char-bubble-acts--ask { flex-direction: column; }
-.jar-char-bubble-acts--ask .jar-char-bubble-act { flex: none; justify-content: flex-start; white-space: normal; text-align: start; border-radius: 0; }
-.jar-char-bubble-acts--ask .jar-char-bubble-act + .jar-char-bubble-act {
-  border-left: 0;
-  border-top: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent);
-}
-.jar-char-bubble-acts--ask .jar-char-bubble-act:last-child { border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
-.jar-char-bubble-acts--ask .jar-char-bubble-act[aria-pressed="true"]:disabled { color: var(--waka-on-light); }
+.jar-char-bubble-acts--ask .jar-char-bubble-act[aria-pressed="true"]:disabled { color: var(--jar-live); }
 /* ═══ THE TOOL ROW SITS ON THE KEYBOARD ═══════════════════════════════════
    On a phone the layout viewport stays full height behind the on-screen
    keyboard, so a page pinned to `inset: 0` puts its bar under the keys.
@@ -9269,11 +9110,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] .waka-compose-seen:not(:has(.jar-tile ~ .jar-tile)) { position: sticky; top: 0; }
 /* MEASURED (Playwright, 2026-12-29) at 1000x800 and 1440x900, with the opened page over it: the picture, the words and the "<" stand on the same pixels. */
 @media (min-width: 900px) {
-  .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --back-column: min(var(--wide), var(--beside)); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
-  /* the way back goes out with the paper's edge, not ahead of it */
-  .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back { transition: left var(--compose-ease); }
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
 }
-@media (prefers-reduced-motion: reduce) { .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back { transition: none; } }
 /* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): Photos,
    Camera, Voice and More (4 x 44px with 4px gaps), Later and the Save pebble
    need 340px inside the bar's padding; at 360 the bar holds 324px. Under
@@ -9487,7 +9325,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-ask-over { color: color-mix(in srgb, currentColor 72%, transparent); }
 .waka-ask-over::placeholder { color: color-mix(in srgb, currentColor 62%, transparent); opacity: 1; }
 .waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
-.waka-ask--bubble .jar-char-bubble-act:not(.jar-char-bubble-act--quiet):not(:disabled) { color: var(--waka-on-light); }
 }
 @layer chrome {
 /* ═══ HOME SAYS ONE THING (founder, 2026-12-28: "too much going on") ═══
@@ -9629,7 +9466,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 /* MEASURED at 1000x700 (390x664 keeps both at the foot): "<" stands at the top there, so its ⋯ stands across from it. */
 @media (min-width: 900px) {
-  .waka-line-more.jar-note-actions { position: fixed; z-index: 66; top: var(--sp-16); right: calc(50% - var(--bar-width) / 2 - var(--sp-44) - var(--sp-16)); }
+  .waka-line-more.jar-note-actions { position: fixed; z-index: 66; top: var(--sp-16); right: var(--back-edge); }
   .waka-line-more > .waka-home-bar-round { width: var(--sp-44); height: var(--sp-44); }
 }
 /* Opened, the light comes to stand between them and their shared words light,
@@ -9720,8 +9557,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-made { width: 100%; padding-bottom: var(--sp-8); }
   .waka-line-asks { display: flex; justify-content: center; align-items: center; padding: var(--sp-4) 0; }
 }
-/* The next question can run to a second line. */
-.jar-char-bubble-act[data-invites="chat"] { white-space: normal; text-wrap: balance; padding-block: var(--sp-10); line-height: 1.4; overflow-wrap: anywhere; }
 /* A LIT WORD IS LIGHT (2026-12-28). The page is dark, so light ink is what it
    is anywhere; only in WAKA's pale bubble is it the dark ink. The other way
    round, the word that joins two saves was a gap in the card under an opened
@@ -9783,7 +9618,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-held-foot { position: relative; z-index: 1; }
 /* THE QUESTION IN THE CREATURE'S BUBBLE, with the saves it stands on: wide
    enough for two saves side by side, never wider than the column. */
-.waka-held-asks { box-sizing: border-box; width: min(100%, 26rem); max-width: 100%; }
+.waka-held-asks { box-sizing: border-box; max-width: min(100%, 26rem); }
 /* ═══ A PHONE ON ITS SIDE: WAKA STANDS BESIDE WHAT IT SAYS AND HOLDS ═══
    MEASURED at 844x390 (390x844 upright is untouched): over what it says it
    took 200 of the 300px there are, so a question left it a slice of its
@@ -9830,18 +9665,23 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    MEASURED (Playwright, 2026-12-28, at 1000x700, 1440x900 and 390x844): the
    560 column starts at 220 and 440, so 60px stands clear of both; the wide
    list gives up the 60 itself. It began at 1200, so in the window about 1000
-   wide the founder looks at, none of it had happened. */
+   wide the founder looks at, none of it had happened.
+   ONE PLACE, NOT ONE PER COLUMN (2026-12-30): pages are 560 or 1040 wide, so it
+   jumped 120 to 240px between the list and what was opened from it, and the
+   hand went looking. It stands outside the WIDEST column on all of them, and
+   the ⋯ of a line's page across from it. MEASURED: 40 in at 1000, 140 at 1440. */
 @media (min-width: 900px) {
+  :root { --back-edge: calc(50vw - min(var(--wide), 100vw - 2 * (var(--sp-44) + var(--sp-56))) / 2 - var(--sp-44) - var(--sp-16)); }
   .waka-surface-foot { bottom: auto; top: var(--sp-16); }
   .waka-surface-foot::before { content: none; }
   .waka-surface-foot > .waka-bar-line { height: var(--sp-44); }
   .waka-surface-foot > .waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back),
   .chat-bar.chat-bar:is(.chat-bar, .chat-list-bar) > .chat-back-now:is(.waka-back, #waka-back),
   .waka-home-bar--page .waka-home-bar-back:is(.waka-home-bar-back, #waka-back) {
-    position: fixed; z-index: 66; top: var(--sp-16); left: calc(50% - var(--back-column, var(--bar-width)) / 2 - var(--sp-44) - var(--sp-16)); margin: 0; padding: 0;
+    position: fixed; z-index: 66; top: var(--sp-16); left: var(--back-edge); margin: 0; padding: 0;
     width: var(--sp-44); min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
   }
-  .waka-over.waka-days-card { --back-gutter: calc(var(--sp-44) + var(--sp-56)); --back-column: min(var(--wide), 100vw - 2 * var(--back-gutter)); --days-gutter: max(var(--back-gutter), calc((100% - var(--days-column)) / 2)); }
+  .waka-over.waka-days-card { --back-gutter: calc(var(--sp-44) + var(--sp-56)); --days-gutter: max(var(--back-gutter), calc((100% - var(--days-column)) / 2)); }
   .chat-page .chat-bar.chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); }
   /* With nothing beside it, a writing page's pill is the bar's whole width,
      and the week's Save stands in its middle. The week's bar gives up its
@@ -9944,7 +9784,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-char-bubble.jar-char-bubble { z-index: 6; height: calc(var(--jar-char-mid, 50%) + var(--jar-char, 120px) / 2); padding-top: calc(var(--sp-40) + env(safe-area-inset-top)); }
   .jar-char-bubble.jar-char-bubble > .jar-char-bubble-body::after { content: none; }
   .jar-char-bubble .waka-pair-own-words { -webkit-line-clamp: 1; line-clamp: 1; }
-  .jar-pick .jar-char-bubble-act:is(.jar-pick-act) { padding-inline: var(--sp-2); }
   /* the star stands beside the dots, where no bubble is */
   .waka-principles-spark { top: calc(var(--jar-char-mid, 50%) + var(--jar-char, 120px) / 2 + var(--sp-16)); }
 }
@@ -10365,41 +10204,6 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-bring-foot > span { margin-inline-start: auto; display: flex; align-items: center; gap: var(--sp-4); }
 .jar-inspiration-composer .waka-note-bar-state button[data-note-apart] { min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-8)); font-size: var(--t-ui); }
 
-/* ═══ WHAT THEY FELT, IN ONE PRESS (founder, 2026-12-29; `LineReactions`) ═══
-   THE PHONE'S OWN EMOJI: its font is named first, so no face of ours is asked for one,
-   and it is drawn in full colour whatever the words round it are dimmed to. */
-.waka-emoji { font-family: var(--emoji-face); font-style: normal; font-weight: 400; line-height: 1; letter-spacing: 0; color: var(--jar-live); }
-.waka-feel-under { position: absolute; left: 50%; top: calc(var(--jar-char-mid, 50%) + var(--jar-char, 120px) / 2 + var(--sp-44)); width: min(360px, 100% - var(--sp-16)); transform: translateX(-50%); display: grid; justify-items: center; pointer-events: none; }
-.waka-feel { display: flex; justify-content: center; pointer-events: auto; }
-.waka-feel-one { display: grid; align-content: center; justify-items: center; gap: var(--sp-8); padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--ink) 72%, transparent); cursor: pointer; }
-.waka-feel-one > .waka-emoji { transition: transform 160ms var(--ease-settle); }
-.waka-feel-one:active > .waka-emoji { transform: scale(0.88); }
-.waka-feel-one:focus-visible, .waka-felt:focus-visible, .waka-feel-open:focus-visible { outline: 2px solid currentColor !important; outline-offset: -3px; border-radius: var(--save-card-r); }
-.waka-feel--under > .waka-feel-one { width: min(66px, 19vw); align-content: start; padding-top: var(--sp-6); min-height: 68px; font-size: var(--t-ui); line-height: 1.3; }
-.waka-feel--under .waka-emoji { font-size: var(--sp-32); }
-.waka-feel--row { flex: 1; justify-content: space-evenly; padding-inline-start: var(--sp-48); }
-.waka-feel--row > .waka-feel-one { flex: 1; max-width: 48px; min-height: var(--sp-44); }
-.waka-feel--row .waka-emoji { font-size: var(--sp-24); }
-/* What WAKA will do about it, in WAKA's own voice; one place, whichever it is. */
-.waka-feel-says { margin: 0; max-width: 100%; padding: var(--sp-6) var(--sp-8); color: color-mix(in srgb, var(--ink) 82%, transparent); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; }
-.waka-feel-says:empty { padding: 0; }
-/* On the bubble's corner: a 44 box round what they felt, over its edge. */
-.waka-felt { position: absolute; z-index: 1; top: -22px; inset-inline-end: -20px; display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44); padding: 0; border: 0; background: none; color: var(--jar-live); cursor: pointer; }
-.waka-felt:disabled { cursor: default; opacity: 1; }
-.waka-felt > .waka-emoji { font-size: var(--sp-30); filter: drop-shadow(0 2px 5px color-mix(in srgb, black 45%, transparent)); transition: transform 160ms var(--ease-settle); }
-/* MEASURED at 320: the bubble ends 16px from the edge, and at 390 35px. */
-@media (max-width: 359px) { .waka-felt { inset-inline-end: -12px; } }
-/* The mark in the row, only where the five do not fit under WAKA. */
-.waka-feel-open { display: none; position: absolute; inset-inline-start: 0; inset-block-end: 0; width: var(--sp-48); height: var(--sp-44); place-items: center; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
-.waka-feel-open > svg { width: 20px; height: 20px; }
-.waka-past-thought .waka-line-day > .waka-emoji { margin-inline-start: var(--sp-6); font-size: var(--sp-16); vertical-align: -0.1em; }
-/* MEASURED at 1000 with a mouse: 32px drawn at 1.18 stays inside its 66. */
-@media (hover: hover) and (pointer: fine) { .waka-feel-one:hover > .waka-emoji { transform: scale(1.18); } .waka-felt:not(:disabled):hover > .waka-emoji { transform: scale(0.9); } }
-/* MEASURED from under the dots to the bar, however long the thought: 56px at 320x568, 88 at 375x600, 136 at 390x664. The five with their words need 68. */
-@media (max-height: 599px) { .waka-feel--under { display: none; } .waka-feel-open { display: grid; } }
-/* MEASURED at 844x390: WAKA stands beside what it says, the bubble 84px from its middle and the bar 41, with 120px of night over its head: this is said there. */
-@media (max-height: 500px) and (min-width: 600px) { .waka-feel-under { left: calc(50% + var(--jar-char-x, 0px)); width: 152px; top: auto; bottom: calc(100% - var(--jar-char-mid, 50%) + var(--jar-char, 120px) / 2); } }
-@media (prefers-reduced-motion: reduce) { .waka-feel-one > .waka-emoji, .waka-felt > .waka-emoji, .jar :is(.waka-felt, .waka-feel-under) { transition: none; } }
 /* WAKA'S SECRET (`SecretStage`): while it is a shape its bubble is out of the way, and the one act stands over the bar. */
 .jar-char-bubble:has([data-secret-out]), .waka-secret-try > .waka-ground-bubble:has([data-secret-out]) { visibility: hidden; }
 .waka-secret-who { display: block; margin-top: var(--sp-8); text-wrap: balance; }

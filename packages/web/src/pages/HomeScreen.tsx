@@ -44,7 +44,7 @@ export default function HomeScreen(): JSX.Element {
   const byPassword = account?.hasPassword !== false;
   if (way === 'elsewhere') return (
     <Door lang={lang} say={{ key: 'elsewhere', line: say('homeScreenElsewhere'), note: say('homeScreenElsewhereNote') }}
-      act={<OpenElsewhere locale={locale} main path={byPassword ? `${HERE}?by=email` : HERE} hash={account && byPassword ? `#${new URLSearchParams({ email: account.email })}` : ''} />} quiet={home} />
+      act={<OpenElsewhere locale={locale} main said alone path={byPassword ? `${HERE}?by=email` : HERE} hash={account && byPassword ? `#${new URLSearchParams({ email: account.email })}` : ''} />} quiet={home} />
   );
   if (way === 'ask') return (
     <Door lang={lang} say={{ key: 'ask', line: say('homeScreenGivesShare') }}

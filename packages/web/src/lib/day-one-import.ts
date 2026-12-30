@@ -348,28 +348,30 @@ export interface ImportOutcome { landed: number; leftOut: number; capacity: bool
  */
 export async function bringInImports(input: {
   files: File[]; door: ImportDoor; profileId: string; signal: AbortSignal;
-  onLanded: (saved: ApiInspiration) => void;
+  /** With the file it was picked as. */
+  onLanded: (saved: ApiInspiration, from: File) => void;
   /** Takes what the network would not (see `handOn`). */
   onUnsent?: Unsent;
 }): Promise<ImportOutcome> {
   const checked = await Promise.all(input.files.map(file => readyForImport(file, input.door)));
-  const queue: Ready[] = [];
+  const queue: Array<{ item: Ready; from: File }> = [];
   let bytes = 0, uploads = 0, notes = 0;
-  for (const item of checked) {
+  for (const [at, item] of checked.entries()) {
     if (!item) continue;
+    const from = input.files[at]!;
     /* A note uploads nothing, so it spends none of the hour's upload budget. */
-    if (item.type === 'words') { if (notes < IMPORT_MAX_NOTES) { queue.push(item); notes += 1; } continue; }
+    if (item.type === 'words') { if (notes < IMPORT_MAX_NOTES) { queue.push({ item, from }); notes += 1; } continue; }
     if (uploads >= IMPORT_MAX_ITEMS || bytes + item.blob.size > IMPORT_MAX_BYTES) continue;
-    queue.push(item); uploads += 1; bytes += item.blob.size;
+    queue.push({ item, from }); uploads += 1; bytes += item.blob.size;
   }
   let landed = 0, waits = 0, next = 0, stopped = false, capacity = false;
   const worker = async () => {
     while (!stopped && !input.signal.aborted && next < queue.length) {
-      const item = queue[next++]!;
+      const { item, from } = queue[next++]!;
       try {
         const saved = await bringOne(item, input.profileId, input.signal, input.onUnsent);
         if (saved === 'waits') waits += 1;
-        else if (saved && !input.signal.aborted) { landed += 1; input.onLanded(saved); }
+        else if (saved && !input.signal.aborted) { landed += 1; input.onLanded(saved, from); }
       } catch (reason) {
         stopped = true;
         if (reason instanceof QueueStop && reason.capacity) capacity = true;

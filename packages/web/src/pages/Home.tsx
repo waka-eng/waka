@@ -1,3 +1,4 @@
+import { BubbleActs, UnderWaka } from "../components/UnderWaka";
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
 import { mayGoYet, useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import {askAhead} from '../lib/opening-ahead';
@@ -20,7 +21,7 @@ import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import type { LineContent } from '../components/LinePage';
 import type { ApiPastThought } from '../lib/api/top-of-mind';
-import { asksOrOffers, guessAsks, tellsToDo } from '../lib/line-asks';
+import { asksOrOffers, guessAsks, lineKind, tellsToDo } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
 import type { GroundSaveCard } from '../components/GroundSaves';
@@ -40,7 +41,7 @@ import { withoutRefused } from '../lib/just-refused';
 import { bodyAnswers } from '../lib/body-answer';
 import { useFeltHere, useReactionDay } from '../lib/felt-here';
 import type { LineReaction, LineReactionKind } from '../lib/line-reactions';
-import { FeelFive, FELT, FeltMark } from '../components/LineReactions';
+import { FeelFive, FELT } from '../components/LineReactions';
 import { notPutOff, putOff } from '../lib/put-off';
 import { isTheSameSentence } from '../lib/same-thought';
 import { LEAD_AWAY_MS, useHeldReading, useLeadGlow } from '../lib/held-lead';
@@ -123,6 +124,7 @@ import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
+import type { Heap } from "../lib/give-to-waka";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
@@ -208,6 +210,8 @@ import { NoticesOffer } from "../components/NoticesOffer";
 import { useNoticesOffer } from "../lib/notices";
 import { forgetCardLine, forgetGoneCardLines, WAKA_CARD_OPEN, WAKA_CARD_PATH } from "../lib/waka-card";
 import { FilmOffer } from "../components/FilmOffer";
+import { LastNightLine } from "../components/LastNightLine";
+import { useLastNight } from "../lib/last-night";
 import { forgetFilmPick, forgetGoneFilmPicks, SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
@@ -358,6 +362,8 @@ import { useSpaceForWords } from '../lib/space-for-words';
 const DIAL_STOPS = 10;
 const REVIEW_CARD_LIMIT = 5;
 const NONE_REFUSED: readonly string[] = [];
+/** What a thought behind the first is called, by what its own words do. */
+const KIND_OF = { says: 'kindAlso', asks: 'kindQuestion', offers: 'kindTry' } as const;
 /**
  * HOW LONG THE CREATURE HOLDS ITS OFFER UP BEFORE GOING BACK TO THE READING.
  *
@@ -1215,7 +1221,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
   /** Counts the saves said, so each "Saved" has its own stay. What follows it is `lib/kept-lines`. */
   const [keptSaves, setKeptSaves] = useState(0);
-  type CompanionPrompt = 'reading' | 'broadcast' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'refused' | `line:${string}`;
+  type CompanionPrompt = 'reading' | 'broadcast' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'last-night' | 'refused' | `line:${string}`;
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -2057,6 +2063,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const offersNotices = useNoticesOffer() && !stillDays && atWall.kind === 'self' && !offline;
   /* The evening a program of theirs ended, once, and before anything else is said. */
   const film = useSeasonFilmOffer(atWall.kind === 'self' && !offline ? storageScope : null, cohort.seats), offersFilm = film.offered && !stillDays;
+  /* The day after, and that day only: the line their program wrote about the day before. */
+  const lastNight = useLastNight(atWall.kind === 'self' && !offline && !stillDays ? storageScope : null, cohort.seats);
+  const saysLastNight = Boolean(lastNight) && !(firstSaid && sameWords(lastNight!.body, firstSaid));
   const ownFieldThere = (SEASON_FILM_OPEN || WAKA_CARD_OPEN) && phase === 'ready' && atWall.kind === 'self' && !offline;
   useEffect(() => {
     if (!ownFieldThere || !storageScope) return;
@@ -2075,11 +2084,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
     const next = says.filter(row => !row.after).map(keptKey);
     if (refused) return ['refused', ...next];
-    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(asksFirst ? ['review' as const] : keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
+    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(asksFirst ? ['review' as const] : keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(saysLastNight ? ['last-night' as const] : []), ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []),
       ...says.filter(row => row.after).map(keptKey), ...(visits ? ['visit' as const] : []), ...(asksPrinciple ? ['asked' as const] : []),
       ...(canOfferReview && !asksFirst ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : []), ...(offersNotices ? ['notices' as const] : [])];
-  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, asksFirst, offersHomeScreen, offersNotices, offersFilm, stillDays]);
+  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, asksFirst, offersHomeScreen, offersNotices, offersFilm, saysLastNight, stillDays]);
   const defaultPrompt =
     promptLines[0] === 'broadcast' && leadSharedItem && isBroadcastSetAside(promptScope, leadSharedItem.id)
       ? (promptLines.find((kind) => kind !== 'broadcast') ?? promptLines[0]!)
@@ -2770,7 +2779,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   useEffect(() => {
     /* A pair to find is being remembered over, and a question thought about: both wait as long as they do.
        So does a line being taken as a picture: it is what they are looking at. */
-    if (companionPrompt === 'reading' || companionPrompt === 'broadcast' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'notices' || companionPrompt === 'film' || companionPrompt === 'refused' || !atNowView || reviewing || picturing) return;
+    if (companionPrompt === 'reading' || companionPrompt === 'broadcast' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'notices' || companionPrompt === 'film' || companionPrompt === 'last-night' || companionPrompt === 'refused' || !atNowView || reviewing || picturing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -3977,7 +3986,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!barBeckon) return undefined;
     let done = false;
     const look = () => {
-      const to = document.querySelector<HTMLElement>('.jar-char-bubble[data-invites], .jar-char-bubble [data-invites]')?.dataset.invites;
+      const to = document.querySelector<HTMLElement>('.jar-char-bubble[data-invites], .jar-char-bubble [data-invites], .waka-under [data-invites]')?.dataset.invites;
       if (done || (to !== 'save' && to !== 'chat' && to !== 'star')) return;
       done = true; setBeckonLit({ n: barBeckon, at: Date.now(), to });
     };
@@ -5710,32 +5719,25 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
   /** Nothing to press that could be lost. */
   const unheard = useNetworkGone() || offline;
-  const feltFrom = useRef<DOMRect | null>(null);
-  const [feelOpen, setFeelOpen] = useState(false);
-  /** The five are named until they have pressed one, once. */
-  const [feltOnce, setFeltOnce] = useState(false);
+  const [underWaka, setUnderWaka] = useState<HTMLElement | null>(null);
+  /** The five are named until they have pressed one on two different days. */
+  const [feltDays, setFeltDays] = useState<readonly string[]>([]);
   const feltOnceKey = storageScope?.profileId ? `waka:felt-once:${storageScope.profileId}` : null;
-  useEffect(() => { if (feltOnceKey) try { setFeltOnce(localStorage.getItem(feltOnceKey) !== null); } catch { /* they are named again */ } }, [feltOnceKey]);
-  const feltKnown = feltOnce || Boolean(notes?.some(row => row.reaction || row.also?.some(one => one.reaction)) || hunch?.reaction);
+  useEffect(() => { if (feltOnceKey) try { setFeltDays((localStorage.getItem(feltOnceKey) ?? '').split(',').filter(Boolean)); } catch { /* they are named again */ } }, [feltOnceKey]);
+  const feltKnown = new Set([...feltDays, ...[...(notes ?? []).flatMap(row => [row, ...(row.also ?? [])]), hunch].flatMap(row => row?.reaction ? [openingDay(Date.parse(row.reaction.at))] : [])]).size > 1;
   /* A no stands under their eyes until they leave, so it can be taken back; then it is not said again. */
   const feltNo = standingAsAgent ? '' : [leadSaid, ...linesBehind, hunch].flatMap(row => row && feltOf(row)?.kind === 'no' ? [row.body] : []).join('\u0000');
-  useEffect(() => { if (!leadAway) return; setFeltSays(null); setFeelOpen(false); if (feltNo) for (const words of feltNo.split('\u0000')) refuseFelt(words, true); }, [leadAway, feltNo, refuseFelt]);
-  /* The five open behind a mark are of the thought they were opened on. */
-  useEffect(() => setFeelOpen(false), [feelable?.id]);
-  const giveFeeling = (kind: LineReactionKind | null, from?: DOMRect) => {
+  useEffect(() => { if (!leadAway) return; setFeltSays(null); if (feltNo) for (const words of feltNo.split('\u0000')) refuseFelt(words, true); }, [leadAway, feltNo, refuseFelt]);
+  const giveFeeling = (kind: LineReactionKind | null) => {
     if (!feelable) return;
-    feltFrom.current = kind && from ? from : null;
     feltHere.give(feelable, kind);
-    setFeltSays(kind ? { body: feelable.body, key: FELT[kind].says } : null); setFeelOpen(false);
+    setFeltSays(kind ? { body: feelable.body, key: FELT[kind].says } : null);
     feel('light');
     if (kind) {
       pressFlareRef.current?.(); bodyAnswers(kind);
-      setFeltOnce(true); if (feltOnceKey) try { localStorage.setItem(feltOnceKey, '1'); } catch { /* they are named again */ }
-    } else window.requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-feel-open')].find(node => node.offsetParent !== null)?.focus({ preventScroll: true }));
+      const days = [...new Set([...feltDays, openingDay()])].slice(-2); setFeltDays(days); if (feltOnceKey) try { localStorage.setItem(feltOnceKey, days.join(',')); } catch { /* they are named again */ }
+    }
   };
-  /* In the thought itself, whichever it is: the way to the five where nothing fits under WAKA, and what they felt. */
-  const feelInRow = feelable && !feltNow && !unheard ? { label: say('feelOpen'), open: feelOpen, toggle: () => setFeelOpen(open => !open), five: <FeelFive className="waka-feel--row" locale={locale} onFeel={giveFeeling} /> } : undefined;
-  const feltMark = feltNow ? <FeltMark kind={feltNow.kind} locale={locale} from={feltFrom} onTakeBack={unheard ? undefined : () => giveFeeling(null)} /> : null;
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
     : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree, leadSaid?.id);
@@ -6402,20 +6404,32 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
   const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
-  const startImport = (files: File[], door: ImportDoor) => {
+  /* WHERE A HEAP WAS LET GO (`layHeap`): it lies there, and WAKA takes each
+     piece as it is saved, in place of the light that rises from the bar. */
+  const heap = useRef<Heap | null>(null);
+  const takenByWaka = (made: ApiInspiration, from: File, gone: () => boolean): Promise<void> => {
+    const lying = heap.current;
+    return lying ? new Promise(done => lying.take(from, () => { if (!gone()) landImported(made); done(); })) : riseAndLand(made, gone);
+  };
+  const heapAway = () => { heap.current?.clear(); heap.current = null; };
+  useEffect(() => heapAway, []);
+  const startImport = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
     if (!storageScope || importAbort.current) return;
     answerImport(door);
     const controller = new AbortController(); importAbort.current = controller;
+    const sim = simApiRef.current;
+    if (letGo && sim) heap.current = wakaHands.current?.layHeap(files, letGo, { at: () => sim.creatureAt({ resting: true }), take: (thing, way) => sim.take(thing, way) }) ?? null;
     setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
     const flights: Promise<void>[] = [], first = noneSavedRef.current;
     let newest: ApiInspiration | null = null;
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal,
       /* A picture the network would not take waits as any save does. */
-      onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: made => {
+      onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: (made, from) => {
       newest = made;
-      flights.push(riseAndLand(made, () => controller.signal.aborted));
+      flights.push(takenByWaka(made, from, () => controller.signal.aborted));
     } }).then(async ({ landed, leftOut, capacity }) => {
       await Promise.all(flights);
+      heapAway();
       if (controller.signal.aborted) return;
       importAbort.current = null;
       /* NOTHING LANDED: no reading is coming from this, so the bubble goes
@@ -6471,12 +6485,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     else if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
     else setMenuRound(was => ({ n: was.n + 1 }));
   };
-  const pickImports = (files: File[], door: ImportDoor) => {
-    if (door === 'photos') { startImport(files, door); return; }
+  const pickImports = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
+    if (door === 'photos') { startImport(files, door, letGo); return; }
     setImportNotice(null); // what the last file could not do is not said over this one
     void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, ...how }) => {
       if (!readingMountedRef.current) return;
-      if (rest.length) startImport(rest, door);
+      if (rest.length) startImport(rest, door, letGo);
       if (notes.length) setToBring({ notes, ...how });
       if (others || nothing || unread) {
         /* each file is told for itself: an earlier one's end does not end this */
@@ -6492,6 +6506,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
     ...(screenWay ? { onHomeScreen: () => navigate('/home-screen') } : {}),
+    /* Nothing in WAKA led to a program's page, where leaving it is too (January 10 walked, 2026-12-30). */
+    ...(cohort.seats.length ? { inProgram: { name: cohort.seats.length === 1 ? cohort.seats[0]!.name : '', onOpen: () => navigate(cohort.seats.length === 1 ? `/together/c/${cohort.seats[0]!.id}` : '/together') } } : {}),
     ...(auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') } : {}),
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
@@ -7537,6 +7553,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const keptLooking = keptMoment?.kind === 'looking' && !saysQuietly && !saysBack ? `${savedWord.replace(/[.]$/, '')}.\n${say(keptMoment.at === 'comparing' ? 'worldBubbleComparing' : keptMoment.at === 'reading' ? readingOf(visibleInspiration?.attachments ?? []) : 'savedThinking')}` : null;
   /* It looked, and nothing came: the bubble closes to "Saved", once and slowly. */
   const lookedFor = useRef<number | null>(null); if (keptLooking && visibleInspiration) lookedFor.current = visibleInspiration.beat;
+  /* Its readings stand under WAKA (2026-12-30). MEASURED at 320x568 and 375x600: three rows of them reached into the
+     bar. There WAKA steps up, as it does for a "why" asked beneath it, and stays so for as long as the question stands. */
+  const asksBelow = Boolean(savedUp && keptAsk);
+  useEffect(() => {
+    if (!asksBelow || window.innerHeight >= 650) return undefined;
+    simApiRef.current?.stepAside(true, 0.55);
+    return () => simApiRef.current?.stepAside(false);
+  }, [asksBelow]);
   const settlesToSaved = savedUp && !saysBack && !saysQuietly && !keptMoment && visibleInspiration?.done === true && lookedFor.current === visibleInspiration.beat;
   /* IT CHEWS WHILE IT IS READ, from the moment it has it until the answer, and
      swallows when that comes (`SimApi.read`): the words under it may say so later.
@@ -9525,7 +9549,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** What a press on a line's row GIVES (founder, 2026-12-28: "저걸 왜 눌러야
       되는지 사실 감이 안 잡히거든"): never a sentence that could be another line. */
   const pageRow = (page: LineContent): BubbleRow | undefined => page.saves.length || page.ask || page.acts?.length
-    ? { label: say(page.saves.length ? 'worldLineOpens' : page.ask ? 'worldLineMore' : 'worldLineWhole'), run: () => openLine(page) } : undefined;
+    ? { at: page.saves.length ? 'from' : 'words', label: say(page.saves.length ? 'worldLineOpens' : page.ask ? 'worldLineMore' : 'worldLineWhole'), run: () => openLine(page) } : undefined;
   /** A pattern's own saves when the server did not send them: those already on this page. */
   const signalSaves = (id: string): GroundSaveCard[] => (signals?.find(row => row.id === id)?.inspirationIds ?? []).flatMap(save => {
     const row = inspirations?.find(item => item.id === save), picture = row && leadPicture(row.attachments);
@@ -9559,7 +9583,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the pattern itself, or that line where it stands, and a new reading is asked for. */
         ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
         acts: [
-          /* The guess is long past being put right: 🙅 is how it goes. */
+          /* The guess is long past being put right: "no" is how it goes. */
           ...(entry.old || entry.from === 'guess' ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
           { label: say('worldShare'), run: backHomeTo(() => setPicturing(true)) },
           ...(WAKA_CARD_OPEN && atWall.kind === 'self' ? [{ label: say('handCardOpen'), run: () => navigate(WAKA_CARD_PATH) }] : []),
@@ -9718,7 +9742,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* They want to do something about it: the row is the way, and nothing is asked of a model until it is pressed. */
     const today = tryRow(entry, saying => chatOnEntry(entry, saying, true));
     if (today) return today;
-    return asksOrOffers(entry.body) && page.ask ? { chat: true, disabled: talking, ...page.ask } : pageRow(page); };
+    return asksOrOffers(entry.body) && page.ask ? { at: 'talk', short: say('handAnswer'), chat: true, disabled: talking, ...page.ask } : pageRow(page); };
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place, and its one way back is the principle, open as it was. */
   const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
@@ -9934,10 +9958,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const atPrinciples = viewNavigation.view?.open === 'principles' && !lineAsked && !openPrinciple && atWall.kind !== 'agent';
   const takesDrop = phase === 'ready' && (homeChromeShown || atTheList || atPrinciples) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare && !picturing;
   const [dropOver, setDropOver] = useState(false);
-  const arrivals = useRef({ takes: false, takesWords: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  const arrivals = useRef({ takes: false, takesWords: false, touch: false, busy: false, files: (_files: File[], _letGo?: { x: number; y: number }) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
     takes: takesDrop, takesWords: takesDrop && !atPrinciples, touch: touchOnly, busy: preparingInspiration,
-    files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
+    files: (files, letGo) => {
+      setCharSay('');
+      /* MORE THAN ONE NOTE HOLDS IS A HEAP (2026-12-30): each its own save, as
+         the bar's picture button has them. It opened one note that held them
+         all and could not be saved. */
+      if (files.length > KEEP_FILE_LIMIT && storageScope) {
+        if (importAbort.current) { arrivals.current.refuse(); return; }
+        if (atTheList || atPrinciples) leaveOpen();
+        pickImports(files, files.every(file => file.type.startsWith('image/')) ? 'photos' : 'files', letGo);
+        return;
+      }
+      freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files);
+    },
     words: words => {
       const before = draftRef.current.trim();
       const next = before ? `${before}\n\n${words}` : words;
@@ -9947,6 +9983,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* said by the creature, so where the creature is */
     refuse: () => { if (atTheList || atPrinciples) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
+  useEffect(() => { if (!homeChromeShown || backgroundHidden || settingsUp) heapAway(); }, [homeChromeShown, backgroundHidden, settingsUp]);
   useEffect(() => { if (!takesDrop) { attention.current.held = null; setDropOver(false); } }, [takesDrop]);
   /* AT A DESK A LETTER BEGINS A NOTE (2026-12-30, `lib/just-start`): a page of
      its own, as the picture button and the microphone open; a draft begun
@@ -10013,7 +10050,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
       const files = [...(event.dataTransfer?.files ?? [])];
-      if (files.length) { arrivals.current.files(files); return; }
+      if (files.length) { arrivals.current.files(files, { x: event.clientX, y: event.clientY }); return; }
       const words = plainListText(event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list') || '').trim();
       if (words) arrivals.current.words(words);
     };
@@ -11619,14 +11656,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             );
           })() : null}
-          {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <div className="waka-feel-under"><p className="waka-feel-says">{say('stillHere')}</p></div> : null}
-          {/* WHAT THEY FELT AT IT, UNDER WAKA, where there was only dark: nothing above it moves for it. */}
-          {feelable && !(importRun && !lead) && !backgroundHidden && homeChromeShown && !firstLineHeld ? (
-            <div className="waka-feel-under">
-              {!feltNow && !unheard ? <FeelFive className="waka-feel--under" locale={locale} words={!feltKnown} onFeel={giveFeeling} /> : null}
-              <p className="waka-feel-says" role="status" lang={locale}>{feltSays?.body === feelable.body ? say(feltSays.key) : null}</p>
-            </div>
-          ) : null}
+          <UnderWaka value={underWaka}>
           {introSays ? <IntroductionBubble intro={intro} locale={locale} /> : null}
           {/* The preview rises on Say hello; the chat opens on Start a chat.
               Each is the person's own press answered, over the visit. */}
@@ -12028,8 +12058,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               Share are its page's (`entryLine`). */}
                           <span className="jar-char-bubble-of" role="heading" aria-level={1}>{say('worldTopOfMind')}</span>
                           <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} old={lead.old} locale={locale}
-                            row={stillDays ? undefined : lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage && !stillDays ? pageRow(leadPage) : undefined} picture={lead.from === 'nothing' || stillDays ? undefined : toPicture} feel={feelInRow} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
-                          {feltMark}
+                            row={stillDays ? undefined : lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage && !stillDays ? pageRow(leadPage) : undefined} picture={lead.from === 'nothing' || stillDays ? undefined : toPicture} still={stillDays} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
                         </>
                       ) : agentSays ? (
                         /* ═══ AND ON ITS WALL, THE AGENT'S OWN ══════════
@@ -12115,9 +12144,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
                                 <ReadingBubbleText key="hunch" text={hunch.body} old={hunch.old} locale={locale}
-                                  row={stillDays ? undefined : tryRow(hunch, saying => chatOnGuess(hunch, saying, true)) ?? (guessAsks(hunch.body) && !hunch.old && !offline ? { chat: true, disabled: talking, ...guessLine(hunch).ask! } : pageRow(guessLine(hunch)))}
-                                  page={stillDays ? undefined : pageRow(guessLine(hunch))} picture={stillDays ? undefined : toPicture} feel={feelInRow} />
-                                {feltMark}
+                                  row={stillDays ? undefined : tryRow(hunch, saying => chatOnGuess(hunch, saying, true)) ?? (guessAsks(hunch.body) && !hunch.old && !offline ? { at: 'talk', short: say('handAnswer'), chat: true, disabled: talking, ...guessLine(hunch).ask! } : pageRow(guessLine(hunch)))}
+                                  page={stillDays ? undefined : pageRow(guessLine(hunch))} picture={stillDays ? undefined : toPicture} />
                               </>
                         ) : tentativeClaim && !lineBack ? (
                           /* ═══ "I MIGHT BE NOTICING" (design F3, from #463) ═══
@@ -12131,20 +12159,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             {/* STRIPPED: the "I might be noticing" eyebrow;
                                 Yes / Not really already make it a question.
                                 Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
+                            <span className="jar-char-bubble-of">{say('worldPrincipleAsk')}</span>
                             <span className="jar-char-bubble-reading"><BreathWords text={tentativeClaim.statement} /></span>
-                            <span className="jar-char-bubble-acts">
+                            <BubbleActs>
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'true'); }}>{say('worldBubbleYes')}</button>
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'not_true'); }}>{say('worldBubbleNotReally')}</button>
-                            </span>
+                            </BubbleActs>
                             {answerFailed ? <span className="jar-char-bubble-of" role="alert">{say('worldReviewAnswerFailed')}</span> : null}
                           </>
                         ) : lineBack ? (
                           <>
                             <span className="jar-char-bubble-of" role="heading" aria-level={1}>{agoWords(new Date(lineBack.at).setHours(0, 0, 0, 0), new Date().setHours(12, 0, 0, 0), locale)}</span>
                             <span className="jar-char-bubble-reading waka-line-before" lang={textLang(lineBack.words)}>“{lineBack.words}”</span>
-                            <BubbleFoot row={{ label: say('worldSaveRefusedOpen'), run: () => { const id = lineBack.id, nav = viewNavigationRef.current;
+                            <BubbleFoot locale={locale} row={{ label: say('worldSaveRefusedOpen'), run: () => { const id = lineBack.id, nav = viewNavigationRef.current;
                               carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', line: null, note: id, compose: false, conversationId: null })); } }} />
                           </>
                         ) : askToImport ? (
@@ -12161,9 +12190,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           <FirstAsk locale={locale} photos={importPhotosRef} onWrite={startNewInspiration} />
                         ) : restsQuiet ? <>
                           <span className="jar-char-bubble-reading"><BreathWords text={say('worldNothingToSayToday')} /></span>
-                          <span className="jar-char-bubble-acts">
+                          <BubbleActs>
                             <button type="button" className="jar-char-bubble-act" onClick={() => importPhotosRef.current?.click()}>{say('worldFirstLastScreenshot')}</button>
-                          </span>
+                          </BubbleActs>
                         </> : <>
                           <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
                           {/* NEVER ON THE AGENT. Founder, 2026-10-15: "you
@@ -12177,8 +12206,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           {standingAsAgent ? (
                             <>
                               <span className="jar-char-bubble-of">{say('worldAgentEmptyHelp')}</span>
-                              <span className="jar-char-bubble-acts">
-                              </span>
+                              <BubbleActs>
+                              </BubbleActs>
                             </>
                           ) : null}
                         </>
@@ -12204,9 +12233,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   <span className="jar-char-bubble-reading" lang={textLang(leadSharedItem.body)}>
                     <BreathWords text={leadSharedItem.body} />
                   </span>
-                  <span className="jar-char-bubble-acts">
+                  <BubbleActs>
                     <span className="jar-char-bubble-act">{say('broadcastBubbleOpen')}</span>
-                  </span>
+                  </BubbleActs>
                 </button>
               </span>
             </div>
@@ -12215,23 +12244,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-refused data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading"><BreathWords text={say('worldSaveRefused')} /></span>
-                <span className="jar-char-bubble-acts">
+                <BubbleActs>
                   <button type="button" className="jar-char-bubble-act" onClick={openStuck}>{say('worldSaveRefusedOpen')}</button>
-                </span>
+                </BubbleActs>
               </span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'principles' ? (
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading"><BreathWords text={ownPrinciple} /></span>
-                {todaysPrinciple && !stillDays ? <BubbleFoot row={pageRow(principleLine(todaysPrinciple))} picture={toPicture} /> : null}
+                <span className="jar-char-bubble-of">{say('kindPrinciple')}</span>
+                {todaysPrinciple && ownPrinciple ? <ReadingBubbleText text={ownPrinciple} locale={locale} row={stillDays ? undefined : pageRow(principleLine(todaysPrinciple))} picture={stillDays ? undefined : toPicture} />
+                  : <span className="jar-char-bubble-reading"><BreathWords text={ownPrinciple} /></span>}
               </span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && lineBehind ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body"><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} picture={toPicture} feel={feelInRow} />{feltMark}</span>
+              <span className="jar-char-bubble-body"><span className="jar-char-bubble-of">{say(lineBehind.old ? 'kindAlso' : KIND_OF[lineKind(lineBehind.body)])}</span><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} picture={toPicture} /></span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'months' && monthsAsked ? (
@@ -12239,7 +12269,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-of">{formatMessage(locale, 'worldAskedIn', { month: monthName(Date.parse(monthsAsked.askedAt), locale) })}</span>
                 <ReadingBubbleText key={monthsAsked.id} text={monthsAsked.closer ?? monthsAsked.sentence} old={monthsAsked.closer ? monthsAsked.sentence : undefined} locale={locale}
-                  row={{ label: say('worldAskedOpens'), run: () => openLine(monthsLine(monthsAsked)) }} picture={toPicture} />
+                  row={{ at: 'from', label: say('worldAskedOpens'), run: () => openLine(monthsLine(monthsAsked)) }} picture={toPicture} />
               </span>
             </div>
           ) : null}
@@ -12251,6 +12281,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {bubbleFree && companionPrompt === 'film' ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body"><FilmOffer locale={locale} onPick={() => { film.answered(); navigate(SEASON_FILM_PATH); }} onLater={film.answered} /></span>
+            </div>
+          ) : null}
+          {bubbleFree && companionPrompt === 'last-night' && lastNight ? (
+            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <span className="jar-char-bubble-body"><LastNightLine body={lastNight.body} locale={locale} onOpen={() => navigate(`/together/c/${lastNight.groupId}/week`)} /></span>
             </div>
           ) : null}
           {bubbleFree && companionPrompt === 'notices' ? (
@@ -12265,6 +12300,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 {offeredShare.text || offeredShare.pictures.length ? <>
+                <span className="jar-char-bubble-of">{say('kindShared')}</span>
                 <span className="jar-char-bubble-reading"><BreathWords text={say(savedCount === 0 ? 'worldShareArrivedFirst' : 'worldShareArrived')} /></span>
                 <SharedPictures pictures={offeredShare.pictures} locale={locale} />
                 {offeredShare.preview ? <span className="jar-char-bubble-of waka-share-said">“{offeredShare.preview}”</span> : null}
@@ -12272,23 +12308,23 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {offeredShare.trouble ? <span className="jar-char-bubble-of">{say(offeredShare.trouble)}</span> : null}
                 {/* What they shared just now may be the one behind this: it is not lost. */}
                 {shares.length > 1 ? <span className="jar-char-bubble-of" data-more>{say('worldShareMore')}</span> : null}
-                <span className="jar-char-bubble-acts">
+                <BubbleActs>
                   {offeredShare.several ? <button type="button" className="jar-char-bubble-act" onClick={() => setToBring({ ...offeredShare.several!, share: offeredShare.share })}>{say('bringApart')}</button> : <>
                   {offeredShare.pictures.length || (!draft.trim() && !composerDraft.draft.media.length)
                     ? <button type="button" className="jar-char-bubble-act" onClick={saveOfferedShare}>{say('worldShareThatsAll')}</button> : null}
                   <button type="button" className="jar-char-bubble-act" onClick={takeOfferedShare}>{say('worldShareAddNote')}</button></>}
                   <button type="button" className="jar-char-bubble-act" onClick={() => doneWithShare(offeredShare.share)}>{say('worldShareNotThis')}</button>
-                </span>
+                </BubbleActs>
                 </> : <>
                 {/* NOTHING OF IT COULD BE TAKEN: why, and the photo button. */}
                 <span className="jar-char-bubble-reading"><BreathWords text={say(offeredShare.trouble ?? 'worldShareMissed')} /></span>
-                <span className="jar-char-bubble-acts">
+                <BubbleActs>
                   {/* A chat that is not taken: what is taken, where it is taken. */}
                   {offeredShare.trouble === 'bringOthers' || offeredShare.trouble === 'bringNothing'
                     ? <button type="button" className="jar-char-bubble-act" onClick={() => { doneWithShare(offeredShare.share); setMenuRound(was => ({ n: was.n + 1, startsAt: 'bring' })); }}>{say('settingsBringIn')}</button>
                     : <button type="button" className="jar-char-bubble-act" onClick={() => sharePickRef.current?.click()}>{say('worldAddPhoto')}</button>}
                   <button type="button" className="jar-char-bubble-act" onClick={() => doneWithShare(offeredShare.share)}>{say(offeredShare.trouble === 'bringOthers' || offeredShare.trouble === 'bringNothing' ? 'worldClose' : 'worldNotNow')}</button>
-                </span>
+                </BubbleActs>
                 <input ref={sharePickRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={event => {
                   const files = [...(event.currentTarget.files ?? [])];
                   if (files.length) { doneWithShare(offeredShare.share); screenshotIntoNewNote(files); }
@@ -12351,6 +12387,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 </> : settlesToSaved ? <>
                   <span className="jar-char-bubble-reading waka-kept-over">{savedWord}</span>
                 </> : <>
+                {savedUp && keptMoment && keptMoment.kind !== 'looking' && keptMoment.kind !== 'help' ? <span className="jar-char-bubble-of">{say(keptMoment.kind === 'ask' ? 'kindQuestion' : keptMoment.kind === 'thought' ? 'kindFromSave' : keptMoment.why ? 'kindTwo' : 'kindBefore')}</span> : null}
                 <span className="jar-char-bubble-reading">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -12380,7 +12417,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   /* THE READINGS ARE THE FOOT ROW, one per line under the
                      same hairline, and the last line is the chat for an
                      answer that is none of them: it opens on this question. */
-                  <span className="jar-char-bubble-acts jar-char-bubble-acts--ask" data-ask-picked={keptPick ?? undefined}>
+                  <BubbleActs className="jar-char-bubble-acts--ask" data-ask-picked={keptPick ?? undefined}>
                     {keptAsk.options.map((option, index) => keptPick === null || keptPick === index ? (
                       <button key={option} type="button" className="jar-char-bubble-act" data-reading={index}
                         aria-pressed={keptPick === index} disabled={keptPick !== null} onClick={() => pickReading(index)}>
@@ -12393,7 +12430,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                         chatOn({ ask: keptAsk.question, quote: own, inspirationId: kept.id || undefined, selection:{locale,text:own,source:{kind:'inspiration',id:kept.id,reaction:true}} }); }}>
                       {say(talking ? 'worldTalkOpening' : 'worldAskSomethingElse')}
                     </button> : null}
-                  </span>
+                  </BubbleActs>
                 ) : savedUp ? (
                   /* ═══ "SAVED" OFFERS NOTHING (founder, 2026-12-28, of this
                      bubble: "이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도
@@ -12406,21 +12443,32 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      REPLACES 2026-11-20 "after you save something it should
                      prompt the user to chat more about it" and E4's "Chat
                      about this". */
-                  keptHelp ? <BubbleFoot row={{ label: say('thereRow'), run: () => { setJustDone(keptHelp.now); viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }); } }} />
-                    : stillDays ? null : keptLink ? <BubbleFoot row={keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }} />
+                  keptHelp ? <BubbleFoot locale={locale} row={{ label: say('thereRow'), run: () => { setJustDone(keptHelp.now); viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }); } }} />
+                    : stillDays ? null : keptLink ? <BubbleFoot locale={locale} row={keptLink.again ? { at: 'from', label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { at: 'from', label: say('worldLineTogether'), run: () => openLine(keptLine()) }} />
                     : keptReaction && keptAsks?.length && visibleInspiration && !offline ? (() => {
                       /* No other inspiration to go and see: the chat, where WAKA goes on from it (it sent their next
                          question as theirs, which they had never seen), or, where the thought asks, the answer to that. */
                       const own = visibleInspiration.own.trim(), id = visibleInspiration.id, asks = asksOrOffers(keptReaction);
                       const begun = chatOnSubject(storageScope?.profileId, id);
-                      if (begun) return <BubbleFoot row={{ label: say('worldKeepTalking'), run: () => { fromKept.current = true; goOn(begun).run(); } }} />;
-                      return <BubbleFoot row={{ chat: true, disabled: talking, label: say(asks ? 'worldLineAnswer' : 'worldLineMore'), run: () => { fromKept.current = true; chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, ...(asks ? {} : { say: null }),
+                      if (begun) return <BubbleFoot locale={locale} row={{ at: 'talk', short: say('handGoOn'), label: say('worldKeepTalking'), run: () => { fromKept.current = true; goOn(begun).run(); } }} />;
+                      return <BubbleFoot locale={locale} row={{ at: 'talk', short: asks ? say('handAnswer') : undefined, chat: true, disabled: talking, label: say(asks ? 'worldLineAnswer' : 'worldLineMore'), run: () => { fromKept.current = true; chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, ...(asks ? {} : { say: null }),
                         selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } }); } }} />;
                     })() : null
                 ) : null}
               </div>
             </div>
           ) : null}
+          </UnderWaka>
+          {/* WHAT CAN BE DONE ABOUT WHAT IT SAYS, IN ONE PLACE AND NEVER IN THE BUBBLE (2026-12-30; `UnderWaka`):
+              where it came from and sending it at WAKA's hands, and what they felt under it, curved in its own light. */}
+          <div className="waka-under" data-jar-chrome="1" data-jar-interactive="1">
+            <div ref={setUnderWaka} className="waka-under-acts" />
+            {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
+            {feelable && !(importRun && !lead) && !backgroundHidden && homeChromeShown && !firstLineHeld && !(unheard && !feltNow) ? <>
+              <FeelFive felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
+              <p className="waka-feel-says" role="status" lang={locale}>{feltSays?.body === feelable.body ? say(feltSays.key) : null}</p>
+            </> : null}
+          </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The
                 claims page is gone: this is the one thing the product needs

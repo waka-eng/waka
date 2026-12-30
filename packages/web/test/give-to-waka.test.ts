@@ -16,7 +16,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { catchTimes } from '../src/character/answers';
-import { giveToWaka, smallPaper } from '../src/lib/give-to-waka';
+import { giveToWaka, layHeap, smallPaper } from '../src/lib/give-to-waka';
 
 let frames: FrameRequestCallback[] = [], clock = 0, still = false, arrive: () => void = () => {};
 let paths: Keyframe[][] = [];
@@ -139,4 +139,46 @@ it('is never in the way of a press, and WAKA’s bubble waits for it', () => {
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/material.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(css.split('.waka-given {')[1]!.split('}')[0]).toMatch(/pointer-events: none;/);
   expect(css).toMatch(/\.jar\[data-given\]\[data-given\] \.jar-char-bubble > \.jar-char-bubble-body,[^{]*\{ animation-play-state: paused; \}/);
+});
+
+/* ═══ A HEAP LET GO OVER HOME, PIECE BY PIECE ═══ */
+const lying = () => [...document.querySelectorAll<HTMLElement>('.waka-heap > span')];
+const pick = (n: number) => Array.from({ length: n }, (_, i) => new File(['x'], `page ${i}.pdf`, { type: 'application/pdf' }));
+const lay = (files: File[], at = { x: 700, y: 200 }) => layHeap(files, at, { at: () => WAKA, take });
+
+it('lays every piece down, and WAKA takes one only once it is saved, in its turn', async () => {
+  const files = pick(7), heap = lay(files), first = vi.fn(), second = vi.fn();
+  expect(lying()).toHaveLength(7);
+  expect(home().hasAttribute('data-heap'), 'the bubble stands where things are caught').toBe(true);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(take, 'it ate what is not saved').not.toHaveBeenCalled();
+  heap.take(files[3]!, first); heap.take(files[0]!, second);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(take, 'two at once').toHaveBeenCalledTimes(1);
+  expect(first, 'it is counted before WAKA has it').not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(catchTimes(false, true).taken);
+  expect(first).toHaveBeenCalledTimes(1); expect(second).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(take).toHaveBeenCalledTimes(2); expect(second).toHaveBeenCalledTimes(1);
+});
+
+it('leaves what was not saved lying until the end, and loses no saved one when home is left', async () => {
+  const files = pick(7), heap = lay(files), saved = vi.fn();
+  files.slice(0, 3).forEach(file => heap.take(file, saved));
+  heap.clear();
+  expect(saved, 'a saved piece was never told of').toHaveBeenCalledTimes(3);
+  expect(document.querySelector('.waka-heap')).toBeNull(); expect(home().hasAttribute('data-heap')).toBe(false);
+  await vi.advanceTimersByTimeAsync(5_000); expect(saved).toHaveBeenCalledTimes(3);
+  const other = lay(files); other.clear();
+  expect(lying(), 'it went without being seen to stay behind').toHaveLength(7); expect(take).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1_000); expect(document.querySelector('.waka-heap')).toBeNull();
+});
+
+it('lies beside WAKA when let go on it, inside the window, and moves nothing for less motion', async () => {
+  const at = () => parseFloat(document.querySelector<HTMLElement>('.waka-heap')!.style.left);
+  let heap = lay(pick(7), { x: WAKA.x + 5, y: WAKA.y }); expect(at() - WAKA.x).toBeGreaterThan(100); heap.clear(); await vi.advanceTimersByTimeAsync(1_000);
+  heap = lay(pick(7), { x: 9_000, y: 9_000 }); expect(at()).toBeLessThan(window.innerWidth); heap.clear(); await vi.advanceTimersByTimeAsync(1_000);
+  still = true; const files = pick(7), saved = vi.fn(); heap = lay(files); animate.mockClear();
+  heap.take(files[0]!, saved); await vi.advanceTimersByTimeAsync(0);
+  expect(saved).toHaveBeenCalledTimes(1); expect(lying()).toHaveLength(6); expect(animate).not.toHaveBeenCalled(); expect(take).not.toHaveBeenCalled();
 });

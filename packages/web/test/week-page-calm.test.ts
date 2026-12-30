@@ -3,8 +3,7 @@
  * docs/six-laws.md, Law 5, "ONE TALK IS THE PAGE").
  *
  * What the pictures at 390 by 844 showed, held as the declarations that fix
- * it: the asking bubble's words sat about 6px low because a row made to be a foot
- * was alone in it; what is written in had no edge; the bar held an unseen
+ * it: the asking bubble held only a press (it stands under WAKA since 2026-12-30); what is written in had no edge; the bar held an unseen
  * circle and leaned left; and the organizer's page hid all it could not fit,
  * with its words running through the way back.
  *
@@ -17,8 +16,9 @@ import { expect, it } from "vitest";
 const css = readFileSync(resolve(__dirname, "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const rule = (selector: string) => css.split("}").map((part) => part.split("{")).filter(([head]) => head?.trim() === selector).map(([, body]) => body).join(";");
 
-it("centres the words of the bubble that only asks: its row cancels the bubble's top padding as well as its bottom", () => {
-  expect(rule(".waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child")).toContain("margin-top: calc(-1 * var(--bubble-pad-y))");
+it("draws no bubble where there is only a press: with nothing said, the way to ask stands under WAKA alone", () => {
+  expect(readFileSync(resolve(__dirname, "../src/components/WeekSaid.tsx"), "utf8")).toContain("hidden={!says}");
+  expect(rule(".waka-ground-bubble[hidden]")).toContain("display: none");
 });
 
 it("gives the talk's note an edge, lit while it is written in, and stands its two acts side by side", () => {
