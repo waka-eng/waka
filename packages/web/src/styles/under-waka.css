@@ -74,6 +74,8 @@
 @media (max-height: 500px) and (min-width: 600px) and (max-width: 719px) { .waka-under.waka-under { --smile: 46px; --at: 218px; } }
 /* MEASURED at 390 and 320 with the text at 200%: 26px words lay over each other. They
    grow to what their places hold; each is named in full to a reader, and WAKA's line under them grows whole. */
+/* At 200% the bubble reaches up to the gear: the face stands inside its corner. */
+[data-larger] .waka-felt { top: -4px; inset-inline-end: -10px; }
 [data-larger] .waka-feel-one { font-size: min(var(--t-ui), 15px); }
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
 @media (max-height: 610px) { [data-larger] .waka-feel-says { font-size: min(var(--t-body), 15px); } }
