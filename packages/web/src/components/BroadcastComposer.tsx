@@ -304,7 +304,6 @@ export function BroadcastComposer({
           intro: editor.intro.trim() || null,
           groupMomentId: editor.groupMomentId || null,
           items: checked.items,
-          ...(editor.status === "published" && speakerAgreed ? { speakerYes: SPEAKER_YES_VERSION } : {}),
         });
       } else {
         saved = await api.update(activeId, {
@@ -313,6 +312,7 @@ export function BroadcastComposer({
           intro: editor.intro.trim() || null,
           groupMomentId: editor.groupMomentId || null,
           items: checked.items,
+          ...(editor.status === "published" && speakerAgreed ? { speakerYes: SPEAKER_YES_VERSION } : {}),
         });
       }
       activeId = saved.id;
@@ -322,12 +322,16 @@ export function BroadcastComposer({
       clearBroadcastEditorDraft(draftScope, draftKey);
 
       if (publishAfter && saved.status !== "published") {
-        await api.publish(saved.id, saved.revision, speakerAgreed ? SPEAKER_YES_VERSION : undefined);
+        await api.publish(saved.id, saved.revision, ...(speakerAgreed ? [SPEAKER_YES_VERSION] : []));
       }
       closeEditor(true);
       await load();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      if (error instanceof ApiError && error.code === "speaker_yes") {
+        /* The sentence changed while this page was open, or somebody else took the list down. */
+        setErrorText(say("speakerYesAsk"));
+        await load();
+      } else if (error instanceof ApiError && error.status === 409) {
         const fresh = await load();
         const latest = activeId && fresh ? fresh.find((row) => row.id === activeId) ?? null : null;
         if (latest) {
@@ -368,10 +372,14 @@ export function BroadcastComposer({
     setErrorText("");
     setConfirmPublishCardId(null);
     try {
-      await api.publish(list.id, list.revision, speakerAgreed ? SPEAKER_YES_VERSION : undefined);
+      await api.publish(list.id, list.revision, ...(speakerAgreed ? [SPEAKER_YES_VERSION] : []));
       await load();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      if (error instanceof ApiError && error.code === "speaker_yes") {
+        /* The sentence changed while this page was open, or somebody else took the list down. */
+        setErrorText(say("speakerYesAsk"));
+        await load();
+      } else if (error instanceof ApiError && error.status === 409) {
         setErrorText(say("broadcastConflict"));
         await load();
       } else if (error instanceof ApiError && error.status === 403) {

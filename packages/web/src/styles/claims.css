@@ -10225,6 +10225,28 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   display: grid; gap: var(--sp-10); padding: var(--sp-14); border-radius: var(--save-card-r);
   background: color-mix(in srgb, var(--moon-warm) 10%, var(--list-group-fill));
 }
+/* What was said in a talk, to choose from. A pressed piece is lit, and pieces
+   pressed side by side are one shape, because they become one line. */
+.waka-said, .waka-speaker-yes { display: grid; gap: var(--sp-12); min-width: 0; }
+.waka-said-words {
+  display: grid; align-content: start; max-height: min(60vh, 30rem); overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--sp-6); border-radius: var(--list-group-r); background: var(--list-group-fill);
+}
+.waka-said-piece {
+  box-sizing: border-box; width: 100%; min-height: var(--sp-44); padding: var(--sp-10) var(--sp-12); border: 0; border-radius: var(--sp-12);
+  background: transparent; color: var(--ink-soft); font: inherit; font-size: var(--t-body); line-height: 1.5; text-align: start; overflow-wrap: anywhere; cursor: pointer;
+}
+.waka-said-piece[aria-pressed="true"] { background: color-mix(in srgb, var(--moon-warm) 16%, transparent); color: var(--ink); }
+.waka-said-piece[aria-pressed="true"]:has(+ .waka-said-piece[aria-pressed="true"]) { border-end-start-radius: 0; border-end-end-radius: 0; }
+.waka-said-piece[aria-pressed="true"] + .waka-said-piece[aria-pressed="true"] { border-start-start-radius: 0; border-start-end-radius: 0; }
+.waka-said-piece:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.waka-said-in { margin-inline-start: var(--sp-8); color: var(--moon-warm); font-size: var(--t-meta); white-space: nowrap; }
+.waka-said-foot { display: flex; flex-wrap: wrap; gap: var(--sp-10); align-items: center; }
+.waka-said-foot > .field-input {
+  flex: 1 1 15rem; min-width: 0; min-height: var(--sp-48); padding: 0 var(--sp-14); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill);
+}
+.waka-speaker-yes-words { margin: 0; padding: var(--sp-12) var(--sp-14); border-radius: var(--save-card-r); background: var(--list-group-fill); color: var(--ink); font-size: var(--t-body); line-height: 1.6; }
+.waka-speaker-yes .waka-console-yes { display: flex; gap: var(--sp-10); align-items: center; min-height: var(--sp-44); color: var(--ink); font-size: var(--t-ui); cursor: pointer; }
 .waka-bc-savers-wrap { display: grid; gap: var(--sp-8); justify-items: start; }
 .waka-bc-savers {
   width: 100%; display: grid; gap: var(--sp-6); padding-top: var(--sp-8);

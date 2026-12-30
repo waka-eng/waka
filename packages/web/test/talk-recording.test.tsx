@@ -13,24 +13,27 @@
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { TalkRecording } from '../src/components/TalkRecording';
 import { plainSound } from '../src/lib/talk-sound';
 import { instantOfWallTime } from '../src/lib/words';
 
-let host: HTMLDivElement, root: Root, calls: Array<[string, string, unknown]>, readable: boolean;
+let host: HTMLDivElement, root: Root, calls: Array<[string, string, unknown]>, readable: boolean, words: string[] | null;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host); calls = []; readable = true;
   vi.stubGlobal('OfflineAudioContext', class { async decodeAudioData() { if (!readable) throw new Error('no'); return { numberOfChannels: 1, getChannelData: () => new Float32Array(16_000 * 2 + 500) }; } });
+  words = null;
   vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit = {}) => {
+    if (String(path).endsWith('/recording/lines')) return words ? Response.json({ lines: words }) : Response.json({ error: 'Not found' }, { status: 404 });
     calls.push([init.method ?? 'GET', String(path), init.body instanceof Blob ? init.body.size : init.body ? JSON.parse(String(init.body)) : undefined]);
     return String(path).endsWith('/recording') && init.method === 'POST' ? Response.json({ uploadUrl: 'https://store.test/x', headers: { 'Content-Type': 'audio/wav' } }, { status: 201 }) : Response.json({});
   }));
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-const open = (there = false) => act(async () => root.render(<TalkRecording cohortId="c" momentId="m" there={there} starts="2027-01-24T10:00" timezone="Asia/Seoul" locale="ko-KR" />));
+const open = (there = false) => act(async () => root.render(<MemoryRouter><TalkRecording cohortId="c" momentId="m" there={there} starts="2027-01-24T10:00" timezone="Asia/Seoul" locale="ko-KR" /></MemoryRouter>));
 const $ = <T extends HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
 const choose = () => act(async () => {
@@ -104,4 +107,11 @@ it('the sound is one channel, sixteen thousand a second, whole seconds', async (
 });
 it('a wall time may carry seconds', () => {
   expect(instantOfWallTime('2027-01-24T10:00:05', 'Asia/Seoul') - instantOfWallTime('2027-01-24T10:00', 'Asia/Seoul')).toBe(5000);
+});
+it('leads to choosing its words only while they can be read', async () => {
+  await open(true); await settle();
+  expect(host.querySelector('[data-act="choose-words"]')).toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host); words = ['작게 시작해요.'];
+  await open(true); await settle();
+  expect($<HTMLAnchorElement>('[data-act="choose-words"]').getAttribute('href')).toBe('/cohort-console/c/c/lists?talk=m');
 });

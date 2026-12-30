@@ -13,7 +13,7 @@
  *
  * WAITING FOR THE FOUNDER: this wording is a working one. The page shows it
  * from the web's own catalogue (`speakerYesSentence`), with its own version
- * constant; `speaker-yes.test.ts` there holds the two to this file.
+ * constant; `test/lines-from-a-talk.test.tsx` there holds the two to this file.
  */
 export const SPEAKER_YES_WORDINGS: Readonly<Record<string, { ko: string; en: string }>> = {
   '2026-12-30': {
