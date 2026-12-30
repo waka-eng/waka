@@ -1791,7 +1791,7 @@ button.jar-tile-face,
 .jar-seek.jar-thing-share, .jar-seek.jar-principle-share { --share-col:min(var(--bar-width), 56dvh); --share-bar:min(var(--bar-width), max(56dvh, 20rem), 100%); }
 /* and a principle's choices are as wide as its card (2026-12-29). MEASURED at 1000x800:
    the card began 14px to the right of them. Never narrower than the looks. */
-@media (min-width:640px) { .jar-seek.jar-principle-share { --share-col:min(var(--bar-width), 56dvh, max(15rem, 100dvh - 380px)); } }
+@media (min-width:640px) { .jar-seek.jar-principle-share { --share-col:min(var(--bar-width), 56dvh, max(15rem, 100dvh - 404px)); } }
 .jar-seek:is(.jar-thing-share, .jar-principle-share) > :not(.waka-surface-head) { width:min(100%, var(--share-col)); }
 /* every way back on screen while a share sheet is open: home lifts a
    principle's header into a strip beside the sheet, and it must not stand
