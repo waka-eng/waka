@@ -103,9 +103,10 @@ describe('what it came from, then what WAKA made of it, then one question', () =
       { id: 'e', words: 'A quiet street' }] });
     const words = (id: string) => $(`[data-ground-save="${id}"] .jar-char-bubble-close-to-words`)!;
     expect(all('.waka-lit').map(mark => mark.textContent)).toEqual(['evenings', 'evenings']);
-    expect([words('a').textContent, words('a').dataset.lit]).toEqual([A, '']);
+    expect(words('a').textContent).toBe(A);
     expect(words('d').querySelector('.waka-lit'), 'a span was lit where its words do not stand').toBeNull();
-    expect([words('d').dataset.lit, words('e').dataset.lit], 'one with nothing lit was dimmed').toEqual([undefined, undefined]);
+    /* no row is dimmed beside another, so the one that shares nothing is never the bright one (2026-12-30; it was marked `data-lit` and dimmed) */
+    expect(['a', 'd', 'e'].map(id => words(id).hasAttribute('data-lit')), 'a row was marked to be dimmed').toEqual([false, false, false]);
     expect(host.textContent, 'a numeral or a label rides with the light').not.toMatch(/\d+ (shared|words)|shared|in common/i);
   });
 

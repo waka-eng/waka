@@ -1810,7 +1810,7 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
    MEASURED at 320x568 and 390x664, text at 200%, English: "Share" was on the way back and "Download image" ran off the edge. */
 @media (max-width:430px) {
   .jar-seek:is(.jar-thing-share, .jar-principle-share) > footer:not(.waka-surface-head) { padding:0 var(--sp-8) 0 calc(var(--bar-height) + var(--sp-16)); }
-  .jar-seek:is(.jar-thing-share, .jar-principle-share) > footer .jar-share-word { padding-inline:min(var(--sp-12), 3vw); word-break:keep-all; }
+  .jar-seek:is(.jar-thing-share, .jar-principle-share) > footer .jar-share-word { padding-inline:min(var(--sp-12), 3vw); }
   .jar-seek:is(.jar-thing-share, .jar-principle-share) > footer .jar-share-word:first-child { flex:none; }
 }
 /* MEASURED at 320x568, text at 200%: at the reading size "Download" alone is wider than what is left. */
