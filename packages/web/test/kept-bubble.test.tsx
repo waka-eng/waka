@@ -451,6 +451,23 @@ describe('the way to somebody who answers', () => {
     await shown('any', 'ko-KR'); expect(bubble()).toBe('저장했어요'); await openPage();
     expect([...page()!.querySelectorAll('a')].map(one => [one.textContent, one.getAttribute('href')])).toEqual([['109에 전화하기', 'tel:109'], ['119에 전화하기', 'tel:119']]);
   });
+  /* THE SAME ON AN OPENED INSPIRATION (2026-12-30), and "<" is back to it, where it still stands. */
+  it('is there after new words are saved on an opened inspiration, and coming back is to that inspiration', async () => {
+    onTestFinished(() => { STILL.is = false; forgetStill(); vi.mocked(updateInspiration).mockClear(); });
+    vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' });
+    world = await mountWorld(FACTS, { initialEntries: ['/?open=saves&note=kept'], routerTools: <Address /> }); await settle();
+    const field = () => document.querySelector<HTMLTextAreaElement>('.waka-note-page'), helps = () => document.querySelector<HTMLButtonElement>('.waka-became-helps .jar-char-bubble-act');
+    expect(field()?.value).toBe('Something I kept');
+    vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none', help: 'now', still: true });
+    await act(async () => { field()!.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), 'I wish I would not wake up.'); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => document.querySelector<HTMLButtonElement>('.waka-dock-save')!.click()); await settle();
+    expect(helps()?.textContent).toBe('See who you can call');
+    await act(async () => helps()!.click()); await settle();
+    expect(calls()).toEqual(['The emergency number where you live', 'A crisis line where you live']);
+    await act(async () => { page()!.querySelector<HTMLButtonElement>('.chat-back-now')!.click(); }); await settle();
+    expect(address, 'left somewhere else').toBe('?open=saves&note=kept');
+    expect(helps(), 'gone when they came back from it').not.toBeNull();
+  });
   it('puts the emergency number first where something was just done', async () => {
     await shown('now', 'ko-KR'); await openPage(); expect(calls()).toEqual(['119에 전화하기', '109에 전화하기']);
   });

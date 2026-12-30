@@ -661,8 +661,8 @@ it('an open principle asks one thing, and every act is behind its ⋯',async()=>
   expect(disputePrinciple).toHaveBeenCalledWith('principle-one','3',VIEWER_ID);
 });
 /* ITS NEXT QUESTION, WRITTEN AHEAD (2026-12-28), as a line's page has. The
-   question is shown as what they would say; the row says what a press gives. */
-it('an open principle shows their next question over a row that says what it gives, and one already talked about goes on',async()=>{
+   question is the row itself, as on every other page (2026-12-30; it had stood over a second line of words). */
+it('an open principle shows their next question as its one row, and one already talked about goes on',async()=>{
   for(const locale of ['en-US','ko-KR'] as const)expect(t(locale,'worldAskHear')).not.toMatch(/[?？]$/);
   const held={...principleState.rows[0]!,asks:['Should thought have room?','Who gets the empty hour?'],statement:'Thought should have room.'} as ApiPrinciple;
   principleState.rows=[held];
@@ -670,15 +670,14 @@ it('an open principle shows their next question over a row that says what it giv
   const page=()=>principlePage()!,row=()=>page().querySelector<HTMLButtonElement>('.waka-line-ask')!;
   for(const at of ['/principles/principle-one','/?open=line&line=principle-one']){
     await navigate(at);
-    expect(page().querySelector('.waka-line-next')?.textContent,'the principle again in other words').toBe('Who gets the empty hour?');
-    expect(page().querySelectorAll('.waka-line-next')).toHaveLength(1);
-    expect(row().textContent).toBe('Hear the answer');
+    expect(row().textContent,'the principle again in other words').toBe('Who gets the empty hour?');
+    expect(page().querySelectorAll('.waka-line-asks button')).toHaveLength(1);
   }
   await act(async()=>row().click());await settle();
   expect(location.pathname+location.search,'no chat opened').toContain('new');
   principleState.rows=[{...held,chatId:'33333333-3333-4333-8333-333333333333'}];
   world.unmount();world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
-  expect(page().querySelector('.waka-line-next')).toBeNull();expect(row().textContent).toBe('Keep talking');
+  expect(row().textContent).toBe('Keep talking');
   await act(async()=>row().click());await settle();expect(location.pathname+location.search).toContain('33333333-3333-4333-8333-333333333333');
 });
 it('takes back a sentence they wrote only after it is asked in place, and Cancel is a no',async()=>{
@@ -690,6 +689,19 @@ it('takes back a sentence they wrote only after it is asked in place, and Cancel
   expect(asks()).toHaveLength(2);expect(asks()[0]!.textContent).toBe('Cancel');
   await act(async()=>asks()[0]!.click());await settle();
   expect(asks().map(button=>button.textContent)).toEqual(['Talk about this']);expect(statementSaid()).toBe('Leave room for thought.');
+});
+
+/* 2026-12-30: "What it came from isn't confirmed yet" stood above the inspirations it came from. */
+it('says that what a principle came from is not confirmed only when there is none of it to show',async()=>{
+  const row=(id:string,shown:boolean):ApiPrinciple=>({id,statement:`Principle ${id}.`,type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',supportChanged:true,
+    citedSignals:shown?[{id:`s-${id}`,statement:'x',examples:[{text:'What it rests on',createdAt:'2026-10-02T12:00:00Z',inspirationId:'save-a'}]}]:[]});
+  principleState.rows=[row('one',true),row('two',false)];
+  for(const [id,said] of [['one',false],['two',true]] as const){
+    world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate(`/principles/${id}`);
+    expect(principlePage()!.textContent!.includes('What it rests on')).toBe(!said);
+    expect(principlePage()!.textContent!.includes('isn’t confirmed yet'),id).toBe(said);
+    world.unmount();
+  }
 });
 
 /* IN CONFLICT, WITH WHICH (2026-12-29): it said that principles conflict and never with which one. */
@@ -1556,8 +1568,14 @@ it("shows a star at the creature's right on home that walks to Principles", asyn
   const spark = world.container.querySelector<HTMLButtonElement>('.waka-principles-spark');
   expect(spark, 'home has no spark toward Principles').not.toBeNull();
   expect(spark!.getAttribute('aria-label')).toBe('Principles');
+  /* Named the first times (2026-12-30), until it has been pressed on two different days. */
+  expect(spark!.querySelector('small')?.textContent).toBe('Principles');
   await act(async () => spark!.click()); await settle();
   expect(open(), 'the spark did not open Principles').toBe('principles');
+  const kept = Object.keys(localStorage).find(key => key.startsWith('waka:star-once:'))!;
+  expect(localStorage.getItem(kept)!.split(',')).toHaveLength(1);
+  localStorage.setItem(kept, `2026-01-01,${localStorage.getItem(kept)}`);
+  const other = world.container.querySelector('.waka-principles-spark small'); expect(other).toBeNull();
   expect(world.container.querySelector('.waka-principles-spark:not(.waka-principles-spark--home)'), 'the spark stayed off home').toBeNull();
 });
 

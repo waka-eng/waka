@@ -5561,6 +5561,14 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### Law 4, again: one thought is now, in three places (2026-12-30)
+
+Found by photographing every screen in order: home said one thought first, 그동안 든 생각 called another 지금, and
+대화 opened on that other one. Home may keep an earlier thought standing; the other two took the newest. **The
+class: two places that each work out for themselves what one place decides.** Both ask home's first line now, by its
+words; where home says none, nothing is 지금. **Held by** `past-thoughts`. **Look next** at anything that reads the
+newest of a list to say what is on their mind.
+
 ### Law 1 and the fourth law, a month after a program (found by a walk of a made-up month, 2026-12-29)
 
 A week was saved, everybody flew home, and WAKA had nothing to say of it. And somebody who
@@ -5671,6 +5679,53 @@ there is only that home does not bring it up again. A principle is one they said
 until they have left it, and is undone exactly. **Held by** `react-to-everything-home` and `react-to-everything.db`.
 **Look next** at a sentence WAKA says after any other press: whether it is so for every thing it can be pressed on.
 
+### Law 1, again: one act has one name (2026-12-30)
+
+The bar said 영감 저장 and an empty page said 메모 저장하기 for the same press; the page of a chat said 새 대화 and WAKA
+asking "이어서 할까요?" said 새 얘기. **The class: a name chosen where it is used, not looked up where it already
+stands.** 영감 저장 is beginning one, everywhere; what is already there is still a 메모. **Held by** `saves-rows`,
+`talk-goes-on`.
+
+### Law 1, again: a picture is sent or saved, and in those words (2026-12-30)
+
+The picture of home said 다운로드 and 이미지 복사 at a desk and only 공유 on a phone; a principle said 공유 and 이미지
+다운로드. **The class: the same act, drawn by each page from what its device can do.** Every picture has 공유 and
+이미지 저장 now, on every device; where nothing can be sent, 공유 copies it. **Held by** `picture-of-home`,
+`principle-share`, `share-sheet`.
+
+### Law 4, again: a page loaded again is the page that was there (2026-12-30)
+
+A new chat, reloaded or closed by the phone and opened again, was WAKA alone with no words and nothing to press. **The
+class: a page whose address says less than it shows.** What it opened on is kept in the tab for an hour, never what they
+had pressed to say (`lib/chat-opener.ts`). **Held by** `chat-back-to-past-chats`.
+
+### Law 4, again: a word says what is there, or goes (2026-12-30)
+
+"문장 전체 보기" opened a sentence that was already whole; "아직 확인 중이에요" stood above the memos it was about; "다른
+말로 찾기" only put the cursor in the field above it; and the star beside WAKA had no word at all. **The class: words
+written for one state and shown in another.** The first says 열기, the second is said only with no memo to show, the
+third is gone, and the star is named until it has been pressed on two different days. **Held by** `line-page`,
+`saves-rows`, `home-navigation`. **Look next** where one label is chosen for several states.
+
+### Law 6, again: words that belong together stay together (2026-12-30)
+
+"꺼내 보여 / 주는 자리가" broke inside one breath with room left on the line, and a light could stop inside a word.
+**The class: text cut where a machine counts, not where a person would pause.** The film already knew which small words
+lean on which; that one list (`lib/held-words`) is now asked by WAKA's bubble too. A light over a stored quote goes on to
+the end of its word. **Held by** `breath-words`, `shared-words`. **Look next** at a principle and a chat's lines, which do
+not ask the list yet.
+
+### Law 2 and 6, again: the same thing looks the same, and stands where it stood (2026-12-30)
+
+Page titles came in four styles; "<" was a round door on most pages and a bare mark ten pixels further left in a chat and
+on an inspiration's page; the bubble in a chat was narrower than home's and pointed at nobody; and WAKA went back up to
+its first line after every answer. **The class: a second drawing of something that had one.** One title, small, quiet and
+centred; one "<", its mark in one place on a phone; home's bubble, tail and all, in a chat; and WAKA stands by the newest
+of its own words. The months of a list are its dates, not its title, and stay as they are. The words over
+the list end where the list ends, and "꾸미기" on a principle's picture stands clear of the fading foot. The round "<" had pushed "Save" past the end of its row on a
+narrow phone: seen only by looking, in English, at 320. **Held by** `one-bubble-light`,
+`talk-goes-on`, `past-chats-desktop`. **Look next** at a page whose first line is a question.
+
 **The other pages, one by one, beside home's.** The rule had reached them in words and not in place:
 
 - *The week and "is this you?"* (home, Principles, a sitting): what it came from was a long second row of answers on one
@@ -5739,6 +5794,23 @@ and with neither there is one line in both and a press. **Held by** `first-hello
 `one-language`, `words-hang`, `pages-ahead`. **Look next** at every other button that only dims
 while something is fetched.
 
+### Law 4, again: WAKA says it is looking only while it is (2026-12-30)
+
+After one save, a hard one, home rested on "I'm looking at how these connect": there was one, and nothing was being read.
+With more it said so for days. **The class: a line about work in progress, chosen by what is absent instead of by the
+work.** It now says it is looking only while something of theirs is being read, and otherwise "잘 가지고 있을게요." / "I've got
+it. It's safe with me.", the same after every save, asking for nothing. **Held by** `home-reading-state`. **Look next** at
+any "-고 있어요" that no job stands behind.
+
+### Law 4, again: a question of theirs has one shape, and so has "Is this you?" (2026-12-30)
+
+On a principle's page the question they might ask next was plain words over "답 들어보기"; on a line's, a pair's and an
+inspiration's it was the button. And one of the three bubbles that ask "내 얘기 같아요?" had words that opened nothing.
+**The class: a shape made for one screen after the others had theirs.** On a page the question is the button. In a bubble
+the question is what WAKA says, so the button under it says what a press gives. All three askings open what the sentence
+came from. **Held by** `home-navigation`, `home-line-held`, `principle-question-home`. **Look next** at a page with two
+lines of words where the others have one.
+
 ### Law 4, again: what WAKA reads is for WAKA (2026-12-30)
 
 Founder, of an opened screenshot with the row "사진에서 읽은 글" under it: "못생겼고 헷갈림. 사진에서 가져온 글은
@@ -5770,6 +5842,16 @@ talk), a picture that opened large and never said so, and the header and tab bar
 **Held by** `save-became`, `opened-again`, `picture-trim`, `note-tools-states`.
 **Look next** at the writing page's bar on a phone, which still holds five tools before a word is written, and at a
 principle's page.
+
+### Law 3, again: help is where they saved, not only on home (2026-12-30)
+
+New words saved on an opened inspiration were answered by the server with a way to somebody who answers, and the page
+showed nothing: only home did. **The class: an answer known in one place, for an act there are two of.** Saving there
+now gives what home gives: "저장했어요", WAKA beside it, and the one row under it, with no talk, question or similar
+ones; under a picture the page goes to it. A read that fails is tried as often as on home. It is there after a save,
+and when they come back from the numbers ("<" is back to the inspiration), and not each time it is opened.
+Its words, when few, have even lines, as WAKA's do, until a letter is changed.
+**Held by** `opened-again`, `kept-bubble`. **Look next** at new words that go by "<" with no Save, where nothing is shown.
 
 ### Law 12, once more: a line kept from before is held to it too (2026-12-30)
 
@@ -5841,6 +5923,25 @@ failed half way had still used one of the hour's fifty.
 
 **Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
 saying how much later.
+
+### Law 1, again: the way on lay over the words of the faces (2026-12-30)
+
+Seen on home in a first week: "이어서 대화하기" lay over "나잖아", "해볼래" and "글쎄". The faces have words only until one has
+been pressed, and the place under them had been measured without any. **The class: a state that lasts a few days, looked
+at by nobody who has used it longer.** It stands under the words; on a phone too short for both, it waits until they go.
+**Held by** the measure in `under-waka.css`. **Look next** at every first-days word with something under it.
+
+### Law 4, again: home said a guess and the chat beside it was silent (2026-12-30)
+
+Early guesses take turns now, and one that asks nothing back got its turn: home said it, and 대화 opened on WAKA with no
+words. **The class: one place holding back what another says, for a reason of its own.** A new chat opens on the guess home
+says, with or without a question under it. **Held by** `talk-goes-on`. **Look next** at a line of a day before.
+
+### Law 6, again: "Later" brought the next question (2026-12-30)
+
+With no guess to say, home asks "내 얘기 같아요?" first. Two were waiting, and "나중에" on one put the other in its place
+at once. **The class: a queue that hears "not now" as "next".** One put off is the last one asked first on that visit;
+the others keep their dot. **Held by** `hunch-bubble`. **Look next** at a review: Later there ends it, and must go on doing so.
 
 ## How to use this
 
