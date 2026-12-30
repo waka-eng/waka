@@ -2272,6 +2272,25 @@ manifest or live-versus-migration purpose. Newer source words can remain held
 behind an older uncertain dispatch; this does not hide other current memory. Review reservations require current owned review material,
 generation/policy and live claim proofs. They are excluded from bulk indexing.
 
+**An uncertain request ends in one more try, never in silence** (2026-12-30). Several jobs of one
+person write at once after a save, and the first of them wins the row they share. A reading that
+found it held used to throw its paid vectors away; when it came back, its own request counted as
+uncertain, and the save was never read. In an hour of 150 people that was 0 to 1 save with four
+places and 4 to 6 with eight.
+
+- The decision waits for the row, up to about nine seconds, and is written with the vectors in hand
+  (`whileBusy`). Nothing is paid twice.
+- When it still cannot be written, the run that holds the vectors gives them up (`stale`), and the
+  job's ordinary next try starts clean.
+- The daily sweep (`bringBackUnread`) looks for what ended without anybody knowing how, or ran out
+  of tries: a save's reading, a review answer's, and a save's or a pattern's place in the index.
+  At most 100 a day, newest first, up to 30 days back: three days running for what is new, once for
+  what was over a week old. A refusal stays.
+
+So a request for a vector may be paid twice. **A line may not**: `react_to_save`, the chat's reply and
+the top of mind are never brought back by it. A chat's words, a save's why and the introduction themes
+go on without their vector when it is missing, and need no sweep.
+
 The proposed model2 policy is **unvalidated** and cannot activate a profile.
 Its retrieval-only floor is0.80; all nonidentical matching/refusal candidates
 still need a semantic judgment, regardless of cosine. Gardener candidates use

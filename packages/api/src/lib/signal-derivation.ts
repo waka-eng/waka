@@ -1,5 +1,6 @@
 import { weary, wearyAmong } from './weary-words.js';
-import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-discovery.js';
+import {embedDiscoveryCandidates,commitDiscoveryEmbeddings,giveUpDiscoveryEmbeddings} from './embedding-discovery.js';
+import {whileBusy} from './while-busy.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingRetrievalMinimum,embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import {createEmbeddingClient,embeddingInSpace,embeddingSpaceForClient,embeddingInputHash} from './embedding-provider.js';
@@ -510,11 +511,17 @@ export async function deriveSignalsForInspiration(
       return applied;
     });
 
-  const outcome = await publish().catch(error => {
+  /* Several jobs of one person write at once after a save, and the first of
+     them wins the row they share. Thrown away here, what was paid for came
+     back as an uncertain request, and the save was never read. */
+  const outcome = await whileBusy(() => publish()).catch(error => {
     if (!(error instanceof ReadingCitationPlanChangedError)) throw error;
     // A concurrent reading changed a later candidate's match plan. Replan
     // once with the candidate vectors still in memory and the same job fence.
-    return publish(error.judgements);
+    return whileBusy(() => publish(error.judgements));
+  }).catch(async error => {
+    await giveUpDiscoveryEmbeddings(db, profileId, discovery?.map(row => row.attemptId) ?? []);
+    throw error;
   });
 
   await wakeCommittedBackgroundJobs();

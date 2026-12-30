@@ -23,7 +23,7 @@ import { runBackgroundJobWorker,readBackgroundJobRecoveryState,settleAbandonedEx
 
 /** A pass over an empty queue: nothing taken, nothing pushed out of the way. */
 const IDLE_PASS = { claimed: 0, held: 0, succeeded: 0, retried: 0, failed: 0, deferred: 0 };
-vi.mock('./lib/job-failure-recovery.js', () => ({ reconcileLegacyDerivationFailures: vi.fn() }));
+vi.mock('./lib/job-failure-recovery.js', () => ({ reconcileLegacyDerivationFailures: vi.fn(), bringBackUnread: vi.fn(async () => 0) }));
 vi.mock('./lib/job-failure-notices.js', () => ({ deliverTerminalJobNotices: vi.fn() }));
 
 vi.mock('./lib/background-job-wake.js', async original => ({

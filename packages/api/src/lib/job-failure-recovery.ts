@@ -100,3 +100,58 @@ export async function derivationRetryDispatchState(db: Database, input: {
       AND j.locked_at = ${input.lockedAt?.toISOString() ?? null}::timestamptz AND j.attempts = ${input.attempts}`);
   return row ? row.blocked ? 'blocked' : 'ready' : 'stale';
 }
+
+const TRIES = 3, DAYS_BACK = 30, TEN_MINUTES = 10 * 60_000, DAY = 86_400_000;
+const at = (now: Date, before: number) => sql`${new Date(now.getTime() - before).toISOString()}::timestamptz`;
+/** It ended without anybody knowing how, or ran out of tries. A provider's
+ * refusal and a second malformed answer are answers, and stay. Ten minutes
+ * old, so no request of it can still be under way. */
+const endedUnknown = (now: Date) => sql`
+  j.status = 'failed' AND NOT j.rerun_requested AND j.completed_version < j.request_version
+  AND j.malformed_retry_version IS DISTINCT FROM j.request_version AND jsonb_typeof(j.payload) = 'object'
+  AND j.updated_at BETWEEN ${at(now, DAYS_BACK * DAY)} AND ${at(now, TEN_MINUTES)}
+  AND CASE WHEN j.payload ? 'failureDisposition' THEN j.payload->>'failureDisposition' IN ('ambiguous','exhausted') ELSE
+    j.last_error IN ('embedding_outcome_unknown','embedding_commit_unconfirmed','embedding_current_vector_unavailable',
+      '{"category":"database","code":"55P03"}','{"category":"database","code":"40P01"}') END`;
+/** Three days running for what is new; once for what was already lost when it was a week old. */
+const triesFor = (now: Date) => sql`CASE WHEN j.created_at > ${at(now, 7 * DAY)} THEN ${TRIES} ELSE 1 END`;
+const triedBefore = sql`CASE WHEN j.payload->'broughtBack'->>'requestVersion' = j.request_version::text THEN (j.payload->'broughtBack'->>'times')::int ELSE 0 END`;
+const broughtBackDue = (now: Date) => sql`${endedUnknown(now)} AND ${triedBefore} < ${triesFor(now)} AND ${withoutLegacyGroupDestination(sql`j.payload`)} AND CASE j.type
+  WHEN 'derive_signals' THEN EXISTS (SELECT 1 ${ownedCurrentSource})
+  WHEN 'derive_review_answer' THEN EXISTS (SELECT 1 FROM review_answers r WHERE r.id::text = j.payload->>'answerId' AND r.profile_id = j.profile_id AND r.deleted_at IS NULL)
+  WHEN 'index_embedding' THEN EXISTS (SELECT 1 FROM embedding_index_work w WHERE w.profile_id = j.profile_id AND w.source_kind = j.payload->>'sourceKind'
+    AND w.source_id::text = j.payload->>'sourceId' AND w.space = j.payload->>'space' AND w.completed_version < w.requested_version)
+  ELSE false END`;
+
+/** Once a day, newest first: what a person saved or answered is read again when
+ * its reading ended in silence, and a save or a pattern with no place in the
+ * index, which nothing finds by meaning, asks for it again. Uncertain requests
+ * are given up first: a small request for a vector may be paid twice, and a
+ * save that is never read costs more. No line is written here or asked for
+ * again (`react_to_save` and the chat's reply are not touched). The ceilings
+ * hold as for any job. */
+export async function bringBackUnread(db: ReturnType<typeof getDb>, now = new Date(), limit = 100): Promise<number> {
+  const due = await db.execute<{ id: string }>(sql`SELECT j.id FROM background_jobs j WHERE ${broughtBackDue(now)} ORDER BY j.created_at DESC, j.id LIMIT ${limit}`);
+  let back = 0;
+  for (const { id } of due) back += await db.transaction(async tx => {
+    const [job] = await tx.execute<{ kind: string; source_id: string; profile_id: string; indexes: boolean; times: number }>(sql`SELECT j.profile_id, j.type = 'index_embedding' AS indexes, ${triedBefore} + 1 AS times,
+        CASE j.type WHEN 'derive_signals' THEN 'inspiration' WHEN 'derive_review_answer' THEN 'review_answer' ELSE j.payload->>'sourceKind' END AS kind,
+        coalesce(j.payload->>'inspirationId', j.payload->>'answerId', j.payload->>'sourceId') AS source_id
+      FROM background_jobs j WHERE j.id = ${id}::uuid AND ${broughtBackDue(now)} FOR UPDATE OF j SKIP LOCKED`);
+    if (!job) return 0;
+    const mine = sql`profile_id = ${job.profile_id}::uuid AND source_id = ${job.source_id}::uuid AND source_kind = ${job.kind}`;
+    const given = await tx.execute<{ dispatch_family: string }>(sql`UPDATE embedding_index_attempts e SET status = 'stale', finished_at = clock_timestamp()
+      WHERE ${mine} AND e.purpose = 'live' AND e.status IN ('reserved','received','unknown') AND NOT (${stagedCanonicalEmbedding}) RETURNING e.dispatch_family`);
+    const [held] = await tx.execute(sql`SELECT 1 FROM embedding_index_work WHERE ${mine} AND completed_version < requested_version AND failure_code IS NOT NULL`);
+    // Its place in the index asks under a new version, as after a person's own Retry.
+    if (job.indexes || held || given.some(row => row.dispatch_family === 'index')) await tx.execute(sql`SELECT embedding_index_request(w.profile_id, w.source_kind, w.source_id, w.input_scope)
+      FROM (SELECT * FROM embedding_index_work WHERE ${mine} AND completed_version < requested_version FOR UPDATE) w`);
+    await tx.execute(sql`UPDATE background_jobs j SET status = 'pending', attempts = 0, locked_at = NULL, last_error = NULL,
+      run_after = ${now.toISOString()}::timestamptz, updated_at = ${now.toISOString()}::timestamptz,
+      payload = (j.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion','leaseWake','pendingWake'])
+        || jsonb_build_object('broughtBack', jsonb_build_object('requestVersion', j.request_version::text, 'times', ${job.times}::int))
+      WHERE j.id = ${id}::uuid`);
+    return 1;
+  });
+  return back;
+}

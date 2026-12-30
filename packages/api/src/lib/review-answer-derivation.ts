@@ -1,4 +1,5 @@
-import {embedDiscoveryCandidates,commitDiscoveryEmbeddings} from './embedding-discovery.js';
+import {embedDiscoveryCandidates,commitDiscoveryEmbeddings,giveUpDiscoveryEmbeddings} from './embedding-discovery.js';
+import {whileBusy} from './while-busy.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {createEmbeddingClient,embeddingSpaceForClient} from './embedding-provider.js';
 import {requireDerivationEmbedding} from './embedding-policy-wait.js';
@@ -158,7 +159,7 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
   // supports injected synthetic fixtures.
   const candidates:ResolvedCandidate[]=discovery?discovered.statements.map((row,index)=>({statement:row.statement,reason:null,quote:null,quoteSource:null,relatedEvidence:[],embedding:discovery[index]!.embedding})):
     await Promise.all(discovered.statements.map(async row=>({statement:row.statement,reason:null,quote:null,quoteSource:null,relatedEvidence:[],embedding:await embedding.embed(row.statement)})));
-  const result=await db.transaction(async tx=>{
+  const result=await whileBusy(()=>db.transaction(async tx=>{
     await acquireSignalDerivationLock(tx,input.profileId);
     const applied=await applyCandidates(tx,{profileId:input.profileId,inspirationId:null,evidenceOwnerProfileId:input.profileId,
       reviewSource:{answerId:input.answerId,withdrawnSignalIds:new Set(decisions.filter(row=>row.lastExplicit==='unsupported').map(row=>row.signalId)),attach:(transaction,signalId)=>writeReviewEvidence(transaction,material!,signalId)},
@@ -166,5 +167,5 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
     const ids=[...applied.matchedSignalIds,...applied.mintedSignalIds];
     const reading=ids.length?await enqueueTopOfMindRefresh(input.profileId,'signals_changed',tx):undefined;
     await finish(tx,material!,deps,{derived:true,discovered:true,reading,signalIds:ids});await commitDiscoveryEmbeddings(tx,input.profileId,discovery?.map(row=>row.attemptId)??[]);return applied;
-  });return {status:'derived' as const,...result};
+  })).catch(async error=>{await giveUpDiscoveryEmbeddings(db,input.profileId,discovery?.map(row=>row.attemptId)??[]);throw error;});return {status:'derived' as const,...result};
 }
