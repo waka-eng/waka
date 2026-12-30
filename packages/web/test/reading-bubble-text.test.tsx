@@ -30,21 +30,21 @@ const cutWhere = (long: () => boolean) => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 36);
 };
 
-it('is the sentence and one row, and nothing else', async () => {
+it('is the sentence, and what to do about it is one press of its own, and nothing else', async () => {
   const run = vi.fn();
-  await draw({ row: { label: 'See where this came from', run } });
-  expect([...host.children].map(child => child.className)).toEqual(['waka-reading-preview', 'jar-char-bubble-acts']);
+  await draw({ row: { at: 'from', label: 'See where this came from', run } });
+  expect([...host.children].map(child => child.className)).toEqual(['waka-reading-preview', 'waka-hand']);
   expect(words().textContent).toBe(SENTENCE);
-  expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['See where this came from']);
+  expect([...host.querySelectorAll('button')].map(button => [button.getAttribute('aria-label'), button.textContent])).toEqual([['See where this came from', 'From these']]);
   expect(host.querySelector('[data-ground-save], [role="menu"], [aria-haspopup], [aria-expanded]'), 'something opens in the bubble').toBeNull();
   await act(async () => host.querySelector('button')!.click());
   expect(run).toHaveBeenCalledOnce();
-  expect([...host.children].map(child => child.className), 'the press opened something here').toEqual(['waka-reading-preview', 'jar-char-bubble-acts']);
+  expect([...host.children].map(child => child.className), 'the press opened something here').toEqual(['waka-reading-preview', 'waka-hand']);
 });
 
 it('a press on the words does what the row does; a scroll, a hold or a selection does nothing', async () => {
   const run = vi.fn();
-  await draw({ row: { label: 'See where this came from', run } });
+  await draw({ row: { at: 'from', label: 'See where this came from', run } });
   await act(async () => { for (const kind of ['pointerdown', 'pointerup', 'contextmenu']) words().dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true })); });
   expect(run).not.toHaveBeenCalled();
   window.getSelection()!.selectAllChildren(words());
@@ -75,7 +75,7 @@ it('offers no row when there is nothing to do, and the sentence is not a control
   cutWhere(() => false);
   for (const onWhole of [undefined, vi.fn()]) {
     await draw({ onWhole });
-    expect(host.querySelector('.jar-char-bubble-acts, button')).toBeNull();
+    expect(host.querySelector('.jar-char-bubble-acts, .waka-hand, button')).toBeNull();
     expect(words().dataset.opens).toBeUndefined();
     await press(words());
     if (onWhole) expect(onWhole, 'a line in full view opened itself again').not.toHaveBeenCalled();

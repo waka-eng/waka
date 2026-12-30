@@ -7,6 +7,7 @@
  * an inspiration; an agent’s page explains its own memory without asking
  * the person to write into it. Generator drafts are never previewed here.
  */
+import { BubbleActs, useUnderWaka } from "./UnderWaka";
 import { useAgainByItself } from "../lib/again-by-itself";
 import { useEffect, useState, type MutableRefObject } from "react";
 
@@ -44,6 +45,7 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
       walked in (see `PrinciplesOverlay`); its bubble comes with it. */
   heldAt?: { dx: number; dy: number; scale: number } | null;
 }) {
+  const [under, wrap] = useUnderWaka();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const agent = whose === "agent";
   const [phase, setPhase] = useState<Phase>("loading");
@@ -133,7 +135,7 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
      glow around the creature IS the progress, and nothing else measures it. */
   const charge = Math.min(count, GROUND_SEATS) / GROUND_SEATS;
 
-  return (
+  return wrap(
     <section className="waka-ground" aria-label={say(agent ? "worldGroundLabelAgent" : "worldGroundLabel")}>
       <div
         className={`waka-ground-hero${count > 0 ? " waka-ground-hero--stirring" : ""}${count >= GROUND_SEATS ? " waka-ground-hero--ready" : ""}`}
@@ -143,7 +145,7 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
             beside the home screen's: "this also looks different. use exact
             same code ... for both character and the speech bubble." So it
             wears `.jar-char-bubble-body` — the same fill, grain, light and
-            tail — and ends in the same foot row. */}
+            tail — and what it offers stands under WAKA, as there. */}
         <div className="jar-char-bubble-body waka-ground-bubble">
           <span className="jar-char-bubble-reading" role="status"><BreathWords text={line} /></span>
           {/* NO CHAT WITHOUT A THOUGHT (Law 12, 2026-12-28). With the seats
@@ -153,16 +155,17 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
               that is the one act, also when no principle is clear yet; a line
               about when the notes are read next still has none. */}
           {!agent && !readingMessage && onNewSave ? (
-            <span className="jar-char-bubble-acts">
+            <BubbleActs>
               <button type="button" className="jar-char-bubble-act" onClick={onNewSave}>
                 {newSaveLabel ?? say("worldBubbleActAdd")}
               </button>
-            </span>
+            </BubbleActs>
           ) : null}
         </div>
         <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px`, ...(heldAt ? { scale: String(heldAt.scale) } : {}) }}>
           <Companion size={CREATURE_PRESENT} handle={creature} />
         </span>
+        {under}
       </div>
       {/* STRIPPED: the card's definition ("A principle is a guide…"), the
           how line ("When patterns repeat…") and the foot ("Your first

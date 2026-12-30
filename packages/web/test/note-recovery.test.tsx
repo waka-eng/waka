@@ -182,7 +182,7 @@ it.each([[409,'changed_elsewhere'],[400,undefined]] as const)('answered %i while
   if(status===409)S.text='From the other phone.';
   world=await mountWorld(FACTS,{initialEntries:['/'],routerTools:<RouterProbe/>});await settle();
   const said=world.container.querySelector('[data-refused]');expect(said?.querySelector('.jar-char-bubble-reading')?.textContent).toBe('One didn’t save,\nbut it’s all still here.');
-  await act(async()=>said!.querySelector<HTMLButtonElement>('button')!.click());await settle();
+  await act(async()=>world!.container.querySelector<HTMLButtonElement>('.waka-under button')!.click());await settle();
   expect(new URLSearchParams(location.search).get('note')).toBe('agent-note');
   expect(page()?.value).toBe(status===409?'Written with no network.\n\nFrom the other phone.':'Written with no network.');
   await keep();await settle();expect(editToLookAt('owner')).toBeNull();expect(world.container.querySelector('[data-refused]')).toBeNull();
