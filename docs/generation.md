@@ -1619,7 +1619,12 @@ extra run); and a Not quite, run at once (the person is waiting). A settled job 
 seconds) from now with fresh attempts, inside the half minute the home screen
 polls. A pending job keeps its time: a burst's later asks join it, its wake
 is armed once, and no save pulls it earlier than a retry backoff or a budget
-deferral (only a Not quite moves it sooner). A running job is flagged to run
+deferral (only a Not quite moves it sooner, and a save left without a line:
+since 2026-12-30, when the newest save's own line ends `refused`, or is
+kept and not said (`anythingSaid`), nothing else is coming, so its waiting job is made
+due then (`bringHunchForward`): not while a retry or the hour is waited out, not within two windows of the last run,
+not on a still home, and only for a save a reader said is nothing to leave alone. Same job, so no call more for one
+save; one run more at most for a burst that goes on after it). A running job is flagged to run
 once more, a window after the first ask that landed mid-run (the settle reads
 `payload.rerunAfter`, through one helper: every path that clears the flag
 (a settle on success or failure, a lock deferral, a hold, an embedding

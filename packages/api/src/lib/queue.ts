@@ -206,7 +206,9 @@ import { weekReadingJobKey, writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
-import { recordSaveMoment } from './save-moment.js';
+import { anythingSaid, recordSaveMoment } from './save-moment.js';
+import { homeIsStill } from './still-days.js';
+import { clearOfTender } from './tender.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { together } from './together.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
@@ -985,6 +987,39 @@ export async function enqueueHunchAfterCorrection(profileId: string,
   return enqueueProfileHunch(profileId, transaction, { immediate: true });
 }
 
+/** A guess that ran this lately is not brought forward again: at most one more run for one burst. */
+const HUNCH_SOONER_AFTER_MS = 2 * HUNCH_BURST_MS;
+
+/**
+ * NOTHING ELSE IS COMING, SO THE GUESS NEED NOT WAIT (2026-12-30). Five people save one thing each and look at the
+ * page. When the line about it was refused, or is one that is kept and not said, the burst's fifteen seconds were waited out for a second save that nobody
+ * was making. The guess ALREADY queued is made due now: no job is made, so one save costs what it did.
+ * Only when this is still their newest (faster saves stay one run, for the last of them), a reader said it is nothing
+ * to leave alone, home is not still, and the job waits for its burst: a retry or a hold has run or carries its error,
+ * and an hour that is used up is counted again at the claim. `request_version` is every ask's own count: a save that
+ * asked while this waited for the row has moved it, and then this does nothing.
+ * One statement, after the line's own end. If the worker dies before it, the burst's time stands.
+ */
+export async function bringHunchForward(profileId: string, inspirationId: string): Promise<boolean> {
+  const db = getDb();
+  if (await homeIsStill(db, profileId)) return false;
+  /* By the worker's clock, like every ask that is due at once: by the database's it could be a moment ahead of the
+     worker's next look, which would then end and leave the guess to an alarm that keeps time to the minute. */
+  const now = new Date(), at = (ms: number) => sql`${new Date(now.getTime() + ms).toISOString()}::timestamptz`;
+  const rows = await db.execute(sql`
+    UPDATE background_jobs AS job SET run_after = ${at(0)}, updated_at = now()
+    WHERE job.idempotency_key = ${hunchJobKey(profileId)} AND job.profile_id = ${profileId}::uuid
+      AND job.status = 'pending'::background_job_status AND job.attempts = 0 AND job.last_error IS NULL
+      AND job.run_after > ${at(0)} AND job.run_after <= ${at(HUNCH_BURST_MS)}
+      AND (job.started_at IS NULL OR job.started_at < ${at(-HUNCH_SOONER_AFTER_MS)})
+      AND job.request_version = (SELECT asked.request_version FROM background_jobs AS asked WHERE asked.idempotency_key = ${hunchJobKey(profileId)})
+      AND EXISTS (SELECT 1 FROM inspirations AS own WHERE own.id = ${inspirationId}::uuid AND own.profile_id = job.profile_id
+        AND own.memory_excluded_at IS NULL AND ${clearOfTender('own')}
+        AND NOT EXISTS (SELECT 1 FROM inspirations AS newer WHERE newer.profile_id = own.profile_id AND (newer.created_at, newer.id) > (own.created_at, own.id)))
+    RETURNING job.id`);
+  return (rows as unknown as unknown[]).length > 0;
+}
+
 /** A match pass for a person who is free now, or will be at `runAfter` (an
  * ask or a waiting yes lapsing quietly). Only where `WAKA_INTRODUCTIONS=1`;
  * otherwise nothing is enqueued. Keyed per person and reason, so a burst
@@ -1694,6 +1729,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         outcome = await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save, findEchoes: embeddingEchoes(getDb()),
           beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       } finally { await keepMoment(); }
+      /* No line, or one that is kept and not said: the guess is what there is to say of it. Only speed is at stake. */
+      if (outcome === 'refused' || outcome === 'written') await (async () => {
+        if (outcome === 'refused' || !await anythingSaid(getDb(), job.profileId, save)) await bringHunchForward(job.profileId, save);
+      })().catch((error: unknown) => {
+        console.warn('[save-reaction] the guess keeps its time', { reason: error instanceof Error ? error.name : 'unknown' });
+      });
       /* The questions under it, answered while the line is being read. */
       if (outcome === 'written') await answerSaveAhead(job.profileId, save);
       /* After the line is committed, so it never waits on this: the save's

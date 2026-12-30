@@ -36,7 +36,7 @@ import { and, eq, isNull, ne } from 'drizzle-orm';
 
 import { inspirations, saveMoments, type StoredSaveMoment, type StoredSaveMomentOutcome } from '../db/index.js';
 import type { getDb } from './db.js';
-import { readSaveMoment, type SaveMoment } from './save-close.js';
+import { readSaveMoment, type SaveMoment, standingThought } from './save-close.js';
 import { readSaveReaction } from './save-reactions.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -54,6 +54,14 @@ export async function readStoredMoment(db: Pick<Db, 'select'>, profileId: string
   if (!row) return null;
   return { outcome: row.outcome, ...(row.linkedId ? { linkedId: row.linkedId } : {}), ...(row.kept ? { kept: true as const } : {}),
     ...(row.shownAt ? { shownAt: row.shownAt.toISOString() } : {}), ...(row.openedAt ? { openedAt: row.openedAt.toISOString() } : {}) };
+}
+
+/** Whether anything is on the screen after this save: an earlier one beside it, its line, or a question. A line can be
+    kept for a chat and never said (`isShown`), which to the person is the same as none. */
+export async function anythingSaid(db: Db, profileId: string, inspirationId: string): Promise<boolean> {
+  const reaction = await readSaveReaction(db, profileId, inspirationId);
+  if (!reaction) return false;
+  return Boolean(reaction.ask) || Boolean((await readSaveMoment(db, profileId, inspirationId, reaction)).link) || await standingThought(db, profileId, inspirationId, reaction) !== null;
 }
 
 /**
