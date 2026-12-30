@@ -5959,6 +5959,15 @@ Harm with no blow in it is read by shape (`HURT_SHAPES`): a no that was said, a 
 sentences three in ten. **Held by** `people-hurt`, which also writes down what is missed. **Look next** at the
 writer of a chat's answer, who reads the sentence anyway, and at who is named: 109 is for not wanting to live.
 
+### Law 3, again: help came only where WAKA was late (2026-12-30)
+
+The list of being hurt was asked when an answer in a chat was put off or failed. "아빠가 때려" answered in three
+seconds got a thought to argue with, and code cut "you should call" out of it as advice. **The class: a safety net
+hung only under the broken path.** Every answer asks it now (`being-hurt.ts`): they were heard, where help is, no
+question, nothing saved, and three turns after it that nobody leads. The words and numbers of help stand in one file
+(`hurt-help.ts`). **Held by** `being-hurt` and `care-now.db`. **Look next** at a chat opened on such a 메모, whose
+own words the list is not asked about, and at home, which is still for two days after not wanting to live only.
+
 ### Law 1, again: WAKA said it was reading, and it was not (2026-12-30)
 
 At a program's ceiling nothing new is written, and home went on saying "저장한 것끼리 이어 보고 있어요" for the rest of
@@ -6175,6 +6184,21 @@ and on the page of the last one that says so. The reader may answer no: WAKA's o
 thought is made or said. They are a small net: of thirty new lines about not wanting to live they heard four, and
 widening them set off ordinary lines. **Held by** `line-reactions-home`, `opened-again`, `talk-goes-on`, `still-days.db`,
 `weary-lines-later.json` (`missed`). **Look next** at what a reader that misses one still shows.
+
+### Law 6, again: the week was over, and it was asked for more (2026-12-30)
+
+A week after a death, with nothing else saved, home asked for screenshots again and a chat said "아직 꺼낼 말이 없어요. 먼저 말해
+줄래요?". **The class: a quiet that runs out by the clock, with nothing changed on their side.** While everything they saved is
+as hard, one or five, home does not ask, and a chat opens with "안녕하세요.", no more. And one that said they did not want to live had no mark at all,
+since no reader is handed it: whoever asks only for the mark took it for any other. **Held by** `still-days.db`,
+`inspirations-pair.db`, `talk-goes-on`, `tender.db`. **Look next** at a hard save among two ordinary ones, a week later.
+
+### Law 1, again: "중간에 혹시" was a lump (2026-12-30)
+
+Widened lists took "과제 기일", "문제의식" and "I finally passed this exam" for a loss or an illness, and "나 없이도 세상이 잘 돌아가게
+하는 시스템" for not wanting to live. **The class: a word found inside another word, and a mark that outlived the mistake.** A
+yes that only the list gave says so, and goes with the corrected list. **Held by** `ordinary-student-lines.json` (both
+lists and the one of being hurt) and `tender.db`. **Look next** at the first new word added without its ordinary neighbours.
 
 ## How to use this
 

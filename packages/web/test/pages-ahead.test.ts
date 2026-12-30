@@ -48,13 +48,13 @@ const ALL = 10;
 type Link = { rel: string; href: string; onload?: () => void; onerror?: () => void };
 /** What the script asks for: the links it writes, and the reads it sends. `arrive`: how many of those links' files came, in order. */
 const run = (pathname: string, viewer: string | null, landed = ALL, arrive = 0, { url = {}, held = {}, languages = ['en-US'] }: { url?: { search?: string; hash?: string }; held?: Record<string, string>; languages?: string[] } = {}) => {
-  const script = /<script>([\s\S]*?)<\/script>/.exec(build())![1]!, links: Link[] = [], sent: Array<[string, RequestInit]> = [], heard = new Set<(event: object) => void>(), view: { __wakaAsked?: { sent: Record<string, unknown> }; __wakaHello?: { dressed: Promise<boolean>; faces: () => void } } = {};
+  const script = /<script>([\s\S]*?)<\/script>/.exec(build())![1]!, links: Link[] = [], sent: Array<[string, RequestInit]> = [], heard = new Set<(event: object) => void>(), view: { __wakaInvited?: { sheets: string[]; door: string; faces: () => void }; __wakaAsked?: { sent: Record<string, unknown> }; __wakaHello?: { dressed: Promise<boolean>; faces: () => void } } = {};
   runInNewContext(script, { window: view, navigator: { languages, language: languages[0] }, performance: { now: () => 7 }, fetch: (url: string, init: RequestInit) => { sent.push([url, init]); return Promise.reject(new Error('offline')); }, location: { pathname, search: '', hash: '', ...url }, localStorage: { getItem: (key: string) => (key === VIEWER_KEY ? viewer : held[key] ?? null) }, sessionStorage: { getItem: (key: string) => held[key] ?? null },
     document: { addEventListener: (_name: string, hear: () => void) => heard.add(hear), removeEventListener: (_name: string, hear: () => void) => heard.delete(hear), createElement: () => ({}), head: { appendChild: (link: never) => links.push(link) } }, JSON });
   for (let at = 0; at < landed; at++) for (const hear of [...heard]) hear({ target: { tagName: 'LINK' } });
   const app = view.__wakaHello ? 0 : APP.length + 1;
   for (let at = 0; at < arrive; at++) (at % 2 ? links[app + at]!.onerror : links[app + at]!.onload)!();
-  if (!view.__wakaHello) expect(links.slice(0, app - 1).map((link) => `${link.rel} ${link.href}`)).toEqual(APP);
+  if (!view.__wakaHello && !view.__wakaInvited) expect(links.slice(0, app - 1).map((link) => `${link.rel} ${link.href}`)).toEqual(APP);
   return { view, all: links, words: view.__wakaHello ? null : `${links[app - 1]!.rel} ${links[app - 1]!.href}`, links: links.slice(app).map((link) => `${link.rel} ${link.href}`), sent, kept: Object.keys(view.__wakaAsked?.sent ?? {}) };
 };
 const asked = (pathname: string, viewer: string | null, landed = ALL) => run(pathname, viewer, landed).links;
@@ -76,6 +76,18 @@ it('an invitation’s page and words leave with the document, whoever opens it',
     expect(sent.map(([url]) => url)).toEqual(['/api/auth/me', '/api/groups/join/AB12?locale=ko-KR']);
     expect(view.__wakaHello).toBeUndefined();
   }
+  /* Nobody known here: the rules it can meet, and the whole sheet named for later. Known: the app as it always comes. */
+  const newcomer = run('/join/AB12', null, 0), door = newcomer.view.__wakaInvited!.door;
+  expect(door).toMatch(/^\/assets\/door-[0-9a-f]{8}\.css$/);
+  expect(newcomer.view.__wakaInvited!.sheets).toEqual(['/assets/main.css']);
+  const asks = newcomer.all.map((link) => link.href);
+  expect(asks).toContain(door); expect(asks).not.toContain('/assets/main.css');
+  /* The typeface waits until the invitation can be pressed, and then comes at once. */
+  const all = run('/join/AB12', null, ALL, 1);
+  expect(all.links).toEqual(['modulepreload /assets/JoinCohort.js']);
+  all.view.__wakaInvited!.faces();
+  expect(all.all.slice(-FACES.length).map((link) => `${link.rel} ${link.href}`)).toEqual(FACES);
+  expect(run('/join/AB12', known).view.__wakaInvited).toBeUndefined();
   expect(run('/join/', null).sent.map(([url]) => url)).toEqual(['/api/auth/me']);
 });
 it('a slow line has the three lights until the app is drawn, where the waiting screen has them', () => {
@@ -154,6 +166,7 @@ it('the build stops when the hello has grown, and says what is heaviest', () => 
 it('what a release does not change is in files of its own, and the hello’s few words are not among them', () => {
   const at = (id: string) => STEADY.filter((one) => one.test.test(id)).sort((a, b) => b.priority - a.priority)[0]?.name;
   expect(at('\0vite/preload-helper.js')).toBe('loads');
+  expect(at('/x/src/lib/dress.ts')).toBe('loads');
   expect(at('/x/node_modules/.pnpm/react-dom@18/node_modules/react-dom/client.js')).toBe('react');
   expect(at('/x/node_modules/react-router-dom/index.js')).toBe('router');
   expect(at('/x/src/lib/i18n/messages/ko-KR.json')).toBe('words-ko');

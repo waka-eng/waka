@@ -27,7 +27,9 @@ export interface HelloAhead {
   /** Asks for the typeface's files, once nothing else wants the line. */
   faces: () => void;
 }
-declare global { interface Window { __wakaHello?: HelloAhead } }
+/** And for an invitation opened where nobody is known: the app's sheets, which can wait, and what is cut from them for it (`start.ts`). */
+export interface InvitedAhead { sheets: string[]; door: string; /** The typeface's files, once the invitation can be pressed. */ faces: () => void }
+declare global { interface Window { __wakaHello?: HelloAhead; __wakaInvited?: InvitedAhead } }
 
 const HELLO = "hello";
 let standing = false;
@@ -55,6 +57,17 @@ export function whenGone(then: () => void): void { gone = then; }
 let page: Promise<unknown> = Promise.resolve();
 /** What the page a press opens is made of; everything the app only wants later waits for it. */
 export function firstThisPage(coming: Promise<unknown>): void { page = coming.catch(() => undefined); }
+
+let drawn: () => void = () => undefined;
+/** An invitation that never says anything holds the rest back no longer than this. */
+const INVITATION_MS = 15_000;
+/** The app's sheet and the typeface leave once the invitation can be pressed: on a hall's
+    line they went in front of its own words (five phones on one megabit, 2026-12-30). */
+export function firstTheInvitation(coming: Promise<unknown>): void {
+  firstThisPage(new Promise<void>((done) => { drawn = done; setTimeout(done, INVITATION_MS); coming.catch(() => done()); }).then(() => window.__wakaInvited?.faces()));
+}
+/** The invitation says something. */
+export const invitationDrawn = (): void => drawn();
 export const pageIsHere = (): Promise<unknown> => page;
 export const helloStands = (): boolean => standing;
 

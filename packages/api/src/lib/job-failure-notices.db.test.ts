@@ -103,7 +103,7 @@ it('leaves no kind of work out, however many met it', async () => {
 
 it('says one line for all that the daily sweep read again in vain, and one each for the rest', async () => {
   const id = await fixture(), notify = vi.fn(async (_: string, _notice: Parameters<typeof jobFailureDiscordPayload>[0]) => {});
-  const again = (version: number) => t.sql`INSERT INTO background_jobs(profile_id,type,payload,status,last_error,request_version) SELECT profile_id, 'derive_signals', jsonb_build_object('failureDisposition','exhausted','broughtBack',jsonb_build_object('requestVersion','1','times',1,'at',now()::text)), 'failed', 'provider_http_503', ${version} FROM background_jobs WHERE id=${id} RETURNING id`;
+  const again = (version: number) => t.sql`INSERT INTO background_jobs(profile_id,type,payload,status,last_error,request_version) SELECT profile_id, 'derive_signals', jsonb_build_object('failureDisposition','exhausted','sweptAgain',jsonb_build_object('requestVersion','1','times',1,'at',now()::text)), 'failed', 'provider_http_503', ${version} FROM background_jobs WHERE id=${id} RETURNING id`;
   const first = (await again(1))[0]!.id as string; for (let n = 0; n < 40; n++) await again(1);
   await again(2); // Asked for afresh since: ordinary work.
   await deliverTerminalJobNotices(t.db, first, notify); expect(notify).not.toHaveBeenCalled();
@@ -111,7 +111,7 @@ it('says one line for all that the daily sweep read again in vain, and one each 
   await deliverTerminalJobNotices(t.db, undefined, notify); expect(notify).toHaveBeenCalledTimes(3); // Refused: the other two still go, and it is said the next time.
   await deliverTerminalJobNotices(t.db, undefined, notify); await deliverTerminalJobNotices(t.db, undefined, notify);
   expect(notify).toHaveBeenCalledTimes(4);
-  const line = notify.mock.calls[3]![1]; expect(line.diagnostic).toBe('brought_back'); expect(line.reference).toBe(notify.mock.calls[0]![1].reference);
+  const line = notify.mock.calls[3]![1]; expect(line.diagnostic).toBe('swept_again'); expect(line.reference).toBe(notify.mock.calls[0]![1].reference);
   expect(jobFailureDiscordPayload(line).content).toContain('one line for all of them');
   expect((await t.sql`SELECT count(*)::int n FROM background_jobs WHERE status='failed' AND terminal_notice_sent_for IS DISTINCT FROM updated_at`)[0]!.n).toBe(0);
 });
