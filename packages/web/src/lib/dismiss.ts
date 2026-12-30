@@ -120,7 +120,7 @@
  *
  *   HOLDING WORDS SOMEBODY IS PARTWAY THROUGH TYPING — the archive's search
  *   (`components/InspirationSearch.tsx`). A line put in their own words
- *   (`EditLine` in `components/LinePage.tsx`) asks before it is lost. Two others
+ *   (`ReadingDetails`, in the bubble of `components/LinePage.tsx`; no sheet since 2026-12-30) asks before it is lost. Two others
  *   stood here: the room form (`space-kinds/GroupPanel.tsx`), gone with
  *   rooms, and the agent's name sheet (`Home.tsx`), deleted on 2026-10-15
  *   because nothing could open it — its only opener went with the new-place

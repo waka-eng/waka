@@ -6,6 +6,7 @@ export type BroughtAnswer = 'picked' | 'passed' | 'sent' | 'did' | 'still' | 'go
 export interface BroughtItem { id: string; words: string; savedAt: string; answer: BroughtAnswer | null }
 /** One of their own brought back to them, or a few to go through (`api/lib/brought-back.ts`). */
 export interface BroughtBack { kind: BroughtKind; groupId: string | null; items: BroughtItem[];
+  /** `week`: what the program is called. */ program?: string;
   /** `week`: the week's reading, or null where they can ask for one. */ reading?: Pick<ApiWeekReading, 'id' | 'body' | 'verdict' | 'novelty'> | null }
 
 /** The start of their own day, from their clock. */
