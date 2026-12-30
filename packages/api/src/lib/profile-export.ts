@@ -277,7 +277,7 @@ export const LEFT_OUT: Record<string, string> = {
   appleUsedNonces: "signing in", cliLoginCodes: "signing in", mobileLoginCodes: "signing in", webauthnChallenges: "signing in", loginFailures: "signing in, by a hash and no person", signupAdmissions: "signing in, before there is a person",
   guestStarts: "counts of first visits, no person", guestKeepAttempts: "a counter against misuse",
   /* counters and money */
-  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", cohortModelSpend: "what WAKA paid, no words",
+  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", accountTranscriptionLimits: "a counter against misuse", cohortModelSpend: "what WAKA paid, no words",
   /* made again from what is in the file */
   inspirationEmbeddings: "numbers made from their words", signalEmbeddings: "numbers made from their words", introductionThemeVectors: "numbers made from WAKA's own phrases",
   profileEmbeddingIndexes: "bookkeeping of those numbers", embeddingIndexWork: "bookkeeping of those numbers", embeddingIndexAttempts: "bookkeeping of those numbers",
@@ -290,6 +290,7 @@ export const LEFT_OUT: Record<string, string> = {
   groupMoments: "the program's own schedule", cohortGroupings: "the program's own list of teams, buses and tours", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",
   broadcastItems: "authored list items belong to a shared list, not a profile", accountActivityDays: "daily aggregate activity date, no words",
+  adminAnalyticsSnapshots: "daily suppressed aggregate counts, no person in it", adminDirectoryReads: "admin audit log of directory reads, no private memory",
 };
 
 const PROFILE_FIELDS = { id: t.profiles.id, name: t.profiles.name, type: t.profiles.type, createdAt: t.profiles.createdAt, avatarUrl: t.profiles.avatarUrl, preferredLocale: t.profiles.preferredLocale, seasonZone: t.profiles.seasonZone,

@@ -29,7 +29,7 @@ import { timeOf } from '../lib/words';
     sentence. The words are chosen where they are rendered, so a locale
     change re-renders them; a function returning English could not. */
 function pendingLine(row: ApiAttachmentTranscript): MessageKey | null {
-  if (row.status === 'pending') return 'worldTranscriptTranscribing';
+  if (row.status === 'pending') return row.reason === 'audio_daily_limit' ? 'worldTranscriptLater' : 'worldTranscriptTranscribing';
   if (row.reason === 'audio_no_speech') return 'worldTranscriptNoSpeech';
   if (row.reason === 'audio_too_long') return 'worldTranscriptTooLong';
   if (row.reason === 'audio_too_large_to_transcribe') return 'worldTranscriptTooLarge';

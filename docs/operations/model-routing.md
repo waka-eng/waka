@@ -113,10 +113,11 @@ without recounting the approved monitoring cost envelope.
   fails on any new unpinned request). The worker decodes a bounded derivative for
   inference and retains the original file. A transport failure does not
   trigger a second paid provider request.
-- Audio transcription uses OpenRouter Gemini 2.5 Flash with Google AI Studio
-  pinned. It retains validated original audio, preserves the original
-  language, and bounds accepted transcript length. Input limits and worker
-  retry policies do not establish a dollar cap.
+- Audio transcription uses OpenRouter Gemini 3.5 Transcribe with Google AI
+  Studio pinned. It retains validated original audio, preserves the original
+  language, and bounds accepted transcript length. Each account has an hour of
+  recordings written out per 24 hours; more waits. That bounds length, about
+  US$0.36 an account a day at the measured price, and is not a dollar cap.
 - Active Embedding2 uses OpenRouter with pinned Google AI Studio
   `google/gemini-embedding-2`. It preserves the exact input format and 768
   finite nonzero raw dimensions. It keeps its own namespace. Historical
