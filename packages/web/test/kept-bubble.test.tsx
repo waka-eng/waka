@@ -100,6 +100,8 @@ beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { I
 const EARLIER = { id: 'kept', words: 'The moon on the lake, quiet again', photoId: null, savedAt: new Date(Date.now() - 9 * 86_400_000).toISOString() };
 const OTHER = { id: 'other', words: '의자를 고치던 할아버지', photoId: null, savedAt: new Date(Date.now() - 40 * 86_400_000).toISOString() };
 const REACTION = 'Gluing the chair and the quiet lake, both slow work.';
+/** The earlier one alone, which the server names once both are judged. */
+const ALONE = { save: EARLIER, why: null };
 const linked = (why: string | null = REACTION): SaveReaction => why
   ? { phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why }, ask: null }
   : { phase: 'none', outcome: 'link_only', link: { save: EARLIER, why: null } };
@@ -143,8 +145,10 @@ describe('how long the bubble stays', () => {
       const total = reactionLooks(media).reduce((sum, wait) => sum + wait, 0);
       expect(total).toBeGreaterThan(REACTION_WAIT_MS - 6_000); expect(total).toBeLessThanOrEqual(REACTION_WAIT_MS);
     }
-    expect(lookedEnough({ phase: 'pending', candidates: [EARLIER] }, KEPT_STAY_MS)).toBe(true);
-    expect(lookedEnough({ phase: 'pending', candidates: [EARLIER] }, KEPT_STAY_MS - 1)).toBe(false);
+    expect(lookedEnough({ phase: 'pending', candidates: [EARLIER], link: ALONE }, KEPT_STAY_MS)).toBe(true);
+    expect(lookedEnough({ phase: 'pending', candidates: [EARLIER], link: ALONE }, KEPT_STAY_MS - 1)).toBe(false);
+    /* Not both judged yet (2026-12-30): the server names none, and it waits on. */
+    expect(lookedEnough({ phase: 'pending', candidates: [EARLIER] }, KEPT_STAY_MS)).toBe(false);
     expect(lookedEnough({ phase: 'pending', candidates: [] }, REACTION_WAIT_MS)).toBe(false);
   });
 });
@@ -181,7 +185,9 @@ describe('what follows "Saved"', () => {
     expect(savedMoment(linked(null))).toEqual({ kind: 'link', save: EARLIER, why: null, kept: false });
     /* The promise kept (2026-12-26): the server says the earlier save was the first of its kind. */
     expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, ask: null })).toEqual({ kind: 'link', save: EARLIER, why: null, kept: true });
-    expect(savedMoment({ phase: 'pending', candidates: [OTHER, EARLIER] }, true)).toEqual({ kind: 'link', save: OTHER, why: null, kept: false });
+    expect(savedMoment({ phase: 'pending', candidates: [OTHER, EARLIER], link: { save: OTHER, why: null } }, true)).toEqual({ kind: 'link', save: OTHER, why: null, kept: false });
+    /* 2026-12-30: nobody has said that it is nothing to leave alone, so it goes with nothing. */
+    expect(savedMoment({ phase: 'pending', candidates: [OTHER, EARLIER] }, true)).toBeNull();
   });
   it('never asks beside a save, and says "first" only when the server did', () => {
     const ask = { question: 'The chair, or the gluing?', options: ['The chair', 'The gluing'] };
@@ -702,7 +708,7 @@ it('stands the new save with the earlier one on its page, the words they share l
 });
 
 it('ends a looking that outlasts the bubble\'s patience in the first save it was going through', async () => {
-  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [OTHER, EARLIER] });
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [OTHER, EARLIER], link: { save: OTHER, why: null } });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(500, 8);
@@ -1033,7 +1039,7 @@ it('a look that fails once or twice goes on, and a report says which words were 
   expect(reported()).toEqual([['new-save', REACTION]]);
   world.unmount(); vi.mocked(markReactionSaid).mockClear();
   /* no answer again and again: the earlier save alone, and the report claims no line */
-  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER] }).mockRejectedValue(new Error('gone'));
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER], link: ALONE }).mockRejectedValue(new Error('gone'));
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.'); await settle(500, 12);
   expect(bubble()).toContain('This one came to mind.');

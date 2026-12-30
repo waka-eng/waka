@@ -72,11 +72,13 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
   if (!ids.length) return { saves: [], own: null };
   const [materials, photos] = await together(() => loadSaveMaterials(db, profileId, [inspirationId, ...ids]), () => firstPhotos(db, profileId, ids));
   const opened = materials.get(inspirationId);
+  /* Nothing is laid beside one WAKA leaves alone, and none of those is laid beside another (`tender.ts`). */
+  if (opened && isTender(opened)) return { saves: [], own: null };
   /* The stored line is the basis only for the one save it is about, and only
      while it still stands as a link between the two (`judgeSaveLink`). */
   const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, early) : null;
   const saves = eachOnce(ids.flatMap((id) => {
-    const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null;
+    const save = materials.get(id), shown = save && !isTender(save) ? asShown(save, photos.get(id) ?? null) : null;
     return shown ? [opened ? litBeside(opened, save!, shown, id === cited[0] ? stands : null, id === cited[0] ? reaction?.standsOn : null) : shown] : [];
   }), wordsAlone).slice(0, CLOSE_SAVES_SHOWN);
   return { saves, own: opened && saves.length ? { words: shownWords(opened) } : null };
@@ -163,6 +165,12 @@ export function litBeside(own: SaveMaterial, earlier: SaveMaterial, shown: Close
  * memory shows nothing rather than a line the person cannot check. No model
  * and no vectors: the closeness bar was decided when the line was written.
  */
+/** Read by a reader and no. That a new save goes with an earlier one is said only where it is (2026-12-30): when
+    the call that writes the line failed nobody had judged it, and home joined it to another all the same. The
+    earlier one, shown alone, is held to the same. In a written line it may be one nobody has judged, if our lists
+    find nothing in it (`loadLiftable`): what was saved before `tender.ts` is never judged no, and its writer read both. */
+const judgedNo = (...saves: readonly SaveMaterial[]) => saves.every(save => save.tender === false);
+
 export interface ShownSaveLink { save: CloseSave; why: string; own: OwnShown }
 
 export async function readSaveLink(db: Db, profileId: string, inspirationId: string, reaction: StoredLine & { connectsTo: readonly string[] } | null): Promise<ShownSaveLink | null> {
@@ -171,7 +179,7 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   const [materials, photos, early, no] = await together(() => loadLiftable(db, profileId, [inspirationId, to]), () => firstPhotos(db, profileId, [to]), () => amongFirst(db, profileId, inspirationId),
     () => refusedElsewhere(db, profileId, reaction));
   const own = materials.get(inspirationId), earlier = materials.get(to);
-  if (!own || !earlier || isRefused(reaction.line, no)) return null;
+  if (!own || !earlier || !judgedNo(own) || isRefused(reaction.line, no)) return null;
   const why = lineOverEarlier(own, earlier, reaction.line, early);
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
   return save && why ? { save: litBeside(own, earlier, save, why, reaction.standsOn), why, own: { words: shownWords(own) } } : null;
@@ -249,7 +257,8 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
     const shown = save && tier !== null ? asShown(save, photos.get(id) ?? null) : null;
     return shown ? [{ shown: litBeside(made, save!, shown, null), tier: tier!, at }] : [];
   }).sort((a, b) => a.tier - b.tier || a.at - b.at), (row) => wordsAlone(row.shown)).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
-  const first = candidates[0];
+  /* What the looking may end in, with no line: `judgedNo`. */
+  const first = candidates.find(row => judgedNo(made, materials.get(row.id)!));
   if (!first) return nothing(candidates, near);
   return { candidates, comparing, near, own: { words: shownWords(made) },
     link: { save: first, why: null, ...(await promiseKept(db, profileId, inspirationId, first.id) ? { keptPromise: true as const } : {}) } };

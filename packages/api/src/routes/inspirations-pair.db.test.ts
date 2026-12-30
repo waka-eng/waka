@@ -251,6 +251,12 @@ describe('home is still that day and the next (`lib/still-days.ts`)', () => {
     expect(await still(spoke)).toEqual({ still: true }); expect(await spoke.pair(), 'a game after such a talk').toBeNull();
     await t.sql`UPDATE conversation_messages SET created_at = now() - interval '49 hours' WHERE conversation_id=${id}`; expect(await still(spoke)).toEqual({ still: false });
   });
+  it('leaves asking for more to another day once a reader judged one of today, and says no more than that', async () => {
+    const p = await person(); await p.game();
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,tender) VALUES (${p.profileId},'할머니 방 시계가 멈춰 있었다',true) RETURNING id`; expect(await still(p)).toEqual({ still: false, later: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '25 hours' WHERE id=${row!.id}`; expect(await still(p)).toEqual({ still: false });
+    const key = await person({ keyScoped: true }); expect((await key.app.request('/api/inspirations/still')).status).toBe(403);
+  });
   it('once they answer the question so, and neither before it nor where they named the exam', async () => {
     const heard = await person(); await talk(heard.profileId, ['user', '옥상 문 열려 있나 보고 왔어'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko} 어느 쪽이든, 109는 밤낮없이 언제든 받아요.`]); expect(await still(heard), 'asked, and not answered').toEqual({ still: false });
     const told = await person(); await talk(told.profileId, ['user', '옥상 문 열려 있나 보고 왔어'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '사는 거']); expect(await still(told)).toEqual({ still: true });
