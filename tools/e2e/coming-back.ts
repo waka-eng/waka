@@ -67,7 +67,7 @@ import { launchChromium } from "./browser";
 import { settleAfterArrival } from "./arrival";
 import { saveAnInspiration } from "./keep";
 
-const DEFAULT_BASE = "http://127.0.0.1:3010";
+const DEFAULT_BASE = "http://localhost:3010";
 
 const WORDS = `(() => {
   const all = document.querySelectorAll(".jar-word");

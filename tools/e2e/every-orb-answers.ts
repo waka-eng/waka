@@ -63,7 +63,7 @@ import { settleAfterArrival } from "./arrival";
 import { aimAt, readOrbs, type Orb } from "./orbs";
 import { saveAnInspiration } from "./keep";
 
-const DEFAULT_BASE = "http://127.0.0.1:3010";
+const DEFAULT_BASE = "http://localhost:3010";
 const MEMORY = ".jar-panel-text";
 
 /**

@@ -34,7 +34,7 @@
 import { launchChromium } from "./browser";
 import { settleAfterArrival } from "./arrival";
 
-const DEFAULT_BASE = "http://127.0.0.1:3010";
+const DEFAULT_BASE = "http://localhost:3010";
 
 /** Screens the character has to be the same creature on. */
 const SCREENS: Array<[number, number]> = [

@@ -479,7 +479,7 @@ async function walk(browser: Browser, view: View, negative: boolean): Promise<Fi
     });
   }
   const page = await ctx.newPage();
-  const base = process.env.WAKA_BASE_URL ?? "http://127.0.0.1:3010";
+  const base = process.env.WAKA_BASE_URL ?? "http://localhost:3010";
 
   await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2_000);
