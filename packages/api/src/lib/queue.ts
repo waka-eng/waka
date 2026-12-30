@@ -2572,7 +2572,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       job.profile_id AS "profileId",
       job.type,
       CASE WHEN jsonb_typeof(job.payload) = 'object'
-        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion','broughtBack']
+        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion','sweptAgain']
            ELSE job.payload END AS payload,
       job.payload->'lockDeferral' AS "lockDeferral",
       job.payload->>'terminalRecoveryVersion' AS "terminalRecoveryVersion",
