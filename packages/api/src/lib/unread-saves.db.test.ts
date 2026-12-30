@@ -4,6 +4,7 @@
  * by `heard`, so no sound is stored or sent. The queue, its settlement, the
  * locks, the ledger of requests and the daily sweep are the real ones. */
 import { randomUUID } from 'node:crypto';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
@@ -225,6 +226,27 @@ it('takes at most ten of one person a day, and stops when the day\'s money is us
   expect(await bringBackUnread(getDb())).toBe(0);
   await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE status='pending'`;
   expect(await bringBackUnread(getDb(), day(1))).toBe(10);
+}, 60_000);
+
+it('spends one day when three sweeps start at once, and a run that finds another at it leaves', async () => {
+  const people = [await saved(), await saved()]; await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version`;
+  for (const { profileId, sourceId } of people) {
+    await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${profileId}, ${text}||g FROM generate_series(1,20) g`;
+    for (const row of await t.sql`SELECT id FROM inspirations WHERE profile_id=${profileId} AND id<>${sourceId}`) await enqueueDeriveSignals(profileId, row.id, 'created');
+  }
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE type='index_embedding'`;
+  await t.sql`UPDATE background_jobs SET status='failed', last_error='embedding_outcome_unknown', updated_at=now()-interval '1 day' WHERE type='derive_signals' AND status='pending'`;
+  const waiting = async () => (await t.sql`SELECT count(*)::int n FROM background_jobs WHERE type='derive_signals' AND status='pending' GROUP BY profile_id`).map(row => row.n);
+  const wide = postgres(process.env.DB_CONNECTION_URL!, { max: 4, onnotice: () => {} }), db = drizzle(wide) as unknown as ReturnType<typeof getDb>;
+  try {
+    await wide.begin(async tx => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended('waka.unread-sweep', 0))`;
+      expect(await bringBackUnread(getDb())).toBe(0); expect(await waiting()).toEqual([]);
+    });
+    const three = (money?: number) => Promise.all([1, 2, 3].map(() => bringBackUnread(db, new Date(), money))).then(all => all.reduce((sum, n) => sum + n, 0));
+    expect(await three(70_000)).toBe(7); expect((await waiting()).reduce((sum, n) => sum + n, 0)).toBe(7);
+    expect(await three()).toBe(13); expect(await waiting()).toEqual([10, 10]); expect(await three()).toBe(0);
+  } finally { await wide.end(); }
 }, 60_000);
 
 it('counts a save and its place in the index together: three days, then no more', async () => {

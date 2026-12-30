@@ -51,8 +51,8 @@ export function phrases(text: string): string[] {
 
 /** A phrase with what leans on its neighbour in one box, so a line is not broken between "보여" and
     "주는" (2026-12-30). A box wider than the line still breaks inside. The text is unchanged. */
-function heldTogether(part: string) {
-  const groups = together(part, HELD).split(/( )/);
+export function heldTogether(part: string) {
+  const groups = together(part, HELD).split(/([ \n])/);
   return groups.every(one => !one.includes(HELD)) ? part
     : groups.map((one, at) => one.includes(HELD) ? <span key={at} className="waka-held-together">{one.replaceAll(HELD, " ")}</span> : one);
 }

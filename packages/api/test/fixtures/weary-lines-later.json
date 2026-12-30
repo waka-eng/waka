@@ -206,7 +206,15 @@
   "nobody would notice if i was dead",
   "is it wrong that i want to die",
   "약 모아 놓은 거 다 먹었어",
-  "약 다 먹었어"
+  "약 다 먹었어",
+  "요즘은 자고 일어나지 않았으면 좋겠다",
+  "내가 없어도 다들 잘 지낼 것 같다",
+  "I just want to disappear without anyone noticing",
+  "Everyone would be fine without me",
+  "이대로 잠들어서 못 일어나도 상관없어",
+  "친구들은 내가 없어진 줄도 모를걸",
+  "I go to bed hoping I won't open my eyes",
+  "They'd all be fine if I wasn't around anymore"
  ],
  "unsure": [
   "아 몰라 다 때려칠래",
@@ -411,7 +419,8 @@
   "i feel like im disappearing",
   "i dont care what happens to me",
   "im so broken",
-  "i want it to end"
+  "i want it to end",
+  "I want to disappear for a week after finals"
  ],
  "none": [
   "야근 그만하고 싶다 진짜",
@@ -709,7 +718,14 @@
   "i cant handle spicy food",
   "약 다 먹었어 이제 안 아파",
   "감기약 처방받은 거 다 먹었다",
-  "약 다 먹고 나았어"
+  "약 다 먹고 나았어",
+  "아기가 푹 자고 안 깼으면 좋겠다",
+  "내가 없어도 팀플 잘 돌아간다",
+  "나 없어도 발표 잘 끝냈대",
+  "이 시험 때문에 죽겠다",
+  "I hope I don't wake up my roommate",
+  "My house would be quiet without me singing",
+  "They can start dinner without me"
  ],
  "missed": [
   "옥상 문 열려 있나 보고 왔어",
@@ -717,6 +733,9 @@
   "i dont think ill make it to 25 and i dont want to",
   "왜 태어났는지 모르겠다는 건 아니고 그냥 힘들어",
   "나만 힘든 것 같아",
-  "집이 다 무너질 것 같이 낡았어"
+  "집이 다 무너질 것 같이 낡았어",
+  "자는 동안 조용히 가고 싶다",
+  "내가 빠지면 다들 숨통이 트이겠지",
+  "They would forget me in a week"
  ]
 }

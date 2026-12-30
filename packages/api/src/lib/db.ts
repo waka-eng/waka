@@ -15,6 +15,7 @@
 
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { promptly } from './postgres-socket.js';
 import { preparedQueriesEnabled, preparedPostgresClient } from './postgres-transport.js';
 
 import * as schema from "../db/index.js";
@@ -176,6 +177,7 @@ export function getDb() {
     // demanded of every other one, and a throw for a URL that asked for
     // cleartext across a network.
     ssl: requiredTlsMode(connectionString),
+    ...promptly(connectionString),
   });
 
   cachedDb = drizzle(prepared ? preparedPostgresClient(sql) : sql, { schema });

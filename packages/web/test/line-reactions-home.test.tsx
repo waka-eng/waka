@@ -111,7 +111,9 @@ it('🔥, and they chose: the row says what, and opens that talk and no other (2
   noteTried(VIEWER_ID, talk(Date.now(), TRY, 'ok', 'Phone off at nine')); await back();
   expect(rowSays()).toBe('Today: Phone off at nine'); expect(row().dataset.invites).toBe('chat');
 });
-const HERE = 'I’m here.', asks = () => all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open, .jar-char-line-go');
+const HERE = 'I’m here.', asks = () => all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open, .jar-char-line-go').filter(one => one.textContent !== WAY);
+/** The one thing to press in those days (2026-12-30): somebody who answers. Under the bubble, not in it. */
+const WAY = 'See who you can call', way = () => all('.waka-under .jar-char-bubble-act').map(one => one.textContent);
 it('that day and the next: the thought may stand, and WAKA says that it is here; not one of the five, no row, not what they chose for today', async () => {
   world = await mountWorld(FACTS); STATE.reaction = { kind: 'try', at: new Date(Date.now()).toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } }; world.unmount();
   world = await mountWorld(FACTS); await settle(); expect(world.container.textContent).toContain('Today: Phone off at nine'); world.unmount();
@@ -184,6 +186,8 @@ describe('that day and the next', () => {
     STATE.reading = false; STATE.hunch = { id: 'h', body: 'Do you want the evening back?', inspirationIds: ['six'], status: 'pending' }; API.still.mockResolvedValue(true);
     world = await mountWorld(FACTS, { still: true }); await settle();
     expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]); expect(asks()).toHaveLength(0);
+    expect(way()).toEqual([WAY]); await press(all('.waka-under .jar-char-bubble-act')[0]!); await settle(2);
+    expect(document.querySelector('.waka-there'), 'the press went nowhere').not.toBeNull();
   });
   it('a line that gives them something to do stands aside: for a plain one of the same reading, or for none', async () => {
     STATE.lead = 'Set one alarm for eight tonight.'; STATE.second = 'You keep a door open and call it rest.';
@@ -196,7 +200,7 @@ describe('that day and the next', () => {
   it('an early thought is not to be pressed either', async () => {
     STATE.reading = false; STATE.hunch = { id: 'h', body: 'You trust whoever gives up an evening.', inspirationIds: ['six'], status: 'pending' }; API.still.mockResolvedValue(true);
     world = await mountWorld(FACTS, { still: true }); await settle();
-    expect(line()).toBe(STATE.hunch.body); expect(asks()).toHaveLength(0);
+    expect(line()).toBe(STATE.hunch.body); expect(asks()).toHaveLength(0); expect(way(), 'none under a thought that stands').toEqual([WAY]);
   });
   it('a new chat opens empty, and nothing is said of why; on any other day it brings the thought', async () => {
     world = await mountWorld(FACTS); await settle(); await newChat(); expect(STATE.opener).toMatchObject({ ask: LINE }); world.unmount(); await act(async () => { history.replaceState(null, '', '/'); });
@@ -209,6 +213,7 @@ describe('that day and the next', () => {
     expect(says()).toBe(HERE); expect(asks()).toHaveLength(0);
     API.still.mockResolvedValue(false); await act(async () => { wordsChanged(); }); await settle(2);
     expect(says()).not.toBe(HERE); expect(five()).toHaveLength(5);
+    expect(way(), 'it stayed after').not.toContain(WAY);
   });
   it('not heard yet on this device: the thought stands at once and what asks waits, for two seconds and no longer', async () => {
     let answer = (_: boolean): void => undefined; API.still.mockImplementation(() => new Promise(done => { answer = done; }));

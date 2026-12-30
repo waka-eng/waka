@@ -142,7 +142,7 @@ import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-an
 import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
-import { useProfileListViews } from '../lib/list-view-state';
+import { atTheirOwn, useProfileListViews } from '../lib/list-view-state';
 import { useInspirationProcessing } from '../lib/use-inspiration-processing';
 import { useAuthoredSave, type AuthoredSaveIntent } from '../lib/use-authored-save';
 import { useInspirationDraft } from '../lib/use-inspiration-draft';
@@ -4521,10 +4521,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* WITH NO READING YET: what is true now (2026-12-30). One save has nothing to
      connect to, and two stand still between readings; it says it is looking only
      while something of theirs is being read. Else it has them, and asks for
-     nothing, in the same words whatever the save was about. */
+     nothing, in the same words whatever the save was about. One waiting on the phone for the
+     network is one they have saved: home had asked for "just one" over it. */
   const beingRead = readingRefresh.busy || sourceProcessing.phase === 'queued' || sourceProcessing.phase === 'processing';
   const savedInAll = (inspirations?.length ?? 0) + fieldBeyond;
-  const personalResting = !savedInAll ? 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
+  /* and until the list has it: for a second between the two it asked again */
+  const waitedFor = useRef<string | null>(null);
+  if (savedInAll) waitedFor.current = null; else if (outbox.waiting) waitedFor.current = storageScope?.profileId ?? null;
+  const firstOnItsWay = !savedInAll && waitedFor.current !== null && waitedFor.current === (storageScope?.profileId ?? null);
+  const personalResting = !savedInAll ? firstOnItsWay ? 'worldPersonalResting' : 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
     : say(personalResting);
@@ -6336,7 +6341,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      glasses the onboarding question wore. The bar is where it is answered
      (`data-invites="save"` lights it). Glasses otherwise stay the review's
      alone (2026-11-09). */
-  const asksForFirst = !saveUnderway && !stillDays && !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
+  const asksForFirst = !saveUnderway && !firstOnItsWay && !stillDays && !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
     !askToImport && !importRun && !lead && !hunch && !canOfferReview && companionPrompt === 'reading';
   /* Before it asks for one of theirs it offers one of its own, once (`SecretAsk`), without glasses. */
   const secret = useSecret(storageScope, { asks: asksForFirst, writing: mouthOpen, offline });
@@ -6583,6 +6588,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      that made it, so where the browser wants the microphone started inside a
      gesture it stands ready in the note's bar instead, as it does after a
      wind back (`sayIntoNewNote`). */
+  const openedOverRef = useRef<string | null>(null);
   const handedRef = useRef({ screenshotIntoNewNote, sayIntoNewNote, startNewInspiration });
   useEffect(() => {
     if (!savedAsItEnded.current || phase !== 'ready' || !composerDraft.ready) return;
@@ -6594,6 +6600,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (phase !== 'ready' || !composerDraft.ready) return;
     const press = takeHandedToHome();
     if (!press) return;
+    if (appliedViewKey.current !== latestViewKey.current) openedOverRef.current = latestViewKey.current;
     if (press.groupId) setNoteCohortId(press.groupId);
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
@@ -7550,6 +7557,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const keptHelp = keptMoment?.kind === 'help' ? keptMoment : null;
   /** The line is over once they leave home for the page, which still puts the emergency number first. */
   const [justDone, setJustDone] = useState(false);
+  const toSomebody = () => viewNavigation.write({ ...EMPTY_VIEW, open: 'there' });
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
   /** The one line said in place of "Saved": why the two connect, or that
       there is nothing like it yet. An earlier save with no line
@@ -9084,7 +9092,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     linkedReflectionRef.current = null;
     setReflectOpen(false); setSelectedId(null); setDetachedInspiration(null);
     setSeek(desired.find ? viewNavigation.query : null);
-    setMouthOpen(desired.compose);
+    /* THE ARRIVAL A HANDED PRESS OPENED THE NOTE OVER CLOSES NOTHING (January 10 walked, 2026-12-30).
+       Home ready and its draft ready in one turn, this pass ran after the press and shut the note it had just
+       opened; the note came back a moment later, but a closed note stops the microphone, so a voice pressed in
+       a talk was an empty page. */
+    if (desired.compose || openedOverRef.current !== key) setMouthOpen(desired.compose);
+    openedOverRef.current = null;
     const finish = () => { if (current()) { appliedViewKey.current = key; appliedViewHref.current = hrefAt; restoringViewRef.current = false; canonicalizeViewRef.current = true; setViewSettled((value) => value + 1); } };
     const run = async () => {
       if (!current()) return;
@@ -9352,8 +9365,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const own = offline ? undefined : freshPrinciple();
     if (own) { passedOver.current.add(own.id); if (own.asks?.length) chatOnPrinciple(own); else chatOn({}, own.id); return; }
     /* Saves, no thought from them yet and no talk before: WAKA says that it has none, and
-       hands it over. Not where an earlier talk stands and is not asked about: it may be a hard one. */
-    if (!offline && !standingAsAgent && !earlierChat && !notes?.length && !lead && !hunch && inspirations?.length) { chatOn({ empty: true, greets: { line: 'worldTalkNothingYet' } }); return; }
+       hands it over. Not where an earlier talk stands and is not asked about: it may be a hard one. Nor after
+       something hard they saved: the chat opens silent. */
+    if (!offline && !standingAsAgent && !earlierChat && !notes?.length && !lead && !hunch && inspirations?.length && mayAskForMore) { chatOn({ empty: true, greets: { line: 'worldTalkNothingYet' } }); return; }
     if (another) chatOn({ empty: true }); else openTalk(null); };
   /** The answers to "이어서 할까요?". That very chat, or what a new one brings today. */
   const greetsWith = (greets: { line: MessageKey; talk?: string } | undefined) => greets && { line: say(greets.line),
@@ -9929,7 +9943,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      over the dimmed home, growing out of whatever was pressed
      (`SavesOverlay`). */
   const savesOpen = viewNavigation.view?.open === 'saves';
-  const openSheet = useCallback(() => { raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome]);
+  const openSheet = useCallback(() => { atTheirOwn(listViews.inspirations); raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome, listViews.inspirations]);
 
   /* ═══ THE NOTE BAR'S PARTS (design E3, Writing, PhotoNote) ═══════════════
      They stood in the dock's middle group; the notepad draws them now, in a
@@ -11956,6 +11970,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {hereAlone && saysHere ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body"><span className="jar-char-bubble-reading"><BreathWords text={say('stillHere')} /></span></span>
+              {/* The way to somebody who answers, for as long as home is still (2026-12-30): an hour after "아빠가 때려" it was gone. */}
+              <BubbleFoot row={{ label: say('thereRow'), run: toSomebody }} />
             </div>
           ) : null}
           {!introSays && readingPlaceFree && !hereAlone ? (
@@ -12607,7 +12623,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               what they can feel about it, held out by WAKA in a curve, and where it asks, the answer. */}
           <div className="waka-under" data-jar-chrome="1" data-jar-interactive="1">
             <div ref={setUnderWaka} className="waka-under-acts" />
-            {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
+            {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <>
+              <p className="waka-feel-says">{say('stillHere')}</p>
+              {savedUp && keptHelp ? null : <span className="waka-here-way"><button type="button" className="jar-char-bubble-act" onClick={toSomebody}>{say('thereRow')}</button></span>}
+            </> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
             <FeelFive of={feltHeld?.body ?? null} going={dissolving} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
             {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}

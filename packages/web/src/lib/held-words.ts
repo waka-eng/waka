@@ -7,8 +7,9 @@ const CLINGS = /^(?:안|못|잘|더|또|꼭|다|그|이|저|내|제|네|새|첫|
 const LEANS = /^(?:[옆앞뒤위밖속곁끝때것거걸게수데줄번분시년달곳쯤]\p{L}?|ones?|it|them|주는|주고|준|줄|줬\p{L}*|보는|보고|보기|보자|볼까|봐야지|본다|싶\p{L}*|않\p{L}*|있기|있다|있을\p{L}*|말고|말기)$/u;
 const clings = (word: string, next: string) => CLINGS.test(word) || (/^[가-힣]$/u.test(word) && !LEANS.test(word)) || LEANS.test(next);
 
-/** Words that must stay on one line, held together: `held` stands where a line may not be broken. */
-export const together = (words: string, held: string): string => {
-  const parts = words.split(" ");
+/** Words that must stay on one line, held together: `held` stands where a line may not be broken.
+    A break somebody wrote is one: "한 말이든,\n하나만" held as a pair stood as two rows in the middle of a line. */
+export const together = (words: string, held: string): string => words.split("\n").map(line => {
+  const parts = line.split(" ");
   return parts.map((word, i) => i + 1 < parts.length ? word + (clings(word, parts[i + 1]!) ? held : " ") : word).join("");
-};
+}).join("\n");

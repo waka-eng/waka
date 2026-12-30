@@ -19,9 +19,10 @@ const guess = (id: string, body: string, saves: string[], more: Partial<ApiHunch
 const heard = (first: ApiHunch, ...others: ApiHunch[]): ApiHunch => ({ ...first, newest: first.id, others });
 const felt = (kind: LineReactionKind, day: number): LineReaction => ({ kind, at: new Date(2026, 5, day, 9).toISOString(), days: [] });
 
-let host: HTMLDivElement, root: Root, said: string | null;
+let host: HTMLDivElement, root: Root, said: string | null, drawn: ApiHunch | null;
 function Home({ row, away = false, now = {} }: { row: ApiHunch | null; away?: boolean; now?: Record<string, LineReaction> }) {
-  said = useGuess(row, { scope: ME, away, busy: false, refused: [], feltAt: one => now[one.body] ?? one.reaction ?? null })?.body ?? null;
+  drawn = useGuess(row, { scope: ME, away, busy: false, refused: [], feltAt: one => now[one.body] ?? one.reaction ?? null });
+  said = drawn?.body ?? null;
   useStood(ME, away ? null : said);
   return null;
 }
@@ -40,6 +41,14 @@ it('a guess they are thinking over gives its place when home is come back to, ne
   const later = heard(guess('g2', VOICE, ['a'], { reaction: felt('think', 1) }));
   expect(await open(2, later), 'the next morning').toBeNull();
   expect(await open(9, later), '"a few days", and it never came').toBe(VOICE);
+});
+/* January 10 walked again (2026-12-30): one face pressed on a guess, and no dot under WAKA did anything after it. */
+it('a guess with a face on it is the same one from one drawing to the next, until the face changes', async () => {
+  const row = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b']));
+  at(1); await draw({ row, now: { [VOICE]: felt('me', 1) } }); const first = drawn;
+  expect(first?.reaction?.kind).toBe('me');
+  await draw({ row, now: { [VOICE]: felt('me', 1) } }); expect(drawn).toBe(first);
+  await draw({ row }); expect(drawn).not.toBe(first); expect(drawn?.reaction ?? null).toBeNull();
 });
 it('nobody hears one guess on more than three days: they take turns, of other saves than the last where they can, and are not said again', async () => {
   const row = heard(guess('g3', VOICE, ['a']), guess('g2', 'She kept the message, so the voice stayed.', ['a']), guess('g1', CALL, ['b']), guess('g0', STALL, ['c']));
