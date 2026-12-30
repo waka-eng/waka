@@ -2078,19 +2078,20 @@ function backgroundJobDueTime(alias='candidate'){
 
 /** Hosted claims already serialize their short claim transaction. Derivation
  * for one profile can wait in the queue while other profiles and job types
- * remain runnable. An expired lease does not take a slot. */
-export function signalDerivationSlotAvailable(at: ReturnType<typeof sql>, alias: string) {
+ * remain runnable. An expired lease does not take a slot. `many`: asked of every
+ * due job at once, so who is being derived for is read once. */
+export function signalDerivationSlotAvailable(at: ReturnType<typeof sql>, alias: string, many = false) {
   const job = sql.identifier(alias);
-  return sql`(${job}.type <> 'derive_signals'::background_job_type OR NOT EXISTS (
-    SELECT 1 FROM background_jobs active_derivation
-    WHERE active_derivation.profile_id = ${job}.profile_id
-      AND active_derivation.type = 'derive_signals'::background_job_type
+  return sql`(${job}.type <> 'derive_signals'::background_job_type OR ${many ? sql`${job}.profile_id NOT IN (SELECT active_derivation.profile_id` : sql`NOT EXISTS (SELECT 1`}
+    FROM background_jobs active_derivation
+    WHERE ${many ? sql`` : sql`active_derivation.profile_id = ${job}.profile_id AND`}
+      active_derivation.type = 'derive_signals'::background_job_type
       AND active_derivation.status = 'running'::background_job_status
       AND active_derivation.locked_at >= ${at} - (${STALE_LOCK_SECONDS} || ' seconds')::interval
   ))`;
 }
 
-function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,alias='candidate') {
+function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,alias='candidate',many=false) {
   const row=sql.identifier(alias);
   return sql`
     (
@@ -2114,8 +2115,8 @@ function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,
     -- worker must leave it queued, not claim it and spend unsupported retries.
     -- Peek and claim share this predicate, including stale-lease reclamation.
     AND ${row}.type::text IN (${sql.join(backgroundJobTypeValues.map((type) => sql`${type}`), sql`, `)})
-    AND NOT ${embeddingPolicyWaitBlocked(alias)}
-    ${process.env.AWS_LAMBDA_FUNCTION_NAME ? sql`AND ${signalDerivationSlotAvailable(sql`${nowIso}::timestamptz`,alias)}` : sql``}
+    AND NOT ${embeddingPolicyWaitBlocked(alias,many)}
+    ${process.env.AWS_LAMBDA_FUNCTION_NAME ? sql`AND ${signalDerivationSlotAvailable(sql`${nowIso}::timestamptz`,alias,many)}` : sql``}
     ${overdueBeforeIso?sql`AND ${backgroundJobDueTime(alias)}<=${overdueBeforeIso}::timestamptz`:sql``}
   `;
 }
@@ -2241,7 +2242,7 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
         candidate.created_at,
         row_number() OVER (PARTITION BY candidate.profile_id, candidate.type) AS lap
       FROM background_jobs AS candidate
-      WHERE ${runnableBackgroundJobPredicate(nowIso,overdueBeforeIso)}
+      WHERE ${runnableBackgroundJobPredicate(nowIso,overdueBeforeIso,'candidate',true)}
     ) AS due
   `;
 }
@@ -2317,7 +2318,7 @@ const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.waited_on DESC, fair.last_started A
  */
 async function readBackgroundJobQueueHead(now: Date,overdueBefore?:Date): Promise<RunnableJobHead | null> {
   const nowIso = now.toISOString();
-  const [, rows] = await getDb().transaction(tx => together(() => tx.execute(PLAIN_PLAN), () => tx.execute(sql<RunnableJobHead>`
+  const rows = await getDb().execute(sql<RunnableJobHead>`
     SELECT
       fair.id AS "jobId",
       profile.account_id AS "accountId",
@@ -2329,7 +2330,7 @@ async function readBackgroundJobQueueHead(now: Date,overdueBefore?:Date): Promis
     JOIN background_jobs AS headjob ON headjob.id = fair.id
     ${RUNNABLE_JOB_ORDER}
     LIMIT 1
-  `)));
+  `);
 
   const result = rows as unknown as RunnableJobHead[];
   return result[0] ?? null;
@@ -2385,8 +2386,9 @@ function startsOf(account: SQL, since: Date) {
     WHERE meter.account_id=${account} AND meter.started_at>=${since.toISOString()}::timestamptz`;
 }
 
-/** Postgres compiles a statement it thinks is long, and it thinks so of these two once a few thousand jobs are due:
- * compiling took ten times as long as choosing did (190 ms and 16, at 7,500 due). For this transaction only. */
+/** Postgres compiles a statement it thinks is long, and it thought so of this one at 7,500 due: 190 ms of compiling for
+ * 16 of choosing, while every other worker waits at the fence. It is priced far below that now (`many`); this is so it
+ * stays off at any size. For this transaction only. */
 const PLAIN_PLAN = sql`SELECT set_config('jit', 'off', true)`;
 
 /** One start is counted at a time, for every account and worker of a stage. */
