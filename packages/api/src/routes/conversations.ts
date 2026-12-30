@@ -1,3 +1,4 @@
+import {talkIsWeary} from '../lib/still-days.js';
 import { databaseSqlState, safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import {conversationOpeningSchema,openingSelectionSchema,openingIdentity,prepareConversationOpening,projectConversationOpening,resolveConversationOpening} from '../lib/conversation-opening.js';
 import {chargeChatRequest,ChatRateLimitError} from '../lib/chat-rate-limit.js';
@@ -98,7 +99,7 @@ async function readConversation(db:Reader,profileId:string,id:string,window?:Mes
   const [shown,[initialPrinciple],[initialInspiration],saved,topic,memory,opening,asked,media]=await together(()=>messages,()=>principle,()=>pinned,()=>savedFrom,()=>topicOf,()=>conversationMemory(db,profileId,row),()=>projectConversationOpening(db,profileId,row.opening,{oneSnapshot}),()=>row.revision>1?requestsFor(db,profileId,id):undefined,
     ()=>readMessageAttachments(db,profileId,id));
   const told=await projectConversationMessages(db,profileId,id,shown,memory,asked,media);
-  return {...row,opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration?namedPin(initialInspiration):null,messages:told.map(message=>({...message,savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
+  return {...row,...(talkIsWeary(shown)?{still:true as const}:{}),opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration?namedPin(initialInspiration):null,messages:told.map(message=>({...message,savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
   });
 }
 /** The save a chat stands under. Only a link, it is `called` what the link calls

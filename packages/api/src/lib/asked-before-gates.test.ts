@@ -68,6 +68,10 @@ describe('what may be read as a question and as an answer', () => {
     for (const text of ['반죽은 재촉하면 티가 난다', '가죽은 오래 쓸수록 예쁘다', '바람 불면 전깃줄도 운다', '바람이 불면 문이 닫힌다', '풍선 불면 귀가 먹먹하다']) expect(tooTender(text), text).toBe(false);
     for (const text of ['죽은 화분', '이미 죽은 새를 봤다', '죽은 사람의 편지', '불면', '요즘 불면이 심하다', '바람 불면증', '밤바람 불면의 밤', '반죽은 죽은 듯이 가만히', '가죽 냄새 나는 병원', '바람 불면 돌아가신 할머니 생각', '불면의 겨울']) expect(tooTender(text), text).toBe(true);
   });
+  it('nor are porridge, fireworks or Africa; and what could be either is pain', () => {
+    for (const text of ['반죽은 재촉하면 티가 난다', '가죽은 오래 쓸수록 예쁘다', '호박죽은 식어도 맛있다', '팥죽이 끓는다', '폭죽은 멀리서 봐야 예쁘다', '아프리카 음악을 들었다', '연애도 공부라고 했다', '혼자해 본 첫 배선']) expect(tooTender(text), text).toBe(false);
+    for (const text of ['죽은 화분', '반죽은 듯이 누워 있었다', '내가죽은 뒤', '소가죽은 날', '호박죽은 할머니가 돌아가신 뒤로 처음', '자해', '제사']) expect(tooTender(text), text).toBe(true);
+  });
   it('only what the person can see on it: never a page\'s body or what a machine saw in a picture', () => {
     const row = { text: null, title: null, hostname: null, name: null };
     const text = answeringText({ text: ' 창가  자리 ', reflections: [{ question: 'Q', answer: '늘 거기' }], attachments: [
