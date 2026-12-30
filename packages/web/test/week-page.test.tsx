@@ -195,6 +195,7 @@ it('tapping the live Now card opens CohortTalk with MomentNote and photo+mic-onl
   const handed = takeHandedToHome();
   expect(handed?.kind).toBe('photos');
   expect(handed?.groupId).toBe('cohort-1');
+  expect(handed, 'the talk it was pressed on was lost').toMatchObject({ momentId: 'm-1' });
 });
 
 it('Your week row appears only when ready and opens WeekSaid alone on /together/c/:id/week', async () => {

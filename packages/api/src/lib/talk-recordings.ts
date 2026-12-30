@@ -17,12 +17,13 @@
 import { randomUUID } from 'node:crypto';
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 
 import { attachmentObjects, groupMembers, groupMoments, inspirationNoteOrigins, notes, talkPassages, talkRecordings } from '../db/index.js';
 import { attachmentKeyPrefix, getAttachmentsBucket } from './attachment-storage.js';
 import { attachmentKeyHash, attachmentStorageScope } from './attachment-sweep.js';
 import type { getDb } from './db.js';
+import { NO_LINE } from './moment-notes.js';
 import { makeAttachmentsS3Client } from './s3-client.js';
 import type { HearPassage } from './talk-passage.js';
 
@@ -159,7 +160,7 @@ export async function quoteMarks(db: Db, deps: { store: TalkStore; hear: HearPas
   if (!recording?.arrivedAt || recording.source !== 'sound') return 0;
   const marks = await db.select({ inspirationId: inspirationNoteOrigins.inspirationId, markedAt: inspirationNoteOrigins.markedAt }).from(inspirationNoteOrigins)
     .innerJoin(notes, and(eq(notes.profileId, inspirationNoteOrigins.profileId), eq(notes.id, inspirationNoteOrigins.noteId)))
-    .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(notes.groupMomentId, input.momentId), isNull(inspirationNoteOrigins.quote)))
+    .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(notes.groupMomentId, input.momentId), gt(inspirationNoteOrigins.lineStart, NO_LINE), isNull(inspirationNoteOrigins.quote)))
     .orderBy(asc(inspirationNoteOrigins.markedAt));
   let quoted = 0, failed: unknown, failedLast = false;
   const one = async (mark: (typeof marks)[number]): Promise<'quoted' | 'nothing' | 'taken-down'> => {

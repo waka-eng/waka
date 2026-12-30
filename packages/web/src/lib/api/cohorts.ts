@@ -94,9 +94,9 @@ export async function listCohortSaves(groupId: string, momentId: string, signal?
   return (await getJson<{ saves: ApiCohortSave[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/field?moment=${encodeURIComponent(momentId)}`), "Could not read the cohort", signal)).saves;
 }
 
-export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
+export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; /** what it is, when it is not only words */ kind?: ApiCohortSave["kind"]; photoId?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
 
-/** After a talk: my marks with who else kept the same, and the classmates' saves under it. */
+/** During a talk, what I took from its page that is no line of my note; after it, my marks with who else kept the same, and the classmates' saves under it. */
 export async function readCohortAfter(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortAfter> {
   return getJson<ApiCohortAfter>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/after`), "Could not read the talk", signal);
 }

@@ -369,6 +369,19 @@ it('a voice pressed on a talk’s page is still listening once home has arrived'
   expect(document.querySelector('.waka-listening-done')).not.toBeNull();
 });
 
+it('what is said from a talk’s page is saved with the talk it was said on, and the next note is not',async()=>{
+  class Ear{onresult?:(event:unknown)=>void;onend?:()=>void;start(){setTimeout(()=>{const said=Object.assign([{transcript:'첫차 타는 사람들 얘기'}],{isFinal:true});this.onresult?.({resultIndex:0,results:[said]});},20);}stop(){setTimeout(()=>this.onend?.(),5);}abort(){this.stop();}}
+  vi.stubGlobal('SpeechRecognition',Ear);
+  const {handToHome}=await import('../src/lib/bar-handoff');handToHome({kind:'say',groupId:'g-1',momentId:'m-1'});
+  storage.readHold=new Promise(done=>setTimeout(done,150));
+  world=await mountWorld(facts);
+  await vi.waitFor(async()=>{await act(async()=>{});expect(document.querySelector('.waka-listening-done')).not.toBeNull();});
+  storage.readHold=null;await act(async()=>{await new Promise(done=>setTimeout(done,600));});
+  await act(async()=>document.querySelector<HTMLButtonElement>('.waka-listening-done')!.click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledOnce();});
+  expect(vi.mocked(createInspiration).mock.calls[0]![0]).toMatchObject({text:'첫차 타는 사람들 얘기',fromMoment:'m-1'});
+});
+
 /* NOBODY SIGNS IN AS AN AGENT (2026-12-29): what waited for one was never sent. */
 it('an edit of an agent’s inspiration that was deleted elsewhere goes into that agent’s memory as a new one',async()=>{
   const agent={accountId:scope.accountId,profileId:'an-agent'},drafts=await import('../src/lib/note-edit-drafts');

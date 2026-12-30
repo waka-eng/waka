@@ -12,12 +12,14 @@
  * Korean and English.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
+import { readNote } from '../lib/moment-notes.js';
 import { createCohortRoutes } from './cohorts.js';
+import { createInspirationsRoutes } from './inspirations.js';
 
 let t: TestDatabase;
 let seq = 0;
@@ -113,6 +115,37 @@ it('after a talk: my marks with who else kept it, the classmates\' visible saves
   /* B sees only what Jimin put in, never the private mark */
   const fromB = await (await call(w.b, `/${w.groupId}/moments/${w.ended}/after`)).json() as { others: Array<{ text: string }> };
   expect(fromB.others.map((o) => o.text)).toEqual(['작은 팀 small teams learn faster']);
+});
+
+it('a photo and a voice note taken from a talk\'s page stand on that page for the one who took them, during it and after, and for nobody else (2026-12-30)', async () => {
+  vi.stubEnv('WAKA_COHORTS', '1'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0');
+  const w = await seedPlace();
+  const post = (person: Person, body: object) => {
+    const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', person.session); await next(); };
+    return new Hono<AuthEnv>().route('/saves', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware: auth }))
+      .request('/saves', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  };
+  const take = async (person: Person, text: string, fromMoment: string) => { const res = await post(person, { text, fromMoment }); expect(res.status).toBe(201); return (await res.json() as { inspiration: { id: string } }).inspiration.id; };
+  const after = async (person: Person, momentId: string) => await (await call(person, `/${w.groupId}/moments/${momentId}/after`)).json() as { mine: Array<{ inspirationId: string; kind: string | null; photoId: string | null; quote: string | null }>; others: unknown[] };
+  const voice = await take(w.b, '첫차 얘기를 말로 저장', w.onNow), shot = await take(w.b, 'photo words', w.onNow);
+  await t.sql`UPDATE inspirations SET text = '' WHERE id = ${shot}`;
+  const [picture] = await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, s3_key, content_type) VALUES (${w.b.profileId}, ${shot}, 'image', 'objects/one', 'objects/one', 'image/png') RETURNING id`;
+  /* they wrote a line of the note too: during the talk it is lit there, and is not said twice */
+  const line = await mark(w.b, w.onNow, '쓴 줄 typed');
+  expect((await after(w.b, w.onNow)).mine.map((m) => [m.inspirationId, m.kind, m.photoId])).toEqual([[voice, null, null], [shot, 'image', picture!.id]]);
+  expect((await after(w.b, w.ended)).mine, 'on another talk\'s page').toEqual([]);
+  for (const other of [w.jimin, w.c]) expect(await after(other, w.onNow)).toEqual({ ended: false, mine: [], others: [] });
+  expect(await t.sql`SELECT 1 FROM group_inspirations WHERE inspiration_id IN (${voice}, ${shot})`, 'it was made public').toHaveLength(0);
+  /* the note itself holds one line saved, not three */
+  expect((await readNote(t.db as never, w.b.profileId, w.onNow))!.marks.map((m) => m.inspirationId)).toEqual([line]);
+
+  await t.sql`UPDATE group_moments SET ends_at = now() - interval '1 minute' WHERE id = ${w.onNow}`;
+  expect((await after(w.b, w.onNow)).mine.map((m) => m.inspirationId)).toEqual([voice, shot, line]);
+  for (const other of [w.jimin, w.c]) expect(await after(other, w.onNow)).toEqual({ ended: true, mine: [], others: [] });
+  /* a talk that is not theirs ties nothing, and the save is kept */
+  const theirs = await take(w.stranger, '낯선 사람의 저장', w.onNow);
+  expect(await t.sql`SELECT 1 FROM inspiration_note_origins WHERE inspiration_id = ${theirs}`).toHaveLength(0);
+  vi.unstubAllEnvs();
 });
 
 it('before the talk ends there is nothing; strangers, agents and the flag off are turned away', async () => {
