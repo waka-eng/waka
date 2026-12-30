@@ -12,6 +12,7 @@
  */
 
 import type { ApiFelt } from "../felt-near";
+import type { Answered } from "../line-does";
 import type { LineReaction, LineReactionKind } from "../line-reactions";
 import type { ApiAttachmentSummary } from "./attachments";
 import type { LitSource, LitSpan } from "./inspirations";
@@ -65,7 +66,7 @@ export interface ApiGroundSave {
     a pattern it rests on, a line of an earlier reading that still holds, or a
     principle they said yes to. Exactly one of the ids is set. */
 export interface ApiStates { signalId?: string; entryId?: string; principleId?: string;
-  /** The early guess, from before there was a reading; `saveIds`: what it rests on. */ guessId?: string; saveIds?: string[]; text: string; /** `text` is their words, put where this was. */ old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves?: ApiGroundSave[]; /** What they felt at it. */ reaction?: LineReaction }
+  /** The early guess, from before there was a reading; `saveIds`: what it rests on. */ guessId?: string; saveIds?: string[]; text: string; /** `text` is their words, put where this was. */ old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves?: ApiGroundSave[]; /** What they felt at it. */ reaction?: LineReaction; /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null }
 
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:
@@ -102,6 +103,7 @@ export interface ApiTopOfMindEntry {
   also?: ApiStates[];
   /** What they felt at it (`line-reactions`). */
   reaction?: LineReaction;
+  /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -224,6 +226,8 @@ export interface ApiPastThought {
   theirs?: true;
   /** What they felt at it, as it stands now. */
   reaction?: LineReactionKind;
+  /** What the line did when they felt it (`line-answers`). */
+  reactionTo?: Answered;
   /** `talk`: the talk whose note it was marked in. */
   movedBy: Array<ApiGroundSave & { talk?: string }>;
   groundSaves: ApiGroundSave[];
@@ -353,9 +357,9 @@ export async function reportLineMet(entryId: string, act: "seen" | "opened"): Pr
 
 /** What they felt at a line, given or changed; null takes it back. `line`: the words in front of them.
     `days`: the days it already stood first here. */
-export async function reactToLine(entryId: string, line: string, kind: LineReactionKind | null, days?: readonly string[]): Promise<LineReaction | null> {
+export async function reactToLine(entryId: string, line: string, kind: LineReactionKind | null, days?: readonly string[], to?: Answered): Promise<LineReaction | null> {
   const at = apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction`), failed = "Failed to keep that";
-  return (kind ? await putJson<{ reaction: LineReaction | null }>(at, { kind, line, ...(days?.length ? { days } : {}) }, failed)
+  return (kind ? await putJson<{ reaction: LineReaction | null }>(at, { kind, line, ...(days?.length ? { days } : {}), ...(to ? { to } : {}) }, failed)
     : await deleteJson<{ reaction: LineReaction | null }>(at, { line }, failed)).reaction;
 }
 /** They have left a principle they said no to: only now is it theirs no more. True when this did it. */

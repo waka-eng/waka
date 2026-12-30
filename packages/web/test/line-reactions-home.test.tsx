@@ -75,33 +75,36 @@ const LINE = 'You ask for evenings nobody can touch.', line = () => all('.jar-ch
 const press = async (node: HTMLElement) => { await act(async () => node.click()); await settle(2); };
 const feel = (kind: string) => press(five().find(node => node.dataset.feel === kind)!);
 
-it('one press: its face stands at the bubble’s corner, the five are gone and WAKA says what it will do, for a while; pressed there, the five are back', async () => {
+it('one press: its face stands at the bubble’s corner, the others are gone and WAKA says what it will do, for a while; pressed there, the others are back', async () => {
   world = await mountWorld(FACTS); await settle();
-  expect(five()).toHaveLength(5); expect(five()[0]!.textContent, 'a face alone').toContain('Love it');
+  expect(five()).toHaveLength(3); expect(five()[0]!.textContent, 'not named the first time').toContain('Oh!');
   await feel('moved');
-  expect(API.react).toHaveBeenLastCalledWith('entry', LINE, 'moved', expect.anything());
+  expect(API.react).toHaveBeenLastCalledWith('entry', LINE, 'moved', expect.anything(), 'any');
   expect(five(), 'the faces stayed after the press').toHaveLength(0); expect(mark()!.dataset.felt).toBe('moved'); expect(document.activeElement, 'the keyboard lost its place').toBe(mark());
   expect(says()).toBe('I’ll keep this one around longer.'); expect(line()).toBe(LINE); expect(door()).toBe('See where this came from'); expect(faded()).toBe(false);
   await settle(24); expect(faded(), 'it stayed to be read twice').toBe(true); expect(mark(), 'the face went with it').toBeDefined();
   await press(mark()!);
-  expect(API.react).toHaveBeenLastCalledWith('entry', LINE, null, []);
-  expect(mark()).toBeUndefined(); expect(five()).toHaveLength(5); expect(says()).toBe('');
-  expect(five()[0]!.textContent, 'its word went after a press').toContain('Love it');
-  const today = Date.now(), later = vi.spyOn(Date, 'now').mockReturnValue(today + 86_400_000); await feel('moved'); await press(mark()!); later.mockRestore();
-  expect(five().map(node => node.textContent), 'a face alone after two different days').toEqual(five().map(node => node.getAttribute('aria-label'))); expect(five()[0]!.getAttribute('aria-label')).toBe('Love it');
+  expect(API.react).toHaveBeenLastCalledWith('entry', LINE, null, [], undefined);
+  expect(mark()).toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('');
+  /* Founder, 2026-12-30, of faces with no words: "이뫁콘만 있으니깐 뭐가 뭔지 모르렜음". */
+  const today = Date.now();
+  for (const day of [1, 2, 3]) { const later = vi.spyOn(Date, 'now').mockReturnValue(today + day * 86_400_000); await feel('moved'); expect(mark()!.querySelector('small')!.textContent, 'the face on the bubble has no word').not.toBe(''); expect(mark()!.getAttribute('aria-label')).toContain(mark()!.querySelector('small')!.textContent); await press(mark()!); later.mockRestore();
+    expect(five().map(node => node.querySelector('small')?.textContent), `after ${day} days a word was gone`).toEqual(five().map(node => node.getAttribute('aria-label'))); }
 });
 it('🔥: the row is one small thing to do, and only a press of it begins a chat', async () => {
-  world = await mountWorld(FACTS); await settle();
+  STATE.second = TODO; world = await mountWorld(FACTS); await settle(); await press(all('.jar-char-line-go')[1]!); await settle(4);
   await feel('try');
   expect(rowSays()).toBe('Pick one thing for today'); expect(STATE.opener, 'a chat began at the face').toBeNull();
   await press(row()); await settle(2);
-  expect(STATE.opener).toMatchObject({ say: 'Help me pick one small thing I can do today with this thought.', selection: { source: { kind: 'top_of_mind_entry', id: 'entry' } } });
+  expect(STATE.opener).toMatchObject({ say: 'Help me pick one small thing I can do today with this thought.', selection: { source: { kind: 'top_of_mind_entry', id: 'second' } } });
 });
+/** One that gives something to do: only there is "I'll try" an answer. */
+const TODO = 'Try one evening with the phone off.';
 const TRY = 'Help me pick one small thing I can do today with this thought.', DAY = 86_400_000;
-const talk = (at: number, ...said: string[]) => ({ id: 'talk-1', createdAt: new Date(at).toISOString(), opening: { available: true, ask: LINE }, messages: said.map(content => ({ role: 'user', content })) }) as never;
+const talk = (at: number, ...said: string[]) => ({ id: 'talk-1', createdAt: new Date(at).toISOString(), opening: { available: true, ask: TODO }, messages: said.map(content => ({ role: 'user', content })) }) as never;
 it('🔥, and they chose: the row says what, and opens that talk and no other (2026-12-30)', async () => {
-  world = await mountWorld(FACTS); await settle();
-  const back = async () => { await act(async () => STATE.close!()); await settle(6); };
+  STATE.second = TODO; world = await mountWorld(FACTS); await settle(); await press(all('.jar-char-line-go')[1]!); await settle(4);
+  const back = async () => { await act(async () => STATE.close!()); await settle(6); if (line() !== TODO) { await press(all('.jar-char-line-go')[1]!); await settle(4); } };
   await feel('try'); await press(row()); await settle(2);
   noteTried(VIEWER_ID, talk(Date.now(), TRY)); await back();
   expect(rowSays(), 'nothing chosen yet, and still the one talk').toBe('Keep talking');
@@ -126,27 +129,26 @@ it('🔥 of another phone is the same row; the next day the row is gone and the 
   world.unmount(); STATE.reaction = { ...STATE.reaction, at: new Date(now - DAY).toISOString() };
   world = await mountWorld(FACTS); await settle();
   expect(rowSays(), 'yesterday’s').toBeUndefined(); expect(mark()!.dataset.felt).toBe('try');
-  await press(mark()!); await feel('try');
-  expect(rowSays(), 'pressed anew').toBe('Pick one thing for today');
+  await press(mark()!); expect(five().map(node => node.dataset.feel), 'taken back, what is held out is what answers it').toEqual(['moved', 'think', 'no']);
 });
-it('the one behind the first is felt by the same five, and what was pressed stays with it', async () => {
-  STATE.second = 'You keep a door open and call it rest.';
+it('the one behind the first is felt by what answers it, and what was pressed stays with it', async () => {
+  STATE.second = TODO;
   world = await mountWorld(FACTS); await settle();
   await feel('moved');
   await press(all('.jar-char-line-go')[1]!); await settle(4);
-  expect(line()).toBe(STATE.second); expect(mark(), 'the first one’s').toBeUndefined(); expect(five()).toHaveLength(5); expect(says()).toBe('');
+  expect(line()).toBe(STATE.second); expect(mark(), 'the first one’s').toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('');
   await feel('try');
-  expect(API.react).toHaveBeenLastCalledWith('second', STATE.second, 'try', []);
+  expect(API.react).toHaveBeenLastCalledWith('second', STATE.second, 'try', [], 'todo');
   expect(mark()!.dataset.felt).toBe('try'); expect(rowSays()).toBe('Pick one thing for today');
   await press(all('.jar-char-line-go')[0]!); await settle(4);
   expect(line()).toBe(LINE); expect(mark()!.dataset.felt).toBe('moved'); expect(rowSays()).toBeUndefined(); expect(five()).toHaveLength(0);
 });
-it('the early guess is felt by the same five, and one they said no to is not said again', async () => {
-  STATE.reading = false; STATE.hunch = { id: 'guess-1', body: 'You trust whoever gives up an evening.', inspirationIds: ['six', 'founders'], status: 'pending' };
+it('the early guess is felt by what answers it, and one they said no to is not said again', async () => {
+  STATE.reading = false; STATE.hunch = { id: 'guess-1', body: TODO, inspirationIds: ['six', 'founders'], status: 'pending' };
   world = await mountWorld(FACTS); await settle();
-  expect(line()).toBe(STATE.hunch.body); expect(five()).toHaveLength(5);
+  expect(line()).toBe(STATE.hunch.body); expect(five()).toHaveLength(3);
   await feel('try');
-  expect(API.react).toHaveBeenLastCalledWith('guess-1', STATE.hunch.body, 'try', []);
+  expect(API.react).toHaveBeenLastCalledWith('guess-1', STATE.hunch.body, 'try', [], 'todo');
   expect(rowSays()).toBe('Pick one thing for today');
   await press(row()); await settle(2);
   expect(STATE.opener).toMatchObject({ say: TRY, selection: { source: { kind: 'inspiration', id: 'six', hunch: 'guess-1' } } });
@@ -207,18 +209,18 @@ describe('that day and the next', () => {
     await newChat(); API.still.mockResolvedValue(true); await back();
     expect(says()).toBe(HERE); expect(asks()).toHaveLength(0);
     API.still.mockResolvedValue(false); await act(async () => { wordsChanged(); }); await settle(2);
-    expect(says()).not.toBe(HERE); expect(five()).toHaveLength(5);
+    expect(says()).not.toBe(HERE); expect(five()).toHaveLength(3);
   });
   it('not heard yet on this device: the thought stands at once and what asks waits, for two seconds and no longer', async () => {
     let answer = (_: boolean): void => undefined; API.still.mockImplementation(() => new Promise(done => { answer = done; }));
     world = await mountWorld(FACTS, { still: null }); await settle(3); expect(line()).toBe(LINE); expect(asks()).toHaveLength(0); expect(says()).not.toBe(HERE);
-    await settle(12); expect(five()).toHaveLength(5);
-    await act(async () => { answer(true); }); await settle(2); expect(five(), 'taken from under them').toHaveLength(5);
+    await settle(12); expect(five()).toHaveLength(3);
+    await act(async () => { answer(true); }); await settle(2); expect(five(), 'taken from under them').toHaveLength(3);
     await newChat(); expect(STATE.opener).toMatchObject({ empty: true }); await back(); expect(says()).toBe(HERE);
   });
   it('a no is remembered on the device, and nobody waits again; a yes is not', async () => {
     world = await mountWorld(FACTS, { still: null }); await settle(); world.unmount(); forgetStill();
-    API.still.mockImplementation(() => new Promise(() => undefined)); world = await mountWorld(FACTS, { still: null }); await settle(3); expect(five()).toHaveLength(5); world.unmount();
+    API.still.mockImplementation(() => new Promise(() => undefined)); world = await mountWorld(FACTS, { still: null }); await settle(3); expect(five()).toHaveLength(3); world.unmount();
     forgetStill(); API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: null }); await settle();
     expect(Object.keys(localStorage).filter(key => key.includes('still'))).toEqual([]);
   });
@@ -240,8 +242,8 @@ it('🙅: the line stays under their eyes until they leave, and is not said when
 it('one that did not arrive is taken off, and said, and can be pressed again', async () => {
   API.react.mockRejectedValue(new Error('down'));
   world = await mountWorld(FACTS); await settle();
-  await feel('me');
-  expect(mark()).toBeUndefined(); expect(five()).toHaveLength(5); expect(says()).toBe('That didn’t reach me. Press it again.');
+  await feel('moved');
+  expect(mark()).toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('That didn’t reach me. Press it again.');
 });
 it('offline there is nothing to press, and before there is a thought there is nothing to feel at', async () => {
   world = await mountWorld(FACTS); await settle();
@@ -263,5 +265,5 @@ it('while something shared is asked about there are no faces anywhere; past it, 
   expect(all('.waka-feel-one')).toHaveLength(0);
   await press(all('.jar-char-line-go')[0]!); await settle(4);
   expect(all('[data-broadcast-bubble]')).toHaveLength(0);
-  expect(line()).toBe(LINE); expect(five()).toHaveLength(5);
+  expect(line()).toBe(LINE); expect(five()).toHaveLength(3);
 });

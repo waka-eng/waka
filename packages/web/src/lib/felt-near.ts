@@ -15,22 +15,21 @@ import type { MessageKey } from './locales';
 import { openingDay } from './opening-day';
 
 /** What was said: a line of a reading, a pattern or a guess (`line`), or one of the other kinds. */
-export type FeltOf = 'line' | 'thought' | 'save' | 'principle' | 'asked' | 'night';
-export interface Feelable { id: string; body: string; reaction?: LineReaction | null; of?: FeltOf }
+export type FeltOf = 'line' | 'pattern' | 'thought' | 'save' | 'principle' | 'asked' | 'night';
+export interface Feelable { id: string; body: string; reaction?: LineReaction | null; of?: FeltOf; /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null }
 export interface ApiNear { near: 'thought' | 'save' | 'asked' | 'night'; id: string; text: string; reaction: LineReaction; saves: CloseSave[]; from?: string }
 export interface ApiFelt { told: Array<{ text: string; reaction: LineReaction }>; near: ApiNear[] }
 
-/** WAKA says after a press only what is so of that kind; every other pairing is what `FELT` says. */
+/** WAKA says after a press only what is so of that kind; every other pairing is what `saidAs` says. */
 const SAYS: Partial<Record<FeltOf, Partial<Record<LineReactionKind, MessageKey>>>> = {
-  save: { me: 'feelMeSaveSays', no: 'feelNoSaveSays' },
+  save: { no: 'feelNoSaveSays' },
   principle: { me: 'feelMePrincipleSays', no: 'feelNoPrincipleSays' },
-  night: { try: 'feelTryNightSays' },
 };
 export const feltSays = (kind: LineReactionKind, of: FeltOf = 'line'): MessageKey | undefined => SAYS[of]?.[kind];
 
 /** What is said of a memo that was brought up is itself; of anything else, its words. */
-export const feltKept = (thought: { id: string; line: string | null; save?: { id: string } }): Feelable | null =>
-  thought.line ? { id: thought.id, body: thought.line, of: 'thought' } : thought.save ? { id: thought.save.id, body: feltSave(thought.save.id), of: 'save' } : null;
+export const feltKept = (thought: { id: string; line: string | null; does?: string; save?: { id: string } }): Feelable | null =>
+  thought.line ? { id: thought.id, body: thought.line, of: 'thought', does: thought.does } : thought.save ? { id: thought.save.id, body: feltSave(thought.save.id), of: 'save' } : null;
 
 const NOTHING: ApiFelt = { told: [], near: [] };
 /** As it stood when they last pressed on, or saved. `at`: the dot they pressed, which stands whatever else goes. */

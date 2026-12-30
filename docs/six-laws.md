@@ -5703,8 +5703,8 @@ of seven marks over the bar read as a second bar. **The rule, for every bubble o
   WAKA's two hands went the same afternoon: the next entry.)
 - **It is not a second bar** because the bar is a straight row of plates and this is a curve with no plates, in WAKA's
   light, quieter than the thought.
-- **The faces are WAKA's own** (`Face`), where they were the phone's emoji. They are named until they have been pressed
-  on two different days, and always to a reader.
+- **The faces are WAKA's own** (`Face`), where they were the phone's emoji. Each has its
+  word under it, always (it went after two days, and that was wrong: below).
 - **Every bubble says its kind in one small line**, by what the code knows: 요즘 드는 생각, 또 드는 생각, 생각해 볼 질문,
   한번 해 볼 것, 저장한 걸 보고 든 생각, 이어진 두 메모, 떠오른 지난 메모, 내 원칙, 짝 맞추기, WAKA가 묻는 것, 가져온 것. A guess is
   still called a guess. Without one: what only reports on the app itself ("Saved", looking, offline, a save that did
@@ -5751,7 +5751,7 @@ had pressed to say (`lib/chat-opener.ts`). **Held by** `chat-back-to-past-chats`
 "문장 전체 보기" opened a sentence that was already whole; "아직 확인 중이에요" stood above the memos it was about; "다른
 말로 찾기" only put the cursor in the field above it; and the star beside WAKA had no word at all. **The class: words
 written for one state and shown in another.** The first says 열기, the second is said only with no memo to show, the
-third is gone, and the star is named until it has been pressed on two different days. **Held by** `line-page`,
+third is gone, and the star has its name, always. **Held by** `line-page`,
 `saves-rows`, `home-navigation`. **Look next** where one label is chosen for several states.
 
 ### Law 6, again: words that belong together stay together (2026-12-30)
@@ -5973,10 +5973,10 @@ saying how much later.
 
 ### Law 1, again: the way on lay over the words of the faces (2026-12-30)
 
-Seen on home in a first week: "이어서 대화하기" lay over "나잖아", "해볼래" and "글쎄". The faces have words only until one has
+Seen on home in a first week: "이어서 대화하기" lay over "나잖아", "해볼래" and "글쎄". The faces had words only until one had
 been pressed, and the place under them had been measured without any. **The class: a state that lasts a few days, looked
-at by nobody who has used it longer.** It stands under the words; on a phone too short for both, it waits until they go.
-**Held by** the measure in `under-waka.css`. **Look next** at every first-days word with something under it.
+at by nobody who has used it longer.** It stands under the words; where the bar is
+too near, WAKA steps up. **Held by** the measure in `under-waka.css` and `room-under`. **Look next** at every first-days word with something under it.
 
 ### Law 4, again: home said a guess and the chat beside it was silent (2026-12-30)
 
@@ -6067,9 +6067,37 @@ lists, days, the card): home is begun again after them, and opens on its first l
 ### Two that lay on each other, and one more that moved: the way on under the faces, and what came to home the same week (2026-12-30)
 
 Two rules hid 대답하기 by the height of the window, because at 200% it lay on the bar. Whether it fits is now measured
-where WAKA stands (`wayFits`), so it is there wherever there is room, and never on a face's press area or the bar. And
+(`lib/room-under`), so it is there wherever there is room, and never on a face's press area, a dot or the bar. And
 what a face keeps near, a guess, what is brought back and what is asked first are held as every other line is: only
 their press changes them (`react-to-everything-home`, `guess-turns`).
+
+### Law 12, again: the same five answers were held out to everything (2026-12-30)
+
+> *"i think the reactions shiould change depending on the thing though. for this, none of the reactions make sense imo"*
+> *"also overlapping buttons"* (대답하기 lay over 해볼래, under a question)
+
+설레, 나잖아, 해볼래, 글쎄 and 아니야 stood under every sentence. Under a thought about the world, "나잖아" agrees with
+something nobody said; under a question, none of them is an answer. **The class: one fixed set of answers for sentences
+that do different things.** A person answers what was said, so what is held out follows what the sentence does:
+
+- **About them**: 나잖아 · 글쎄 · 아니야. **An idea**: 오 그러네 · 글쎄 · 아닌데. **Something to do**: 해볼래 · 나중에 · 패스.
+  **A memo brought up**: 아 이거 · 됐어. **Last night's line**: 나잖아 · 아니야. **Anything else**: 오 · 글쎄 · 아니야.
+- **A question has 대답하기, and no faces.** Its answer is a sentence, and two rows for one question is one too many.
+- **What a press does did not change.** 오 그러네 and 오 keep a thought near for a few days, as 설레 did. They are never read as
+  "that is me": the server refuses that answer to an idea. 나중에 rests a line and brings it back once after a week, as 글쎄
+  does. 패스 is never again.
+- **WAKA does not guess that a line is about them.** Whoever wrote the line names what it does, in the same call. With no
+  name, or an odd one, as for every line from before, it gets the answers that fit anything.
+- **What was pressed before keeps its word and its face.** An old 설레 still shows its heart.
+
+- **"해 봤어요?" is asked only of something they meant to do.** Three weeks after a program, one that was a thing they
+  saw comes back as a memo, with a memo's faces. Unsure counts as no, and it is never counted as a question asked.
+- **What WAKA says after a press is seen everywhere.** "기억해 둘게요." had been hidden wherever a button stood under the
+  thought, so the press seemed to have no answer. The line stands over the button; where there is no room for both, it
+  has the button's place while it is said.
+
+**Held by** `line-reactions` (both sides), `line-words` and `brought-back` (both sides). **Look next** at the questions
+of the last evening, which ask one thing of whatever was picked.
 
 ## How to use this
 
@@ -6079,3 +6107,22 @@ they have been broken, so the first two catch most of it.
 When a new complaint arrives, **find its law first** — then fix it everywhere
 that law applies, in that commit. Fixing it on the reported screen alone is
 what produced this document.
+
+### Law 1, again: a face with no word (2026-12-30)
+
+> *"이뫁콘만 있으니깐 뭐가 뭔지 모르렜음"* (five faces under WAKA, on the phone, the words gone)
+
+The words went once a face had been pressed on two different days, as if a press were proof of knowing all of them.
+**The class: a name taken away because somebody is thought to have learned it.** A mark that is WAKA's own means nothing
+by itself, on any day. **The rule: what is WAKA's own mark has its word, always, for everybody.**
+
+- **Under every face**, at every size, and beside the face on the bubble's corner, where it says what they pressed.
+- **The star has its word**, with larger text too. The days that were counted for both are no longer kept.
+- **Among past thoughts** the face beside a day has its word.
+- **Room is made for the words, and they are never dropped for it.** On a short phone WAKA steps up once, by what is
+  missing. With the largest text on the smallest phone the bubble needs that room, so a button waits for the press.
+- **The dots could not be pressed on a short phone**: the middle face stood on them. It stands clear.
+
+What a line does was also lost as a reading was read, so every thought still had the same faces. **Held by**
+`line-reactions-home`, `room-under`, `api`. **Look next** at the list mark in home's bar, which opens 내 영감 and is named
+only once, and at "open as a page" and "paste" in the notepad, on a desk.

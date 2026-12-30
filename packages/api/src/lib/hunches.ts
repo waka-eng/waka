@@ -231,7 +231,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
     if (cited.length !== result.inspirationIds.length) return 'skipped';
     await tx.update(hunches).set({ status: 'replaced', updatedAt: sql`now()` })
       .where(and(eq(hunches.profileId, input.profileId), eq(hunches.status, 'pending')));
-    await tx.insert(hunches).values({ profileId: input.profileId, body: result.hunch, inspirationIds: result.inspirationIds });
+    await tx.insert(hunches).values({ profileId: input.profileId, body: result.hunch, inspirationIds: result.inspirationIds, does: result.does ?? null });
     await writeHunchOpening(tx, input.profileId, opening);
     return 'written';
   });
@@ -239,7 +239,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
 
 export type HunchView = { id: string; body: string; inspirationIds: string[]; status: 'pending' | 'affirmed' | 'declined';
   /** The person's next questions, written ahead with it; and the chat that already stands on it. */
-  asks: string[]; chatId: string | null; reaction?: LineReaction;
+  asks: string[]; chatId: string | null; reaction?: LineReaction; /** What it does, in its writer's word. */ does?: string;
   /** When these very words were said of one of its saves, right after it was made: the next day they are no news. */
   said?: string };
 /** The guess to say, and what home needs to choose for itself: which days a guess stood only their device knows. */
@@ -249,12 +249,12 @@ export type HunchTurns = HunchView & { /** The newest one written and not answer
 const guessWords = (profileId: string) => sql<string[] | null>`CASE WHEN "hunches"."body" ~* ${MAY_CLAIM_FEELING} THEN ${wordsOf(profileId, sql.raw('"hunches"."inspiration_ids"'))} END`;
 /** How many guesses are looked at, and how many of them are sent. */
 const GUESSES_READ = 24, GUESSES_OFFERED = 10;
-const guessRow = { id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds };
+const guessRow = { id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds, does: hunches.does };
 /** Every inspiration a guess rests on is still in memory, none is one WAKA leaves alone (`tender.ts`), and none has gone quiet by their own word (`brought-back.ts`); one deleted or edited took the guess with it. */
 const guessGrounds = (profileId: string) => sql`NOT EXISTS (SELECT 1 FROM unnest("hunches"."inspiration_ids") AS ground(id) WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.id = ground.id AND own.profile_id = "hunches"."profile_id" AND own.memory_excluded_at IS NULL AND ${notTender('own')} AND NOT ${goneQuiet(profileId, sql`own.id`)}))`;
 /** The guesses a reaction keeps or brings back (`felt-thoughts.ts`), the newest press first, whether or not a newer
     one was written: 💓 says it stays a few days, and the next save must not make that untrue. None they refused or put right. */
-export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, felt: ReadonlyMap<string, GivenReaction>, no: Awaited<ReturnType<typeof saidNo>>): Promise<Array<{ id: string; body: string; inspirationIds: string[] }>> {
+export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, felt: ReadonlyMap<string, GivenReaction>, no: Awaited<ReturnType<typeof saidNo>>): Promise<Array<{ id: string; body: string; inspirationIds: string[]; does: string | null }>> {
   const ids = keptByReaction(felt, 'guess');
   if (!ids.length) return [];
   const rows = await db.select(guessRow).from(hunches).where(and(eq(hunches.profileId, profileId), inArray(hunches.id, ids), inArray(hunches.status, ['pending', 'replaced']), guessGrounds(profileId)));
@@ -272,7 +272,7 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
     .orderBy(sql`${hunches.status} = 'pending' DESC`, desc(hunches.createdAt), desc(hunches.id)).limit(GUESSES_READ), () => saidNo(db, profileId), () => readLineReactions(db, profileId));
   const kept = await feltGuesses(db, profileId, felt, no), newest = rows[0]?.status === 'pending' ? rows[0] : undefined;
   const read = !newest || Date.now() - newest.createdAt.getTime() > 86_400_000;
-  const held: Array<{ id: string; body: string; inspirationIds: string[] }> = [];
+  const held: Array<{ id: string; body: string; inspirationIds: string[]; does: string | null }> = [];
   /* Untrue of an inspiration it is said neither first nor as another, unless they felt something at it (`untrue-lines.ts`). */
   const untrue = new Set(rows.filter(row => !felt.has(row.body) && isUntrue(row.body, row.words)).map(row => row.id));
   for (const row of [...kept, ...rows]) if (!untrue.has(row.id) && !isRefused(row.body, no) && !isTheSameSentence(row.body, held.map(one => one.body))) held.push(row);
@@ -288,7 +288,7 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
   const replies = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, at: saveReactions.createdAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, [...new Set(offered.flatMap(one => one.inspirationIds))])));
   const view = (one: (typeof offered)[number]): HunchView => { const reaction = felt.get(one.body), reply = replies.find(row => one.inspirationIds.includes(row.id) && isTheSameSentence(one.body, [row.line]));
-    return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks: openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? [], chatId: chats.get(one.id) ?? null, ...(reply ? { said: reply.at.toISOString() } : {}), ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
+    return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks: openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? [], chatId: chats.get(one.id) ?? null, ...(reply ? { said: reply.at.toISOString() } : {}), ...(one.does ? { does: one.does } : {}), ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
   return { ...view(row), newest: newest?.id ?? null, others: offered.slice(1).map(view) };
 }
 

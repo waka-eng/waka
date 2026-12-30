@@ -32,6 +32,9 @@ export const saveReactions = pgTable('save_reactions', {
   profileId: uuid('profile_id').notNull(),
   inspirationId: uuid('inspiration_id').notNull(),
   line: text('line').notNull(),
+  /** What the sentence does, in its writer's own word (`web/src/lib/line-answers.ts`): about them, an idea, something
+      to do, a question. Null: not said, or written before it was asked. It never decides what may be said. */
+  does: text('does'),
   connectsTo: uuid('connects_to').array().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   /** When the creature said it. A line that landed after the person moved
