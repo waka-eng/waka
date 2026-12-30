@@ -104,7 +104,7 @@ export async function loadFirstPrincipleExcerpts(
         ORDER BY e.signal_id) AS "signalIds"
     FROM requested JOIN inspirations i ON i.id=requested.id
     JOIN inspiration_revisions r ON r.inspiration_id=i.id AND r.profile_id=i.profile_id
-    WHERE i.profile_id=${profileId}::uuid AND i.source='app' AND i.memory_excluded_at IS NULL
+    WHERE i.profile_id=${profileId}::uuid AND i.source='app' AND i.memory_excluded_at IS NULL AND i.tender IS NOT TRUE
       AND i.created_at<=now() AND r.personal_revision=requested.revision`);
   const byId = new Map(rows.map(({id, ...excerpt}) => [id, excerpt]));
   return origins.flatMap(origin => {

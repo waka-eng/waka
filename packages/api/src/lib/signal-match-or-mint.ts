@@ -61,6 +61,7 @@ import {
 import { recordContradiction } from "./contested-pairs.js";
 import { writeSignalEmbedding } from "./signal-embeddings.js";
 import { refreshSignalLifecycle } from "./signal-lifecycle.js";
+import { tenderAmong } from "./tender.js";
 import { writeSignalStatementChain } from "./statement-chains.js";
 import type { InspirationMaterialIdentity } from "./inspiration-material.js";
 import { readInspirationRevision } from './inspiration-processing.js';
@@ -640,6 +641,8 @@ async function attachEvidence(
 ): Promise<void> {
   const [statement] = await tx.select({ revision: signals.statementRevision }).from(signals)
     .where(and(eq(signals.id, input.signalId), eq(signals.profileId, input.profileId))).limit(1);
+  /* Something WAKA leaves alone stands under no pattern (`tender.ts`); the table refuses it too. */
+  if ((await tenderAmong(tx, input.ownerProfileId, [input.inspirationId])).size) return;
   const materialRevision = await readInspirationRevision(tx, input.ownerProfileId, input.inspirationId,
     input.profileId === input.ownerProfileId ? 'personal' : 'public');
   if (!statement || materialRevision === null) throw new Error('Current evidence revision is unavailable');
