@@ -27,12 +27,16 @@ if (platform === 'ios') {
   // not manually codesign restricted iOS entitlements into a macOS signature.
   // Device/archive builds must use Apple's provisioned team identity instead.
   const associatedDomains = target.fixturePlatform ? '' : `<key>com.apple.developer.associated-domains</key><array><string>applinks:${new URL(target.webOrigin).hostname}</string></array>`;
-  writeFileSync(entitlements, `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>${target.appId}</string><key>keychain-access-groups</key><array><string>${target.appId}</string></array><key>com.apple.developer.applesignin</key><array><string>Default</string></array>${associatedDomains}</dict></plist>\n`);
+  writeFileSync(entitlements, `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>${target.appId}</string><key>keychain-access-groups</key><array><string>${target.appId}</string></array><key>com.apple.developer.applesignin</key><array><string>Default</string></array><key>com.apple.security.application-groups</key><array><string>group.${target.appId}</string></array>${associatedDomains}</dict></plist>\n`);
+  const shareEntitlements = resolve(output, 'simulator-share.entitlements');
+  writeFileSync(shareEntitlements, `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>${target.appId}.share</string><key>com.apple.security.application-groups</key><array><string>group.${target.appId}</string></array></dict></plist>\n`);
+  // Named for the target they belong to: Xcode's own names, given here, would go
+  // to the share extension and every package too.
   result = spawnSync('xcodebuild', ['-quiet', '-project', 'ios/App/App.xcodeproj', '-scheme', 'App',
     '-configuration', target.environment === 'production' ? 'Release' : 'Debug', '-sdk', 'iphonesimulator',
     '-destination', 'generic/platform=iOS Simulator', `ARCHS=${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`,
-    'ONLY_ACTIVE_ARCH=YES', '-derivedDataPath', output, 'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', `CODE_SIGN_ENTITLEMENTS=${entitlements}`,
-    ...(target.fixturePlatform ? [`PRODUCT_BUNDLE_IDENTIFIER=${target.appId}`, `WAKA_APP_NAME=${target.appName}`, `INFOPLIST_FILE=${fixturePlist}`] : []), 'build'], { cwd: mobile, stdio: 'inherit' });
+    'ONLY_ACTIVE_ARCH=YES', '-derivedDataPath', output, 'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', `WAKA_APP_ENTITLEMENTS=${entitlements}`, `WAKA_SHARE_ENTITLEMENTS=${shareEntitlements}`,
+    ...(target.fixturePlatform ? [`WAKA_APP_ID=${target.appId}`, `WAKA_APP_NAME=${target.appName}`, `WAKA_APP_INFOPLIST=${fixturePlist}`] : []), 'build'], { cwd: mobile, stdio: 'inherit' });
   artifact = resolve(output, 'Build/Products', `${target.environment === 'production' ? 'Release' : 'Debug'}-iphonesimulator/App.app`);
 } else {
   result = spawnSync('./gradlew', ['--no-daemon', ...(target.fixturePlatform ? ['-PwakaFixture=true'] : []), target.environment === 'production' ? 'assembleRelease' : 'assembleDebug'], {
