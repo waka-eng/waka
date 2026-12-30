@@ -14,7 +14,7 @@
  * AS THEY FELT AT IT (`line-reactions`). One that moved them stands its days; one they
  * are thinking over gives its place at once and comes back for one day after them.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ApiHunch } from './api';
 import { placeFor, type LineReaction } from './line-reactions';
@@ -119,8 +119,15 @@ export function useGuess(heard: ApiHunch | null, state: { scope: string | null; 
     document.addEventListener('visibilitychange', seen);
     return () => document.removeEventListener('visibilitychange', seen);
   }, []);
-  const felt = heard && [heard, ...heard.others ?? []].some(row => feltAt(row) !== (row.reaction ?? null))
-    ? { ...heard, reaction: feltAt(heard), others: heard.others?.map(row => ({ ...row, reaction: feltAt(row) })) } : heard;
+  /* THE SAME ONE UNTIL SOMETHING ABOUT IT CHANGES (January 10 walked, 2026-12-30). Made again at every drawing,
+     a guess with a face on it was news every time, and news takes back the line a dot was about to say: from the
+     first face on, no dot and no press of WAKA did anything. */
+  const faces = heard && JSON.stringify(guessesOf(heard).map(row => feltAt(row)));
+  const felt = useMemo(() => {
+    if (!heard || !faces) return heard;
+    const [own, ...rest] = JSON.parse(faces) as Array<LineReaction | null>;
+    return { ...heard, reaction: own ?? null, ...(heard.others ? { others: heard.others.map((row, at) => ({ ...row, reaction: rest[at] ?? null })) } : {}) };
+  }, [heard, faces]);
   const key = `${scope}:${day}:${newestGuess(heard)}`, was = held.current;
   const stands = was?.key === key && (busy || !away && !left.current) ? felt && guessesOf(felt).find(row => row.id === was.id && !isTheSameSentence(row.body, refused)) : undefined;
   const now = stands ?? guessFirst(felt, day, refused, stoodHere(scope, day));
