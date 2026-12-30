@@ -26,6 +26,7 @@
  *     cite that save, not a word the two happen to share;
  *   - it claims no time and no cause ("a day after", "since", "because
  *     you"): the card says when, and what led to what is not ours to say;
+ *   - it gives neither a feeling that save does not show (`borrowed-feeling.ts`);
  *   - one short statement: `SAVE_LINK_MAX_WORDS_EN` words in English,
  *     `SAVE_LINK_MAX_KO` characters in Korean, in the person's language, in
  *     plain words (the reaction's own copy rules, `plainEnough`).
@@ -38,6 +39,7 @@
  *
  * Pure: whatever a provider returned in, the link or null out.
  */
+import { borrowsFeeling } from './borrowed-feeling.js';
 import { ASK } from './save-ask-budget.js';
 import { ECHO_MIN_AGE_DAYS } from './save-echoes.js';
 import { AGO, hangulShare, letters, lineIsKorean, plainEnough, saysWord, shortWordsFrom, wordsFrom } from './save-reaction-gates.js';
@@ -98,7 +100,7 @@ export interface SaveLinkContext {
 }
 
 export type SaveLinkRefusal = 'unknown_save' | 'same_sitting' | 'empty' | 'not_plain' | 'question' | 'time_or_cause' | 'too_long'
-  | 'wrong_language' | 'ungrounded_new' | 'ungrounded_earlier';
+  | 'wrong_language' | 'ungrounded_new' | 'ungrounded_earlier' | 'borrowed_feeling';
 
 export interface SaveLink { to: string; line: string; tier: 0 | 1 | 2; near: boolean }
 
@@ -152,6 +154,7 @@ export function judgeSaveLink(offered: { to: string; line: string }, context: Sa
   const fromEarlier = [...concrete(wordsFrom(line, candidate.ground)), ...shortWordsFrom(line, candidate.ground, context.ground)];
   const cited = candidate.near ? fromEarlier : fromEarlier.filter(word => !fromNew.includes(word));
   if (!cited.length) return no('ungrounded_earlier');
+  if (borrowsFeeling(line, [context.ground, candidate.ground])) return no('borrowed_feeling');
   return { to: candidate.id, line, tier, near: candidate.near };
 }
 
