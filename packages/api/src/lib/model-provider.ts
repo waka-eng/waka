@@ -866,7 +866,8 @@ export interface AskedAnswerResult { answer: { span: string; sentence: string; n
 
 /** Source-agnostic talk/reading extraction into broadcast cards (`broadcast-extraction.ts`). */
 export type BroadcastExtractionLanguage = 'source' | 'ko' | 'en' | 'en_ko';
-export interface ExtractionPassage { at: number; speaker: string | null; text: string }
+/** `voice`: a label that names nobody ("Speaker 2"), kept so two unnamed people are not one. */
+export interface ExtractionPassage { at: number; speaker: string | null; text: string; voice?: string }
 export interface BroadcastExtractionModelInput {
   passages: ExtractionPassage[];
   language: BroadcastExtractionLanguage;

@@ -20,6 +20,7 @@ import {
   broadcastToAdminCohorts,
   fetchAdminCohorts,
   type ApiAdminCohort,
+  type ApiBroadcastCardCheck,
   type ApiBroadcastExtractionResult,
   type ApiBroadcastSourceKind,
   type ApiBroadcastToCohortsResult,
@@ -121,6 +122,9 @@ export function AdminSend({
     editor: BroadcastEditorState;
     sourceKind: ApiBroadcastSourceKind;
   } | null>(null);
+  /* The talk's own lines stay in memory: a reload keeps the marks on the cards and lets the lines go. */
+  const [origins, setOrigins] = useState<ReadonlyMap<string, ApiBroadcastCardCheck>>(() => new Map());
+  const [made, setMade] = useState<{ leftOut: number; locked: number } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => restored?.selectedIds ?? []);
   const [requestId, setRequestId] = useState<string>(() => restored?.requestId || makeRequestId());
   const [pendingPayload, setPendingPayload] = useState<BroadcastToCohortsPayload | null>(
@@ -175,7 +179,11 @@ export function AdminSend({
         const talk = asked?.talks.find((one) => one.id === params.get("talk"));
         if (asked && !restored) {
           setSelectedIds([asked.id]);
-          if (talk) setEditor((prev) => ({ ...prev, groupMomentId: talk.id }));
+          if (talk) {
+            setEditor((prev) => ({ ...prev, groupMomentId: talk.id }));
+            setExtractOpen(true);
+            setBulkOpen(false);
+          }
         }
         const validIds = new Set(rows.map((row) => row.id));
         setSelectedIds((prev) => {
@@ -248,6 +256,7 @@ export function AdminSend({
   const hasPrograms = selectedCohorts.length > 0;
   const hasTitle = Boolean(editor.title.trim());
   const hasItems = combinedPreview.length > 0;
+  const unlooked = combinedPreview.filter((row) => row.look?.length).length;
   const readyToSend = hasPrograms && hasTitle && hasItems;
 
   const toggleCohort = (id: string) => {
@@ -316,15 +325,20 @@ export function AdminSend({
     setDetailsOpen(true);
   };
 
-  const toDraftRows = (items: ApiBroadcastExtractionResult["items"]) =>
-    items.map((item) => ({
+  const toDraftRows = ({ items, checks, leftOut, locked }: ApiBroadcastExtractionResult) => {
+    const rows = items.map((item, index) => ({
       key: nextDraftRowKey(),
+      ...(checks?.[index]?.look.length ? { look: checks[index]!.look } : {}),
       kind: item.kind,
       body: item.body,
       secondaryText: item.secondaryText ?? "",
       attribution: item.attribution ?? "",
       url: item.kind === "link" ? item.url ?? "" : "",
     }));
+    setOrigins((prev) => new Map([...prev, ...rows.flatMap((row, index) => (checks?.[index] ? [[row.key, checks[index]!] as const] : []))]));
+    setMade({ leftOut: (leftOut?.notInTalk ?? 0) + (leftOut?.unusable ?? 0), locked: locked ?? 0 });
+    return rows;
+  };
 
   const handleExtractReplace = (extracted: ApiBroadcastExtractionResult) => {
     const existing = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
@@ -333,11 +347,12 @@ export function AdminSend({
     } else {
       setUndoSnapshot(null);
     }
+    const rows = toDraftRows(extracted);
     setEditor((prev) => ({
       ...prev,
       title: extracted.title || prev.title,
       intro: extracted.intro ?? prev.intro,
-      items: toDraftRows(extracted.items),
+      items: rows,
     }));
     setBulkRaw("");
     setSourceKind(extracted.sourceKind);
@@ -351,7 +366,7 @@ export function AdminSend({
 
   const handleExtractAppend = (extracted: ApiBroadcastExtractionResult) => {
     const existing = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
-    const added = toDraftRows(extracted.items);
+    const added = toDraftRows(extracted);
     const nextRows = [...existing, ...added].slice(0, 50);
     setUndoSnapshot(null);
     setEditor((prev) => ({
@@ -373,6 +388,7 @@ export function AdminSend({
   const handleUndoReplace = () => {
     if (!undoSnapshot) return;
     setEditor(undoSnapshot.editor);
+    setMade(null);
     setSourceKind(undoSnapshot.sourceKind);
     setUndoSnapshot(null);
     setConfirmMode(null);
@@ -456,6 +472,8 @@ export function AdminSend({
       setExtractOpen(false);
       setSourceKind("manual");
       setUndoSnapshot(null);
+      setOrigins(new Map());
+      setMade(null);
       setSelectedIds([]);
       setRequestId(makeRequestId());
       setPreviewIdx(0);
@@ -512,6 +530,8 @@ export function AdminSend({
     setExtractOpen(false);
     setSourceKind("manual");
     setUndoSnapshot(null);
+    setOrigins(new Map());
+    setMade(null);
     setSelectedIds([]);
     setRequestId(makeRequestId());
     setPreviewIdx(0);
@@ -843,9 +863,19 @@ export function AdminSend({
                 </div>
               ) : null}
 
+              {made && (made.leftOut > 0 || made.locked > 0) ? (
+                <p className="waka-adm-card-meta" role="status" data-extract-left-out>
+                  {[
+                    made.leftOut > 0 ? formatMessage(locale, "adminExtractLeftOut", { count: made.leftOut }) : null,
+                    made.locked > 0 ? formatMessage(locale, "adminExtractLocked", { count: made.locked }) : null,
+                  ].filter(Boolean).join(" ")}
+                </p>
+              ) : null}
+
               <BroadcastEditor
                 locale={locale}
                 editor={editor}
+                origins={origins}
                 bulkRaw={bulkRaw}
                 bulkOpen={bulkOpen}
                 detailsOpen={detailsOpen}
@@ -862,6 +892,9 @@ export function AdminSend({
                     hasExistingCards={combinedPreview.length > 0}
                     existingCardCount={combinedPreview.length}
                     isActiveTab={extractOpen}
+                    talks={singleSelected?.talks}
+                    talkId={editor.groupMomentId}
+                    onTalk={(talkId) => setEditor((prev) => ({ ...prev, groupMomentId: talkId }))}
                     onReplaceCards={handleExtractReplace}
                     onAppendCards={handleExtractAppend}
                     onAuthError={(status) => {
@@ -978,6 +1011,9 @@ export function AdminSend({
                     </li>
                   ))}
                 </ul>
+                {unlooked > 0 ? (
+                  <p className="waka-adm-origin-look" data-unlooked>{formatMessage(locale, "adminSendUnlooked", { count: unlooked })}</p>
+                ) : null}
                 <p className="waka-adm-card-meta">
                   {selectedCohorts.length > 1 ? say("adminSendOverlapHint") : say("adminSendIndependentHint")}
                 </p>

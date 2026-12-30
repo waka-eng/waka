@@ -271,10 +271,22 @@ export async function createAdminCohort(name: string, timezone: string): Promise
 
 export type ApiBroadcastExtractionLanguage = "source" | "ko" | "en" | "en_ko";
 
+/** What a card was made from. For the admin's eyes, never shared or stored. */
+export interface ApiBroadcastCardCheck {
+  quote: string;
+  speaker: string | null;
+  look: Array<"number" | "speaker">;
+}
+
 export interface ApiBroadcastExtractionResult {
   title: string;
   intro: string | null;
   items: ApiBroadcastItemInput[];
+  /** One for each item, in the same order. */
+  checks?: ApiBroadcastCardCheck[];
+  leftOut?: { notInTalk: number; repeated: number; unusable: number };
+  /** Parts Tiro would not hand over. */
+  locked?: number;
   sourceKind: "tiro" | "external";
 }
 

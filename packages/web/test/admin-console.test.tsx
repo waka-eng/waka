@@ -1255,3 +1255,93 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Title"]')!.value).toBe("Founder Fireside");
   });
 });
+
+describe("cards made from a talk", () => {
+  const cohort = SAMPLE_COHORTS[0]!, keynote = cohort.talks[0]!;
+  const click = async (sel: string) => { await act(async () => { host.querySelector<HTMLElement>(sel)!.click(); }); await flush(); };
+  const made: ApiBroadcastExtractionResult = {
+    title: "Small teams", intro: null, sourceKind: "tiro", locked: 2, leftOut: { notInTalk: 1, repeated: 3, unusable: 0 },
+    items: [{ kind: "text", body: "Revenue grew 30%.", attribution: "Kim" }, { kind: "text", body: "Ask first.", attribution: "Kim" }],
+    checks: [{ quote: "Revenue grew thirty percent that year.", speaker: "Kim", look: ["number"] }, { quote: "You have to ask first.", speaker: null, look: [] }],
+  };
+  const tiro = (recordings: Array<{ id: string; title: string; recordedAt: string | null; seconds: number | null }>, nextCursor: string | null = null) => {
+    mocks.fetchAdminBroadcastSources.mockResolvedValue({ tiro: true });
+    mocks.fetchTiroWorkspaces.mockResolvedValue([{ id: "ws_1", name: "Main" }]);
+    mocks.fetchTiroRecordings.mockReset().mockResolvedValueOnce({ workspaceId: "ws_1", recordings, nextCursor });
+  };
+
+  it("shows the talk's own line under each card, says what to check and what was left out, and keeps the lines out of storage", async () => {
+    tiro([{ id: "r1", title: "Voice memo", recordedAt: null, seconds: 60 }]);
+    mocks.extractAdminBroadcastCards.mockReset().mockResolvedValueOnce(made);
+    await renderAt(`/admin/send?program=${cohort.id}&talk=${keynote.id}`);
+    await flush();
+    // Come for a talk: the maker is already open, and its speaker is known
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Speaker (optional)"]')!.value).toBe("Kim");
+    await click('[data-tiro-recording="r1"]');
+    expect(mocks.extractAdminBroadcastCards).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: "Kim" }), expect.any(AbortSignal));
+
+    const origins = host.querySelectorAll("[data-card-origin]");
+    expect(origins).toHaveLength(2);
+    expect(origins[0]!.textContent).toContain("Revenue grew thirty percent that year.");
+    expect(origins[0]!.textContent).toContain("not in the talk as digits");
+    expect(origins[1]!.querySelector('[data-act="card-looked"]')).toBeNull();
+    // What only repeated another card is nothing to tell
+    expect(host.querySelector("[data-extract-left-out]")!.textContent).toBe("1 card left out: the words were not in the talk, or could not be used. 2 parts are locked in Tiro and could not be read.");
+    expect(JSON.stringify(localStorage)).not.toContain("thirty percent");
+
+    await click('[data-act="send-publish"]');
+    expect(host.querySelector("[data-unlooked]")!.textContent).toBe("1 card still to check.");
+    await click('[data-act="cancel-send-confirm"]');
+    await click('[data-act="card-looked"]');
+    await click('[data-act="send-publish"]');
+    expect(host.querySelector("[data-unlooked]")).toBeNull();
+    mocks.broadcastToAdminCohorts.mockReset().mockRejectedValueOnce(new Error("offline"));
+    await click('[data-act="confirm-send"]');
+    expect(Object.keys((mocks.broadcastToAdminCohorts.mock.calls[0]![0] as { items: object[] }).items[0]!).sort())
+      .toEqual(["attribution", "body", "kind", "secondaryText", "url"]);
+  });
+
+  it("ties a recording to the talk that was on when it was made, and takes that talk's speaker", async () => {
+    tiro([
+      { id: "lunch", title: "Lunch", recordedAt: "2027-01-23T12:30:00+09:00", seconds: 60 },
+      { id: "key", title: "New recording", recordedAt: "2027-01-23T09:50:00+09:00", seconds: 3600 },
+    ]);
+    mocks.extractAdminBroadcastCards.mockReset().mockRejectedValueOnce(new ApiError({ status: 422, code: "nothing_matched", message: "x" }));
+    await renderAt(`/admin/send?program=${cohort.id}`);
+    await flush();
+    await click('[data-act="toggle-extract"]');
+    await click('[data-tiro-recording="key"]');
+    expect(host.querySelector<HTMLSelectElement>("[data-send-choose] select")!.value).toBe(keynote.id);
+    expect(mocks.extractAdminBroadcastCards).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: "Kim" }), expect.any(AbortSignal));
+    expect(host.querySelector("[data-extract-error]")!.textContent).toContain("none could be matched");
+    // Its own recording now stands first and says so
+    expect([...host.querySelectorAll("[data-tiro-recording]")].map((row) => row.getAttribute("data-tiro-recording"))).toEqual(["key", "lunch"]);
+    expect(host.querySelectorAll("[data-this-talk]")).toHaveLength(1);
+  });
+
+  it("looks for a title in older recordings by itself", async () => {
+    tiro([{ id: "a", title: "Lunch", recordedAt: null, seconds: 60 }], "2");
+    mocks.fetchTiroRecordings
+      .mockResolvedValueOnce({ workspaceId: "ws_1", recordings: [{ id: "b", title: "Dinner", recordedAt: null, seconds: 60 }], nextCursor: "3" })
+      .mockResolvedValueOnce({ workspaceId: "ws_1", recordings: [{ id: "c", title: "Founder Fireside", recordedAt: null, seconds: 60 }], nextCursor: "4" });
+    await renderAt("/admin/send");
+    await flush();
+    await click('[data-act="toggle-extract"]');
+    await act(async () => { setInputValue(host.querySelector<HTMLInputElement>("[data-tiro-filter]")!, "fireside"); });
+    expect(host.querySelector("[data-tiro-empty]")!.textContent).toContain("Looking through older recordings.");
+    await vi.waitFor(async () => { await flush(); expect(host.querySelector('[data-tiro-recording="c"]')).not.toBeNull(); }, 4_000);
+    // Found: the fourth page is not asked for
+    expect(mocks.fetchTiroRecordings).toHaveBeenCalledTimes(3);
+  });
+
+  it("says a PDF cannot be read, before reading it", async () => {
+    await renderAt("/admin/send");
+    await flush();
+    await click('[data-act="toggle-extract"]');
+    const input = host.querySelector<HTMLInputElement>("[data-extract-file-input]")!;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File(["%PDF"], "talk.pdf", { type: "application/pdf" })] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await flush();
+    expect(host.querySelector("[data-extract-error]")!.textContent).toContain("PDF");
+  });
+});
