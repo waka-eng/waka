@@ -4,7 +4,7 @@ import { Browser } from '@capacitor/browser';
 import { Share } from '@capacitor/share';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
-import type { NoticePermission, PhoneNotices, PlatformServices } from './contracts';
+import type { NoticePermission, PhoneNotices, PlatformServices, SharedInbox, SharedShare } from './contracts';
 import { checkedNativeApiOrigin } from './api-origin';
 import { Keyboard, KeyboardResize } from '@capacitor/keyboard';
 
@@ -13,6 +13,30 @@ const SecureStorage = registerPlugin<{
   set(input: { key: string; value: string }): Promise<void>;
   remove(input: { key: string }): Promise<void>;
 }>('SecureStorage');
+const SharedIn = registerPlugin<{
+  take(): Promise<{ shares: SharedShare[] }>;
+  done(input: { id: string }): Promise<void>;
+  forget(): Promise<void>;
+  belongTo(input: { account: string }): Promise<void>;
+  nobody(): Promise<{ removed: boolean }>;
+  addListener(event: 'came', listener: () => void): Promise<{ remove(): Promise<void> }>;
+}>('SharedIn');
+const sharedInbox = (platform: 'ios' | 'android'): SharedInbox => ({
+  async take() { return (await SharedIn.take()).shares; },
+  async read({ path, name, type }) {
+    /* The app's own file, read by its own page. */
+    const response = await fetch(Capacitor.convertFileSrc(path));
+    const bytes = response.ok ? await response.blob() : null;
+    if (!bytes?.size) throw new Error('A shared picture could not be read.');
+    return new File([bytes], name, { type });
+  },
+  async done(id) { await SharedIn.done({ id }); },
+  async forget() { await SharedIn.forget(); },
+  async belongTo(account) { await SharedIn.belongTo({ account }); },
+  async nobody() { return (await SharedIn.nobody()).removed; },
+  opens: platform === 'android',
+  async onCame(listener) { const handle = await SharedIn.addListener('came', listener); return () => { void handle.remove(); }; },
+});
 function localPath(path: string) {
   if (!/^[A-Za-z0-9_./-]{1,240}$/.test(path) || path.startsWith('/') || path.split('/').some(part => !part || part === '..' || part === '.')) throw new Error('Invalid local file path.');
   return `waka/${path}`;
@@ -65,6 +89,7 @@ export async function nativePlatform(): Promise<PlatformServices> {
   const told = String(import.meta.env.VITE_PUSH_PLATFORMS ?? '').split(',').includes(platform);
   return {
     ...(told ? { notices: phoneNotices(platform) } : {}),
+    shared: sharedInbox(platform),
     async identity() {
       const info = await App.getInfo();
       if (info.id !== import.meta.env.VITE_APP_ID) throw new Error('The binary and bundled app identities differ.');
