@@ -2163,6 +2163,15 @@ the words already in the chat, with no model:
   to take it seriously and point to a person or a crisis line. In Korean it
   names 109, the national line open day and night, and 119 for danger now;
   elsewhere it names no number unless they say where they are.
+- **Help never waits** (`lib/care-now.ts`, 2026-12-30). A chat's answer is work for a
+  model, so it is put off at a program's or a person's ceiling and in a used-up hour, and
+  fails with the model. Words of not living (`wearyTalk`) and of being hurt by somebody
+  (`readWords().help`, the list people's chats read) are answered then by code: `setAside(null)`
+  or `helpText`, no model and no spend. Said (1) in the drain, before waiting work is put
+  off; (2) when a worker ends without an answer; (3) by `GET /:id/reply`, when the answer is
+  put off, failed, not begun after 5 s or unwritten after 15 s, so it needs no worker; (4) in
+  the message's own write when it is one too many in a minute. It takes the ordinary answer's
+  place, so nobody is answered twice.
 - **Worn out, or not living** (`lib/weary-words.ts`, 2026-12-30). `plain` is the
   line above. `unsure` ("다 끝내고 싶어") sets the job aside too, stays with what
   they said and asks one question: this thing, or being alive at all. A thing
@@ -3364,6 +3373,15 @@ alone as `thought` when no line why stands. Whether there is a link is decided i
    concrete word from the new save AND one from the earlier save, makes no
    claim about time or cause that neither save makes, is not a question, is in
    the person's language and is within the length caps (`judgeSaveLink`).
+   Since 2026-12-30 it is also refused when it gives one of the two a feeling
+   that nothing in it shows ("the same worry as", "~와 같은 걱정이에요";
+   `borrowsFeeling`, `lib/borrowed-feeling.ts`), when it is written and when it
+   is read, so one stored before is hidden and its row stays; and, only when it
+   is written, when all it says is that the two are alike or it points at "this
+   post" ("이 글"). The reaction's own three thoughts, the early guess and the
+   lines of a reading are held to the same (`lineBarIssue`). Another thought
+   takes its place, or it is asked for once more within the same two calls;
+   with neither, the earlier save stands alone or "Saved" does.
 3. *Which one* (`chooseSaveLink`): an echo (`ECHO_MIN_AGE_DAYS` or older) or a
    save under no shared signal first, then another day, then the same day;
    never the same sitting.

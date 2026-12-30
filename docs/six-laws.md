@@ -5632,6 +5632,35 @@ small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `h
 question from months ago and a principle. The server cannot keep a feeling about those, and a face that keeps nothing
 is not offered.
 
+**The other pages, one by one, beside home's.** The rule had reached them in words and not in place:
+
+- *The week and "is this you?"* (home, Principles, a sitting): what it came from was a long second row of answers on one
+  and a mark inside the bubble on the others. It is at WAKA's left hand on all of them, with home's words. The week's
+  line says its kind again (내 이번 주, 오늘 하루), which only a reader had heard since 2026-12-28.
+- *A line's page and a principle's:* the one thing asked stood against the bar, as a second row over it. It stands with
+  the words it is about. Where each press brings another inspiration it keeps its place, under the same thumb.
+- *Chat's opening:* its answer wore the page's own quiet grey and a taller box. It is the pill it is everywhere, and one
+  failed opening is said once, by WAKA.
+- *A small window and a phone on its side:* what stands under a pressed face was 2px over the bar at 320x568 and half
+  behind it at 844x390.
+
+**Judged, and left:** a public page already holds a label and words, with its one door at the foot. Past chats is a list
+and has no bubble. On the program page WAKA stands beside a question in a card: that is a form with a notice in it, and
+nothing there is WAKA's sentence. What only reports ("저장한 게 조금 모이면…", "그 내용을 불러오지 못했어요") has no label, as above.
+
+### Law 12, again: that two are alike is not a thought (2026-12-30)
+
+The founder opened a screenshot they had saved and found the page confusing. WAKA's sentence over it said that it was
+"the same worry" as something they wrote before. Nobody in the screenshot worries: it is a cheerful argument, and the
+feeling came from the older one. And had it been true, it still left nothing to ask, think or do. **The class: a line
+over two that says THAT they meet and not what follows.** Every gate let it through, because each asked whether the
+words were in the two and none asked whether the claim was. The short line of a link was even told to say "what the two
+hold in common". **The rule:** a feeling is given to an inspiration only if its own words show it, a line over two
+leaves something neither holds, and WAKA names what a thing is about, never "this post". **Held by** `borrowed-feeling`
+(what it cannot catch is written in its test). A line already stored is hidden when it is untrue, not when it is only
+thin. **Look next** at the line of an evening, still told to say what two share, and at chat, whose replies are not
+held by this check.
+
 ### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
 
 The hello could be pressed in three seconds, and then a dim button stood for five more. Where the
@@ -5657,6 +5686,43 @@ A recording keeps its row, because nobody can read a recording. Somebody who can
 **Held by** `pictures-as-saves`, `inspiration-composer`, `image-words-ui`.
 **Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
 in one column, and no telling who is speaking.
+
+### Every press is answered, again: the first one, on a slow evening (2026-12-30)
+
+With 150 people saving in ten minutes, the thought about a first inspiration took half a minute. All that time the
+bubble said "잘 들었어요. 여기 넣어 둘게요.", which reads as the end, so they would put the phone away before WAKA had
+said anything. From the second one on it already said "잠깐 생각해 볼게요."
+
+After six seconds the second line becomes that sentence, on the first one too. It is said only while the thought is
+being written, never about something painful, nor in the quiet days. The bubble has the room of the longer sentence
+from the start, so nothing jumps. **Held by** `first-thought-coming`. **Look next** at a chat's answer on such an evening.
+
+### Law 3, again: the one answer that may not wait (2026-12-30)
+
+Found while a program's ceiling was given words. "나 진짜 죽고 싶어", written in a chat, waited like any
+other message: in a used-up hour until the hour was over, at a program's ceiling until the month was,
+under "지금은 답변이 밀려 있어요". **The class: help built as a kind of answer, so whatever stops answers
+stops help.** It is now said by code wherever an answer is put off, late, refused or fails, in WAKA's own
+words that were there already, with no model. The same for being hurt by somebody, and a 메모 of that shows
+the row that one of not wanting to live shows. **Held by** `care-now.db`.
+**Look next** at a phone with no network, where nothing of ours is reached: the words would have to be on it.
+
+### Law 2, for a hall that signs up at once: a full doorway is not a locked one (2026-12-30)
+
+150 students are to open one link in one hour. Of 40 who pressed in the same second, on a database 60 ms away, 5 got
+in. The others were told by Google's way back that verification cannot be used, which was not so, and an account that
+failed half way had still used one of the hour's fifty.
+
+- **A turn is as short as the work in it.** The count is taken by one person at a time, and a turn was nine trips to
+  the database. It is one. The same 40, and 50 over ten seconds, all get in.
+- **WAKA tries again before it says no**, once, each person at their own moment within four seconds. Their form, or
+  their way back from Google or Apple, just takes a little longer.
+- **It says which of the two it is.** A crowd: "지금 가입하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요." The hour is full:
+  "한 시간쯤 뒤에 다시". What they typed stays, and the press stays.
+- **What was not made is not counted.**
+
+**Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
+saying how much later.
 
 ## How to use this
 

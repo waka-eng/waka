@@ -50,7 +50,7 @@ const APPLE_ERROR_KEYS: Record<string, MessageKey> = {
   apple_keep_guest_gone: 'firstVisitGone',
   apple_signup_verification_required: 'signupVerificationRequired',
   apple_signup_closed: 'signupVerificationUnavailable',
-  apple_signup_busy: 'signupVerificationUnavailable',
+  apple_signup_busy: 'signupBusy',
   apple_signup_admission_used: 'signupVerificationUnavailable',
   apple_signup_capacity: 'signupCapacity',
   apple_signup_outcome_unknown: 'signupOutcomeUnknown',
@@ -62,7 +62,7 @@ export function appleErrorMessageKey(code: string | null): MessageKey | null {
 /** Apple's round trip came back asking for the human check a new account needs. */
 export function appleNeedsVerification(code: string | null): boolean {
   return code === 'apple_signup_verification_required' || code === 'apple_signup_admission_used'
-    || code === 'apple_signup_busy' || code === 'apple_signup_closed';
+    || code === 'apple_signup_closed';
 }
 
 /** Whether this stage, in this build, offers Apple: undefined while asking. */
