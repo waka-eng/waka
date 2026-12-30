@@ -1,28 +1,22 @@
 /**
  * WHAT STANDS UNDER WAKA (2026-12-30; `components/UnderWaka`, `LineReactions`, `Face`).
  *
- * The bar is a straight row of plates. So this is neither straight nor plates: two things to do
- * at WAKA's hands, and the feelings curved under it like a smile, in WAKA's own light and
- * quieter than the thought. Everything is placed from WAKA's middle (`--jar-char-mid`), so
- * nothing here moves when the words, the dot or the feeling change.
+ * The bar is a straight row of plates. So this is neither straight nor plates: five faces WAKA
+ * holds out, curved like a smile, in its own light and quieter than the thought. They come out
+ * of it with each thought and go back in. Everything is placed from WAKA's middle
+ * (`--jar-char-mid`). Beside WAKA is nothing: that place is the star's.
  */
 @layer chrome {
 .waka-face { display: block; width: var(--sp-32); height: var(--sp-32); overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; --face-ink: var(--jar-deep); }
 .waka-face g { transform-box: fill-box; transform-origin: 50% 90%; }
 .waka-face .wf-eyes { transform-origin: 50% 50%; }
 
-.waka-under { --hand: min(128px, 50vw - 40px); --smile: min(54px, 16vw); --lift: 0px; position: absolute; left: 50%; top: var(--jar-char-mid, 50%); width: 0; height: 0; pointer-events: none; font-family: var(--waka-face); }
+.waka-under { --smile: min(54px, 16vw); --lift: 0px; position: absolute; left: 50%; top: var(--jar-char-mid, 50%); width: 0; height: 0; pointer-events: none; font-family: var(--waka-face); }
 .jar--agent-asking .waka-under { opacity: 0; visibility: hidden; }
 
-.waka-hand, .waka-feel-one { appearance: none; -webkit-appearance: none; position: absolute; box-sizing: border-box; display: grid; justify-items: center; align-content: start; gap: var(--sp-4); min-height: var(--sp-44); margin: 0; padding: var(--sp-6) 0; border: 0; border-radius: var(--save-card-r); background: none; color: color-mix(in srgb, var(--jar-live) 80%, var(--jar-deep)); font: inherit; font-size: var(--t-ui); line-height: 1.25; text-align: center; cursor: pointer; pointer-events: auto; }
-.waka-hand > small, .waka-feel-one > small { font-size: inherit; color: color-mix(in srgb, var(--ink) 66%, transparent); }
-.waka-hand:focus-visible, .waka-feel-one:focus-visible { outline: 2px solid currentColor !important; outline-offset: -2px; }
-
-/* At its hands: where this came from, and sending it or answering it. */
-.waka-hand { width: 76px; top: -16px; }
-.waka-hand[data-side="left"] { left: calc(-1 * var(--hand) - 38px); }
-.waka-hand[data-side="right"] { left: calc(var(--hand) - 38px); }
-.waka-hand:disabled { opacity: 0.45; cursor: default; }
+.waka-feel-one, .waka-felt { appearance: none; -webkit-appearance: none; position: absolute; box-sizing: border-box; display: grid; justify-items: center; align-content: start; gap: var(--sp-4); min-height: var(--sp-44); margin: 0; padding: var(--sp-6) 0; border: 0; border-radius: var(--save-card-r); background: none; color: color-mix(in srgb, var(--jar-live) 80%, var(--jar-deep)); font: inherit; font-size: var(--t-ui); line-height: 1.25; text-align: center; cursor: pointer; pointer-events: auto; }
+.waka-feel-one > small { font-size: inherit; color: color-mix(in srgb, var(--ink) 66%, transparent); }
+:is(.waka-feel-one, .waka-felt):focus-visible { outline: 2px solid currentColor !important; outline-offset: -2px; }
 
 /* The smile: five from one side of it to the other, the middle lowest. */
 .waka-feel-one { --x: 0; --y: 128px; left: calc(var(--x) * var(--smile) - 26px); top: calc(var(--y) - 22px - var(--lift)); width: 52px; white-space: nowrap; transition: opacity 240ms var(--ease-settle), color 240ms var(--ease-settle); }
@@ -32,36 +26,57 @@
 .waka-feel-one:nth-child(5) { --x: 2; --y: 100px; }
 .waka-feel-one > .waka-face { transition: filter 240ms var(--ease-settle), scale 160ms var(--ease-settle); }
 .waka-feel-one:active > .waka-face { scale: 0.9; }
-/* Felt: that one is lit where it stands, and the others go quiet. A press on one of them changes it. */
-.waka-feel[data-felt] > .waka-feel-one:not([aria-pressed="true"]) { opacity: 0.4; }
-.waka-feel-one[aria-pressed="true"] { color: var(--jar-live); }
-.waka-feel-one[aria-pressed="true"] > .waka-face { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--moon-warm) 80%, transparent)); }
+/* Out of WAKA and back into it. `--ox`, `--oy`: from where one stands to WAKA's middle. */
+.waka-feel-one { --ox: calc(var(--x) * var(--smile) * -0.7); --oy: calc((var(--y) - var(--lift)) * -0.7); animation: waka-feel-out 460ms var(--ease-float) calc(260ms + var(--late, 0) * 45ms) backwards; }
+.waka-feel-one:is(:nth-child(2), :nth-child(4)) { --late: 1; }
+.waka-feel-one:is(:nth-child(1), :nth-child(5)) { --late: 2; }
+.waka-feel[data-in] > .waka-feel-one { animation: waka-feel-in 260ms var(--ease-settle) forwards; }
+/* The one they pressed does not go back: it is on its way to the bubble. */
+.waka-feel[data-in] > .waka-feel-one[data-pressed] { animation: none; opacity: 0; transition: none; }
+
+/* What they felt, half over the corner of what is said: WAKA's face on a small piece of the night, so it is
+   seen both on the bubble and off it. */
+.waka-felt { top: -20px; inset-inline-end: -16px; z-index: 2; width: var(--sp-44); height: var(--sp-44); padding: 0; place-items: center; align-content: center; color: var(--jar-live); }
+.waka-felt::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--jar-deep); box-shadow: 0 0 0 1px color-mix(in srgb, var(--jar-live) 22%, transparent); }
+.waka-felt > .waka-face { position: relative; width: var(--sp-24); height: var(--sp-24); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--moon-warm) 55%, transparent)); }
+.waka-felt[data-flew]::before { animation: waka-felt-ground 240ms var(--ease-settle) 400ms backwards; }
+.waka-felt:active > .waka-face { scale: 0.9; }
+.waka-felt:disabled { cursor: default; }
+/* MEASURED at 390: the bubble ends 35px from the window's edge; under 360 it ends 16. */
+@media (max-width: 359px) { .waka-felt { inset-inline-end: -10px; } }
 .waka-feel-one:disabled { cursor: default; }
 
-/* What WAKA will do about it, in WAKA's own voice; where they chose something to do, the way to it stands there. */
-.waka-feel-says { position: absolute; left: 0; top: calc(152px - var(--lift)); width: min(340px, 100vw - var(--sp-32)); margin: 0; transform: translateX(-50%); color: color-mix(in srgb, var(--ink) 84%, transparent); font-size: var(--t-body); line-height: 1.4; text-align: center; text-wrap: balance; }
+/* What WAKA will do about it, in WAKA's own light, where the smile was; it goes by itself (`FeltSays`). */
+.waka-feel-says { position: absolute; left: 0; top: calc(112px - var(--lift) / 2); width: min(340px, 100vw - var(--sp-32)); margin: 0; transform: translateX(-50%); color: var(--jar-live); font-size: var(--t-body); line-height: 1.4; text-align: center; text-wrap: balance; text-shadow: var(--glow-lit); transition: opacity 700ms var(--ease-settle); }
+.waka-feel-says > span { display: block; animation: waka-feel-said 420ms var(--ease-settle) 260ms backwards; }
+.waka-feel-says[data-gone] { opacity: 0; }
 .waka-under-acts > .jar-char-bubble-acts { position: absolute; left: 0; top: 96px; width: min(340px, 100vw - var(--sp-32)); transform: translateX(-50%); }
-.waka-under:has(> .waka-feel) > .waka-under-acts > .jar-char-bubble-acts { top: calc(148px - var(--lift)); flex-wrap: nowrap; }
+.waka-under:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { top: calc(148px - var(--lift)); flex-wrap: nowrap; }
 .waka-under:has(> .waka-under-acts > .jar-char-bubble-acts) > .waka-feel-says { clip-path: inset(50%); }
 
-/* MEASURED at 320x568 and 375x600: WAKA's middle is 160px from the bar, and the smile with its line needs 174. */
-@media (max-height: 610px) { .waka-under { --lift: 24px; } .waka-under .waka-feel-says { top: 134px; } .waka-under:has(> .waka-feel) > .waka-under-acts > .jar-char-bubble-acts { top: 118px; } }
+/* MEASURED at 320x568 and 375x600: WAKA's middle is 160px from the bar, and the smile with its line needs 174. What
+   stands under the smile is 8px over the bar, where it was 2; the dots stand closer to WAKA by the same. */
+@media (max-height: 610px) and (max-width: 599px) { .jar-char-lines { translate: 0 calc(-1 * var(--sp-8)); } }
+@media (max-height: 610px) { .waka-under { --lift: 32px; } .waka-under:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { top: 112px; } }
 /* A phone on its side. MEASURED at 844x390: WAKA stands left of its bubble and 110px over the bar, so what to do
    stands on its far side and the smile, nearly flat, under the bubble. */
 @media (max-height: 500px) and (min-width: 600px) {
   .waka-under.waka-under { --lift: 0px; --smile: 54px; --at: 230px; left: calc(50% + var(--jar-char-x, 0px)); }
-  .waka-hand.waka-hand { left: -132px; top: -68px; }
-  .waka-hand[data-side="right"] { top: 0; }
   .waka-feel-one { --y: 73px; left: calc(var(--at) + var(--x) * var(--smile) - 26px); }
   .waka-feel-one:is(:nth-child(1), :nth-child(5)) { --y: 66px; }
   .waka-feel-one:is(:nth-child(2), :nth-child(4)) { --y: 71px; }
-  .waka-under .waka-feel-says { left: var(--at); top: 86px; }
+  .waka-under .waka-feel-says { left: var(--at); top: 62px; }
   .waka-under-acts > .jar-char-bubble-acts { left: var(--at); top: 58px; }
-  .waka-under:has(> .waka-feel) > .waka-under-acts > .jar-char-bubble-acts { top: 84px; }
+  /* MEASURED at 844x390 and 667x375: under the faces it stood half behind the bar. It stands at their end. */
+  .waka-under:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { left: calc(var(--at) + 2 * var(--smile) + 32px); top: 48px; width: max-content; transform: none; }
 }
-/* MEASURED at 390 and 320 with the text at 200%: 26px words lay over each other, over the hands and the smile. They
+/* MEASURED at 667x375: the way on at the faces' end ran to the window's edge. */
+@media (max-height: 500px) and (min-width: 600px) and (max-width: 719px) { .waka-under.waka-under { --smile: 46px; --at: 218px; } }
+/* MEASURED at 390 and 320 with the text at 200%: 26px words lay over each other. They
    grow to what their places hold; each is named in full to a reader, and WAKA's line under them grows whole. */
-[data-larger] :is(.waka-hand, .waka-feel-one) { font-size: min(var(--t-ui), 15px); }
+/* At 200% the bubble reaches up to the gear: the face stands inside its corner. */
+[data-larger] .waka-felt { top: -4px; inset-inline-end: -10px; }
+[data-larger] .waka-feel-one { font-size: min(var(--t-ui), 15px); }
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
 @media (max-height: 610px) { [data-larger] .waka-feel-says { font-size: min(var(--t-body), 15px); } }
 
@@ -74,18 +89,13 @@
 [data-larger] .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { flex-wrap: nowrap; gap: 0 var(--sp-4); }
 [data-larger] .waka-under-acts > .jar-char-bubble-acts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .jar-char-bubble-act { padding-inline: var(--sp-8); }
 
-/* MEASURED: under 516 wide the principles' star stands on WAKA's right hand. There it stands beside the gear. */
-@media (max-width: 519px) { .waka-principles-spark { top: calc(max(var(--sp-12), env(safe-area-inset-top, 0px)) + var(--waka-corner) / 2); right: calc(max(var(--sp-16), env(safe-area-inset-right, 0px)) + var(--waka-corner)); } }
-
 /* A page that is not home keeps the same place in its own flow, after WAKA. */
 .waka-under-flow { position: relative; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
 .waka-under-flow:empty { display: none; }
 /* On the card WAKA stands lower and has no light under it to clear. */
 .waka-card .waka-under-flow { margin-top: var(--sp-16); }
-.waka-under-flow > .waka-hand { position: static; width: auto; padding-inline: var(--sp-12); }
-
 /* MEASURED at 1000 with a mouse: 32px at 1.12 stays inside its 52. */
-@media (hover: hover) and (pointer: fine) { .waka-hand:hover:not(:disabled), .waka-feel-one:hover:not(:disabled) { color: var(--jar-live); opacity: 1; } .waka-feel-one:hover:not(:disabled) > .waka-face { scale: 1.12; } }
+@media (hover: hover) and (pointer: fine) { .waka-feel-one:hover:not(:disabled) { color: var(--jar-live); } .waka-feel-one:hover:not(:disabled) > .waka-face { scale: 1.12; } }
 
 /* The same face, small, beside a day. */
 .waka-past-thought .waka-line-day > .waka-face { display: inline-block; width: var(--sp-20); height: var(--sp-20); margin-inline-start: var(--sp-6); vertical-align: -0.3em; color: color-mix(in srgb, var(--jar-live) 88%, var(--jar-deep)); }
@@ -100,8 +110,12 @@
   .waka-face[data-face="think"][data-play] .wf-eyes { animation: wf-aside 700ms var(--ease-settle); }
   .waka-face[data-face="no"][data-play] .wf-body { animation: wf-shake 560ms var(--ease-settle); transform-origin: 50% 50%; }
 }
-@media (prefers-reduced-motion: reduce) { .waka-feel-one, .waka-feel-one > .waka-face, .jar .waka-under { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .waka-feel-one, .waka-feel-one > .waka-face, .waka-feel-says, .jar .waka-under { transition: none; } .waka-feel-one.waka-feel-one, .waka-felt::before, .waka-feel-says > span { animation: none; } .waka-feel[data-in] > .waka-feel-one { opacity: 0; } }
 }
+@keyframes waka-feel-out { from { opacity: 0; translate: var(--ox) var(--oy); scale: 0.3; } }
+@keyframes waka-feel-in { 55% { opacity: 0.8; } to { opacity: 0; visibility: hidden; translate: var(--ox) var(--oy); scale: 0.3; } }
+@keyframes waka-felt-ground { from { scale: 0; } }
+@keyframes waka-feel-said { from { opacity: 0; } }
 @keyframes wf-beat { 20% { transform: scale(1.16); } 40% { transform: scale(0.98); } 60% { transform: scale(1.1); } }
 @keyframes wf-up { 22% { transform: rotate(15deg); } 48% { transform: rotate(-12deg); } 74% { transform: rotate(9deg); } }
 @keyframes wf-glance { 25%, 45% { transform: translateX(-2.5px); } 65%, 85% { transform: translateX(2px); } }

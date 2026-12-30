@@ -13,13 +13,12 @@
  * two lines (this evening's, the week's) the dots under the creature step
  * between them, as home's do; one line draws none.
  *
- * THE SENTENCE AND ITS ANSWERS, NOTHING ELSE (founder, 2026-12-28, of this
- * bubble with a label over it and two cards in it: "뭔지 모르겠는데 좀 이상함").
- * What it came from is a page, the one home's line opens too (`LinePage`), from
- * one quiet row under the answers. The three answers stay out, one press away,
- * because January reads them. REPLACES the quiet line naming
- * which line this is (a screen reader still hears it) and "the saves it rests
- * on as the save cards a sitting shows".
+ * THE BUBBLE IS ITS LABEL AND THE SENTENCE (founder, 2026-12-30: "the speech
+ * bubble should just be the speech bubble"; "still label this as like what type
+ * of thing it is"). The three answers stand under WAKA, one press away, because
+ * January reads them; what it came from is at WAKA's left hand, as on home, and
+ * opens the page home's line opens (`LinePage`). REPLACES the label only a
+ * screen reader heard and the long quiet row under the answers (2026-12-28).
  *
  * WHAT THE LINES ARE (plans F1 and F2; nothing about them changed):
  *   · tonight's line: one line about the day, written in the evening;

@@ -44,7 +44,7 @@ export function AgentPick({ id, text, source, locale, later, failed, onAnswer, o
       onLeft={onLeft}
       header={<span className="jar-char-bubble-of jar-pick-source">{source}</span>}
     >
-      <AskWords text={`“${text}”`} locale={locale} />
+      <AskWords text={`“${text}”`} />
     </ClaimSlip>
   );
 }

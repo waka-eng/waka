@@ -24,6 +24,8 @@ async function written(on: SaveReactionResult['on']) {
   const profileId = (await t.sql`INSERT INTO profiles(account_id,type,name,preferred_locale) VALUES (${account!.id},'human','Owner','en-US') RETURNING id`)[0]!.id as string;
   const save = async (text: string, days: number) => (await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},now()-make_interval(days=>${days})) RETURNING id`)[0]!.id as string;
   const oven = await save(OVEN, 20), kiln = await save(KILN, 1);
+  /* Both have been read, and are nothing to leave alone (`tender.ts`): only then is one joined to the other. */
+  await t.sql`UPDATE inspirations i SET tender=false, tender_revision=r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id=i.id AND i.profile_id=${profileId}`;
   const reactToSave = vi.fn(async (_input: SaveReactionInput): Promise<SaveReactionResult> => ({ line: LINE, anchor: 'potter', connectsTo: [oven], ...(on ? { on } : {}) }));
   expect(await writeSaveReaction(t.db as never, { reactToSave }, { profileId, inspirationId: kiln })).toBe('written');
   const words = async () => { const link = (await readSaveLink(t.db as never, profileId, kiln, await readSaveReaction(t.db as never, profileId, kiln)))!; return [link.save.ownLit?.map(one => one.text), link.save.lit?.map(one => one.text), link.save.litFrom]; };

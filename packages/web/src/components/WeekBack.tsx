@@ -42,7 +42,7 @@ export function WeekBack({ brought, profileId, locale, onOver }: { brought: Brou
   };
   return <div className="jar-char-bubble" data-back="week" data-jar-chrome="1" data-jar-interactive="1">
     <span className="jar-char-bubble-body" aria-busy={asked === 'waits'}>
-      {reading ? <WeekLine named kind="week" said={{ ...reading, saves: [] }} locale={locale} trouble={answers.said('week')}
+      {reading ? <WeekLine onHome kind="week" said={{ ...reading, saves: [] }} locale={locale} trouble={answers.said('week')}
         onAnswer={(verdict, novelty) => void answers.go('week', async () => { const next = await answerWeekReading(groupId, reading.id, verdict, novelty, profileId); if (next && live.current) read(next); })} />
         : <>
             {asked === 'late' ? null : <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>}

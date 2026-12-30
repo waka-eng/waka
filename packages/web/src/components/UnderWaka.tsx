@@ -13,8 +13,6 @@
 import { createContext, useContext, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-import { Face, type Shape } from './Face';
-
 const Place = createContext<HTMLElement | null | undefined>(undefined);
 /** The page's place under WAKA; null until it is drawn. */
 export const UnderWaka = Place.Provider;
@@ -33,11 +31,3 @@ function Under({ children }: { children: ReactNode }): JSX.Element | null {
 /** What can be answered in words: each an outline on the night. */
 export const BubbleActs = ({ className = '', ...rest }: ComponentPropsWithoutRef<'span'>): JSX.Element =>
   <Under><span className={`jar-char-bubble-acts ${className}`.trim()} {...rest} /></Under>;
-
-/** A thing to do about what is said, at one of WAKA's two hands: `word` is under it, `label` is all of it. */
-export interface Hand { shape: Extract<Shape, 'from' | 'share' | 'talk'>; word: string; label: string; run: () => void; disabled?: boolean }
-export const Hands = ({ left, right }: { left?: Hand; right?: Hand }): JSX.Element =>
-  <Under>{([['left', left], ['right', right]] as const).map(([side, hand]) => hand ?
-    <button key={side} type="button" className="waka-hand" data-side={side} data-hand={hand.shape} data-invites={hand.shape === 'talk' ? 'chat' : undefined} disabled={hand.disabled} aria-label={hand.label} title={hand.label} onClick={hand.run}>
-      <Face of={hand.shape} /><small aria-hidden="true">{hand.word}</small>
-    </button> : null)}</Under>;

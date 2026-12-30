@@ -172,7 +172,7 @@ it('opens the pattern on a page of its own, and "Not quite" corrects the pattern
   expect([...page()!.querySelectorAll('[data-ground-save]')].map(one => one.getAttribute('data-ground-save')), 'it stood on the saves of the question').toEqual(['bench']);
   await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
   const items = [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  expect(items.map(one => one.textContent), 'something is offered that acts on nothing').toEqual(['Not quite', 'Share']);
+  expect(items.map(one => one.textContent), 'something is offered that acts on nothing').toEqual(['Not quite']);
   await act(async () => items[0]!.click()); await settle();
   const field = world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'With people I know.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -188,7 +188,7 @@ it('opens an earlier line on its own saves, and "Not quite" is of that line', as
   expect([page()!.querySelector('.waka-line-said')?.textContent, [...page()!.querySelectorAll('[data-ground-save]')].map(one => one.getAttribute('data-ground-save'))]).toEqual([S.states, ['bench']]);
   await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
   const items = [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  expect(items.map(one => one.textContent), 'something is offered that acts on nothing').toEqual(['Not quite', 'Share']);
+  expect(items.map(one => one.textContent), 'something is offered that acts on nothing').toEqual(['Not quite']);
   await act(async () => items[0]!.click()); await settle();
   const field = world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Any room, with friends.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -277,8 +277,7 @@ it('their words stand first, over the pattern or the earlier line they put right
     expect(world!.container.querySelector('.jar-char-bubble del')?.textContent).toBe(S.pattern);
     await act(async () => wayOn(world!.container)!.click()); await settle();
     expect([page()!.querySelector('.waka-line-said')?.textContent, page()!.querySelector('del')?.textContent]).toEqual(['With people I know.', S.pattern]);
-    await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
-    expect([...page()!.querySelectorAll('[role="menuitem"]')].map(one => one.textContent)).toEqual(['Share']);
+    expect(page()!.querySelector('.waka-line-more'), 'something is offered that acts on nothing').toBeNull(); expect(page()!.querySelector('.waka-line-share')).not.toBeNull();
     world!.unmount();
   }
 });

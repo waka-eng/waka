@@ -7,11 +7,12 @@ import type { ApiWeekReading, ApiWeekVerdict } from "../lib/api/cohorts";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 import { BreathWords } from "./BreathWords";
+import { BubbleOf, fromRow, wordsOpen } from "./ReadingBubbleText";
 import { BubbleActs } from "./UnderWaka";
 
-export function WeekLine({ kind, said, arriving = false, locale, trouble, onAnswer, onFrom, named }: { /** What it is, for the eye too: where no page has said so. */ named?: boolean; trouble: Parameters<typeof t>[1] | null; onFrom?: () => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
+export function WeekLine({ kind, said, arriving = false, locale, trouble, onAnswer, onFrom, onHome }: { /** On home, in its own bubble. */ onHome?: boolean; trouble: Parameters<typeof t>[1] | null; onFrom?: () => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const { verdict, novelty } = said;
+  const { verdict, novelty } = said, from = said.saves.length ? onFrom : undefined;
   const act = "jar-char-bubble-act", quiet = `${act} ${act}--quiet`;
   /* Nothing answered: the yes leads. Answered: the one they gave is in ink. */
   const ink = (mine: ApiWeekVerdict) => (verdict ? verdict === mine : mine === "true") ? act : quiet;
@@ -30,13 +31,12 @@ export function WeekLine({ kind, said, arriving = false, locale, trouble, onAnsw
   );
   const all = (
     <>
-      <span className={named ? "jar-char-bubble-of" : "sr-only"}>{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
-      <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)}><BreathWords text={said.body} /></span>
+      <BubbleOf open={fromRow(locale, from)}>{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</BubbleOf>
+      <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)} {...wordsOpen(from)}><BreathWords text={said.body} /></span>
       {answers}
       {trouble ? <span className="jar-char-bubble-reading" role="status" data-answer-waits>{say(trouble)}</span> : null}
-      {said.saves.length && onFrom ? <BubbleActs><button type="button" className={quiet} data-act="from" onClick={onFrom}>{say("worldLineOpens")}</button></BubbleActs> : null}
     </>
   );
   /* On home the words are the bubble's own, so that larger ones scroll in it as every other line's do. */
-  return named ? all : <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>{all}</span>;
+  return onHome ? all : <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>{all}</span>;
 }
