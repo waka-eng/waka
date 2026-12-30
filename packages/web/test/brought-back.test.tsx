@@ -81,6 +81,15 @@ describe('one of theirs, on home', () => {
     expect(SERVER.said).toEqual([['quiet', 'a', 'sent']]);
     expect(bubble()?.textContent).toContain('혼자만 아는 얘기가 아니네요');
   });
+  it('on the days home asks for nothing (`still-days`) nothing is brought back, and it is not told as seen', async () => {
+    for (const kind of ['quiet', 'stayed']) {
+      SERVER.back = { kind, groupId: 'g', items: [item('a', WISH)] }; world = await mountWorld(facts, { still: true });
+      await wait(6_000); await world.step(40);
+      expect(world.container.querySelectorAll('.jar-char-line-go')).toHaveLength(0); expect(world.container.textContent).not.toContain(WISH); expect(SERVER.shown).toEqual([]);
+      await world.unmount();
+    }
+    world = await mountWorld(facts);
+  });
   it('not now: it is gone, with its dot, and home says its first line', async () => {
     await open({ kind: 'quiet', groupId: 'g', items: [item('a', WISH)] });
     await press('passed'); await wait(1_500);

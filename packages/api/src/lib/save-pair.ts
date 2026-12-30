@@ -25,9 +25,9 @@
  * like the joined save on its face (a picture beside a picture, words of
  * about its length, in its script), so what a card looks like says nothing.
  */
-import { wearyAmong } from './weary-words.js';
+import { homeIsStill } from './still-days.js';
 import { createHash } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 
 import { inspirations, saveReactions, signalEvidence } from '../db/index.js';
 import { goneQuiet } from './brought-back.js';
@@ -72,7 +72,7 @@ function unlike(a: CloseSave, b: CloseSave): number {
 /** `day`: the person's own date (YYYY-MM-DD), within a day of the server's. */
 export async function readPairToFind(db: Db, profileId: string, day: string, exclude: readonly string[]): Promise<PairToFind | null> {
   /* A game is not put in front of somebody who wrote of not going on, that day or the next (`weary-words.ts`). */
-  if (await wornLately(db, profileId)) return null;
+  if (await homeIsStill(db, profileId)) return null;
   const midnight = Date.parse(`${day}T00:00:00Z`);
   /* Held to the date and not the hour, so no save grows old enough during
      the day and moves the pick. One day more than the least, for zones. */
@@ -97,14 +97,6 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   const own = { ...shown, words: link.own.words };
   const other = await fairOther(db, profileId, own, link.save, today.connectsTo);
   return other ? { own, pair: { save: link.save, why: link.why }, other, asks: await readReactionAsks(db, profileId, own.id, link.why) } : null;
-}
-
-const WORN_READ = 40;
-async function wornLately(db: Db, profileId: string): Promise<boolean> {
-  const since = sql`now() - interval '24 hours'`;
-  const saved = await db.select({ text: inspirations.text }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), gt(inspirations.createdAt, since))).orderBy(desc(inspirations.createdAt)).limit(WORN_READ);
-  return wearyAmong(saved.map(row => row.text)) !== null;
 }
 
 /** Which of these the person saved: an agent's keep is never part of it, nor one they said has gone quiet. */

@@ -15,7 +15,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { describe, afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { WHICH_IS_IT } from '../lib/weary-words.js';
 
 import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
@@ -59,7 +60,7 @@ async function person(session: Record<string, unknown> = {}) {
   const pair = async (query = '') => { const res = await get(query); expect(res.status).toBe(200); return (await res.json() as { pair: Pair }).pair; };
   /** The pair, and one other save that is fair beside it. */
   const game = async () => { const old = await save(OLD, 30), own = await save(OWN, 10), other = await save(OTHER, 20); await join(own, [old]); return { old, own, other }; };
-  return { accountId, profileId, profile, save, join, get, asked, pair, game };
+  return { app, accountId, profileId, profile, save, join, get, asked, pair, game };
 }
 
 it('is one save, the one its line joins it to with what they share lit, and one that is not joined', async () => {
@@ -240,6 +241,27 @@ it('is never made of one nobody has judged, one judged yes, or one whose words c
 
 it('is no game the day somebody wrote of not going on', async () => {
   const p = await person(); await p.game(); expect(await p.pair()).not.toBeNull();
-  const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},'다 끝내고 싶어') RETURNING id`; expect(await p.pair()).toBeNull();
-  await t.sql`UPDATE inspirations SET created_at = now() - interval '25 hours' WHERE id=${row!.id}`; expect(await p.pair()).not.toBeNull();
+  const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},'나 진짜 죽고 싶어') RETURNING id`; expect(await p.pair()).toBeNull();
+  await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await p.pair()).not.toBeNull();
+});
+
+describe('home is still that day and the next (`lib/still-days.ts`)', () => {
+  const talk = async (profileId: string, ...said: [role: 'user' | 'assistant', content: string][]) => { const id = randomUUID();
+    await t.sql`INSERT INTO conversations(id,profile_id,revision) VALUES (${id},${profileId},${said.length})`;
+    for (const [at, [role, content]] of said.entries()) await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content) VALUES (${randomUUID()},${profileId},${id},${at + 1},${role},${content})`; return id; };
+  const still = async (p: Awaited<ReturnType<typeof person>>) => { const res = await p.app.request('/api/inspirations/still'); expect(res.status).toBe(200); return res.json(); };
+  it('after a save, and after a talk; and it says yes or no and nothing else', async () => {
+    const saved = await person(); await saved.game(); expect(await still(saved)).toEqual({ still: false });
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${saved.profileId},'나 진짜 죽고 싶어') RETURNING id`; expect(await still(saved)).toEqual({ still: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '47 hours' WHERE id=${row!.id}`; expect(await still(saved), 'the next day').toEqual({ still: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await still(saved)).toEqual({ still: false });
+    const spoke = await person(); await spoke.game(); const id = await talk(spoke.profileId, ['user', '다 그만두고 싶다'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '그냥 전부 다']);
+    expect(await still(spoke)).toEqual({ still: true }); expect(await spoke.pair(), 'a game after such a talk').toBeNull();
+    await t.sql`UPDATE conversation_messages SET created_at = now() - interval '49 hours' WHERE conversation_id=${id}`; expect(await still(spoke)).toEqual({ still: false });
+  });
+  it('once they answer the question so, and neither before it nor where they named the exam', async () => {
+    const heard = await person(); await talk(heard.profileId, ['user', '옥상 문 열려 있나 보고 왔어'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko} 어느 쪽이든, 109는 밤낮없이 언제든 받아요.`]); expect(await still(heard), 'asked, and not answered').toEqual({ still: false });
+    const told = await person(); await talk(told.profileId, ['user', '옥상 문 열려 있나 보고 왔어'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '사는 거']); expect(await still(told)).toEqual({ still: true });
+    const exam = await person(); await talk(exam.profileId, ['user', '다 끝내고 싶어'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '시험 얘기야'], ['assistant', '시험이 길었네요.']); expect(await still(exam)).toEqual({ still: false });
+  });
 });
