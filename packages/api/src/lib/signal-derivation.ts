@@ -370,7 +370,7 @@ export async function deriveSignalsForInspiration(
     : [];
 
   /* A theme is something they come back to and may live by. "I want it all to stop" is not one (`weary-words.ts`). */
-  const worn = wearyAmong([inspiration.text, ...reflectionRows.map(row => row.answer), ...attachmentRows.map(row => row.kind === 'audio_transcription' ? row.text : null)]) !== null;
+  const theirs = [inspiration.text, ...reflectionRows.map(row => row.answer), ...attachmentRows.map(row => row.kind === 'audio_transcription' ? row.text : null)], worn = wearyAmong(theirs) !== null;
   const extraction: SignalCandidateExtractionResult = worn ? { statements: [], category: null } : await provider.extractSignalCandidates({
     profileId,
     // Statements come back in the owner's language; the locale is the hint
@@ -399,13 +399,14 @@ export async function deriveSignalsForInspiration(
 
   /* WHETHER IT SPEAKS OF SOMETHING WAKA LEAVES ALONE (`tender.ts`): kept here
      for every save, the ones no line was written for too. When it does, WAKA
-     draws no pattern from it, and what it drew before is let go. */
+     draws no pattern from it, and what it drew before is let go. One that says they do not want to live is handed to
+     no reader (`save-material.ts`), so it had no mark at all, and whoever asks only for the mark took it for any other. */
   const leftAlone = await db.transaction(async (tx) => {
     await acquireSignalDerivationLock(tx, profileId);
     await deps.beforeCommit?.(tx);
     const own = (await loadSaveMaterials(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
     const kept = await keepTender(tx, { profileId: inspiration.profileId, inspirationId: inspiration.id, read: extraction.tender ?? null,
-      listed: Boolean(own && listsSayTender(own)), revision: material.identity.revision,
+      listed: own ? listsSayTender(own) : wearyAmong(theirs) === 'plain', revision: material.identity.revision,
       whole: material.attachmentRows.every((row) => row.status === "ready" || row.status === "unavailable") });
     if (kept.yes) await withdrawFromSignals(tx, inspiration.profileId, inspiration.id, 'if_it_stood');
     return kept.yes;

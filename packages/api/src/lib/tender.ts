@@ -37,6 +37,7 @@ import { and, eq, inArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 
 import { inspirations, saveReactions } from '../db/index.js';
 import { answeringText } from './asked-before-gates.js';
+import { saysBeingHurt } from './being-hurt.js';
 import type { getDb } from './db.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
 import { readWords } from './people-held.js';
@@ -71,7 +72,7 @@ export const groundNotTender = (profileId: string, ids: SQL | AnyColumn): SQL<bo
 /** What the lists read: only what a person sees of it, never a page's body or a machine's description of a picture. */
 /* Being hurt by somebody too, by the one list that also shows who answers (2026-12-30): it knew "아빠가 술만 마시면
    때려", this one did not, and home drew a thought from it an hour later when the reader missed it. */
-const outright = (words: string): boolean => saysTender(words) || readWords(words, false).help;
+const outright = (words: string): boolean => saysTender(words) || readWords(words, false).help || saysBeingHurt(words);
 export const listsSayTender = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => outright(answeringText(save));
 /** Judged yes, or our own lists say so WHATEVER THE READER ANSWERED (2026-12-30): it can miss an illness told plainly. */
 export const isTender = (save: SaveMaterial): boolean => save.tender === true || listsSayTender(save);

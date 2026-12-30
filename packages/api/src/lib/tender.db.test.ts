@@ -175,6 +175,14 @@ describe('reading a save for patterns', () => {
     expect(await t.sql`SELECT 1 FROM signals WHERE profile_id=${profileId}`).toHaveLength(0);
   });
 
+  it('marks one that our own lists hear, whatever the reader said, and one that says they do not want to live, which no reader is handed', async () => {
+    const { profileId } = await person();
+    for (const words of ['My mom has cancer', '아빠가 술만 마시면 때려', '나 진짜 죽고 싶어']) {
+      const id = await save(profileId, words); await derive(profileId, id, extracting(false)); expect((await kept(id)).tender, words).toBe(true);
+    }
+    const exam = await save(profileId, '이 시험 때문에 죽겠다'); await derive(profileId, exam, extracting(false, [])); expect((await kept(exam)).tender).toBe(false);
+  });
+
   it('keeps a no, and an answer without the field leaves it not judged', async () => {
     const { profileId } = await person(), one = await save(profileId, 'a chair by the window'), two = await save(profileId, 'another chair by the window');
     await derive(profileId, one, extracting(false));
