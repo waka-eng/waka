@@ -15,7 +15,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { forgetChatSubjects } from '../src/lib/chat-subjects';
-import { forgetStill, markStill } from '../src/lib/still-days';
+import { forgetStill, heardStill } from '../src/lib/still-days';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'bench', text: 'A bench by the canal, one other person on it.', daysAgo: 1 }] }));
 const STATE = vi.hoisted(() => ({ states: {} as object, asked: null as string | null, body: 'What if you sang to four people first?', opener: undefined as undefined | null | { ask?: string; empty?: boolean; selection?: { source: object } } }));
@@ -77,7 +77,7 @@ it('a line of this reading with no question written for it has a way on too', as
 
 it('that day and the next, after words of not going on, WAKA brings nothing and is there', async () => {
   onTestFinished(forgetStill);
-  await open(EARLIER); await act(async () => { markStill(VIEWER_ID); }); await settle(2);
+  await open(EARLIER); await act(async () => { heardStill(VIEWER_ID, true); }); await settle(2);
   await press('.waka-home-bar-chat');
   expect(document.querySelector('.chat-page')).not.toBeNull(); expect(STATE.opener?.ask).toBeUndefined();
 });
