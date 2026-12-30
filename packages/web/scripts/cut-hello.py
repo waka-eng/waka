@@ -20,9 +20,11 @@ KEYS = ["companionLightUp", "loading", "notReached", "onboardingBegin", "onboard
 messages = web / "src/lib/i18n/messages"
 hello = {one: {key: words[key] for key in KEYS} for one in ("en-US", "ko-KR") for words in [json.loads((messages / f"{one}.json").read_text("utf8"))]}
 (messages / "hello.json").write_text(json.dumps(hello, ensure_ascii=False, indent=2) + "\n", "utf8")
-said = "".join(line for words in hello.values() for line in words.values())
-# The page its press opens, as it first stands: on the web, and inside another app. And what
-# the hello says when that page cannot be had, which most who meet it never read.
+# Only heard, by a screen reader, or only said when the app cannot be had: these letters come later or never.
+NOT_YET = {"companionLightUp", "loading", "profileLanguageLabel", "notReached", "worldRetry"}
+said = "".join(line for words in hello.values() for key, line in words.items() if key not in NOT_YET)
+# The page its press opens, as it first stands: on the web, and inside another app.
+# And what the hello says when that page cannot be had, which most who meet it never read.
 NEXT = ["notReached", "worldRetry", "onboardingRememberAsk", "onboardingRememberNote", "onboardingRememberEmail", "loginGoogleContinue", "loginAppleContinue", "loginEmail", "loginPassword", "entryUseEmail", "entryFewerOptions", "legalTermsLink", "legalPrivacyLink", "inAppNoGoogle", "inAppOpen", "inAppCopy", "inAppMenu", "inAppStay"]
 then = "".join(words[key] for one in ("en-US", "ko-KR") for words in [json.loads((messages / f"{one}.json").read_text("utf8"))] for key in NEXT)
 

@@ -35,10 +35,9 @@ export const SEEN_KEY = 'waka.auth.seenHere', POPUP_KEY = 'waka.auth.popup';
  * WHAT THE HELLO MAY WEIGH, in bytes on the line: the document, the script, the
  * sheet and the letters, all that is waited for before it can be pressed. It was
  * 369 KB, the app's; on 400 kbit/s every ten more are a fifth of a second. The
- * five its sheet holds for the page after it (2026-12-30) are eleven saved there. The
  * build stops above this. Something the hello does not show belongs after it.
  */
-export const HELLO_BUDGET = 105_500;
+export const HELLO_BUDGET = 97_000;
 /** Files of the document still on their way when the page's own are asked for. */
 const LAST_FEW = 4;
 /** The sheet that names the typeface's files (`main.tsx` asks for it after the page). */

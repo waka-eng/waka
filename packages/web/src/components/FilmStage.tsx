@@ -1,7 +1,7 @@
 /**
  * ═══ A FILM PLAYS, AND THEN IT IS THEIRS ═══════════════════════════════════
  *
- * Lines go by like credits, and WAKA writes one on the glass. Then they post it,
+ * Lines go by like credits, then one stands large and WAKA looks over it. Then they post it,
  * keep it or watch it again.
  *
  * NOTHING LEAVES THE PHONE UNTIL THEY SEND IT. The file is made here, from the
@@ -109,13 +109,14 @@ export function FilmStage({ script, pictures, locale, onLeave: leave, told }: { 
     if (canShare && navigator.userActivation?.isActive) void share(); else setSaid(canShare ? "filmReady" : "filmNoPost");
   }, [made, wanted, canShare, share, download]);
 
-  const words = filmInWords(script);
+  const words = filmInWords(script), only = made?.film === false ? say("filmOnlyPicture") : null, now = wanted ? say("filmMaking") : said ? say(said) : null;
   return <main className="waka-film" lang={lang} data-over={over || undefined} data-still={still || undefined}>
     <div className="waka-film-stage"><canvas ref={sheet} aria-hidden="true" />
       <div className={still ? "waka-film-words" : "sr-only"}><h1>{words[0]}</h1><ul>{words.slice(1).map((one, i) => <li key={i} lang={textLang(one)}>{one}</li>)}</ul></div>
     </div>
     <div className="waka-film-foot">
-      <p className="waka-film-said" role="status">{wanted ? say("filmMaking") : said ? say(said) : null}</p>
+      {/* That it is a picture stays said, whatever is said after it. */}
+      <p className="waka-film-said" role="status">{only && now !== only ? <>{only}<br />{now}</> : now}</p>
       <div className="waka-film-asides">{over && !still ? <button type="button" onClick={() => setRound(n => n + 1)}>{say("filmAgain")}</button> : null}</div>
       <div className="waka-film-bar"><BackChevron locale={locale} className="waka-home-bar-round waka-home-bar-back" onBack={leave} />
         {over ? <div className="waka-film-acts" aria-busy={Boolean(wanted) || busy}>

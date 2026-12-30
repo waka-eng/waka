@@ -102,10 +102,13 @@ Leaving, blocking or erasing an account takes a talk of two off both pages at on
 
 - The words of a talk that ended are held 7 days where nobody can read them and only a
   report can copy them, so nobody can write abuse, leave and be out of reach. Then they
-  are gone (the daily run takes them, so up to a day later). Block and report both work
+  are gone (the daily run takes them, so up to a day later). It runs whatever the switches say:
+  a lost setting closes the pages and keeps nobody's words. Block and report both work
   in those 7 days, on a talk that ended or that one left oneself.
 - A report keeps a copy of what was reported for the person who reads it. It goes when
-  the report is dealt with, and after 90 days at the very longest. What somebody who
+  the report is dealt with, and after 90 days at the very longest. An empty report
+  stands on after that, so none goes unread in silence, and while a report waits the empty
+  talk it is about stands too: that is how nobody who was in it can read the report. What somebody who
   erased their account had said stays in an open report until then, with nothing that
   says who it was. Their words anywhere else go with the account at once, so a talk whose
   other side erased themselves can no longer be reported with its words.
@@ -133,9 +136,12 @@ file for the founder to read and approve before `WAKA_PEOPLE` is on: `people-hel
 - Held: slurs, sexual threats, threats of violence, telling somebody else to hurt themselves.
   Ordinary swearing is sent; "병신" is held when aimed at a person. The writer keeps their words and reads one plain line; the
   other is told nothing; only which list it was is counted.
-- **Somebody who writes that they want to die or are being hurt is never refused**, whatever
-  else is in it. It is sent, and `help` comes back to the writer alone: what WAKA says in a
+- Held too: threats of coming to where somebody lives, and asking for pictures of their body.
+- **Somebody who writes that they want to die or are being hurt is never refused for it.**
+  It is sent, and `help` comes back to the writer alone: what WAKA says in a
   chat, with 109 and 119 in Korean. It is not kept, counted or logged. The page has to show it.
+  **It opens no door**: hate or a threat aimed at a person beside it ("나가 죽어. 나도 죽고
+  싶다") is held, and `help` comes back with the refusal, as with any other refusal.
   112 (police) and 1366 (the women's line) are for the founder to check before they go in.
 - For a day after it WAKA proposes nothing in that talk: no meeting, no time, no play. To the
   other it is the silence of any talk where WAKA has nothing to say.
@@ -144,9 +150,10 @@ file for the founder to read and approve before `WAKA_PEOPLE` is on: `people-hel
 - **What it stops that it should not**, all known and held by a test: a threat as a joke
   ("너 내일 발표 망치면 죽여버린다 ㅋㅋ", "I'm gonna kill you lol"), a game ("I'll kill you in
   mario kart"), a slur quoted in a way it does not know ("인터넷에서 짱깨 짱깨 하는 거 보기
-  싫어"), a name that is also a slur in English (Paki). The writer changes a word and it goes.
+  싫어"), a name that is also a slur in English (Paki),
+  a friend at the door ("네 집 앞에서 기다린다 빨리 나와"). The writer changes a word and it goes.
 - **What it lets through that it should not**: insults that are nobody's slur ("못생긴 게
-  나대", "whore"), and anything only the person it is said to can hear the meanness in.
+  나대"), a threat with nothing done in it ("너 죽는다", "사진 뿌린다"), and anything only the person it is said to can hear the meanness in.
 - Wanting to die is read by the one list every reader shares (`weary-words.ts`); being hurt
   by somebody else is this file's own.
 - A link waits until the other has written back.
@@ -175,7 +182,8 @@ and a person who never turned it on.
 - **Who reads reports**: the founder and a second organizer, within a day (the founder's rule).
   Whose addresses those are is still to be filled in, and whether the same day in program week.
 - **How somebody who was stopped comes back**, if they write and are right. There is an address
-  to write to and no way back in the product.
+  to write to and no way back in the product. Decided (2026-12-29): a fourth act for the two who
+  read reports, "let this person back", built later, before many people are let in.
 - **The privacy policy and terms**: chats between people, WAKA reading them, how long
   they are held (7 days after a talk ends, 90 days in a report, an erased person's words
   in an open report), and sharing between strangers, read by the lawyer in Korean
@@ -198,11 +206,14 @@ or team you are both in.
 
 `/admin/reports`, for the two who are named and nobody else: to anybody else, an admin included,
 there is no such page. The oldest first; the reason, both people's words as copied, never who they
-are. Three acts: nothing wrong, end this talk (a group that goes on), stop this person. An act
-erases the copy and is kept as which, who and when. A reader who is one of the two never sees that
-report; it waits for the other reader. Neither person is told who reported or that anybody did.
+are. A report that nobody named may read is said to both of them, and not whose. One whose words
+went unread at 90 days stands last, empty. Three acts: nothing wrong, end this talk (a group that
+goes on), stop this person. An act erases the copy and is kept as which, who and when, for a year; then the whole report goes. Each
+reading leaves who read which report and on which day, never a word of it (`people_report_reads`). A reader who is or was in the talk, as either
+of the two or anybody else, never sees that report; it waits for the other reader. Neither person is told who reported or that anybody did.
 Somebody stopped leaves every talk, cannot come back into one, keeps WAKA alone as it was, and is
-told that and where to write. Nothing outside the page tells a reader that one waits; the door on
+told that and where to write; what a meeting left with them alone they still read and may delete.
+Nothing outside the page tells a reader that one waits; the door on
 `/admin` says when one has waited more than a day.
 
 ## Log

@@ -7,7 +7,7 @@ import { textLang } from '../lib/text-lang';
 export function SaveWords({ text, lit }: { text: string; lit?: readonly LitSpan[] }) {
   const parts = litParts(text, lit);
   const some = parts.some(part => part.lit);
-  return <span className="jar-char-bubble-close-to-words" lang={textLang(text)} data-lit={some ? '' : undefined}>
+  return <span className="jar-char-bubble-close-to-words" lang={textLang(text)}>
     {some ? parts.map((part, at) => part.lit ? <mark key={at} className="waka-lit">{part.text}</mark> : part.text) : text}
   </span>;
 }

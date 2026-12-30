@@ -7,8 +7,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): browser APIs only. `requestAnimationFrame`
  * and `cancelAnimationFrame` so frames run on a stated clock, `performance.now`
- * as that clock, `window.matchMedia` for reduced motion, and `Math.random` so
- * which move plays can be stated. The last case also has `helpers/canvas-stub`
+ * as that clock, and `window.matchMedia` for reduced motion. The last case also has `helpers/canvas-stub`
  * answer for the canvas jsdom lacks. Nothing of ours is replaced.
  */
 import { act } from "react";
@@ -16,7 +15,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Companion, type CompanionHandle } from "../src/components/Companion";
-import { FLOURISH_MS, FLOURISH_SETTLE_MS } from "../src/character/flourish";
+import "../src/character/answers";
+import { GESTURE_EASE_MS } from "../src/character/gesture";
 import { FLARE_SECONDS } from "../src/character/raster";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,7 +54,8 @@ function runTo(until: number): void {
 /** The element holding the body and its light: what a move moves. */
 const holder = (page: HTMLElement) => page.querySelector<HTMLElement>(".waka-companion")!;
 const tap = (page: HTMLElement) => act(() => { page.querySelector("button")!.click(); });
-const LONGEST = Math.max(...Object.values(FLOURISH_MS));
+/** The longest a press lasts: rolled over by five of them. */
+const LONGEST = 1500;
 const offset = (transform: string) => {
   const m = /translate\(([-\d.e]+)px, ([-\d.e]+)px\)/.exec(transform);
   return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
@@ -95,7 +96,7 @@ describe("Companion, tapped", () => {
     tap(page);
     runTo(clock + 120);
     const moved = holder(page);
-    expect(moved.style.transform).toMatch(/^translate\(.*\) rotate\(.*\) scale\(.*\)$/);
+    expect(moved.style.transform).toMatch(/^translate\(.*\) rotate\(.*\) matrix\(.*\) scale\(.*\)$/);
     /* the light is this element's own (`--waka-companion-reach`), and the
        body and the button are inside it: all three travel with the move */
     expect(moved.style.getPropertyValue("--waka-companion-reach")).not.toBe("");
@@ -104,20 +105,23 @@ describe("Companion, tapped", () => {
     expect(page.querySelector("canvas")!.style.transform).toBe("");
   });
 
-  it("plays a different move on the next tap, even when chance would repeat it", () => {
-    /* Chance always says "the first one": a repeat unless the last is excluded. */
-    vi.spyOn(Math, "random").mockReturnValue(0);
-    const page = mount(<Companion size={96} />);
-    const seen: string[] = [];
-    for (let i = 0; i < 3; i += 1) {
-      tap(page);
-      const began = clock;
-      runTo(began + 160);
-      seen.push(holder(page).style.transform);
-      runTo(began + LONGEST + 100);
-    }
-    expect(seen[0]).not.toBe(seen[1]);
-    expect(seen[1]).not.toBe(seen[2]);
+  /* 2026-12-30: one of seventeen tricks was drawn by lot at every press. */
+  it("gives way from the side it was pressed, and rolls over at five quick ones", () => {
+    const page = mount(<Companion size={96} />), press = page.querySelector("button")!;
+    page.querySelector("canvas")!.getBoundingClientRect = () => new DOMRect(0, 0, 96, 96);
+    const at = (x: number, y = 48) => act(() => { press.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: x, clientY: y })); });
+    const turned = () => Number(/rotate\(([-\d.e]+)rad/.exec(holder(page).style.transform)?.[1] ?? 0);
+    at(20); runTo(clock + 90);
+    expect(offset(holder(page).style.transform).x).toBeGreaterThan(2);
+    runTo(clock + 2000);
+    at(76); runTo(clock + 90);
+    expect(offset(holder(page).style.transform).x).toBeLessThan(-2);
+    runTo(clock + 2000);
+    for (let i = 0; i < 5; i += 1) { at(20); runTo(clock + 60); }
+    runTo(clock + 400);
+    expect(Math.abs(turned()), "it is still standing").toBeGreaterThan(0.8);
+    runTo(clock + LONGEST);
+    expect(holder(page).style.transform).toBe("");
   });
 
   it("comes back exactly to rest when the move is over, and stops asking for frames", () => {
@@ -147,15 +151,16 @@ describe("Companion, tapped", () => {
     expect(holder(page).style.transform).toBe("");
   });
 
-  it("only lights, never moves, under reduced motion", () => {
+  it("holds one still pose under reduced motion, and is back", () => {
     reduce = true;
-    vi.useFakeTimers();
     const page = mount(<Companion size={96} />);
     tap(page);
     expect(holder(page).hasAttribute("data-lit")).toBe(true);
-    expect(frames).toHaveLength(0);
-    act(() => { vi.advanceTimersByTime(200); });
-    expect(holder(page).style.transform).toBe("");
+    const seen = new Set<string>(), until = clock + 560;
+    while (clock < until) { runTo(clock + 16); seen.add(holder(page).style.transform); }
+    expect([...seen], "it moved").toHaveLength(1); expect([...seen][0]).not.toBe("");
+    runTo(clock + 200);
+    expect(holder(page).style.transform).toBe(""); expect(frames).toHaveLength(0);
   });
 
   it("eases to rest when reduced motion is switched on mid-move: no jump, no finishing the move", () => {
@@ -167,7 +172,7 @@ describe("Companion, tapped", () => {
     runTo(clock + 16);
     const after = offset(holder(page).style.transform);
     expect(Math.abs(after.y - before.y)).toBeLessThan(96 * 0.1);
-    runTo(clock + FLOURISH_SETTLE_MS);
+    runTo(clock + GESTURE_EASE_MS);
     expect(holder(page).style.transform).toBe("");
   });
 
@@ -197,7 +202,7 @@ describe("Companion, tapped", () => {
     const done = vi.fn();
     handle.current!.settle(done);
     expect(done).not.toHaveBeenCalled();
-    runTo(clock + FLOURISH_SETTLE_MS + 32);
+    runTo(clock + GESTURE_EASE_MS + 32);
     expect(done).toHaveBeenCalledTimes(1);
     expect(holder(page).style.transform).toBe("");
     /* already still: at once */
@@ -215,7 +220,7 @@ describe("Companion, tapped", () => {
     handle.current!.settle(done);
     for (let i = 0; i < 5; i += 1) { tap(page); runTo(clock + 16); }
     expect(holder(page).hasAttribute("data-lit")).toBe(true);
-    runTo(clock + FLOURISH_SETTLE_MS);
+    runTo(clock + GESTURE_EASE_MS);
     expect(done).toHaveBeenCalledTimes(1);
     expect(holder(page).style.transform).toBe("");
   });
@@ -261,7 +266,7 @@ describe("Companion, tapped", () => {
     handle.current!.settle(done);
     /* the landing ends with no frame run to notice it, then a press under
        reduced motion cancels the loop: the walk must still hear */
-    clock += FLOURISH_SETTLE_MS + 50;
+    clock += GESTURE_EASE_MS + 50;
     frames = [];
     setReduce(true);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

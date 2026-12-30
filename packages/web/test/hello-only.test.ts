@@ -13,8 +13,15 @@ it('keeps a class the code says, and drops one it does not', () => {
   expect(cut('.onb{a:b}.chat{a:b}.onb .chat{a:b}.onb,.chat{c:d}')).toBe('.onb{a:b}.onb{c:d}');
 });
 it('keeps tags, ids, attributes, roots and the order of layers', () => {
-  const all = '@layer a,b;:root{--x:1}#root[data-behind]{a:b}button[type="submit"]:disabled{a:b}@layer b{html{a:b}}';
+  const all = '@layer a,b;:root{--x:1}#root[data-behind]{a:var(--x)}button[type="submit"]:disabled{a:b}@layer b{html{a:b}}';
   expect(cut(all)).toBe(all);
+});
+it('a class only looked for is not one the hello has', () => {
+  expect(helloOnly('.onb{a:b}.chat{a:b}.later{a:b}', 'x("onb");all(".chat, .later")')).toBe('.onb{a:b}');
+});
+it('leaves out a value nothing left asks for, however far down', () => {
+  const css = ':root{--a:var(--b);--b:"x;}";--c:url(data:x;y);--d:var(--e);--e:1;--said:2}.onb{color:var(--a)}.chat{color:var(--d)}';
+  expect(helloOnly(css, '"onb" get("--said")')).toBe(':root{--a:var(--b);--b:"x;}";--said:2}.onb{color:var(--a)}');
 });
 it('looks inside media and layers, and leaves out one that is empty', () => {
   expect(cut('@media (hover:hover){.onb{a:b}.chat{a:b}}@media print{.chat{a:b}}')).toBe('@media (hover:hover){.onb{a:b}}');
