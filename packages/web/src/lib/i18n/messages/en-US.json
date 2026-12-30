@@ -896,7 +896,7 @@
   "worldBubbleKept": "Saved",
   "savedMeetsWords": "“{words}”\nSomething connects to this one now.",
   "savedRecallsWords": "“{words}”\nThis one came to mind.",
-  "worldBubblePromiseKept": "Something connects to this one now.",
+  "savedRecallsPhoto": "A photo you saved came to mind.",
   "worldBubbleWroteThen": "You wrote this on {when}, too.",
   "worldBubbleComesToMind": "This one came to mind.",
   "worldBubbleComparing": "Let me see if it connects to anything.",

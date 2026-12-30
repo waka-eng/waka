@@ -18,6 +18,7 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { prepareConversationOpening,createConversation, fetchConversation, listConversations, type ApiConversation } from '../src/lib/api/conversations';
 import { ApiError } from '../src/lib/api/http';
+import { forgetHomeVisit } from '../src/lib/home-visit';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'loaded', text: 'Current inspiration', daysAgo: 1 }] }));
 const HAS = vi.hoisted(() => ({ rows: null as null | unknown[], principles: [] as unknown[], reaction: null as unknown }));
@@ -148,11 +149,17 @@ it('puts WAKA\'s line away for an empty chat, and what is written there is not a
   expect(sent).toContain('Something of my own'); expect(sent, 'it was sent as an answer to the line').not.toContain(ENTRY); expect(sent).not.toContain(LINE);
 });
 
-it('goes home from the empty chat, and the next new chat begins on a line again', async () => {
+/* 2026-12-30: the line they had put away was back at the next press, four times of four. */
+it('goes home from the empty chat, and a new chat is empty for as long as they are here', async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
   await pressHomeBar(world.container, 'Chat'); await settle(); await startEmpty();
   await act(async () => go(-1)); await settle();
   expect(location.pathname, 'the browser went back to a page that looks the same').toBe('/');
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  expect(chat().textContent, 'the line they put away came back').not.toContain(LINE);
+  expect(chat().querySelector('.chat-creature[data-empty]')).not.toBeNull();
+  /* the next visit brings it: it was put away, not refused */
+  world.unmount(); forgetHomeVisit(); world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
   await pressHomeBar(world.container, 'Chat'); await settle();
   expect(chat().querySelector('.chat-lead-line')?.textContent).toBe(LINE);
 });

@@ -199,7 +199,7 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   /** The next thought, in place of the one a new chat opened on; absent when there is no other. */
   onAnother?:()=>void;
   /** Puts what WAKA brought away, for a chat about nothing yet (2026-12-29). */
-  onEmpty?:()=>void;
+  /** `pressed`: they asked for it. */ onEmpty?:(pressed?:boolean)=>void;
   /** Opens one save (a card under a reply, or under the line the chat is about). */
   onOpenSave?:(id:string)=>void;
   /** The creature's question the chat was opened from ("Chat about this"
@@ -1340,7 +1340,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
                 {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
-                {onEmpty?<button type="button" className="chat-lead-another" data-empties onClick={onEmpty}>{say('worldChatStartEmpty')}</button>:null}
+                {onEmpty?<button type="button" className="chat-lead-another" data-empties onClick={()=>onEmpty(true)}>{say('worldChatStartEmpty')}</button>:null}
               </div>:null}
             </article>:null}
             {/* ═══ THE CREATURE SENDS IT, IN FULL (founder, 2026-11-12: "it

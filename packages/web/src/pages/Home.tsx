@@ -7603,6 +7603,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     [storageScope?.accountId, storageScope?.profileId, viewNavigation.href, onNewChat, openerTurn]);
   /** The lines a new chat was asked to pass over, this visit (`openNewChat`). */
   const passedOver = useRef(new Set<string>());
+  /** They asked for an empty chat: it is empty for as long as they are here (2026-12-30). Four times of four, the thought they had put away was back at the next press. */
+  const emptied = useVisitRef(homeVisit, 'emptied', () => false);
   const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; greets?: { line: MessageKey; talk?: string } }, principleId?: string) => {
     /* A save that is only a link is quoted by its title; what it is bound to is unchanged. */
     const about = opener.inspirationId ? inspirationsRef.current?.find(row => row.id === opener.inspirationId) : undefined;
@@ -9545,6 +9547,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const held = from?.kind === 'principle' ? principles.find(row => row.id === from.id) : undefined;
     if (held && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'principle', id: held.id } })) { chatOnPrinciple(held); return; }
     if (left) { const about = /^new:([0-9a-f-]{36})$/i.exec(left.journal)?.[1]; openTalk(null, about ?? null); return; }
+    if (!another && emptied.current) { chatOn({ empty: true }); return; }
     const could = offline ? [] : [...freshEntries(), standingEntry()].filter((row): row is Entry => Boolean(row)), next = could.find(isLead) ?? could[0];
     const said = !offline && lead?.from === 'principle' && !next?.pinned ? principles.find(row => row.id === lead.id && row.asks?.length && holdsStill(row) && !passedOver.current.has(row.id)) : undefined;
     if (said) { passedOver.current.add(said.id); chatOnPrinciple(said); return; }
@@ -9964,10 +9967,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     } };
   };
   const keptLine = (): LineContent | null => {
-    if (!keptLink || !visibleInspiration || !keptReaction) return null;
+    /* With nothing said of how the two meet there is no page of the two: the one from before opens as itself. */
+    if (!keptLink?.why || !visibleInspiration || !keptReaction) return null;
     const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? inspirationPreview(own, visibleInspiration.attachments),
-      /* The earlier save stands on this page itself, so its words are not said over it again. */
-      said = keptLink.why || keptLink.again ? keptReaction : say(keptLink.kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind');
+      said = keptReaction;
     const about: OpeningSelection = { locale, text: own, source: { kind: 'inspiration', id, reaction: true } };
     const mine: GroundSaveCard = { id, words, ...(own ? { theirs: true as const } : {}), photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() };
     return withBeside({ id, of: say('kindTwo'), line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [mine] : [])]),
@@ -12747,7 +12750,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 </> : settlesToSaved ? <>
                   <span className="jar-char-bubble-reading waka-kept-over">{savedWord}</span>
                 </> : <>
-                {savedUp && keptMoment && keptMoment.kind !== 'looking' && keptMoment.kind !== 'help' ? <BubbleOf open={!keptLink || stillDays || keptHelp ? undefined : keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }}>{say(keptMoment.kind === 'ask' ? 'kindQuestion' : keptMoment.kind === 'thought' ? 'kindFromSave' : keptMoment.why ? 'kindTwo' : 'kindBefore')}</BubbleOf> : null}
+                {savedUp && keptMoment && keptMoment.kind !== 'looking' && keptMoment.kind !== 'help' ? <BubbleOf open={!keptLink || stillDays || keptHelp ? undefined : !keptLink.why ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }}>{say(keptMoment.kind === 'ask' ? 'kindQuestion' : keptMoment.kind === 'thought' ? 'kindFromSave' : keptMoment.why ? 'kindTwo' : 'kindBefore')}</BubbleOf> : null}
                 <span className="jar-char-bubble-reading">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -14575,8 +14578,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onAnother={(() => { const now = chatOpener.current; if (talkId || !now?.another || !now.ask || freshEntries().filter(row => row.body !== now.ask).length === 0) return undefined;
                 return () => { passedOver.current.add(now.ask!); openNewChat(true); }; })()}
               /* WAKA's line put away (founder, 2026-12-29: "how to clear this convo").
-                 Not passed over: the next new chat may bring it again. */
-              onEmpty={talkId ? undefined : () => chatOn({ empty: true })}
+                 Not passed over: the next visit may bring it again. This one brings nothing (`emptied`). */
+              onEmpty={talkId ? undefined : pressed => { if (pressed) emptied.current = true; chatOn({ empty: true }); }}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
               /* The bar's middle group, lent for the mic and the ＋. */
               onCreated={row=>{if(row.profileId===conversationScope.profileId)committedTalk.current={owner,row};if(chatOpener.current&&chatOpener.current.id===null&&talkId===null)chatOpener.current={...chatOpener.current,id:row.id};}}

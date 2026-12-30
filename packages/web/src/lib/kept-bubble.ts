@@ -160,11 +160,12 @@ export const momentSettled = (answer: SaveReaction) => answer.phase !== 'pending
 export const wroteThen = (save: CloseSave, locale: SupportedLocale) => formatMessage(locale, 'worldBubbleWroteThen', { when: dateWords(Date.parse(save.savedAt), Date.now(), locale) });
 
 /** An earlier save with no line why, said by its own words: "this one" pointed
-    at something that was not on the screen (2026-12-28). A picture with none
-    keeps the plain line, and so does the page, where the save is shown. */
+    at something that was not on the screen (2026-12-28). A photo with none is
+    called a photo. NEVER ONLY THAT IT CONNECTS (2026-12-30): with nothing said of
+    how, "This connects to one from before." was all a whole page had to say. */
 export function comesToMind(save: CloseSave, kept: boolean, locale: SupportedLocale): string {
   const words = save.wordsAre === 'scene' ? '' : save.words.replace(/\s+/g, ' ').trim();
-  if (!words) return formatMessage(locale, kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind', {});
+  if (!words) return formatMessage(locale, save.photoId ? 'savedRecallsPhoto' : 'worldBubbleComesToMind', {});
   const short = [...words].length > EXCERPT ? `${[...words].slice(0, EXCERPT - 1).join('').trimEnd()}…` : words;
   return formatMessage(locale, kept ? 'savedMeetsWords' : 'savedRecallsWords', { words: short });
 }
