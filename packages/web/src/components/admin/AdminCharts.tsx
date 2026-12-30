@@ -13,6 +13,42 @@ import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 
 export type AdminTone = "blue" | "emerald" | "amber" | "violet" | "cyan" | "rose" | "silver";
 
+export const ADM_DOT_CLASS: Record<AdminTone, string> = {
+  blue: "waka-adm-dot--blue",
+  emerald: "waka-adm-dot--emerald",
+  amber: "waka-adm-dot--amber",
+  violet: "waka-adm-dot--violet",
+  cyan: "waka-adm-dot--cyan",
+  rose: "waka-adm-dot--rose",
+  silver: "waka-adm-dot--silver",
+};
+
+const ADM_FILL_CLASS: Record<AdminTone, string> = {
+  blue: "waka-adm-fill--blue",
+  emerald: "waka-adm-fill--emerald",
+  amber: "waka-adm-fill--amber",
+  violet: "waka-adm-fill--violet",
+  cyan: "waka-adm-fill--cyan",
+  rose: "waka-adm-fill--rose",
+  silver: "waka-adm-fill--silver",
+};
+
+const ADM_PILL_CLASS: Record<AdminTone, string> = {
+  blue: "waka-adm-pill--blue",
+  emerald: "waka-adm-pill--emerald",
+  amber: "waka-adm-pill--amber",
+  violet: "waka-adm-pill--violet",
+  cyan: "waka-adm-pill--cyan",
+  rose: "waka-adm-pill--rose",
+  silver: "waka-adm-pill--silver",
+};
+
+const ADM_CHIP_CLASS: Record<DailySeriesKey, string> = {
+  activeUsers: "waka-adm-chip--active waka-adm-chip--emerald",
+  savedInspirations: "waka-adm-chip--active waka-adm-chip--amber",
+  newAccounts: "waka-adm-chip--active waka-adm-chip--blue",
+};
+
 export function formatDuration(ms: number, locale: SupportedLocale): string {
   const sec = Math.max(0, Math.round(ms / 1000));
   if (sec < 60) return locale === "ko-KR" ? `${sec}초` : `${sec} s`;
@@ -85,7 +121,7 @@ export function MeterBar({
   return (
     <div className={`waka-adm-track${tall ? " waka-adm-track--tall" : ""}${gateLabel ? " waka-adm-track--labeled" : ""}`}>
       <div
-        className={`waka-adm-fill waka-adm-fill--${tone}`}
+        className={`waka-adm-fill ${ADM_FILL_CLASS[tone]}`}
         style={{ width: `${clamped > 0 ? Math.max(4, clamped) : 0}%` }}
       />
       {gatePct !== undefined ? (
@@ -320,16 +356,16 @@ export function DailyTrendChart({
               type="button"
               role="tab"
               aria-selected={series === tab.id}
-              className={`waka-adm-chip${series === tab.id ? ` waka-adm-chip--active waka-adm-chip--${SERIES_TONE[tab.id]}` : ""}`}
+              className={`waka-adm-chip${series === tab.id ? ` ${ADM_CHIP_CLASS[tab.id]}` : ""}`}
               data-trend-series={tab.id}
               onClick={() => setSeries(tab.id)}
             >
-              <i className={`waka-adm-dot waka-adm-dot--${SERIES_TONE[tab.id]}`} aria-hidden="true" />
+              <i className={`waka-adm-dot ${ADM_DOT_CLASS[SERIES_TONE[tab.id]]}`} aria-hidden="true" />
               {tab.label}
             </button>
           ))}
         </div>
-        <span className={`waka-adm-pill waka-adm-pill--${activeTone}`}>{summaryText}</span>
+        <span className={`waka-adm-pill ${ADM_PILL_CLASS[activeTone]}`}>{summaryText}</span>
       </div>
 
       <div className="waka-adm-trend-box">

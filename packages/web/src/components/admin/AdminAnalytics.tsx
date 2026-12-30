@@ -26,6 +26,7 @@ import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 import { Door } from "../Door";
 import {
+  ADM_DOT_CLASS,
   DailyTrendChart,
   formatDuration,
   LatencyWhisker,
@@ -415,7 +416,7 @@ export function AdminAnalyticsBody({
                     return (
                       <div key={row.key} className="waka-adm-layer-row">
                         <span className="waka-adm-kv-label">
-                          <i className={`waka-adm-dot waka-adm-dot--${row.tone}`} aria-hidden="true" />
+                          <i className={`waka-adm-dot ${ADM_DOT_CLASS[row.tone]}`} aria-hidden="true" />
                           {row.label}
                         </span>
                         <MeterBar valuePct={share} tone={row.tone} />

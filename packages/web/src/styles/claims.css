@@ -10215,30 +10215,15 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-bring-foot > span { margin-inline-start: auto; display: flex; align-items: center; gap: var(--sp-4); }
 .jar-inspiration-composer .waka-note-bar-state button[data-note-apart] { min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-8)); font-size: var(--t-ui); }
 
-/* Desktop-first visual Admin Dashboard (`/admin*`, semantic dark analytics palette) */
+/* Desktop-first visual Admin Dashboard (`/admin*`, semantic tokens from `system.css`) */
 .waka-adm-shell {
-  --adm-bg: #0b0f17;
-  --adm-rail: #0f1522;
-  --adm-card: #141b2a;
-  --adm-card-elev: #1a2336;
-  --adm-border: rgba(148, 163, 184, 0.14);
-  --adm-border-strong: rgba(148, 163, 184, 0.24);
-  --adm-ink: #f1f5f9;
-  --adm-ink-soft: #cbd5e1;
-  --adm-muted: #8b9bb4;
-  --adm-blue: #60a5fa;
-  --adm-emerald: #34d399;
-  --adm-amber: #fbbf24;
-  --adm-violet: #a78bfa;
-  --adm-cyan: #22d3ee;
-  --adm-rose: #fb7185;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
   min-height: 100dvh;
   width: 100%;
   background:
-    radial-gradient(960px 440px at 85% -6%, rgba(96, 165, 250, 0.08), transparent 65%),
-    radial-gradient(720px 440px at 14% 106%, rgba(167, 139, 250, 0.06), transparent 60%),
+    radial-gradient(960px 440px at 85% -6%, color-mix(in srgb, var(--adm-blue) 8%, transparent), transparent 65%),
+    radial-gradient(720px 440px at 14% 106%, color-mix(in srgb, var(--adm-violet) 6%, transparent), transparent 60%),
     var(--adm-bg);
   color: var(--adm-ink);
   font-family: var(--waka-face);
@@ -10269,13 +10254,13 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   width: var(--sp-22);
   height: var(--sp-22);
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, #93c5fd 0%, #60a5fa 48%, #6366f1 100%);
-  box-shadow: 0 0 18px rgba(96, 165, 250, 0.35);
+  background: radial-gradient(circle at 38% 32%, var(--adm-blue-light) 0%, var(--adm-blue) 48%, var(--adm-indigo) 100%);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--adm-blue) 35%, transparent);
   flex: none;
 }
 .waka-adm-wordmark {
   font-size: var(--t-lead);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.14em;
   color: var(--adm-ink);
 }
@@ -10285,8 +10270,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   text-transform: uppercase;
   padding: var(--sp-2) var(--sp-8);
   border-radius: var(--r-pill);
-  border: 1px solid rgba(96, 165, 250, 0.28);
-  background: rgba(96, 165, 250, 0.1);
+  border: 1px solid color-mix(in srgb, var(--adm-blue) 28%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 10%, transparent);
   color: var(--adm-blue);
 }
 .waka-adm-pulse {
@@ -10295,16 +10280,16 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-10);
   padding: var(--sp-10) var(--sp-12);
   border-radius: var(--sp-12);
-  border: 1px solid rgba(52, 211, 153, 0.24);
-  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid color-mix(in srgb, var(--adm-emerald) 24%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 8%, transparent);
   color: var(--adm-emerald);
   font-size: var(--t-ui);
   text-decoration: none;
   box-sizing: border-box;
 }
 .waka-adm-pulse--look {
-  border-color: rgba(251, 113, 133, 0.36);
-  background: rgba(251, 113, 133, 0.11);
+  border-color: color-mix(in srgb, var(--adm-rose) 36%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 11%, transparent);
   color: var(--adm-rose);
 }
 .waka-adm-pulse-dot {
@@ -10312,12 +10297,12 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   height: var(--sp-8);
   border-radius: 50%;
   background: var(--adm-emerald);
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.75);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--adm-emerald) 75%, transparent);
   flex: none;
 }
 .waka-adm-pulse--look .waka-adm-pulse-dot {
   background: var(--adm-rose);
-  box-shadow: 0 0 10px rgba(251, 113, 133, 0.8);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--adm-rose) 80%, transparent);
 }
 .waka-adm-rail-group { display: grid; gap: var(--sp-6); }
 .waka-adm-rail-label {
@@ -10352,8 +10337,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   transition: background 160ms var(--ease-settle), border-color 160ms var(--ease-settle), color 160ms var(--ease-settle);
 }
 .waka-adm-nav-link--active {
-  background: rgba(96, 165, 250, 0.14);
-  border-color: rgba(96, 165, 250, 0.3);
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
+  border-color: color-mix(in srgb, var(--adm-blue) 30%, transparent);
   color: var(--adm-blue);
   font-weight: 500;
 }
@@ -10374,7 +10359,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-variant-numeric: tabular-nums;
   padding: var(--sp-2) var(--sp-8);
   border-radius: var(--r-pill);
-  background: rgba(148, 163, 184, 0.14);
+  background: var(--adm-border);
   color: var(--adm-ink-soft);
   flex: none;
 }
@@ -10415,7 +10400,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-title {
   margin: 0;
   font-size: var(--t-reading);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
   color: var(--adm-ink);
 }
@@ -10462,17 +10447,17 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-btn--primary {
   background: var(--adm-blue);
   border-color: var(--adm-blue);
-  color: #0b0f17;
-  font-weight: 600;
+  color: var(--adm-bg);
+  font-weight: 500;
 }
 .waka-adm-btn--danger {
-  border-color: rgba(251, 113, 133, 0.45);
-  background: rgba(251, 113, 133, 0.14);
+  border-color: color-mix(in srgb, var(--adm-rose) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 14%, transparent);
   color: var(--adm-rose);
 }
 .waka-adm-btn--alert {
-  border-color: rgba(251, 113, 133, 0.45);
-  background: rgba(251, 113, 133, 0.14);
+  border-color: color-mix(in srgb, var(--adm-rose) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 14%, transparent);
   color: var(--adm-rose);
 }
 .waka-adm-btn--ghost {
@@ -10496,7 +10481,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-section-title {
   margin: 0;
   font-size: var(--t-ui);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.03em;
   color: var(--adm-ink);
 }
@@ -10510,8 +10495,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   align-items: center;
   padding: var(--sp-2) var(--sp-10);
   border-radius: var(--r-pill);
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  background: rgba(52, 211, 153, 0.1);
+  border: 1px solid color-mix(in srgb, var(--adm-emerald) 30%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 10%, transparent);
   color: var(--adm-emerald);
 }
 .waka-adm-alert {
@@ -10522,8 +10507,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-12);
   padding: var(--sp-12) var(--sp-16);
   border-radius: var(--sp-14);
-  border: 1px solid rgba(251, 113, 133, 0.38);
-  background: rgba(251, 113, 133, 0.1);
+  border: 1px solid color-mix(in srgb, var(--adm-rose) 38%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 10%, transparent);
 }
 .waka-adm-alert-text {
   display: inline-flex;
@@ -10568,7 +10553,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-dot--silver { background: var(--adm-muted); }
 .waka-adm-card {
   position: relative;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02) 0%, transparent 100%), var(--adm-card);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--adm-ink) 2%, transparent) 0%, transparent 100%), var(--adm-card);
   border: 1px solid var(--adm-border);
   border-radius: var(--sp-16);
   padding: var(--sp-18) var(--sp-20);
@@ -10594,7 +10579,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-card-title {
   margin: 0;
   font-size: var(--t-meta);
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--adm-ink-soft);
@@ -10615,8 +10600,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   min-width: 0;
 }
 .waka-adm-kpi-num {
-  font-size: clamp(1.5rem, 2.4vw, 2rem);
-  font-weight: 600;
+  font-size: var(--t-reading);
+  font-weight: 500;
   line-height: 1.1;
   color: var(--adm-ink);
   font-variant-numeric: tabular-nums;
@@ -10637,10 +10622,10 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 }
 .waka-adm-kv-label { color: var(--adm-muted); }
 .waka-adm-kv-val { color: var(--adm-ink); font-variant-numeric: tabular-nums; font-weight: 500; }
-.waka-adm-val--emerald { color: var(--adm-emerald); font-weight: 600; }
-.waka-adm-val--amber { color: var(--adm-amber); font-weight: 600; }
-.waka-adm-val--rose { color: var(--adm-rose); font-weight: 600; }
-.waka-adm-val--cyan { color: var(--adm-cyan); font-weight: 600; }
+.waka-adm-val--emerald { color: var(--adm-emerald); font-weight: 500; }
+.waka-adm-val--amber { color: var(--adm-amber); font-weight: 500; }
+.waka-adm-val--rose { color: var(--adm-rose); font-weight: 500; }
+.waka-adm-val--cyan { color: var(--adm-cyan); font-weight: 500; }
 
 /* Semantic Pills */
 .waka-adm-pill {
@@ -10650,46 +10635,46 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   padding: var(--sp-2) var(--sp-10);
   border-radius: var(--r-pill);
   border: 1px solid var(--adm-border-strong);
-  background: rgba(148, 163, 184, 0.1);
+  background: color-mix(in srgb, var(--adm-slate) 10%, transparent);
   color: var(--adm-ink-soft);
   font-size: var(--t-meta);
   white-space: nowrap;
 }
 .waka-adm-pill--warm,
 .waka-adm-pill--amber {
-  border-color: rgba(251, 191, 36, 0.34);
-  background: rgba(251, 191, 36, 0.12);
+  border-color: color-mix(in srgb, var(--adm-amber) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-amber) 12%, transparent);
   color: var(--adm-amber);
 }
 .waka-adm-pill--ok,
 .waka-adm-pill--emerald {
-  border-color: rgba(52, 211, 153, 0.34);
-  background: rgba(52, 211, 153, 0.12);
+  border-color: color-mix(in srgb, var(--adm-emerald) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 12%, transparent);
   color: var(--adm-emerald);
 }
 .waka-adm-pill--blue {
-  border-color: rgba(96, 165, 250, 0.34);
-  background: rgba(96, 165, 250, 0.12);
+  border-color: color-mix(in srgb, var(--adm-blue) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 12%, transparent);
   color: var(--adm-blue);
 }
 .waka-adm-pill--violet {
-  border-color: rgba(167, 139, 250, 0.34);
-  background: rgba(167, 139, 250, 0.12);
+  border-color: color-mix(in srgb, var(--adm-violet) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 12%, transparent);
   color: var(--adm-violet);
 }
 .waka-adm-pill--cyan {
-  border-color: rgba(34, 211, 238, 0.34);
-  background: rgba(34, 211, 238, 0.12);
+  border-color: color-mix(in srgb, var(--adm-cyan) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-cyan) 12%, transparent);
   color: var(--adm-cyan);
 }
 .waka-adm-pill--rose {
-  border-color: rgba(251, 113, 133, 0.38);
-  background: rgba(251, 113, 133, 0.13);
+  border-color: color-mix(in srgb, var(--adm-rose) 38%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 13%, transparent);
   color: var(--adm-rose);
 }
 .waka-adm-pill--silver {
   border-color: var(--adm-border-strong);
-  background: rgba(148, 163, 184, 0.1);
+  background: color-mix(in srgb, var(--adm-slate) 10%, transparent);
   color: var(--adm-ink-soft);
 }
 
@@ -10698,22 +10683,22 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   position: relative;
   height: var(--sp-10);
   border-radius: var(--r-pill);
-  background: rgba(148, 163, 184, 0.14);
+  background: var(--adm-border);
 }
 .waka-adm-track--labeled { margin-top: var(--sp-18); }
 .waka-adm-track--tall { height: var(--sp-16); border-radius: var(--sp-8); }
 .waka-adm-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, rgba(96, 165, 250, 0.72), var(--adm-blue));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--adm-blue) 72%, transparent), var(--adm-blue));
 }
-.waka-adm-fill--blue { background: linear-gradient(90deg, rgba(96, 165, 250, 0.65), var(--adm-blue)); }
-.waka-adm-fill--emerald { background: linear-gradient(90deg, rgba(52, 211, 153, 0.65), var(--adm-emerald)); }
-.waka-adm-fill--amber { background: linear-gradient(90deg, rgba(251, 191, 36, 0.65), var(--adm-amber)); }
-.waka-adm-fill--violet { background: linear-gradient(90deg, rgba(167, 139, 250, 0.65), var(--adm-violet)); }
-.waka-adm-fill--cyan { background: linear-gradient(90deg, rgba(34, 211, 238, 0.65), var(--adm-cyan)); }
-.waka-adm-fill--rose { background: linear-gradient(90deg, rgba(251, 113, 133, 0.68), var(--adm-rose)); }
-.waka-adm-fill--silver { background: linear-gradient(90deg, rgba(148, 163, 184, 0.45), rgba(203, 213, 225, 0.8)); }
+.waka-adm-fill--blue { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-blue) 65%, transparent), var(--adm-blue)); }
+.waka-adm-fill--emerald { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-emerald) 65%, transparent), var(--adm-emerald)); }
+.waka-adm-fill--amber { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-amber) 65%, transparent), var(--adm-amber)); }
+.waka-adm-fill--violet { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-violet) 65%, transparent), var(--adm-violet)); }
+.waka-adm-fill--cyan { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-cyan) 65%, transparent), var(--adm-cyan)); }
+.waka-adm-fill--rose { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-rose) 68%, transparent), var(--adm-rose)); }
+.waka-adm-fill--silver { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-slate) 45%, transparent), color-mix(in srgb, var(--adm-ink-soft) 80%, transparent)); }
 .waka-adm-gate-tick {
   position: absolute;
   top: calc(-1 * var(--sp-4));
@@ -10732,9 +10717,9 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-variant-numeric: tabular-nums;
 }
 .waka-adm-whisker-track { position: relative; height: var(--sp-16); display: flex; align-items: center; }
-.waka-adm-whisker-rail { width: 100%; height: var(--sp-4); border-radius: var(--r-pill); background: rgba(148, 163, 184, 0.16); }
+.waka-adm-whisker-rail { width: 100%; height: var(--sp-4); border-radius: var(--r-pill); background: color-mix(in srgb, var(--adm-slate) 16%, transparent); }
 .waka-adm-whisker-span { position: absolute; height: var(--sp-4); border-radius: var(--r-pill); background: linear-gradient(90deg, var(--adm-blue), var(--adm-cyan)); }
-.waka-adm-whisker-dot { position: absolute; width: var(--sp-10); height: var(--sp-10); border-radius: 50%; background: var(--adm-blue); box-shadow: 0 0 8px rgba(96, 165, 250, 0.55); transform: translateX(-50%); }
+.waka-adm-whisker-dot { position: absolute; width: var(--sp-10); height: var(--sp-10); border-radius: 50%; background: var(--adm-blue); box-shadow: 0 0 8px color-mix(in srgb, var(--adm-blue) 55%, transparent); transform: translateX(-50%); }
 .waka-adm-whisker-p90 { position: absolute; width: var(--sp-2); height: var(--sp-10); border-radius: var(--sp-2); background: var(--adm-cyan); transform: translateX(-50%); }
 .waka-adm-funnel-row {
   display: grid;
@@ -10750,7 +10735,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border-radius: var(--sp-8);
   overflow: hidden;
   gap: var(--sp-2);
-  background: rgba(148, 163, 184, 0.12);
+  background: color-mix(in srgb, var(--adm-slate) 12%, transparent);
 }
 .waka-adm-seg-true { background: var(--adm-emerald); }
 .waka-adm-seg-partly { background: var(--adm-amber); }
@@ -10781,7 +10766,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-table th {
   text-align: left;
   font-size: var(--t-meta);
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--adm-muted);
@@ -10791,7 +10776,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 }
 .waka-adm-table td {
   padding: var(--sp-12) var(--sp-8);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.09);
+  border-bottom: 1px solid color-mix(in srgb, var(--adm-slate) 9%, transparent);
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
 }
@@ -10813,7 +10798,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   width: var(--sp-64);
   height: var(--sp-4);
   border-radius: var(--r-pill);
-  background: rgba(148, 163, 184, 0.16);
+  background: color-mix(in srgb, var(--adm-slate) 16%, transparent);
   margin-top: var(--sp-4);
   overflow: hidden;
 }
@@ -10840,15 +10825,15 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   transition: border-color 160ms var(--ease-settle), background 160ms var(--ease-settle), box-shadow 160ms var(--ease-settle);
 }
 .waka-adm-bucket--active {
-  border-color: rgba(96, 165, 250, 0.45);
-  background: rgba(96, 165, 250, 0.1);
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 10%, transparent);
 }
 .waka-adm-bucket--drop {
   border-color: var(--adm-blue);
-  background: rgba(96, 165, 250, 0.18);
-  box-shadow: 0 0 28px rgba(96, 165, 250, 0.24);
+  background: color-mix(in srgb, var(--adm-blue) 18%, transparent);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--adm-blue) 24%, transparent);
 }
-.waka-adm-bucket-name { font-size: var(--t-body); font-weight: 600; color: var(--adm-ink); }
+.waka-adm-bucket-name { font-size: var(--t-body); font-weight: 500; color: var(--adm-ink); }
 .waka-adm-bucket-meta {
   display: flex;
   align-items: center;
@@ -10866,9 +10851,9 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   padding: var(--sp-2) var(--sp-8);
   border-radius: var(--r-pill);
   background: var(--adm-blue);
-  color: #0b0f17;
+  color: var(--adm-bg);
   font-size: var(--t-meta);
-  font-weight: 600;
+  font-weight: 500;
 }
 .waka-adm-split {
   display: grid;
@@ -10890,7 +10875,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 }
 .waka-adm-pane--drop {
   border-color: var(--adm-blue);
-  box-shadow: 0 0 36px rgba(96, 165, 250, 0.2);
+  box-shadow: 0 0 36px color-mix(in srgb, var(--adm-blue) 20%, transparent);
 }
 .waka-adm-drop-veil {
   position: absolute;
@@ -10898,7 +10883,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   z-index: 20;
   border-radius: var(--sp-12);
   border: 2px dashed var(--adm-blue);
-  background: rgba(11, 15, 23, 0.88);
+  background: color-mix(in srgb, var(--adm-bg) 88%, transparent);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -10913,7 +10898,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border-bottom: 1px solid var(--adm-border);
   display: grid;
   gap: var(--sp-12);
-  background: rgba(255, 255, 255, 0.015);
+  background: color-mix(in srgb, var(--adm-ink) 1.5%, transparent);
 }
 .waka-adm-pane-row {
   display: flex;
@@ -10949,24 +10934,24 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   cursor: pointer;
 }
 .waka-adm-chip--active {
-  border-color: rgba(96, 165, 250, 0.45);
-  background: rgba(96, 165, 250, 0.14);
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
   color: var(--adm-blue);
   font-weight: 500;
 }
 .waka-adm-chip--emerald {
-  border-color: rgba(52, 211, 153, 0.45);
-  background: rgba(52, 211, 153, 0.14);
+  border-color: color-mix(in srgb, var(--adm-emerald) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 14%, transparent);
   color: var(--adm-emerald);
 }
 .waka-adm-chip--amber {
-  border-color: rgba(251, 191, 36, 0.45);
-  background: rgba(251, 191, 36, 0.14);
+  border-color: color-mix(in srgb, var(--adm-amber) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-amber) 14%, transparent);
   color: var(--adm-amber);
 }
 .waka-adm-chip--blue {
-  border-color: rgba(96, 165, 250, 0.45);
-  background: rgba(96, 165, 250, 0.14);
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
   color: var(--adm-blue);
 }
 .waka-adm-toolbar {
@@ -11000,8 +10985,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   user-select: none;
 }
 .waka-adm-user-row--selected {
-  background: rgba(96, 165, 250, 0.12);
-  border-color: rgba(96, 165, 250, 0.34);
+  background: color-mix(in srgb, var(--adm-blue) 12%, transparent);
+  border-color: color-mix(in srgb, var(--adm-blue) 34%, transparent);
 }
 .waka-adm-user-row--dragging { opacity: 0.4; }
 .waka-adm-grip {
@@ -11022,11 +11007,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   width: var(--sp-32);
   height: var(--sp-32);
   border-radius: 50%;
-  background: rgba(96, 165, 250, 0.14);
-  border: 1px solid rgba(96, 165, 250, 0.28);
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--adm-blue) 28%, transparent);
   color: var(--adm-blue);
   font-size: var(--t-meta);
-  font-weight: 600;
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -11096,11 +11081,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   padding: var(--sp-8) var(--sp-16);
   border-radius: var(--r-pill);
   background: var(--adm-blue);
-  color: #0b0f17;
+  color: var(--adm-bg);
   font-family: var(--waka-face);
   font-size: var(--t-ui);
-  font-weight: 600;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  font-weight: 500;
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--adm-bg) 72%, transparent);
   pointer-events: none;
 }
 .waka-adm-toast {
@@ -11113,8 +11098,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-12);
   padding: var(--sp-12) var(--sp-16);
   border-radius: var(--sp-14);
-  border: 1px solid rgba(52, 211, 153, 0.36);
-  background: #13222a;
+  border: 1px solid color-mix(in srgb, var(--adm-emerald) 36%, transparent);
+  background: var(--adm-toast-bg);
   color: var(--adm-emerald);
   font-size: var(--t-ui);
 }
@@ -11177,13 +11162,13 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   padding-top: var(--sp-8);
 }
 @media (hover: hover) {
-  .waka-adm-nav-link:hover { background: rgba(148, 163, 184, 0.08); color: var(--adm-ink); }
+  .waka-adm-nav-link:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); color: var(--adm-ink); }
   .waka-adm-back:hover { color: var(--adm-blue); }
-  .waka-adm-btn:not(:disabled):hover { background: rgba(148, 163, 184, 0.16); border-color: rgba(148, 163, 184, 0.36); }
-  .waka-adm-btn--primary:not(:disabled):hover { background: #93c5fd; border-color: #93c5fd; color: #0b0f17; }
-  .waka-adm-user-row:hover { background: rgba(148, 163, 184, 0.08); border-color: var(--adm-border); }
-  .waka-adm-roster-row:hover { background: rgba(148, 163, 184, 0.08); }
-  .waka-adm-bucket:hover { border-color: rgba(96, 165, 250, 0.36); }
+  .waka-adm-btn:not(:disabled):hover { background: color-mix(in srgb, var(--adm-slate) 16%, transparent); border-color: color-mix(in srgb, var(--adm-slate) 36%, transparent); }
+  .waka-adm-btn--primary:not(:disabled):hover { background: var(--adm-blue-light); border-color: var(--adm-blue-light); color: var(--adm-bg); }
+  .waka-adm-user-row:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); border-color: var(--adm-border); }
+  .waka-adm-roster-row:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); }
+  .waka-adm-bucket:hover { border-color: color-mix(in srgb, var(--adm-blue) 36%, transparent); }
   .waka-adm-chip:hover { color: var(--adm-ink); border-color: var(--adm-border-strong); }
 }
 /* MEASURED at 960x800: the 248px admin left rail and two-column split stack cleanly below 1024px. */
