@@ -13,14 +13,16 @@ const OFFER = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?$|(?:을
    "영화 봐요" and "거기에서 봐요" say what someone does. */
 /* "…을 (먼저) 보세요" says what someone looks at; "해 보세요" offers. "Try as you might" tries nothing. */
 const LOOKS = /[을를] (?:(?:먼저|늘|항상|자주|오래|더|꼭) )*보세요$/u;
-/* "…라서인가 봐요" wonders. */
-const WONDERS = /(?:인|은|는|던)가 봐요$/u;
+/* "…라서인가 봐요", "…쪽이 궁금한가 봐요" wonder: a word that ends in ㄴ, and "가" on it. "언젠가 봐요" does not. It had only four of
+   those endings, so a Korean guess that ended in "맞나요?" was answered in the chat and the same one in English was not (2026-12-30). */
+const WONDER = /(?<!언젠|어딘|누군)(?<=([가-힣]))가 봐요$/u;
+const wonders = (bare: string) => { const on = WONDER.exec(bare)?.[1]; return on !== undefined && (on.codePointAt(0)! - 0xac00) % 28 === 4; };
 const OFFER_EN = /^(?:what if|how about|why not|try(?! as (?:i|you|we|he|she|they)\b)|could you|want to|let'?s)\b/iu;
 export function asksOrOffers(line: string): boolean {
   const last = line.normalize('NFC').replace(/["”’'」』)\s]+$/gu, '').split(/(?<=[.!?？。…])\s+/u).at(-1)?.trim() ?? '';
   if (/[?？]$/u.test(last)) return true;
   const bare = last.replace(/[.!…。]+$/u, '');
-  return (OFFER.test(bare) && !LOOKS.test(bare) && !WONDERS.test(bare)) || OFFER_EN.test(bare);
+  return (OFFER.test(bare) && !LOOKS.test(bare) && !wonders(bare)) || OFFER_EN.test(bare);
 }
 
 /** AN EARLY GUESS MAY END IN A CHECK ("…. Am I close?", "…, 맞아요?"). What it
@@ -36,7 +38,10 @@ export function guessAsks(line: string): boolean {
 const ASKS = /[?？]$|(?:까|나|가|어때)요?$/u;
 /** "그 노래를 먼저 들려주면 어때요?" holds something out to do; there is nothing in it to answer. */
 const HELD_OUT = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?\s*[?？]?$|^(?:how about|why not|want to|let['’]?s)\b/iu;
-export const lineKind = (line: string): 'says' | 'asks' | 'offers' => {
+/* A claim that ends in a check is a claim (2026-12-30): "That is me" and "No" answer "Am I close?". Called a question, it had
+   no faces, and as a claim no Answer: nothing to say back to it at all. */
+export const lineKind = (said: string): 'says' | 'asks' | 'offers' => {
+  const line = said.replace(CHECK, '').trim() || said;
   if (!asksOrOffers(line)) return 'says';
   if (HELD_OUT.test(line.normalize('NFC').replace(/["”’'」』)\s.!…。]+$/gu, '').split(/(?<=[.!?？。…])\s+/u).at(-1) ?? '')) return 'offers';
   return ASKS.test(line.normalize('NFC').replace(/["”’'」』)\s.!…。]+$/gu, '')) ? 'asks' : 'offers';

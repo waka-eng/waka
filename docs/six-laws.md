@@ -6115,6 +6115,13 @@ came from, and not from the thing.**
 
 **Held by** `line-page`. **Look next** at Past thoughts, which still draws what moved a thought on the bare night.
 
+### Law 5, again: a press on a dot gave a feeling, and a line stood over the way to settings (2026-12-30)
+
+At 1000x575 the middle of every dot was a face's, because the room made for them was named for narrow windows only. And on
+a phone only the first line had the corners kept for it; a long one behind it covered the gear. Both now go by what is
+near, in every window. A claim that ends in a check ("Am I close?", "맞나요?") is a claim in both languages: the faces
+answer it. **Held by** `bubble-holds-its-words` (nine windows, by rule) and `line-asks`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
