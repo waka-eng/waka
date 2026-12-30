@@ -1363,7 +1363,7 @@
   "reportsEndSure": "이 대화가 안에 있는 모두에게 끝나고, 나눈 말이 모두의 화면에서 사라져요. 되돌릴 수 없어요.",
   "reportsStop": "이 사람 막기",
   "reportsStopSure": "신고된 사람이 모든 대화에서 나가고, 더는 사람을 찾거나 함께 이야기할 수 없어요. 그 사실과 글을 보낼 주소만 알려 줘요.",
-  "adminOpenConsole": "이 프로그램 운영하기",
+  "adminPodsHint": "소모임을 제안하고 승인해요",
   "adminPickProgram": "모음을 올릴 프로그램을 골라 주세요.",
   "adminProgramOnePerson": "1명",
   "adminProgramPeople": "{count}명",

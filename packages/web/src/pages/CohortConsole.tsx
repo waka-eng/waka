@@ -12,11 +12,18 @@
  *   - `…/meetings`               — Evening 1:1 round with plain explanation & 2-press confirm
  *   - `…/pods`                   — 3-step pod workflow (Propose -> Review -> Something to make together)
  *   - `…/numbers`                — Read-only grouped totals
+ *
+ * TWO ADDRESSES, ONE SET OF PAGES (2026-12-30). A program was run in two
+ * places: `/admin/c/:id` had its link, lists and people, and one more button
+ * there led out of the admin menu to this console, with no way back but
+ * WAKA's home. Talks, groupings, meetings, pods and numbers now also answer at
+ * `/admin/c/:id/…`, inside the menu (`console-base.ts`).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { BroadcastComposer } from "../components/BroadcastComposer";
+import { AdminRail, useConsoleBase } from "../components/console/console-base";
 import { ConsoleFrame } from "../components/console/ConsoleFrame";
 import { ConsoleGroupings } from "../components/console/ConsoleGroupings";
 import { ConsoleHome } from "../components/console/ConsoleHome";
@@ -41,9 +48,11 @@ import { ApiError } from "../lib/api/http";
 import {
   archiveCohortList,
   createCohortList,
+  fetchAdminCohorts,
   fetchCohortLists,
   publishCohortList,
   updateCohortList,
+  type ApiAdminCohort,
   type ApiAuthoredBroadcastList,
   type BroadcastAuthorApi,
 } from "../lib/api/lists";
@@ -175,11 +184,29 @@ function ConsoleListsPage({
 }
 
 export default function CohortConsole({ view = "index" }: { view?: ConsoleView }): JSX.Element {
+  const { groupId } = useParams<{ groupId?: string }>();
+  const { admin } = useConsoleBase(groupId ?? "");
+  const [cohorts, setCohorts] = useState<ApiAdminCohort[] | undefined>();
+  /* The menu's own list. The page does not wait for it, and says nothing if it does not come. */
+  useEffect(() => {
+    if (!admin) return;
+    const controller = new AbortController();
+    void fetchAdminCohorts(controller.signal).then((found) => { if (!controller.signal.aborted) setCohorts(found); }, () => undefined);
+    return () => controller.abort();
+  }, [admin]);
+  const rail = useMemo(() => ({ cohorts, cohortId: groupId }), [cohorts, groupId]);
+  return <AdminRail.Provider value={rail}><ConsolePages view={view} /></AdminRail.Provider>;
+}
+
+function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
   const { groupId, momentId } = useParams<{ groupId?: string; momentId?: string }>();
   const { profile, account } = useAuth();
   const navigate = useNavigate();
   const locale: SupportedLocale = profile?.preferredLocale ?? readStoredLocale();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { base, admin } = useConsoleBase(groupId ?? "");
+  /** Where the programs are, on the side they came in by. */
+  const programs = admin ? "/admin/programs" : "/cohort-console";
 
   const accountId = account?.id;
   const profileId = profile?.id;
@@ -248,7 +275,7 @@ export default function CohortConsole({ view = "index" }: { view?: ConsoleView }
 
   if (state === "asking") {
     return (
-      <ConsoleFrame locale={locale} back={{ kind: "close", onBack: () => navigate("/") }} gesture="/cohort-console">
+      <ConsoleFrame locale={locale} back={admin ? { kind: "back", onBack: () => navigate(base) } : { kind: "close", onBack: () => navigate("/") }} gesture={admin ? base : "/cohort-console"}>
         {null}
       </ConsoleFrame>
     );
@@ -314,7 +341,7 @@ export default function CohortConsole({ view = "index" }: { view?: ConsoleView }
   );
 
   if (state === "none") {
-    if (view !== "index" && view !== "new") return <Navigate to="/cohort-console" replace />;
+    if (view !== "index" && view !== "new") return <Navigate to={programs} replace />;
     return makeForm("close", () => navigate("/"), "/cohort-console");
   }
 
@@ -354,10 +381,10 @@ export default function CohortConsole({ view = "index" }: { view?: ConsoleView }
 
   const active = owned.find((program) => program.id === groupId) ?? null;
   if (!active) {
-    return <Navigate to="/cohort-console" replace />;
+    return <Navigate to={admin ? base : programs} replace />;
   }
 
-  const hubPath = `/cohort-console/c/${active.id}`;
+  const hubPath = base;
   const otherPrograms = owned.filter((program) => program.id !== active.id);
 
   if (view === "home") {

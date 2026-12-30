@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAgainByItself } from "../../lib/again-by-itself";
 import { readMeetingTotals, suggestMeetings, type ApiMeetingTotals } from "../../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
+import { useConsoleBase } from "./console-base";
 import { ConsoleFrame } from "./ConsoleFrame";
 
 const MEETING_ROWS: Array<{ key: keyof ApiMeetingTotals; label: Parameters<typeof t>[1] }> = [
@@ -30,6 +31,7 @@ export function ConsoleMeetings({
   onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { base } = useConsoleBase(cohortId);
   const [totals, setTotals] = useState<ApiMeetingTotals | null>(null);
   const [unread, setUnread] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -86,7 +88,7 @@ export function ConsoleMeetings({
       locale={locale}
       programName={programName}
       back={{ kind: "back", onBack }}
-      gesture={`/cohort-console/c/${cohortId}/meetings`}
+      gesture={`${base}/meetings`}
     >
       <h1 className="waka-console-title">{say("consoleMeetings")}</h1>
 

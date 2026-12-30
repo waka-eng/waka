@@ -1363,7 +1363,7 @@
   "reportsEndSure": "The talk ends for everyone in it, and its words leave every screen. This can’t be undone.",
   "reportsStop": "Stop this person",
   "reportsStopSure": "The reported person leaves every talk and can’t find people or talk with them any more. They are told only that, and an address to write to.",
-  "adminOpenConsole": "Manage program",
+  "adminPodsHint": "Suggest them and approve them",
   "adminPickProgram": "Choose a program to share with.",
   "adminProgramOnePerson": "1 person",
   "adminProgramPeople": "{count} people",

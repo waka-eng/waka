@@ -10405,6 +10405,26 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   box-sizing: border-box;
   overflow-x: clip;
 }
+/* A program's own pages inside the menu: the page's column, at its start, not the console's own page. */
+.waka-adm-console { display: grid; align-content: start; gap: var(--sp-24); width: 100%; max-width: 720px; }
+.waka-adm-crumb { display: flex; align-items: center; gap: var(--sp-12); min-width: 0; color: var(--adm-muted); font-size: var(--t-ui); }
+.waka-adm-crumb > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* MEASURED at 390x844 (2026-12-30): the menu, stacked, was 526px of the 844 before a page said its name.
+   Folded: one line for WAKA and the way back, one line of pages that slides sideways. The status line
+   stands only when something needs a look, and the programs are on the Programs page. */
+@media (max-width: 1024px) {
+  .waka-adm-shell { grid-template-rows: auto minmax(0, 1fr); }
+  .waka-adm-rail { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8) var(--sp-12); padding: calc(var(--sp-10) + env(safe-area-inset-top)) var(--sp-16) var(--sp-8); overflow: visible; }
+  .waka-adm-brand { justify-content: flex-start; padding: 0; }
+  .waka-adm-rail-foot { grid-area: 1 / 2; margin: 0; padding: 0; border: 0; }
+  .waka-adm-back { min-height: var(--sp-44); padding-block: 0; box-sizing: border-box; }
+  .waka-adm-pulse, .waka-adm-rail-group { grid-column: 1 / -1; min-width: 0; }
+  .waka-adm-pulse:not(.waka-adm-pulse--look), .waka-adm-rail-label, .waka-adm-rail-group ~ .waka-adm-rail-group { display: none; }
+  .waka-adm-rail-group > .waka-adm-nav { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .waka-adm-rail-group > .waka-adm-nav > .waka-adm-nav-link { width: auto; flex: none; min-height: var(--sp-44); }
+}
+/* MEASURED at 390x844 (2026-12-30): the desktop's 36px sides left a page 318 of the 390. */
+@media (max-width: 640px) { .waka-adm-main { padding: var(--sp-20) var(--sp-16) var(--sp-48); } }
 .waka-adm-topbar {
   display: flex;
   flex-wrap: wrap;
