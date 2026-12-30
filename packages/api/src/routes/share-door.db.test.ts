@@ -13,12 +13,15 @@
  * Words mix Korean and English.
  */
 import { readFileSync } from 'node:fs';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import { Hono } from 'hono';
+import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../lib/db.js', () => ({ getDb: () => state.db }));
+import * as schema from '../db/index.js';
 import { mintKeeperKey, type KeeperKeyAccess } from '../lib/keeper-key-auth.js';
 import { keeperKeyMayPass, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, SHARES_AN_HOUR } from '../lib/share-door.js';
@@ -178,8 +181,9 @@ it('a chat only one person wrote in is asked about in WAKA, unless it is plainly
   expect(unsure.status).toBe(422); expect(await unsure.text()).toContain('‘다른 앱에서 가져오기’');
   expect(await saves()).toHaveLength(0);
   expect((await share(kim.key, one('나와의 채팅', '지원'))).status).toBe(201);
-  /* A note that quotes a line of a chat is a note. */
-  expect((await share(kim.key, '엄마가 보낸 말이 계속 생각난다.\n[엄마] [오후 3:05] 밥은 먹었니\n이런 말이 제일 어렵다.')).status).toBe(201);
+  /* REPLACES "a note that quotes a line of a chat is a note" (2026-12-30): in the import it still is, where the
+     person looks at it. Here nobody does, and the line is somebody's. */
+  expect((await share(kim.key, '엄마가 보낸 말이 계속 생각난다.\n[엄마] [오후 3:05] 밥은 먹었니\n이런 말이 제일 어렵다.')).status).toBe(422);
 });
 
 it('the share key opens nothing else', async () => {
@@ -240,4 +244,43 @@ it('past what may come in an hour it says so and saves nothing; one sent before 
   expect((await share(lee.key, '하나')).status).toBe(201);
   await t.sql`UPDATE inspirations SET created_at = now() - interval '2 hours'`;
   expect((await share(kim.key, '하나 더')).status).toBe(201);
+});
+
+/* A hundred at once were all saved (a reviewer, 2026-12-30): each counted before any was in. */
+it('what may come in an hour holds for shares sent together, and the same one sent together is saved once', async () => {
+  const kim = await student(), lee = await student();
+  /* Several connections, or they stand in line by themselves and nothing is proved. */
+  const url = new URL(process.env.DB_CONNECTION_URL!); url.searchParams.set('options', `-c search_path=${t.schemaName}`);
+  const many = postgres(url.toString(), { max: 8, prepare: false, onnotice: () => {} });
+  state.db = drizzle(many, { schema });
+  const all = await Promise.all([
+    ...Array.from({ length: SHARES_AN_HOUR + 40 }, (_, n) => share(kim.key, `한꺼번에 온 것 ${n}`)),
+    ...Array.from({ length: 8 }, () => share(lee.key, '같은 말을 여러 번')), ...Array.from({ length: 4 }, () => share(lee.key, JPEG(9))),
+  ]).finally(async () => { state.db = t.db; await many.end({ timeout: 5 }); });
+  const by = (from: number, to: number) => all.slice(from, to).map((answer) => answer.status).sort((a, b) => a - b);
+  expect(by(0, SHARES_AN_HOUR + 40)).toEqual([...Array.from({ length: SHARES_AN_HOUR }, () => 201), ...Array.from({ length: 40 }, () => 429)]);
+  expect(await all.find((answer) => answer.status === 429)!.text()).toBe('한 시간에 보낼 수 있는 만큼 다 보냈어요. 나중에 다시 해 주세요.');
+  expect(by(SHARES_AN_HOUR + 40, SHARES_AN_HOUR + 48)).toEqual([200, 200, 200, 200, 200, 200, 200, 201]);
+  expect(by(SHARES_AN_HOUR + 48, SHARES_AN_HOUR + 52)).toEqual([200, 200, 200, 201]);
+  const kept = await saves();
+  expect(kept.filter((row) => row.profile_id === kim.profileId)).toHaveLength(SHARES_AN_HOUR);
+  expect(kept.filter((row) => row.profile_id === lee.profileId)).toHaveLength(2);
+}, 60_000);
+
+it('one line out of a dated chat in somebody else\'s name is enough to be asked about in WAKA (2026-12-30)', async () => {
+  const kim = await student(), sam = await student('share', 'en-US');
+  for (const theirs of [
+    '[김하나] [오후 3:12] 내일 병원 가는데 너무 무서워', '[김하나] [오후 3:12] ㅇㅇ', '이 말이 좋았다\n[김하나] [오후 3:12] 내일 병원 가는데 너무 무서워',
+    '2026년 12월 3일 오후 3:12, 김하나 : 내일 병원 가는데 무서워',
+    '[12/3/26, 3:12:01 PM] Hana: I am scared about tomorrow\n[12/3/26, 3:13:01 PM] 지원 Jiwon: shall I come',
+    '12/3/26, 3:12 PM - Hana: I am scared about tomorrow\n12/3/26, 3:13 PM - 지원 Jiwon: shall I come',
+    '나와의 채팅\n[한봄] [오후 3:05] 국이 맑더라\n[한봄] [오후 3:07] 2026년 12월 3일 오후 3:12, 김하나 : 무서워\n12/3/26, 3:12 PM - Hana: I am scared',
+  ]) {
+    const answer = await share(kim.key, theirs);
+    expect([answer.status, await answer.text()], theirs).toEqual([422, '이 대화를 모두 직접 썼는지 알 수 없어서 저장하지 않았어요. WAKA 설정의 ‘다른 앱에서 가져오기’에 붙여 넣어 주세요.']);
+  }
+  expect(await (await share(sam.key, '[Hana] [3:12 PM] I am scared')).text()).toMatch(/^I can’t tell if you wrote/);
+  expect(await saves()).toHaveLength(0);
+  for (const own of ['[지원 Jiwon] [오후 3:12] 국이 맑더라', '[나] [오후 3:12] 국이 맑더라', '재료: 두부 한 모\n양념: 간장', '엄마: 밥은 먹었니\n나: 응', '12월 3일 오후 3:12, 옥상에서', '나와의 채팅\n[한봄] [오후 3:05] 국이 맑더라\n[한봄] [오후 4:05] 막차가 좋다'])
+    expect((await share(kim.key, own)).status, own).toBe(201);
 });

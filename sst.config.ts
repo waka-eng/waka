@@ -851,6 +851,8 @@ export default $config({
         VITE_FILM_TRY: isDevelopmentDomain ? "1" : "0",
         // WAKA's secret before a first save, and the address it is tried at (`/secret/try`): on dev only.
         VITE_WAKA_SECRET: isDevelopmentDomain ? "1" : "0",
+        // Their card, handed to somebody they just met: on dev only.
+        VITE_WAKA_CARD: isDevelopmentDomain ? "1" : "0",
         // Public project token only. Disabled until both approved settings exist.
         ...($app.stage === "production" ? {
           VITE_POSTHOG_PROJECT_TOKEN: process.env.VITE_POSTHOG_PROJECT_TOKEN ?? "",
