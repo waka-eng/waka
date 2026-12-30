@@ -95,6 +95,11 @@ export class ApiError extends Error {
   }
 }
 
+/** The host had no place for the request and turned it away before any of our
+    code ran (`once-more.ts`): nothing of it was looked at and nothing was done.
+    Our own "too many" says why, in `error`, and is not this. */
+export const neverHeard = (error: unknown): boolean => error instanceof ApiError && error.status === 429 && error.unsaid;
+
 /** Ids, or nothing: a refusal's list is read only when it is a list of strings
     no longer than a message can carry. */
 const idList = (value: unknown): string[] | undefined =>
