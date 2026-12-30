@@ -66,7 +66,7 @@ export interface ApiGroundSave {
     a pattern it rests on, a line of an earlier reading that still holds, or a
     principle they said yes to. Exactly one of the ids is set. */
 export interface ApiStates { signalId?: string; entryId?: string; principleId?: string;
-  /** The early guess, from before there was a reading; `saveIds`: what it rests on. */ guessId?: string; saveIds?: string[]; text: string; /** `text` is their words, put where this was. */ old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves?: ApiGroundSave[]; inCommon?: string | null; /** What they felt at it. */ reaction?: LineReaction; /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null }
+  /** The early guess, from before there was a reading; `saveIds`: what it rests on. */ guessId?: string; saveIds?: string[]; text: string; /** As on a line. */ notBehind?: boolean; /** `text` is their words, put where this was. */ old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves?: ApiGroundSave[]; inCommon?: string | null; /** What they felt at it. */ reaction?: LineReaction; /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null }
 
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:
@@ -103,6 +103,8 @@ export interface ApiTopOfMindEntry {
   states?: ApiStates | null;
   /** On the first entry: what else can be said first once what states was read on an earlier day; absent on an older server. */
   also?: ApiStates[];
+  /** It states, said the old way: not shown behind the first (2026-12-30); absent on an older server. */
+  notBehind?: boolean;
   /** What they felt at it (`line-reactions`). */
   reaction?: LineReaction;
   /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null;

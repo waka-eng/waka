@@ -29,7 +29,7 @@ import {
   type TopOfMindEntryType,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { hiddenLiveLines } from "../lib/hidden-lines.js";
+import { unshownLiveLines } from "../lib/unshown-lines.js";
 import { theirWordsFor } from "../lib/person-answers.js";
 import { personalEntryReadable, projectPersonalEntries } from "../lib/personal-output.js";
 import { normalizeSupportedLocale, type SupportedLocale } from "../lib/locales.js";
@@ -156,7 +156,7 @@ async function getPublicTopOfMind(
   input: { profileId: string; limit: number },
 ): Promise<PublicTopOfMind | null> {
   /* A line home no longer says is not said here either. */
-  const hidden = (await hiddenLiveLines(db, input.profileId)).map((line) => line.id);
+  const hidden = (await unshownLiveLines(db, input.profileId)).map((line) => line.id);
   const rows = await db
     .select({
       version: topOfMinds.version,
