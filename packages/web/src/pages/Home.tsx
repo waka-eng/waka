@@ -135,7 +135,7 @@ import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-prob
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
 import type { ReadWords } from '../components/InspirationComposer';
-import { useVisits, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
+import { useVisits, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
 import { attachmentLabel } from '../lib/attachment-label';
 import { Menu } from '../components/Menu';
 import { usePageMenu } from '../lib/page-menu';
@@ -2816,6 +2816,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const node = veilElement();
     return whenVeiled(node, () => { const page = node?.isConnected ? node : veilElement(); if (page) page.dataset.veiled = '1'; setVeiled(true); });
   }, [canvasCovered, veilPage, viewNavigation.view?.open, viewNavigation.view?.conversationId]);
+  /** The talk with people that is open (`people/PeopleTalk`). */
+  const [talkOpen, setTalkOpen] = useState<string | null>(null);
   /** WAKA is out looking for somebody, and draws itself (`people/PeopleOut`). */
   const [creatureOut, setCreatureOut] = useState(false);
   const bodyCovered = canvasCovered && !pageLeaving && (veiled || !veilPage);
@@ -11488,7 +11490,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {introSays && visit ? <visit.IntroductionBubble intro={intro} locale={locale} /> : null}
           {people && intro.stage === 'people' ? <people.PeopleDoor intro={intro} locale={locale} size={introSays && homeChromeShown && atNowView && !backgroundHidden ? simApiRef.current?.creatureAt()?.size ?? 110 : null}
-            onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} world={simApiRef} onAway={setCreatureOut} /> : null}
+            onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} onTalk={setTalkOpen} home={simApiRef} onAway={setCreatureOut} /> : null}
           {/* The preview rises on Say hello; the chat opens on Start a chat.
               Each is the person's own press answered, over the visit. */}
           {visit ? <><visit.IntroductionPreview intro={intro} locale={locale} /><visit.IntroductionChat intro={intro} locale={locale} /></> : null}
@@ -13942,7 +13944,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onBack={backPage} gesture={viewNavigation.href}
         still={chatSwap.current}
         onGone={id => dropConversationDrafts(conversationScope, id)}
-        onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}/>:null}
+        onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}
+        above={intro.people ? <PeopleList locale={locale} open={talkOpen} onTalk={setTalkOpen} /> : undefined}/>:null}
+      {/* Closed, it is where they came from: home, or the chats. */}
+      {talkOpen ? <PeopleTalk key={talkOpen} id={talkOpen} locale={locale} onClose={() => setTalkOpen(null)} /> : null}
 
       {/* THE CONVERSATION ITSELF, ALSO OVER THE WORLD.
           Founder: "also dont move talk to waka in a new page. find better

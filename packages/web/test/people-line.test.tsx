@@ -87,7 +87,7 @@ it("somebody who was stopped reads that and where to write, and nothing to press
   expect(q("[data-people-stopped]")!.textContent).toContain("You cannot use this any more."); expect(q<HTMLAnchorElement>("a")!.href).toBe("mailto:write@example.test"); expect(q("[data-people-act]")).toBeNull();
 });
 it("WAKA's offer turns nothing on: either answer is only that it was asked", async () => {
-  const look = vi.fn(), answered = vi.fn(), intro = { people: { offer: true, found: null }, peopleAnswered: answered } as unknown as Introductions; const draw = () => act(async () => root.render(<PeopleDoor key={sent.length} intro={intro} locale="en-US" size={110} onLook={look} world={{ current: null }} onAway={() => {}} />));
+  const look = vi.fn(), answered = vi.fn(), intro = { people: { offer: true, found: null }, peopleAnswered: answered } as unknown as Introductions; const draw = () => act(async () => root.render(<PeopleDoor key={sent.length} intro={intro} locale="en-US" size={110} onLook={look} home={{ current: null }} onTalk={() => {}} onAway={() => {}} />));
   await draw(); await press("look"); expect(sent).toEqual([{ on: false, revision: 0, night: nightHere() }]); expect([look, answered].map((fn) => fn.mock.calls.length)).toEqual([1, 1]);
   await draw(); await press("no"); expect(sent[1].on).toBe(false); expect(look).toHaveBeenCalledOnce();
 });

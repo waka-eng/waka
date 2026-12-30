@@ -530,6 +530,36 @@ describe("nobody gets out of reach by leaving", () => {
     await f.ra.on("as it was"); expect((await card()).line).toBeNull();
   });
 });
+describe("what I said, taken back", () => {
+  it("a message goes from both pages and leaves no mark; only its writer can, and a report still finds it for a week", async () => {
+    const c = await chatOfTwo(), at = `/chats/${c.id}`, said = (await c.ra.post(`${at}/messages`, say("words I regret"))).json.message; await c.rb.post(`${at}/messages`, say("hello"));
+    expect((await c.rb.post(`${at}/messages/back`, { message: said.id })).status).toBe(404); expect((await c.rb.chat(c.id)).messages).toHaveLength(2);
+    for (let i = 0; i < 2; i += 1) { const now = (await c.ra.post(`${at}/messages/back`, { message: said.id })).json.chat; expect(now.messages.map((one: any) => one.body)).toEqual(["hello"]); }
+    expect(JSON.stringify([await c.rb.chat(c.id), await c.rb.state()])).not.toContain("regret");
+    const person = (await c.rb.chat(c.id)).people[0].id; await c.rb.post(`${at}/report`, { person, reason: "unkind" });
+    expect(JSON.stringify((await t.sql`SELECT copy FROM people_reports`)[0]!.copy)).toContain("words I regret");
+  });
+  it("what was taken back is gone after a week, and the talk goes on", async () => {
+    const c = await chatOfTwo(), said = (await c.ra.post(`/chats/${c.id}/messages`, say("a slip"))).json.message; await c.rb.post(`/chats/${c.id}/messages`, say("stays"));
+    await c.ra.post(`/chats/${c.id}/messages/back`, { message: said.id }); await sweep(); expect(await held()).toBe(2);
+    await t.sql`UPDATE people_messages SET taken_back_at = now() - interval '8 days' WHERE taken_back_at IS NOT NULL`; await sweep(); expect(await held()).toBe(1);
+  });
+  it("an answer comes back while nobody has met it, and not after; a day unmet, the question steps aside and says nothing of whose answer never came", async () => {
+    const c = await chatOfTwo(), at = `/chats/${c.id}`, first = async (r: any) => (await r.chat(c.id)).asks.find((ask: any) => ask.kind === "first"), ask = (await first(c.ra)).id;
+    await c.ra.post(`${at}/answers`, { ask, value: { text: "mine alone" } }); expect((await c.ra.post(`${at}/answers/back`, { ask })).json.chat.asks[0].mine).toBeNull(); expect((await t.sql`SELECT 1 FROM people_answers`).length).toBe(0);
+    await c.ra.post(`${at}/answers`, { ask, value: { text: "again" } }); const later = as(c.b, { now: () => new Date(NOON.getTime() + 25 * 3_600_000) });
+    const day = await later.chat(c.id); expect(day.asks.some((one: any) => one.kind === "first")).toBe(false); expect(JSON.stringify(day)).not.toContain("again");
+    await c.rb.post(`${at}/answers`, { ask, value: { text: "theirs" } }); expect((await c.ra.post(`${at}/answers/back`, { ask })).status).toBe(404); expect((await first(c.ra)).answers).toHaveLength(1);
+    expect((await later.chat(c.id)).asks.some((one: any) => one.kind === "first"), "met, it stands").toBe(true);
+  });
+  it("a report about one message holds it, however much was said since", async () => {
+    const c = await chatOfTwo(); const [seat] = await t.sql`SELECT id FROM people_chat_members WHERE profile_id = ${c.b.profileId}`, [mine] = await t.sql`SELECT id FROM people_chat_members WHERE profile_id = ${c.a.profileId}`;
+    const [bad] = await t.sql`INSERT INTO people_messages(chat_id,member_id,request_id,body) VALUES (${c.id},${seat!.id},gen_random_uuid(),'the one it is about') RETURNING id`;
+    await t.sql`INSERT INTO people_messages(chat_id,member_id,request_id,body) SELECT ${c.id},${mine!.id},gen_random_uuid(),'later ' || n FROM generate_series(1,130) n`;
+    await c.ra.post(`/chats/${c.id}/report`, { person: seat!.id, reason: "unkind", message: bad!.id });
+    const copy = (await t.sql`SELECT copy FROM people_reports`)[0]!.copy as any; expect(copy.said[0].body).toBe("the one it is about"); expect(copy.said.length).toBeLessThanOrEqual(100);
+  });
+});
 const pass = async (days: number) => { await t.sql.unsafe(`UPDATE people_chats SET ended_at = ended_at - interval '${days} days'; UPDATE people_chat_members SET joined_at = joined_at - interval '${days} days'`); await t.sql.unsafe(`ALTER TABLE people_chat_members DISABLE TRIGGER USER; UPDATE people_chat_members SET left_at = left_at - interval '${days} days'; ALTER TABLE people_chat_members ENABLE TRIGGER USER`); };
 const sweep = () => sweepPeople(t.db as never, async () => {});
 const held = async () => (await t.sql`SELECT 1 FROM people_messages`).length;

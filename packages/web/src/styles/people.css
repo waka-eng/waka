@@ -59,6 +59,91 @@
 .waka-people-words > .waka-people-fine { text-align: inherit; }
 .waka-people-fine > button { min-height: var(--sp-44); padding: 0 var(--sp-8); border: 0; background: none; color: var(--ink-soft); font: inherit; cursor: pointer; }
 .waka-people-answer { display: flex; flex-direction: column; gap: var(--sp-10); }
+/* ═══ A TALK, AROUND WAKA'S LIGHT ═══ Words with no box, each in its writer's light. */
+.waka-page.waka-people-over { z-index: 70; padding: 0; background: var(--moon-ground); }
+.waka-people-talk { box-sizing: border-box; display: flex; flex-direction: column; width: min(calc(var(--bar-width) + 2 * var(--sp-16)), 100%); max-width: none; height: 100%; max-height: none; margin: 0 auto; padding: env(safe-area-inset-top) var(--sp-16) 0; border: 0; border-radius: 0; overflow: hidden; background: none; color: var(--ink); font-family: var(--waka-face); }
+.waka-people-talk[data-people-talk=""], .waka-people-talk:has(> :is(.waka-people-more, .waka-people-alone)) { overflow-y: auto; padding-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-12)); }
+.waka-people-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-12); padding-top: var(--sp-14); }
+.waka-people-head > div { min-width: 0; }
+.waka-people-head h2 { margin: 0; color: var(--ink); font-size: var(--t-page-body); font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
+.waka-people-head p { margin: 0; color: var(--ink-label); font-size: var(--t-meta); line-height: 1.5; }
+.waka-people-talk .waka-people-dots { flex: none; width: var(--sp-44); height: var(--sp-44); margin: calc(-1 * var(--sp-6)) calc(-1 * var(--sp-10)) 0 0; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: var(--t-page-body); cursor: pointer; }
+.waka-people-said { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: var(--sp-12) 0; outline: none; }
+.waka-people-said::before { content: ""; flex: 1 1 auto; }
+.waka-people-said > * { flex: none; }
+.waka-people-turn-of { transition: opacity var(--dur-glide) var(--ease-settle); }
+.waka-people-said:not([data-reading], :focus-visible) > .waka-people-turn-of[data-old] { opacity: 0.55; }
+.waka-people-turn { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); max-width: 84%; margin: var(--sp-8) 0; color: rgb(var(--one, 214 210 200)); }
+.waka-people-turn[data-mine] { align-items: flex-end; margin-inline-start: auto; }
+.waka-people-by { display: flex; align-items: center; gap: var(--sp-4); margin: 0; font-size: var(--t-meta); line-height: 1.5; opacity: 0.8; }
+.waka-people-mark { flex: none; display: block; margin: calc(var(--sp-6) * -1) 0; }
+.waka-people-by > .waka-people-mark { margin-inline-start: calc(var(--sp-6) * -1); }
+.waka-people-word { margin: 0; max-width: 100%; color: inherit; font-family: inherit; font-size: var(--t-chat); line-height: 1.55; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
+.waka-people-word > a { color: inherit; text-underline-offset: 3px; }
+button.waka-people-word { min-height: var(--sp-44); padding: var(--sp-8) var(--sp-14); border: 0; border-radius: var(--sp-14); background: none; box-shadow: var(--ask-ring); cursor: pointer; }
+.waka-people-day { margin: var(--sp-16) 0 var(--sp-4); color: var(--ink-label); font-size: var(--t-meta); text-align: center; }
+.waka-people-says, .waka-people-both { --jar-live: var(--moon-warm); --jar-deep: var(--moon-ground); flex: none; align-self: center; max-width: 100%; margin: var(--sp-16) auto var(--sp-10); }
+.waka-people-says > .jar-char-bubble-body { width: fit-content; margin-inline: auto; }
+.waka-people-says .jar-char-bubble-reading { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+.waka-people-given { max-width: 100%; margin: var(--sp-4) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.waka-people-slots { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-8); margin: var(--sp-6) 0; }
+.waka-people-slots > button { min-height: var(--sp-44); padding: 0 var(--sp-14); border: 0; border-radius: var(--sp-22); background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent); color: inherit; font: inherit; font-size: var(--t-ui); cursor: pointer; }
+.waka-people-slots > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 1.5px currentColor; }
+/* BOTH, TOGETHER: the question, and what each gave, on WAKA's own paper. */
+.waka-people-both { box-sizing: border-box; padding: var(--sp-14) var(--sp-12) var(--sp-12); border-radius: 20px; background: color-mix(in srgb, var(--jar-live) 84%, var(--jar-deep)); color: var(--waka-on-light); }
+.waka-people-both-ask { margin: 0 var(--sp-8) var(--sp-10); font-size: var(--bubble-text); line-height: var(--bubble-lh); text-align: center; text-wrap: balance; word-break: keep-all; }
+.waka-people-both > ul { display: grid; gap: var(--sp-6); margin: 0; padding: 0; list-style: none; }
+.waka-people-both li { padding: var(--sp-8) var(--sp-14); border-radius: var(--sp-14); background: rgb(var(--one) / 0.55); font-size: var(--t-ui); line-height: 1.5; overflow-wrap: anywhere; }
+.waka-people-both-who { display: block; font-size: var(--t-meta); opacity: 0.78; }
+.waka-people-seats { position: relative; flex: none; display: flex; align-items: flex-end; justify-content: space-between; height: 84px; padding: 0 var(--sp-6) var(--sp-8); pointer-events: none; }
+.waka-people-seats::before { content: ""; position: absolute; left: 50%; bottom: -60px; width: min(420px, 110%); height: 260px; translate: -50% 0; background: radial-gradient(closest-side, rgb(255 244 226 / 0.13), transparent); }
+.waka-people-row-of { flex: 1 1 0; display: flex; align-items: flex-end; justify-content: space-between; min-width: 0; }
+.waka-people-row-of:last-child { justify-content: flex-end; }
+.waka-people-seats[data-many] > .waka-people-row-of { justify-content: space-around; }
+.waka-people-seats[data-many] .waka-people-row-of:first-child > :nth-child(n + 2), .waka-people-seats[data-many] .waka-people-row-of:last-child > :not(:last-child) { translate: 0 calc(var(--sp-20) * -1); }
+.waka-people-seat { position: relative; flex: none; display: block; }
+.waka-people-seat--waka { translate: 0 calc(var(--sp-8) * -1); }
+.waka-people-seat > .waka-companion { position: absolute; left: 50%; top: 50%; translate: -50% -50%; background: none; }
+.waka-people-foot { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--bar-bottom); }
+.waka-page[data-keyboard] .waka-people-foot { padding-bottom: var(--bar-bottom-keyboard); }
+.waka-page[data-keyboard] .waka-people-seats { height: 48px; scale: 0.7; transform-origin: 50% 100%; }
+.waka-people-foot > .chat-bar { width: 100%; }
+.waka-people-status { flex: none; margin: 0 0 var(--sp-8); color: var(--ink-soft); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
+.waka-people-picking { display: grid; justify-items: center; gap: var(--sp-4); }
+.waka-people-picking > p { margin: 0; font-size: var(--t-ui); line-height: 1.5; text-align: center; }
+.waka-people-picking small { display: block; color: var(--ink-label); font-size: var(--t-meta); }
+.waka-people-help--in { flex: none; max-height: 40%; overflow-y: auto; margin-bottom: var(--sp-10); font-size: var(--t-ui); line-height: 1.55; }
+.waka-people-help--in > p { margin: 0; }
+.waka-people-plan { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-8); margin-top: var(--sp-8); padding-left: var(--sp-14); border-radius: var(--sp-14); background: color-mix(in srgb, var(--ink) 6%, transparent); font-size: var(--t-ui); }
+.waka-people-plan > p { flex: 1 1 60%; margin: var(--sp-8) 0; line-height: 1.5; }
+.waka-people-plan > span { display: flex; margin-left: auto; }
+.waka-people-over .waka-people-row { min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-14); border: 0; background: none; color: var(--ink-soft); font-family: inherit; font-size: var(--t-ui); cursor: pointer; }
+/* WHO IS HERE, AND THE WAYS OUT. */
+.waka-people-more, .waka-people-alone { display: flex; flex-direction: column; gap: var(--sp-14); padding-top: var(--sp-16); }
+.waka-people-alone { flex: 1 0 auto; justify-content: center; text-align: center; }
+.waka-people-over-says { margin: 0; font-size: var(--t-page-body); }
+.waka-people-list, .waka-people-talks > ul { margin: 0; padding: 0; list-style: none; }
+.waka-people-list > li > button { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.waka-people-here { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--sp-56); color: var(--ink); font-size: var(--t-page-body); overflow-wrap: anywhere; }
+.waka-people-here small { display: block; color: var(--ink-label); font-size: var(--t-meta); }
+.waka-people-ways { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.waka-people-over .waka-people-way { min-height: 52px; margin: 0; padding: var(--sp-10) 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font-family: inherit; font-size: var(--t-ui); line-height: 1.5; text-align: start; cursor: pointer; }
+.waka-people-over .waka-people-way:disabled { opacity: 0.45; }
+.waka-people-over button.waka-people-go { display: grid; place-items: center; min-height: var(--sp-56); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r); background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: inherit; font-size: var(--t-page-body); cursor: pointer; }
+.waka-people-over :is(button, a):focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; }
+/* THE TALKS, over the chats with WAKA alone. One with something new is lit. */
+.waka-people-talks { width: 100%; margin-bottom: var(--sp-28); font-family: var(--waka-face); }
+.waka-people-talks > h3 { margin: 0 0 var(--sp-8); color: var(--ink-label); font-size: var(--t-meta); font-weight: 400; }
+.waka-people-talks > ul { display: grid; gap: var(--sp-8); }
+.waka-people-talk-row { display: flex; align-items: center; gap: var(--sp-10); box-sizing: border-box; width: 100%; min-height: var(--sp-56); padding: var(--save-card-pad); border: 0; border-radius: var(--save-card-r); background: var(--save-card-fill); color: var(--ink-soft); font: inherit; text-align: start; cursor: pointer; }
+.waka-people-talk-row:is(:hover, :focus-visible) { background: var(--save-card-fill-lit); }
+.waka-people-talk-row[data-new] { background: var(--save-card-fill-lit); box-shadow: 0 0 22px rgb(var(--one, 255 244 226) / 0.16); color: var(--ink); }
+.waka-people-faces { flex: none; display: flex; align-items: center; justify-content: center; width: var(--sp-44); }
+.waka-people-faces > .waka-people-mark + .waka-people-mark { margin-inline-start: calc(var(--sp-20) * -1); }
+.waka-people-talk-says { flex: 1; min-width: 0; font-size: var(--t-ui); line-height: 1.5; }
+.waka-people-talk-says > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waka-people-talk-says > strong { color: rgb(var(--one, 236 232 222)); font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .waka-people-turn-of, .waka-people-guest { transition: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .waka-people-guest { animation: waka-people-come var(--dur-glide) var(--ease-glide) both; }
 }

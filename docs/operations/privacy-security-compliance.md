@@ -577,7 +577,8 @@ whom to contact.
     limits, the standard-terms act)?
 15. Talks between people (`WAKA_PEOPLE`, off today): when one leaves, blocks or
     erases their account, the talk's words leave both screens at once and are held
-    7 days, readable by nobody, so that a report can still copy them. Is that
+    7 days, readable by nobody, so that a report can still copy them. A message somebody takes back leaves both
+    screens at once and is held the same 7 days. Is that
     period sound, and what must people be told about it?
 16. A report copies what the two said for the two people who read reports. The
     copied words go when dealt with and after 90 days at the longest. The record of

@@ -69,7 +69,7 @@ async function readApart(db: Reader, me: string): Promise<{ blocked: Set<string>
 const readable = (me: Member, everyone: Everyone, apart: { blocked: ReadonlySet<string>; by: ReadonlyMap<string, Date> }) => {
   const never = everyone.filter((one) => apart.blocked.has(one.profileId)).map((one) => one.id);
   const until = everyone.filter((one) => apart.by.has(one.profileId) && !apart.blocked.has(one.profileId));
-  return and(eq(peopleMessages.chatId, me.chatId), sql`${peopleMessages.place} > ${me.joinedAfter}`,
+  return and(eq(peopleMessages.chatId, me.chatId), isNull(peopleMessages.takenBackAt), sql`${peopleMessages.place} > ${me.joinedAfter}`,
     ...(never.length ? [sql`NOT (${peopleMessages.memberId} = ANY(${uuids(never)}))`] : []),
     ...until.map((one) => sql`NOT (${peopleMessages.memberId} = ${one.id}::uuid AND ${peopleMessages.createdAt} > ${apart.by.get(one.profileId)!.toISOString()}::timestamptz)`));
 };
@@ -298,6 +298,20 @@ export async function sendMessage(db: Db, profileId: string, chatId: string, inp
   });
 }
 
+/**
+ * What I wrote, off both pages. Nothing stands in its place: a mark that something was
+ * there would ask what it was. Held a week, so that it is still there for a report.
+ */
+export async function takeBack(db: Db, profileId: string, chatId: string, messageId: string): Promise<{ ok: true } | Refusal> {
+  return inOne(db, async (tx) => {
+    const chat = await holdChat(tx, chatId), place = chat ? await myPlace(tx, profileId, chatId) : null;
+    if (!chat || !place || chat.endedAt) return GONE;
+    const taken = await tx.update(peopleMessages).set({ takenBackAt: sql`coalesce(${peopleMessages.takenBackAt}, now())` })
+      .where(and(eq(peopleMessages.id, messageId), eq(peopleMessages.chatId, chatId), eq(peopleMessages.memberId, place.me.id))).returning({ id: peopleMessages.id });
+    return taken.length ? { ok: true as const } : GONE;
+  });
+}
+
 /** They looked: how far, kept for them alone. Nothing anybody else can see comes of it, now or later: when it is night for them is not taken from here, or a turn of WAKA's that waited for it would say they looked. */
 export async function markRead(db: Db, profileId: string, chatId: string, upTo: string | null): Promise<{ ok: true } | Refusal> {
   return inOne(db, async (tx) => {
@@ -371,7 +385,7 @@ const REPORT_MESSAGES = 100;
  * already closed to them included. One report too many today is refused, and the
  * block holds all the same.
  */
-export async function turnAway(db: Db, profileId: string, chatId: string, person: string, report: { reason: PeopleReportReason; words: string | null } | null): Promise<{ ok: true } | Refusal> {
+export async function turnAway(db: Db, profileId: string, chatId: string, person: string, report: { reason: PeopleReportReason; words: string | null; /** What it is about, if they chose one: the copy is then taken around it. */ message?: string | null } | null): Promise<{ ok: true } | Refusal> {
   const held = new Date(Date.now() - HELD_DAYS * 86_400_000);
   const read = async (from: Reader) => {
     const [chat] = await from.select().from(peopleChats).where(eq(peopleChats.id, chatId)), seats = chat ? await from.select().from(peopleChatMembers).where(eq(peopleChatMembers.chatId, chatId)) : [];
@@ -388,16 +402,19 @@ export async function turnAway(db: Db, profileId: string, chatId: string, person
     const now = await read(tx);
     if (!now) return GONE;
     const { chat, mine, them } = now;
-    const refused = report ? await keepReport(tx, profileId, them?.profileId ?? null, chatId, report, them && !(chat.endedAt && chat.endedAt < held) ? await copyOf(tx, chat, mine, them) : {}) : null;
+    const refused = report ? await keepReport(tx, profileId, them?.profileId ?? null, chatId, report, them && !(chat.endedAt && chat.endedAt < held) ? await copyOf(tx, chat, mine, them, report.message ?? null) : {}) : null;
     if (them) await setApart(tx, profileId, them.profileId);
     else if (chat.kind === "two" && !mine.leftAt) await goFrom(tx, chat, mine);
     return refused ?? { ok: true as const };
   });
 }
-async function copyOf(tx: Tx, chat: Chat, mine: Member, them: Member): Promise<PeopleReportCopy> {
+async function copyOf(tx: Tx, chat: Chat, mine: Member, them: Member, about: string | null): Promise<PeopleReportCopy> {
   const by = (id: string) => (id === them.id ? "reported" as const : "reporter" as const), both = [mine.id, them.id];
+  /* The last hundred, or a hundred that hold the one they chose, with some of what came after it. */
+  const until = about ? one<{ place: string }>(await tx.execute(sql`SELECT max(place)::text AS place FROM (SELECT place FROM people_messages WHERE chat_id = ${chat.id}::uuid AND member_id = ANY(${uuids(both)})
+    AND place >= (SELECT place FROM people_messages WHERE id = ${about}::uuid AND chat_id = ${chat.id}::uuid) ORDER BY place LIMIT ${REPORT_MESSAGES / 2}) after`))?.place ?? null : null;
   const said = await tx.select({ memberId: peopleMessages.memberId, body: peopleMessages.body, at: peopleMessages.createdAt }).from(peopleMessages)
-    .where(and(eq(peopleMessages.chatId, chat.id), inArray(peopleMessages.memberId, both), sql`${peopleMessages.place} > ${mine.joinedAfter}`, ...(mine.leftAt ? [sql`${peopleMessages.createdAt} <= ${mine.leftAt.toISOString()}::timestamptz`] : []))).orderBy(desc(peopleMessages.place)).limit(REPORT_MESSAGES);
+    .where(and(eq(peopleMessages.chatId, chat.id), inArray(peopleMessages.memberId, both), sql`${peopleMessages.place} > ${mine.joinedAfter}`, ...(until ? [sql`${peopleMessages.place} <= ${until}::bigint`] : []), ...(mine.leftAt ? [sql`${peopleMessages.createdAt} <= ${mine.leftAt.toISOString()}::timestamptz`] : []))).orderBy(desc(peopleMessages.place)).limit(REPORT_MESSAGES);
   const given = await tx.select({ memberId: peopleAnswers.memberId, value: peopleAnswers.value }).from(peopleAnswers).innerJoin(peopleAsks, eq(peopleAsks.id, peopleAnswers.askId))
     .where(and(eq(peopleAnswers.chatId, chat.id), inArray(peopleAnswers.memberId, both), inArray(peopleAsks.kind, ["first", "small"]), sql`EXISTS (SELECT 1 FROM people_answers mine WHERE mine.ask_id = ${peopleAnswers.askId} AND mine.member_id = ${mine.id}::uuid)`));
   return { ...(chat.makerId === them.profileId && chat.topic ? { topic: chat.topic } : {}), said: said.reverse().map((row) => ({ by: by(row.memberId), body: row.body, at: iso(row.at) })),

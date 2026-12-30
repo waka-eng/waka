@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const settle = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((next) => setTimeout(next, 0)); }); };
-function Home() { const intro = useIntroductions("me"); return intro.stage === "people" ? <PeopleDoor intro={intro} locale="ko-KR" size={110} onLook={() => {}} world={{ current: null }} onAway={() => {}} /> : <p data-quiet />; }
+function Home() { const intro = useIntroductions("me"); return intro.stage === "people" ? <PeopleDoor intro={intro} locale="ko-KR" size={110} onLook={() => {}} home={{ current: null }} onTalk={() => {}} onAway={() => {}} /> : <p data-quiet />; }
 const open = async () => { await act(async () => root.render(<Home />)); await settle(); };
 const q = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector);
 const press = async (name: string) => { await act(async () => q<HTMLButtonElement>(`[data-people-act="${name}"]`)!.click()); await settle(); };

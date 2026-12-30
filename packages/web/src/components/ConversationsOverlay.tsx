@@ -38,7 +38,7 @@
  * under it. Each is answered where it stands below.
  */
 import { useAgainByItself } from "../lib/again-by-itself";
-import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import { deleteConversation, listConversations, type ConversationSummary } from "../lib/api/conversations";
 import { DialogSurface } from "./DialogSurface";
@@ -119,7 +119,9 @@ function clock(row: ConversationSummary, locale: SupportedLocale): string {
   return Number.isNaN(when.getTime()) ? "" : timeOf(when.getTime(), locale);
 }
 
-export function ConversationsOverlay({ locale, profileId, title, onBack, gesture = null, onOpen, onGone, viewState, topRequest, still = false }: {
+export function ConversationsOverlay({ locale, profileId, title, onBack, gesture = null, onOpen, onGone, viewState, topRequest, still = false, above }: {
+  /** Talks with people (`people/PeopleList`), while finding people is on. */
+  above?: ReactNode;
   /** This chat was deleted, so what was left unsent in it goes too. */
   onGone?: (id: string) => void;
   topRequest?: number;
@@ -366,6 +368,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
             </button>
           )}
         </header>
+        {search ? null : above}
 
         {phase === "loading" ? (
           /* WAITING: the app's three lights where the list will be, as on

@@ -21,7 +21,7 @@ export type ApiIntroduction =
 export interface ApiPeopleAtHome {
   offer: boolean;
   /** Somebody found and not answered yet: their colour, and nothing they wrote. */
-  found: { id: string; kind: "two" | "group"; colour: ApiPeopleColour | null; topic: string | null } | null;
+  found: { id: string; kind: "two" | "group"; colour: ApiPeopleColour | null; topic: string | null; /** Both said yes, and this is the talk they have not opened yet. */ chat?: string } | null;
 }
 export interface ApiIntroductionState {
   available: boolean;

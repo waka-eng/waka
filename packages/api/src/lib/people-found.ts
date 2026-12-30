@@ -149,9 +149,12 @@ export async function readFound(db: Reader, profileId: string, locale: PeopleLoc
   }
   return views;
 }
-/** Who stands at the door of home: the oldest one not answered. Only a colour, and never one already answered: a yes is said once and then waits in silence. */
-export async function atDoor(db: Db, profileId: string, locale: PeopleLocale): Promise<{ id: string; kind: PeopleKind; colour: ColourView | null; topic: string | null } | null> {
+/** Who stands at the door of home: a talk that opened and was never looked at (`chat`), or the oldest one not answered. Only a colour, and never one already answered: a yes is said once and then waits in silence. */
+export async function atDoor(db: Db, profileId: string, locale: PeopleLocale): Promise<{ id: string; kind: PeopleKind; colour: ColourView | null; topic: string | null; chat?: string } | null> {
   if (one(await db.execute(sql`SELECT 1 FROM people_stopped WHERE profile_id = ${profileId}::uuid`))) return null;
+  const opened = one<{ id: string; kind: PeopleKind; facing: string | null; topicKey: string | null }>(await db.execute(sql`SELECT c.id, c.kind, m.facing, c.topic_key AS "topicKey" FROM people_chat_members m JOIN people_chats c ON c.id = m.chat_id
+    WHERE m.profile_id = ${profileId}::uuid AND m.left_at IS NULL AND m.read_at IS NULL AND c.ended_at IS NULL AND c.maker_id IS NULL AND c.topic IS NULL ORDER BY m.joined_at, c.id LIMIT 1`));
+  if (opened) return { id: opened.id, kind: opened.kind, colour: opened.kind === "two" && opened.facing ? colourView(opened.facing, locale) : null, topic: topicView(null, opened.topicKey, locale), chat: opened.id };
   const found = (await readFound(db, profileId, locale)).find((view) => view.state === "asked");
   return found ? { id: found.id, kind: found.kind, colour: found.person?.colour ?? null, topic: found.topic } : null;
 }
@@ -343,6 +346,7 @@ export async function clearPeople(db: Db): Promise<number> {
   /* A talk that is over: its words after a week, itself once nobody has it on their list, or after a month. */
   const heldTo = sql.raw(`now() - interval '${HELD_DAYS} days'`);
   for (const table of ["people_messages", "people_asks"]) await db.execute(sql`DELETE FROM ${sql.raw(table)} w USING people_chats c WHERE c.id = w.chat_id AND c.ended_at < ${heldTo}`);
+  await db.execute(sql`DELETE FROM people_messages WHERE taken_back_at < ${heldTo}`);
   await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < ${heldTo} AND NOT EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.left_at IS NULL) AND NOT ${REPORTED}`);
   await db.execute(sql`UPDATE people_reports SET copy = NULL, words = NULL WHERE dealt_at IS NULL AND copy IS NOT NULL AND created_at < ${sql.raw(`now() - interval '${REPORT_DAYS} days'`)}`);
   await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < now() - interval '30 days' AND NOT ${REPORTED}`);

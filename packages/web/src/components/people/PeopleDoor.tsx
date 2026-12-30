@@ -22,20 +22,22 @@ import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
 import { peopleSay } from "../../lib/people-words";
 import { Companion } from "../Companion";
-import { PeopleOut, type OutsWorld } from "./PeopleOut";
+import { PeopleOut, type HomeCreature } from "./PeopleOut";
 import { PeoplePair } from "./PeoplePair";
 import "../../styles/people.css";
 
 /** A guest is a little smaller than the one whose home it is. */
 const GUEST_SCALE = 0.82;
-interface Said { text: string; fine?: string; colour: ApiPeopleColour | null }
+interface Said { text: string; fine?: string; colour: ApiPeopleColour | null; chat?: string }
 
-export function PeopleDoor({ intro, locale, size, onLook, world, onAway }: {
+export function PeopleDoor({ intro, locale, size, onLook, onTalk, home, onAway }: {
   intro: Introductions; locale: SupportedLocale;
   /** WAKA's own drawn size, while home is what is on screen; otherwise null, and only an open page is drawn. */
   size: number | null;
   onLook: () => void;
-  world: OutsWorld;
+  /** Into the talk both said yes to. */
+  onTalk: (chat: string) => void;
+  home: HomeCreature;
   /** WAKA is out: home draws none until it is back. */
   onAway: (away: boolean) => void;
 }): JSX.Element | null {
@@ -46,7 +48,7 @@ export function PeopleDoor({ intro, locale, size, onLook, world, onAway }: {
 
   const [going, setGoing] = useState(false);
   const goOut = () => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !world.current?.creatureAt()) { intro.peopleSaid(); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !home.current?.creatureAt()) { intro.peopleSaid(); return; }
     setGoing(true);
   };
   const offered = (look: boolean) => {
@@ -59,7 +61,7 @@ export function PeopleDoor({ intro, locale, size, onLook, world, onAway }: {
   const answerGroup = (answer: "yes" | "no") => {
     if (!found) return;
     setBusy(true);
-    void answerFound(found.id, answer).then(({ chat }) => answered(answer === "no" ? null : { text: say(chat ? "openedGroup" : "waitingGroup"), fine: chat ? say("openedFine") : undefined, colour: null }),
+    void answerFound(found.id, answer).then(({ chat }) => answered(answer === "no" ? null : { text: say(chat ? "openedGroup" : "waitingGroup"), fine: chat ? say("openedFine") : undefined, colour: null, chat: chat?.id }),
       () => answered({ text: say("passed"), colour: null })).finally(() => setBusy(false));
   };
 
@@ -74,20 +76,24 @@ export function PeopleDoor({ intro, locale, size, onLook, world, onAway }: {
   );
   const act = (name: string, label: string, onClick: () => void) => <button type="button" className="jar-char-bubble-act" data-people-act={name} disabled={busy} onClick={onClick}>{label}</button>;
 
+  /** Both said yes: into it, or later. It is said again another day until they have been in. */
+  const sit = (chat: string) => <>{act("sit", say("sit"), () => { setSaid(null); intro.peopleSaid(); onTalk(chat); })}{act("later", say("later"), () => { setSaid(null); intro.peopleSaid(); intro.peopleLater(chat); })}</>;
   const here = said ? said.colour : found?.kind === "two" ? found.colour : null;
   return <>
-    {size !== null && here && !intro.peopleOut ? <PeopleGuest colour={here} size={size} inside={Boolean(said)} label={say("someone", { colour: here.name })} /> : null}
-    {going ? <PeopleOut world={world} onAway={onAway} onBack={() => { setGoing(false); intro.peopleSaid(); }} /> : null}
+    {size !== null && here && !intro.peopleOut ? <PeopleGuest colour={here} size={size} inside={Boolean(said || found?.chat)} label={say("someone", { colour: here.name })} /> : null}
+    {going ? <PeopleOut home={home} onAway={onAway} onBack={() => { setGoing(false); intro.peopleSaid(); }} /> : null}
     {size === null || going ? null
       : intro.peopleOut ? bubble(say("out"), say("outFine"), act("home", say("home"), goOut))
+      : said?.chat ? bubble(said.text, said.fine, sit(said.chat))
       : said ? bubble(said.text, said.fine, act("good", say("good"), () => { setSaid(null); intro.peopleSaid(); }))
+      : found?.chat ? bubble(found.colour ? say("opened", { name: found.colour.name }) : say("openedGroup"), say("openedFine"), sit(found.chat))
       : found?.kind === "two" ? bubble(say("knock"), null, <>{act("who", say("knockWho"), () => setOpen(found.id))}{act("later", say("later"), () => intro.peopleLater(found.id))}</>)
       : found ? bubble(say("knockGroup"), found.topic ? say("knockTopic", { topic: found.topic }) : null, <>{act("yes", say("groupYes"), () => answerGroup("yes"))}{act("no", say("pairNo"), () => answerGroup("no"))}</>)
       : intro.people?.offer ? bubble(say("offer"), say("offerFine"), <>{act("look", say("offerYes"), () => offered(true))}{act("no", say("offerNo"), () => offered(false))}</>)
       : null}
     {open ? <PeoplePair id={open} locale={locale} onClose={() => setOpen(null)} onAnswered={(what) => answered(
       what.kind === "waiting" ? { text: say("waiting", { name: what.name }), colour: null }
-        : what.kind === "open" ? { text: say("opened", { name: what.name }), fine: say("openedFine"), colour: what.colour }
+        : what.kind === "open" ? { text: say("opened", { name: what.name }), fine: say("openedFine"), colour: what.colour, chat: what.chat }
         : what.kind === "passed" ? { text: say("passed"), colour: null } : null)} /> : null}
   </>;
 }

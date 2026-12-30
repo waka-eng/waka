@@ -24,6 +24,9 @@ export const HomePicture = latePiece(() => import('./HomePicture').then(m => m.H
 export const PairShare = latePiece(() => import('./PairShare').then(m => m.PairShare), { name: 'the pair card', leave: p => p.onClose });
 export const PrincipleShare = latePiece(() => import('./PrincipleShare').then(m => m.PrincipleShare), { name: 'the principle card', leave: p => p.onClose });
 
+/** A talk with people, and the list of them: asked for only once one is opened. */
+export const PeopleTalk = latePiece(() => import('./people/PeopleTalk').then(m => m.PeopleTalk), { name: 'the talk', leave: p => p.onClose });
+export const PeopleList = latePiece(() => import('./people/PeopleList').then(m => m.PeopleList), { name: 'talks with people', place: 'inside' });
 /** Somebody at the door, or WAKA's offer to look for somebody: brought only when the server says there is one.
     Until it is here, and if it never comes, home says what it would have said. */
 const loadVisits = { visit: () => import('./IntroductionVisit'), people: () => import('./people/PeopleDoor') };

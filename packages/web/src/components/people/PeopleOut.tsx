@@ -3,7 +3,7 @@
  *
  * WAKA's own walk (`character/walk`), going somewhere: from where home drew it, out
  * past the right edge, a breath outside, and back to its spot, where home takes it
- * over at rest. The world draws none while it is out, and its light goes down and
+ * over at rest. The home draws none while it is out, and its light goes down and
  * comes up with it. Played once, answering one press.
  *
  * ON A WIDE WINDOW the edge is far, so it goes three bodies and is out of sight there.
@@ -20,19 +20,19 @@ import { REST_BLEED, turnedPose } from "../../character/raster";
 import { placeStep, walkBeat, WALK_HEADROOM, WALK_MS } from "../../character/walk";
 import { clamp01, smoothstep } from "../../lib/num";
 
-export type OutsWorld = MutableRefObject<Pick<SimApi, "creatureAt" | "settleIn" | "settleOut" | "wake"> | null>;
+export type HomeCreature = MutableRefObject<Pick<SimApi, "creatureAt" | "settleIn" | "settleOut" | "wake"> | null>;
 /** How long it is out of sight. */
 const OUT_MS = 700;
 const ALL_MS = WALK_MS * 2 + OUT_MS;
 
-export function PeopleOut({ world, onAway, onBack }: { world: OutsWorld; onAway: (away: boolean) => void; onBack: () => void }): JSX.Element {
+export function PeopleOut({ home, onAway, onBack }: { home: HomeCreature; onAway: (away: boolean) => void; onBack: () => void }): JSX.Element {
   const canvas = useRef<HTMLCanvasElement>(null), told = useRef({ onAway, onBack });
   told.current = { onAway, onBack };
   useEffect(() => {
-    const node = canvas.current, g = node?.getContext("2d"), from = world.current?.creatureAt();
+    const node = canvas.current, g = node?.getContext("2d"), from = home.current?.creatureAt();
     let frame = 0, away = false, over = false;
-    const home = () => { if (!away) return; away = false; told.current.onAway(false); world.current?.settleIn(); world.current?.wake(); };
-    const end = () => { if (over) return; over = true; home(); told.current.onBack(); };
+    const settle = () => { if (!away) return; away = false; told.current.onAway(false); home.current?.settleIn(); home.current?.wake(); };
+    const end = () => { if (over) return; over = true; settle(); told.current.onBack(); };
     if (!node || !g || !from) { end(); return undefined; }
     const size = from.size, box = size + Math.ceil(size * (REST_BLEED + WALK_HEADROOM)) * 2, dpr = renderScale(box, box);
     node.width = node.height = Math.ceil(box * dpr); node.style.width = node.style.height = `${box}px`;
@@ -47,12 +47,12 @@ export function PeopleOut({ world, onAway, onBack }: { world: OutsWorld; onAway:
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, node.width, node.height); g.scale(dpr, dpr);
       placeStep(g, size, box, beat, beat.land);
       turnedPose(g, size, ramp, OWNER_BEING, 1, dpr, beat.yaw, beat.stride, 0, grain);
-      /* Drawn first, then the world lets go of its own: never a frame with none. */
-      if (!away && t < ALL_MS) { away = true; told.current.onAway(true); world.current?.settleOut(); }
+      /* Drawn first, then the home lets go of its own: never a frame with none. */
+      if (!away && t < ALL_MS) { away = true; told.current.onAway(true); home.current?.settleOut(); }
       if (t < ALL_MS) frame = requestAnimationFrame(step); else end();
     };
     frame = requestAnimationFrame(step);
-    return () => { cancelAnimationFrame(frame); window.clearTimeout(backstop); home(); };
-  }, [world]);
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(backstop); settle(); };
+  }, [home]);
   return <canvas ref={canvas} className="waka-people-gone" aria-hidden="true" />;
 }

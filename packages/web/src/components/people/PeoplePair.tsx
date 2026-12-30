@@ -30,7 +30,7 @@ import { SettingsWait } from "../SettingsFrame";
 import { SurfaceHeader } from "../SurfaceHeader";
 import { LineEdit, type LineDraft } from "./LineEdit";
 
-export type PairAnswer = { kind: "no" | "passed" } | { kind: "waiting" | "open"; name: string; colour: ApiPeopleColour };
+export type PairAnswer = { kind: "no" | "passed" } | { kind: "waiting" | "open"; name: string; colour: ApiPeopleColour; chat?: string };
 
 export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; locale: SupportedLocale; onClose: () => void; onAnswered: (what: PairAnswer) => void }): JSX.Element {
   const say = peopleSay(locale);
@@ -71,7 +71,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
     setBusy(true); setTrouble(null);
     try {
       const { chat } = await answerFound(id, yes ? "yes" : "no"), them = state.found.person!;
-      told.current(yes ? { kind: chat ? "open" : "waiting", name: them.name ?? them.colour.name, colour: them.colour } : { kind: "no" });
+      told.current(yes ? { kind: chat ? "open" : "waiting", name: them.name ?? them.colour.name, colour: them.colour, chat: chat?.id } : { kind: "no" });
     } catch (error) {
       if (!alive.current) return;
       setBusy(false);
