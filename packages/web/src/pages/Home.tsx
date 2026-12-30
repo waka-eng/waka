@@ -28,7 +28,7 @@ import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import type { LineContent } from '../components/LinePage';
 import type { ApiPastThought } from '../lib/api/top-of-mind';
-import { asksOrOffers, guessAsks, lineKind, tellsToDo } from '../lib/line-asks';
+import { asksOrOffers, guessAsks, lineKind } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
 import type { GroundSaveCard } from '../components/GroundSaves';
@@ -5950,6 +5950,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => { if (savedNow || sittingOver) { principleVisitDone(askingProfileId); stays.spend('asked'); } }, [savedNow, sittingOver, askingProfileId, stays]);
   const principleAsks = askedPrinciple !== null && (notQuite === null || rethought !== null) && (ownStands ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen && oneAsk === 'asked');
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
+  /** Where bringing things in has got to: said below. */
+  const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
   /** Nothing WAKA thought stands: it says that it is here, or, not known yet on this device, nothing for a moment. */
   const hereAlone = stillDays && readingPlaceFree && !standingAsAgent && notQuite === null && (!importRun || Boolean(lead || hunch));
   const lineReads = readingPlaceFree && !hereAlone;
@@ -6456,7 +6458,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
      STATES RENDER, NUMERALS NEVER: the bubble says "Bringing them in…" and
      then "Reading them now…", never how many. */
   const [importAnsweredHere, setImportAnsweredHere] = useState(() => importAnswered(storageScope));
-  const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
   /* WHAT DID NOT COME IN, said above the bar rather than in the bubble, so a
      hunch or a reading landing in the bubble does not take it away (code
      review, 2026-11-27). It stands for `IMPORT_NOTICE_MS`, or until pressed. */

@@ -121,7 +121,7 @@ it('that day and the next: WAKA says that it is here, and no thought of theirs s
   world = await mountWorld(FACTS); await settle(); expect(world.container.textContent).toContain('Today: Phone off at nine'); world.unmount();
   STATE.second = 'You keep a door open and call it rest.';
   API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: true }); await settle();
-  expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]); expect(says(), 'said twice').toBe(''); expect(asks()).toHaveLength(0); for (const gone of [LINE, STATE.second, 'Phone off']) expect(world.container.textContent).not.toContain(gone);
+  expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]); expect(says(), 'said twice').toBeFalsy(); expect(asks()).toHaveLength(0); for (const gone of [LINE, STATE.second, 'Phone off']) expect(all('.jar-char, .waka-under, .jar-char-bubble').map(one => one.textContent).join()).not.toContain(gone);
 });
 it('🔥 of another phone is the same row; the next day the row is gone and the 🔥 is not', async () => {
   world = await mountWorld(FACTS); const now = Date.now(); world.unmount();

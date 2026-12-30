@@ -41,21 +41,22 @@ vi.mock('../src/lib/api', async original => { const { wordsChanged: changed } = 
     fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }) }; });
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(), fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/auth-context', async original => {
-  const session = { status: 'authenticated', account: { id: 'calm-owner', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
+  const session = { status: 'authenticated', account: { id: 'page-owner', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session }; });
 vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: { opener?: unknown; onClose?: () => void }) => { STATE.opener = props.opener ?? null; STATE.close = props.onClose ?? null; return <main className="chat-page" />; } }));
 
 const NO: Answer = { still: false }, DANGER: Answer = { still: true }, HARD: Answer = { still: false, calm: true, later: true }, OLD_SERVER: Answer = { still: false, later: true };
 let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 664); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); forgetStill(); history.replaceState(null, '', '/');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); forgetStill(); history.replaceState(null, '', '/');
   Object.assign(STATE, { answer: NO, asked: 0, slow: null, pinned: false, reading: true, tender: true, hunch: null, opener: null }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(20); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 /** A page opened from nothing: nothing in memory, and what the device kept. */
 const open = async (still: null | false = null) => { world?.unmount(); forgetStill(); world = await mountWorld(FACTS, { still }); await settle(); };
 const all = (selector: string) => [...world!.container.querySelectorAll<HTMLElement>(selector)];
-const bubbles = () => all('.jar-char-bubble .jar-char-bubble-reading').map(one => one.textContent), words = () => world!.container.textContent!;
+const bubbles = () => all('.jar-char-bubble .jar-char-bubble-reading').map(one => one.textContent), /* What is on the screen: what is only read out by a screen reader is said there once, too. What is inert is the page behind home. */
+  words = () => { const page = world!.container.cloneNode(true) as HTMLElement; page.querySelectorAll('.sr-only, [inert]').forEach(one => one.remove()); return page.textContent!; };
 const ways = () => all('.jar-char-bubble-act').filter(one => one.textContent === WAY), faces = () => all('.waka-feel-one, .waka-felt'), dots = () => all('.jar-char-line-go'), names = () => all('.jar-char-bubble-of');
 const press = async (node: HTMLElement) => { await act(async () => node.click()); await settle(6); };
 const waka = () => press(all('.jar-char-press')[0]!);
