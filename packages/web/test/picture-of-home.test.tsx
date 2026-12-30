@@ -63,7 +63,9 @@ beforeEach(() => {
 afterEach(() => { world?.unmount(); world = undefined; vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); for (const name of ['share', 'canShare', 'clipboard']) Reflect.deleteProperty(navigator, name); });
 async function settle(turns = 6) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
 const q = <T extends HTMLElement = HTMLElement>(selector: string) => world!.container.querySelector<T>(selector) ?? document.querySelector<T>(selector);
-const mark = () => q<HTMLButtonElement>('.waka-hand[data-hand="share"]');
+/** Sending it stands on the thought's own page, a press on the bubble's label away (founder, 2026-12-30: "find a more subtle way"). */
+const door = () => q<HTMLButtonElement>('.jar-char-bubble-door'), mark = () => q<HTMLButtonElement>('.waka-over--line .waka-line-share');
+const toMark = async () => { await act(async () => door()!.click()); await settle(3); };
 /** The one way back on screen: the bar's under a picture, the page's own under the rows. */
 const goBack = () => { const all = [...document.querySelectorAll<HTMLButtonElement>('.waka-picture :is(.waka-back, .waka-home-bar-back)')]; expect(all, 'one way back').toHaveLength(1); return all[0]; };
 const mode = () => q('.waka-picture');
@@ -72,22 +74,22 @@ const acts = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-home-
 const home = async () => { world = await mountWorld(FACTS); await settle(8); };
 /** The world is waited for up to STILL_BY_MS of frames; jsdom has no layout to come to rest. */
 const until = async (ready: () => boolean) => { const by = Date.now() + 6000; while (!ready() && Date.now() < by) await settle(1); expect(ready(), 'it never came').toBe(true); };
-const take = async () => { await act(async () => mark()!.click()); await until(() => Boolean(q('.waka-picture-view'))); };
+const take = async () => { await toMark(); await act(async () => mark()!.click()); await until(() => Boolean(q('.waka-picture-view'))); };
 
 describe('the way in', () => {
-  it('stands at WAKA’s hand, outside the bubble, on every one of their thoughts, and a question has Answer there', async () => {
+  it('is on the page of every one of their thoughts, and nothing on home; a question has none', async () => {
     await home();
     for (let dot = 0; dot < LINES.length - 1; dot += 1) {
       await act(async () => q('.jar-char-lines')!.querySelectorAll<HTMLButtonElement>('button')[dot]!.click()); await settle(3);
       expect(q('.jar-char-bubble-reading')?.textContent).toBe(LINES[dot]);
-      expect(world!.container.querySelectorAll('.waka-hand[data-hand="share"]'), 'one mark, and one only').toHaveLength(1);
-      expect(mark()!.dataset.side).toBe('right'); expect(mark()!.closest('.jar-char-bubble')).toBeNull();
-      expect(mark()!.getAttribute('aria-label')).toBe('Share as a picture');
+      expect(mark(), 'it is on home all the time').toBeNull(); await toMark();
+      expect(mark()?.getAttribute('aria-label')).toBe('Share');
+      await act(async () => { q('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3);
     }
-    /* A question is to be answered and not shown: its hand is Answer, and home offers no picture of it (2026-12-30). */
+    /* A question is to be answered and not shown: under it is Answer, and home offers no picture of it (2026-12-30). */
     await act(async () => q('.jar-char-lines')!.querySelectorAll<HTMLButtonElement>('button')[LINES.length - 1]!.click()); await settle(3);
     expect(q('.jar-char-bubble-reading')?.textContent).toBe(LINES.at(-1));
-    expect(mark()).toBeNull(); expect(q('.waka-hand[data-side="right"]')?.getAttribute('data-hand')).toBe('talk');
+    expect(q('.waka-under .jar-char-bubble-act')?.textContent).toBe('Answer'); await toMark(); expect(mark()).toBeNull();
   });
   it('is not there while WAKA has no thought of theirs to say', async () => {
     STATE.entries = [];
@@ -102,7 +104,7 @@ describe('pressed', () => {
     expect(q('.jar')!.hasAttribute('data-picture')).toBe(true);
     const css = readFileSync(resolve(__dirname, '../src/styles/claims.css'), 'utf8');
     for (const gone of ['.waka-corners', '.jar-char-lines']) expect(css).toMatch(new RegExp(`\\.jar\\[data-picture\\] :is\\([^)]*\\${gone}[^)]*\\) \\{ opacity: 0; visibility: hidden`));
-    expect(css, 'what is under WAKA stays in the picture').toMatch(/\.jar\[data-picture\] \.waka-under \{ opacity: 0; visibility: hidden/);
+    expect(css, 'what is under WAKA stays in the picture').toMatch(/\.jar\[data-picture\] :is\(\.waka-under, \.waka-felt\) \{ opacity: 0; visibility: hidden/);
     const view = q<HTMLImageElement>('.waka-picture-view')!;
     expect([view.getAttribute('src'), view.alt, view.style.width, view.style.height]).toEqual(['blob:picture', LINES[0], '390px', '664px']);
     expect(document.querySelector('.waka-share'), 'a card opened over home').toBeNull();
@@ -133,7 +135,7 @@ describe('sending it', () => {
     let made: (picture: Awaited<ReturnType<typeof takeHomePicture>>) => void = () => undefined;
     vi.mocked(takeHomePicture).mockReturnValue(new Promise(done => { made = done; }));
     await home();
-    await act(async () => mark()!.click());
+    await toMark(); await act(async () => mark()!.click());
     await until(() => vi.mocked(takeHomePicture).mock.calls.length > 0);
     expect(acts().map(button => [button.textContent, button.disabled])).toEqual([['Share', true]]);
     made({ blob: PICTURE, area: { x: 0, y: 0, w: 390, h: 664 }, scale: 3 });
@@ -147,9 +149,9 @@ describe('sending it', () => {
   });
 
   it('sends no server the picture, or word that it was taken, and never says a share happened', async () => {
-    await home(); vi.stubGlobal('fetch', silent);
+    await home(); await toMark(); vi.stubGlobal('fetch', silent);
     const beacon = vi.fn(); give('sendBeacon', beacon);
-    await take(); await act(async () => acts()[0]!.click()); await settle(2);
+    await act(async () => mark()!.click()); await until(() => Boolean(q('.waka-picture-view'))); await act(async () => acts()[0]!.click()); await settle(2);
     expect(share).toHaveBeenCalledOnce();
     /* Home's own reads go on under it; nothing is written. */
     for (const [, options] of silent.mock.calls as [string, RequestInit | undefined][]) expect([options?.method ?? 'GET', options?.body ?? null]).toEqual(['GET', null]);
@@ -184,7 +186,7 @@ describe('sending it', () => {
 
   it('offers another try when it could not be made, with the way back still there', async () => {
     vi.mocked(takeHomePicture).mockRejectedValueOnce(new Error('no canvas'));
-    await home(); await act(async () => mark()!.click());
+    await home(); await toMark(); await act(async () => mark()!.click());
     await until(() => Boolean(mode()!.querySelector('[role="alert"]')));
     expect(acts().map(button => button.textContent)).toEqual(['Try again']);
     expect(q('.waka-picture-bar .waka-home-bar-back')).not.toBeNull();

@@ -49,6 +49,7 @@ import { appleUsedNonces } from '../db/index.js';
 import { getJwtSecret } from './auth.js';
 import type { getDb } from './db.js';
 import { MOBILE_APP_IDS, type MobileAppId } from './mobile-handoff.js';
+import { withoutNul } from './storable-text.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -242,7 +243,7 @@ export function appleAccountEmail(identity: AppleIdentity): string | null {
 
 /** The name Apple sends once, on the first authorization only. */
 export function appleDisplayName(given: unknown, family: unknown): string {
-  const part = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  const part = (value: unknown) => typeof value === 'string' ? withoutNul(value).replace(/\s+/g, ' ').trim().slice(0, 60) : '';
   return [part(given), part(family)].filter(Boolean).join(' ').slice(0, 120);
 }
 

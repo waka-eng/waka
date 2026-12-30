@@ -26,7 +26,7 @@ import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld 
 import { answerFeedbackNovelty, createFeedback, updatePrinciple, type ApiPrinciple } from '../src/lib/api';
 import { IDBFactory } from 'fake-indexeddb';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AskWords } from '../src/components/ReadingBubbleText';
+import { BubbleOf, fromRow } from '../src/components/ReadingBubbleText';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
 const server = vi.hoisted(() => ({ rows: [] as ApiPrinciple[] }));
@@ -245,10 +245,10 @@ it.each([['home', '/', '.jar-char-bubble'], ['Principles', '/?open=principles', 
   world = await mountWorld(FACTS, { initialEntries: [href] }); await settle();
   const bubble = () => world!.container.querySelector<HTMLElement>(`${place} [data-principle-question]`)!;
   noSaveIn(bubble());
-  expect(bubble().querySelector('button'), 'something in the bubble is a press').toBeNull();
-  const under = [...world.container.querySelectorAll<HTMLButtonElement>(`${place === '.jar-char-bubble' ? '.waka-under' : '.waka-under-flow'} button`)], opens = under.find(button => button.dataset.hand === 'from');
-  expect(opens?.getAttribute('aria-label')).toBe('See where this came from');
-  expect(under.filter(button => button !== opens).map(button => button.textContent)).toEqual(['Yes', 'Not quite', 'No']);
+  expect(bubble().querySelectorAll('button:not(.jar-char-bubble-door)'), 'an answer stands in the bubble').toHaveLength(0);
+  const under = [...world.container.querySelectorAll<HTMLButtonElement>(`${place === '.jar-char-bubble' ? '.waka-under' : '.waka-under-flow'} button`)], opens = bubble().querySelector<HTMLButtonElement>('.jar-char-bubble-door');
+  expect(opens?.title).toBe('See where this came from');
+  expect(under.map(button => button.textContent)).toEqual(['Yes', 'Not quite', 'No']);
 
   await act(async () => opens!.click()); await settle();
   expect(onIt(), 'not what it came from, the earliest first').toEqual(['bread', 'glue']);
@@ -274,7 +274,7 @@ it('an address of its own: opened cold it reads, and leads home to the question'
 it('a sentence with nothing to show has no mark and opens nothing', async () => {
   server.rows = [row('a', 1)];
   world = await mountWorld(FACTS); await settle();
-  expect(world.container.querySelector('.jar-char-bubble [data-opens], .waka-under .waka-hand')).toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble [data-opens], .jar-char-bubble-door')).toBeNull();
 });
 
 it('their own words are given back when they do not go, and the sentence is not a way out of them', async () => {
@@ -284,7 +284,7 @@ it('their own words are given back when they do not go, and the sentence is not 
   await press('.waka-under [data-answer="not-quite"]');
   const field = () => world!.container.querySelector<HTMLTextAreaElement>('.jar-char-bubble textarea.waka-ask-edit')!;
   expect(world.container.querySelector('.jar-char-bubble')!.textContent, 'two questions in one bubble').not.toContain('Is this you?');
-  expect(world.container.querySelector('.jar-char-bubble [data-opens], .waka-under .waka-hand'), 'a press would have thrown the words away').toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble [data-opens], .jar-char-bubble-door'), 'a press would have thrown the words away').toBeNull();
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), 'I trust what I made.'); field().dispatchEvent(new Event('input', { bubbles: true })); });
   await press('.waka-under [data-answer="save"]');
   expect(field().value).toBe('I trust what I made.');
@@ -293,10 +293,10 @@ it('their own words are given back when they do not go, and the sentence is not 
 });
 
 it('says where a press on the sentence goes in both languages, and Escape on the page is its "<"', async () => {
-  for (const [locale, goes] of [['en-US', 'See where this came from'], ['ko-KR', '어디서 나온 생각인지 보기']] as const) expect(renderToStaticMarkup(<AskWords text="A." locale={locale} from={() => undefined} />)).toContain(`aria-label="${goes}"`);
+  for (const [locale, goes] of [['en-US', 'See where this came from'], ['ko-KR', '어디서 나온 생각인지 보기']] as const) expect(renderToStaticMarkup(<BubbleOf open={fromRow(locale, () => undefined)}>A.</BubbleOf>)).toContain(`title="${goes}"`);
   server.rows = [cited('a', 1)];
   world = await mountWorld(FACTS); await settle();
-  await press('.waka-under [data-hand="from"]');
+  await press('.jar-char-bubble-door');
   await act(async () => { linePage()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
   expect(linePage()).toBeNull();
   expect(askedOnHome()).toEqual(['a']);

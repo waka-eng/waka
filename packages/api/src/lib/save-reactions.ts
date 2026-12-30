@@ -59,6 +59,7 @@ import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
 import { isTender, keepTender, listsSayTender, notTender, reactionSayable } from './tender.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
+import { onlyAlike, pointsAtText } from './borrowed-feeling.js';
 import { lineBarIssue } from './line-bar.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
 import { chooseSaveLink, FIRST_SAVES_TOGETHER, type SaveLinkCandidate } from './save-link.js';
@@ -272,23 +273,28 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   if (await keep(result.tender ?? null)) return 'left_alone';
   const amongFirst = loaded.input.earlierCount < FIRST_SAVES_TOGETHER;
   type Thought = Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo'>;
-  const judge = (answer: Thought): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' | 'below_bar' | 'not_shown' | 'said_no' } => {
+  const judge = (answer: Thought): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' | 'borrowed_feeling' | 'only_alike' | 'points_at_text' | 'below_bar' | 'not_shown' | 'said_no' } => {
     const gated = judgeOwnRules(answer);
     if ('refused' in gated) return gated;
+    /* Every save it named, also one the gates let go: it may still be what the line leans on. */
+    const cited = [...new Set(answer.connectsTo.map(id => id.toLowerCase()))].flatMap(id => loaded.materials.get(id) ?? []);
     /* AND THE BAR EVERY LINE IS HELD TO (`line-bar.ts`, founder,
        2026-12-28): how it was saved, a chat offered in place of a thought,
        a sentence for anyone's saves, a verdict. Its anchor already proves it
        names something of this save. */
-    const issue = lineBarIssue(gated.line, [{ id: input.inspirationId, texts: [loaded.ground] }]);
+    const issue = lineBarIssue(gated.line, [{ id: input.inspirationId, texts: [loaded.ground] }, ...cited.map(save => ({ id: save.id, texts: [saveGround(save)] }))]);
     if (TIME_APART.test(gated.line) && !TIME_APART.test(loaded.ground)) return { refused: 'weak_line' };
     /* Nor what they said no to, or put right, wherever they said it. */
     if (saysItAgain(gated.line, no)) return { refused: 'said_no' };
+    if (issue === 'borrowed_feeling') return { refused: issue };
+    if (onlyAlike(gated.line)) return { refused: 'only_alike' };
+    if (pointsAtText(gated.line)) return { refused: 'points_at_text' };
     return issue && ['surface', 'invitation', 'template', 'verdict', 'foreign_word', 'made_up_address'].includes(issue) ? { refused: 'weak_line' } : gated;
   };
   const judgeOwnRules = (answer: Thought) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
   /* THE LINK IS CHOSEN IN CODE (`save-link.ts`): every one offered is held
      to both saves' own words, and the best placed that stands is the one. */
-  const choose = (answer: typeof result) => chooseSaveLink(answer.links?.filter(row => !saysItAgain(row.line, no)), { ground: loaded.ground, voice: loaded.voice,
+  const choose = (answer: typeof result) => chooseSaveLink(answer.links?.filter(row => !saysItAgain(row.line, no) && !onlyAlike(row.line) && !pointsAtText(row.line)), { ground: loaded.ground, voice: loaded.voice,
     preferredLocale: loaded.input.preferredLocale, savedAt: loaded.savedAt, amongFirst, broughtIn: loaded.broughtIn, candidates: loaded.candidates });
   /* THE BEST OF THREE THOUGHTS (2026-12-28): one call writes them, reads each
      back and marks it, and they arrive best first (`parseSaveReaction`). The

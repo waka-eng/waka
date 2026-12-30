@@ -46,7 +46,7 @@ const PEBBLE_CARDS = [
 /** Drawn as a word or a glyph with nothing round it: it lights, and no light
     is drawn in the shape of a button that is not there. A line of theirs to press is one
     of them: 56px high, it cut the light flat above and below (2026-12-29). */
-const BARE = ".waka-hand, .waka-feel-one, .jar-char-line-go, .waka-principles-spark, .waka-corner, .waka-days-find-open, .waka-dock-tool, .jar-note-actions-trigger, .chat-past, .waka-held-open, .jar-principle-actions button, .jar-principle-quiet, .waka-settings-edit, .waka-settings-foot-word, .onb-quiet, .waka-tab, .waka-bl-save-btn, .waka-bl-open-btn, .waka-bl-copy, .waka-phrase-line";
+const BARE = ".waka-felt, .waka-feel-one, .jar-char-line-go, .waka-principles-spark, .waka-corner, .waka-days-find-open, .waka-dock-tool, .jar-note-actions-trigger, .chat-past, .waka-held-open, .jar-principle-actions button, .jar-principle-quiet, .waka-settings-edit, .waka-settings-foot-word, .onb-quiet, .waka-tab, .waka-bl-save-btn, .waka-bl-open-btn, .waka-bl-copy, .waka-phrase-line";
 
 /** The sentence that opens its saves: its box ends at its words, so a light
     under the finger would be cut flat there. It only gives. */
@@ -56,7 +56,7 @@ export const PEBBLES = [
   ".waka-home-bar-door",
   ".waka-home-bar-round",
   ".jar-char-bubble-act",
-  ".waka-hand",
+  ".waka-felt",
   ".waka-feel-one",
   ".waka-week-grab",
   ".waka-back",
