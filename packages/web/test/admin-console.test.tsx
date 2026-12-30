@@ -21,7 +21,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../src/lib/api/http";
 import type { ApiAdminAnalytics, ApiAdminAnalyticsStatus } from "../src/lib/api/admin-analytics";
-import type { ApiAdminCohort, ApiBroadcastToCohortsResult } from "../src/lib/api/lists";
+import type {
+  ApiAdminCohort,
+  ApiBroadcastExtractionResult,
+  ApiBroadcastToCohortsResult,
+} from "../src/lib/api/lists";
 import { clearUnsentDrafts } from "../src/lib/draft-eviction";
 import { profileStorageKey } from "../src/lib/profile-storage";
 
@@ -31,6 +35,10 @@ const mocks = vi.hoisted(() => ({
   fetchAdminCohorts: vi.fn(),
   createAdminCohort: vi.fn(),
   broadcastToAdminCohorts: vi.fn(),
+  extractAdminBroadcastCards: vi.fn(),
+  fetchAdminBroadcastSources: vi.fn(),
+  fetchTiroWorkspaces: vi.fn(),
+  fetchTiroRecordings: vi.fn(),
   fetchAdminCohortLists: vi.fn(),
   createAdminCohortList: vi.fn(),
   updateAdminCohortList: vi.fn(),
@@ -76,6 +84,10 @@ vi.mock("../src/lib/api/lists", async () => {
     fetchAdminCohorts: (...args: unknown[]) => mocks.fetchAdminCohorts(...args),
     createAdminCohort: (...args: unknown[]) => mocks.createAdminCohort(...args),
     broadcastToAdminCohorts: (...args: unknown[]) => mocks.broadcastToAdminCohorts(...args),
+    extractAdminBroadcastCards: (...args: unknown[]) => mocks.extractAdminBroadcastCards(...args),
+    fetchAdminBroadcastSources: (...args: unknown[]) => mocks.fetchAdminBroadcastSources(...args),
+    fetchTiroWorkspaces: (...args: unknown[]) => mocks.fetchTiroWorkspaces(...args),
+    fetchTiroRecordings: (...args: unknown[]) => mocks.fetchTiroRecordings(...args),
     fetchAdminCohortLists: (...args: unknown[]) => mocks.fetchAdminCohortLists(...args),
     createAdminCohortList: (...args: unknown[]) => mocks.createAdminCohortList(...args),
     updateAdminCohortList: (...args: unknown[]) => mocks.updateAdminCohortList(...args),
@@ -275,6 +287,9 @@ beforeEach(() => {
   mocks.fetchAdminAnalyticsStatus.mockResolvedValue(SAMPLE_STATUS_ON);
   mocks.fetchAdminAnalytics.mockResolvedValue(SAMPLE_ANALYTICS);
   mocks.fetchAdminCohorts.mockResolvedValue(SAMPLE_COHORTS);
+  mocks.fetchAdminBroadcastSources.mockResolvedValue({ tiro: false });
+  mocks.fetchTiroWorkspaces.mockResolvedValue([]);
+  mocks.fetchTiroRecordings.mockResolvedValue({ workspaceId: "", recordings: [], nextCursor: null });
   mocks.fetchAdminUsersDirectory.mockResolvedValue({ users: [], nextCursor: null, totalMatching: 0 });
   mocks.fetchReportsWaiting.mockResolvedValue(null);
   host = document.createElement("div");
@@ -473,6 +488,15 @@ describe("unified Admin Console (/admin*)", () => {
       setInputValue(pasteBox, "Build small tools.\n\nKeep what stays.");
     });
 
+    // Interactive student preview steps through all pasted cards
+    expect(host.querySelector("[data-preview-step]")?.textContent).toBe("1 of 2");
+    expect(host.querySelector("[data-send-live-preview]")?.textContent).toContain("Build small tools.");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="preview-next"]')!.click();
+    });
+    expect(host.querySelector("[data-preview-step]")?.textContent).toBe("2 of 2");
+    expect(host.querySelector("[data-send-live-preview]")?.textContent).toContain("Keep what stays.");
+
     // Select 1 program -> talk picker appears; select 2nd -> talk picker disappears
     await act(async () => { checks[0]!.click(); });
     expect(host.querySelector('select[aria-label="Talk (optional)"]')).not.toBeNull();
@@ -584,7 +608,7 @@ describe("unified Admin Console (/admin*)", () => {
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-act="send-publish"]')!.click();
     });
-    expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 item with 1 program (120 seats total)?");
+    expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 inspiration with 1 program (120 people total)?");
 
     // Persist pendingPayload BEFORE the request settles, while showing calm Sending (NEVER the failure alert)
     let rejectSend!: (err: unknown) => void;
@@ -851,5 +875,282 @@ describe("unified Admin Console (/admin*)", () => {
     });
     await flush();
     expect(host.querySelector("[data-selection-bar]")?.textContent).toContain("1 selected");
+  });
+
+  it("extracts cards from a talk in /admin/send with bilingual preview, Replace/Undo, Append/50-cap, late-tab safety, error retention, and zero raw transcript persistence", async () => {
+    const scope = { accountId: "admin-a", profileId: "admin-p" };
+    const storageKey = profileStorageKey(scope, "broadcastDraft:send")!;
+    const rawSecret = "RAW_TALK_TRANSCRIPT_SHOULD_STAY_MEMORY_ONLY";
+
+    await renderAt("/admin/send");
+    await flush();
+
+    // Open From a talk tab, paste text, choose en_ko + speaker
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
+    });
+    const talkInput = host.querySelector<HTMLTextAreaElement>("[data-talk-extract-input]")!;
+    const speakerInput = host.querySelector<HTMLInputElement>('input[aria-label="Speaker (optional)"]')!;
+    await act(async () => {
+      setInputValue(talkInput, rawSecret);
+      setInputValue(speakerInput, "Jiyeon Park");
+      host.querySelector<HTMLButtonElement>('[data-extract-lang="en_ko"]')!.click();
+    });
+
+    // Server error keeps pasted text and chosen language intact
+    mocks.extractAdminBroadcastCards.mockRejectedValueOnce(
+      new ApiError({ status: 504, code: "extract_timed_out", message: "Timed out" }),
+    );
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-run"]')!.click();
+    });
+    await flush();
+    expect(host.querySelector("[data-extract-error]")?.textContent).toContain("took too long");
+    expect(talkInput.value).toBe(rawSecret);
+    expect(host.querySelector('[data-extract-lang="en_ko"]')?.getAttribute("aria-checked")).toBe("true");
+
+    // Empty editor auto-loads straight into Edit cards and shows bilingual preview
+    const firstResult: ApiBroadcastExtractionResult = {
+      title: "Small sharp tools",
+      intro: "Notes from the opening keynote.",
+      sourceKind: "external",
+      items: [
+        {
+          kind: "text",
+          body: "Build one small sharp tool for one real annoyance.",
+          secondaryText: "실제 불편 하나를 푸는 작은 도구를 만드세요.",
+          attribution: "Jiyeon Park",
+        },
+        {
+          kind: "text",
+          body: "Good tools stay quiet until you reach for them.",
+          secondaryText: "좋은 도구는 손이 갈 때까지 조용히 기다립니다.",
+          attribution: "Jiyeon Park",
+        },
+      ],
+      meta: { format: "plain", truncated: false, candidateCount: 2, droppedCount: 0 },
+    };
+    mocks.extractAdminBroadcastCards.mockResolvedValueOnce(firstResult);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-run"]')!.click();
+    });
+    await flush();
+
+    expect(mocks.extractAdminBroadcastCards).toHaveBeenLastCalledWith(
+      {
+        source: { kind: "text", text: rawSecret },
+        language: "en_ko",
+        speaker: "Jiyeon Park",
+      },
+      expect.any(AbortSignal),
+    );
+    expect(host.querySelector("[data-item-details]")).not.toBeNull();
+    expect(host.querySelector("[data-send-live-preview]")?.textContent).toContain(
+      "Build one small sharp tool for one real annoyance.",
+    );
+    expect(host.querySelector("[data-send-live-preview]")?.textContent).toContain(
+      "실제 불편 하나를 푸는 작은 도구를 만드세요.",
+    );
+
+    // Raw transcript MUST NEVER appear in localStorage, while extracted draft + sourceKind persist
+    const storedRaw = localStorage.getItem(storageKey) ?? "";
+    expect(storedRaw).not.toContain(rawSecret);
+    expect(storedRaw).toContain("Small sharp tools");
+    expect(storedRaw).toContain('"sourceKind":"external"');
+
+    // Second extraction while cards exist offers Replace / Append; switching tab mid-flight keeps pending result waiting
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
+    });
+    let resolveSecond!: (value: ApiBroadcastExtractionResult) => void;
+    mocks.extractAdminBroadcastCards.mockImplementationOnce(
+      () => new Promise<ApiBroadcastExtractionResult>((resolve) => { resolveSecond = resolve; }),
+    );
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-run"]')!.click();
+    });
+    // Switch away to Edit cards before promise settles
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-details"]')!.click();
+    });
+    await act(async () => {
+      resolveSecond({
+        title: "Second talk",
+        intro: "Second intro",
+        sourceKind: "external",
+        items: [{ kind: "text", body: "Third card from follow-up talk.", attribution: "Minho" }],
+        meta: { format: "plain", truncated: false, candidateCount: 1, droppedCount: 0 },
+      });
+    });
+    await flush();
+    // Existing cards were NOT silently overwritten!
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(2);
+
+    // Returning to From a talk reveals Replace / Append bar; Replace + Undo works cleanly
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
+    });
+    expect(host.querySelector("[data-extract-ready]")?.textContent).toContain("1 card ready");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-replace"]')!.click();
+    });
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(1);
+    expect(host.querySelector("[data-extract-undo]")).not.toBeNull();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="undo-extract-replace"]')!.click();
+    });
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(2);
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Title"]')!.value).toBe("Small sharp tools");
+
+    // Append adds cards after existing ones and enforces the 50-card cap
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
+    });
+    mocks.extractAdminBroadcastCards.mockResolvedValueOnce({
+      title: "Huge talk",
+      intro: null,
+      sourceKind: "external",
+      items: Array.from({ length: 49 }, (_, idx) => ({
+        kind: "text" as const,
+        body: `Overflow card ${idx + 1}`,
+      })),
+      meta: { format: "plain", truncated: false, candidateCount: 49, droppedCount: 0 },
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-run"]')!.click();
+    });
+    await flush();
+    expect(host.querySelector<HTMLButtonElement>('[data-act="extract-append"]')!.disabled).toBe(true);
+
+    // Now extract 1 card with sourceKind: 'tiro' and Append -> tiro wins and title stays 'Small sharp tools'
+    mocks.extractAdminBroadcastCards.mockResolvedValueOnce({
+      title: "Ignored title",
+      intro: "Ignored intro",
+      sourceKind: "tiro",
+      items: [{ kind: "text", body: "Appended from Tiro." }],
+      meta: { format: "tiro_json", truncated: false, candidateCount: 1, droppedCount: 0 },
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-run"]')!.click();
+    });
+    await flush();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-append"]')!.click();
+    });
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(3);
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Title"]')!.value).toBe("Small sharp tools");
+
+    // Publish sends sourceKind: "tiro" and freezes it across an unknown-outcome retry
+    await act(async () => {
+      host.querySelector<HTMLInputElement>(`[data-send-program="${SAMPLE_COHORTS[0]!.id}"] input[type="checkbox"]`)!.click();
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="send-publish"]')!.click();
+    });
+    mocks.broadcastToAdminCohorts.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="confirm-send"]')!.click();
+    });
+    await flush();
+    const firstSent = mocks.broadcastToAdminCohorts.mock.calls.at(-1)![0] as {
+      requestId: string;
+      sourceKind?: string;
+    };
+    expect(firstSent.sourceKind).toBe("tiro");
+
+    mocks.broadcastToAdminCohorts.mockResolvedValueOnce({
+      requestId: firstSent.requestId,
+      replayed: true,
+      people: 120,
+      results: [
+        { groupId: SAMPLE_COHORTS[0]!.id, groupName: "SNU January", listId: "l-tiro", status: "published", people: 120 },
+      ],
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="retry-send"]')!.click();
+    });
+    await flush();
+    expect(mocks.broadcastToAdminCohorts.mock.calls.at(-1)![0]).toEqual(firstSent);
+  });
+
+  it("hides Choose from Tiro when Tiro is off, and supports workspace selection, title filtering, pagination, and direct extraction when Tiro is on", async () => {
+    // 1. Default ({ tiro: false }) hides the Tiro button completely
+    await renderAt("/admin/send");
+    await flush();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
+    });
+    expect(host.querySelector('[data-act="extract-choose-tiro"]')).toBeNull();
+
+    // 2. When { tiro: true }, picker loads workspaces + recordings, filters, paginates, and extracts directly
+    mocks.fetchAdminBroadcastSources.mockResolvedValue({ tiro: true });
+    mocks.fetchTiroWorkspaces.mockResolvedValue([
+      { id: "ws_1", name: "SNUTI Main" },
+      { id: "ws_2", name: "Captains" },
+    ]);
+    mocks.fetchTiroRecordings
+      .mockResolvedValueOnce({
+        workspaceId: "ws_1",
+        recordings: [
+          { id: "rec_1", title: "Opening Keynote", recordedAt: "2027-01-10T01:00:00Z", seconds: 2400 },
+          { id: "rec_2", title: "Lunch Logistics", recordedAt: "2027-01-10T04:00:00Z", seconds: 600 },
+        ],
+        nextCursor: "page_2",
+      })
+      .mockResolvedValueOnce({
+        workspaceId: "ws_1",
+        recordings: [
+          { id: "rec_3", title: "Founder Fireside", recordedAt: "2027-01-11T01:00:00Z", seconds: 3000 },
+        ],
+        nextCursor: null,
+      });
+
+    await renderAt("/admin/send");
+    await flush();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
+    });
+    const tiroBtn = host.querySelector<HTMLButtonElement>('[data-act="extract-choose-tiro"]');
+    expect(tiroBtn).not.toBeNull();
+
+    await act(async () => { tiroBtn!.click(); });
+    await flush();
+
+    // Multiple workspaces renders workspace dropdown and first page of recordings
+    expect(host.querySelector("[data-tiro-workspace-select]")).not.toBeNull();
+    expect(host.querySelectorAll("[data-tiro-recording]")).toHaveLength(2);
+
+    // Load more appends page 2
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="tiro-load-more"]')!.click();
+    });
+    await flush();
+    expect(host.querySelectorAll("[data-tiro-recording]")).toHaveLength(3);
+    expect(host.querySelector('[data-act="tiro-load-more"]')).toBeNull();
+
+    // Client-side filter narrows list without server call
+    const filterInput = host.querySelector<HTMLInputElement>("[data-tiro-filter]")!;
+    await act(async () => { setInputValue(filterInput, "fireside"); });
+    expect(host.querySelectorAll("[data-tiro-recording]")).toHaveLength(1);
+    expect(host.querySelector('[data-tiro-recording="rec_3"]')).not.toBeNull();
+
+    // Selecting a recording runs direct Tiro extraction and auto-loads into Edit cards with sourceKind: 'tiro'
+    mocks.extractAdminBroadcastCards.mockResolvedValueOnce({
+      title: "Founder Fireside",
+      intro: "Highlights from the fireside.",
+      sourceKind: "tiro",
+      items: [{ kind: "text", body: "Ship early and listen closely.", attribution: "Park" }],
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-tiro-recording="rec_3"]')!.click();
+    });
+    await flush();
+
+    expect(mocks.extractAdminBroadcastCards).toHaveBeenLastCalledWith(
+      { source: { kind: "tiro", id: "rec_3", title: "Founder Fireside" }, language: "source" },
+      expect.any(AbortSignal),
+    );
+    expect(host.querySelector("[data-item-details]")).not.toBeNull();
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Title"]')!.value).toBe("Founder Fireside");
   });
 });

@@ -81,6 +81,7 @@ import {
 import {gptCapabilities} from './model-routing.js';
 
 import {buildAskedAnswerRequest,parseAskedAnswer} from './asked-before-request.js';
+import {buildBroadcastExtractionRequest,parseBroadcastExtractionResponse} from './broadcast-extraction.js';
 import {toJsonSchema,type GeminiShapedRequest} from './generation-schema.js';
 
 export function toChatRequest(
@@ -330,6 +331,27 @@ export function createOpenRouterModelProvider(): ModelProvider {
         );
       }
       return parseDeclarationRoute(payload);
+    },
+    async extractBroadcastCards(input, options) {
+      const model = modelFor("WAKA_MODEL_EXTRACT");
+      const caps = gptCapabilities(model);
+      const base = toChatRequest(
+        buildBroadcastExtractionRequest(input),
+        model,
+        "broadcast_extraction",
+        Boolean(caps?.strictSchema),
+      );
+      const request = caps
+        ? { ...base, temperature: undefined, reasoning: { effort: caps.effort } }
+        : base;
+      const payload = await callOpenRouter(request, "broadcast card extraction", {
+        signal: options?.signal,
+        requireStop: true,
+      });
+      if (payload === null || payload === MODEL_DECLINED) {
+        throw new ModelDidNotAnswerError("broadcast card extraction");
+      }
+      return parseBroadcastExtractionResponse(payload);
     },
   };
 }

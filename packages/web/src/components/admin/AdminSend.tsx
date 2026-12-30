@@ -1,12 +1,12 @@
 /**
  * `/admin/send` — Write once, share with one or more programs (goal `admin-console`).
  *
- * Four calm steps in one column:
- * 1. Write (`BroadcastEditor` — paste-first + live preview + item details)
- * 2. Choose programs (explicit checkboxes with counts, none preselected; talk
- *    picker shown only when exactly 1 program is checked)
- * 3. Confirm (names every chosen program + count + total)
- * 4. Share or Save drafts atomically via `POST /api/admin/cohorts/broadcast`
+ * Clear 3-step Broadcast Studio with live interactive student preview:
+ * 1. Choose programs (selectable cards with Select all / Clear; contextual
+ *    optional Talk selector appears right here when 1 program is chosen)
+ * 2. Write the list (labeled Title/Intro + Quick paste / Edit cards mode tabs)
+ * 3. Readiness checklist -> Confirm -> Share or Save drafts atomically via
+ *    `POST /api/admin/cohorts/broadcast`
  *
  * Draft and `requestId` persist under `writeBroadcastEditorDraft("send", ...)`.
  * If the response is lost (unknown outcome), the form locks and offers ONLY
@@ -20,6 +20,8 @@ import {
   broadcastToAdminCohorts,
   fetchAdminCohorts,
   type ApiAdminCohort,
+  type ApiBroadcastExtractionResult,
+  type ApiBroadcastSourceKind,
   type ApiBroadcastToCohortsResult,
   type BroadcastToCohortsPayload,
 } from "../../lib/api/lists";
@@ -44,6 +46,7 @@ import {
 } from "../BroadcastEditor";
 import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
+import { TalkToCards } from "./TalkToCards";
 
 const SEND_DRAFT_KEY = "send";
 const MAX_SEND_PROGRAMS = 20;
@@ -53,6 +56,7 @@ interface PersistedSendDraft {
   bulkRaw: string;
   selectedIds: string[];
   requestId: string;
+  sourceKind?: ApiBroadcastSourceKind;
   pendingPayload?: BroadcastToCohortsPayload | null;
 }
 
@@ -65,6 +69,19 @@ function makeRequestId(): string {
     const v = ch === "x" ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
+}
+
+function previewLinkHost(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function previewSummaryLine(body: string): string {
+  const clean = body.replace(/\s+/g, " ").trim();
+  return clean.length > 52 ? `${clean.slice(0, 51)}…` : clean;
 }
 
 export function AdminSend({
@@ -83,6 +100,10 @@ export function AdminSend({
     [scopeKey],
   );
 
+  const restoredHasCardsOnly = Boolean(
+    restored?.editor?.items?.some((row) => !isBroadcastRowBlank(row)) && !restored?.bulkRaw?.trim(),
+  );
+
   const [cohorts, setCohorts] = useState<ApiAdminCohort[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -91,10 +112,14 @@ export function AdminSend({
     restored?.editor ? rekeyBroadcastEditor(restored.editor) : blankBroadcastEditor(),
   );
   const [bulkRaw, setBulkRaw] = useState<string>(() => restored?.bulkRaw ?? "");
-  const [bulkOpen, setBulkOpen] = useState(true);
-  const [detailsOpen, setDetailsOpen] = useState<boolean>(
-    () => Boolean(restored?.editor?.items?.some((row) => !isBroadcastRowBlank(row))),
-  );
+  const [bulkOpen, setBulkOpen] = useState<boolean>(() => !restoredHasCardsOnly);
+  const [detailsOpen, setDetailsOpen] = useState<boolean>(() => restoredHasCardsOnly);
+  const [extractOpen, setExtractOpen] = useState<boolean>(false);
+  const [sourceKind, setSourceKind] = useState<ApiBroadcastSourceKind>(() => restored?.sourceKind ?? "manual");
+  const [undoSnapshot, setUndoSnapshot] = useState<{
+    editor: BroadcastEditorState;
+    sourceKind: ApiBroadcastSourceKind;
+  } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => restored?.selectedIds ?? []);
   const [requestId, setRequestId] = useState<string>(() => restored?.requestId || makeRequestId());
   const [pendingPayload, setPendingPayload] = useState<BroadcastToCohortsPayload | null>(
@@ -107,6 +132,7 @@ export function AdminSend({
   const [missingPrograms, setMissingPrograms] = useState(false);
   const [conflictGroups, setConflictGroups] = useState<Array<{ id: string; name: string }> | null>(null);
   const [result, setResult] = useState<ApiBroadcastToCohortsResult | null>(null);
+  const [previewIdx, setPreviewIdx] = useState(0);
   const pasteFieldRef = useRef<HTMLTextAreaElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const prevScopeKey = useRef(scopeKey);
@@ -115,9 +141,16 @@ export function AdminSend({
     if (prevScopeKey.current === scopeKey) return;
     prevScopeKey.current = scopeKey;
     const next = readBroadcastEditorDraft<PersistedSendDraft>(draftScope, SEND_DRAFT_KEY);
+    const nextHasCardsOnly = Boolean(
+      next?.editor?.items?.some((row) => !isBroadcastRowBlank(row)) && !next?.bulkRaw?.trim(),
+    );
     setEditor(next?.editor ? rekeyBroadcastEditor(next.editor) : blankBroadcastEditor());
     setBulkRaw(next?.bulkRaw ?? "");
-    setDetailsOpen(Boolean(next?.editor?.items?.some((row) => !isBroadcastRowBlank(row))));
+    setBulkOpen(!nextHasCardsOnly);
+    setDetailsOpen(nextHasCardsOnly);
+    setExtractOpen(false);
+    setSourceKind(next?.sourceKind ?? "manual");
+    setUndoSnapshot(null);
     setSelectedIds(next?.selectedIds ?? []);
     setRequestId(next?.requestId || makeRequestId());
     setPendingPayload(next?.pendingPayload ?? null);
@@ -126,6 +159,7 @@ export function AdminSend({
     setMissingPrograms(false);
     setConflictGroups(null);
     setResult(null);
+    setPreviewIdx(0);
   }, [draftScope, scopeKey]);
 
   useEffect(() => {
@@ -166,12 +200,13 @@ export function AdminSend({
         bulkRaw,
         selectedIds,
         requestId,
+        sourceKind,
         pendingPayload,
       } satisfies PersistedSendDraft);
     } else {
       clearBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY);
     }
-  }, [draftScope, editor, bulkRaw, selectedIds, requestId, pendingPayload, result, conflictGroups]);
+  }, [draftScope, editor, bulkRaw, selectedIds, requestId, sourceKind, pendingPayload, result, conflictGroups]);
 
   const selectedCohorts = useMemo(
     () => cohorts.filter((cohort) => selectedIds.includes(cohort.id)),
@@ -201,6 +236,10 @@ export function AdminSend({
 
   const locked = Boolean(pendingPayload);
   const atProgramLimit = selectedIds.length >= MAX_SEND_PROGRAMS;
+  const hasPrograms = selectedCohorts.length > 0;
+  const hasTitle = Boolean(editor.title.trim());
+  const hasItems = combinedPreview.length > 0;
+  const readyToSend = hasPrograms && hasTitle && hasItems;
 
   const toggleCohort = (id: string) => {
     if (locked || busy) return;
@@ -214,22 +253,121 @@ export function AdminSend({
     });
   };
 
+  const selectAllCohorts = () => {
+    if (locked || busy) return;
+    setConfirmMode(null);
+    setErrorText("");
+    setMissingPrograms(false);
+    setSelectedIds(cohorts.slice(0, MAX_SEND_PROGRAMS).map((cohort) => cohort.id));
+  };
+
+  const clearAllCohorts = () => {
+    if (locked || busy) return;
+    setConfirmMode(null);
+    setErrorText("");
+    setMissingPrograms(false);
+    setSelectedIds([]);
+  };
+
   const applyBulk = () => {
     if (!parseBulkPaste(bulkRaw).length) return;
     setEditor((prev) => ({ ...prev, items: mergeBroadcastRowsWithBulk(prev.items, bulkRaw) }));
     setBulkRaw("");
+    setBulkOpen(false);
     setDetailsOpen(true);
   };
 
-  const toggleDetails = () => {
-    if (bulkRaw.trim()) applyBulk();
-    else if (editor.items.length === 0) {
+  const openPasteMode = () => {
+    if (locked || busy) return;
+    setExtractOpen(false);
+    setBulkOpen(true);
+    setDetailsOpen(false);
+  };
+
+  const openExtractMode = () => {
+    if (locked || busy) return;
+    setExtractOpen(true);
+    setBulkOpen(false);
+    setDetailsOpen(false);
+  };
+
+  const openCardsMode = () => {
+    if (locked || busy) return;
+    if (bulkRaw.trim() && parseBulkPaste(bulkRaw).length > 0) {
+      setEditor((prev) => ({ ...prev, items: mergeBroadcastRowsWithBulk(prev.items, bulkRaw) }));
+      setBulkRaw("");
+    } else if (editor.items.length === 0) {
       setEditor((prev) => ({
         ...prev,
         items: [{ key: nextDraftRowKey(), kind: "text", body: "", secondaryText: "", attribution: "", url: "" }],
       }));
     }
-    setDetailsOpen((v) => !v);
+    setExtractOpen(false);
+    setBulkOpen(false);
+    setDetailsOpen(true);
+  };
+
+  const toDraftRows = (items: ApiBroadcastExtractionResult["items"]) =>
+    items.map((item) => ({
+      key: nextDraftRowKey(),
+      kind: item.kind,
+      body: item.body,
+      secondaryText: item.secondaryText ?? "",
+      attribution: item.attribution ?? "",
+      url: item.kind === "link" ? item.url ?? "" : "",
+    }));
+
+  const handleExtractReplace = (extracted: ApiBroadcastExtractionResult) => {
+    const existing = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
+    if (existing.length > 0) {
+      setUndoSnapshot({ editor: { ...editor, items: existing }, sourceKind });
+    } else {
+      setUndoSnapshot(null);
+    }
+    setEditor((prev) => ({
+      ...prev,
+      title: extracted.title || prev.title,
+      intro: extracted.intro ?? prev.intro,
+      items: toDraftRows(extracted.items),
+    }));
+    setBulkRaw("");
+    setSourceKind(extracted.sourceKind);
+    setConfirmMode(null);
+    setErrorText("");
+    setExtractOpen(false);
+    setBulkOpen(false);
+    setDetailsOpen(true);
+    setPreviewIdx(0);
+  };
+
+  const handleExtractAppend = (extracted: ApiBroadcastExtractionResult) => {
+    const existing = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
+    const added = toDraftRows(extracted.items);
+    const nextRows = [...existing, ...added].slice(0, 50);
+    setUndoSnapshot(null);
+    setEditor((prev) => ({
+      ...prev,
+      title: prev.title.trim() ? prev.title : extracted.title,
+      intro: prev.intro.trim() ? prev.intro : extracted.intro ?? "",
+      items: nextRows,
+    }));
+    setBulkRaw("");
+    setSourceKind((prev) => (prev === "tiro" || extracted.sourceKind === "tiro" ? "tiro" : extracted.sourceKind));
+    setConfirmMode(null);
+    setErrorText("");
+    setExtractOpen(false);
+    setBulkOpen(false);
+    setDetailsOpen(true);
+    setPreviewIdx(existing.length);
+  };
+
+  const handleUndoReplace = () => {
+    if (!undoSnapshot) return;
+    setEditor(undoSnapshot.editor);
+    setSourceKind(undoSnapshot.sourceKind);
+    setUndoSnapshot(null);
+    setConfirmMode(null);
+    setPreviewIdx(0);
   };
 
   const buildPayload = (publish: boolean): BroadcastToCohortsPayload | null => {
@@ -258,6 +396,7 @@ export function AdminSend({
       title,
       intro: editor.intro.trim() || null,
       groupMomentId: singleSelected && editor.groupMomentId ? editor.groupMomentId : null,
+      ...(sourceKind !== "manual" ? { sourceKind } : {}),
       items: checked.items.map((item) => ({
         kind: item.kind,
         body: item.body,
@@ -292,6 +431,7 @@ export function AdminSend({
       bulkRaw,
       selectedIds,
       requestId: payload.requestId,
+      sourceKind,
       pendingPayload: payload,
     } satisfies PersistedSendDraft);
     try {
@@ -302,8 +442,14 @@ export function AdminSend({
       setResult(response);
       setEditor(blankBroadcastEditor());
       setBulkRaw("");
+      setBulkOpen(true);
+      setDetailsOpen(false);
+      setExtractOpen(false);
+      setSourceKind("manual");
+      setUndoSnapshot(null);
       setSelectedIds([]);
       setRequestId(makeRequestId());
+      setPreviewIdx(0);
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
         clearBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY);
@@ -352,8 +498,14 @@ export function AdminSend({
     setPendingPayload(null);
     setEditor(blankBroadcastEditor());
     setBulkRaw("");
+    setBulkOpen(true);
+    setDetailsOpen(false);
+    setExtractOpen(false);
+    setSourceKind("manual");
+    setUndoSnapshot(null);
     setSelectedIds([]);
     setRequestId(makeRequestId());
+    setPreviewIdx(0);
   };
 
   const refreshPrograms = () => {
@@ -412,17 +564,25 @@ export function AdminSend({
     count === 1 ? say("adminProgramOnePerson") : formatMessage(locale, "adminProgramPeople", { count });
 
   const shareButtonLabel =
-    selectedCohorts.length === 1
-      ? say("adminSendShareOne")
-      : formatMessage(locale, "adminSendShareMany", { count: selectedCohorts.length });
+    selectedCohorts.length === 0
+      ? say("adminSendShareZero")
+      : selectedCohorts.length === 1
+        ? say("adminSendShareOne")
+        : formatMessage(locale, "adminSendShareMany", { count: selectedCohorts.length });
 
   const draftButtonLabel =
-    selectedCohorts.length === 1
-      ? say("adminSendDraftOne")
-      : formatMessage(locale, "adminSendDraftMany", { count: selectedCohorts.length });
+    selectedCohorts.length === 0
+      ? say("adminSendDraftZero")
+      : selectedCohorts.length === 1
+        ? say("adminSendDraftOne")
+        : formatMessage(locale, "adminSendDraftMany", { count: selectedCohorts.length });
 
-  const previewTarget = selectedCohorts[0] ?? cohorts[0] ?? null;
-  const previewFirst = combinedPreview[0] ?? null;
+  const safePreviewIdx = combinedPreview.length > 0 ? Math.min(previewIdx, combinedPreview.length - 1) : 0;
+  const previewCard = combinedPreview[safePreviewIdx] ?? null;
+  const attachedTalk =
+    singleSelected && editor.groupMomentId
+      ? singleSelected.talks.find((talk) => talk.id === editor.groupMomentId) ?? null
+      : null;
 
   return (
     <AdminShell locale={locale} activeNav="send" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-send": true }}>
@@ -432,7 +592,7 @@ export function AdminSend({
           <p className="waka-adm-sub">{say("adminDoorSendHint")}</p>
         </div>
         {selectedCohorts.length > 0 ? (
-          <span className="waka-adm-pill waka-adm-pill--warm">
+          <span className="waka-adm-pill waka-adm-pill--emerald">
             {formatMessage(locale, "adminSendSelectedReach", {
               programs: selectedCohorts.length,
               people: sumPeople,
@@ -442,33 +602,51 @@ export function AdminSend({
       </div>
 
       {result ? (
-        <section className="waka-adm-card" data-send-result>
-          <p className="waka-cohort-saver" role="status">
-            {result.results.every((row) => row.status === "draft")
-              ? formatMessage(locale, "adminSendDoneDraft", { programs: result.results.length })
-              : formatMessage(locale, "adminSendDonePublish", {
-                  programs: result.results.length,
-                  people: result.people,
-                })}
-          </p>
+        <section className="waka-adm-card waka-adm-send-done" data-send-result>
+          <div className="waka-adm-send-done-head">
+            <span className="waka-adm-step-badge waka-adm-step-badge--done" aria-hidden="true">✓</span>
+            <p className="waka-adm-send-done-title" role="status">
+              {result.results.every((row) => row.status === "draft")
+                ? formatMessage(locale, "adminSendDoneDraft", { programs: result.results.length })
+                : formatMessage(locale, "adminSendDonePublish", {
+                    programs: result.results.length,
+                    people: result.people,
+                  })}
+            </p>
+          </div>
           {result.replayed ? (
-            <p className="waka-cohort-saver" data-send-replayed>
+            <p className="waka-adm-card-meta" data-send-replayed>
               {say("adminSendReplayed")}
             </p>
           ) : null}
-          <ul className="waka-week-list" data-send-result-list>
+          <ul className="waka-adm-send-result-list" data-send-result-list>
             {result.results.map((row) => (
-              <li key={row.groupId} data-send-result-row={row.groupId}>
-                <Link to={`/admin/c/${row.groupId}`} className="waka-cohort-moment">
-                  <span lang={textLang(row.groupName)}>{row.groupName}</span>
-                  <span className="waka-cohort-when">
-                    {row.status === "published"
-                      ? say("broadcastStatusPublished")
-                      : row.status === "archived"
-                        ? say("broadcastStatusTakenDown")
-                        : say("broadcastStatusDraft")}{" "}
-                    · {formatPeople(row.people)} · {say("adminSendOpenProgram")}
-                  </span>
+              <li key={row.groupId} className="waka-adm-send-result-row" data-send-result-row={row.groupId}>
+                <div className="waka-adm-send-result-info">
+                  <strong className="waka-adm-bucket-name" lang={textLang(row.groupName)}>
+                    {row.groupName}
+                  </strong>
+                  <div className="waka-adm-send-result-meta">
+                    <span
+                      className={
+                        row.status === "published"
+                          ? "waka-adm-pill waka-adm-pill--emerald"
+                          : row.status === "archived"
+                            ? "waka-adm-pill waka-adm-pill--rose"
+                            : "waka-adm-pill waka-adm-pill--amber"
+                      }
+                    >
+                      {row.status === "published"
+                        ? say("broadcastStatusPublished")
+                        : row.status === "archived"
+                          ? say("broadcastStatusTakenDown")
+                          : say("broadcastStatusDraft")}
+                    </span>
+                    <span className="waka-adm-card-meta">{formatPeople(row.people)}</span>
+                  </div>
+                </div>
+                <Link to={`/admin/c/${row.groupId}`} className="waka-adm-btn waka-adm-btn--sm">
+                  {say("adminSendManageLists")}
                 </Link>
               </li>
             ))}
@@ -477,6 +655,9 @@ export function AdminSend({
             <button type="button" className="waka-adm-btn waka-adm-btn--primary" data-act="send-another" onClick={startAnother}>
               {say("adminSendAnother")}
             </button>
+            <Link to="/admin/analytics" className="waka-adm-btn">
+              {say("adminDoorAnalytics")}
+            </Link>
           </div>
         </section>
       ) : conflictGroups ? (
@@ -501,44 +682,69 @@ export function AdminSend({
       ) : (
         <div className="waka-adm-bc-split">
           <div className="waka-adm-stack">
-            <section className="waka-adm-card" data-send-write>
-              <h2 className="waka-adm-card-title">{say("adminSendStepWrite")}</h2>
-              <div className="waka-bc-editor">
-                <BroadcastEditor
-                  locale={locale}
-                  editor={editor}
-                  bulkRaw={bulkRaw}
-                  bulkOpen={bulkOpen}
-                  detailsOpen={detailsOpen}
-                  disabled={busy || locked}
-                  moments={singleSelected ? singleSelected.talks.map((talk) => ({ id: talk.id, title: talk.title })) : undefined}
-                  pasteFieldRef={pasteFieldRef}
-                  onChangeEditor={(next) => {
-                    setConfirmMode(null);
-                    setEditor(next);
-                  }}
-                  onChangeBulkRaw={(next) => {
-                    setConfirmMode(null);
-                    setBulkRaw(next);
-                  }}
-                  onToggleBulk={() => setBulkOpen((v) => !v)}
-                  onToggleDetails={toggleDetails}
-                  onApplyBulk={applyBulk}
-                />
-              </div>
-            </section>
-
+            {/* STEP 1: CHOOSE PROGRAMS */}
             <section className="waka-adm-card" data-send-choose>
-              <h2 className="waka-adm-card-title">{say("adminSendStepChoose")}</h2>
+              <div className="waka-adm-step-head">
+                <div className="waka-adm-step-title-group">
+                  <span
+                    className={
+                      hasPrograms ? "waka-adm-step-badge waka-adm-step-badge--done" : "waka-adm-step-badge"
+                    }
+                    aria-hidden="true"
+                  >
+                    {hasPrograms ? "✓" : "1"}
+                  </span>
+                  <div>
+                    <h2 className="waka-adm-step-title">{say("adminSendStepChoose")}</h2>
+                    <p className="waka-adm-card-meta">{say("adminSendStepChooseHint")}</p>
+                  </div>
+                </div>
+                {cohorts.length > 1 ? (
+                  <div className="waka-adm-send-quick-acts">
+                    {selectedIds.length < Math.min(cohorts.length, MAX_SEND_PROGRAMS) ? (
+                      <button
+                        type="button"
+                        className="waka-adm-btn waka-adm-btn--sm waka-adm-btn--ghost"
+                        disabled={busy || locked}
+                        onClick={selectAllCohorts}
+                      >
+                        {say("adminSendSelectAll")}
+                      </button>
+                    ) : null}
+                    {selectedIds.length > 0 ? (
+                      <button
+                        type="button"
+                        className="waka-adm-btn waka-adm-btn--sm waka-adm-btn--ghost"
+                        disabled={busy || locked}
+                        onClick={clearAllCohorts}
+                      >
+                        {say("adminSendClearAll")}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
               {phase === "ready" && cohorts.length === 0 ? (
-                <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+                <div className="waka-adm-send-empty-programs">
+                  <p className="waka-adm-card-meta">{say("adminProgramNone")}</p>
+                  <Link to="/admin/programs" className="waka-adm-btn waka-adm-btn--sm">
+                    {say("adminSendCreateProgram")}
+                  </Link>
+                </div>
               ) : (
-                <ul className="waka-send-programs" data-send-program-list>
+                <ul className="waka-adm-send-cohorts" data-send-program-list>
                   {cohorts.map((cohort) => {
                     const checked = selectedIds.includes(cohort.id);
                     return (
                       <li key={cohort.id} data-send-program={cohort.id}>
-                        <label className="waka-send-check">
+                        <label
+                          className={
+                            checked
+                              ? "waka-adm-send-cohort waka-adm-send-cohort--on"
+                              : "waka-adm-send-cohort"
+                          }
+                        >
                           <input
                             type="checkbox"
                             checked={checked}
@@ -548,45 +754,153 @@ export function AdminSend({
                           <span className="waka-send-check-name" lang={textLang(cohort.name)}>
                             {cohort.name}
                           </span>
-                          <span className="waka-cohort-when">{formatPeople(cohort.people)}</span>
+                          <span className={checked ? "waka-adm-pill waka-adm-pill--blue" : "waka-adm-pill"}>
+                            {formatPeople(cohort.people)}
+                          </span>
                         </label>
                       </li>
                     );
                   })}
                 </ul>
               )}
+
+              {singleSelected && singleSelected.talks.length > 0 ? (
+                <label className="waka-adm-field waka-adm-send-talk-row">
+                  <span className="waka-adm-field-label">{say("broadcastTalk")}</span>
+                  <select
+                    className="waka-adm-input"
+                    disabled={busy || locked}
+                    aria-label={say("broadcastTalk")}
+                    value={editor.groupMomentId}
+                    onChange={(event) => {
+                      setConfirmMode(null);
+                      setEditor((prev) => ({ ...prev, groupMomentId: event.target.value }));
+                    }}
+                  >
+                    <option value="">{say("broadcastTalkNone")}</option>
+                    {singleSelected.talks.map((talk) => (
+                      <option key={talk.id} value={talk.id}>
+                        {talk.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+
               {atProgramLimit ? (
-                <p className="waka-cohort-saver" data-send-limit-note>
+                <p className="waka-adm-card-meta" data-send-limit-note>
                   {say("adminSendLimitNote")}
                 </p>
               ) : null}
             </section>
 
-            {errorText ? (
-              <div className="waka-adm-card" role="alert" data-send-error>
-                <p className="waka-bc-error">{errorText}</p>
-                {missingPrograms ? (
-                  <div className="waka-adm-actions">
-                    <button
-                      type="button"
-                      className="waka-adm-btn"
-                      data-act="refresh-programs"
-                      onClick={refreshPrograms}
-                    >
-                      {say("adminSendRefreshPrograms")}
-                    </button>
+            {/* STEP 2: WRITE THE LIST */}
+            <section className="waka-adm-card" data-send-write>
+              <div className="waka-adm-step-head">
+                <div className="waka-adm-step-title-group">
+                  <span
+                    className={
+                      hasTitle && hasItems
+                        ? "waka-adm-step-badge waka-adm-step-badge--done"
+                        : "waka-adm-step-badge"
+                    }
+                    aria-hidden="true"
+                  >
+                    {hasTitle && hasItems ? "✓" : "2"}
+                  </span>
+                  <div>
+                    <h2 className="waka-adm-step-title">{say("adminSendStepWrite")}</h2>
                   </div>
+                </div>
+                {hasItems ? (
+                  <span className="waka-adm-pill waka-adm-pill--amber">
+                    {formatMessage(locale, "adminSendReadyItems", { count: combinedPreview.length })}
+                  </span>
+                ) : null}
+              </div>
+
+              {undoSnapshot ? (
+                <div className="waka-adm-extract-undo" role="status" data-extract-undo>
+                  <span className="waka-adm-card-meta">{say("adminExtractReplacedHint")}</span>
+                  <button
+                    type="button"
+                    className="waka-adm-btn waka-adm-btn--sm"
+                    data-act="undo-extract-replace"
+                    disabled={busy || locked}
+                    onClick={handleUndoReplace}
+                  >
+                    {say("adminExtractUndoReplace")}
+                  </button>
+                </div>
+              ) : null}
+
+              <BroadcastEditor
+                locale={locale}
+                editor={editor}
+                bulkRaw={bulkRaw}
+                bulkOpen={bulkOpen}
+                detailsOpen={detailsOpen}
+                extractOpen={extractOpen}
+                disabled={busy || locked}
+                studioMode
+                hideInlinePreview
+                hideTalkPicker
+                pasteFieldRef={pasteFieldRef}
+                extractPanel={
+                  <TalkToCards
+                    locale={locale}
+                    disabled={busy || locked}
+                    hasExistingCards={combinedPreview.length > 0}
+                    existingCardCount={combinedPreview.length}
+                    isActiveTab={extractOpen}
+                    onReplaceCards={handleExtractReplace}
+                    onAppendCards={handleExtractAppend}
+                    onAuthError={(status) => {
+                      if (status === 403) setPhase("closed");
+                      else if (status === 404) setPhase("off");
+                    }}
+                  />
+                }
+                onChangeEditor={(next) => {
+                  setConfirmMode(null);
+                  setUndoSnapshot(null);
+                  setEditor(next);
+                }}
+                onChangeBulkRaw={(next) => {
+                  setConfirmMode(null);
+                  setUndoSnapshot(null);
+                  setBulkRaw(next);
+                }}
+                onToggleBulk={openPasteMode}
+                onToggleDetails={openCardsMode}
+                onToggleExtract={openExtractMode}
+                onApplyBulk={applyBulk}
+              />
+            </section>
+
+            {errorText ? (
+              <div className="waka-adm-alert" role="alert" data-send-error>
+                <span>{errorText}</span>
+                {missingPrograms ? (
+                  <button
+                    type="button"
+                    className="waka-adm-btn waka-adm-btn--sm"
+                    data-act="refresh-programs"
+                    onClick={refreshPrograms}
+                  >
+                    {say("adminSendRefreshPrograms")}
+                  </button>
                 ) : null}
               </div>
             ) : null}
 
             {pendingPayload && busy ? (
-              <p className="waka-cohort-saver" role="status" data-send-sending>
-                {say("worldChatSending")}
-              </p>
+              <div className="waka-adm-card" role="status" data-send-sending>
+                <p className="waka-adm-card-meta">{say("worldChatSending")}</p>
+              </div>
             ) : pendingPayload ? (
-              <div className="waka-bc-confirm" role="alert" data-send-unknown>
-                <p className="waka-bc-error">{say("adminSendUnknown")}</p>
+              <div className="waka-adm-send-unknown" role="alert" data-send-unknown>
+                <p className="waka-adm-send-confirm-title">{say("adminSendUnknown")}</p>
                 <div className="waka-adm-actions">
                   <button
                     type="button"
@@ -635,8 +949,8 @@ export function AdminSend({
                 </div>
               </div>
             ) : confirmMode ? (
-              <div ref={confirmRef} tabIndex={-1} className="waka-bc-confirm" role="status" data-send-confirm>
-                <p className="waka-bc-error">
+              <div ref={confirmRef} tabIndex={-1} className="waka-adm-send-confirm" role="status" data-send-confirm>
+                <p className="waka-adm-send-confirm-title">
                   {confirmMode === "publish"
                     ? formatMessage(locale, "adminSendConfirmPublish", {
                         items: combinedPreview.length,
@@ -648,16 +962,16 @@ export function AdminSend({
                         programs: selectedCohorts.length,
                       })}
                 </p>
-                <ul className="waka-send-confirm-list">
+                <ul className="waka-adm-send-confirm-pills">
                   {selectedCohorts.map((cohort) => (
-                    <li key={cohort.id}>
+                    <li key={cohort.id} className="waka-adm-pill waka-adm-pill--blue">
                       <span lang={textLang(cohort.name)}>{cohort.name}</span> · {formatPeople(cohort.people)}
                     </li>
                   ))}
                 </ul>
-                {selectedCohorts.length > 1 ? (
-                  <p className="waka-cohort-saver">{say("adminSendOverlapHint")}</p>
-                ) : null}
+                <p className="waka-adm-card-meta">
+                  {selectedCohorts.length > 1 ? say("adminSendOverlapHint") : say("adminSendIndependentHint")}
+                </p>
                 <div className="waka-adm-actions">
                   <button
                     type="button"
@@ -683,60 +997,179 @@ export function AdminSend({
                 </div>
               </div>
             ) : (
-              <div className="waka-adm-actions">
-                <button
-                  type="button"
-                  className="waka-adm-btn waka-adm-btn--primary"
-                  data-act="send-publish"
-                  disabled={busy || !editor.title.trim() || selectedCohorts.length === 0}
-                  onClick={() => requestConfirm("publish")}
-                >
-                  {shareButtonLabel}
-                </button>
-                <button
-                  type="button"
-                  className="waka-adm-btn"
-                  data-act="send-draft"
-                  disabled={busy || !editor.title.trim() || selectedCohorts.length === 0}
-                  onClick={() => requestConfirm("draft")}
-                >
-                  {draftButtonLabel}
-                </button>
-              </div>
+              /* STEP 3: READINESS & SHARE BAR */
+              <section className="waka-adm-card waka-adm-send-footer" data-send-ready-bar>
+                <div className="waka-adm-send-checklist">
+                  <span className={hasPrograms ? "waka-adm-pill waka-adm-pill--emerald" : "waka-adm-pill"}>
+                    {hasPrograms ? `✓ ${say("adminSendReadyProgram")}` : `○ ${say("adminSendNeedProgram")}`}
+                  </span>
+                  <span className={hasTitle ? "waka-adm-pill waka-adm-pill--emerald" : "waka-adm-pill"}>
+                    {hasTitle ? `✓ ${say("adminSendReadyTitle")}` : `○ ${say("adminSendNeedTitle")}`}
+                  </span>
+                  <span className={hasItems ? "waka-adm-pill waka-adm-pill--emerald" : "waka-adm-pill"}>
+                    {hasItems
+                      ? `✓ ${formatMessage(locale, "adminSendReadyItems", { count: combinedPreview.length })}`
+                      : `○ ${say("adminSendNeedItemShort")}`}
+                  </span>
+                </div>
+                <div className="waka-adm-actions">
+                  <button
+                    type="button"
+                    className="waka-adm-btn waka-adm-btn--primary"
+                    data-act="send-publish"
+                    disabled={busy || !readyToSend}
+                    onClick={() => requestConfirm("publish")}
+                  >
+                    {shareButtonLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className="waka-adm-btn"
+                    data-act="send-draft"
+                    disabled={busy || !readyToSend}
+                    onClick={() => requestConfirm("draft")}
+                  >
+                    {draftButtonLabel}
+                  </button>
+                </div>
+                <p className="waka-adm-card-meta">{say("adminSendShareHint")}</p>
+              </section>
             )}
           </div>
 
-          {/* RIGHT COLUMN: LIVE STUDENT PREVIEW */}
-          <aside className="waka-adm-phone" aria-label={say("adminSendPreviewLabel")} data-send-live-preview>
-            <div className="waka-adm-phone-kicker">
-              {previewTarget ? previewTarget.name : say("adminSendPreviewLabel")}
+          {/* RIGHT COLUMN: INTERACTIVE STUDENT PREVIEW */}
+          <aside className="waka-adm-phone-wrap" aria-label={say("adminSendPreviewLabel")} data-send-live-preview>
+            <div className="waka-adm-phone-head">
+              <h2 className="waka-adm-card-title">{say("adminSendPreviewLabel")}</h2>
+              <p className="waka-adm-card-meta">{say("adminSendPreviewExplain")}</p>
             </div>
-            <div className="waka-adm-phone-bubble">
-              {editor.title.trim() ? (
-                <span className="waka-adm-phone-meta" lang={textLang(editor.title)}>
-                  {editor.title.trim()}
-                </span>
-              ) : null}
-              <strong lang={previewFirst?.body ? textLang(previewFirst.body) : undefined}>
-                {previewFirst?.body.trim() || say("adminSendPreviewEmpty")}
-              </strong>
-              {combinedPreview.length > 0 ? (
-                <span className="waka-adm-phone-meta">
-                  {formatMessage(locale, "adminSendPreviewStep", { count: combinedPreview.length })}
-                </span>
-              ) : null}
-            </div>
-            {combinedPreview.slice(1, 4).map((row, idx) => (
-              <div key={row.key} className="waka-adm-phone-card">
-                <span className="waka-adm-card-meta">#{idx + 2}</span>
-                <span lang={textLang(row.body)}>{row.body}</span>
+
+            <div className="waka-adm-phone">
+              <div className="waka-adm-phone-target">
+                {selectedCohorts.length > 0 ? (
+                  <>
+                    <span className="waka-adm-pill waka-adm-pill--blue" lang={textLang(selectedCohorts[0]!.name)}>
+                      {selectedCohorts[0]!.name}
+                    </span>
+                    {selectedCohorts.length > 1 ? (
+                      <span className="waka-adm-pill">
+                        {formatMessage(locale, "adminSendMorePrograms", { count: selectedCohorts.length - 1 })}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="waka-adm-pill">{say("adminSendNoProgramPreview")}</span>
+                )}
               </div>
-            ))}
-            <div className="waka-adm-phone-foot">
-              <span className="waka-adm-pill waka-adm-pill--warm">{say("adminSendPreviewSave")}</span>
-              <span className="waka-adm-pill">{say("adminSendPreviewPass")}</span>
-              <span className="waka-adm-pill">{say("adminSendPreviewThought")}</span>
+
+              {editor.title.trim() || editor.intro.trim() || attachedTalk ? (
+                <div className="waka-adm-phone-intro">
+                  {editor.title.trim() ? (
+                    <strong className="waka-adm-phone-list-title" lang={textLang(editor.title)}>
+                      {editor.title.trim()}
+                    </strong>
+                  ) : null}
+                  {attachedTalk ? (
+                    <span className="waka-adm-card-meta" lang={textLang(attachedTalk.title)}>
+                      {attachedTalk.title}
+                    </span>
+                  ) : null}
+                  {editor.intro.trim() ? (
+                    <p className="waka-adm-card-meta" lang={textLang(editor.intro)}>
+                      {editor.intro.trim()}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="waka-adm-phone-bubble">
+                <strong
+                  className="waka-adm-phone-quote"
+                  lang={previewCard?.body ? textLang(previewCard.body) : undefined}
+                >
+                  {previewCard?.body.trim() || say("adminSendPreviewEmpty")}
+                </strong>
+                {previewCard?.secondaryText?.trim() ? (
+                  <span className="waka-adm-phone-sub" lang={textLang(previewCard.secondaryText)}>
+                    {previewCard.secondaryText.trim()}
+                  </span>
+                ) : null}
+                {previewCard?.attribution?.trim() || (previewCard?.kind === "link" && previewCard.url.trim()) ? (
+                  <span className="waka-adm-phone-meta">
+                    {previewCard.attribution.trim() ? `— ${previewCard.attribution.trim()}` : null}
+                    {previewCard.attribution.trim() && previewCard.kind === "link" && previewCard.url.trim()
+                      ? " · "
+                      : null}
+                    {previewCard.kind === "link" && previewCard.url.trim()
+                      ? previewLinkHost(previewCard.url.trim())
+                      : null}
+                  </span>
+                ) : null}
+                {combinedPreview.length > 0 ? (
+                  <span className="waka-adm-phone-meta" data-preview-step>
+                    {formatMessage(locale, "adminSendPreviewStep", {
+                      current: safePreviewIdx + 1,
+                      count: combinedPreview.length,
+                    })}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="waka-adm-phone-foot" aria-hidden="true">
+                <span className="waka-adm-pill waka-adm-pill--emerald">{say("adminSendPreviewSave")}</span>
+                <span className="waka-adm-pill">{say("adminSendPreviewPass")}</span>
+                <span className="waka-adm-pill waka-adm-pill--violet">{say("adminSendPreviewThought")}</span>
+              </div>
+
+              {combinedPreview.length > 1 ? (
+                <div className="waka-adm-phone-pager">
+                  <button
+                    type="button"
+                    className="waka-adm-btn waka-adm-btn--sm"
+                    data-act="preview-prev"
+                    disabled={safePreviewIdx === 0}
+                    onClick={() => setPreviewIdx((i) => Math.max(0, i - 1))}
+                  >
+                    ‹ {say("adminSendPreviewPrev")}
+                  </button>
+                  <span className="waka-adm-card-meta">
+                    {safePreviewIdx + 1} / {combinedPreview.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="waka-adm-btn waka-adm-btn--sm"
+                    data-act="preview-next"
+                    disabled={safePreviewIdx >= combinedPreview.length - 1}
+                    onClick={() => setPreviewIdx((i) => Math.min(combinedPreview.length - 1, i + 1))}
+                  >
+                    {say("adminSendPreviewNext")} ›
+                  </button>
+                </div>
+              ) : null}
             </div>
+
+            {combinedPreview.length > 1 ? (
+              <ul className="waka-adm-phone-outline" data-preview-outline>
+                {combinedPreview.map((row, idx) => (
+                  <li key={row.key}>
+                    <button
+                      type="button"
+                      className={
+                        idx === safePreviewIdx
+                          ? "waka-adm-phone-outline-btn waka-adm-phone-outline-btn--on"
+                          : "waka-adm-phone-outline-btn"
+                      }
+                      onClick={() => setPreviewIdx(idx)}
+                    >
+                      <span className="waka-adm-send-card-num">#{idx + 1}</span>
+                      <span className="waka-adm-phone-outline-text" lang={textLang(row.body)}>
+                        {previewSummaryLine(row.body)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </aside>
         </div>
       )}

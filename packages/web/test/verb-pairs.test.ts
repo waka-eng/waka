@@ -334,6 +334,8 @@ const REGISTER: Record<string, string> = {
   dismissBroadcastItem: "RULED: passing moves a broadcasted inspiration into Archived, where Save promotes it into Saved",
   createAdminCohortList: "archiveAdminCohortList",
   broadcastToAdminCohorts: "archiveAdminCohortList",
+  extractAdminBroadcastCards:
+    "RULED: stateless draft helper; writes nothing on the server. Replacing existing draft cards offers one-click Undo in the editor, and nothing reaches students until Share is confirmed.",
   addAdminCohortMembers: "removeAdminCohortMember",
   addAdminCohortMembersByProfileIds: "removeAdminCohortMember",
   removeAdminCohortMember: "addAdminCohortMembers",
