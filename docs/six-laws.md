@@ -5780,6 +5780,17 @@ words that were there already, with no model. The same for being hurt by somebod
 the row that one of not wanting to live shows. **Held by** `care-now.db`.
 **Look next** at a phone with no network, where nothing of ours is reached: the words would have to be on it.
 
+### Law 3, again: help was a list of whole phrases (2026-12-30)
+
+"아빠가 때려" was known and "아빠가 술만 마시면 때려", "엄마가 자꾸 때려" and "선배가 만져요" were not. **The class: a list
+of sentences for something everybody says in their own way.** It is now who, what may stand between and what
+is done, in one sentence (`HURT_BY`), beside the phrases that were there, in the one list that chats, 메모 and
+people's chats read. A ball, a game, a doctor, a cat and a film are held out by a table as long as the first.
+Harm with no blow in it is read by shape (`HURT_SHAPES`): a no that was said, a part of the body, the room at night.
+**A list does not carry over.** Each time it was widened it heard all of what it was widened with, and of new
+sentences three in ten. **Held by** `people-hurt`, which also writes down what is missed. **Look next** at the
+writer of a chat's answer, who reads the sentence anyway, and at who is named: 109 is for not wanting to live.
+
 ### Law 1, again: WAKA said it was reading, and it was not (2026-12-30)
 
 At a program's ceiling nothing new is written, and home went on saying "저장한 것끼리 이어 보고 있어요" for the rest of
