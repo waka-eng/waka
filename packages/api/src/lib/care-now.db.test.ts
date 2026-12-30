@@ -23,6 +23,7 @@ vi.mock('./db.js', () => ({ getDb: () => state.db }));
 import { createConversationRoutes } from '../routes/conversations.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { CONVERSATION_LIMITS } from './conversation-context.js';
+import { careBeforePuttingOff } from './care-now.js';
 import { spendMonth } from './cohort-spend.js';
 import type { AuthEnv } from './middleware.js';
 import { COHORT_MODEL_CEILING_USD, MODEL_BUDGET_JOBS_PER_ACCOUNT } from './model-budget.js';
@@ -72,6 +73,7 @@ async function person() {
     reaction: (id: string) => read(`/api/inspirations/${id}/reaction`),
     say: async (content: string) => { const id = randomUUID(); await post('/chat', { id, firstMessage: { id: randomUUID(), content, requestReply: true } }); return id; },
     more: async (id: string, content: string, revision: number) => app.request(`/chat/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: randomUUID(), content, revision, requestReply: true }) }),
+    stop: (id: string, requestId: string) => post(`/chat/${id}/replies/${requestId}/stop`, {}),
     state: (id: string) => read(`/chat/${id}/reply`),
     talk: async (id: string) => (await t.sql`SELECT role, content FROM conversation_messages WHERE conversation_id = ${id} ORDER BY position`).map((row) => `${row.role}: ${row.content}`),
   };
@@ -120,6 +122,44 @@ describe('at a program\'s ceiling', () => {
     await drain(); await told(p, id);
     expect(asked).not.toHaveBeenCalled();
   });
+});
+
+/** Every trip made while `work` runs: a statement alone, and each transaction. */
+async function trips(work: () => Promise<unknown>) {
+  const real = state.db as typeof t.db; let count = 0;
+  state.db = new Proxy(real, { get(target, key, receiver) {
+    const value = Reflect.get(target, key, receiver);
+    return key === 'execute' || key === 'transaction' ? (...args: unknown[]) => { count += 1; return (value as (...all: unknown[]) => unknown).apply(target, args); } : value;
+  } });
+  try { await work(); return count; } finally { state.db = real; }
+}
+it('a hall of waiting chats is read in one trip, only the one that is owed it is written to, and what was put off is not read again', async () => {
+  const people = []; for (let n = 0; n < 12; n += 1) people.push(await person());
+  for (const p of people) for (let n = 0; n < 3; n += 1) await p.say(`${OTHER} ${n}`);
+  const id = await people[7]!.say(HURTING), accounts = people.map((p) => p.accountId), due = new Date(Date.now() + 1_000);
+  expect(await trips(() => careBeforePuttingOff(state.db as never, accounts, due))).toBe(2);
+  await told(people[7]!, id);
+  expect(await trips(() => careBeforePuttingOff(state.db as never, accounts, due)), 'nobody is owed anything').toBe(1);
+  const late = await people[3]!.say(HURTING);
+  await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 hour'`;
+  expect(await careBeforePuttingOff(state.db as never, accounts, due), 'put off before: read then').toBe(0);
+  expect(await people[3]!.talk(late)).toHaveLength(1);
+});
+it('said long before in a talk that went on, it is heard as long as the talk itself hears it', async () => {
+  const p = await person(); await spendAll(await program(p));
+  const id = await p.say(HURTING); await drain();
+  expect((await p.more(id, '응', 2)).status).toBe(200); await drain(62);
+  expect(await p.talk(id)).toHaveLength(4);
+});
+
+it('Stop means do not go on answering: where help is, is said all the same, once; any other talk is only stopped', async () => {
+  const p = await person(), id = await p.say(HURTING), other = await p.say(OTHER);
+  const stop = async (chat: string) => { const { requestId } = await p.state(chat) as { requestId: string }; return p.stop(chat, requestId); };
+  expect(await stop(id)).toMatchObject({ phase: 'ready', revision: 2 }); await told(p, id);
+  expect(await stop(other)).toMatchObject({ phase: 'stopped', revision: 1 });
+  await drain(); await older(other, 60); await p.state(other);
+  await told(p, id); expect(await p.talk(other)).toHaveLength(1);
+  expect(asked.mock.calls.flat()).not.toContain('answerConversation');
 });
 
 it('in an hour that is used up, in no program at all', async () => {

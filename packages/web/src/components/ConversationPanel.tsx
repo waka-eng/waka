@@ -1391,8 +1391,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 WAKA has come over and leans in to what they just said, and the
                 one that stood by its own line above is this one: never two. */}
             {/* THE QUESTION DID NOT COME: one line where it would have stood
-                (law 5, "Trouble has one place"), and the field is free. */}
-            {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
+                (law 5, "Trouble has one place"), and the field is free. Not under
+                WAKA's own word that it is gone, which says the same. */}
+            {openerTrouble&&!gone&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
             {waitingVisible&&!reply.state?.held?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-leans" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={AT_THEIRS}/></span>
