@@ -54,7 +54,6 @@ import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
-import { SavedImageWords } from "./ImageWords";
 import { shownAttachmentLabel } from "../lib/attachment-label";
 import { NotePicture } from "./NotePicture";
 import { carryToSave, lowerSheet } from "../lib/carry";
@@ -1738,18 +1737,14 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                 {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving
                     the picture-saves board) ═══ Each picture at the column's
                     full width, trimmed of the other phone, a tap to see it
-                    whole (`NotePicture`); under it, "THE WORDS I READ" (design
-                    E3/E3′), read off it by the server after the save and quoted
-                    with Fix. The server says who may edit (`canEdit`). A
-                    picture with no readable words stands alone, and nothing is
-                    said about it. */}
+                    whole (`NotePicture`), and nothing under it repeats it
+                    (founder, 2026-12-30: what WAKA reads off a screenshot is
+                    for WAKA). Somebody who cannot see it hears the words as
+                    the picture's description. */}
                 <div className="waka-note-two">
                 <div className="waka-note-seen">
                 {open.attachments.filter(item => item.type === "image").map(item => (
-                  <Fragment key={item.id}>
-                    <NotePicture id={item.id} label={shownAttachmentLabel(locale, item)} locale={locale} size={item.size} />
-                    <SavedImageWords attachmentId={item.id} locale={locale} inline={item.words} />
-                  </Fragment>
+                  <NotePicture key={item.id} id={item.id} label={shownAttachmentLabel(locale, item)} says={item.words?.text} locale={locale} size={item.size} />
                 ))}
                 </div>
                 <div className="waka-note-said">
