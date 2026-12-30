@@ -330,6 +330,18 @@ it('with nothing left it says so lightly, with one easy thing to do, and never t
   if (act_('Not now')) { await act(async () => act_('Not now')!.click()); await settle(); }
   expect(bubble()).toContain('Nothing to say today'); expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Pick my last screenshot']);
 });
+it('a question that has stood first for its three days is not first on a fourth, under any name', async () => {
+  const asks = 'You keep what is about to go quiet.';
+  HUNCH.now = null as never; vi.mocked(listClaims).mockResolvedValue(claim(asks)); hadItsDays(asks);
+  localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1');
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).not.toContain(asks);
+  world.unmount();
+  const next = 'You would rather listen than be heard.', two = claim(asks);
+  vi.mocked(listClaims).mockResolvedValue({ ...two, claims: [...two.claims, { ...two.claims[0]!, id: 'c2', statement: next }] });
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(next); expect(world.container.textContent).toContain('Later');
+});
 it('on the next day their own line goes before the reply WAKA gave it, and WAKA goes on to the reply', async () => {
   const mine = 'Walked home the long way to hear the river.', reply = 'A river is better company than a bus.';
   HUNCH.now = { id: 'h1', body: reply, inspirationIds: ['river'], status: 'pending', said: new Date(Date.now() - 86_400_000).toISOString(), newest: 'h1', others: [] } as never;

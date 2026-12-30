@@ -1881,7 +1881,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      earlier today, when an answer of theirs brought a new line in its place. */
   const claimQueue = useMemo(() => { if (atWall.kind !== 'self') return claimsWaiting;
     /* Nor, before there is one, what the guess says, or what they have just said no to there (2026-12-30). */
-    if (!lead) return claimsWaiting.filter(claim => !isTheSameSentence(claim.statement, hunch ? [hunch.body, ...refusedWords] : refusedWords));
+    if (!lead) { const spent = (words: string) => Number(hadItsDays(stoodHere(storageScope?.profileId ?? null, openingDay())(words)));
+      /* One that has stood first for its days lets the next one waiting have the place. */
+      return claimsWaiting.filter(claim => !isTheSameSentence(claim.statement, hunch ? [hunch.body, ...refusedWords] : refusedWords)).sort((a, b) => spent(a.statement) - spent(b.statement)); }
     const said = [...[lead, ...linesBehind].flatMap(row => row.old ? [row.body, row.old] : [row.body]), ...(topOfMind?.asked ? [topOfMind.asked.closer ?? topOfMind.asked.sentence] : [])];
     const stood = stoodToday(storageScope?.profileId ?? '');
     return claimsWaiting.filter(claim => claim.id !== lead.id && !stood(claim.statement) && !isTheSameSentence(claim.statement, said)); }, [claimsWaiting, lead, linesBehind, atWall.kind, storageScope?.profileId, topOfMind?.asked, hunch, refusedWords]);
@@ -2074,8 +2076,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   }, [ownFieldThere, storageScope]);
   /* WITH NO GUESS TO SAY, WHAT IS ASKED COMES FIRST, UNDER ITS OWN NAME (2026-12-30). The same
      pattern stood on both dots: first bare, with Yes and No, then as "Is this you?". */
+  const askHadItsDays = (statement: string) => hadItsDays(stoodHere(storageScope?.profileId ?? null, openingDay())(statement));
   const asksFirst = !hasLead && !hunch && canOfferReview && hunchAsked && !askedPrinciple && !intro.stage && claimQueue.some(claim => claim.status === 'emerging')
-    && !(claimQueue[0] && hadItsDays(stoodHere(storageScope?.profileId ?? null, openingDay())(claimQueue[0].statement)));
+    && !(claimQueue[0] && askHadItsDays(claimQueue[0].statement));
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     if (stillDays) return ['reading', ...keptStands.filter(row => !row.after).map(keptKey)];
@@ -9750,7 +9753,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
-  const tentativeClaim = !standingAsAgent && !lead && !stillDays ? claimQueue.find(claim => claim.status === 'emerging') ?? null : null;
+  const tentativeClaim = !standingAsAgent && !lead && !stillDays ? claimQueue.find(claim => claim.status === 'emerging' && !askHadItsDays(claim.statement)) ?? null : null;
   const [answering, setAnswering] = useState(false);
   const [answerFailed, setAnswerFailed] = useState(false);
   /* Yes / Not really: the same verdict the review sends, then the claim
