@@ -20,7 +20,9 @@ in the real app, in five phone-sized browsers (two of them 360 wide) and one on 
 desk. Walked line by line on 2026-12-30, 390 wide in Korean: one on a slow
 connection, one who signed up inside KakaoTalk's browser, one who lost the net
 halfway through ten pictures, one who said 나중에 and changed their mind, and the
-sheets of `pick-of-three.md`. Not walked: Google sign-in and a real phone.
+sheets of `pick-of-three.md`. Walked once more that evening, after home, the chat,
+내 영감 and the faces changed: five on phones 390x664 and a laptop, and the organizer.
+Not walked: Google sign-in and a real phone.
 
 **One sheet for the day, in Korean, to print:** `january-10-print.html`, beside
 this file. It says when; this page says why.
@@ -112,7 +114,8 @@ trying again.
 5. **Go back to the program's page and press 링크 복사** beside 참여 링크, then send
    it to yourself. Until someone joins, **참여한 사람** says 아직 아무도 없어요. Leave
    만남, 소모임, 공유 모음 and 조, 버스, 투어 alone, that day too: 만남 제안하기 puts one
-   student's name in front of another at once and cannot be taken back.
+   student's name in front of another at once and cannot be taken back, and a
+   공유 모음 stands first on every phone, in front of what WAKA said to each of them.
 6. **Join as a sixth person.** On a second phone, or a private window with
    another Google account: open the link, press **계정 만들기**, sign in, read the
    notice, write a name, press **읽었어요. 참여할게요**. Open the same link again: it says **이미 참여했어요**.
@@ -154,13 +157,13 @@ have been stuck for a full minute; then help, and write "stuck" with the place.
 
 | | Say only this | Watch for | What you should see |
 | --- | --- | --- | --- |
-| 1. First look | "편하게 써 보세요." | What they press first. What they ask out loud. | |
-| 2. Save | "요즘 마음에 남은 스크린샷 하나를 저장해 보세요." | Seconds from the picture to saved. **Stop at the first words WAKA says about having it** ("사진은 여기 넣어 둘게요." or "저장했어요"), not at the line that follows. | Then a line about it, with 더 들어보기 under it. |
+| 1. First look | "편하게 써 보세요." | What they press first. What they ask out loud. | "캡처든 누가 한 말이든, 하나만 저장해 볼래요?" and 마지막 캡처 고르기. |
+| 2. Save | "요즘 마음에 남은 스크린샷 하나를 저장해 보세요." | Seconds from the picture to saved. **Stop at the first words WAKA says about having it** ("사진은 여기 넣어 둘게요." or "저장했어요"), not at the line that follows. | Then a line about it, with five small faces and 더 들어보기 under it. Do not explain the faces. If they press one, write which; pressing it again at the bubble's corner takes it back. |
 | 3. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요." and a small light over the bar while it is off. They can go on saving. Then the light rises and it says "기다리던 걸 저장했어요." |
 | 4. A talk | "WAKA가 한 말로 이야기해 보세요." Three minutes. **Before the ten pictures**: after them a reply may wait an hour. | Who brings the next thought, them or WAKA. | 더 들어보기, or the round 대화 at the bottom right, opens the chat. |
-| 5. Ten at once | Back on home (**<**, bottom left). "오늘 찍은 것 열 개를 한 번에 넣어 보세요." Different things, not ten of one. | Whether all ten are there. | "가져오는 중이에요…", in the bubble or over the bar, then "저장했어요". Then 내 영감 (bottom left) has ten more. |
+| 5. Ten at once | Back on home (**<**, bottom left). "오늘 찍은 것 열 개를 한 번에 넣어 보세요." Different things, not ten of one. | Whether all ten are there. | "가져오는 중이에요…", in the bubble or over the bar, then "저장했어요". Then 내 영감 (bottom left) has ten more. The name beside it, 1월 10일, is the program's talks and holds nothing of theirs. |
 | 6. The answer | Nothing. Wait two minutes. | Whether they press WAKA, and what they do next. | **What WAKA said before may still be standing.** Something new behind it is one more small dot under WAKA; a press of WAKA shows it. One line about several saves together, not ten; or nothing new at all, and that is written down too. If they never press, write that. |
-| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day is written. **Nothing on home says so that night.** The next day it is one small dot under WAKA, for that day. Do not mention it; if they find it first, write that. |
+| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day is written. **Nothing on home says so that night.** The next day it is one small dot under WAKA, for that day, named 어젯밤. Somebody who saved nothing after joining has none, and after ten pictures at eight it is written later than nine. Do not mention it; if they find it first, write that. |
 | 8. Next morning, first | `pick-of-three.md`, **before** they open WAKA. | Which of the three they pick. | A person WAKA has only guessed about ("아직은 짐작") has no sheet: skip, and write "no line". |
 | 9. Then | "오늘도 저장할 것 같아요?" | Yes or no, their first answer. | |
 | 10. Last | "설정에서 '프로그램'을 열고, '내 이번 주'를 눌러서 하고 싶은 대로 해 보세요." In the browser they used yesterday. | Whether they ask for their week in one sentence, and which answer they press. | Last night's line, or 이번 주를 한 문장으로 정리하기 (with two dots under WAKA, it is behind the second). The answers are 맞아요 / 어느 정도는요 / 나랑은 달라요, and after either of the first two, 알던 거예요 / 처음 알았어요. |

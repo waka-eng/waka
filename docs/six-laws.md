@@ -328,6 +328,13 @@ without a word said what it was: the cog, the "<", the search, the ⋯, the tool
 press has its own name as its tooltip; a dimmed one's tooltip is the reason.
 **Held by** `desk-walk`. **Look next** at any new press drawn as an icon.
 
+### January 10 walked again: three presses that did not do what they said (2026-12-30)
+
+Once a face was pressed on a guess, no dot under WAKA did anything. The microphone
+on a talk's page led to an empty note. 내 영감 opened the program they last looked at.
+Each was a part that worked alone and failed one press after another, so a walk goes
+on past the press that worked.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
