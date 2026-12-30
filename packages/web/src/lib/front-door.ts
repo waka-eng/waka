@@ -51,6 +51,11 @@ export function standInFront(): HTMLElement {
 }
 /** Told when the hello has been taken away. */
 export function whenGone(then: () => void): void { gone = then; }
+
+let page: Promise<unknown> = Promise.resolve();
+/** What the page a press opens is made of; everything the app only wants later waits for it. */
+export function firstThisPage(coming: Promise<unknown>): void { page = coming.catch(() => undefined); }
+export const pageIsHere = (): Promise<unknown> => page;
 export const helloStands = (): boolean => standing;
 
 export function goThrough(next: Way): void { way = next; say(); }

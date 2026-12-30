@@ -21,7 +21,7 @@ import { CreatureStage } from "./components/onboarding/CreatureStage";
 import { OnboardingIntro } from "./components/onboarding/OnboardingIntro";
 import { HOP_MS } from "./character/hop";
 import { dressDoor, dressed, dressLater } from "./lib/dress";
-import { goThrough, letIn, standInFront, whenGone, type Way } from "./lib/front-door";
+import { firstThisPage, goThrough, letIn, standInFront, whenGone, type Way } from "./lib/front-door";
 import { watchForHomeScreen } from "./lib/home-screen";
 import { applyDocumentLocale, readStoredLocale, speaks, writeStoredLocale, type SupportedLocale } from "./lib/i18n";
 import "./lib/i18n/hello-words";
@@ -58,7 +58,12 @@ let app: Promise<unknown> | null = null, here = false;
 const opensNow = () => here && speaks(readStoredLocale());
 let door: Promise<unknown> | null = null;
 /** One that did not come is asked for again at the next press. */
-const bringApp = () => (app ??= Promise.all([door ??= dressDoor(window.__wakaHello!.door), import("./main"), import("./components/onboarding/Welcome"), bringWords(readStoredLocale()), nextLetters()]).then(() => { here = true; void dressed(); }).catch((error: unknown) => { app = null; throw error; }));
+function bringApp(): Promise<unknown> {
+  if (app) return app;
+  const all = Promise.all([door ??= dressDoor(window.__wakaHello!.door), import("./main"), import("./components/onboarding/Welcome"), bringWords(readStoredLocale()), nextLetters()]);
+  firstThisPage(all);
+  return app = all.then(() => { here = true; void dressed(); }).catch((error: unknown) => { app = null; throw error; });
+}
 
 /* A PRESS ENDS IN THE PAGE IT OPENS, IN ONE RELOAD THAT BRINGS IT ALONG, OR IN A
    SENTENCE (2026-12-30). Never in a button that waits for good, never in the
@@ -162,7 +167,7 @@ async function open(): Promise<void> {
   root.render(<StrictMode><Hello going={going} onWay={(way) => pressedThrough(way)} /></StrictMode>);
   /* After it is on the screen, and never beside it. */
   requestAnimationFrame(() => setTimeout(() => {
-    void bringApp().then(() => window.__wakaHello?.faces(), () => undefined);
+    void bringApp().then(dressed).then(() => window.__wakaHello?.faces(), () => undefined);
   }, 0));
 }
 

@@ -53,7 +53,7 @@ import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
-import { letIn, useWayThrough } from './lib/front-door';
+import { letIn, pageIsHere, useWayThrough } from './lib/front-door';
 import { dressed } from './lib/dress';
 import { bringTheRest, bringWords, wordsForThisVisit } from './lib/i18n/words';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
@@ -63,7 +63,7 @@ import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // layer order below. The files' own rules follow the page: without them the
 // words stand in the device's face, on the same lines.
 import "./styles/fonts.css";
-void import("./styles/font-files.css").catch(() => undefined);
+void pageIsHere().then(dressed).then(() => import("./styles/font-files.css")).catch(() => undefined);
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
 // move without silently restoring bundle-order precedence.
@@ -204,7 +204,7 @@ function OnboardingRoute() {
      three questions' page and home were asked for only once the server had said
      yes, and on a hall's line home alone was three seconds more. */
   const newcomer = !isLoading && !isAuthenticated && !unanswered;
-  useEffect(() => { if (newcomer) void openWelcome().then(() => Promise.all([dressed(), openOnboarding()])).then(openHome).catch(() => undefined); }, [newcomer]);
+  useEffect(() => { if (newcomer) void pageIsHere().then(() => Promise.all([dressed(), openOnboarding()])).then(openHome).catch(() => undefined); }, [newcomer]);
   if (isLoading) return <LoadingHome />;
   if (!isAuthenticated && unanswered) return <NotReached askAgain={askAgain} />;
   if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;
