@@ -48,6 +48,7 @@ import NotHere from "./pages/NotHere";
 import LoginPage from "./pages/Login";
 import { legalPaths } from "./components/LegalLinks";
 import { MobileShell } from './components/MobileShell';
+import { CardGate } from './components/CardGate';
 import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
@@ -129,6 +130,9 @@ const ShareSetup = lazy(() => import("./pages/ShareSetup"));
 const PasswordFirst = lazy(() => import("./pages/PasswordFirst"));
 /* Each is in the build only where it is asked for (`vite.config.ts`); elsewhere neither the page nor its address is there. */
 const SeasonFilm = import.meta.env.VITE_SEASON_FILM === "1" ? lazy(() => import("./pages/SeasonFilm")) : null;
+const WakaCard = import.meta.env.VITE_WAKA_CARD === "1" ? lazy(() => import("./pages/WakaCard")) : null;
+/* While somebody else holds the phone their card stands in front of every address. */
+const InFront = import.meta.env.VITE_WAKA_CARD === "1" ? CardGate : React.Fragment;
 const FilmTry = import.meta.env.VITE_FILM_TRY === "1" ? lazy(() => import("./pages/FilmTry")) : null;
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
 const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
@@ -248,6 +252,7 @@ if (returnPageAttempt() !== null) {
         <MobileShell />
         <WeekOutboxFlush />
         <ArchiveRecordingBoundary>
+        <InFront>
         <Routes>
           {MobileChecks && <Route path="/mobile-check" element={<Suspense fallback={null}><MobileChecks /></Suspense>} />}
           {/* EVERY ROUTE HAS A CRASH BOUNDARY, not only home. A render error
@@ -321,6 +326,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/share-setup" element={<RequireAuth cohortPlace><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
           {SeasonFilm ? <Route path="/season-film" element={<RequireAuth><SurfaceBoundary surface="the film of a season"><Suspense fallback={<LoadingHome />}><SeasonFilm /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
+          {WakaCard ? <Route path="/card" element={<RequireAuth><SurfaceBoundary surface="their card"><Suspense fallback={<LoadingHome />}><WakaCard /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
           {FilmTry ? <Route path="/season-film/try" element={<SurfaceBoundary surface="trying the film on this phone"><Suspense fallback={<LoadingHome />}><FilmTry /></Suspense></SurfaceBoundary>} /> : null}
           <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together" element={<RequireAuth><SurfaceBoundary surface="together"><Suspense fallback={<LoadingHome />}><Together /></Suspense></SurfaceBoundary></RequireAuth>} />
@@ -430,6 +436,7 @@ if (returnPageAttempt() !== null) {
               used to draw home, or the first-run hello, without a word */}
           <Route path="*" element={<SurfaceBoundary surface="an address with nothing at it"><NotHere /></SurfaceBoundary>} />
         </Routes>
+        </InFront>
         </ArchiveRecordingBoundary>
       </AuthProvider>
     </BrowserRouter>
