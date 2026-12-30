@@ -98,3 +98,5 @@
 @keyframes wf-sway { 35% { transform: rotate(-9deg); } 75% { transform: rotate(6deg); } }
 @keyframes wf-aside { 35%, 60% { transform: translate(2.5px, -1.5px); } }
 @keyframes wf-shake { 20% { transform: rotate(-13deg); } 45% { transform: rotate(11deg); } 70% { transform: rotate(-6deg); } }
+/* On the card WAKA stands lower and has no light under it to clear. */
+.waka-card .waka-under-flow { margin-top: var(--sp-16); }

@@ -12325,7 +12325,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 </> : settlesToSaved ? <>
                   <span className="jar-char-bubble-reading waka-kept-over">{savedWord}</span>
                 </> : <>
-                {savedUp && keptMoment && keptMoment.kind !== 'looking' ? <span className="jar-char-bubble-of">{say(keptMoment.kind === 'ask' ? 'kindQuestion' : keptMoment.kind === 'thought' ? 'kindFromSave' : keptMoment.why ? 'kindTwo' : 'kindBefore')}</span> : null}
+                {savedUp && keptMoment && keptMoment.kind !== 'looking' && keptMoment.kind !== 'help' ? <span className="jar-char-bubble-of">{say(keptMoment.kind === 'ask' ? 'kindQuestion' : keptMoment.kind === 'thought' ? 'kindFromSave' : keptMoment.why ? 'kindTwo' : 'kindBefore')}</span> : null}
                 <span className="jar-char-bubble-reading">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
