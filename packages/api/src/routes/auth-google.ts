@@ -57,6 +57,7 @@ import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { createSessionRow, describeUserAgent } from "../lib/session.js";
 import { MOBILE_BINDING_COOKIE, readMobileBinding, issueMobileCode, mobileCallback } from '../lib/mobile-handoff.js';
 import { cookieSession, keepGuestAccount, type KeepOutcome } from "../lib/first-visit.js";
+import { inviteIn } from "../lib/program-invite.js";
 import { POST_LOGIN_PATH as SHARED_POST_LOGIN_PATH, providerLanding, safeReturnTo } from "../lib/return-to.js";
 import { wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import type { AuthenticatedSession } from "../lib/session.js";
@@ -548,6 +549,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
     reproveOnSubject: 'always',
     name: claims.name ?? '', avatarUrl: claims.picture ?? null, preferredLocale,
     admission: () => readOAuthSignupGrant(c, 'google', stateFromUrl, pkceCookie),
+    invite: inviteIn(returnTo),
   });
   if (!resolved.ok && resolved.reason === 'password_first') {
     /* they made this account with a password: nothing is changed, no session,

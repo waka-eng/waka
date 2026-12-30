@@ -2181,9 +2181,10 @@ the words already in the chat, with no model:
   fails with the model. Words of not living (`wearyTalk`) and of being hurt by somebody
   (`readWords().help`, the list people's chats read) are answered then by code: `setAside(null)`
   or `helpText`, no model and no spend. Said (1) in the drain, before waiting work is put
-  off; (2) when a worker ends without an answer; (3) by `GET /:id/reply`, when the answer is
+  off, all chats read in one trip; (2) when a worker ends without an answer; (3) by `GET /:id/reply`, when the answer is
   put off, failed, not begun after 5 s or unwritten after 15 s, so it needs no worker; (4) in
-  the message's own write when it is one too many in a minute. It takes the ordinary answer's
+  the message's own write when it is one too many in a minute; (5) when they press Stop,
+  which is about the answer and not about help. It takes the ordinary answer's
   place, so nobody is answered twice.
 - **Worn out, or not living** (`lib/weary-words.ts`, 2026-12-30). `plain` is the
   line above. `unsure` ("다 끝내고 싶어") sets the job aside too, stays with what
