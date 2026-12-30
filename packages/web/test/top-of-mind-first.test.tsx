@@ -321,7 +321,7 @@ describe('whatever the reading holds', () => {
 
 /* Found on a walk of a month (2026-12-29): a dot pressed as the line before it ran out of its
    six seconds, and the first line came up for a moment before the one that was pressed. */
-it('a dot pressed as the line before it is about to go back brings up its own line, never the first in between', async () => {
+it('a dot pressed long after the one before it brings up its own line, never the first in between, and stays', async () => {
   const proto = Element.prototype as unknown as { animate?: unknown }, had = proto.animate; proto.animate = () => undefined;
   try {
     const says = SAYS['ko-KR'];
@@ -333,6 +333,6 @@ it('a dot pressed as the line before it is about to go back brings up its own li
     await act(async () => dots()[2]!.click());
     const seenAt = new Set<number>(); for (let gone = 0; gone < 1000; gone += 20) { await wait(20); seenAt.add(at()); }
     expect([...seenAt]).toEqual([1, 2]);
-    await wait(6200); expect(at(), 'and it goes back in its own time').toBe(0);
+    await wait(6200); expect(at(), 'it went back by itself (founder, 2026-12-30: only their press turns it)').toBe(2);
   } finally { if (had) proto.animate = had; else delete proto.animate; }
 });

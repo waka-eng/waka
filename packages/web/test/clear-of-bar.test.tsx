@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
-/** WAKA steps up by what is missing under it, once, and a dot does not move it back. Replaces nothing: sizes are given to the elements by hand. */
+/**
+ * WAKA steps up by what is missing under it, once, and a dot does not move it back.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. A page here has no sizes, so the test gives them to the elements by hand.
+ */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { useRoomUnder } from '../src/lib/room-under';
+import { useClearOfBar } from '../src/lib/clear-of-bar';
 
 let root: Root; const steps = vi.fn();
 const sized = (node: Element, top: number, height: number) => { Object.defineProperties(node, { offsetTop: { value: top, configurable: true }, offsetHeight: { value: height, configurable: true } }); };
-function Stand({ acts, least }: { acts: HTMLElement; least: number }) { useRoomUnder(acts, least, steps); return null; }
+function Stand({ acts, least }: { acts: HTMLElement; least: number }) { useClearOfBar(acts, least, steps); return null; }
 beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; steps.mockClear();
   document.body.innerHTML = '<div class="waka-under" style="--jar-char:100px"><div class="waka-under-acts"></div></div><div class="waka-home-bar-row"></div><main></main>';
   document.querySelector('.waka-under')!.getBoundingClientRect = () => ({ top: 316 - (steps.mock.calls.at(-1)?.[0] ?? 0) * 100 }) as DOMRect;

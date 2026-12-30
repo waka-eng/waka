@@ -2,7 +2,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. It is a pure function.
  */
 import { expect, it } from 'vitest';
-import { asksOrOffers, guessAsks, tellsToDo } from '../src/lib/line-asks';
+import { lineKind, asksOrOffers, guessAsks, tellsToDo } from '../src/lib/line-asks';
 
 it.each([
   '서점을 하고 싶은데 걸리는 건 돈이고, 책 추천은 이미 통했어요.',

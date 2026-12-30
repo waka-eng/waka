@@ -69,7 +69,7 @@
 @media (max-height: 610px) and (max-width: 599px), (min-height: 501px) and (max-height: 610px) { .jar-char-lines { translate: 0 calc(-1 * var(--sp-8)); } }
 @media (max-height: 610px) { .waka-under { --lift: 16px; } }
 /* MEASURED (2026-12-30) at 390x664: the middle word ends 164 under WAKA's middle, and the way on stands under it. Where
-   the bar is nearer than that, WAKA steps up by what is missing (`lib/room-under`). */
+   the bar is nearer than that, WAKA steps up by what is missing (`lib/clear-of-bar`). */
 /* A phone on its side. MEASURED at 844x390: WAKA stands left of its bubble and 110px over the bar, so what to do
    stands on its far side and the smile, nearly flat, under the bubble. */
 @media (max-height: 500px) and (min-width: 600px) {
@@ -116,7 +116,7 @@
 [data-larger] .waka-under:has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts { opacity: 0; visibility: hidden; }
 @media (max-height: 500px) and (min-width: 600px) { .waka-under:has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts { opacity: 0; visibility: hidden; } }
 
-/* Larger text, and no room for it under the faces (`lib/room-under`): it waits for the press, and has their place. */
+/* Larger text, and no room for it under the faces (`lib/clear-of-bar`): it waits for the press, and has their place. */
 .waka-under[data-way-waits]:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { visibility: hidden; }
 .waka-under.waka-under[data-way-waits]:has(> .waka-feel-says > span) > .waka-under-acts > .jar-char-bubble-acts { top: calc(100px - var(--lift) / 2); }
 
