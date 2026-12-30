@@ -91,17 +91,17 @@ export const mayComeBack = (profileId: string): SQL => sql`(NOT ${goneQuiet(prof
 const holds = async (db: Pick<Db, 'select'>, profileId: string): Promise<Set<string | null>> => new Set((await db.select({ id: broughtBack.inspirationId }).from(broughtBack)
   .where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.answer, 'picked')))).map(row => row.id));
 
-export interface Program { groupId: string; first: Date; last: Date; /** Five in the morning after the last talk, where the program is. */ home: Date; zone: string }
+export interface Program { groupId: string; name: string; first: Date; last: Date; /** Five in the morning after the last talk, where the program is. */ home: Date; zone: string }
 
 /** The program of theirs that ended last, as its schedule stands now. A talk that runs past midnight is still that evening's. */
 export async function lastProgram(db: Pick<Db, 'execute'>, profileId: string, now: Date): Promise<Program | null> {
-  const [row] = await db.execute(sql`SELECT id, zone, first, last, (((last - interval '5 hours') AT TIME ZONE zone)::date + 1 + time '05:00') AT TIME ZONE zone AS home FROM (
-    SELECT g.id, coalesce(g.timezone, 'Asia/Seoul') AS zone, min(m.starts_at) AS first, max(m.ends_at) AS last
+  const [row] = await db.execute(sql`SELECT id, name, zone, first, last, (((last - interval '5 hours') AT TIME ZONE zone)::date + 1 + time '05:00') AT TIME ZONE zone AS home FROM (
+    SELECT g.id, g.name, coalesce(g.timezone, 'Asia/Seoul') AS zone, min(m.starts_at) AS first, max(m.ends_at) AS last
       FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
       JOIN group_moments m ON m.group_id = g.id AND m.removed_at IS NULL
       WHERE gm.profile_id = ${profileId}::uuid AND gm.role = 'member' GROUP BY g.id) week
-    WHERE last <= ${now.toISOString()}::timestamptz ORDER BY last DESC LIMIT 1`) as unknown as Array<{ id: string; zone: string; first: string | Date; last: string | Date; home: string | Date }>;
-  return row ? { groupId: row.id, zone: row.zone, first: new Date(row.first), last: new Date(row.last), home: new Date(row.home) } : null;
+    WHERE last <= ${now.toISOString()}::timestamptz ORDER BY last DESC LIMIT 1`) as unknown as Array<{ id: string; name: string; zone: string; first: string | Date; last: string | Date; home: string | Date }>;
+  return row ? { groupId: row.id, name: row.name, zone: row.zone, first: new Date(row.first), last: new Date(row.last), home: new Date(row.home) } : null;
 }
 
 export interface BroughtItem { id: string; words: string; savedAt: string; answer: BroughtBackAnswer | null }
@@ -110,6 +110,8 @@ export interface BroughtBackView {
   /** The program it is of; null for `alone`. */
   groupId: string | null;
   items: BroughtItem[];
+  /** `week` only: what the program is called, so the question says which week it is of. */
+  program?: string;
   /** `week` only: the week's reading as it stands, or null where one can be asked for. */
   reading?: Pick<WeekReadingView, 'id' | 'body' | 'verdict' | 'novelty'> | null;
 }
@@ -197,7 +199,7 @@ async function ofProgram(db: Reader, profileId: string, program: Program, daysHo
     if (mine.some(row => row.shownAt < today)) return null;
     if (reading) return reading.verdict ? null : { ...base, items: [], reading: { id: reading.id, body: reading.body, verdict: null, novelty: null } };
     /* Nothing is written for them unasked: the press asks, as it does on their week's own page. */
-    return (await weekSaves(db, profileId, program.groupId)).length >= WEEK_READING_MIN_SAVES ? { ...base, items: [], reading: null } : null;
+    return (await weekSaves(db, profileId, program.groupId)).length >= WEEK_READING_MIN_SAVES ? { ...base, program: program.name, items: [], reading: null } : null;
   }
   if (kind === 'quiet') {
     const shown = mine[0];

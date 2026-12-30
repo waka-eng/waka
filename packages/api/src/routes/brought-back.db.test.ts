@@ -147,7 +147,7 @@ describe('the first day back', () => {
   });
   it('one they answered already is not said again; with none written they can ask for it, if there is a week to read', async () => {
     const { who, groupId, wish, garage } = await student();
-    now = after(0); expect(await stands(who)).toMatchObject({ kind: 'week', reading: null });
+    now = after(0); expect(await stands(who)).toMatchObject({ kind: 'week', program: '겨울 프로그램', reading: null });
     await read(groupId, who, [wish], 'true'); expect(await stands(who)).toBeNull();
     await t.sql`DELETE FROM week_readings WHERE profile_id = ${who.profileId}`; await t.sql`DELETE FROM inspirations WHERE id = ${garage}`;
     expect(await stands(who)).toBeNull();
