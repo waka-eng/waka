@@ -37,6 +37,7 @@ import { keepTender, loadLiftable } from './tender.js';
 import { readTonightLine } from './tonight-line.js';
 import { readWeekReading, weekReadingDue } from './week-reading.js';
 import { TRY_ASKS } from '../../../web/src/lib/tried-today.js';
+import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 import { openingSubjectHash } from './chat-openings.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 
@@ -381,5 +382,27 @@ describe('what they felt at a thought keeps nothing of it on home', () => {
     await judge(p, chair, true);
     expect(await tried()).toEqual({ id: chat, said: null });
     expect(await lastTalk(t.db as never, p)).toBeNull();
+  });
+
+  it.each(['a guess', 'a pattern over three', 'a pattern over one'])('a talk begun on %s still opens on its words after a yes, and after a no as long as what it was begun on reads as it did', async how => {
+    const guess = how === 'a guess', p = await person(), chair = await save(p, guess ? '' : 'his chair by the window', 9), others = [await save(p, 'two cups by the kettle', 8), await save(p, 'the spare key', 7)];
+    if (guess) await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status,enrichment_text) VALUES (${p},${chair},'image','/invented',${randomUUID()},'image/png','ready','Image: A chair by the window.')`;
+    const id = guess ? (await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids) VALUES (${p},${GUESS},${[others[0]!, chair]}) RETURNING id`)[0]!.id as string
+      : await signalOn(p, GUESS, how === 'a pattern over one' ? [chair] : [chair, ...others]);
+    if (guess) await t.sql`INSERT INTO line_reactions(profile_id,hunch_id,body_revision,kind) VALUES (${p},${id},1,'try')`;
+    const begin = async () => { for (const first of [chair, ...others]) { const made = await prepareConversationOpening(t.db as never, p, { locale: 'en-US', text: GUESS, source: { kind: 'inspiration', id: first, hunch: id } } as never); if (made) return made as { source: { id: string }; supports: { id: string }[] }; } return null; };
+    const talk = (await begin())!, opens = async (who = p) => resolveConversationOpening(t.db as never, who, talk), WORDS = { available: true, ask: GUESS };
+    expect(await opens()).toMatchObject(WORDS);
+    await judge(p, chair, true);
+    expect(await opens()).toMatchObject(WORDS);
+    if (how !== 'a pattern over three') expect(await begin()).toBeNull();
+    expect(await opens(await person())).toMatchObject({ available: false });
+    /* A photo alone is judged again with an answer; typed words only once they are edited, and a talk begun on the old ones says so, truly. */
+    if (guess) await t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${p},${chair},'What of it?','the one for the shop window')`;
+    else await t.sql`UPDATE inspirations SET text='a chair for the shop' WHERE id=${chair}`;
+    await judge(p, chair, false);
+    expect(await verdict(chair)).toBe(false);
+    const edited = !guess && [talk.source, ...talk.supports].some(row => row.id === chair);
+    expect(await opens()).toMatchObject(edited ? { available: false } : WORDS);
   });
 });
