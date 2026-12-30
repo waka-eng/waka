@@ -1105,7 +1105,8 @@ it('admits the optimistic message and stable wait cue before a delayed save ackn
    its place"): no bubble over it and no second, smaller creature over the
    transcript. The field asks the question; once something is sent the
    creature is gone and the page is the conversation. */
-it('stands the creature in the middle of an empty chat, the field asking, and takes it away once something is sent',async()=>{
+/* 2026-12-29: and it stays, small, over their first words, as it does in a chat opened from home. */
+it('stands the creature in the middle of an empty chat, the field asking, and small at its head once something is sent',async()=>{
   await act(async()=>root.render(<ConversationPanel key="empty" scope={scope} id={null} locale="en-US" onChoose={choose} onClose={vi.fn()}/>));await tick(0);
   expect(host.querySelector('.chat-creature[data-empty] .waka-companion, .chat-creature[data-empty] > *'),'the empty chat has no creature').toBeTruthy();
   expect(host.querySelector('.chat-creature-says'),'a bubble stands over the creature').toBeNull();
@@ -1115,7 +1116,8 @@ it('stands the creature in the middle of an empty chat, the field asking, and ta
      one bar. It is "Write here" in every state now. */
   expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder'),'the bar has a second placeholder').toBe('Write here');
   await type('Something');await click('Send');await tick(0);
-  expect(host.querySelector('.chat-creature'),'the creature stayed after a send').toBeNull();
+  expect(host.querySelector('.chat-creature'),'the creature stayed in the middle after a send').toBeNull();
+  expect(host.querySelectorAll('.chat-messages > .chat-lead-who:first-child'),'WAKA was gone once something was sent').toHaveLength(1);
   expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder')).toBe('Write here');
   expect(host.querySelector('.chat-creature-says'),'the bubble stayed over the transcript').toBeNull();
 });

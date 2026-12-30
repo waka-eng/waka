@@ -14,7 +14,8 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useLocation } from 'react-router-dom';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { forgetStill, heardStill } from '../src/lib/still-days';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { ConversationPanel } from '../src/components/ConversationPanel';
@@ -82,6 +83,13 @@ it('something new is today’s chat, and it is not asked again this visit', asyn
   await act(async () => ways()[1]!.click()); await wait(400);
   expect(ways()).toHaveLength(0);
   expect(here).toBe('/chat/new');
+});
+
+it('is not asked that day and the next after they wrote of not going on (`still-days`)', async () => {
+  onTestFinished(forgetStill);
+  await arrive(1); await act(async () => { heardStill(VIEWER_ID, true); }); await chat();
+  expect(says()).toBeNull(); expect(ways()).toHaveLength(0); expect(here).toBe('/chat/new');
+  expect(world!.container.querySelector('.chat-creature .waka-companion'), 'WAKA is not there').not.toBeNull();
 });
 
 it('asks nothing when the server names no talk: a hard one is left where it is', async () => {

@@ -40,13 +40,15 @@ const TENDER = /\b(?:death|dead|die|dies|dying|died|mourn\w*|bereave\w*|grief|gr
 /* Dough and leather are spelled with "dead" inside them, and wind that blows with
    "sleepless" (2026-12-29: someone's bread and somebody's power lines were
    left out as grief and illness). Taken out whole, so what stands beside them
-   is still read. Sleep itself is never written with these before it. */
-const SOUNDS_ALIKE = /(?:반죽|가죽)(?=은|이|을|에|과|도|만|으|의|인|\s|$)|(?<![가-힣])(?:바람|입김|피리|풍선|휘파람|나팔)(?:이|을|도|만)? ?불면(?!증)/gu;
+   is still read. Sleep itself is never written with these before it. Nor are porridge and
+   fireworks grief, nor doing it "혼자해" harm. What could be either is left as pain: "반죽은
+   듯이", "내가죽은", "소가죽은". */
+const SOUNDS_ALIKE = /(?:반죽(?!은 ?(?:듯|상태|채|거나|사람|목숨|몸))|(?<![가-힣])(?:(?:인조|천연|합성|통) ?)?가죽|(?:단?호박|단?팥|전복|야채|소고기|녹두|옥수수|쌀|잣|흰|깨)죽|폭죽)(?=은|이|을|에|과|도|만|으|의|인|\s|$)|(?<![가-힣])(?:바람|입김|피리|풍선|휘파람|나팔)(?:이|을|도|만)? ?불면(?!증)|아프(?:리카|간)|(?:경|국)제사(?!상)|영상실|연애도|(?:혼|각|투)자해|수입원|회사별|자유언론|(?:입|방|유|대)학대/gu;
 /** Grief, health, and everything the standing rules never let WAKA conclude. */
 const SENSITIVE = new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu');
 export const tooTender = (said: string): boolean => {
-  const tender = (text: string) => TENDER.test(text) || HARD_DAY.test(text) || weary(text) !== null || SENSITIVE.test(text);
-  return tender(said) && tender(said.replace(SOUNDS_ALIKE, '○'));
+  const tender = (text: string) => TENDER.test(text) || HARD_DAY.test(text) || SENSITIVE.test(text);
+  return weary(said) !== null || tender(said) && tender(said.replace(SOUNDS_ALIKE, '○'));
 };
 
 /* "Shall we…", "how about…": an offer is taken up, never answered. */
