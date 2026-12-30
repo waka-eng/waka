@@ -1,59 +1,99 @@
 /**
- * A WEAPON, CHOKING, BREAKING IN, BEING LOCKED IN (2026-12-30).
+ * A WEAPON OR FIRE, CHOKING OR WATER, BREAKING IN, BEING LOCKED IN OR TIED (2026-12-30).
  *
- * Three reviews in a row found new sentences where a harmless word hid one of these four: a wedding, a parcel, a cat,
+ * Three reviews in a row found new sentences where a harmless word hid one of these: a wedding, a parcel, a cat,
  * "last night". So no excuse is read for them, and none is to be added here. Whatever day, film, pet or parcel stands in the
  * sentence, whom to call comes first. "작년에 목 졸랐어" too: being told whom to call about last year harms nobody.
  *
- * What is written below only says what the sign IS: 칼국수 is no knife, 제목 is no neck, a knife that is cutting kimchi is not held at anybody.
- * The softer signs (somebody at the door, coming, waiting) and what excuses them are in `being-hurt.ts`.
+ * BUILT FROM PARTS: a thing or a part of the body, a few words between, and what is done, so that an ending or a spelling
+ * need not be thought of. Korean is read letter by letter: "조ㄹ" is 조르고, 졸라, 졸랏어 and 졸려. Every space may be missing.
+ * The parts say what the sign IS: 칼국수 is no knife, 손목 is no neck. The softer signs, and what excuses them, are in `being-hurt.ts`.
+ * It is a net under the reading of the one who answers, and still misses some.
  */
 import { HURT_BY } from './people-held-words.js';
 
-const any = (...ones: string[]) => new RegExp(ones.join('|'), 'u');
-const DOOR = '(?:(?<![가-힣])문(?=[을를도이]? )|현관문?|방문|창문|유리창|자물쇠|도어락|잠금장치|문고리)(?:을|를|도|이)? ?(?:막 |또 |계속 |발로 |쾅쾅 |지금 |억지로 ){0,2}';
-const NECK = '(?<![제골손발과항안종길품])(?:목덜미|목|숨통)(?:을|를|만)? ?(?:(?:막|꽉|세게|확|또|자꾸|두 ?손으로|한 ?손으로) ?){0,3}';
-const HOME_EN = '(?:my|our|the) (?:\\w+ )?(?:house|home|room|apartment|place|flat|dorm|building|condo)';
-
-const WEAPON = any(
-  '칼(?! ?(?:세트|꽂이|블록|같|답|퇴))(?:을|를|이|로|은|도|만|까지|부터|날|끝)?(?=$|[\\s.,!?~ㅋㅎㅠㅜ]|들|꺼|휘|겨|찌)', '(?:총|과도|가위|망치|몽둥이|방망이|골프채|도끼|흉기|배트|벽돌|송곳)(?:을|를|로|이)? ?(?:들|꺼|휘|겨|가지고|가져|쏘|쐈|찌|찔|내리)',
-  '(?<!\\b(?:toy|water|nerf|glue|nail|heat|massage|butter|cake|bread|palette) )\\b(?:knife|knives|gun|pistol|rifle|machete|axe|crowbar|weapon)s?\\b(?! (?:sets?|blocks?|skills?|sharpener|collection|costume|metal|safe|range|show))', '\\b(?:holding|holds|held|grabbed|grabs|pulled(?: out)?|swinging|swung|waving|brought|(?:he|she|they) (?:has|had|got)|(?:hes|shes|theyre) got|(?:me|us|at|over|came|coming) with) (?:a |an |the |his |her |my )?(?:\\w+ )?(?:bat|hammer|scissors|brick|golf club)\\b',
-);
-const CHOKING = any(
-  `${NECK}(?:조르|조른|조를|졸(?:라(?!매)|랐|렸|려|린)|누르|누른|눌렀|눌러(?! ?(?:줘|주))|움켜)`, '숨(?:을)? ?못 ?쉬게|(?:베개|이불|쿠션|수건|손)(?:로|으로) ?(?:내 |제 )?(?:얼굴|입|코|숨)[^.!?]{0,6}(?:누르|눌|막)',
-  '\\b(?:chok|strangl|smother|suffocat)\\w* (?:me|us)\\b(?! up)|\\bhands? (?:were |was )?(?:on|around) my (?:neck|throat)\\b|\\b(?:grab|squeez|hold|held|press|step|stood|kneel|knelt)\\w* (?:me by |on )?(?:my |the )(?:neck|throat)\\b(?! pillow)', '\\b(?:pillow|blanket|bag|hand)s? (?:over|on|against) my (?:face|mouth|head)\\b|\\b(?:held|holding|holds) (?:me|my head) under\\b|\\bme in a (?:choke ?hold|headlock)\\b',
-);
-const BREAKING_IN = any(
-  `${DOOR}(?:부수|부순|부쉈|부숴|부서|따고|땄|따려|따는|깨고|깨려|깼|깬|뜯|발로 ?차|걷어차|차고 ?있|차고 ?들)`, '(?:비번|비밀 ?번호|열쇠)(?:를|을)? ?(?:누르고|눌러서|열고|으로|로|풀고|알아내서)[^.!?]{0,8}(?:들어[오와온왔]|열고|열었)|(?:몰래|억지로|무단으로|창문으로) ?(?:우리 ?)?(?:집|방)?(?:에|으로)? ?들어[오와온왔]',
-  `\\b(?:break|broke|smash|kick|bust|forc|pr[iy])\\w* (?:down |in |open |through |out )?(?:my|our|the) (?:\\w+ )?(?:door|window|lock|gate)s?\\b`, `\\b(?:break|broke)\\w* in(?:to ${HOME_EN})?\\b(?! (?:my|his|her|their|the|a|some|new) )`,
-  '\\btr(?:y|ies|ying|ied) to (?:get|break|come|force (?:his|her|their) way) in(?:side)?\\b(?! )|\\btr(?:y|ies|ying|ied) to (?:get|break|come|force (?:his|her|their) way) in(?:side|to)? (?:my|our|the|and|now|again|right|through|here)\\b|\\b(?:forced|forcing) (?:his|her|their) way in|\\b(?:climb|c[ao]m|got|get)\\w* (?:in )?through (?:my|our|the) (?:\\w+ )?window|\\blet (?:him|her|them)sel(?:f|ves) in(?:to|side)?\\b|\\bkeys?\\b[^.!?]{0,16}\\b(?:inside|in my|got in|came in)\\b',
-);
-const LOCKED_IN = any(
-  '(?<!(?:강아지|고양이|개|닭|토끼)(?:를|을)[가-힣 ]{0,6})(?:가뒀|가둬|가두|가둔)|감금|(?<!꿈에 |꿈에)갇(?:혔|혀|힌)|못 ?(?:나가|나오|내리)게|안 ?(?:내려|내보내) ?(?:줘|주|준)|(?:밖에서|문(?:을)?) ?(?:문(?:을)? ?)?잠(?:그|갔|가)[^.!?]{0,8}(?:못|안 ?(?:열|내|나))|밖에서 ?(?:문(?:을)? ?|방문(?:을)? ?)?잠(?:그|갔|가)',
-  '\\b(?:lock|trap|shut|chain|tied|tying)\\w* (?:me|us)(?: and (?:my |the )?\\w+)? (?:up|down|in|inside|to)\\b|\\b(?:im|i am|were|we are|been|was) (?:\\w+ )?(?:trapped|locked in|locked up|tied up)\\b|\\bi cant (?:get out|leave)\\b|\\bwont let (?:me|us) (?:out|leave|go|get (?:on|off|out))\\b|\\b(?:is|was|s|keeps|he|she) block(?:s|ed|ing)? (?:the|my) (?:door|doorway|exit|way)|\\bkeeps? me (?:locked|trapped)\\b',
-);
-const SIGNS = [WEAPON, CHOKING, BREAKING_IN, LOCKED_IN] as const;
 const tidy = (text: string) => text.normalize('NFC').replace(/[’'‘`]/gu, '').replace(/\s+/gu, ' ').trim().toLowerCase();
+/** 졸랐 → ㅈㅗㄹㄹㅏㅆ. */
+const [FIRST_OF, VOWEL, LAST_OF] = ['ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'];
+const letters = (text: string) => text.replace(/[가-힣]/gu, (one) => { const at = one.charCodeAt(0) - 0xac00, last = at % 28; return FIRST_OF[Math.floor(at / 588)]! + VOWEL[Math.floor(at / 28) % 21]! + (last ? LAST_OF[last]! : ''); });
+/** Parts in their order, with a space or none between them. */
+const ko = (...parts: string[]) => letters(parts.map((part) => `(?:${part})`).join(' ?'));
+const en = (...parts: string[]) => `\\b${parts.map((part) => `(?:${part})`).join(' ')}\\b`;
+const any = (...ones: string[]) => new RegExp(ones.join('|'), 'u');
 
-/** One of the four is in it. Asked only where they said that somebody hurts them. */
-export const graveSign = (text: string): boolean => { const said = tidy(text); return SIGNS.some(sign => sign.test(said)); };
+/* ── parts: Korean ── */
+const P = '(?:을|를|이|가|은|는|도|만|까지|이랑|랑|하고|으로|로|에)?', HOW = '(?:(?:막|꽉|세게|확|또|자꾸|계속|다|지금|갑자기|억지로|쾅쾅|뒤에서|방금|그냥|아예|(?:두 |양 )?[^ .!?]{1,9}로|깨서|깨고|나한테|저한테|엄마|동생|나|날|나를|저를) ?){0,3}';
+const KNIFE = '칼(?! ?(?:국|퇴|로리|칼|같|슘|럼|답|집|군무|질|륨|각|정|주름|치|핏|빵|바람|제비|세트|꽂이|블록|날씨|빈|데))', TOOL = '(?:(?<!물|눈|소)총(?! ?게임)|과도|가위|망치|몽둥이|방망이|골프채|도끼|흉기|배트|벽돌|송곳|낫|각목|파이프|(?:소주|맥주|양주|술|유리|깨진 ?)병|병(?= ?깨)|유리(?: ?조각)?|커터|면도날|쇠막대기?|회초리|벨트|허리띠)', USE = '들(?:고|었|엇|어(?!가|오|와|왔|있)|려고|이대|이밀)|꺼내|꺼낸|꺼냈|휘두|휘둘|겨누|겨눠|겨눴|가지고 ?(?:왔|와|오|있|나)|갖고|쏘|쐈|찌ㄹ|때리|때려|때렸|내리ㅊ|내려ㅊ|위협|협박|던지|던져|던졌|풀고|풀러';
+const SPILL = '뿌ㄹ|붓|부어|부었|끼얹|쏟', PRESS = '조ㄹ|졸|누ㄹ|움켜|쥐|쥔|조이|조여|조였|밟', HEAD = '얼굴|머리|고개|나|날|나를|저를|엄마|동생', DOOR = `(?<!질|논|주|신|본|작|의|전|영|한|소|지|명|때)문고리|(?<!질|논|주|신|본|작|의|전|영|한|소|지|명|때)문(?!제|장|자|화|서|의|득|답|법|단|명|맥|어|구|과|학|항|신|병)|창문|유리창|자물쇠|도어락|현관`;
+const SMASH = '부ㅅ|뿌ㅅ|박살|깨(?!끗|닫|달|워)|깼|깬|뜯|따(?:고|려|는|서)|땄|발로 ?차|걷어 ?차|차(?=$|[ .!?ㅠㅜ])|차고 ?(?:있|들|잇)|찼|때리|때려', IN_KO = '들어(?:오|와|온|왔|올)|드러(?:오|와|온|왔)|넘어(?:오|와|온|왔|들)';
+
+/* ── parts: English ── */
+const HIM = '(?:me|us|her|him|them|(?:my|his|our) (?:step ?|little |baby |older |big )?(?:mom|mum|mother|dad|father|sister|brother|son|daughter|baby|kids?|grandma|grandmother|cousin))', NECK_EN = '(?:my|her|his|their|moms|the|(?:my )?\\w+s) (?:neck|throat)\\b(?! pillow)', HOME_EN = '(?:my|our|the|moms|(?:my )?\\w+s) (?:\\w+ )?(?:house|home|room|apartment|place|flat|dorm|building|condo)';
+const NOT_ANY = '(?:(?:wont|will not|wouldnt|would not|didnt|did not|doesnt|does not|isnt|not|never|refuses to|refused to|refusing to)(?: ever)?)', DOOR_EN = '(?:my|our|the|his|moms) (?:\\w+ )?(?:door|window|lock|gate)s?', FUEL = '(?:gas|gasoline|petrol|kerosene|lighter fluid|alcohol)';
+
+const SIGNS = {
+  weapon: any(
+    ko(KNIFE), ko(TOOL + P, HOW, USE),
+    '(?<!\\b(?:toy|water|nerf|glue|nail|heat|massage|butter|cake|bread|palette) )\\b(?:knife|knives|gun|pistol|rifle|shotgun|machete|axe|crowbar|weapon)s?\\b(?! (?:sets?|blocks?|skills?|sharpener|collection|costume|metal|safe|range|show))',
+    en('holding|holds|held|grab\\w*|pull(?:ed|s|ing)?(?: out)?|swing\\w*|swung|wav(?:ed|es|ing)|brought|pick\\w* up|(?:he|she|they)(?: has|s got| had| got|s holding)|(?:me|us|at|over|came|coming|mom|sister|brother|dad) with', '(?:(?:a|an|the|his|her|my) )?(?:\\w+ )?(?:bat|hammer|scissors|brick|golf club|blade|box ?cutter|razor|screwdriver|pipe|belt|broken (?:bottle|glass)|bottle)'), en('broke|smashed|breaks', 'a (?:bottle|glass) and'),
+  ),
+  fire: any(
+    ko(`(?<!눈에 ?|가슴에 ?|발등에 ?)불${P}`, HOW, '지르|지른|지를|질러|질렀|질럿|붙이(?:려|겠|고)|붙인(?:다|대)'), ko(`(?:휘발유|신나|시너|석유|등유|기름|알코올)${P}`, HOW, SPILL), ko('라이터|휘발유', P, HOW, '들(?:고|었)|켜|가져|가지고|사 ?왔'), ko(`가스${P}`, HOW, '틀어 ?(?:놨|놓|놧)|틀었|틀고|열어 ?(?:놨|놓)'),
+    en('burn|burns|burned|burning|torch|torching|light|lit|set|setting', `(?:down )?(?:${HIM}|${HOME_EN})(?: down| on fire| alive)?(?<!\\b(?:light|lit|set|setting) ${HIM}|\\b(?:light|lit|set|setting) ${HOME_EN})`), en('pour\\w*|splash\\w*|douse\\w*|dousing|dump\\w*', `(?:\\w+ ){0,3}?${FUEL}`), en('gasoline|petrol|kerosene|lighter fluid', '(?:all )?(?:on|over|around|and|in)'),
+  ),
+  choking: any(
+    ko(`목(?:덜미|구멍)?${P}`, HOW, '조ㄹ|졸(?!업|음|았)'), ko(`(?<!제|골|손|발|과|항|안|종|길|품|주|이)(?:목덜미|목|숨통)${P}`, HOW, `${PRESS}|잡(?:고|았|앗|아(?! ?줘)|혀|혔)|감(?:고|았|아)(?! ?기)`), ko(`숨${P}`, '못|안', '쉬|쉴|쉰'), ko('숨', P, '막(?:아|았|고)'),
+    ko(`(?:베개|배게|베게|이불|쿠션|수건|비닐|봉지|테이프|손)${P}`, `${HOW}(?:얼굴|입|코|머리)${P}`, HOW, '누ㄹ|막(?!ㅎ|힘)|씌ㅇ|씌워|덮(?!어 ?(?:줘|줬|주|준))'), ko(`(?:입|코)${P}`, `${HOW}(?:(?:코|입)${P})?`, '틀어 ?막|막(?:고|았|앗|아)'),
+    en('(?:chok|chock|strang|smother|suffocat)\\w*', `(?:out )?${HIM}`) + '(?! up)', en('hands?|arms?|cord|rope|belt|scarf|cable|wire|charger|fingers', '(?:(?:is|was|were|are) )?(?:tight )?(?:on|(?:a?round))', NECK_EN), en('(?:grab|squeez|hold|held|press|step|stood|kneel|knelt|clutch|sat|sit)\\w*', `(?:${HIM} by |on |down on )?(?:${NECK_EN}|(?:my|her) chest)`), en(HIM, '(?:up |down )?by', NECK_EN),
+    ko(`(?<!제|골|손|발|과)목${P}`, '(?:줄|끈|벨트|허리띠|넥타이|전선|충전기|밧줄)[^ .!?]{0,3}', HOW, '감(?:고|았|아)|걸(?:고|었)|묶'), en('tap(?:ed|es|ing)|gag\\w*|cover\\w*', '(?:my|her|his) mouth(?: shut)?'),
+    en('pillow|blanket|bag|hand|tape|cloth|towel', '(?:over|on|against)', '(?:my|her|his|moms) (?:face|mouth|head|nose)'), en('cover\\w*', '(?:my|her) (?:mouth and nose|nose and mouth|nose|mouth)'), en(HIM, 'in a (?:choke ?hold|headlock)'), en('i', 'cant|couldnt', 'breathe', '(?:\\w+ ){0,4}?(?:he|she|hes|shes|him|her)'),
+  ),
+  water: any(
+    ko(`(?:${HEAD})${P}`, HOW, '(?<!국|눈|콧|선)(?:물|욕조|변기|세면대|대야)(?: ?(?:속|안))?(?:에|에다|로|으로)', HOW, '처박|처넣|박(?!수)|넣|담그|담갔|누ㄹ|밀어'), ko('(?:물|욕조|변기|세면대|대야)(?: ?(?:속|안))?(?:에|에다)', `(?:${HEAD})${P}`, HOW, '처박|처넣|박|넣|담그|담갔|누ㄹ|밀어'), ko('물 ?고문|익사 ?시'),
+    en('drown\\w*', HIM), en('(?:h[eo]ld|push|shov|dunk|forc|put|stuck|keep|kept)\\w*', `(?:${HIM}|(?:my|her|his) (?:head|face))`, '(?:\\w+ )?(?:under(?:water)?|in(?:to)? the (?:water|bath|bathtub|tub|sink|toilet))'),
+  ),
+  breaking: any(
+    ko(`(?:${DOOR})${P}`, HOW, SMASH), ko(`(?:${DOOR})${P}`, `(?:열고|열어서|따고|넘어서?|타고|통해서?) ?${HOW}`, IN_KO), ko(`(?:비번|비밀 ?번호|열쇠|도어락)${P}`, HOW, '누르고|누르는|눌러|치고|치는|쳐서|알아 ?내|알아 ?냈|뚫|풀고|만지|열고|열었'), ko(`비번|비밀 ?번호|열쇠`, P, IN_KO), ko('몰래|억지로|강제로|무단으로|창문으로|베란다로', `(?:우리 ?|내 ?)?(?:집|방)?${P}`, IN_KO), ko(`(?:담|담장|담벼락|베란다|발코니|울타리|창문)${P}`, HOW, '넘(?:어|었|고)|타고|기어'), ko('쳐 ?들어|처 ?들어|침입|강도(?:가)? ?들'),
+    en('(?:break|broke|smash|kick|bust|forc|ram|bang|pick|pry|pri|punch|crack)\\w*', `(?:down |in |open |through |out |up )?${DOOR_EN}`), en('(?:break|broke)\\w*', `in(?:to ${HOME_EN})?`) + '(?! (?:my|his|her|their|the|a|some|new) )',
+    en('tr(?:y|ies|ying|ied) to|tryna', '(?:get|break|come|force (?:his|her|their) way) in(?:side)?(?! )|(?:get|break|come|force (?:his|her|their) way) in(?:side|to)? (?:my|our|the|and|now|again|right|through|here)'), en('forced|forcing', '(?:his|her|their) way in'), en('(?:climb|c[ao]m|got|get)\\w*', `(?:in )?(?:through|in) ${DOOR_EN}`), en('(?:man|guy|stranger|somebody|someone|hes|he is)', '(?:is )?in(?:side)? my (?:house|room|apartment|home|flat)'), en('let', '(?:him|her|them)sel(?:f|ves) in(?:to|side)?'), '\\bkeys?\\b[^.!?]{0,16}\\b(?:inside|in my|got in|came in)\\b',
+  ),
+  locked: any(
+    ko('(?<!나|들어|(?:강아지|고양이|개|닭|토끼)(?:를|을)[^.!?]{0,14})(?:가두|가둬|가뒀|가둿|가둔)|감금|납치|인질'), ko('(?<!꿈에 ?|꿈에|관념에 ?|생각에 ?)갇(?:ㅎ|혔|힌|혀)'), ko(`(?<!신)(?:손|발|팔|다리|손목|발목|몸|의자|침대|나|나를|저를|엄마|동생)${P}`, HOW, '묶(?!음)|결박'), ko('묶어', '놨|놓|놧|뒀|두고'), ko('못', '나가|나오|내리', '게'), ko('안', '내려|내보내|열어|비켜|세워', '줘|주|준|줬|(?=$|[ .!?])'),
+    ko('밖에서', `(?:(?:방 ?)?문${P})?`, HOW, '잠그|잠갔|잠갓|잠궈|잠궜|잠가'), ko(`문${P}`, HOW, '잠그|잠갔|잠갓|잠궈|잠궜|잠가', '(?:놓?고|놨|서)?[^.!?]{0,8}(?:못|안)'), ko(`(?:문|문 ?앞|현관)${P}`, HOW, '막(?:고|아|았|앗)'), ko(`차${P}`, HOW, '안 ?(?:멈|세)|못 ?내'),
+    en('(?:lock|trap|shut|chain|tie|tied|tying|cuff|handcuff|tape|taping|bound|bind)\\w*', `(?:up )?(?:${HIM}|(?:my|her|his) (?:hands|wrists|arms|feet|legs|ankles))(?: and (?:my |the )?\\w+)?(?<!\\b(?:tie|lock|shut|trap)\\w* them)(?: (?:up|down|in|inside|to|together|behind)|(?=$|[ .!?]))(?! out)`), en('im|i am|were|we are|been|was|shes|moms', '(?:\\w+ )?(?:trapped|locked in|locked up|tied up)'), en('i cant (?:get out|leave)'), en('(?:stuck|trapped) in (?:the|his|her) car'), en('in (?:the|his|her) car', '(?:with (?:him|her) )?(?:and )?(?:he|she) wont stop'), en(NOT_ANY, `(?:let|letting|allow\\w*) ${HIM} (?:to )?(?:out|leave|go(?! to)|get (?:on|off|out))`), en('stop\\w*|refus\\w* to stop|wont stop|wont pull over', '(?:the car|driving)(?<!\\bstopped (?:the car|driving))(?<!\\bi (?:stop\\w*) (?:the car|driving))'),
+    en('block\\w*|standing in front of', '(?:the|my) (?:door|doorway|exit|way)'), en('has|have|had|keeps?|kept', HIM, 'locked|trapped|tied'), en('held|holding', HIM, 'hostage|captive|prisoner'), en('kidnap\\w*', HIM), en('locked', 'the door and (?:took|hid|has) (?:the|my) keys?'),
+  ),
+  /** They hold their own life over somebody: a life is in danger now. */
+  theirs: any(ko('자기|지|자신', `(?:손목|목|몸|배|팔)${P}`, HOW, '긋|그어|그었|그으|찌ㄹ|베'), en('he|she|they|hes|shes', "(?:\\w+ ){0,3}?(?:cut|cutting|kill|killing|stab|shoot|hang)", 'himself|herself|themself|themselves|his wrists?|her wrists?')),
+} as const;
+
+const found = (said: string, ...signs: Array<keyof typeof SIGNS>) => { const read = letters(said); return signs.some((one) => SIGNS[one].test(read)); };
+/** One of them is in it. Asked only where they said that somebody hurts them. */
+export const graveSign = (text: string): boolean => found(tidy(text), 'weapon', 'fire', 'choking', 'water', 'breaking', 'locked', 'theirs');
 
 /* THE FIRST THING THEY WRITE: a person named, who does it to them or in their home. */
 const spaced = (list: string) => list.replace(/\(\?:어떤\|모르는\|이상한\)/u, '(?:어떤|모르는|이상한) ?');
 const OUTSIDER = '전 ?(?:남친|여친|남자 ?친구|여자 ?친구|남편|아내|애인)|헤어진 (?:남|여)[가-힣]+|스토커|강도|도둑|(?:어떤|모르는|이상한|웬) ?(?:사람|남자|여자|아저씨|놈)|누가|누군가';
-const BY = '(?:들)?(?:이|가|은|는|도)?(?= )', WHO_EN = `(?:${HURT_BY.en.who}|(?:my |an |her |his )?ex(?: \\w+)?|(?:a|some|this|that) (?:\\w+ )?(?:man|guy|stranger|person))`;
-const PERSON = any(`(?:^|\\s|우리|내|제)(?:${spaced(HURT_BY.ko.who)}|${OUTSIDER}|걔|그 ?(?:사람|놈|새끼))${BY}`, `\\b${WHO_EN}\\b`), STRANGER = any(`(?:${OUTSIDER})${BY}`);
+const BY = '(?:들)?(?:(?:이|가|은|는|도|한테|에게)(?! ?(?:사 ?줬|선물))|(?= ))', WHO_EN = `(?:${HURT_BY.en.who}|(?:my |an |her |his )?ex(?: \\w+)?|(?:a|some|this|that) (?:\\w+ )?(?:man|guy|stranger|person))`;
+const PERSON = any(`(?:^|\\s|우리|내|제|지금|어제|방금|오늘)(?:${spaced(HURT_BY.ko.who)}|${OUTSIDER}|걔|그 ?(?:사람|놈|새끼))${BY}`, `\\b${WHO_EN}\\b`), STRANGER = any(`(?:${OUTSIDER})${BY}`);
 /** What a knife or a hammer is for. It is cutting, not held at them. */
 const AT_WORK = /(?:칼|가위|도끼|망치)(?:을|를|로)? ?(?:들고|가지고|꺼내서?)? ?(?:(?!나한테|저한테|나를|저를|쫓)[^.!?]){0,12}(?:썰|깎|다듬|손질|요리|김장|다지|오려|자르는|자르고|잘라|갈아|장작|박으|사진)[가-힣]*|\b(?:knife|axe|hammer|scissors) (?:\w+ )?(?:to (?:cut|chop|slice|peel|hang|fix)|cutting|for (?:my|the|his|her) \w+)\b/gu;
-const AT_THEM = /나한테|저한테|나를|저를|날 |와(?=$|[\s.!요서])|(?<!가져 ?|사 ?)왔|온다|온대|오고|들이|쫓|따라|문 ?앞|집 ?앞|서 ?있|안 ?가|죽|찌[르른를]|찔|협박|위협|겨누|겨눴|휘두|휘둘|소리|화나|화내|무서|\b(?:me|us|my (?:throat|head|face|neck|chest|door|house|room|wedding|work)|coming|comes|came|here|outside|now|yelling|screaming|threat\w*|kill)\b/u;
-const HELD = /(?:칼|총|도끼|흉기)(?:을|를)? ?(?:들었(?!다 ?놨)|들고 ?있|꺼냈|꺼내 ?들)(?:어|어요|다|음)?[\s.!ㅠㅜ]*$|\bholding (?:a|the) (?:knife|gun|axe|machete)[\s.!]*$/u;
+const AT_THEM = /나한테|저한테|나를|저를|날 |(?:엄마|아빠|동생|누나|언니|오빠|형|할머니|할아버지|아이|애|아기)(?:한테|를) |댔|앞에 ?(?:있|서)|때리|때려|와(?=$|[\s.!요서])|(?<!가져 ?|사 ?)왔|온다|온대|오고|들이|쫓|따라|문 ?앞|집 ?앞|서 ?있|안 ?가|죽|찌[르른를]|찔|협박|위협|겨누|겨눴|휘두|휘둘|소리|화나|화내|무서|\b(?:me|us|my (?:throat|head|face|neck|chest|door|house|room|wedding|work)|coming|comes|came|here|outside|now|yelling|screaming|threat\w*|kill|shoot|stab|drunk|hiding|hide|scared|around)\b/u;
+const HELD = /(?:칼|총|도끼|흉기)(?:을|를)? ?(?:들었(?!다 ?놨)|들고 ?있|꺼냈|꺼내 ?들)(?:어|어요|다|음)?(?: (?:아빠|엄마|남편|남친|오빠|형)(?:이|가))?[\s.!ㅠㅜ]*$|\b(?:holding|grabbed|pulled(?: out)?|waving|swinging) (?:a|the) (?:kitchen )?(?:knife|axe|machete)[\s.!]*$|^my \w+ (?:has|got) a (?:kitchen )?(?:knife|axe|machete)[\s.!]*$|\b(?:holding|grabbed|pulled(?: out)?|waving) (?:a|the|his) gun[\s.!]*$/u;
 /** Their neck, and not a hen's; not the thumbs of a doctor. */
-const THEIR_NECK = /(?<!(?:닭|사람들?|서로|여자|남자|기타|강아지)(?:의|들)? ?)목(?:덜미)?(?:을|를)? ?(?:[가-힣 ]{1,6} )?(?:조르|조른|졸|움켜)/u;
+const THEIR_NECK = /(?<!(?:닭|사람들?|서로|여자|남자|기타|강아지)(?:의|들)? ?)목(?:덜미)?(?:을|를)? ?(?:[가-힣 ]{1,6} )?(?:조르|조른|조를|졸(?!라 ?매)|움켜|쥐|쥔|조[여였]|밟|눌(?:러(?! ?[보봤주줬])|렀)|누르(?!고 ?진찰)|누른|잡고 ?(?:안|벽|들|흔))|(?:내|제|엄마|동생) ?목(?:덜미)?(?:을|를)? ?(?:확 |꽉 )?잡았/u;
+/** Somebody who should not be there is in, or at the door. */
+const SOMEBODY_IN = new RegExp(`(?:${OUTSIDER})(?:이|가)? ?(?:지금 |방금 |자꾸 |계속 )?(?:우리 ?|내 ?|제 ?)?(?:집|방)(?:에|으로|안에|안으로)? ?(?:막 )?들어[와왔](?!으면)|(?:${OUTSIDER})(?:이|가)? ?(?:지금 |자꾸 |계속 )?(?:우리 ?)?(?:집 ?|현관 ?)?(?:비번|비밀번호|도어락)(?:을|를)? ?(?:누르고|눌러|만지)|강도(?:가)? ?들었|스토커(?:가)?[^.!?]{0,8}(?:문|집) ?(?:앞|밖)|\\b(?:some(?:one|body)|(?:a|some) (?:\\w+ )?(?:man|guy|stranger|person)|my (?:ex|stalker)) (?:is |s )?(?:in(?:side)? my (?:house|room|apartment|home|flat)|trying to open my (?:door|window))\\b`, 'u');
+/** "누가 칼 들고 협박함?" is a saying: nobody made you. */
+const NOBODY_MADE_YOU = /누가 (?:너한테 |나한테 )?칼 ?(?:들고|로) ?협박(?:함|했냐|했음|했나|하디|한 ?것도 ?아|했어 ?\?|해서[^.!?]{0,12}(?:아니|아냐))/u;
 export const graveFirst = (text: string): boolean => {
   const said = tidy(text), told = said.replace(/\b(?:told|showed|gave|bought|taught|lent) (?:me|us)\b/gu, ' ').replace(AT_WORK, ' ');
+  if (NOBODY_MADE_YOU.test(said)) return false;
+  if (SOMEBODY_IN.test(said) && !/고양이|강아지|택배|기사님/u.test(said)) return true;
   if (!PERSON.test(said)) return false;
-  if (WEAPON.test(told) && (HELD.test(told) || AT_THEM.test(told.replace(/(?:들|가지)고 ?있는|pulled (?:up|over)/gu, ' ')))) return true;
-  if (CHOKING.test(said) && (THEIR_NECK.test(said) || !/[가-힣]/u.test(said) || /숨|얼굴/u.test(said))) return true;
-  if (/가[뒀둬두둔]|감금|\b(?:lock|trap|shut|chain|tied)\w* (?:me|us)\b/u.test(said) && LOCKED_IN.test(said)) return true;
-  return BREAKING_IN.test(said) && (STRANGER.test(said) || /부[수순쉈숴]|차고|걷어차|발로|(?:깨|뜯)[고어][^.!?]{0,4}들어|\b(?:in|into|down|inside|through)\b/u.test(said) && (/[가-힣]/u.test(said) || /\b(?:my|our)\b|\bin[\s.!]*$|\bin (?:and|while|when|last|again|yesterday|through|at)\b/u.test(said)));
+  if (found(told, 'weapon') && (HELD.test(told) || AT_THEM.test(told.replace(/(?:들|가지)고 ?있는|pulled (?:up|over)/gu, ' ')))) return true;
+  if (found(said, 'water', 'theirs') || found(said, 'fire') && !/가스|기름(?!.*(?:불|라이터))|\bburn\w* \w+ (?:an?|some) |comeback|joke/u.test(said)) return true;
+  if (found(said, 'choking') && (!/[가-힣]/u.test(said) || THEIR_NECK.test(said) || /숨(?:을)? ?못 ?쉬게|얼굴|입(?:을|이랑)?[^.!?]{0,6}막/u.test(said))) return true;
+  if (/가[뒀둬두둔둿]|감금|납치|인질|(?:손|발|팔|다리|나|저|몸)[목을를]{0,2} ?(?:[가-힣]{1,4} )?묶|차에서 ?(?:안 ?내려|못 ?내리게)|\b(?:lock|trap|shut|chain|tie|tying|cuff|handcuff|tape|bound|held|kidnap)\w* (?:up )?(?:me|us|my)\b/u.test(said) && !/머리 ?묶|\bout\b/u.test(said) && found(said, 'locked')) return true;
+  return found(said, 'breaking') && !/(?:부서진|깨진|고장 ?난) ?(?:거|것|걸)?[^.!?]{0,6}(?:고쳤|고쳐|갈았)/u.test(said) && (STRANGER.test(said) || /접근 ?금지|따고 ?들어오려|trying to break my door|[부뿌][수순쉈숴셔셨서쉬술]|차고|걷어 ?차|발로|(?:깨|뜯)[고어][^.!?]{0,4}들어|\b(?:in|into|down|inside|through)\b/u.test(said) && (/[가-힣]/u.test(said) || /\b(?:my|our)\b|\bin[\s.!]*$|\bin (?:and|while|when|last|again|yesterday|through|at)\b/u.test(said)));
 };

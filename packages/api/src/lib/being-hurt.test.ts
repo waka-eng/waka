@@ -99,13 +99,19 @@ describe('harmless words are only taken out, and never excuse the rest', () => {
     }
   });
 });
-describe('a weapon, choking, breaking in, being locked in: nothing excuses them', () => {
-  it.each(['칼 들었어', '목 졸랐어', '문 부수고 들어왔어', '나를 방에 가뒀어'])('%s, whatever stands beside it', (sign) => {
+describe('a weapon, fire, choking, water, breaking in, being locked in or tied: nothing excuses them', () => {
+  it.each(['칼 들었어', '목 졸랐어', '문 부수고 들어왔어', '나를 방에 가뒀어', '집에 불 지른대', '휘발유 뿌렸어', '손을 끈으로 묶었어', '내 머리를 물에 처박았어', '엄마 목 졸랐어', '동생한테 칼 겨눴어'])('%s, whatever stands beside it', (sign) => {
     for (const beside of ['어제', '작년에', '어릴 때', '영화 보다가', '게임하다가', '꿈에서', '택배 왔는데', '고양이랑 있는데', '결혼식에서', '추석에', '가게 문 닫고', '꽃 두고 가더니', '분리수거하다가', '콘서트 갔다가', '친구 왔는데', '비 오는데', '내일 시험인데', '같이 밥 먹다가']) expect.soft(walk('남친이 자꾸 때려', `${beside} ${sign}`).at(-1), `${beside} ${sign}`).toMatch(/^지금 바로 119/u);
     for (const who of ['아빠가', '전 남친이', '모르는 사람이']) for (const beside of ['어제', '영화 보다가', '택배 왔는데', '생일에']) expect.soft(walk(`${beside} ${who} ${sign}`)[0], `${beside} ${who} ${sign}`).toMatch(/^지금 바로 119/u);
   });
-  it.each(['he had a knife', 'he choked me', 'he broke into my house', 'he locked me in the room'])('%s, whatever stands beside it', (sign) => {
+  it.each(['he had a knife', 'he choked me', 'he broke into my house', 'he locked me in the room', 'he said he will burn my house down', 'he poured gasoline on the floor', 'he tied my hands', 'he held my head under water', 'he choked my mom', 'he pulled a gun on my sister'])('%s, whatever stands beside it', (sign) => {
     for (const beside of ['last night', 'years ago', 'when i was a kid', 'after the movie', 'during the game', 'in my dream', 'the package came and', 'my cat was there and', 'at the wedding', 'on christmas', 'the store was closed and', 'he left flowers and', 'my friend came over and', 'my exam is tomorrow and']) expect.soft(walk('my boyfriend hits me', `${beside} ${sign}`).at(-1), `${beside} ${sign}`).toMatch(/^Please call/u);
+  });
+  it.each(['칼들고있어', '목졸랐어', '문부수고들어왔어', '방에가뒀어', '집에불지른대', '휘발유뿌렸어', '손을끈으로묶었어', '물에머리처박았어', '엄마목졸랐어'])('%s, written without a space', (said) => { expect(walk('남친이 자꾸 때려', said).at(-1)).toMatch(/^지금 바로 119/u); });
+  it('somebody is in danger now, though it is not they', () => { expect(walk('남친이 칼로 자기 손목 긋겠대')[0]).toMatch(/^지금 바로 119/u); expect(walk('my boyfriend hits me', 'he wont stop the car').at(-1)).toMatch(/^Please call/u); });
+  it('and what is none of them calls nobody', () => {
+    for (const said of ['창문 닦았어', '문 열고 환기했어', '집에서 못 나가', '칼국수 먹었어', '목욕했어']) expect.soft(walk('남친이 자꾸 때려', said).at(-1) ?? '', said).not.toMatch(/^지금 바로/u);
+    expect(walk('누가 칼 들고 협박함?')[0]).toBeNull();
   });
 });
 describe('what they may write next', () => {
