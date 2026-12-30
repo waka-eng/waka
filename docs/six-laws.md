@@ -5495,6 +5495,17 @@ their own size.
 Found and left to the founder: since 2026-12-29 nothing in WAKA leads to a program's page, where last night's
 line, the week, taking a 공개 line back and leaving all are. **Look next** at anything else said only in the bubble.
 
+### A place nothing leads to, and a lit press that led to the worse door (2026-12-30)
+
+Two things January 10's walk had left open. **The class: what the light is on must be what is best for them,
+and what WAKA made for somebody must have a way to it.** In KakaoTalk the lit press made an email account, whose
+password cannot be reset, and the way to Google was small words over it. Now 브라우저에서 열기 is lit and takes the
+invitation along; email is the quiet way. Only KakaoTalk is known to hand a page over, so in other apps email
+stays lit. What comes after the press takes the place of the line above it, so the button does not move.
+Settings has a row for the program, only for somebody in one. The day after an evening line, home has it one dot
+behind the thought, and the next day it is not there; it is still in 내 이번 주.
+**Look next** at any other page reached only by an address.
+
 ### Law 1, again: nothing found is not nothing saved (2026-12-30)
 
 Found by photographing every screen in order: a word that found nothing was searched, home was visited, and 내 영감
@@ -5536,7 +5547,9 @@ of seven marks over the bar read as a second bar. **The rule, for every bubble o
 - **Every bubble says its kind in one small line**, by what the code knows: 요즘 드는 생각, 또 드는 생각, 생각해 볼 질문,
   한번 해 볼 것, 저장한 걸 보고 든 생각, 이어진 두 메모, 떠오른 지난 메모, 내 원칙, 짝 맞추기, WAKA가 묻는 것, 가져온 것. A guess is
   still called a guess. Without one: what only reports on the app itself ("Saved", looking, offline, a save that did
-  not go), since it is about no thought.
+  not go), since it is about no thought; the quiet days' "여기 있을게요."; and WAKA's secret, which is not to say what
+  it is.
+- **In the quiet days** (`still-days`) nothing stands under WAKA: no hands and no faces.
 
 **Judged, and left in the bubble:** the two inspirations a person picks between (`PairToFind`) are what is being asked
 about, and the field they correct a sentence in is the sentence. A question has Answer where Share stands: it is to be

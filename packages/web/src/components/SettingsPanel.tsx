@@ -58,6 +58,8 @@ export interface SettingsPanelProps {
   onHomeScreen?: () => void;
   /** Opens the notepad, from the end of How WAKA works. */
   onSaveOne?: () => void;
+  /** Opens the page of the program they are in; absent for everybody without a seat. */
+  inProgram?: { name: string; onOpen: () => void };
   /** Opens `/admin` when this verified account is an admin. */
   onAdminHub?: () => void;
 }
@@ -217,6 +219,13 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             : row("trash", say("worldDeletedShelf"))}
           {row("data", say("profileExportPrepare"))}
         </SettingsGroup>
+        {props.inProgram ? (
+          <SettingsGroup>
+            <button type="button" className="waka-settings-row" data-settings-program onClick={() => { props.onClose(); props.inProgram!.onOpen(); }}>
+              <span>{say("settingsProgram")}</span>{props.inProgram.name ? <RowState>{props.inProgram.name}</RowState> : null}
+            </button>
+          </SettingsGroup>
+        ) : null}
         {props.onAdminHub ? (
           <SettingsGroup>
             <button type="button" className="waka-settings-row" data-settings-admin onClick={() => { props.onClose(); props.onAdminHub!(); }}>

@@ -74,7 +74,9 @@ it('knows a browser inside an app, and leaves a real one alone', () => {
 it('opens the same page in the phone\'s own browser wherever an app lets it', () => {
   const page = 'https://waka.example/join/ABCD2345?a=1';
   expect(wayToARealBrowser(page, 'kakao', KAKAO)).toBe(`kakaotalk://web/openExternal?url=${encodeURIComponent(page)}`);
-  for (const [inside, agent] of [['kakao', KAKAO_ANDROID], ['other', ANDROID]] as const) {
+  /* KakaoTalk's own address, the same on both kinds of phone */
+  expect(wayToARealBrowser(page, 'kakao', KAKAO_ANDROID)).toBe(wayToARealBrowser(page, 'kakao', KAKAO));
+  for (const [inside, agent] of [['other', ANDROID]] as const) {
     expect(wayToARealBrowser(page, inside, agent)).toMatch(/^intent:\/\/waka\.example\/join\/ABCD2345\?a=1#Intent;scheme=https;/);
     /* the browser they chose, never one named here */
     expect(wayToARealBrowser(page, inside, agent)).not.toContain('package=');
@@ -83,13 +85,32 @@ it('opens the same page in the phone\'s own browser wherever an app lets it', ()
   expect(wayToARealBrowser(page, null, IPHONE)).toBeNull();
 });
 
-it('at the door: no press that Google refuses, the email fields open, the way out said', async () => {
-  for (const agent of [KAKAO, KAKAO_ANDROID, INSTAGRAM, THREADS]) {
+/* REPLACES "at the door: no press that Google refuses, the email fields open, the way out said"
+   for KakaoTalk (2026-12-30): there email was the lit press, and nearly everybody arrives there. */
+it('in KakaoTalk the browser is the lit press at every door, and email the quiet words under it', async () => {
+  for (const agent of [KAKAO, KAKAO_ANDROID]) for (const path of ['/login', '/login?signup=1&returnTo=%2Fjoin%2FABCD2345']) {
+    say('userAgent', agent);
+    await open(path);
+    expect(google(), agent).toBe(false);
+    expect([...host.querySelectorAll('.onb-peb--lit')].filter(one => !one.closest('[hidden]')).map(one => one.textContent)).toEqual(['브라우저에서 열기']);
+    expect(host.querySelector('[data-in-app]')?.textContent).toContain('브라우저에서 열면 Google 계정으로 바로 들어올 수 있어요.');
+    expect(host.querySelector('.onb-unfold:not([hidden])')).toBeNull();
+    await act(async () => host.querySelector<HTMLAnchorElement>('[data-act="open-elsewhere"]')!.click());
+    expect(host.querySelector('[data-in-app] [role="status"]')?.textContent, 'nothing tells a page that it opened').toContain('이메일로 계속해 주세요');
+    await act(async () => [...host.querySelectorAll('button')].find(one => one.textContent === '이메일로 계속하기')!.click());
+    expect(host.querySelector('.onb-unfold:not([hidden]) input[type="email"]')).not.toBeNull();
+    expect(host.querySelector('[data-in-app]'), 'two acts beside the fields').toBeNull();
+    act(() => root.unmount()); root = createRoot(host);
+  }
+});
+
+it('where no app is known to open a browser: the email fields open, the way out said', async () => {
+  for (const agent of [`${ANDROID} Instagram 385.0`, INSTAGRAM, THREADS]) {
     say('userAgent', agent);
     await open('/login');
     expect(google(), agent).toBe(false);
     expect(host.querySelector('.onb-unfold:not([hidden]) input[type="email"]'), agent).not.toBeNull();
-    expect(host.querySelector('[data-in-app]')?.textContent).toContain('이 앱 안에서는 Google 로그인이 안 돼요.');
+    expect(host.querySelector('[data-in-app]')?.textContent).toContain('브라우저에서 열면 Google 계정으로 바로 들어올 수 있어요.');
     act(() => root.unmount()); root = createRoot(host);
   }
 });
@@ -120,14 +141,15 @@ it('where an account is made, the browser is the act and email the other way, an
   expect(Object.fromEntries(there.searchParams)).toEqual({ signup: '1', lang: 'ko-KR', returnTo: '/join/ABCD2345?a=1' });
   expect(google()).toBe(false);
   expect(host.querySelector('.onb-unfold:not([hidden])')).toBeNull();
-  expect(host.textContent).toContain('이 앱 안에서는 Google 로그인이 안 돼요.');
+  expect(host.textContent).toContain('브라우저에서 열면 Google 계정으로 바로 들어올 수 있어요.');
   await act(async () => [...host.querySelectorAll('button')].find(one => one.textContent === '이메일로 계속하기')!.click());
   expect(host.querySelector('.onb-unfold:not([hidden]) input[type="email"]')).not.toBeNull();
   expect(host.querySelector('[data-act="open-elsewhere"]'), 'two acts beside the fields').toBeNull();
   act(() => root.unmount()); root = createRoot(host);
-  /* where the app opens nothing, the button says what it does */
+  /* where the app opens nothing, email is the way in and the quiet button says what it does */
   say('userAgent', INSTAGRAM); await open('/remember');
-  expect(host.querySelector('.onb-peb--lit[data-act="copy-address"]')?.textContent).toBe('주소 복사하기');
+  expect(host.querySelector('.onb-quiet[data-act="copy-address"]')?.textContent).toBe('주소 복사하기');
+  expect(host.querySelector('.onb-unfold:not([hidden]) input[type="email"]')).not.toBeNull();
 });
 
 it('the address left with speaks the language chosen there and is the account page, with Google', async () => {
