@@ -341,7 +341,7 @@ it('never forwards a proxy hop count to a deployed function (refused until the A
  expect(sstConfig).not.toContain('WAKA_ORIGIN_SECRET');
 });
 
-it('keeps WAKA_ADMIN_HUB and WAKA_ADMIN_EMAILS conditional and API-only, and never wires WAKA_COHORTS', () => {
+it('keeps WAKA_ADMIN_HUB and WAKA_ADMIN_EMAILS conditional and API-only', () => {
  const shared = sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'), sstConfig.indexOf('const router'));
  const worker = sstConfig.slice(sstConfig.indexOf('const backgroundWorker ='), sstConfig.indexOf('const api ='));
  const api = sstConfig.slice(sstConfig.indexOf('const api ='), sstConfig.indexOf('const principleRefresh ='));
@@ -349,5 +349,15 @@ it('keeps WAKA_ADMIN_HUB and WAKA_ADMIN_EMAILS conditional and API-only, and nev
  expect(api).toContain('process.env.WAKA_ADMIN_EMAILS ? { WAKA_ADMIN_EMAILS: process.env.WAKA_ADMIN_EMAILS } : {}');
  expect(shared + worker).not.toContain('WAKA_ADMIN_HUB');
  expect(shared + worker).not.toContain('WAKA_ADMIN_EMAILS');
- expect(sstConfig).not.toContain('WAKA_COHORTS');
+});
+
+/* REPLACES "never wires WAKA_COHORTS" (2026-12-30): turning a program on took a change to this file on
+   the day. It is wired now and OFF: only the founder's own setting, the exact word "1", turns it on. */
+it('a program is off unless it is set to "1", and off it names nobody', () => {
+ const shared = sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'), sstConfig.indexOf('const router'));
+ const line = shared.match(/\.\.\.\((process\.env\.WAKA_COHORTS .*)\),\n/)![1]!;
+ const given = (env: Record<string, string>) => new Function('process', `return (${line})`)({ env }) as Record<string, string>;
+ for (const off of [undefined, '', '0', 'true', 'on', ' 1']) expect(given({ WAKA_COHORT_ORGANIZERS: 'runner@example.test', ...(off === undefined ? {} : { WAKA_COHORTS: off }) }), String(off)).toEqual({});
+ expect(given({ WAKA_COHORTS: '1', WAKA_COHORT_ORGANIZERS: 'runner@example.test' })).toEqual({ WAKA_COHORTS: '1', WAKA_COHORT_ORGANIZERS: 'runner@example.test' });
+ expect(sstConfig.match(/WAKA_COHORTS: /g), 'given to the server and the worker from one place').toHaveLength(1);
 });

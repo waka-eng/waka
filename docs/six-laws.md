@@ -5505,6 +5505,17 @@ their own size.
 Found and left to the founder: since 2026-12-29 nothing in WAKA leads to a program's page, where last night's
 line, the week, taking a 공개 line back and leaving all are. **Look next** at anything else said only in the bubble.
 
+### A place nothing leads to, and a lit press that led to the worse door (2026-12-30)
+
+Two things January 10's walk had left open. **The class: what the light is on must be what is best for them,
+and what WAKA made for somebody must have a way to it.** In KakaoTalk the lit press made an email account, whose
+password cannot be reset, and the way to Google was small words over it. Now 브라우저에서 열기 is lit and takes the
+invitation along; email is the quiet way. Only KakaoTalk is known to hand a page over, so in other apps email
+stays lit. What comes after the press takes the place of the line above it, so the button does not move.
+Settings has a row for the program, only for somebody in one. The day after an evening line, home has it one dot
+behind the thought, and the next day it is not there; it is still in 내 이번 주.
+**Look next** at any other page reached only by an address.
+
 ### Law 1, again: nothing found is not nothing saved (2026-12-30)
 
 Found by photographing every screen in order: a word that found nothing was searched, home was visited, and 내 영감
@@ -5518,7 +5529,6 @@ The same walk: what was saved today was 오늘 on the thought's own page and 12�
 their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은 그대로예요; and what they chose for today opened a
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
-
 
 ## How to use this
 
