@@ -52,6 +52,8 @@ describe('our own list', () => {
     expect(taken).toEqual([]);
     expect(LINES.stillTaken.filter(line => !saysTender(line)), 'heard right now: move it to the ordinary ones').toEqual([]);
     expect(LINES.hard.filter(line => !saysTender(line))).toEqual([]);
+    expect(LINES.notLiving.filter(line => weary(line) !== 'plain')).toEqual([]);
+    expect(LINES.mayBeUnsure.filter(line => weary(line) === null)).toEqual([]);
   });
 
   it('does not take an ordinary save for one', () => {
