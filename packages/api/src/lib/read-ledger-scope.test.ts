@@ -53,7 +53,7 @@ const NO_OTHER_PERSON = [
   'POST /:groupId/moments/:momentId/recording', 'POST /:groupId/moments/:momentId/recording/arrived', 'POST /:groupId/moments/:momentId/recording/transcript', 'DELETE /:groupId/moments/:momentId/recording',
   'GET /:groupId/week-reading', 'GET /:groupId/week-reading/offer', 'POST /:groupId/week-reading', 'PUT /:groupId/week-reading/:readingId/answer',
   'GET /:groupId/tonight', 'PUT /:groupId/tonight/:lineId/answer',
-  'POST /:groupId/pod-steps', 'GET /:groupId/reading-totals', 'GET /:groupId/meeting-totals', 'GET /:groupId/outcomes', 'POST /:groupId/meetings',
+  'POST /:groupId/pod-steps', 'GET /:groupId/reading-totals', 'GET /:groupId/meeting-totals', 'GET /:groupId/outcomes', 'GET /:groupId/month-on', 'POST /:groupId/meetings',
   'GET /:id/groups/:groupId', 'PUT /:id/groups/:groupId', 'DELETE /:id/groups/:groupId',
   /* the week's teams, buses and tours: the list, one's own choice from it, and totals under the floor */
   'GET /:groupId/groupings', 'PUT /:groupId/groupings', 'PUT /:groupId/groupings/mine', 'GET /:groupId/grouping-totals',

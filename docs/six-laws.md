@@ -5561,6 +5561,29 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### Law 1 and the fourth law, a month after a program (found by a walk of a made-up month, 2026-12-29)
+
+A week was saved, everybody flew home, and WAKA had nothing to say of it. And somebody who
+saves nothing for a month met one sentence for ever, because no earlier line is older than
+thirty days. The class: a thing that is theirs has no way back to them unless they go and look.
+Now an older thought comes back when nothing newer holds. And on a program's last evening they
+pick one thing of the week, which comes back twice: after five quiet days, and three weeks on. It
+waits on the second dot and never opens home. How many is never said, nobody else is told, and
+"it's been a while" is not a sentence here.
+
+- **Only what they pressed comes back by itself.** The first drawing lifted one of theirs by a
+  rule and asked whether it still moved them, on every one of these days and for anybody at all.
+  That is the question home stopped asking the same day (above). WAKA lifts nothing now: it asks
+  them to pick, and asks of the pick what became of it. For somebody outside a program it is built
+  and off, in code.
+- **Its answers stand under WAKA**, as every answer does (`UnderWaka`): the question and their
+  own words in the bubble, and what was pressed is taken back by choosing again.
+- **Nothing takes a press's place while it is on its way.** Home's return to its first line ran
+  out in the middle of one, and the first line flashed up between the two.
+
+**Held by** `brought-back`, `program-month-on`, `earlier-statement`, `top-of-mind-first`.
+**Look next** at anything new that makes a bubble taller.
+
 ### Law 4, again: what it said yesterday is not news today (2026-12-30)
 
 Found by living twelve quiet days as three students. Four things saved in one sitting are no reading (the founder's
