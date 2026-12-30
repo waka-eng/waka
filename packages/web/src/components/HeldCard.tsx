@@ -20,6 +20,7 @@
  *
  * WHAT THEY PRESSED IS TOLD TO NOBODY: it is not sent, not kept, and gone when this closes.
  */
+import { BubbleActs, useUnderWaka } from "./UnderWaka";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { CREATURE_PRESENT } from "../character/sizes";
@@ -80,14 +81,15 @@ export default function HeldCard({ scope, locale }: { scope: ProfileStorageScope
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => { head.current?.focus({ preventScroll: true }); }, [mine]);
 
+  const [under, wrap] = useUnderWaka();
   const line = pressed === null ? null : lines[pressed]!, one = lines.length === 1;
   const waka = <span className="waka-card-waka" data-lit={pressed !== null && !mine || undefined} aria-hidden="true"><Companion size={CREATURE_PRESENT} pressable={false} flareKey={pressed === null ? 0 : 1} /></span>;
-  return <CreatureStage><main className="waka-card" lang={lang}>
+  return wrap(<CreatureStage><main className="waka-card" lang={lang}>
     <div className="waka-card-side" ref={side} data-faces={facesThem ? "them" : "me"}>
       {mine && line ? <div key="mine" className="waka-card-words waka-card-words--mine">
         <div className="jar-char-bubble-body waka-card-says">
           <h1 ref={head} tabIndex={-1}><span className="waka-card-asked">{say("handCardAsked")}</span><span className="sr-only">: </span><span className="waka-card-line-said" lang={textLang(line.words)}>{line.words}</span></h1>
-          {one ? null : <span className="jar-char-bubble-acts"><button type="button" className="jar-char-bubble-act" onClick={() => { setPressed(null); setMine(false); }}>{say("handCardAnother")}</button></span>}
+          {one ? null : <BubbleActs><button type="button" className="jar-char-bubble-act" onClick={() => { setPressed(null); setMine(false); }}>{say("handCardAnother")}</button></BubbleActs>}
         </div>
       </div> : <div key="theirs" className="waka-card-words">
         <h1 ref={head} tabIndex={-1} id="card-asks">{say(one ? "handCardPress" : "handCardWhich")}{one ? null : <span className="waka-card-how">{say("handCardWhichHow")}</span>}</h1>
@@ -96,10 +98,11 @@ export default function HeldCard({ scope, locale }: { scope: ProfileStorageScope
         </li>)}</ul>
       </div>}
       {waka}
+      {under}
     </div>
     <footer className="waka-card-mine">
       {lies && !mine ? <button type="button" onClick={() => { forTheWayOut.current = !upright; keepCardUpright(scope, !upright); setUpright(!upright); }}>{say(upright ? "handCardFace" : "handCardUpright")}</button> : null}
       {facesThem ? null : <button type="button" onClick={leave}>{say("handCardDone")}</button>}
     </footer>
-  </main></CreatureStage>;
+  </main></CreatureStage>);
 }

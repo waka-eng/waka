@@ -49,7 +49,7 @@ afterEach(() => { world?.unmount(); vi.useRealTimers(); });
 const ASK = 'Do not show this\nto anybody.', TODAY = 'A screenshot, something someone said: save just one?';
 const bubble = () => world.container.querySelector<HTMLElement>('.jar-char-bubble:not(.jar-pick)')!;
 const said = () => bubble()?.querySelector('.jar-char-bubble-reading')?.textContent?.trim() ?? null;
-const acts = () => [...(bubble()?.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-acts button') ?? [])];
+const acts = () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-under button')];
 const press = async (words: string) => {
   const found = [...world.container.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent === words);
   expect(found, `no "${words}" to press`).toBeDefined(); await act(async () => { found!.click(); await vi.dynamicImportSettled(); });

@@ -116,7 +116,7 @@ it.each([
   vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A."), signal("b", "B."), signal("c", "C.")]);
   const add = vi.fn();
   await act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onNewSave={add} principleStatus={status as never} />));
-  const acts = [...host.querySelectorAll<HTMLButtonElement>(".waka-ground-bubble .jar-char-bubble-act")];
+  const acts = [...host.querySelectorAll<HTMLButtonElement>(".waka-under-flow .jar-char-bubble-act")];
   expect(acts.map((act) => act.textContent)).toEqual([t("en-US", "worldBubbleActAdd")]);
   expect(host.textContent).not.toContain(t("en-US", "worldTestPrinciple"));
   await act(async () => acts[0]!.click());
@@ -130,7 +130,7 @@ it("offers nothing over a line about when the next review runs", async () => {
   await act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onNewSave={() => {}}
     principleStatus={{ phase: "pending", eligible: true, supportPending: false, supportActive: false, signalCount: 3, topOfMindCount: 1 } as never} />));
   expect(line()).toBe("Waiting for the next automatic review.");
-  expect(host.querySelector(".waka-ground-bubble button")).toBeNull();
+  expect(host.querySelector(".waka-ground-bubble button, .waka-under-flow button")).toBeNull();
 });
 
 it("lights only the seat that filled since the last visit, and nothing on a first visit", async () => {
@@ -176,7 +176,7 @@ it.each([
   vi.mocked(fetchPrincipleStatus).mockResolvedValue(status);
   await act(async () => root.render(<PrinciplesOverlay locale="en-US" profileId={PROFILE} title="Principles" onClose={() => {}} onOpen={() => {}} onNewSave={() => {}} />));
   expect(line()).toBe(message);
-  expect(host.querySelector(".waka-ground-bubble button")).toBeNull();
+  expect(host.querySelector(".waka-ground-bubble button, .waka-under-flow button")).toBeNull();
 });
 
 it("meets the first principle once, and only for someone who waited for it", async () => {
@@ -249,12 +249,12 @@ it("asks about a first principle that is still a question, and No refuses it", a
   await overlay();
   const asks = host.querySelector(".waka-held-hero .waka-held-asks [data-principle-question]")!;
   expect(asks.querySelector(".jar-char-bubble-of")?.textContent).toBe("Is this you?");
-  expect([...asks.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Yes", "Not quite", "No"]);
+  expect([...host.querySelectorAll(".waka-under-flow button")].map(b => b.textContent)).toEqual(["Yes", "Not quite", "No"]);
   expect(host.textContent!.split(PRINCIPLE.statement), "the asked sentence was printed more than once").toHaveLength(2);
   expect(host.querySelector(".waka-held-first"), "an unanswered sentence was announced as a principle").toBeNull();
   expect(host.querySelectorAll(".waka-held .waka-held-card"), "an unanswered sentence stood in the held list").toHaveLength(0);
   vi.mocked(fetchPrinciples).mockResolvedValue([]);
-  await act(async () => asks.querySelector<HTMLButtonElement>('[data-answer="no"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-under-flow [data-answer="no"]')!.click());
   expect(vi.mocked(disputePrinciple)).toHaveBeenCalledWith(PRINCIPLE.id, "1", PROFILE);
   expect(answered, "home was not told the question was answered").toHaveBeenCalled();
   expect(host.querySelector("[data-principle-question]"), "a refused sentence was still asked").toBeNull();
@@ -351,7 +351,7 @@ it("offers no act under the creature's line on an agent's ground", async () => {
     <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Bot" title="Your agent’s principles" whose="agent" onClose={() => {}} onOpen={() => {}} onNewSave={() => {}} />,
   ));
   expect(host.querySelector(".waka-ground-bubble")).not.toBeNull();
-  expect(host.querySelector(".waka-ground-bubble .jar-char-bubble-act"), "an agent's saves are not yours to add to").toBeNull();
+  expect(host.querySelector(".waka-under-flow .jar-char-bubble-act"), "an agent's saves are not yours to add to").toBeNull();
 });
 
 it.each([0, 1, 2])("offers the existing inspiration draft when only %i patterns are available", async (count) => {
@@ -362,7 +362,7 @@ it.each([0, 1, 2])("offers the existing inspiration draft when only %i patterns 
     <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles"
       onClose={() => {}} onOpen={() => {}} onNewSave={add} newSaveLabel="Continue draft" />,
   ));
-  const actions = host.querySelectorAll<HTMLButtonElement>(".waka-ground-bubble .jar-char-bubble-act");
+  const actions = host.querySelectorAll<HTMLButtonElement>(".waka-under-flow .jar-char-bubble-act");
   expect(actions).toHaveLength(1);
   expect(actions[0]!.textContent).toBe("Continue draft");
   await act(async () => actions[0]!.click());
@@ -380,7 +380,7 @@ it("explains an agent’s empty memory in Korean without offering to write into 
   expect(line()).toBe("에이전트가 저장한 메모에서 반복되는 선택을 찾으면 첫 원칙이 생겨요.");
   expect(host.querySelector(".waka-ground-how"), "the explaining line came back").toBeNull();
   expect(host.querySelector(".waka-ground-example")).toBeNull();
-  expect(host.querySelector(".waka-ground-bubble button")).toBeNull();
+  expect(host.querySelector(".waka-ground-bubble button, .waka-under-flow button")).toBeNull();
   expect(fetchSignals).toHaveBeenCalledWith({ profile: PROFILE, status: "active", limit: 20 });
   expect(add).not.toHaveBeenCalled();
 });

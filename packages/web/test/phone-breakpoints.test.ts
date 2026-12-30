@@ -544,7 +544,8 @@ describe("the acts are reachable by a thumb", () => {
        note on the rule itself. */
     ["claims.css", ".waka-list-row", "opening a conversation, a save or a principle"],
     ["claims.css", ".waka-account-out", "signing out"],
-    ["claims.css", ".jar-char-bubble-act", "the way into a conversation"],
+    /* `.jar-char-bubble-act` left with the row in the bubble (2026-12-30): under WAKA it is a
+       thumb's size at every pointer, checked below. */
     /* `.chat-page .chat-send` LEFT THIS LIST on 2026-11-09: Send is the
        shared note bar's action now, 44px (`--waka-corner`) at every pointer
        (checked below), so there is no coarse-only growth left to ask for. */
@@ -554,6 +555,13 @@ describe("the acts are reachable by a thumb", () => {
     const claims = readFileSync(resolve(STYLES, "claims.css"), "utf8");
     expect(claims).toMatch(/--waka-corner:\s*44px/);
     expect(claims).toMatch(/\.waka-note-bar \.waka-note-bar-row \.waka-note-bar-action \{[^}]*min-height: var\(--waka-corner\)/);
+  });
+
+  it("gives what stands under WAKA a thumb's size at every pointer", () => {
+    const claims = readFileSync(resolve(STYLES, "claims.css"), "utf8"), under = readFileSync(resolve(STYLES, "under-waka.css"), "utf8");
+    expect(readFileSync(resolve(STYLES, "system.css"), "utf8")).toMatch(/--bubble-act-h: var\(--waka-corner\)/);
+    expect(claims).toMatch(/^\.jar-char-bubble-act \{[^}]*min-height: var\(--bubble-act-h\)/m);
+    expect(under).toMatch(/\.waka-hand, \.waka-feel-one \{[^}]*min-height: var\(--sp-44\)/);
   });
 
   for (const [file, selector, what] of ACTS) {
