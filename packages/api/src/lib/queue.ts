@@ -2202,6 +2202,10 @@ export async function settleAbandonedExhaustedLeases(database:Pick<ReturnType<ty
  * `started_at` survives completion so a just-served kind steps behind another
  * instead of its next row immediately becoming first again. That fairness
  * fixes the measured August bulk-derivation starvation without changing caps.
+ *
+ * WHY WINDOWS AND NOT A JOIN (2026-12-30). A join of the due jobs to their lines is a little quicker while Postgres
+ * knows how many are due. When everybody comes at once it does not yet, takes them for one or two, and the join
+ * took 300 ms where this took 25. The order did not change: `queue-order.db.test.ts` holds it to the older question.
  */
 function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
   return sql`
