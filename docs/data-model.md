@@ -2316,7 +2316,9 @@ places and 4 to 6 with eight.
   once for what was over a week old. **One reading each a day**, at most ten things of one person, and
   it stops for the day at half a dollar, each counted high (a cent for a reading, three times the estimate). An
   outage's refusals (429, 5xx) are given up with the uncertain requests, or they would fill the limit
-  of three and the reading would be paid for and lost. Any other refusal stays.
+  of three and the reading would be paid for and lost. Any other refusal stays. Two sweeps at once
+  spend one day: each thing is taken under one lock with the day counted again, and a run that finds
+  the lock held leaves. What it brings back in vain is told in one line a day, not one each.
 - The same sweep writes out recordings that met a voice model that was gone (`transcription_http_404`,
   `_410`), up to 60 days back, once each, by the door of the person's own "try again". Not one that was
   deleted or left out of memory, nor one whose words they gave. At most five of one person a day, half
