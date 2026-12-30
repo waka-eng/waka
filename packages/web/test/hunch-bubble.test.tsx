@@ -15,6 +15,7 @@
  * world asks for on boot, and `fetchHunch` / `answerHunch`, the hunch's read
  * and its one write, and the patterns that wait to be asked about), `lib/auth-context` (a signed-in owner) and the canvas
  * (`helpers/canvas-stub`). The page, the bar and the bubble are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, underWaka, wayOn } from './helpers/under-waka';
 import { act } from 'react';

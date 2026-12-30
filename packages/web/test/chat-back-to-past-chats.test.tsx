@@ -5,6 +5,7 @@
  * readable, plus a server-resolved opening projection (SQL proofs run in API tests). `helpers/render-home` and `helpers/canvas-stub` replace canvas,
  * viewport and clock; the real world, Past chats and the chat page render, and
  * React Router history runs.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  *
  * A CHAT'S "<" CLOSES IT, AND SO DOES PAST CHATS', home both times, however
  * the two were reached from each other (founder, 2026-11-12). */

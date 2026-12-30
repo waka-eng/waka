@@ -16,6 +16,7 @@
  * the test that presses it), the canvas (`helpers/canvas-stub`), and
  * `components/ConversationPanel`, a stand-in that records what home hands the
  * chat. The page, the bar and the bubble are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, wayOn } from './helpers/under-waka';
 import { lineMark } from '../src/lib/line-mark';
