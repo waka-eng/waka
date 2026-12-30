@@ -2,7 +2,7 @@ import {openingJournalNow,type OpeningSelection} from '../lib/conversation-openi
 import { mayGoYet, useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import {askAhead} from '../lib/opening-ahead';
 import { sameWords } from '../lib/same-words';
-import {chatOnSubject} from '../lib/chat-subjects';
+import {chatOnSubject,triedOn} from '../lib/chat-subjects';
 import { startJourney } from '../lib/journey-performance';
 import { AskWords, ReadingBubbleText, BubbleFoot, type BubbleRow } from '../components/ReadingBubbleText';
 import { PrincipleQuestion, type PrincipleOnward } from '../components/PrincipleQuestion';
@@ -32,12 +32,13 @@ import { LINE_MET_MS, useLineMet, useQuestionShown, whenInFront } from '../lib/l
 import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
+import { openingDay } from '../lib/opening-day';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
 import { withoutRefused } from '../lib/just-refused';
 import { bodyAnswers } from '../lib/body-answer';
 import { useFeltHere, useReactionDay } from '../lib/felt-here';
-import type { LineReactionKind } from '../lib/line-reactions';
+import type { LineReaction, LineReactionKind } from '../lib/line-reactions';
 import { FeelFive, FELT, FeltMark } from '../components/LineReactions';
 import { notPutOff, putOff } from '../lib/put-off';
 import { isTheSameSentence } from '../lib/same-thought';
@@ -1922,7 +1923,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* NO LINE ASKS ABOUT PRINCIPLES THAT DO NOT EXIST (journeys audit, item
      9): "Which principles are guiding you lately?" with none held was a
      question the person could only answer by feeling behind. */
-  const [hunch, setHunch] = useState<ApiHunch | null>(null);
+  const [heardHunch, setHunch] = useState<ApiHunch | null>(null);
+  /* One they said no to is not said again, and the next one takes its place. */
+  const hunch = heardHunch && isTheSameSentence(heardHunch.body, refusedWords) ? null : heardHunch;
   const holdsPrinciples = principles.length > 0;
   const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
   /* ONE OF THEIRS, NOT A QUESTION ABOUT THEM (founder, 2026-12-28, "사용자에게
@@ -5633,7 +5636,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const closeAfterSave = useRef(false);
   /* (Where the share may be offered: your own wall, not an agent's, and not
      while home is still opening onto an agent's wall from its address.) */
-  const [offeredShare, setOfferedShare] = useState<{ share: WaitingShare; text: string; site: string | null; preview: string; fromBookmarklet: boolean; pictures: InspirationDraftMedia[]; trouble: MessageKey | null } | null>(null);
+  const [offeredShare, setOfferedShare] = useState<{ share: WaitingShare; text: string; site: string | null; preview: string; fromBookmarklet: boolean; pictures: InspirationDraftMedia[]; trouble: MessageKey | null; /** Their own chat, or one only they can say is theirs: shown note by note, as the import shows it. */ several: NotesToBring | null } | null>(null);
   /** THE READING'S PLACE IS FREE: nothing else is speaking and the creature is
       on its reading line. An introduction, the week's offer and the reading
       take it in that order, each derived from this one rule. */
@@ -5655,10 +5658,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => { if (savedNow || sittingOver) principleVisitDone(askingProfileId); }, [savedNow, sittingOver, askingProfileId]);
   const principleAsks = askedPrinciple !== null && notQuite === null && (hasLead ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen);
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
-  /* A line of a reading, this one or an earlier one, as it was written: not a pattern, a principle or their own words over it. */
-  const feelable = leadSaid && !leadSaid.old && (!leadSaid.from || leadSaid.from === 'earlier') && !standingAsAgent && notQuite === null ? leadSaid : null;
-  const leadFelt = feelable ? feltHere.of(feelable.body, feelable.reaction) : null;
-  useReactionDay(readingPlaceFree && !leadAway && atNowView ? feelable?.id ?? null : null, leadFelt);
+  /* EVERY THOUGHT HOME SHOWS CAN BE FELT, BY THE SAME PRESS (2026-12-30): the first line, one behind
+     it, the early guess. Not their own words over one, nor a principle, which they have answered. */
+  const guessSaid = hunch && !hunch.old && !hunchStep ? hunch : null;
+  const canFeel = (row: Entry | null) => row && !row.old && row.from !== 'principle' ? row : null;
+  const feelable: { id: string; body: string; reaction?: LineReaction | null } | null = standingAsAgent || notQuite !== null ? null
+    : readingPlaceFree ? lead ? canFeel(leadSaid) : guessSaid : bubbleFree ? canFeel(lineBehind) : null;
+  const feltOf = (row: { body: string; reaction?: LineReaction | null }) => feltHere.of(row.body, row.reaction);
+  const feltNow = feelable ? feltOf(feelable) : null;
+  useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
   /** Nothing to press that could be lost. */
   const unheard = useNetworkGone() || offline;
   const feltFrom = useRef<DOMRect | null>(null);
@@ -5667,10 +5675,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [feltOnce, setFeltOnce] = useState(false);
   const feltOnceKey = storageScope?.profileId ? `waka:felt-once:${storageScope.profileId}` : null;
   useEffect(() => { if (feltOnceKey) try { setFeltOnce(localStorage.getItem(feltOnceKey) !== null); } catch { /* they are named again */ } }, [feltOnceKey]);
-  const feltKnown = feltOnce || Boolean(notes?.some(row => row.reaction || row.also?.some(one => one.reaction)));
+  const feltKnown = feltOnce || Boolean(notes?.some(row => row.reaction || row.also?.some(one => one.reaction)) || hunch?.reaction);
   /* A no stands under their eyes until they leave, so it can be taken back; then it is not said again. */
-  const feltNo = leadFelt?.kind === 'no' ? feelable!.body : null;
-  useEffect(() => { if (!leadAway) return; setFeltSays(null); setFeelOpen(false); if (feltNo) refuseFelt(feltNo, true); }, [leadAway, feltNo, refuseFelt]);
+  const feltNo = standingAsAgent ? '' : [leadSaid, ...linesBehind, hunch].flatMap(row => row && feltOf(row)?.kind === 'no' ? [row.body] : []).join('\u0000');
+  useEffect(() => { if (!leadAway) return; setFeltSays(null); setFeelOpen(false); if (feltNo) for (const words of feltNo.split('\u0000')) refuseFelt(words, true); }, [leadAway, feltNo, refuseFelt]);
+  /* The five open behind a mark are of the thought they were opened on. */
+  useEffect(() => setFeelOpen(false), [feelable?.id]);
   const giveFeeling = (kind: LineReactionKind | null, from?: DOMRect) => {
     if (!feelable) return;
     feltFrom.current = kind && from ? from : null;
@@ -5682,6 +5692,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setFeltOnce(true); if (feltOnceKey) try { localStorage.setItem(feltOnceKey, '1'); } catch { /* they are named again */ }
     } else window.requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-feel-open')].find(node => node.offsetParent !== null)?.focus({ preventScroll: true }));
   };
+  /* In the thought itself, whichever it is: the way to the five where nothing fits under WAKA, and what they felt. */
+  const feelInRow = feelable && !feltNow && !unheard ? { label: say('feelOpen'), open: feelOpen, toggle: () => setFeelOpen(open => !open), five: <FeelFive className="waka-feel--row" locale={locale} onFeel={giveFeeling} /> } : undefined;
+  const feltMark = feltNow ? <FeltMark kind={feltNow.kind} locale={locale} from={feltFrom} onTakeBack={unheard ? undefined : () => giveFeeling(null)} /> : null;
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
     : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree, leadSaid?.id);
@@ -5699,7 +5712,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      and it was gone. What waits is on the device, under this person
      (`lib/shares-waiting`), and is offered one at a time, the first first. */
   const [shares, setShares] = useState<readonly WaitingShare[]>([]);
-  const ownAccount = storageScope?.accountId, ownProfile = storageScope?.profileId;
+  const ownAccount = storageScope?.accountId, ownProfile = storageScope?.profileId, ownName = auth?.profile?.name;
   useEffect(() => {
     if (!ownAccount || !ownProfile) { setShares([]); return; }
     const own = { accountId: ownAccount, profileId: ownProfile };
@@ -5717,17 +5730,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
        you are back on your own. */
     if (phase !== 'ready' || !composerDraft.ready || !ownProfile || standingAsAgent || memoryScope?.profileId !== ownProfile) return;
     const { text, url } = sharedText(nextShare);
-    const words = text.split('\n')[0]!.trim();
+    const found = readBrought(nextShare.text, ownName), several = found.kind === 'many' && found.chat ? found : null;
+    /* A chat's first line is its date or its name: the newest thing said in it is what they would know it by. */
+    const words = (several?.notes.at(-1)?.text ?? text).split('\n')[0]!.trim();
     /* THE PAGE COMES ALONG, AND SAYS SO (audit, 2026-12-06): "Just save it"
        keeps the address too, so under the quoted words the bubble names the
        site it is from, unless the quote already is the address. */
     const offer = { share: nextShare, text, site: url && words !== url ? linkSite(url) : null, preview: words.length > 120 ? `${words.slice(0, 119)}…` : words,
-      fromBookmarklet: nextShare.via === 'bookmarklet' && Boolean(window.opener) };
+      fromBookmarklet: nextShare.via === 'bookmarklet' && Boolean(window.opener), several };
     if (!nextShare.account) { setOfferedShare({ ...offer, pictures: [], trouble: null }); return; }
     let live = true;
     void readSharedOffer(nextShare, text, ownProfile).then(came => { if (live) setOfferedShare({ ...offer, ...came }); });
     return () => { live = false; };
-  }, [phase, memoryScope?.profileId, composerDraft.ready, standingAsAgent, ownProfile, nextShare]);
+  }, [phase, memoryScope?.profileId, composerDraft.ready, standingAsAgent, ownProfile, ownName, nextShare]);
   /** One that could not be written into the draft goes when the save it became lands. */
   const shareTaken = useRef<() => void>(() => undefined);
   /** Saved or put away: it goes from the page at once, and from the device when `after` has it safe. */
@@ -6380,16 +6395,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
      page: a paste in Settings, a file, and a paste in the ordinary note. What
      is chosen joins the line on this device in one write and home says the
      rest, so Settings, or the note, is left as it goes. */
-  const [toBring, setToBring] = useState<(NotesToBring & { note?: { id: string; revision: number; text: string } }) | null>(null);
+  const [toBring, setToBring] = useState<(NotesToBring & { note?: { id: string; revision: number; text: string }; share?: WaitingShare }) | null>(null);
   /* Settings opened on its bring page, or put away: the menu is begun again. */
   const [menuRound, setMenuRound] = useState<{ n: number; startsAt?: 'bring' }>({ n: 0 });
   const myName = auth?.profile?.name;
   const bringNotes = async (texts: string[]) => {
     if (!storageScope || !toBring) return;
     await enqueueBrought(storageScope, pairLast(texts));
-    const note = toBring.note;
+    const { note, share } = toBring;
     setToBring(null); answerImport('files');
-    if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
+    if (share) doneWithShare(share);
+    else if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
     else setMenuRound(was => ({ n: was.n + 1 }));
   };
   const pickImports = (files: File[], door: ImportDoor) => {
@@ -6417,7 +6433,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
       trouble: importTrouble,
-      myName, onSeveral: setToBring,
+      myName, onSeveral: setToBring, onShareButton: () => navigate('/share-setup'),
       onPhotos: () => importPhotosRef.current?.click(),
       onFiles: () => importFilesRef.current?.click(),
       onWords: async (words: string) => {
@@ -9119,7 +9135,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (left) { const about = /^new:([0-9a-f-]{36})$/i.exec(left.journal)?.[1]; openTalk(null, about ?? null); return; }
     const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
     /* Before there is a reading, the early guess is what WAKA brings. */
-    if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnHunch(hunch, undefined, true); return; }
+    if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnGuess(hunch, undefined, true); return; }
     /* NOTHING FRESH: the talk they were in, asked about and never quoted (2026-12-29).
        Before a principle, which comes every day. Answered with 새 얘기 it is not
        asked again this visit. */
@@ -9163,7 +9179,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', line: null, note: id, compose: false, conversationId: null })); };
   /* AN EARLY GUESS RESTS ON SAVES TOO: the one or two the hunch names, from
      the saves already on this page. */
-  const hunchGrounds: GroundSaveCard[] = (hunch?.inspirationIds ?? []).flatMap(id => {
+  const guessGrounds = (ids: readonly string[]): GroundSaveCard[] => ids.flatMap(id => {
     const row = inspirations?.find(item => item.id === id);
     if (!row) return [];
     const picture = leadPicture(row.attachments);
@@ -9171,6 +9187,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : shownPreview(locale, row.preview, row.attachments)) : row.preview.split('\n')[0]!.trim() }];
   })
     .slice(0, 2);
+  const hunchGrounds = guessGrounds(hunch?.inspirationIds ?? []);
   const makeWay = useCallback((need: number | null, stay?: boolean) => simApiRef.current?.makeWay(need, stay), []);
   /* Settings stands over home in its own box: what is under it is not there to
      be read or reached (2026-12-29). */
@@ -9178,10 +9195,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THE EARLY GUESS LEADS ON AS A LINE OF THE READING DOES (2026-12-28): it had
      asked for a "Yes" and gave nothing back. */
   const hunchChat = hunch ? chatOnSubject(storageScope?.profileId, hunch.body, hunch.chatId) : null;
-  const aboutHunch = (guess: ApiHunch): OpeningSelection | undefined => guess.inspirationIds[0] ? { locale, text: guess.body, source: { kind: 'inspiration', id: guess.inspirationIds[0], hunch: guess.id } } : undefined;
-  const chatOnHunch = (guess: ApiHunch, saying?: string | null, another = false) => chatOn({ ask: guess.body, turn: true, another,
+  type Guess = Pick<ApiHunch, 'id' | 'body' | 'inspirationIds' | 'asks'>;
+  const aboutHunch = (guess: Guess): OpeningSelection | undefined => guess.inspirationIds[0] ? { locale, text: guess.body, source: { kind: 'inspiration', id: guess.inspirationIds[0], hunch: guess.id } } : undefined;
+  /** On the guess, or on a pattern said first: neither is a line of a reading, and each opens on its own words. */
+  const chatOnGuess = (guess: Guess, saying?: string | null, another = false) => chatOn({ ask: guess.body, turn: true, another,
     selection: aboutHunch(guess),
-    sources: hunchGrounds.map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })), asks: guess.asks, say: saying });
+    sources: guessGrounds(guess.inspirationIds).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })), asks: guess.asks, say: saying });
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
      picture, or what a link calls itself, from the saves already on this
      page; the server sends only words. Unknown here, it is left out. */
@@ -9453,7 +9472,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* THEIR WORDS WHERE THEY PUT IT RIGHT (first-week audit, 2026-12-28): the
        next questions were written for the line they crossed out, so none is
        offered, and their own words are changed by Edit, not by Not quite. */
-    return { id: entry.id, line: entry.body, old: entry.old, saves: inOrder(entry.from === 'signal' && !entry.groundSaves ? signalSaves(entry.id) : pageSaves(entry.groundSaves)),
+    return { id: entry.id, line: entry.body, old: entry.old, saves: inOrder(entry.from === 'guess' ? guessGrounds(entry.saveIds ?? []) : entry.from === 'signal' && !entry.groundSaves ? signalSaves(entry.id) : pageSaves(entry.groundSaves)),
       /* A chat stands on a line of this reading, a save or a principle, never on a pattern or an earlier line. */
       ask: offline || entry.from ? undefined : chat ? goOn(chat) : entry.old ? undefined : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry), about: aboutEntry(entry) } : askUnder(entry.body, nextAsks(entry), next => chatOnEntry(entry, next), aboutEntry(entry)),
       aside: toPast,
@@ -9462,7 +9481,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the pattern itself, or that line where it stands, and a new reading is asked for. */
         ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
         acts: [
-          ...(entry.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
+          /* The guess is long past being put right: 🙅 is how it goes. */
+          ...(entry.old || entry.from === 'guess' ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
           { label: say('worldShare'), run: backHomeTo(() => setPicturing(true)) },
           ...(WAKA_CARD_OPEN && atWall.kind === 'self' ? [{ label: say('handCardOpen'), run: () => navigate(WAKA_CARD_PATH) }] : []),
         ] } : {}) };
@@ -9486,7 +9506,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   const leadPage = leadLine();
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
-    ask: offline || guess.old ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnHunch(guess), about: aboutHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next), aboutHunch(guess)),
+    ask: offline || guess.old ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnGuess(guess), about: aboutHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnGuess(guess, next), aboutHunch(guess)),
     acts: offline || guess.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
   /* ═══ A SENTENCE STILL ASKED, AND WHAT IT CAME FROM (founder, 2026-12-28) ═══
      "Is this you?" and a reading in a sitting: the bubble asks and is answered,
@@ -9605,12 +9625,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   /** Offered wherever a thought stands in the bubble, offline too: it is made here and goes nowhere by itself. */
   const toPicture = { label: say('worldHomePicture'), run: () => setPicturing(true) };
+  /** Today's one thing, under a thought they pressed 🔥 on today: the way to choose it, and once chosen
+      the way back to it, in their words. It is of that day only; 🔥 pressed anew asks anew. */
+  const tryRow = (thought: { body: string; reaction?: LineReaction | null }, begin: (saying: string) => void): BubbleRow | undefined => {
+    const felt = unheard ? null : feltOf(thought);
+    if (felt?.kind !== 'try' || openingDay(Date.parse(felt.at)) !== openingDay()) return undefined;
+    const chosen = triedOn(storageScope?.profileId, thought.body, felt);
+    return chosen ? { chat: true, ...goOn(chosen.id), ...(chosen.said ? { theirs: true, label: formatMessage(locale, 'feelTryChose', { what: chosen.said }) } : {}) }
+      : { chat: true, disabled: talking, label: say('feelTryRow'), run: () => begin(say('feelTryAsk')) }; };
   /** The one row under a line: its page, or for a line that itself asks, the
       chat that answers it (its words open the page). Offline it is the page. */
   const entryRow = (entry: Entry): BubbleRow | undefined => { if (entry.from === 'nothing') return undefined;
     const page = entryLine(entry);
     /* They want to do something about it: the row is the way, and nothing is asked of a model until it is pressed. */
-    if (entry === lead && leadFelt?.kind === 'try' && !unheard) return { chat: true, disabled: talking, label: say('feelTryRow'), run: () => chatOnEntry(entry, say('feelTryAsk'), true) };
+    const today = tryRow(entry, saying => entry.from === 'signal' || entry.from === 'guess'
+      ? chatOnGuess({ id: entry.id, body: entry.body, inspirationIds: entry.saveIds ?? entry.groundSaves?.map(row => row.inspirationId) ?? [] }, saying, true) : chatOnEntry(entry, saying, true));
+    if (today) return today;
     return asksOrOffers(entry.body) && page.ask ? { chat: true, disabled: talking, ...page.ask } : pageRow(page); };
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place, and its one way back is the principle, open as it was. */
@@ -11504,9 +11534,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
             );
           })() : null}
           {/* WHAT THEY FELT AT IT, UNDER WAKA, where there was only dark: nothing above it moves for it. */}
-          {feelable && readingPlaceFree && !backgroundHidden && homeChromeShown && !firstLineHeld ? (
+          {feelable && !(importRun && !lead) && !backgroundHidden && homeChromeShown && !firstLineHeld ? (
             <div className="waka-feel-under">
-              {!leadFelt && !unheard ? <FeelFive className="waka-feel--under" locale={locale} words={!feltKnown} onFeel={giveFeeling} /> : null}
+              {!feltNow && !unheard ? <FeelFive className="waka-feel--under" locale={locale} words={!feltKnown} onFeel={giveFeeling} /> : null}
               <p className="waka-feel-says" role="status" lang={locale}>{feltSays?.body === feelable.body ? say(feltSays.key) : null}</p>
             </div>
           ) : null}
@@ -11906,8 +11936,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               Share are its page's (`entryLine`). */}
                           <span className="jar-char-bubble-of" role="heading" aria-level={1}>{say('worldTopOfMind')}</span>
                           <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} old={lead.old} locale={locale}
-                            row={lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage ? pageRow(leadPage) : undefined} picture={lead.from === 'nothing' ? undefined : toPicture} feel={feelable && !leadFelt && !unheard ? { label: say('feelOpen'), open: feelOpen, toggle: () => setFeelOpen(open => !open), five: <FeelFive className="waka-feel--row" locale={locale} onFeel={giveFeeling} /> } : undefined} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
-                          {leadFelt ? <FeltMark kind={leadFelt.kind} locale={locale} from={feltFrom} onTakeBack={unheard ? undefined : () => giveFeeling(null)} /> : null}
+                            row={lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage ? pageRow(leadPage) : undefined} picture={lead.from === 'nothing' ? undefined : toPicture} feel={feelInRow} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
+                          {feltMark}
                         </>
                       ) : agentSays ? (
                         /* ═══ AND ON ITS WALL, THE AGENT'S OWN ══════════
@@ -11993,8 +12023,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
                                 <ReadingBubbleText key="hunch" text={hunch.body} old={hunch.old} locale={locale}
-                                  row={guessAsks(hunch.body) && !hunch.old && !offline ? { chat: true, disabled: talking, ...guessLine(hunch).ask! } : pageRow(guessLine(hunch))}
-                                  page={pageRow(guessLine(hunch))} picture={toPicture} />
+                                  row={tryRow(hunch, saying => chatOnGuess(hunch, saying, true)) ?? (guessAsks(hunch.body) && !hunch.old && !offline ? { chat: true, disabled: talking, ...guessLine(hunch).ask! } : pageRow(guessLine(hunch)))}
+                                  page={pageRow(guessLine(hunch))} picture={toPicture} feel={feelInRow} />
+                                {feltMark}
                               </>
                         ) : tentativeClaim ? (
                           /* ═══ "I MIGHT BE NOTICING" (design F3, from #463) ═══
@@ -12100,7 +12131,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && lineBehind ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body"><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} picture={toPicture} /></span>
+              <span className="jar-char-bubble-body"><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} picture={toPicture} feel={feelInRow} />{feltMark}</span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'months' && monthsAsked ? (
@@ -12142,17 +12173,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {/* What they shared just now may be the one behind this: it is not lost. */}
                 {shares.length > 1 ? <span className="jar-char-bubble-of" data-more>{say('worldShareMore')}</span> : null}
                 <span className="jar-char-bubble-acts">
+                  {offeredShare.several ? <button type="button" className="jar-char-bubble-act" onClick={() => setToBring({ ...offeredShare.several!, share: offeredShare.share })}>{say('bringApart')}</button> : <>
                   {offeredShare.pictures.length || (!draft.trim() && !composerDraft.draft.media.length)
                     ? <button type="button" className="jar-char-bubble-act" onClick={saveOfferedShare}>{say('worldShareThatsAll')}</button> : null}
-                  <button type="button" className="jar-char-bubble-act" onClick={takeOfferedShare}>{say('worldShareAddNote')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={takeOfferedShare}>{say('worldShareAddNote')}</button></>}
                   <button type="button" className="jar-char-bubble-act" onClick={() => doneWithShare(offeredShare.share)}>{say('worldShareNotThis')}</button>
                 </span>
                 </> : <>
                 {/* NOTHING OF IT COULD BE TAKEN: why, and the photo button. */}
                 <span className="jar-char-bubble-reading"><BreathWords text={say(offeredShare.trouble ?? 'worldShareMissed')} /></span>
                 <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => sharePickRef.current?.click()}>{say('worldAddPhoto')}</button>
-                  <button type="button" className="jar-char-bubble-act" onClick={() => doneWithShare(offeredShare.share)}>{say('worldNotNow')}</button>
+                  {/* A chat that is not taken: what is taken, where it is taken. */}
+                  {offeredShare.trouble === 'bringOthers' || offeredShare.trouble === 'bringNothing'
+                    ? <button type="button" className="jar-char-bubble-act" onClick={() => { doneWithShare(offeredShare.share); setMenuRound(was => ({ n: was.n + 1, startsAt: 'bring' })); }}>{say('settingsBringIn')}</button>
+                    : <button type="button" className="jar-char-bubble-act" onClick={() => sharePickRef.current?.click()}>{say('worldAddPhoto')}</button>}
+                  <button type="button" className="jar-char-bubble-act" onClick={() => doneWithShare(offeredShare.share)}>{say(offeredShare.trouble === 'bringOthers' || offeredShare.trouble === 'bringNothing' ? 'worldClose' : 'worldNotNow')}</button>
                 </span>
                 <input ref={sharePickRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={event => {
                   const files = [...(event.currentTarget.files ?? [])];

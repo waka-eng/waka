@@ -4780,6 +4780,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   transition: background-color 160ms var(--ease-settle);
 }
 
+.jar-char-bubble-theirs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jar-char-bubble-act:first-child { border-bottom-left-radius: 20px; }
 .jar-char-bubble-act:last-child { border-bottom-right-radius: 20px; }
 /* THE OUTER WORDS CLEAR THE CORNER (audit, 2026-12-06): a bubble is as wide
@@ -6836,14 +6837,14 @@ button.waka-phrases-one[aria-pressed="true"], button.waka-phrases-one:focus-visi
 @media (prefers-reduced-motion: reduce) { .waka-phrases-hint { transition: none; } }
 /* THEY CHOOSE: their own lines in the rows 내 영감 has, their photos small. Nothing of
    the picture shows while they do, and no row is lit before a hand is on it. */
-/* Its place is kept, so the way back does not move. */
-.waka-picture-bar .waka-home-bar-pill[data-away] { visibility: hidden; }
-.waka-phrases[data-choosing] { padding: 0; }
+/* They end above the way back, and go softly into the night there. */
+.waka-phrases[data-choosing] { padding: 0 0 calc(var(--bar-bottom) + var(--bar-height)); }
 .waka-phrases[data-choosing] > :not(.waka-phrase-choose) { display: none; }
 .waka-phrase-choose {
   flex: 1; min-height: 0; width: 100%; max-width: 600px; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; outline: none;
   display: flex; flex-direction: column; align-items: center; gap: var(--sp-16);
-  padding: calc(env(safe-area-inset-top) + var(--sp-32)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24));
+  padding: calc(env(safe-area-inset-top) + var(--sp-32)) var(--sp-16) var(--sp-24);
+  mask-image: linear-gradient(to top, transparent, black var(--sp-24));
 }
 .waka-phrase-choose > * { flex-shrink: 0; }
 .waka-phrase-choose-title { margin: 0 0 var(--sp-4); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); font-weight: 500; line-height: 1.4; text-align: center; }
@@ -9701,11 +9702,13 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* A LIT WORD IS LIGHT (2026-12-28). The page is dark, so light ink is what it
    is anywhere; only in WAKA's pale bubble is it the dark ink. The other way
    round, the word that joins two saves was a gap in the card under an opened
-   one. The words beside it step back, on either ground (`lit-contrast`). */
+   one. The words beside it step back, on either ground (`lit-contrast`), and so
+   does a whole row in which nothing is lit (2026-12-30): it stood at full ink,
+   and so the one that shares nothing was the brightest on the page. */
 .waka-lit { background: none; color: var(--ink); text-shadow: var(--glow-lit); font: inherit; }
-.waka-linked-save .waka-list-lead:has(> .waka-lit) { color: var(--ink-soft); }
+.waka-linked-save .waka-list-lead { color: var(--ink-soft); }
 .jar-char-bubble .waka-lit { color: var(--waka-on-light); text-shadow: none; }
-.jar-char-bubble .jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
+.jar-char-bubble .jar-char-bubble-close-to-words { color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
    The first time a new wording of the top of mind is met, its bubble
    brightens and settles. Light is the only meaning channel: no badge, no
