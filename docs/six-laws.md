@@ -5462,6 +5462,18 @@ their own words and principles are theirs, not WAKA's to be felt. **Held by** `l
 `line-reactions.db`, `tried-today`. **Look next** at what WAKA says of one save when it stands
 as a dot: it goes by itself after its days and has no five yet.
 
+### Law 1, for Chat beside a thought: what stands on home can be talked about (2026-12-29)
+
+Home said three thoughts, Chat opened on a small WAKA and an empty field, and the page of the first
+thought had only the way back. **The class: a thought that is not of this reading was drawn as one and
+treated as none.** Whatever stands on home as theirs opens a chat: a line of an earlier reading on
+itself, a pattern on the saves under it. A line with no question written for it has "더 들어보기". One
+talked about already goes on in its chat, also after a reload, or it would be new every day. **Never**
+on words they put right, on a pattern they said no to, or that day and the next after words of not
+going on: WAKA brings nothing then, and is there. **Held by** `any-thought-talks`,
+`chat-on-standing-thought.db`. **Look next** at the page of a thought of before, which does not know
+its chat after a reload.
+
 ### Law 3, again: what they copied goes in with one press (2026-12-30)
 
 Somebody back from another app with a thing copied had to open More to find 붙여 넣기, or know to press and hold.
