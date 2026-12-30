@@ -142,6 +142,9 @@ describe('POST /api/admin/cohorts/broadcast/extract', () => {
           url: null,
         },
       ],
+      checks: [{ quote: 'Build one small tool you actually use every Tuesday before raising a single dollar or writing a pitch deck.', speaker: 'Kim', look: [] }],
+      leftOut: { notInTalk: 0, repeated: 0, unusable: 0 },
+      locked: 0,
     });
     expect(JSON.stringify(json)).not.toContain('profileId');
   });
@@ -325,6 +328,7 @@ describe('POST /api/admin/cohorts/broadcast/extract', () => {
     expect(extOk.status).toBe(200);
     const body = await jsonOf(extOk);
     expect(body.sourceKind).toBe('tiro');
+    expect(body.locked).toBe(1);
     expect(extractMock).toHaveBeenCalledTimes(1);
     const modelArg = extractMock.mock.calls[0]![0] as { hint?: string | null; passages: Array<{ text: string }> };
     expect(modelArg.hint).toBe('Summary hint: focus on small tools.');

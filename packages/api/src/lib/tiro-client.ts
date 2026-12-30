@@ -68,6 +68,8 @@ export interface TiroRecordingExtractionInput {
   noteId: string;
   titleHint: string | null;
   paragraphs: unknown[];
+  /** How many parts were locked, and so are not among them. */
+  locked: number;
   summaryHint: string | null;
 }
 
@@ -205,9 +207,8 @@ async function tiroFetchText(
   const fetchImpl = deps.fetchImpl ?? fetch;
   const url = `${TIRO_API_ORIGIN}${path}`;
 
-  let response: Response;
   try {
-    response = await fetchImpl(url, {
+    const response = await fetchImpl(url, {
       method: 'GET',
       redirect: 'error',
       headers: {
@@ -216,26 +217,25 @@ async function tiroFetchText(
       },
       signal: combinedSignal,
     });
+    if (response.status === 401 || response.status === 403) {
+      throw new TiroClientError('tiro_key_refused', 'Tiro rejected the configured API key.');
+    }
+    if (response.status === 404) {
+      throw new TiroClientError('tiro_not_found', 'Tiro recording or workspace was not found.');
+    }
+    if (!response.ok) {
+      throw new TiroClientError('tiro_unavailable', 'Tiro is temporarily unavailable.');
+    }
+    /* Inside the clock: an answer that starts and never ends is no answer. */
+    const { text, bytes } = await readBoundedResponseText(response, budget.remainingBytes);
+    budget.remainingBytes = Math.max(0, budget.remainingBytes - bytes);
+    return text;
   } catch (error) {
     if (error instanceof TiroClientError) throw error;
     throw new TiroClientError('tiro_unavailable', 'Could not reach Tiro right now.');
   } finally {
     clearTimeout(timer);
   }
-
-  if (response.status === 401 || response.status === 403) {
-    throw new TiroClientError('tiro_key_refused', 'Tiro rejected the configured API key.');
-  }
-  if (response.status === 404) {
-    throw new TiroClientError('tiro_not_found', 'Tiro recording or workspace was not found.');
-  }
-  if (response.status === 429 || response.status >= 500 || !response.ok) {
-    throw new TiroClientError('tiro_unavailable', 'Tiro is temporarily unavailable.');
-  }
-
-  const { text, bytes } = await readBoundedResponseText(response, budget.remainingBytes);
-  budget.remainingBytes = Math.max(0, budget.remainingBytes - bytes);
-  return text;
 }
 
 async function tiroFetchJson(
@@ -405,6 +405,7 @@ export async function fetchTiroRecordingForExtraction(
 
   const encodedNoteId = encodeURIComponent(validNoteId);
   const paragraphs: unknown[] = [];
+  let locked = 0;
   let titleHint: string | null = null;
   let cursor: string | null = null;
   const seenCursors = new Set<string>();
@@ -422,7 +423,10 @@ export async function fetchTiroRecordingForExtraction(
 
     const rows = arrayFromEnvelope(payload, ['content', 'paragraphs', 'items', 'data']);
     for (const row of rows) {
-      if (isRecord(row) && row.locked === true) continue;
+      if (isRecord(row) && row.locked === true) {
+        locked++;
+        continue;
+      }
       paragraphs.push(row);
     }
 
@@ -490,6 +494,7 @@ export async function fetchTiroRecordingForExtraction(
     noteId: validNoteId,
     titleHint,
     paragraphs,
+    locked,
     summaryHint,
   };
 }

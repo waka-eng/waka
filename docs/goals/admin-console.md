@@ -81,3 +81,11 @@ One PR targeting `dev` delivering a unified, Moonlight-calm `/admin` console:
   - Twelve whole weeks, beside the seven days. What needs doing, above the numbers: reports, talks that ended with no list, lists saved for later, a program with no talks or nobody in it. A talk's row opens the list screen with that talk chosen.
   - On a phone the memory layers' counts were cut off by the card (364px of row in 316).
   - Not done: a snapshot is still only taken when an admin opens the page.
+- 2026-12-30 — **Cards that can be checked against the talk** (founder: *"Double check the inspiration generating logic once i provide a file / tiro note import"*, *"sharing a list flow can be improved, especially via tiro"*).
+  - Each card made from a talk stands over the line it came from and who said it. That line is in memory only: not stored, not in the draft, not sent when the list is shared.
+  - What code could not settle used to be thrown away with nothing said. A talk says "삼십 퍼센트", the card says 30%, and a true card was gone. It is kept now, marked to look at, and the last step says how many are still marked. Cards that are left out are counted.
+  - Found by running the checks on made-up talks: two unnamed people in a row became one; "배운 점:" was read as a person and its words cut; a card was lost when the model miscounted the passage by two; a card could be credited to Steve Jobs for being mentioned, or to another speaker; a translation's numbers were not looked at, so an invented 300% passed; locked parts of a recording went unsaid.
+  - Language and speaker stand above the recordings, since pressing one starts at once. A recording made while a talk was on is that talk's: it is chosen, first in the list, and its speaker is filled in. A title is looked for in older recordings too, up to ten pages.
+  - Word files are read (Tiro's own app gives Word and PDF); a PDF says plainly that it is not.
+  - A Tiro answer that starts and never ends is given up on; the clock used to stop at its first byte.
+  - Not done: no real Tiro recording and no model was called.
