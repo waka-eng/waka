@@ -18,15 +18,17 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, closeOverlay, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { keptOrder } from '../src/lib/stay-on-line';
+import { keepTyped } from '../src/lib/typed-answers';
 import { forgetStill, heardStill } from '../src/lib/still-days';
 import { reactToLine } from '../src/lib/api/top-of-mind';
 import { ApiError } from '../src/lib/api/http';
+import en from '../src/lib/i18n/messages/en-US.json';
 import { createRoot } from 'react-dom/client';
 import { useAuthoredSave } from '../src/lib/use-authored-save';
 import { invalidateSourceRequest } from '../src/lib/inspiration-snapshots';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 5 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
-const HAS = vi.hoisted(() => ({ standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, delay: 0, deleted: [] as string[], sent: Promise.resolve(null) as Promise<unknown>, version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
+const HAS = vi.hoisted(() => ({ verdict: null as Promise<unknown> | null, standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, delay: 0, deleted: [] as string[], sent: Promise.resolve(null) as Promise<unknown>, version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
   film: false, night: null as unknown, notices: false, shared: [] as unknown[] }));
 const reading = vi.hoisted(() => () => ({ id: `r${HAS.version}`, version: HAS.version, reason: 'initial', createdMs: Date.now(), supportChanged: HAS.changed, entries: HAS.rows }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
@@ -37,7 +39,7 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
   loadInspiration: async (id: string) => { if (HAS.deleted.includes(id)) throw new ApiError({ status: 404, message: 'gone' }); return { id, preview: id, text: id, attachments: [], updatedMs: 1, capturedMs: 1 }; } }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchInspirationSaveRequest: () => HAS.sent, fetchInspiration: async (id: string) => ({ id, profileId: VIEWER_ID, text: 'A bench by the canal', kind: 'note', source: 'app', visibility: 'private', category: null, createdAt: new Date(Date.now()).toISOString(), updatedAt: new Date(Date.now()).toISOString(), attachments: [], reflections: [] }),
-  fetchHunch: async () => null, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
+  createFeedback: async () => HAS.verdict ?? {}, fetchHunch: async () => null, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
   fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => HAS.late, fetchSaveReaction: async () => HAS.says, markReactionSaid: async () => undefined }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: async () => ({ principles: HAS.principles, status: { phase: 'ready', eligible: false } }) }));
@@ -87,7 +89,7 @@ const everythingLooksAgain = async () => {
 };
 beforeAll(() => { installCanvasStub(); setViewport(1728, 993); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.mocked(reactToLine).mockClear();
-  Object.assign(HAS, { delay: 0, standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
+  Object.assign(HAS, { verdict: null, delay: 0, standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
 afterEach(() => { world?.unmount(); vi.restoreAllMocks(); vi.useRealTimers(); });
 vi.setConfig({ testTimeout: 60_000 });
@@ -391,6 +393,25 @@ describe('and not by itself either', () => {
   it('a pattern comes to be asked about while they read a question of WAKA’s: the question stays, and nothing else asks', async () => {
     await mount(); await settle(10); await to(C); const was = says(); HAS.claims = [claim('c9', 'You keep old tools.')]; await everythingLooksAgain();
     expect(says().words).toBe(was.words); expect(world.container.textContent).not.toContain('old tools');
+  });
+});
+/* What they did is answered late, and they have pressed on by then. */
+describe('and not by a late answer to what they did before', () => {
+  const after = (ms: number) => new Promise(done => setTimeout(done, ms));
+  const button = (words: string) => [...world.container.querySelectorAll('button')].find(one => one.textContent!.includes(words))!;
+  it.each(['Yes', 'Not really', 'Not really, and a reading comes of it'])('%s', async how => {
+    HAS.claims = [claim('c9', 'You keep old tools.')]; HAS.rows = two(); await mount(); await settle(10); await to('old tools');
+    HAS.verdict = after(3_000).then(() => { HAS.claims = []; if (how.includes('comes')) lands([row('n', NEW, 0)]); return {}; });
+    await act(async () => button(how.split(',')[0]!).click()); await settle(1); await to(B); const was = says();
+    expect(await seenIn(80)).toEqual([was.words]);
+  });
+  it('what was half typed waits in the bar when its sentence is read late, and a press opens it', async () => {
+    keepTyped({ accountId: 'owner', profileId: VIEWER_ID }, 'save:kept-2', { text: 'Half of it' });
+    HAS.says = after(6_000).then(() => ({ phase: 'ready', outcome: null, link: null, thought: 'A table keeps people late.', ask: null }));
+    await mount(); await settle(8); await press(1); const was = says(); expect(await seenIn(60)).toEqual([was.words]);
+    const notice = button(en.worldAnswerKept); expect(notice, 'the words are nowhere').toBeTruthy();
+    await act(async () => notice.click()); await settle(4); expect(says().words).toContain('A table keeps people late.');
+    expect([...world.container.querySelectorAll<HTMLInputElement>('input, textarea')].map(one => one.value)).toContain('Half of it');
   });
 });
 
