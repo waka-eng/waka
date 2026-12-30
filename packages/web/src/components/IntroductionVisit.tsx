@@ -37,6 +37,7 @@ import { DialogSurface } from "./DialogSurface";
 import { SurfaceHeader } from "./SurfaceHeader";
 import type { Introductions } from "../lib/introductions";
 import { t, type SupportedLocale } from "../lib/locales";
+import { typedSince } from "../lib/typed-since";
 import { CREATURE_MARK } from "../character/sizes";
 
 /** The guest is drawn at this share of your creature's size. */
@@ -59,8 +60,8 @@ export function IntroductionBubble({ intro, locale }: { intro: Introductions; lo
       <span className="jar-char-bubble-body">
         {stage === "ask-consent" ? <>
           <span className="jar-char-bubble-of">{say("kindAsks")}</span>
-          <span className="jar-char-bubble-reading">{say("introAskConsent")}</span>
-          <span className="waka-intro-fine">{say("introAskFine")}</span>
+          <span className="jar-char-bubble-all"><span className="jar-char-bubble-reading">{say("introAskConsent")}</span>
+            <span className="waka-intro-fine">{say("introAskFine")}</span></span>
           <BubbleActs>{act(say("introTurnOn"), intro.turnOn)}{act(say("introNotNow"), intro.declineAsk)}</BubbleActs>
         </> : <>
           <span className="jar-char-bubble-reading">{say(stage === "on" ? "introOn" : "introOff")}</span>
@@ -192,7 +193,7 @@ export function IntroductionChat({ intro, locale }: { intro: Introductions; loca
     const text = draft.trim();
     if (!text) return;
     const sentFor = intro.id;
-    void intro.sendMessage(text).then((sent) => { if (sent) setDraftOf((now) => (now.id === sentFor ? { id: sentFor, text: "" } : now)); });
+    void intro.sendMessage(text).then((sent) => { if (sent) setDraftOf((now) => (now.id === sentFor ? { id: sentFor, text: typedSince(now.text, text) } : now)); });
   };
   return (
     <DialogSurface className="waka-intro-chat" modal={false} focusFirst={false} escapeLeavesAsModal={false}

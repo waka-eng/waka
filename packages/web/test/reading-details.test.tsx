@@ -51,3 +51,14 @@ it('opens a line they put right on their own words, and rewrites that line',asyn
   await act(async()=>button('Save').click());
   expect(api.edit).toHaveBeenCalledWith('entry',{body:'Closer still'},{profile:'agent'});
 });
+/* It said the page could not be loaded, over words that had not been saved (2026-12-30). */
+it('keeps the words that were not saved, says so, and saves them on the next press',async()=>{
+  const closed=vi.fn();api.edit.mockRejectedValueOnce(new Error('500'));
+  await act(async()=>root.render(<ReadingDetails text="A reading" locale="en-US" actions={actions} onClose={closed}/>));
+  const area=()=>host.querySelector('textarea')!;
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area(),'A sharper reading');area().dispatchEvent(new Event('input',{bubbles:true}));});
+  await act(async()=>button('Save').click());
+  expect(area().value).toBe('A sharper reading');expect(host.querySelector('[role=alert]')!.textContent).toBe(t('en-US','worldNotSaved'));expect(closed).not.toHaveBeenCalled();
+  await act(async()=>button('Save').click());
+  expect(api.edit).toHaveBeenLastCalledWith('entry',{body:'A sharper reading'},{profile:'agent'});expect(closed).toHaveBeenCalledOnce();
+});

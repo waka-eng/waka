@@ -79,6 +79,9 @@ export function standsOn(scope: string, day: string): (row: { id: string; body: 
   return row => line !== null && (lineMark(row.body) === line.mark ? !full : row.id === line.id);
 }
 
+/** The first of the days the line that stands first has stood. */
+export const standsSince = (scope: string): string | null => standing(scope)?.days[0] ?? null;
+
 /** The days this line has stood first here, if it is the one that stands. */
 export const daysStood = (scope: string, body: string): readonly string[] => { const line = standing(scope); return line?.mark === lineMark(body) ? line.days : []; };
 

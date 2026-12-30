@@ -21,6 +21,8 @@
  * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, underWaka } from './helpers/under-waka';
+import { lineMark } from '../src/lib/line-mark';
+import { openingDay } from '../src/lib/opening-day';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -101,6 +103,19 @@ it('asks a new person once, and Not now is remembered for this profile', async (
   expect(bubble(), 'Not now was forgotten on the next visit').not.toContain(ASK);
 });
 
+it('left unanswered, it is first on three days and then lets home say what is so', async () => {
+  const day = (ago: number) => openingDay(Date.now() - ago * 86_400_000), key = `waka:guess-stood:${VIEWER_ID}`;
+  FACTS.inspirations = [ONE]; world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(ASK); await settle(2000);
+  expect(JSON.parse(localStorage.getItem(key) ?? '[]')).toEqual([[lineMark('import-ask'), [day(0)]]]);
+  world.unmount(); localStorage.setItem(key, JSON.stringify([[lineMark('import-ask'), [day(5), day(3), day(1)]]]));
+  world = await mountWorld(FACTS); await settle();
+  /* one is held, on every day; with more, a day with nothing new is said to be one */
+  expect(bubble()).not.toContain(ASK); expect(bubble()).not.toContain('Nothing to say today'); expect(bubble().replace(/\s+/g, ' ')).toContain('It’s safe with me');
+  world.unmount(); FACTS.inspirations = [ONE, { ...ONE, id: `${ONE.id}-two` }];
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).not.toContain(ASK); expect(bubble()).toContain('Nothing to say today');
+});
 it('makes one save per picked photo, each with its own upload, and lands them all', async () => {
   world = await mountWorld(FACTS); await settle();
   await pick('photos', [photo('a.png'), photo('b.png'), photo('c.png')]);
@@ -224,8 +239,8 @@ it('keeps asking for the hunch after an empty account brings its first saves in'
   await pick('photos', [photo('one.png')]);
   await settle(400);
   await settle(2000);
-  /* 2026-12-28: one photo is answered as a save written here is, so "Saved" stands its time first. */
-  await settle(1000);
+  /* 2026-12-28: one photo is answered as a save written here is, so "Saved" stands until they press (2026-12-30). */
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
   expect(bubble(), 'the hunch written after the import never showed').toContain('You keep saving quiet rooms. Am I close?');
 });
 
@@ -415,16 +430,38 @@ it('Words on home opens the page they are brought in on', async () => {
 /* REHEARSED AS JANUARY 10 (2026-12-30): ten pictures chosen while WAKA's line
    about the first one stood. The three lights had no bubble to be in, so
    nothing answered the press at all. */
-it('says over the bar that pictures are coming in, and that they are saved, where a line stands in the bubble', async () => {
+/* AND THE BUBBLE SAYS IT ITSELF (2026-12-30): ten together, with nothing saved before, were three lights and
+   never a word that they were in. REPLACES "says over the bar": that is where it is said once they press on. */
+it('says that ten pictures are coming in, and that they are saved, once', async () => {
+  let go!: () => void; const held = new Promise<void>(done => { go = done; });
+  vi.mocked(uploadToPresignedUrl).mockImplementation(async (url: string) => { if (!url.endsWith('p0.png')) await held; });
+  world = await mountWorld(FACTS); await settle();
+  const saw: string[] = [], watch = new MutationObserver(() => { const now = world!.container.querySelector('.jar-char-bubble-reading')?.textContent ?? ''; if (saw.at(-1) !== now) saw.push(now); });
+  watch.observe(world.container, { subtree: true, childList: true, characterData: true });
+  await pick('photos', Array.from({ length: 10 }, (_, at) => photo(`p${at}.png`))); await settle(400);
+  expect(world.container.querySelector('.jar-char-bubble-reading')?.textContent).toBe('Bringing them in…');
+  expect(world.container.querySelector('.jar-char-bubble .chat-thinking-dots'), 'lights where there are words').toBeNull();
+  await act(async () => { go(); }); await settle(400); await settle(400); watch.disconnect();
+  expect(vi.mocked(createInspiration)).toHaveBeenCalledTimes(10);
+  expect(bubble(), 'nothing said they are saved').toContain('Saved'); expect(bubble()).not.toMatch(/\d/);
+  expect(saw.filter(line => line.startsWith('Saved')), saw.join(' | ')).toHaveLength(1);
+});
+
+it('says that pictures are coming in, and that they are saved, where a line stands in the bubble', async () => {
   let go!: () => void; const held = new Promise<void>(done => { go = done; });
   vi.mocked(uploadToPresignedUrl).mockImplementation(async (url: string) => { if (!url.endsWith('first.png')) await held; });
+  FACTS.inspirations = [ONE];
+  vi.mocked(fetchHunch).mockImplementation(async () => ({ id: 'h1', body: 'You keep saving quiet rooms. Am I close?', inspirationIds: [], status: 'pending' as const }));
   world = await mountWorld(FACTS); await settle();
   await pick('photos', [photo('first.png')]); await settle(400);
-  expect(bubble(), 'the first one was not answered').toContain('I’ll put it in here.');
+  expect(bubble(), 'the first one was not answered').toContain('I’ll put it in here');
   await pick('photos', [photo('a.png'), photo('b.png'), photo('c.png')]);
   await settle();
-  expect(bubble(), 'two places said it').not.toContain('Bringing them in');
-  expect(notice(), 'nothing said the pictures were on their way').toBe('Bringing them in…');
+  expect(bubble(), 'nothing said the pictures were on their way').toContain('Bringing them in');
+  expect(world.container.querySelector('.waka-home-bar-notice')?.getAttribute('data-waiting'), 'two places said it').toBe('light');
+  /* They press on: the line is theirs again, and the bar says it instead. */
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
+  expect(bubble()).not.toContain('Bringing them in'); expect(notice()).toBe('Bringing them in…');
   await act(async () => { go(); }); await settle(300);
   expect(vi.mocked(createInspiration)).toHaveBeenCalledTimes(4);
   expect(notice(), 'nothing said they are saved').toBe('Saved');

@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { getDb } from "../lib/db.js";
 import { humanSessionsOnly, type AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
+import { cohortSpendHold } from "../lib/cohort-spend.js";
 import { homeIsStill, savedSomethingHard } from "../lib/still-days.js";
 import { PAIR_PLAYED_MAX, readPairToFind } from "../lib/save-pair.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -41,7 +42,7 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     return c.json({ pair: await readPairToFind(db, target.profileId, day, query.data.exclude ?? []) }, 200);
   });
   /* Whether home asks for nothing just now (`lib/still-days.ts`). Yes or no, and never why.
-     `later`: it goes on as it is, and only leaves asking for more of theirs to another day. */
+     `later`: it goes on as it is, and only leaves asking for more of theirs to another day. `hello`: a new chat only greets. */
   routes.get("/still", humanSessionsOnly, async (c) => {
     c.header("Cache-Control", "private, no-store");
     const query = profileQuerySchema.safeParse(c.req.query());
@@ -49,7 +50,9 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     const db = getDatabase(), session = c.get("session"), target = await resolveTargetProfile(db, session, query.data.profile, "read");
     if (!target.ok) return c.json(target.body, target.status);
     if (target.profileId !== session.profile.id) return c.json({ still: false }, 200);
-    const [still, later] = await together(() => homeIsStill(db, target.profileId), () => savedSomethingHard(db, target.profileId));
-    return c.json({ still, ...(later ? { later } : {}) }, 200);
+    const [still, later, hold] = await together(() => homeIsStill(db, target.profileId), () => savedSomethingHard(db, target.profileId),
+      () => cohortSpendHold(db, session.account.id, now()));
+    /* `resting`: nothing new is written for them just now. For this person alone, and never why. */
+    return c.json({ still, ...(later && !still ? { later: true, ...(later === "only" ? { hello: true } : {}) } : {}), ...(hold && !still ? { resting: true } : {}) }, 200);
   });
 }

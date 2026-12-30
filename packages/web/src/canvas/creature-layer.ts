@@ -74,6 +74,7 @@ export function creatureLayer(home: HTMLCanvasElement): CreatureLayer {
       const top = Math.round((y - box / 2) * scale) / scale;
       node.style.transform = `translate(${left}px, ${top}px)`;
       node.style.visibility = "visible";
+      if (!shown) node.dispatchEvent(new Event("waka-drawn", { bubbles: true }));
       shown = true;
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.globalAlpha = 1;

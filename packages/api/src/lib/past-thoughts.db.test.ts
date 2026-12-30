@@ -6,6 +6,7 @@
  * accounts in it, read through the function and the route home uses; the signed-in person is
  * put on the request as the session check would. Every word is invented. */
 import { Hono } from 'hono';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { createFeedbackForProfile } from '../routes/feedback.js';
@@ -145,4 +146,40 @@ it('is worked out from what is stored alone: a thought follows the nearest earli
   const thought = (id: string, on: number, saveIds: string[], signalIds: string[] = []): Thought => ({ id, text: { a: A, b: B, c: C, d: OTHER }[id]!, at: day(on), live: false, saveIds, signalIds });
   const said = howTheyChanged([thought('a', 1, ['s1']), thought('b', 2, ['s1', 's2']), thought('c', 3, ['s1', 's3']), thought('d', 4, ['s9'])], new Map([['s1', day(0)], ['s2', day(1, 20)], ['s3', day(2, 20)]]));
   expect(said.map(one => [one.thought.id, one.follows, one.movedBy])).toEqual([['d', false, []], ['c', true, ['s3']], ['b', true, ['s2']], ['a', false, []]]);
+});
+
+/* What the saves under a thought share is one line about all of them (2026-12-30). */
+describe('what they share', () => {
+  const SHARED = '둘 다 아는 사람이 오는 가게예요.';
+  const with2 = async () => { const who = await shop(); await t.sql`UPDATE top_of_mind_entries SET common=${SHARED} WHERE id IN (${who.line[C]!}, ${who.line[A]!})`; return who; };
+  const past = async (id: string) => Object.fromEntries((await read(id)).thoughts.map(one => [one.text, one.inCommon]));
+  const app = (who: { accountId: string; profileId: string }, more: Record<string, unknown> = {}) => { const one = new Hono(); one.route('/', createTopOfMindRoutes({ getDatabase: () => t.db as never, authMiddleware: async (c, next) => {
+    const [signedIn] = await t.sql`INSERT INTO sessions(profile_id,token_hash,expires_at) VALUES (${who.profileId},${randomUUID().replaceAll('-', '').padEnd(64, '0')},now()+interval '1 day') RETURNING id`;
+    c.set('session', { sessionId: signedIn!.id, account: { id: who.accountId, email: 'fixture@example.test' }, profile: { id: who.profileId, type: 'human', name: 'Someone', preferredLocale: 'ko-KR', accountId: who.accountId }, ...more } as never); await next(); } })); return one; };
+  const home = async (who: { accountId: string; profileId: string }, more?: Record<string, unknown>) => ((await (await app(who, more).request('/')).json()) as { topOfMind: { entries: Array<Record<string, unknown>> } }).topOfMind.entries[0]!;
+
+  it('is told beside the saves, on home and among the thoughts from before; one save shares nothing', async () => {
+    const who = await with2();
+    expect(await past(who.profileId)).toEqual({ [C]: SHARED, [B]: null, [A]: null });
+    expect((await home(who)).inCommon).toBe(SHARED);
+  });
+  it('to nobody else: not to a key, nor to a guest', async () => {
+    const who = await with2();
+    for (const more of [{ keyScoped: true }, { guest: true }]) {
+      expect(await home(who, more)).not.toHaveProperty('inCommon');
+      expect(await (await app(who, more).request('/past')).text()).not.toContain('inCommon');
+    }
+  });
+  it.each([['tender', 'tender = true'], ['put away', 'memory_excluded_at = now()']])('not once one of them is %s', async (_, change) => {
+    const who = await with2();
+    await t.sql.unsafe(`UPDATE inspirations SET ${change} WHERE id = '${who.saved['Regulars get theirs set aside.']!}'`);
+    expect((await past(who.profileId))[C] ?? null).toBeNull();
+    expect((await home(who))?.inCommon ?? null).toBeNull();
+  });
+  it('nor once one is deleted', async () => {
+    const who = await with2();
+    await t.sql`DELETE FROM inspirations WHERE id=${who.saved['Regulars get theirs set aside.']!}`;
+    expect((await past(who.profileId))[C] ?? null).toBeNull();
+    expect((await home(who))?.inCommon ?? null).toBeNull();
+  });
 });

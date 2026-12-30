@@ -27,6 +27,8 @@ import type {
   ApiBroadcastToCohortsResult,
 } from "../src/lib/api/lists";
 import { clearUnsentDrafts } from "../src/lib/draft-eviction";
+import en from "../src/lib/i18n/messages/en-US.json";
+import ko from "../src/lib/i18n/messages/ko-KR.json";
 import { profileStorageKey } from "../src/lib/profile-storage";
 
 const mocks = vi.hoisted(() => ({
@@ -51,11 +53,12 @@ const mocks = vi.hoisted(() => ({
   removeAdminCohortMember: vi.fn(),
   fetchReportsWaiting: vi.fn(),
   readCohortRoster: vi.fn(),
+  locale: "en-US",
 }));
 
 vi.mock("../src/lib/auth-context", () => ({
   useAuth: () => ({
-    profile: { id: "admin-p", accountId: "admin-a", type: "human", name: "Admin", preferredLocale: "en-US" },
+    profile: { id: "admin-p", accountId: "admin-a", type: "human", name: "Admin", preferredLocale: mocks.locale },
     account: { id: "admin-a", email: "team@waka.im", emailVerified: true, isAdmin: true },
   }),
 }));
@@ -283,6 +286,7 @@ function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.locale = "en-US";
   localStorage.clear();
   mocks.fetchAdminAnalyticsStatus.mockResolvedValue(SAMPLE_STATUS_ON);
   mocks.fetchAdminAnalytics.mockResolvedValue(SAMPLE_ANALYTICS);
@@ -548,6 +552,28 @@ describe("unified Admin Console (/admin*)", () => {
     /* The roster names everybody and writes a line for each: opening this page must not read it. */
     expect(mocks.readCohortRoster).not.toHaveBeenCalled();
     expect(host.querySelector("[data-owner-only-note]")).toBeNull();
+  });
+
+  /* The month running out was told on `/cohort-console/c/:id` alone, and organizers are led here. */
+  it("says how far the month is under the doors, in the console's own words and both languages, and never from the roster", async () => {
+    mocks.fetchAdminCohortLists.mockResolvedValue({ cohort: SAMPLE_COHORTS[0], lists: [] });
+    const open = async (spent: ApiAdminCohort["spent"]) => {
+      mocks.fetchAdminCohorts.mockResolvedValue([{ ...SAMPLE_COHORTS[0]!, spent }, SAMPLE_COHORTS[1]!]);
+      await renderAt(`/admin/c/${SAMPLE_COHORTS[0]!.id}`);
+      await flush();
+      return host.querySelector("[data-program-spent]");
+    };
+    expect(await open(undefined)).toBeNull();
+    expect(await open(null)).toBeNull();
+    for (const [locale, words] of [["en-US", en], ["ko-KR", ko]] as const) {
+      mocks.locale = locale;
+      for (const [step, key] of [["half", "consoleSpentHalf"], ["most", "consoleSpentMost"], ["all", "consoleSpentAll"]] as const) {
+        const said = (await open(step))!;
+        expect(said.textContent).toBe(words[key]);
+        expect(host.querySelector("[data-console-hub]")!.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    }
+    expect(mocks.readCohortRoster).not.toHaveBeenCalled();
   });
 
   it("says a program's days on the program's own clock, wherever the admin is", async () => {

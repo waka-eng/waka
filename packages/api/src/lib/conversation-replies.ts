@@ -13,8 +13,10 @@ import {getDefaultModelProvider,type ConversationReplyInput} from './model-provi
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply} from './conversation-reply-gates.js';
 import {weary} from './weary-words.js';
+import {cohortSpendHold} from './cohort-spend.js';
 import {CARE_WAIT_MS,careInTransaction,careNow,careWords} from './care-now.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
+import {citedLine} from './cited-line.js';
 import {onlyAnAnswer} from './only-an-answer.js';
 import {gateNextAsks} from './chat-opening-gates.js';
 import {readStandingOpenings,readyAnswerFor} from './chat-openings.js';
@@ -106,7 +108,7 @@ export async function projectConversationMessages(db:Reader,profileId:string,id:
       /* Written from the saves the reply used: gone with them. */
       nextAsks:memoryChanged?[]:request?.nextAsks??[],memoryChanged,replyRequestId:request?.id??null,
       citations:request?.references.map((reference,index)=>({index,kind:reference.kind,id:reference.id,available:current[index]!==null,
-        ...(current[index]?{preview:(current[index]!.quoted??current[index]!.text).replace(/\s+/g,' ').slice(0,96),...(current[index]!.photoId&&current[index]!.owner!=='agent'?{photoId:current[index]!.photoId}:{}),...(current[index]!.historical?{historical:true,recordedAt:current[index]!.recordedAt}:{} )}:{})}))??[]};
+        ...(current[index]?{preview:citedLine(current[index]!.quoted??current[index]!.text).slice(0,96),...(current[index]!.photoId&&current[index]!.owner!=='agent'?{photoId:current[index]!.photoId}:{}),...(current[index]!.historical?{historical:true,recordedAt:current[index]!.recordedAt}:{} )}:{})}))??[]};
   });
 }
 /**
@@ -271,7 +273,7 @@ async function replyStateAsked(db:Reader,profileId:string,id:string){
     .orderBy(desc(conversationReplyRequests.createdAt),desc(conversationReplyRequests.id)).limit(1).as('latest_reply');
   const accountBudget=db.select({count:sql<number>`coalesce(sum(1 + CASE WHEN ${conversationReplyRequests.retrievalDispatchedAt} IS NOT NULL THEN 1 ELSE 0 END),0)::int`.as('call_count'),oldest:sql<string|null>`min(${conversationReplyRequests.dispatchedAt})::text`.as('oldest_dispatch')}).from(conversationReplyRequests)
     .innerJoin(profiles,eq(profiles.id,conversationReplyRequests.profileId)).where(and(eq(profiles.accountId,owner.accountId),gte(conversationReplyRequests.dispatchedAt,boundary))).as('account_budget');
-  const [state]=await db.select({conversation:{id:conversations.id,revision:conversations.revision,deletedAt:conversations.deletedAt},messageId:message.id,
+  const [state]=await db.select({conversation:{id:conversations.id,revision:conversations.revision,deletedAt:conversations.deletedAt},accountId:owner.accountId,messageId:message.id,
     request:{id:latest.id,status:latest.status,failureCode:latest.failureCode,createdAt:latest.createdAt,recentCount:latest.recentCount,tries:latest.tries},
     budget:{count:accountBudget.count,oldest:accountBudget.oldest},
     job:{id:backgroundJobs.id,status:backgroundJobs.status,runAfter:backgroundJobs.runAfter,lockedAt:backgroundJobs.lockedAt,attempts:backgroundJobs.attempts,maxAttempts:backgroundJobs.maxAttempts}})
@@ -291,10 +293,13 @@ async function replyStateAsked(db:Reader,profileId:string,id:string){
   /* AN OPENING QUESTION THAT DID NOT COME IS NOT A FAILED REPLY: nothing is
      said about it and nothing is offered; the person speaks first. */
   const opener=Boolean(row)&&!messageId,phase=opener&&['failed','stopped','stale'].includes(judged)?'idle' as const:judged;
+  const held=phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()-now.getTime()>HELD_MS;
   return {profileId,conversationId:id,messageId,requestId:row?.id??null,askedAt:row?new Date(row.createdAt!):null,phase,revision:conversation.revision,
     /* Put off, not under way: the account or its cohort is at a ceiling, and
        the queue looks again within the hour. Lights alone said "in a moment". */
-    held:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()-now.getTime()>HELD_MS,
+    held,
+    /* And whether it is the month that is spent: a yes for this person alone, and never why or how much. */
+    ...(held&&state.accountId&&await cohortSpendHold(db as Db,state.accountId,now)?{resting:true as const}:{}),
     runAfter:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()>now.getTime()?job.runAfter.toISOString():null,
     failureCode:opener?null:row?.failureCode??null,/* How often a reply to this message has been asked for, a full hour aside: once more by itself, then a press. */tries:opener?0:row?.tries??0,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&!spent&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
 }
@@ -544,6 +549,8 @@ async function writeHeldReply(input:ConversationReplyInput,repairAllowed:boolean
   const first=judgeConversationReply(parseConversationReply(await provider.answerConversation(input),input),shown);
   offer(first.reply.nextAsks);
   if(!hardProblems(first.problems).length)return first.reply;
+  /* What code will say, or put after it, is settled already: nothing is cut, and no second answer is bought. */
+  if(setAside(first.reply,shown))return first.reply;
   const mended=mendAtOnce(first.reply,first.problems,shown);
   if(mended){console.info('[conversation-gate]',JSON.stringify({requestId,first:first.problems,second:null,repaired:true}));return mended;}
   let last=first.reply,again:Array<ReplyProblem|'unanswered'>|null=null;

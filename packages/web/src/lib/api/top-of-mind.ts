@@ -11,6 +11,8 @@
  * about them changed in the move; they had simply never been filed.
  */
 
+import type { ApiFelt } from "../felt-near";
+import type { Answered } from "../line-does";
 import type { LineReaction, LineReactionKind } from "../line-reactions";
 import type { ApiAttachmentSummary } from "./attachments";
 import type { LitSource, LitSpan } from "./inspirations";
@@ -64,7 +66,7 @@ export interface ApiGroundSave {
     a pattern it rests on, a line of an earlier reading that still holds, or a
     principle they said yes to. Exactly one of the ids is set. */
 export interface ApiStates { signalId?: string; entryId?: string; principleId?: string;
-  /** The early guess, from before there was a reading; `saveIds`: what it rests on. */ guessId?: string; saveIds?: string[]; text: string; /** `text` is their words, put where this was. */ old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves?: ApiGroundSave[]; /** What they felt at it. */ reaction?: LineReaction }
+  /** The early guess, from before there was a reading; `saveIds`: what it rests on. */ guessId?: string; saveIds?: string[]; text: string; /** As on a line. */ notBehind?: boolean; /** `text` is their words, put where this was. */ old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves?: ApiGroundSave[]; inCommon?: string | null; /** What they felt at it. */ reaction?: LineReaction; /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null }
 
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:
@@ -91,6 +93,8 @@ export interface ApiTopOfMindEntry {
       the server each time it is served (founder, 2026-12-26). Empty when
       fewer than two stand; absent on an older server. */
   groundSaves?: ApiGroundSave[];
+  /** What those saves have in common, in one plain sentence, as its writer said it (2026-12-30); absent on an older line. */
+  inCommon?: string | null;
   /** What the person might ask next under this line, written ahead (2026-12-28); null or absent when none stands. */
   opening?: { id: string; asks: string[] } | null;
   /** The chat that already stands on this line, as of this read (`chat-subjects.ts`). */
@@ -99,8 +103,11 @@ export interface ApiTopOfMindEntry {
   states?: ApiStates | null;
   /** On the first entry: what else can be said first once what states was read on an earlier day; absent on an older server. */
   also?: ApiStates[];
+  /** It states, said the old way: not shown behind the first (2026-12-30); absent on an older server. */
+  notBehind?: boolean;
   /** What they felt at it (`line-reactions`). */
   reaction?: LineReaction;
+  /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -129,6 +136,8 @@ export interface ApiTopOfMind {
   /** Present only while the server keeps which questions were on screen (`WAKA_ASKED_BEFORE`). */
   questionReports?: boolean;
   asked?: ApiAsked | null;
+  /** What they felt outside the lines above, and what of it stands near (`lib/felt-near`). Their own home only. */
+  felt?: ApiFelt;
 }
 /** A question WAKA asked months ago, and what they saved since that answers it (`asked-before.ts`). */
 export interface ApiAsked {
@@ -221,9 +230,12 @@ export interface ApiPastThought {
   theirs?: true;
   /** What they felt at it, as it stands now. */
   reaction?: LineReactionKind;
+  /** What the line did when they felt it (`line-answers`). */
+  reactionTo?: Answered;
   /** `talk`: the talk whose note it was marked in. */
   movedBy: Array<ApiGroundSave & { talk?: string }>;
   groundSaves: ApiGroundSave[];
+  inCommon?: string | null;
 }
 
 /** How their thoughts changed, newest first, a page at a time; empty when there is only one. */
@@ -350,10 +362,14 @@ export async function reportLineMet(entryId: string, act: "seen" | "opened"): Pr
 
 /** What they felt at a line, given or changed; null takes it back. `line`: the words in front of them.
     `days`: the days it already stood first here. */
-export async function reactToLine(entryId: string, line: string, kind: LineReactionKind | null, days?: readonly string[]): Promise<LineReaction | null> {
+export async function reactToLine(entryId: string, line: string, kind: LineReactionKind | null, days?: readonly string[], to?: Answered): Promise<LineReaction | null> {
   const at = apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction`), failed = "Failed to keep that";
-  return (kind ? await putJson<{ reaction: LineReaction | null }>(at, { kind, line, ...(days?.length ? { days } : {}) }, failed)
+  return (kind ? await putJson<{ reaction: LineReaction | null }>(at, { kind, line, ...(days?.length ? { days } : {}), ...(to ? { to } : {}) }, failed)
     : await deleteJson<{ reaction: LineReaction | null }>(at, { line }, failed)).reaction;
+}
+/** They have left a principle they said no to: only now is it theirs no more. True when this did it. */
+export async function leftPrinciple(id: string): Promise<boolean> {
+  return (await postJson<{ left: boolean }>(apiPath(`/top-of-mind/entries/${encodeURIComponent(id)}/reaction/left`), {}, "Failed to note that")).left;
 }
 /** A line a reaction keeps, or brought back, stood first on this day of theirs. */
 export async function reportReactionDay(entryId: string, day: string): Promise<void> {

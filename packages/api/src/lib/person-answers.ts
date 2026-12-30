@@ -63,7 +63,7 @@
  */
 import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 
-import { askedBefore, feedback, inspirations, saveReactions, signals, topOfMindEntries, topOfMindEntrySignals, topOfMinds } from '../db/index.js';
+import { askedBefore, feedback, hunches, inspirations, lineReactions, saveReactions, signals, tonightLines, topOfMindEntries, topOfMindEntrySignals, topOfMinds } from '../db/index.js';
 import { askedBeforeAvailable } from './asked-before-flag.js';
 import type { getDb } from './db.js';
 import { feedbackWordingCurrent } from './feedback-revisions.js';
@@ -126,6 +126,9 @@ export interface PersonAnswers {
    * newest first, with when they said it. Compared in code only (the hold);
    * never sent to a model. */
   affirmed: ReadonlyArray<{ body: string; at: Date }>;
+  /** What WAKA said of one inspiration, of an old question, of a day, or guessed, that they
+   * felt was them (`line-reactions.ts`), newest first. No line of a reading: its yes holds it. */
+  agreed?: readonly string[];
   /** The newest correction, with what its line was written from: the next
    * writing goes back there once (`findLeadCollision`). */
   goBack: { before: string; at: Date; saveIds: readonly string[]; signalIds: readonly string[] } | null;
@@ -350,7 +353,7 @@ const CORRECTION_LABELS: Record<SupportedLocale, { before: string; after: string
  * `ANSWER_LINE_CHARS`. Everything a person or a model wrote is fenced as data.
  * Returns '' when there is nothing to say.
  */
-export function renderPersonAnswers(input: { alreadySaid?: readonly string[]; answers?: Pick<PersonAnswers, 'corrections' | 'refused'>; locale: SupportedLocale }): string {
+export function renderPersonAnswers(input: { alreadySaid?: readonly string[]; answers?: Pick<PersonAnswers, 'corrections' | 'refused' | 'agreed'>; locale: SupportedLocale }): string {
   const parts: string[] = [];
   const refused = (input.answers?.refused ?? []).slice(0, ANSWER_PROMPT_LINES);
   const corrections = (input.answers?.corrections ?? []).slice(0, ANSWER_PROMPT_LINES);
@@ -361,6 +364,9 @@ export function renderPersonAnswers(input: { alreadySaid?: readonly string[]; an
     fence('already said', alreadySaid.map(line => `- ${line}`).join('\n')));
   if (refused.length) parts.push('This person said no to these lines. Never say any of them again, and never a paraphrase of one:\n' +
     fence('they said no', refused.map(line => `- ${clip(line)}`).join('\n')));
+  const agreed = (input.answers?.agreed ?? []).slice(0, ANSWER_PROMPT_LINES);
+  if (agreed.length) parts.push('This person said these lines are true of them, newest first. Take them as known about the person and go on from them; do not say any of them again:\n' +
+    fence('they said that is me', agreed.map(line => `- ${clip(line)}`).join('\n')));
   if (corrections.length) {
     const label = CORRECTION_LABELS[input.locale] ?? CORRECTION_LABELS['en-US'];
     parts.push('This person corrected these lines, newest first. Their answer is the truth about them and outranks your phrasing: ' +
@@ -394,7 +400,8 @@ export async function theirWordsFor(db: Db, profileId: string, rows: ReadonlyArr
  * (first-week audit, 2026-12-28): the writer reads it with the others, and
  * when that thought joined two saves, the next writing goes back to them once.
  */
-export async function withSaveCorrections(db: Db, profileId: string, answers: PersonAnswers, now: Date): Promise<PersonAnswers> {
+export async function withSaveCorrections(db: Db, profileId: string, before: PersonAnswers, now: Date): Promise<PersonAnswers> {
+  const agreed = await feltTrue(db, profileId, now), answers: PersonAnswers = agreed.length ? { ...before, agreed } : before;
   const rows = await db.select({ before: saveReactions.closerTo, after: saveReactions.closer, at: saveReactions.closerAt, id: saveReactions.inspirationId, joined: saveReactions.connectsTo })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), isNull(inspirations.memoryExcludedAt), reactionSayable(profileId), gte(saveReactions.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
@@ -413,4 +420,16 @@ export async function withSaveCorrections(db: Db, profileId: string, answers: Pe
   const mine = said.map(({ before, after }) => ({ before, after })), corrections: PersonAnswers['corrections'] = [];
   for (let at = 0; at < ANSWER_PROMPT_LINES; at += 1) corrections.push(...[answers.corrections[at], mine[at]].filter(row => row !== undefined));
   return { ...answers, corrections: corrections.slice(0, ANSWER_PROMPT_LINES), goBack };
+}
+
+/** "That is me", of what is no line of a reading. The next writer reads it, as WAKA says it will; never one resting on what it leaves alone. */
+export async function feltTrue(db: Db, profileId: string, now: Date): Promise<string[]> {
+  const told = askedBeforeAvailable() ? sql`(SELECT told.sentence FROM asked_before told WHERE told.profile_id = ${lineReactions.profileId} AND told.entry_id = ${lineReactions.askedEntryId} AND told.closer_at IS NULL AND ${noneTender(profileId, sql`ARRAY[told.inspiration_id]`)})` : sql`NULL::text`;
+  const rows = await db.select({ line: sql<string | null>`coalesce(${saveReactions.line}, ${told}, ${tonightLines.body}, ${hunches.body})` }).from(lineReactions)
+    .leftJoin(saveReactions, and(eq(saveReactions.profileId, lineReactions.profileId), eq(saveReactions.inspirationId, lineReactions.thoughtId), isNull(saveReactions.closerAt), reactionSayable(profileId)))
+    .leftJoin(tonightLines, and(eq(tonightLines.id, lineReactions.nightId), noneTender(profileId, sql`${tonightLines.inspirationIds}`)))
+    .leftJoin(hunches, and(eq(hunches.id, lineReactions.hunchId), noneTender(profileId, sql`${hunches.inspirationIds}`)))
+    .where(and(eq(lineReactions.profileId, profileId), eq(lineReactions.kind, 'me'), sql`num_nonnulls(${lineReactions.thoughtId}, ${lineReactions.askedEntryId}, ${lineReactions.nightId}, ${lineReactions.hunchId}) = 1`,
+      gte(lineReactions.createdAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY)))).orderBy(desc(lineReactions.createdAt)).limit(ANSWER_PROMPT_LINES * 2);
+  return rows.flatMap(row => row.line ? [row.line] : []).slice(0, ANSWER_PROMPT_LINES);
 }

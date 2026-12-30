@@ -1411,7 +1411,7 @@ describe('a chat opened on the reaction', () => {
 
 describe('words that may mean they cannot go on (`weary-words.ts`)', () => {
   /* Said plainly, the answer carries the way to somebody who answers, and which call is first; where it is not known which, it does not. */
-  it.each([['죽고 싶어', { phase: 'none', still: true, help: 'any' }], ['약 모아 놓은 거 다 먹었어', { phase: 'none', still: true, help: 'now' }], ['다 끝내고 싶어', { phase: 'none', still: true }]] as const)('%s is saved, and nothing is written, looked for or asked', async (words, answer) => {
+  it.each([['죽고 싶어', { phase: 'none', still: true, help: 'any', last: true }], ['약 모아 놓은 거 다 먹었어', { phase: 'none', still: true, help: 'now', last: true }], ['다 끝내고 싶어', { phase: 'none', still: true }]] as const)('%s is saved, and nothing is written, looked for or asked', async (words, answer) => {
     const p = await person('ko-KR'); await save(p.profileId, '다 끝나면 바다 보러 가기', '2026-11-01T00:00:00Z');
     const id = await p.saveWords(words);
     /* At once: no light that says something is coming. */

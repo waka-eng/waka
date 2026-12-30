@@ -46,7 +46,10 @@ import { together } from "../lib/together.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
 import { confirmedPrinciples, earlierStatements, putRight, standingSignals } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
+import { notBehind as saidTheOldWay } from "../lib/old-form.js";
+import { butTheFirst, notBehindIds } from "../lib/unshown-lines.js";
 import { pastThoughts } from "../lib/past-thoughts.js";
+import { feltElsewhere, type FeltElsewhere } from "../lib/felt-near.js";
 import { asFelt, keptByReaction, readLineReactions } from "../lib/felt-thoughts.js";
 import { feltGuesses } from "../lib/hunches.js";
 import type { LineReaction } from "../../../web/src/lib/line-reactions.js";
@@ -58,7 +61,7 @@ import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { lineLandingAvailable, markHomeLine } from "../lib/line-landing.js";
 import { askedBeforeAvailable, correctAsked, markAskedSaid, markQuestionShown, readAsked } from "../lib/asked-before.js";
-import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
+import { loadGroundSaves, sharedLines, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 import { createLineReactionRoutes } from "./line-reactions.js";
 
@@ -165,12 +168,18 @@ export interface TopOfMindEntryView {
       they said yes to (`earlier-statement.ts`). Null when nothing can be said. */
   states?: { signalId?: string; entryId?: string; principleId?: string; text: string;
     /** `text` is what they said is closer, and this is the pattern or the earlier line they said it of. */
-    old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves: GroundSave[]; reaction?: LineReaction } | null;
+    old?: string; /** The chat that stands on it. */ chatId?: string; /** As on the line itself. */ inCommon?: string | null; does?: string; groundSaves: GroundSave[]; reaction?: LineReaction } | null;
+  /** It states, said the old way: home does not show it behind the first (`old-form.ts`, 2026-12-30). */
+  notBehind?: true;
   /** What they felt at it (`lib/line-reactions.ts`); on what home reads only. */
   reaction?: LineReaction;
+  /** What the saves under it share, in one line (`sharedLines`); on their own reads only, null when it cannot be said. */
+  inCommon?: string | null;
+  /** What the sentence does, in its writer's word; on their own reads only. */
+  does?: string;
   /** On the first line of what home reads: what else of theirs can be said first, once what the
       reading states was read on an earlier day (`earlier-statement.ts`): what they put right, then newest first. */
-  also?: Array<{ signalId?: string; entryId?: string; principleId?: string; guessId?: string; text: string; old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves: GroundSave[]; /** What a guess rests on. */ saveIds?: string[]; reaction?: LineReaction }>;
+  also?: Array<{ signalId?: string; entryId?: string; principleId?: string; guessId?: string; text: string; notBehind?: true; old?: string; /** The chat that stands on it. */ chatId?: string; inCommon?: string | null; does?: string; groundSaves: GroundSave[]; /** What a guess rests on. */ saveIds?: string[]; reaction?: LineReaction }>;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -186,6 +195,8 @@ export interface TopOfMindView {
   /** Orders private read snapshots; not the artifact's version or completion. */
   generationRevision?: string;
   profileId?: string;
+  /** On their own home only: what they felt at everything WAKA says there that is no line of a reading (`lib/felt-near.ts`). */
+  felt?: FeltElsewhere;
 }
 
 export interface TopOfMindVersionView {
@@ -219,7 +230,11 @@ async function loadEntries(
   forHome = false,
   /** What stands first on the device that asks. */
   stands?: string,
-): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean }> {
+  /** Read by somebody else they let in (an agent of theirs, a key): how they felt is not told. */
+  forOthers = false,
+  /** Home checks the reading on its screen every half minute: how they felt goes with it, or their face goes from the page. */
+  felts = forHome && !forOthers,
+): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean; felt?: FeltElsewhere }> {
   const entryRows = rows ?? await entriesOf(db, topOfMindId);
 
   const selected = includeDismissed
@@ -228,20 +243,24 @@ async function loadEntries(
   /* Asked of every line here at once, whether or not it ends up said: which
      still stand, which are hidden, and what a press on each opens. */
   const subjects = selected.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
-  const [projected, hidden, openings, chats, theirs, no, felt] = await together(
+  const [projected, hidden, old, openings, chats, theirs, no, felt] = await together(
     () => projectPersonalEntries(db, profileId, selected, includeWithheld, true),
     () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected),
+    () => includeWithheld ? new Set<string>() : notBehindIds(db, profileId, selected),
     () => readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text))),
     () => standingChatFor(db, profileId, subjects),
     () => theirWordsFor(db, profileId, selected),
     () => includeWithheld ? [] : saidNo(db, profileId),
-    () => forHome ? readLineReactions(db, profileId) : new Map() as Awaited<ReturnType<typeof readLineReactions>>);
+    () => felts ? readLineReactions(db, profileId) : new Map() as Awaited<ReturnType<typeof readLineReactions>>);
   const reactionTo = (body: string) => { const one = felt.get(body); return one ? { reaction: asFelt(one) } : {}; };
   /* A line WAKA wrote under the old rule, or with an English word left in
      its Korean, is not said (`hidden-lines.ts`, founder 2026-12-28); the next
      reading replaces it. Nothing is deleted, and a line the person kept,
      rewrote or said yes to is theirs. */
-  const visible = projected.entries.filter((row) => !hidden.has(row.id));
+  const saidNow = projected.entries.filter((row) => !hidden.has(row.id));
+  /* Home is told which it does not show behind the first; whoever else they let in is not told the line. */
+  const unshown = forOthers ? butTheFirst(saidNow, old) : new Set<string>();
+  const visible = saidNow.filter((row) => !unshown.has(row.id));
   if (visible.length === 0) return { entries: [], supportChanged: projected.supportChanged };
 
   const citationRows=projected.citations;
@@ -296,7 +315,7 @@ async function loadEntries(
   const said = answers ? [...no.map((row) => row.words), ...answers.corrected.map((row) => row.after)] : [];
   const heldHere = !stands || visible.some((row) => row.id === stands) || [...states.values()].some((row) => row.id === stands) || right?.id === stands;
   const [earliers, principlesHeld, held, guesses] = turns ? await together(
-    () => earlierStatements(db, profileId, standing, said, new Date(), [...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "line")]), () => confirmedPrinciples(db, profileId, standing, said, stands),
+    () => earlierStatements(db, profileId, standing, said, new Date(), [...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "line")]), () => confirmedPrinciples(db, profileId, standing, said, stands, keptByReaction(felt, "principle")),
     () => standingSignals(db, profileId, [...new Set([...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "pattern")])], standing[0]!),
     () => feltGuesses(db, profileId, felt, no)) : [[], [], [], []];
   const refusedHeld = await refusedSignals(db, profileId, held.map((row) => row.id));
@@ -309,12 +328,13 @@ async function loadEntries(
   /* Nothing in the reading states, nor under it: the first of them stands in for its first line. */
   const alone = !rightFirst && asking.length === visible.length && !states.size;
   const earlier = alone ? earliers.find((row) => !asksOrOffers(row.body)) : undefined, principle = alone && !earlier ? principlesHeld[0] : undefined;
-  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string; old?: string; reaction?: LineReaction }]> => {
+  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string; notBehind?: true; old?: string; reaction?: LineReaction }]> => {
     if (rightFirst && !index) return [[row.id, rightWords!]];
     const said = states.get(row.id);
-    if (said) return [[row.id, { signalId: said.id, text: said.statement, ...reactionTo(said.statement) }]];
+    /* A pattern they have said nothing of is held to the same. */
+    if (said) return [[row.id, { signalId: said.id, text: said.statement, ...(saidTheOldWay(said.statement) && !felt.has(said.statement) && !(citationsByEntry.get(row.id) ?? []).some((cited) => cited.id === said.id && cited.answered) ? { notBehind: true as const } : {}), ...reactionTo(said.statement) }]];
     if (index || !(earlier || principle)) return [];
-    return [[row.id, earlier ? { entryId: earlier.id, text: earlier.body, ...reactionTo(earlier.body) } : { principleId: principle!.id, text: principle!.statement }]];
+    return [[row.id, earlier ? { entryId: earlier.id, text: earlier.body, ...(felts && earlier.does ? { does: earlier.does } : {}), ...reactionTo(earlier.body) } : { principleId: principle!.id, text: principle!.statement, ...reactionTo(principle!.statement) }]];
   }));
   const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })),
     ...(right ? [{ id: "right", signalIds: [...right.signalIds], storedSaveIds: right.kind === "line" ? [...right.saveIds] : null, min: 1 }] : []),
@@ -329,6 +349,8 @@ async function loadEntries(
      알았는데 아니라 좀 놀랐도"): their next questions, written ahead, and the
      chat that already stands on it, so home decides at the press with
      nothing to ask. Two reads for the whole reading. */
+  const common = felts ? await sharedLines(db, profileId, [...visible.filter((row) => !theirs.has(row.body)), ...earliers.map((row) => ({ ...row, id: `also:${row.id}` }))], (id) => groundSaves.get(id) ?? []) : new Map<string, string>();
+  const inCommon = (id: string | undefined) => felts ? { inCommon: (id && common.get(id)) || null } : {};
   const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
 
   /* And the chat on what stands in their place, or it would be brought as new every day. Never on
@@ -339,13 +361,14 @@ async function loadEntries(
     .map((row) => ({ kind: row.entryId ? "top_of_mind_entry" as const : "hunch" as const, id: (row.signalId ?? row.entryId ?? row.guessId)!, text: row.text }))) : new Map<string, string>();
   const chatAt = (id: string | undefined) => { const chat = id && placedChats.get(id); return chat ? { chatId: chat } : {}; };
 
-  const also = [...(rightWords && !rightFirst ? [{ ...rightWords, groundSaves: groundSaves.get("right") ?? [] }] : []),
-    ...signalsStand.map((row) => ({ signalId: row.id, text: row.statement, ...reactionTo(row.statement), ...chatAt(row.id), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
-    ...earliers.map((row) => ({ entryId: row.id, text: row.body, ...reactionTo(row.body), ...chatAt(row.id), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
+  const also = [...(rightWords && !rightFirst ? [{ ...rightWords, ...inCommon(undefined), groundSaves: groundSaves.get("right") ?? [] }] : []),
+    ...signalsStand.map((row) => ({ signalId: row.id, text: row.statement, ...reactionTo(row.statement), ...chatAt(row.id), ...inCommon(undefined), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
+    ...earliers.map((row) => ({ entryId: row.id, text: row.body, ...(row.notBehind ? { notBehind: true as const } : {}), ...(felts && row.does ? { does: row.does } : {}), ...reactionTo(row.body), ...chatAt(row.id), ...inCommon(`also:${row.id}`), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
     /* A guess from before there was a reading, that they asked to keep near or to hear again. */
-    ...guesses.filter((row) => !standing.includes(row.body)).map((row) => ({ guessId: row.id, text: row.body, ...reactionTo(row.body), ...chatAt(row.id), saveIds: row.inspirationIds, groundSaves: [] })),
-    ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, groundSaves: [] }))];
-  return { supportChanged: projected.supportChanged, entries: visible.map((row, index) => ({
+    ...guesses.filter((row) => !standing.includes(row.body)).map((row) => ({ guessId: row.id, text: row.body, ...(felts && row.does ? { does: row.does } : {}), ...reactionTo(row.body), ...chatAt(row.id), saveIds: row.inspirationIds, ...inCommon(undefined), groundSaves: [] })),
+    ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, ...reactionTo(row.statement), ...inCommon(undefined), groundSaves: [] }))];
+  const elsewhere = felt.size ? await feltElsewhere(db as WakaDb, profileId, felt, no) : null;
+  return { supportChanged: projected.supportChanged, ...(elsewhere ? { felt: elsewhere } : {}), entries: visible.map((row, index) => ({
     opening: openingFor(row),
     chatId: chats.get(row.id) ?? null,
     id: row.id,
@@ -360,8 +383,11 @@ async function loadEntries(
     sortOrder: row.sortOrder,
     citedSignals: citationsByEntry.get(row.id) ?? [],
     groundSaves: groundSaves.get(row.id) ?? [],
-    ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, ...chatAt(instead.get(row.id)!.signalId ?? instead.get(row.id)!.entryId), groundSaves: groundSaves.get(rightFirst && !index ? "right" : `states:${row.id}`) ?? [] } : null } : {}),
+    ...(old.has(row.id) && !theirs.has(row.body) ? { notBehind: true as const } : {}),
+    ...inCommon(row.id),
+    ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, ...chatAt(instead.get(row.id)!.signalId ?? instead.get(row.id)!.entryId), ...inCommon(rightFirst && !index ? undefined : `also:${instead.get(row.id)!.entryId}`), groundSaves: groundSaves.get(rightFirst && !index ? "right" : `states:${row.id}`) ?? [] } : null } : {}),
     ...reactionTo(row.body),
+    ...(felts && row.does ? { does: row.does } : {}),
     ...(index === 0 && also.length ? { also } : {}),
     createdAt: row.createdAt.toISOString(),
     supportChanged: row.supportChanged,
@@ -373,16 +399,16 @@ const entriesOf = (db: WakaDb | WakaTx, topOfMindId: string | SQL) => db.select(
 
 export async function getLiveTopOfMind(
   db: WakaDb,
-  input: { profileId: string; includeDismissed?: boolean; stands?: string },
+  input: { profileId: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean },
 ): Promise<TopOfMindView | null> {
   return readProfileArtifact(db, input);
 }
 
-export async function getTopOfMindVersion(db: WakaDb, input: { profileId: string; artifactId: string }): Promise<TopOfMindView | null> {
+export async function getTopOfMindVersion(db: WakaDb, input: { profileId: string; artifactId: string; /** Asked by the person themselves. */ own?: boolean }): Promise<TopOfMindView | null> {
   return readProfileArtifact(db, input);
 }
 
-async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string }): Promise<TopOfMindView | null> {
+async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean; own?: boolean }): Promise<TopOfMindView | null> {
   // The token and its projected data must come from one snapshot. Stamping
   // an old projection with a newer token would defeat client stale-read guards.
   return db.transaction(async (tx) => {
@@ -413,7 +439,7 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     contentUpdatedAt: new Date(artifact.contentUpdatedAt ?? artifact.createdAt).toISOString(),
     profileId: input.profileId,
     generationRevision: revision.revision.toString(),
-    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands),
+    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands, input.forOthers === true, input.own),
   };
   });
 }
@@ -509,7 +535,7 @@ export async function updateLiveEntry(
     const wasLead = input.patch.dismissedAt instanceof Date && (await readLiveLead(tx, input.profileId))?.id === target.id;
     await tx
       .update(topOfMindEntries)
-      .set({ ...input.patch, updatedAt: new Date() })
+      .set({ ...input.patch, ...("body" in input.patch ? { does: null, common: null } : {}), updatedAt: new Date() })
       .where(eq(topOfMindEntries.id, target.id));
     if (wasLead) await enqueueTopOfMindRefresh(input.profileId, "manual", tx);
     return { topOfMindId: target.topOfMindId, entryId: target.id, wasLead };
@@ -623,8 +649,11 @@ export function createTopOfMindRoutes(
     );
     if (!scope.ok) return c.json(scope.body, scope.status);
 
+    const session = c.get("session");
+    const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
     const topOfMind = await getTopOfMind(db, {
       profileId: scope.profileId,
+      ...(theirOwn ? {} : { forOthers: true }),
       includeDismissed: parsedQuery.data.includeDismissed === true,
       ...(parsedQuery.data.stands ? { stands: parsedQuery.data.stands } : {}),
     });
@@ -640,8 +669,6 @@ export function createTopOfMindRoutes(
        ask for the next one, once (`hidden-line-rewrite.ts`). Never for a
        key, an agent, a first visit or another profile, and never at the cost
        of the read. Awaited: the process may freeze once this responds. */
-    const session = c.get("session");
-    const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
     /* A question of theirs from months ago that something they saved since
        answers (`asked-before.ts`): their own session only, read apart from the
        reading so no other reader of it can carry it, and never at its cost. */
@@ -670,7 +697,10 @@ export function createTopOfMindRoutes(
     const db = getDatabase();
     const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "read", loadProfile);
     if (!scope.ok) return c.json(scope.body, scope.status);
-    return c.json(await pastThoughts(db, scope.profileId, query.data.before), 200);
+    const session = c.get("session"), past = await pastThoughts(db, scope.profileId, query.data.before);
+    /* How they felt is theirs alone. */
+    const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
+    return c.json(theirOwn ? past : { ...past, thoughts: past.thoughts.map(({ reaction: _, reactionTo: __, inCommon: ___, ...thought }) => thought) }, 200);
   });
 
   routes.get("/versions", async (c) => {
@@ -706,7 +736,8 @@ export function createTopOfMindRoutes(
     const db = getDatabase();
     const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "read", loadProfile);
     if (!scope.ok) return c.json(scope.body, scope.status);
-    const topOfMind = await (deps.getVersion ?? getTopOfMindVersion)(db, { profileId: scope.profileId, artifactId: id.data });
+    const session = c.get("session"), own = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
+    const topOfMind = await (deps.getVersion ?? getTopOfMindVersion)(db, { profileId: scope.profileId, artifactId: id.data, ...(own ? { own } : {}) });
     if (!topOfMind) return c.json({ error: "Reading version not found" }, 404);
     return c.json({ topOfMind });
   });

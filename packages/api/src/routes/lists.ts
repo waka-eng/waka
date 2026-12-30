@@ -16,6 +16,7 @@ import {
   readBroadcastFeedForProfile,
   readListDetailForProfile,
   readListsForProfile,
+  readProgramLinesForProfile,
   undismissBroadcastItem,
 } from '../lib/broadcast-lists.js';
 import { cohortsAvailable } from '../lib/cohorts.js';
@@ -54,6 +55,11 @@ export function createListRoutes(deps: ListRouteDependencies = {}): Hono<AuthEnv
     const profileId = c.get('session').profile.id;
     const feed = await readBroadcastFeedForProfile(getDatabase(), { profileId, cohortsOn: cohortsOn() });
     return c.json(feed);
+  });
+
+  routes.get('/lines', async (c) => {
+    const profileId = c.get('session').profile.id;
+    return c.json({ lines: await readProgramLinesForProfile(getDatabase(), { profileId, cohortsOn: cohortsOn() }) });
   });
 
   routes.put('/items/:itemId/dismiss', async (c) => {

@@ -1,3 +1,4 @@
+import { savesChanged } from './home-visit';
 import type {ProfileStorageScope} from './profile-storage';
 
 /** Account-scoped, memory-only summary snapshots. Never a source for models
@@ -23,7 +24,7 @@ export function invalidateInspirationSnapshots(){epoch++;snapshot=null;}
 /** Attempts count too: a server may commit a source write whose reply is lost. */
 export function invalidateSourceRequest(path:string){
   const pathname=new URL(path,'http://waka.invalid').pathname;
-  if(/^\/api\/(inspirations|attachments)(\/|$)/.test(pathname))invalidateInspirationSnapshots();
+  if(/^\/api\/(inspirations|attachments)(\/|$)/.test(pathname)){invalidateInspirationSnapshots();savesChanged();}
 }
 
 export async function readInspirationSnapshot<T>(options:{scope:ProfileStorageScope;profileId:string;signal?:AbortSignal;

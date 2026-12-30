@@ -32,9 +32,10 @@ import { askBeyond } from '../../../web/src/lib/same-thought.js';
 import { groupMoments, inspirationNoteOrigins, inspirations, notes, topOfMindEntries } from '../db/index.js';
 import type { getDb } from './db.js';
 import { groundStands } from './earlier-statement.js';
-import { loadGroundSaves, type GroundSave } from './ground-saves.js';
+import { loadGroundSaves, sharedLines, type GroundSave } from './ground-saves.js';
 import { hiddenLineIds } from './hidden-lines.js';
 import { readLineReactions } from './felt-thoughts.js';
+import type { Answered } from '../../../web/src/lib/line-does.js';
 import type { LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { isTheSameSentence } from './person-answers.js';
 import { personalEntrySupportCurrent } from './personal-output.js';
@@ -82,7 +83,11 @@ export interface PastThought { id: string; text: string; at: string; live: boole
   theirs?: true;
   /** What they felt at it (`line-reactions.ts`), as it stands now. */
   reaction?: LineReactionKind;
+  /** What the line did when they felt it (`line-answers.ts`). */
+  reactionTo?: Answered;
   movedBy: Array<GroundSave & { /** The talk whose note it was marked in. */ talk?: string }>;
+  /** What the saves it was written from share (`sharedLines`); null when it cannot be said. */
+  inCommon: string | null;
   /** What the line was written from, for its own page. */
   groundSaves: GroundSave[] }
 
@@ -93,7 +98,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length > 0 && 
 export async function pastThoughts(db: Db, profileId: string, before?: string, now = new Date()): Promise<{ thoughts: PastThought[]; next: string | null }> {
   const me = sql`${profileId}::uuid`;
   /* The newest row with these words speaks for them, whatever was answered to it since. */
-  const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
+  const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, common: topOfMindEntries.common, groundSaveIds: topOfMindEntries.groundSaveIds,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt,
     first: sql<string>`mine.first_at::text`, version: sql<number>`mine.version`, live: sql<boolean>`mine.live`,
     signalIds: sql<string[]>`ARRAY(SELECT cited.signal_id::text FROM top_of_mind_entry_signals cited WHERE cited.entry_id = "top_of_mind_entries"."id" AND cited.signal_id IS NOT NULL ORDER BY cited.id)`,
@@ -131,8 +136,9 @@ export async function pastThoughts(db: Db, profileId: string, before?: string, n
     .innerJoin(groupMoments, and(eq(groupMoments.id, notes.groupMomentId), isNull(groupMoments.removedAt)))
     .where(and(eq(inspirationNoteOrigins.profileId, profileId), inArray(inspirationNoteOrigins.inspirationId, moved))) : [],
   () => readLineReactions(db, profileId));
+  const common = await sharedLines(db, profileId, said.filter(row => !row.right && page.some(one => one.thought.id === row.id)), id => grounds.get(id) ?? []);
   const talkOf = new Map(talks.map(row => [row.id, row.title]));
-  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : felt.has(thought.text) ? { reaction: felt.get(thought.text)!.kind } : {}),
+  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : felt.has(thought.text) ? { reaction: felt.get(thought.text)!.kind, ...(felt.get(thought.text)!.to ? { reactionTo: felt.get(thought.text)!.to } : {}) } : {}),
     movedBy: (grounds.get(`moved:${thought.id}`) ?? []).sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt)).map(save => ({ ...save, ...(talkOf.has(save.inspirationId) ? { talk: talkOf.get(save.inspirationId)! } : {}) })),
-    groundSaves: grounds.get(thought.id) ?? [] })) };
+    inCommon: common.get(thought.id) ?? null, groundSaves: grounds.get(thought.id) ?? [] })) };
 }

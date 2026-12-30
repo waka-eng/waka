@@ -57,6 +57,25 @@ export interface ApiReaderBroadcastFeed {
   archived: ApiReaderBroadcastFeedItem[];
 }
 
+/** One line in a program's place beside the person's own saves. */
+export interface ApiProgramLine {
+  id: string;
+  listId: string;
+  listTitle: string;
+  groupId: string;
+  momentId: string | null;
+  position: number;
+  kind: ApiBroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  revision: number;
+  saveTimes: number;
+  publishedAt: string;
+  inspirationId: string | null;
+}
+
 export interface ApiReaderBroadcastListSummary {
   id: string;
   audience: ApiBroadcastAudience;
@@ -122,6 +141,9 @@ export interface ApiAuthoredBroadcastList {
   items: ApiAuthoredBroadcastItem[];
 }
 
+/** How far WAKA is into what it may do for a program this month. */
+export type ApiProgramSpent = "half" | "most" | "all";
+
 export interface ApiAdminCohort {
   id: string;
   name: string;
@@ -132,6 +154,8 @@ export interface ApiAdminCohort {
   people: number;
   seated: boolean;
   runs: boolean;
+  /** Only for one they run. */
+  spent?: ApiProgramSpent | null;
   createdAt?: string;
   /** Lists written for it and not shared yet. */
   drafts?: number;
@@ -185,16 +209,6 @@ export async function fetchReadableLists(signal?: AbortSignal): Promise<ApiReade
 }
 
 /** GET /api/lists/:id — one published cohort list with all items and reader save status. */
-export async function fetchReadableList(listId: string, signal?: AbortSignal): Promise<ApiReaderBroadcastListDetail> {
-  const body = await getJson<{ list: ApiReaderBroadcastListDetail }>(
-    apiPath(`/lists/${encodeURIComponent(listId)}`),
-    "Failed to load this list",
-    signal,
-  );
-  if (!body.list) throw new ApiError({ status: 404, message: "List not found" });
-  return body.list;
-}
-
 /** PUT /api/lists/:id/opened — record that this reader opened the list. */
 export async function markListOpened(listId: string, signal?: AbortSignal): Promise<void> {
   await requestVoid(apiPath(`/lists/${encodeURIComponent(listId)}/opened`), "PUT", undefined, "Failed to mark list opened", signal);
@@ -216,6 +230,17 @@ export async function fetchBroadcastFeed(signal?: AbortSignal): Promise<ApiReade
     if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
       return { shared: [], archived: [] };
     }
+    throw error;
+  }
+}
+
+/** GET /api/lists/lines — every standing line of the programs this person is in, added or not. */
+export async function fetchProgramLines(signal?: AbortSignal): Promise<ApiProgramLine[]> {
+  try {
+    const body = await getJson<{ lines?: ApiProgramLine[] }>(apiPath("/lists/lines"), "Failed to load the program's lines", signal);
+    return Array.isArray(body.lines) ? body.lines : [];
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return [];
     throw error;
   }
 }

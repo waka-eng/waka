@@ -8,7 +8,7 @@
  * with nothing typed, one that holds only the time) and records where it
  * came from, in the same transaction.
  */
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 
 import { groupInspirations, groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -22,6 +22,26 @@ export const NOTE_MAX_CHARS = 50_000;
 
 export interface NoteRecord { id: string; momentId: string | null; text: string; updatedAt: string; marks: Array<{ inspirationId: string; lineStart: number; lineEnd: number; markedAt: string; /** what the speaker was saying, once the talk's recording has been read */ quote: string | null; quoteKo: string | null }> }
 
+/** Of a save that was taken from the talk's page and is no line of its note: a photo, a voice note. */
+export const NO_LINE = -1;
+
+/**
+ * A PHOTO OR A VOICE NOTE TAKEN FROM A TALK'S PAGE STAYS WITH THE TALK (January 10
+ * walked, 2026-12-30). A typed line did; these were saved on home and the page never
+ * heard of them. Tied to their own note of the talk, as a line is, and read back only
+ * to them; nothing is put in the cohort. A talk that is not theirs ties nothing: the
+ * save is kept all the same.
+ */
+export async function tieToTalk(tx: Pick<Db, 'select' | 'insert'>, input: { profileId: string; inspirationId: string; momentId: string; at: Date }): Promise<boolean> {
+  if (!await momentIsTheirs(tx as Db, input.profileId, input.momentId)) return false;
+  await tx.insert(notes).values({ profileId: input.profileId, groupMomentId: input.momentId }).onConflictDoNothing({ target: [notes.profileId, notes.groupMomentId] });
+  const [note] = await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.profileId, input.profileId), eq(notes.groupMomentId, input.momentId)));
+  if (!note) return false;
+  await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: input.inspirationId, noteId: note.id, markedAt: input.at, lineStart: NO_LINE, lineEnd: NO_LINE })
+    .onConflictDoNothing({ target: inspirationNoteOrigins.inspirationId });
+  return true;
+}
+
 /** A moment the person may write under: one of a cohort they sit in. */
 export async function momentIsTheirs(db: Db, profileId: string, momentId: string): Promise<boolean> {
   const [row] = await db.select({ id: groupMoments.id }).from(groupMoments)
@@ -34,7 +54,7 @@ async function marksOf(db: Db, profileId: string, noteId: string) {
   const rows = await db.select({ inspirationId: inspirationNoteOrigins.inspirationId, lineStart: inspirationNoteOrigins.lineStart,
     lineEnd: inspirationNoteOrigins.lineEnd, quote: inspirationNoteOrigins.quote, quoteKo: inspirationNoteOrigins.quoteKo, markedAt: inspirationNoteOrigins.markedAt })
     .from(inspirationNoteOrigins)
-    .where(and(eq(inspirationNoteOrigins.profileId, profileId), eq(inspirationNoteOrigins.noteId, noteId)))
+    .where(and(eq(inspirationNoteOrigins.profileId, profileId), eq(inspirationNoteOrigins.noteId, noteId), gt(inspirationNoteOrigins.lineStart, NO_LINE)))
     .orderBy(inspirationNoteOrigins.markedAt);
   return rows.map((row) => ({ ...row, markedAt: row.markedAt.toISOString() }));
 }

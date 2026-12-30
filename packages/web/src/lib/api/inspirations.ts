@@ -1,4 +1,5 @@
-import { mayBeStill, wordsChanged } from "../still-days";
+import { mayBeStill, newestRead, wordsChanged } from "../still-days";
+import { talkOwed } from "../talk-owed";
 import { measureJourney } from '../journey-performance';
 /**
  * Client for `/api/inspirations` — mirrors `packages/api/src/routes/inspirations.ts`.
@@ -74,6 +75,8 @@ export interface ApiInspirationSummary {
   /** In a search: made in the time it named, or found by its words apart. Absent
       when the phrase itself was found, and on a list that is not a search. */
   foundBy?: 'time' | 'words';
+  /** Added from a program they are in: the session it was said in (`key`), or the list where no session is named. */
+  fromProgram?: { key: string; title: string };
   /** In a search: the part of a recording that was found. */
   heard?: string;
 }
@@ -85,6 +88,8 @@ export interface ApiInspiration {
   fitToShow?: boolean;
   /** Whether WAKA may say it back to them by itself on another day. Absent, it may not. */
   mayRecall?: boolean;
+  /** The server that kept it knows of talks (`talk-owed.ts`). */
+  knowsTalks?: true;
   conversationOrigin?:{conversationId:string|null;messageId:string|null;authorship:'user'|'adopted'}|null;
   saveRequest?: ApiInspirationSaveReceipt;
   processing?: ApiInspirationProcessingReceipt;
@@ -118,6 +123,8 @@ export interface CreateInspirationRequest {
   fromConversation?:{conversationId:string;messageId:string;selectedText:string;adopted:boolean};
   /** Shared list item origin (goal `broadcast-lists`): saves privately with deterministic idempotency key. */
   fromList?: { itemId: string; revision: number; times: number };
+  /** The talk whose page a photo or a voice note was taken from: it stands there afterwards, for them alone. */
+  fromMoment?: string;
   /** The question this save answers, when WAKA asked one (onboarding). */
   prompt?: string;
   /* `{ type: 'file' }` (2026-10-15, `FILE_ATTACHMENT_CONTENT_TYPES` in
@@ -224,14 +231,16 @@ export async function createInspiration(
   const intent = { ...options };
   const payload = JSON.parse(JSON.stringify(input)) as CreateInspirationRequest;
   const path = apiPath(`/inspirations${intent.profile ? `?profile=${encodeURIComponent(intent.profile)}` : ''}`);
-  const body = await measureJourney('inspiration_saved', () => reconcileInspirationSave(() => postJson<{ inspiration: ApiInspiration; processing?: ApiInspirationProcessingReceipt; saveRequest?: ApiInspirationSaveReceipt }>(
+  const body = await measureJourney('inspiration_saved', () => reconcileInspirationSave(() => postJson<{ knowsTalks?: true; inspiration: ApiInspiration; processing?: ApiInspirationProcessingReceipt; saveRequest?: ApiInspirationSaveReceipt }>(
     path,
     payload,
     "Failed to save this capture",
     intent.signal,
     intent.requestId,
   ), intent, 'inspiration'));
-  return { ...body.inspiration, ...(body.processing ? { processing: body.processing } : {}), ...(body.saveRequest ? { saveRequest: body.saveRequest } : {}) };
+  /* Kept by a server from before, which knew nothing of the talk: it is put there once a newer one answers. */
+  if (payload.fromMoment && !body.knowsTalks && intent.requestId && intent.profile) talkOwed(intent.profile, intent.requestId, payload);
+  return { ...body.inspiration, ...(body.knowsTalks ? { knowsTalks: true as const } : {}), ...(body.processing ? { processing: body.processing } : {}), ...(body.saveRequest ? { saveRequest: body.saveRequest } : {}) };
 }
 
 /**
@@ -372,15 +381,16 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     `own.words` is the new save as the server shows it: the string
     `link.save.ownLit` and each candidate's `ownLit` index. */
 export type SaveReaction = { phase: "pending"; /** No line came. It is saved, and waits only to hear whether WAKA leaves it alone. */ saved?: true; /** Not within the time anyone waits: it is said another time they are home (2026-12-29). */ later?: true; /** One of their first few: it is being looked at with the ones before (2026-12-29). Never which. */ comparing?: true; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
-  | { phase: "none"; /** Words of not wanting to live, said plainly: the way to somebody who answers, and nothing else. `now`: something was just done. */ help?: "any" | "now"; /** Nothing of theirs is said back over it, and it never says why; home may have to be asked about (`lib/still-days`). */ still?: true; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
-  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
+  | { phase: "none"; /** Words of not wanting to live, said plainly: the way to somebody who answers, and nothing else. `now`: something was just done. */ help?: "any" | "now"; /** Nothing they saved after it says so: its page shows the way too. */ last?: true; /** Nothing of theirs is said back over it, and it never says why; home may have to be asked about (`lib/still-days`). */ still?: true; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
+  | { phase: "ready"; /** What the line does, in its writer's own word (`line-answers`). */ does?: string; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
       /** The sentence they put right: `thought` or the link's `why` is then their own words. */ old?: string };
 /** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
     of a save genuinely diverge, answered with one press. Null: nothing open. */
 export type SaveReactionAsk = { question: string; options: string[] };
 export async function fetchSaveReaction(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveReaction> {
   return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)
-    .then(answer => { if (answer.phase === "none" && answer.still && options.profile) mayBeStill(options.profile); return answer; });
+    .then(answer => { if (answer.phase === "none" && answer.still && options.profile) mayBeStill(options.profile);
+      else if (answer.phase !== "pending" && options.profile) newestRead(options.profile); return answer; });
 }
 
 /** The person's own earlier saves this one is close to: what its line cited,
@@ -429,7 +439,7 @@ export async function fetchBeside(id: string, options: ProfileScoped = {}, signa
 }
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
+export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; /** What the line does, in its writer's own word. */ does?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
   /** One written before today that nobody saw: what a later day may open on. */ before?: true };
 /** `today`: the start of their own day. */
 export async function fetchUnsaidReaction(options: ProfileScoped & { today?: string } = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {

@@ -96,10 +96,23 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
   const S = SAYS[locale];
   const questions = (more = {}) => [entry('ask', S.ask, 0, more), entry('offer', S.offer, 1)];
 
+  /* The founder, 2026-12-30, of one in the old form behind the first: what they disliked first they dislike second. */
+  it('a line said the old way is not shown behind the first, never rises to first, and keeps the first place it has', async () => {
+    await open(locale, [entry('states', S.states, 0), entry('old', S.kept, 1, { notBehind: true }), entry('ask', S.ask, 2)]);
+    first(locale, S.states); expect(dots()).toHaveLength(2); await press(1); expect(words()).toBe(S.ask);
+    const old = entry('old', S.kept, 1, { notBehind: true }), state = entry('states', S.states, 0), read = (body: string) => body === S.states ? '2026-12-01' : null;
+    expect(homeLines([state, old], read)).toMatchObject({ first: { body: S.states }, behind: [], allRead: true });
+    expect(homeLines([{ ...old, notBehind: undefined }, state], read).first!.body, 'any other takes its turn').toBe(S.kept);
+    /* The first of the reading, whatever its form, and the one that already stands on this device. */
+    expect(homeLines([{ ...old, sortOrder: 0 }, { ...state, sortOrder: 1 }])).toMatchObject({ first: { body: S.kept }, behind: [{ body: S.states }] });
+    expect(homeLines([old]).first!.body).toBe(S.kept);
+    expect(homeLines([state, old], read, row => row.id === 'old').first!.body).toBe(S.kept);
+  });
   it('with only questions, it is the pattern the first was written from, and each question is a dot behind it', async () => {
     await open(locale, questions(states(locale)));
     first(locale, S.pattern); expect(dots()).toHaveLength(3);
-    await press(1); expect([label(), words()]).toEqual([SAYS_KIND[locale].ask, S.ask]);
+    /* The Korean one holds something out ("…면 어때요?"), and is called that (2026-12-30). */
+    await press(1); expect([label(), words()]).toEqual([locale === 'ko-KR' ? SAYS_KIND[locale].offer : SAYS_KIND[locale].ask, S.ask]);
     await press(2); expect([label(), words()]).toEqual([SAYS_KIND[locale].offer, S.offer]);
   });
   it('with only questions and no pattern that can be said, it says so plainly, and leads nowhere', async () => {
@@ -152,7 +165,8 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     STATE.introductions = { available: true, consent: { enabled: true, answered: true }, introduction: { id: 'i1', stage: 'visit' } };
     await open(locale, [entry('states', S.states, 0)]);
     first(locale, S.states); expect(dots()).toHaveLength(2); expect(world!.container.querySelector('.waka-intro-guest')).toBeNull();
-    await press(1); expect(label()).toBeNull(); expect(words()).not.toBe(S.states);
+    /* the visit is a piece of its own, and it may be the last of them to land */
+    await vi.waitFor(async () => { await settle(1); await press(1); expect(world!.container.querySelector('.waka-intro-guest')).not.toBeNull(); }, { timeout: 20_000 }); expect(label()).toBeNull(); expect(words()).not.toBe(S.states);
     expect(world!.container.querySelector('.waka-intro-guest'), 'nobody is there').not.toBeNull();
     await press(0); first(locale, S.states);
   });
@@ -316,4 +330,22 @@ describe('whatever the reading holds', () => {
     expect(homeLines(rows(A.pattern)).first!.id).toBe('two');
     expect(homeLines(rows('I have never cooked.')).first!.body, 'words with nothing under them were said').toBe('I keep dinners short.');
   });
+});
+
+/* Found on a walk of a month (2026-12-29): a dot pressed as the line before it ran out of its
+   six seconds, and the first line came up for a moment before the one that was pressed. */
+it('a dot pressed long after the one before it brings up its own line, never the first in between, and stays', async () => {
+  const proto = Element.prototype as unknown as { animate?: unknown }, had = proto.animate; proto.animate = () => undefined;
+  try {
+    const says = SAYS['ko-KR'];
+    await open('ko-KR', [entry('a', says.states, 0), entry('b', says.other, 1), entry('c', says.kept, 2)]);
+    expect(dots()).toHaveLength(3);
+    const wait = async (ms: number) => { for (let gone = 0; gone < ms; gone += 20) await act(async () => { await vi.advanceTimersByTimeAsync(20); }); };
+    await act(async () => dots()[1]!.click()); await wait(520); expect(at()).toBe(1);
+    await wait(5700); expect(at()).toBe(1);
+    await act(async () => dots()[2]!.click());
+    const seenAt = new Set<number>(); for (let gone = 0; gone < 1000; gone += 20) { await wait(20); seenAt.add(at()); }
+    expect([...seenAt]).toEqual([1, 2]);
+    await wait(6200); expect(at(), 'it went back by itself (founder, 2026-12-30: only their press turns it)').toBe(2);
+  } finally { if (had) proto.animate = had; else delete proto.animate; }
 });

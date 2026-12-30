@@ -209,6 +209,8 @@ export default function Together({
       return <Navigate to={programPath} replace />;
     }
     const talkLists = cohortLists.filter((row) => row.groupMomentId === moment.id);
+    /* From its session in the program's place, "<" goes back there. */
+    const fromPlace = Boolean((location.state as { fromPlace?: boolean } | null)?.fromPlace);
     const focusNote = Boolean((location.state as { focusNote?: boolean } | null)?.focusNote);
     return (
       <CohortTalk
@@ -221,7 +223,7 @@ export default function Together({
         lists={talkLists}
         fromPath={`${programPath}/t/${moment.id}`}
         autoFocusNote={focusNote}
-        onBack={() => navigate(programPath)}
+        onBack={() => (fromPlace ? navigate(-1) : navigate(programPath))}
         onHandToHome={handleHandToHome}
       />
     );

@@ -35,6 +35,7 @@
 import {invalidateSourceRequest} from '../inspiration-snapshots';
 import { apiFetch } from './transport';
 import { MAX_MESSAGE_ATTACHMENTS } from './file-accept';
+import { withoutWhatIsNew } from './older-server';
 
 /**
  * Field-level validation errors as emitted by Hono handlers via zod's
@@ -317,6 +318,8 @@ export async function writeJson<T>(
       note?: unknown;
       help?: unknown;
     };
+    const plainer = res.status === 400 ? withoutWhatIsNew(path, payload, errorBody.details) : null;
+    if (plainer) return writeJson<T>(method, path, plainer, fallbackMessage, signal, requestId);
     const missingAttachmentIds = idList(errorBody.missingAttachmentIds);
     throw new ApiError({
       status: res.status,

@@ -35,7 +35,7 @@ import { createFeedback } from "../../web/src/lib/api/feedback.js";
 import { ApiError } from "../../web/src/lib/api/http.js";
 import { listKeptDays } from "../../web/src/lib/api/inspiration-days.js";
 import { addInspirationReflection, createInspiration, deleteInspiration, fetchInspiration, fetchInspirationPage, fetchSaveReaction, forgetDeletedInspiration, listDeletedInspirations, restoreInspiration, updateInspiration } from "../../web/src/lib/api/inspirations.js";
-import { broadcastToAdminCohorts, createAdminCohort, dismissBroadcastItem, fetchBroadcastFeed, fetchReadableList, fetchReadableLists, markListOpened, setAdminJoinLink } from "../../web/src/lib/api/lists.js";
+import { broadcastToAdminCohorts, createAdminCohort, dismissBroadcastItem, fetchBroadcastFeed, fetchProgramLines, fetchReadableLists, markListOpened, setAdminJoinLink } from "../../web/src/lib/api/lists.js";
 import { fetchSessions, revokeSession } from "../../web/src/lib/api/sessions.js";
 import { fetchTopOfMind } from "../../web/src/lib/api/top-of-mind.js";
 import { buildListItemSavePayload, listSaveRequestId } from "../../web/src/lib/broadcast-lists.js";
@@ -290,18 +290,20 @@ it("9. opens what a program shared, and keeps one", async () => {
   await mara.at(() => markListOpened(shown!.id));
   expect(await mara.at(() => fetchReadableLists())).toMatchObject([{ isNew: false }]);
 
-  const [first, second] = (await mara.at(() => fetchReadableList(shown!.id))).items;
+  /* A list has no page of its own any more: its lines stand in the program's one place (`ProgramPage`, 2026-12-30). */
+  const [first, second] = await mara.at(() => fetchProgramLines());
+  expect([first, second]).toMatchObject([{ listId: shown!.id, body: "Say the hard part first.", inspirationId: null }, { listId: shown!.id, body: "Leave one thing out.", inspirationId: null }]);
   const press = async () => createInspiration(buildListItemSavePayload(first!, first!.saveTimes + 1), { requestId: await listSaveRequestId(first!.id, first!.revision, first!.saveTimes + 1), profile: mara.profileId });
   const kept = await mara.at(press);
   expect((await mara.at(press)).id, "pressed twice, kept twice").toBe(kept.id);
   expect(await words(mara)).toEqual(["Say the hard part first."]);
-  expect((await mara.at(() => fetchReadableList(shown!.id))).items.map((item) => item.saved?.inspirationId ?? null)).toEqual([kept.id, null]);
+  expect((await mara.at(() => fetchProgramLines())).map((line) => line.inspirationId)).toEqual([kept.id, null]);
   await mara.at(() => dismissBroadcastItem(second!.id));
   const feed = await mara.at(() => fetchBroadcastFeed());
   expect(feed.shared.map((item) => item.body)).not.toContain("Leave one thing out.");
   expect(feed.archived.map((item) => item.body)).toContain("Leave one thing out.");
   expect(await stranger.at(() => fetchReadableLists())).toEqual([]);
-  expect((await refusal(stranger.at(() => fetchReadableList(shown!.id)))).status).toBe(404);
+  expect(await stranger.at(() => fetchProgramLines()), "somebody outside the program read its lines").toEqual([]);
 });
 
 it("10. changes their name, their language and their password, and puts out another device", async () => {

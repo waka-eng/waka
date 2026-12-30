@@ -943,6 +943,19 @@ newer ones stand before it, or no question rests on the pattern any more. Every 
 any earlier line, thirty days since it was last written included, and that it was named is stored nowhere. A second
 device has its own three days. No call is made and nothing is written sooner or oftener.
 
+### What comes back after a quiet month, and what has gone quiet (`earlier-statement.ts`, `brought-back.ts`)
+
+No model and no new line. A line of an earlier reading is offered beside the one that stands
+for thirty days after it was last said. When none of those is left and nothing was saved in
+those thirty days, the older ones are offered again, under every other rule they had: not one
+the person refused or put right, not one from before the bar, not one whose inspiration is
+gone or was edited.
+
+An inspiration somebody said has **gone quiet** (`brought_back.answer`) raises no question and
+stands under no earlier line and in no pair to find, until something saved after that press touches it: a line that
+joins the two, or a pattern that rests on both. It is not left out of memory: the writer still
+reads it, and none of the three answers goes into a prompt.
+
 ### What they felt at a line (`line-reactions.ts`, `/api/top-of-mind/entries/:id/reaction`)
 
 A press costs no model call. `me` files a `true` and `no` a `not_true` in `feedback`, by the
@@ -1626,6 +1639,16 @@ its save is no answer and never stops it. The lock also keeps
 two overlapping writers (a reclaimed lease) to one pending hunch. Per-save hunch jobs queued before round 4 make
 no call when claimed: they ask the profile's job and settle.
 
+**Guesses take turns, and one more may be asked for** (2026-12-30). `GET /api/hunch` sends the guess it would say
+with the others that still hold (`readCurrentHunch`), and home chooses by what stood first on that device
+(`web/src/lib/guess-turns.ts`): none on more than three days. When every one has had its days home calls
+`POST /api/hunch/another`: what WAKA said of each save becomes a guess, for no call (`offerWhatWasSaid`); when all of
+those are guesses already, the same job runs with `another: true`, at most once in `ANOTHER_HUNCH_DAYS` (7) and not
+within two days of the last guess (`enqueueAnotherHunch`). That run is told its earlier guesses as already said, and
+a draft that says one of them again is dropped. What they said has gone quiet (`goneQuiet`)
+is neither offered, said nor read for it, until something saved since touches it. An ask for something new that
+joins such a run makes it an ordinary one.
+
 ### 4. What code enforces after the model answers
 
 | Guarantee | Mechanism |
@@ -1698,6 +1721,7 @@ what it does now.
 | Signal, **not true** | `feedback` (`target_type = signal`) | Selection (`SELECTION_DISPUTED_MULTIPLIER`), contested pairs, the writer's verdict line. Principles: nothing, so one could be written from it. | As before for the reading, and `signalRefused` (`packages/api/src/lib/signal-refusal.ts`): it is in neither principle path, and no candidate may paraphrase it; a principle already on it loses its support (their words stay, marked; WAKA's sentence is out of view, its row kept, and a yes brings it back); guesses, themes, recall, the graph and introductions leave it out; `/api/signals` marks it `refused`. |
 | **"I hadn't seen that" / "I knew this"** | `feedback.novelty`. On a reading or a signal, only with `WAKA_COHORTS` on. On the person's own principle, always: it is asked once, after their Yes, and may be left unanswered. | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`, which counts both answers by what they were about. | Unchanged: still read by no generation. On screen it is no longer the last thing: see "What a yes leads to", below. |
 | Hunch, **Not quite** with what is closer | `hunches.status = declined`, `hunches.correction` | The next hunch's writer ("declined hunch" beside "what they said instead"). The top of mind: nothing. | Unchanged. |
+| **"나잖아" / "So me"** at a thought after a save, the answer to an old question, last night's line or the guess (since 2026-12-30) | `line_reactions` (`kind = me`) | Nothing: it could not be said. | The next reading's writer and the next hunch's, as lines they said are true of them, to go on from and not to say again (`feltTrue`, 30 days, three lines). None resting on something judged tender. |
 | Principle, **Yes** | `feedback` (`value: true`), `principles.held_since` | Makes the row readable (chat context, the document for other AIs). It also asked for a manual refresh, which rewrote the line on the home screen. | Makes the row readable. Asks for no reading. |
 | Principle, **Not quite** (their own wording, `PATCH /api/principles/:id`) | `principles.statement` and `locked_at`; the replaced sentence in `principle_statements` (`reason = minted`) | Their wording was already the one every reader uses, and generation never rewrites a locked row. The proposer saw it as one more held principle, with no sign it was their rewrite. | The proposer reads the latest 3 as "you wrote / they wrote" and is told to write new candidates in their register. |
 | Principle, **No** | `feedback` (`value: not_true`); the row is kept, out of view | The same sentence matched in code; a paraphrase matched only if the relation judge (a model) said "same". The proposer was shown the refused sentence under "Principles the person already holds". | The proposer is shown it as refused ("never propose one again, and never a paraphrase"); a near-paraphrase is matched to the refused row in code, with no judge call. Asks for no reading (it used to rewrite the line on the home screen). |
@@ -2383,7 +2407,10 @@ bubble says it is saved and is quiet. An answer without the field is not judged,
 **Kept with the inspiration**, `inspirations.tender` (null: not judged), with the state and the
 words it was read of. **A no belongs to the words it was given for:** when they change (its text, an
 answer, a recording's words, what was read off a picture or a page) it is not judged again, in the
-same write, and our own list speaks until it is read. A yes stands until the new ones are read. It is in no answer of any route, no view of a cohort and nothing sent
+same write, and our own list speaks until it is read. A yes stands until the new ones are read. **A yes that is
+only our list's is not for good:** it counts as a yes everywhere, and `tender_text_hash` says `list:` with what the
+reader had answered. When the list is put right the reader's answer stands again, at the next read or in the daily
+run (`letGoOfListed`, no model). What was deleted under it does not come back. It is in no answer of any route, no view of a cohort and nothing sent
 out. Their export says in plain words that WAKA does not bring it up by itself. It goes with its row.
 
 **Where WAKA lifts something by itself** a yes is not used: a reading and its pairs, the early
@@ -3390,6 +3417,20 @@ alone as `thought` when no line why stands. Whether there is a link is decided i
    lines of a reading are held to the same (`lineBarIssue`). Another thought
    takes its place, or it is asked for once more within the same two calls;
    with neither, the earlier save stands alone or "Saved" does.
+   A line of a reading and the early guess stored before that are judged as
+   they are read (`lib/untrue-lines.ts`, from `hiddenLineIds` and
+   `readCurrentHunch`): the words they rest on ride on a question the reader
+   already asks, only for a line with that wording, so no page makes another
+   trip. A yes, or any reaction but "no", keeps a line said; one resting on
+   something gone, or on more than twelve, is not judged. A stored line is
+   taken back for less than a new one is refused for (`lendsFeeling`): only
+   where one of them shows the feeling and the other does not. Where neither
+   names it ("the coat and the empty chair hold the same grief") it is WAKA's
+   reading of what is shown, and it stays. A new talk about an
+   inspiration opens without its thought when that is untrue; one already
+   begun goes on. The evening's line (`judgeTonightLine`) is held to all
+   three, and WAKA's first question in a talk (`gateConversationOpener`) to
+   the untrue one.
 3. *Which one* (`chooseSaveLink`): an echo (`ECHO_MIN_AGE_DAYS` or older) or a
    save under no shared signal first, then another day, then the same day;
    never the same sitting.
@@ -3482,8 +3523,14 @@ the moment the window frees a slot, and serves somebody else instead.
 spent the whole hour before a word was said, and a reply waited for the next
 one. So work nobody is looking at stops at 50 starts, of any kind, and only
 these may take the last ten: a chat reply, the week in one sentence somebody
-pressed for, and the thought about the newest inspiration while it is fresh
-(`someoneIsWaiting`, `queue.ts`). The ceiling is still 60. A picture saved past
+pressed for, the evening's line at nine, and the thought about the newest
+inspiration while it would still be written (ten minutes)
+(`someoneIsWaiting`, `queue.ts`). The evening's line and the answer to a save
+also stand ahead of pictures and backlog in the queue itself, so ten pictures
+at ten to nine move the pictures and not the line. For the first minute the
+answer to a save, and a new account's first read, stand ahead of the line too: a
+hundred and fifty lines are due at nine at once, and whoever just saved, or just
+joined, is looking at the page (`rankedRunnableJobs`). The ceiling is still 60. A picture saved past
 50 is read when the hour frees, and what WAKA says of it comes then too. Chat's
 own limit is twenty replies an hour, so talk alone leaves the rest at least
 thirty starts in every hour.

@@ -3,6 +3,7 @@ import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { attachments, inspirations, inspirationRevisions } from '../db/index.js';
+import { onceMore } from '../lib/while-busy.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { acquireSignalDerivationLock } from '../lib/signal-derivation.js';
@@ -65,7 +66,7 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
     const id=z.string().uuid().safeParse(c.req.param('id')),body=choiceSchema.safeParse(await c.req.json().catch(()=>null));
     if(!id.success||!body.success)return c.json({error:'Invalid relevance choice'},400);
     const profileId=c.get('session').profile.id,input=body.data,at=now(),db=database();
-    const result=await db.transaction(async tx => {
+    const result=await onceMore(()=>db.transaction(async tx => {
       await acquireSignalDerivationLock(tx,profileId);
       const [source]=await tx.select().from(inspirations).where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,id.data))).for('update');
       if(!source)return 'missing' as const;
@@ -87,7 +88,7 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
           or(eq(attachments.enrichmentStatus,'pending'),and(isNull(attachments.enrichmentStatus),ne(attachments.type,'file'))))))await enqueueEnrichAttachment(profileId,item.id,id.data,tx);
       }
       return {changed};
-    });
+    }));
     if(result==='missing')return c.json({error:'Inspiration not found'},404);
     if(result==='changed')return c.json({error:'This inspiration or review changed. Read it again.',code:'inspiration_changed'},409);
     if(result.changed)await (deps.wake ?? wakeCommittedBackgroundJobs)();

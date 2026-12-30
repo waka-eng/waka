@@ -26,6 +26,7 @@ import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
 import { insideAnApp, opensABrowser } from "../lib/in-app-browser";
 import { OpenElsewhere } from "../components/OpenElsewhere";
+import { invitationDrawn } from "../lib/front-door";
 import { readStoredLocale, t } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 
@@ -75,6 +76,8 @@ export default function JoinCohort() {
       .catch((reason: unknown) => { if (!controller.signal.aborted) setState({ kind: mayGoYet(reason) ? "unread" : "closed" }); });
     return () => controller.abort();
   }, [code, locale, isAuthenticated, attempt]);
+  const waiting = state.kind === "loading";
+  useEffect(() => { if (!waiting) invitationDrawn(); }, [waiting]);
   const again = () => setAttempt((n) => n + 1);
   useAgainByItself(state.kind === "unread", again);
 

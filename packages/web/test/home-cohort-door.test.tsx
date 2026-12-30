@@ -7,7 +7,7 @@
  * - Top-left corner on Home is empty (no Together / cohort door).
  * - When the user has unreviewed broadcasted inspirations, `useBroadcastFeed`
  *   surfaces them for the center character (cohort name + inspiration, glasses
- *   on) and clicking opens straight into One-by-one (`/lists/:id?item=...`).
+ *   on) and clicking opens straight into One-by-one (`/lists/waiting?item=...`).
  * - Solo users (0 cohorts) never call `/api/lists/items`.
  * - `/cohort-console` is admin-only (`requireAdmin` + `auth?.account?.isAdmin`).
  *
@@ -115,7 +115,7 @@ it('with a seated cohort and broadcasted items, useBroadcastFeed exposes cohort 
         groupName: 'SNUTI 2027',
         position: 0,
         kind: 'text',
-        body: 'Talk to just one person, and you may shake less.',
+        body: 'Even in a full room, I can talk to just one person.',
         secondaryText: null,
         attribution: null,
         url: null,
@@ -148,7 +148,7 @@ it('with a seated cohort and broadcasted items, useBroadcastFeed exposes cohort 
   await open();
   expect(net.askedFeed).toBe(1);
   expect(host.querySelector('[data-cohort]')?.textContent).toBe('SNUTI 2027');
-  expect(host.querySelector('[data-body]')?.textContent).toBe('Talk to just one person, and you may shake less.');
+  expect(host.querySelector('[data-body]')?.textContent).toBe('Even in a full room, I can talk to just one person.');
   expect(host.querySelector('[data-archived-count]')?.textContent).toBe('1');
 });
 
@@ -163,8 +163,8 @@ it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via cen
   expect(home).toContain('/lists/waiting?item=');
   /* Cohort Console in Settings is gated to verified admins only */
   expect(home).toContain("auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') }");
-  /* SavesOverlay gets Saved / Shared / Archived broadcast tabs (no cohort Public/Private toggle) */
-  expect(home).toContain('broadcast={conversationProfile.type === \'human\'');
+  /* 내 영감 gets the programs they are in, one place each (no cohort Public/Private toggle) */
+  expect(home).toContain('programs={conversationProfile.type === \'human\'');
   expect(home).not.toContain('cohort={cohort.seat');
   /* Cohort Console route requires admin, and /lists/waiting precedes /lists/:id */
   const main = readFileSync(resolve(__dirname, '../src/main.tsx'), 'utf8');

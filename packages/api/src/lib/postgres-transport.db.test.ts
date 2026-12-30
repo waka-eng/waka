@@ -6,6 +6,7 @@ import postgres,{type Sql} from 'postgres';
 import net from 'node:net';
 import {once} from 'node:events';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/db';
+import {promptly} from './postgres-socket';
 import {preparedPostgresClient} from './postgres-transport';
 import {requiredTlsMode} from './db';
 import {drizzle} from 'drizzle-orm/postgres-js';
@@ -14,7 +15,7 @@ import {databaseSqlState} from './error-diagnostics';
 let fixture:TestDatabase,uri:string;
 const clients:Sql[]=[];
 function client(url=uri,debug?:NonNullable<Parameters<typeof postgres>[1]>['debug']){
- const raw=postgres(url,{max:1,prepare:true,ssl:requiredTlsMode(url),onnotice:()=>{},debug});clients.push(raw);return preparedPostgresClient(raw);
+ const raw=postgres(url,{max:1,prepare:true,ssl:requiredTlsMode(url),onnotice:()=>{},debug,...promptly(url)});clients.push(raw);return preparedPostgresClient(raw);
 }
 beforeAll(async()=>{
  fixture=await createTestDatabase();const scoped=new URL(process.env.DB_CONNECTION_URL!);scoped.searchParams.set('options','-c search_path='+fixture.schemaName);uri=scoped.toString();

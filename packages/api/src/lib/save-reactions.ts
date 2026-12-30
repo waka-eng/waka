@@ -56,7 +56,7 @@ import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { readInspirationRevision } from './inspiration-processing.js';
 import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
-import { isTender, keepTender, listsSayTender, notTender, reactionSayable } from './tender.js';
+import { isTender, holdSaves, keepTender, listsSayTender, notTender, reactionSayable } from './tender.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { onlyAlike, pointsAtText } from './borrowed-feeling.js';
@@ -243,8 +243,9 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     const yes = read === true || loaded.listed;
     try {
       return await whenFree(() => db.transaction(async (tx) => {
-        await input.beforeCommit?.(tx);
         if (yes) await acquireSignalDerivationLock(tx, input.profileId);
+        await holdSaves(tx, input.profileId, [input.inspirationId]);
+        await input.beforeCommit?.(tx);
         const kept = await keepTender(tx, { profileId: input.profileId, inspirationId: input.inspirationId, read, listed: loaded.listed, revision: loaded.revision, whole: loaded.whole });
         if (kept.yes) await withdrawFromSignals(tx, input.profileId, input.inspirationId, 'if_it_stood');
         return kept.yes;
@@ -307,7 +308,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const settle = (answer: typeof result) => {
     const judged = [answer, ...(answer.others ?? [])].map(draft => {
       const passed = judge(draft);
-      return { anchor: draft.anchor, asks: draft.next ?? [], on: draft.on, gated: !('refused' in passed) && draft.belowBar ? { refused: 'below_bar' as const } : passed };
+      return { anchor: draft.anchor, asks: draft.next ?? [], on: draft.on, does: draft.does, gated: !('refused' in passed) && draft.belowBar ? { refused: 'below_bar' as const } : passed };
     });
     const passed = judged.filter(draft => !('refused' in draft.gated));
     const shown = passed.find(({ gated }) => !('refused' in gated) && isShown(own, gated.connectsTo.map(id => loaded.materials.get(id)!), gated.line, amongFirst));
@@ -319,7 +320,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     if (link) return { ...missed, gated: 'refused' in missed.gated ? missed.gated : { refused: 'not_shown' as const }, link };
     return { ...(passed[0] ?? missed), link };
   };
-  let { link, gated, anchor, asks, on } = settle(result);
+  let { link, gated, anchor, asks, on, does } = settle(result);
   /* A REFUSED LINE IS ASKED FOR ONCE MORE, told which check it failed
      (founder, 2026-12-15: replies "often" missing). One refusal used to cost
      the save its line for good, and the checks are strict on purpose; the
@@ -336,7 +337,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       if (second.tender && await keep(true)) return 'left_alone';
       const settled = settle(second);
       if (!('refused' in settled.gated) || settled.link) result = second;
-      ({ link, gated, anchor, asks, on } = settled);
+      ({ link, gated, anchor, asks, on, does } = settled);
     } catch (error) {
       console.warn('[save-reaction] no second line', { reason: error instanceof Error ? error.name : 'unknown' });
     }
@@ -378,7 +379,6 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   /* What they might ask next, only under the thought it was written after. */
   const next = thought && line === thought.line ? gateOpeningAsks(asks, line) : null;
   return whenFree(() => db.transaction(async (tx) => {
-    await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
        answers and what was read off it) and each save it cites still reads
        the same and is in memory: a fingerprint of exactly that, read under
@@ -399,11 +399,12 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     const now = fingerprint(material, input.inspirationId, cites);
     if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
-    const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line, connectsTo: cites,
+    const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line, connectsTo: cites, does: thought && line === thought.line ? does ?? null : null,
         question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance, ...(standsOn ? { moment: storeLineWords(standsOn) } : {}) })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     if (written.length && next) await tx.insert(chatOpenings).values({ profileId: input.profileId, subjectHash: openingSubjectHash('inspiration', input.inspirationId, ''), line, asks: next, inspirationId: input.inspirationId, otherInspirationId: cites[0] ?? null })
       .onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: { line, asks: next, answers: null, otherInspirationId: cites[0] ?? null } });
+    await input.beforeCommit?.(tx); // last: an edit that holds one of these waits for what this holds (`holdSaves`)
     return written.length ? 'written' : 'skipped';
   }));
 }
@@ -446,7 +447,7 @@ async function readAskHistory(db: Reader, profileId: string, inspirationId: stri
 }
 
 export async function readSaveReaction(db: Reader, profileId: string, inspirationId: string) {
-  const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), moment: saveReactions.moment, question: saveReactions.question,
+  const [row] = await db.select({ line: saveReactions.line, does: saveReactions.does, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), moment: saveReactions.moment, question: saveReactions.question,
     closer: saveReactions.closer, closerTo: saveReactions.closerTo,
     options: saveReactions.options, answeredAt: saveReactions.answeredAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId), reactionSayable(profileId))).limit(1);
@@ -495,7 +496,7 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
   const [said] = await db.select({ newest: sql<string | null>`max(${saveReactions.createdAt})::text`, last: sql<string | null>`max(${saveReactions.shownAt})::text` })
     .from(saveReactions).where(and(mine, isNotNull(saveReactions.shownAt)));
   const later = Boolean(today && (!said?.last || new Date(said.last) < today));
-  const rows = await db.select({ savedAt: inspirations.createdAt, inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), moment: saveReactions.moment, text: inspirations.text,
+  const rows = await db.select({ savedAt: inspirations.createdAt, inspirationId: saveReactions.inspirationId, line: saveReactions.line, does: saveReactions.does, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), moment: saveReactions.moment, text: inspirations.text,
     question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))

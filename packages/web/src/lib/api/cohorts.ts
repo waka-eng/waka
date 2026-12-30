@@ -101,9 +101,9 @@ export async function listCohortSaves(groupId: string, momentId: string, signal?
   return (await getJson<{ saves: ApiCohortSave[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/field?moment=${encodeURIComponent(momentId)}`), "Could not read the cohort", signal)).saves;
 }
 
-export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
+export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; /** what it is, when it is not only words */ kind?: ApiCohortSave["kind"]; photoId?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
 
-/** After a talk: my marks with who else kept the same, and the classmates' saves under it. */
+/** During a talk, what I took from its page that is no line of my note; after it, my marks with who else kept the same, and the classmates' saves under it. */
 export async function readCohortAfter(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortAfter> {
   return getJson<ApiCohortAfter>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/after`), "Could not read the talk", signal);
 }
@@ -234,6 +234,8 @@ export interface ApiCohortRoster {
   people: Array<{ profileId: string; name: string; organizer: boolean; joinedAt: string | null;
     consent: { version: string; locale: string | null; acceptedAt: string | null } | null; podYes: boolean; inPod: boolean }>;
   counts: { students: number; consented: number; podYes: number; inPods: number; cohortSaves: number; studentsWhoPlaced: number };
+  /** How far the program is into what WAKA may do in a month. Left out by an older server. */
+  spent?: 'half' | 'most' | 'all' | null;
 }
 
 export function readCohortRoster(groupId: string, signal?: AbortSignal): Promise<ApiCohortRoster> {
@@ -319,6 +321,11 @@ export function readWeekReading(groupId: string, signal?: AbortSignal): Promise<
   return getJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal).then((r) => r.reading);
 }
 
+/** The same, looked for after asking: `writing` is whether the one asked for is still being written. */
+export function readAskedWeek(groupId: string, signal?: AbortSignal): Promise<{ reading: ApiWeekReading | null; writing?: boolean }> {
+  return getJson(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal);
+}
+
 /** Whether there are saves enough to read a week from: asked before the page offers to. */
 export function readWeekOffer(groupId: string, signal?: AbortSignal): Promise<boolean> {
   return getJson<{ offered: boolean }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/offer`), "Could not read the week", signal).then((r) => r.offered);
@@ -355,6 +362,12 @@ export interface ApiReadingTotals { eveningsRead: number; eveningsSaid: number; 
 /** The organizer's: outcome 1 counted, nobody named. */
 export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {
   return getJson<Record<keyof ApiReadingTotals, number | null>>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal).then(toldOnly);
+}
+
+/** What stayed of a program, counted once when the question has closed; null: too few to tell. */
+export type ApiProgramMonthOn = { state: "early" | "too_few" } | ({ state: "counted"; countedAt: string } & Record<"asked" | "answered" | "did" | "still" | "quiet" | "neverOpened", number | null>);
+export function readProgramMonthOn(groupId: string, signal?: AbortSignal): Promise<ApiProgramMonthOn> {
+  return getJson<ApiProgramMonthOn>(apiPath(`/groups/${encodeURIComponent(groupId)}/month-on`), "Could not read the totals", signal);
 }
 
 /* ── A principle its owner put in the cohort (goal `principles-find-people`, phase 5) ── */

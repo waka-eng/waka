@@ -7,6 +7,8 @@ import {askedBefore,attachments,hunches,inspirations,principles,principleSignals
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,matchesReference,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
+import {MAY_CLAIM_FEELING} from './borrowed-feeling.js';
+import {isUntrue,wordsOf} from './untrue-lines.js';
 import {noneTender,reactionSayable} from './tender.js';
 import {together} from './together.js';
 import {readConversationReadings} from './conversation-readings.js';
@@ -14,6 +16,7 @@ import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
 import {loadSignalEvidence} from './review-evidence.js';
 import {refusedSignals} from './refused-signals.js';
+import {isRefused,saidNo} from './said-no.js';
 import {GROUND_SAVES_MIN,loadGroundSaves} from './ground-saves.js';
 import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
@@ -66,9 +69,11 @@ async function storedDrawingLine(db:Reader,profileId:string,inspirationId:string
   const [row]=await db.select({line:saveDrawings.sentence}).from(saveDrawings).where(and(eq(saveDrawings.profileId,profileId),eq(saveDrawings.inspirationId,inspirationId))).limit(1);
   return row?.line??undefined;
 }
-async function storedReaction(db:Reader,profileId:string,inspirationId:string){
-  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt),reactionSayable(profileId))).limit(1);
-  return row?.line;
+async function storedReaction(db:Reader,profileId:string,inspirationId:string,isNew=false){
+  const [row]=await db.select({line:saveReactions.line,...(isNew?{words:sql<string[]|null>`CASE WHEN "save_reactions"."line" ~* ${MAY_CLAIM_FEELING} THEN ${wordsOf(profileId,sql`array_append("save_reactions"."connects_to","save_reactions"."inspiration_id")`)} END`}:{})})
+    .from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt),reactionSayable(profileId))).limit(1);
+  /* A new talk does not begin on a line no page says (`untrue-lines.ts`); it opens on the inspiration. One begun goes on. */
+  return row&&!(isNew&&isUntrue(row.line,(row as {words?:string[]|null}).words))?row.line:undefined;
 }
 /* HOME'S EARLY GUESS OPENS A CHAT AS A LINE OF THE READING DOES (2026-12-28).
    The chat stands on the saves the guess rests on, the first as its source and
@@ -84,7 +89,8 @@ async function storedReaction(db:Reader,profileId:string,inspirationId:string){
 const hunchDigest=(body:string)=>conversationHash(['hunch',body]);
 async function storedHunch(db:Reader,profileId:string,id:string,begunOn?:string[]){
   const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id),begunOn?undefined:noneTender(profileId,sql`${hunches.inspirationIds}`))).limit(1);
-  if(row)return row;
+  /* A guess they said no to opens no new one, as no line and no pattern does. */
+  if(row)return !begunOn&&isRefused(row.body,await saidNo(db as Parameters<typeof saidNo>[0],profileId))?null:row;
   if(begunOn){
     const [begun]=await db.select({body:signals.statement}).from(signals).where(and(eq(signals.id,id),eq(signals.profileId,profileId),
       sql`NOT EXISTS (SELECT 1 FROM signal_evidence proof WHERE proof.signal_id=${signals.id} AND proof.owner_profile_id<>${profileId}::uuid)`)).limit(1);
@@ -256,7 +262,7 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     if(wantsReaction&&(primary.kind!=='inspiration'||question||imageId))return null;
     /* A line gone since the bubble said it (its cited save deleted) opens
        the chat on the save alone, never a refusal (code review round 4). */
-    const line=answered??(wantsReaction&&!selection.source.asked?await (wantsDrawing?storedDrawingLine:storedReaction)(db,profileId,primary.id):undefined);
+    const line=answered??(wantsReaction&&!selection.source.asked?await (wantsDrawing?storedDrawingLine(db,profileId,primary.id):storedReaction(db,profileId,primary.id,true)):undefined);
     return {version:1,locale:lang,kind:'source',source:stoodOn,why,supports,...(question?{question}:{}),...(imageId?{imageId}:{}),...(line?{reaction:reactionDigest(line)}:{}),hash:sourceHash(stoodOn,why,supports,question??null,imageId??null)};
   }
   const key=promptKeys.find(key=>catalogue(lang)[key]===selection.text);

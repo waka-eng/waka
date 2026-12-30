@@ -130,6 +130,14 @@ export function standsSpan(displayed: string, words: string): LitSpan | null {
   return !rest || (HANGUL.test(found.text.at(-1)!) && KO_TAILS.includes(rest)) ? found : null;
 }
 
+/** A stored quote as a light: it begins where a word does, and one that stops inside a word
+    goes on to that word's end. "꺼내 보" lit half of 보여 (2026-12-30). */
+function quotedWords(displayed: string, quote: string | null | undefined): LitSpan | null {
+  const found = quoteSpan(displayed, quote);
+  if (!found || letter(displayed[found.start - 1])) return null;
+  return standsSpan(displayed, found.text) ?? span(displayed, found.start, found.end + /^[\p{L}\p{N}\p{M}]*/u.exec(displayed.slice(found.end))![0].length);
+}
+
 /* ═══ WORDS ═════════════════════════════════════════════════════════════ */
 
 interface Token { start: number; end: number; raw: string; keys: string[] }
@@ -400,7 +408,7 @@ export function litPair(own: LitSide, earlier: LitSide, line?: string | null, na
  * neither carries nothing.
  */
 export function litGroup(saves: ReadonlyArray<LitSide & { quote?: string | null }>): Array<{ lit: LitSpan[]; from: LitSource | null }> {
-  const out = saves.map(save => { const quoted = quoteSpan(save.displayed, save.quote); return { lit: quoted ? [quoted] : [], from: quoted ? 'quote' as LitSource : null }; });
+  const out = saves.map(save => { const quoted = quotedWords(save.displayed, save.quote); return { lit: quoted ? [quoted] : [], from: quoted ? 'quote' as LitSource : null }; });
   const group = saves.slice(0, 6);
   for (let i = 0; i < group.length; i += 1) for (let j = i + 1; j < group.length; j += 1) {
     if (group[i]!.matchable === false || group[j]!.matchable === false) continue;

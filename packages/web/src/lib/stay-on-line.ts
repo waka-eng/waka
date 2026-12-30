@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 
+import { useVisitRef, type HomeVisit } from './home-visit';
+
 /**
  * ═══ THE THOUGHT ON SCREEN CHANGES ONLY BY THEIR PRESS (founder, 2026-12-30: "아니
  * 2번째꺼 이거 읽는데 자꾸 1번으로 넘어가ㅡㅡ 그러지마.") ═══
@@ -17,12 +19,14 @@ import { useEffect, useRef } from 'react';
 export interface Stays {
   /** What stands in a place: the newest until something stood, then that. `gone`: what it rests on was taken away; it goes, and what comes next is a dot of its own. */
   one: <Row>(place: string, now: Row | null, key: string, gone?: boolean) => Row | null;
-  /** The dots, in the order they stood; one that is new comes behind the one being read. */
-  order: <Kind extends string>(now: readonly Kind[], at: Kind) => Kind[];
+  /** The dots, in the order they stood; one that is new comes behind the one being read. `opening`: nothing was read yet, so each goes where it belongs. */
+  order: <Kind extends string>(now: readonly Kind[], at: Kind, opening?: boolean) => Kind[];
   /** They answered what stands there: it goes as its own rules say. */
   spend: (...places: string[]) => void;
   /** They pressed on, and what they had answered is over. */
   pressedOn: () => void;
+  /** What they saved is said now: each dot goes where it belongs. */
+  placed: () => void;
   /** A save, or another day: everything is as it is now. */
   anew: () => void;
 }
@@ -38,8 +42,8 @@ export function keptOrder<Kind extends string>(stood: readonly Kind[], now: read
   return order;
 }
 
-export function useStays(owner: string, free: boolean): Stays {
-  const held = useRef({ owner, rows: new Map<string, { key: string; row: unknown }>(), spent: new Set<string>(), order: [] as string[] });
+export function useStays(owner: string, free: boolean, visit?: HomeVisit): Stays {
+  const held = useVisitRef(visit, 'stays', () => ({ owner, rows: new Map<string, { key: string; row: unknown }>(), spent: new Set<string>(), order: [] as string[] }));
   if (held.current.owner !== owner) held.current = { owner, rows: new Map(), spent: new Set(), order: [] };
   const open = useRef(free); open.current = free;
   return useRef<Stays>({
@@ -50,23 +54,24 @@ export function useStays(owner: string, free: boolean): Stays {
       if (now === null) rows.delete(place); else rows.set(place, { key, row: now });
       return now;
     },
-    order: (now, at) => {
-      const order = open.current ? [...now] : keptOrder(held.current.order as readonly string[] as typeof now, now, at);
+    order: (now, at, opening = false) => {
+      const order = open.current || opening ? [...now] : keptOrder(held.current.order as readonly string[] as typeof now, now, at);
       held.current.order = order;
       return order;
     },
     spend: (...places) => places.forEach(place => held.current.spent.add(place)),
     pressedOn: () => held.current.spent.clear(),
+    placed: () => { held.current.order = []; },
     anew: () => { held.current.rows.clear(); held.current.spent.clear(); held.current.order = []; },
   }).current;
 }
 
-/** A press in what is being said, or on a page of it, may answer it; one on a dot, on WAKA, in home's bar or on the way back does not. */
+/** A press in what is being said, or on a page of it, may answer it; one on a dot, on WAKA, on a face, in home's bar or on the way back does not. */
 export function useAnswersSpend(places: () => string[], spend: Stays['spend']): void {
   const at = useRef(places); at.current = places;
   useEffect(() => {
     const press = (event: Event) => {
-      if (!(event.target instanceof Element) || !event.target.closest('button, a, [role="button"]') || event.target.closest('.jar-char-line-go, .jar-char-press, [data-surface-back], .waka-surface-back, .waka-home-bar-row')) return;
+      if (!(event.target instanceof Element) || !event.target.closest('button, a, [role="button"]') || event.target.closest('.jar-char-line-go, .jar-char-press, [data-surface-back], .waka-surface-back, .waka-home-bar-row, .waka-feel, .waka-felt')) return;
       spend(...at.current());
     };
     document.addEventListener('click', press, true);

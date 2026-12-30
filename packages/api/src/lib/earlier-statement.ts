@@ -36,6 +36,12 @@
  * how far back an answer still counts here (`ANSWER_WINDOW_DAYS`); past that it is
  * a memory, and the name over it says "lately".
  *
+ * UNLESS THEY HAVE SAVED NOTHING SINCE EITHER (2026-12-29). After a month of that they had
+ * nothing left inside the thirty days, so home opened on the same sentence for ever. Then
+ * the older ones come back, under every other rule above: never one they refused, never
+ * one from before the bar. And none that rests on an inspiration they said has gone quiet
+ * (`brought-back.ts`), however new.
+ *
  * AND THE LINE THAT STANDS FIRST ON THEIR DEVICE (founder, 2026-12-29: "they're gone
  * already omg why switched so fast?"). It stands three days of being opened (`lines-read`),
  * so home names it when it asks (`stands`) and it is offered first, even when a newer line
@@ -51,15 +57,17 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { sameLanguage, saysAsTheyDo, standsFirstOver } from '../../../web/src/lib/stated-for.js';
-import { principles, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { inspirations, principles, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { mayComeBack } from './brought-back.js';
 import type { getDb } from './db.js';
 import { hiddenLineIds } from './hidden-lines.js';
+import { notBehindIds } from './unshown-lines.js';
 import { answerLineKey, ANSWER_WINDOW_DAYS, isTheSameSentence, type CorrectedLine, type PersonAnswers } from './person-answers.js';
 import { personalEntrySupportCurrent, personalPrincipleReadable, personalSignalReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { evidenceSupportCurrent } from './signal-support-state.js';
-import { groundNotTender } from './tender.js';
+import { groundNotTender, loadLiftable } from './tender.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
 
@@ -70,7 +78,7 @@ const EARLIER_READINGS = 40;
 /** How many of each are offered: with the reading's own lines, about two weeks of days. */
 const EARLIER_OFFERED = 8, PRINCIPLES_OFFERED = 3;
 
-export interface EarlierStatement { id: string; body: string; signalIds: string[]; groundSaveIds: string[] }
+export interface EarlierStatement { id: string; body: string; signalIds: string[]; groundSaveIds: string[]; /** What it does, in its writer's word. */ does: string | null; /** What its saves share. */ common: string | null; /** It may be said first on its day, and not behind another (`old-form.ts`). */ notBehind: boolean }
 
 /** The first few that say something neither those standing nor one before them says, and that is not a sentence they
     answered (`said`: refused, or put right and what they said instead), however it was written. */
@@ -79,6 +87,9 @@ function eachNew<Row extends object>(rows: readonly Row[], words: (row: Row) => 
   for (const row of rows) if (chosen.length < most && !isTheSameSentence(words(row), said) && standsFirstOver(words(row), [...standing, ...chosen.map(words)])) chosen.push(row);
   return chosen;
 }
+
+const savedSince = async (db: Db, profileId: string, since: string) => (await db.select({ id: inspirations.id }).from(inspirations)
+  .where(and(eq(inspirations.profileId, profileId), sql`${inspirations.createdAt} >= ${since}::timestamptz`)).limit(1)).length > 0;
 
 /** Each save a line was written from still stands under what it cites, is as it was then, and is not one WAKA leaves alone (`tender.ts`). */
 export const groundStands = (profileId: string) => sql`${groundNotTender(profileId, sql`"top_of_mind_entries"."ground_save_ids"`)} AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
@@ -90,9 +101,9 @@ export const groundStands = (profileId: string) => sql`${groundNotTender(profile
             AND (material.personal_revision = 1 OR material.updated_at <= "top_of_mind_entries"."created_at") AND ${evidenceSupportCurrent('proof')}))`;
 
 /** `standing`: every line of the reading in front of them, the ones that ask first. */
-export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), stands: readonly string[] = []): Promise<EarlierStatement[]> {
-  const since = new Date(now.getTime() - EARLIER_DAYS * 86_400_000).toISOString();
-  const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
+export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), stands: readonly string[] = [], older = false): Promise<EarlierStatement[]> {
+  const since = (older ? new Date(0) : new Date(now.getTime() - EARLIER_DAYS * 86_400_000)).toISOString();
+  const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, does: topOfMindEntries.does, common: topOfMindEntries.common, groundSaveIds: topOfMindEntries.groundSaveIds, sortOrder: topOfMindEntries.sortOrder,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt,
     signalIds: sql<string[]>`ARRAY(SELECT cited.signal_id::text FROM top_of_mind_entry_signals cited WHERE cited.entry_id = "top_of_mind_entries"."id" AND cited.signal_id IS NOT NULL ORDER BY cited.id)` })
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
@@ -110,6 +121,8 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
           AND coalesce(answer.target_revision, 1) = judged.body_revision AND judged.body = "top_of_mind_entries"."body"
         ORDER BY answer.created_at DESC, answer.id DESC LIMIT 1), true)`,
       personalEntrySupportCurrent(profileId),
+      sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array' THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
+        JOIN inspirations ON inspirations.id::text = ground.save_id AND inspirations.profile_id = ${profileId}::uuid WHERE NOT ${mayComeBack(profileId)})`,
       groundStands(profileId)))
     .orderBy(desc(topOfMinds.version), asc(topOfMindEntries.sortOrder));
   /* Whichever reading its id is of, it is its words that stand. */
@@ -117,9 +130,15 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
     .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId)).where(and(inArray(topOfMindEntries.id, [...stands]), eq(topOfMinds.profileId, profileId))) : [];
   const held = [...new Set(stands.flatMap(id => named.find(row => row.id === id)?.body ?? []))].filter(words => standing[0] && sameLanguage(words, standing[0]) && !standing.includes(words));
   const fits = rows.filter(row => held.includes(row.body) || standsFirstOver(row.body, standing));
-  const hidden = fits.length ? await hiddenLineIds(db, profileId, fits, now) : new Set<string>();
-  return eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, said, EARLIER_OFFERED, held.map(words => fits.find(row => row.body === words && !hidden.has(row.id)))).map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
-    groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [] }));
+  /* A save nobody has judged goes by our own word lists, as it does for every writer. Read beside the
+     hidden lines, so the page waits for nothing more. */
+  const grounds = (row: { groundSaveIds: unknown }) => Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [];
+  const [hidden, old, liftable] = fits.length ? await Promise.all([hiddenLineIds(db, profileId, fits, now), notBehindIds(db, profileId, fits), loadLiftable(db, profileId, fits.flatMap(grounds))]) : [new Set<string>(), new Set<string>(), new Map<string, unknown>()];
+  /* One said the old way that stood behind the first then does not become first now, unless it already stands there. */
+  const open = fits.filter(row => !hidden.has(row.id) && !(old.has(row.id) && row.sortOrder > 0 && !held.includes(row.body)) && grounds(row).every(id => liftable.has(id)));
+  const offered = eachNew(open, row => row.body, standing, said, EARLIER_OFFERED, held.map(words => open.find(row => row.body === words)));
+  if (!offered.length && !older && !await savedSince(db, profileId, since)) return earlierStatements(db, profileId, standing, said, now, stands, true);
+  return offered.map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds, groundSaveIds: grounds(row), does: row.does, common: row.common, notBehind: old.has(row.id) }));
 }
 
 /** The newest thing they put right in the first line's place, or in a reading before this one, that nothing closer has
@@ -142,12 +161,12 @@ export async function putRight(db: Db, profileId: string, standing: readonly str
 
 /** The principles they put first, of those they said yes to: declared, in their own words, or answered. One WAKA
     wrote before it asked was never said yes to, and one in conflict with another is not held. */
-export async function confirmedPrinciples(db: Db, profileId: string, standing: readonly string[], said: readonly string[], stands?: string): Promise<Array<{ id: string; statement: string }>> {
+export async function confirmedPrinciples(db: Db, profileId: string, standing: readonly string[], said: readonly string[], stands?: string, kept: readonly string[] = []): Promise<Array<{ id: string; statement: string }>> {
   const rows = await db.select({ id: principles.id, statement: principles.statement }).from(principles)
     .where(and(eq(principles.profileId, profileId), eq(principles.state, 'held'), personalPrincipleReadable(profileId, PRINCIPLE_MIN_SIGNALS),
       sql`(${principles.lockedAt} IS NOT NULL OR ${principles.origin} = 'declared' OR (${principles.heldSince} IS NOT NULL AND ${principles.createdAt} >= ${PRINCIPLE_ASK_SINCE}::timestamptz))`))
     .orderBy(asc(principles.rank), asc(principles.id)).limit(20);
-  return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED, [rows.find(row => row.id === stands)]);
+  return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED, [...new Set([stands, ...kept])].map(id => rows.find(row => row.id === id)));
 }
 
 /** The patterns that stand first on their device, or that a reaction keeps, when no question of the reading rests on them any more. */

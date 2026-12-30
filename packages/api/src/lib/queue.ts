@@ -132,7 +132,7 @@ import {EmbeddingProviderUnavailableError,configuredEmbeddingClient} from './emb
  * Splitting the guard from the claim is the one move that must not be made.
  */
 
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 import {
@@ -154,10 +154,12 @@ import {
   generationRevisions,
   signalEvidence,
   attachments,
+  hunches,
   reviewSessions,
 } from "../db/index.js";
 import { getDb } from "./db.js";
 import { databaseSqlState, safeErrorDiagnostic } from './error-diagnostics.js';
+import { InputsMovedError } from './generation-revision.js';
 import { derivationRetryDispatchState } from './job-failure-recovery.js';
 import { deliverTerminalJobNotices } from './job-failure-notices.js';
 import { OpenRouterHttpError } from './openrouter-http.js';
@@ -200,7 +202,7 @@ import { hearPassage, sayInKorean } from './talk-passage.js';
 import { quoteMarks, talkStore, TalkSoundUnavailableError } from './talk-recordings.js';
 import { koreanForQuotes } from './talk-transcript.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
-import { writeWeekReading } from './week-reading.js';
+import { weekReadingJobKey, writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
@@ -481,6 +483,11 @@ async function enqueueKeyedJob(input: {
 }, transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   const rerunAt = input.rerunAfterMs === undefined ? null
     : sql`now() + (${input.pullEarlier ? 0 : input.rerunAfterMs} || ' milliseconds')::interval`;
+  /* A guess from what was read before (`enqueueAnotherHunch`) is one no longer once something new is asked: what waits
+     or runs again for that ask reads the new save as any guess does. */
+  const payload = input.type === 'generate_hunch'
+    ? sql`CASE WHEN jsonb_typeof(background_jobs.payload) = 'object' AND EXCLUDED.payload->'another' IS NULL THEN background_jobs.payload - 'another' ELSE background_jobs.payload END`
+    : sql`background_jobs.payload`;
   const rows = await (transaction ?? getDb()).execute(sql<{ id: string }>`
     INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
     VALUES (
@@ -501,9 +508,9 @@ async function enqueueKeyedJob(input: {
       END,
       payload = CASE
         WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.payload
-        ${rerunAt ? sql`WHEN ${RUNNING_JOB_STATUS} AND jsonb_typeof(background_jobs.payload) = 'object' THEN jsonb_set(background_jobs.payload, '{rerunAfter}',
+        ${rerunAt ? sql`WHEN ${RUNNING_JOB_STATUS} AND jsonb_typeof(background_jobs.payload) = 'object' THEN jsonb_set(${payload}, '{rerunAfter}',
           to_jsonb(LEAST(coalesce((background_jobs.payload->>'rerunAfter')::timestamptz, ${rerunAt}), ${rerunAt})::text))` : sql``}
-        ELSE background_jobs.payload
+        ELSE ${payload}
       END,
       attempts = CASE WHEN ${TERMINAL_JOB_STATUS} THEN 0 ELSE background_jobs.attempts END,
       run_after = CASE
@@ -780,7 +787,7 @@ export async function enqueueTopOfMindRefresh(
 
 /** The profile's one hunch job; the per-save shapes are jobs queued before
  * round 4, collapsed when claimed. */
-export type GenerateHunchPayload = { burst: true } | { inspirationId: string } | { afterHunchId: string };
+export type GenerateHunchPayload = { burst: true; another?: true } | { inspirationId: string } | { afterHunchId: string };
 
 /** A burst of saves is read once, this long after its first ask: every ask
  * inside the window joins the same run. Kept inside the half minute the home
@@ -821,9 +828,33 @@ async function askForProfileHunch(profileId: string, db: Pick<ReturnType<typeof 
   return upsertProfileHunch(profileId, db, options);
 }
 
+/** At most one guess is asked for with nothing new saved in this long. */
+export const ANOTHER_HUNCH_DAYS = 7;
+/** No sooner than this after the last one was written: what was written yesterday has not had its days. */
+const HUNCH_STANDS_DAYS = 2;
+
+/**
+ * ANOTHER GUESS, FROM SAVES IT HAS READ BEFORE (2026-12-30): home has said every one it
+ * has, and nothing new was saved. The same job and the same writer, inside the same
+ * limits, and once in `ANOTHER_HUNCH_DAYS`, whether or not it found anything to say.
+ */
+export async function enqueueAnotherHunch(profileId: string, db: Pick<ReturnType<typeof getDb>, "execute" | "select"> = getDb()): Promise<EnqueueResult | null> {
+  const [last] = await db.select({ status: backgroundJobs.status, at: backgroundJobs.updatedAt, payload: backgroundJobs.payload }).from(backgroundJobs).where(eq(backgroundJobs.idempotencyKey, hunchJobKey(profileId))).limit(1);
+  const [written] = await db.select({ at: hunches.createdAt }).from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, "pending"))).orderBy(desc(hunches.createdAt)).limit(1);
+  const within = (at: Date | undefined, days: number) => at !== undefined && Date.now() - at.getTime() < days * 86_400_000;
+  if (last?.status === "pending" || last?.status === "running" || within(written?.at, HUNCH_STANDS_DAYS)) return null;
+  if ((last?.payload as Record<string, unknown> | undefined)?.another === true && within(last!.at, ANOTHER_HUNCH_DAYS)) return null;
+  const [guest, reading] = await together(() => profileIsGuest(db, profileId), () => hasLiveReading(db, profileId));
+  if (guest || reading) return null;
+  /* While WAKA rests it would only wait, and take this week's turn when nothing was written. */
+  const [theirs] = await db.select({ accountId: profiles.accountId }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
+  if (!theirs?.accountId || await cohortSpendHold(db as ReturnType<typeof getDb>, theirs.accountId, new Date())) return null;
+  return upsertProfileHunch(profileId, db, { immediate: true, another: true });
+}
+
 function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
-  options: { immediate?: boolean } = {}): Promise<EnqueueResult> {
-  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true }, idempotencyKey: hunchJobKey(profileId),
+  options: { immediate?: boolean; another?: boolean } = {}): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true, ...(options.another ? { another: true as const } : {}) }, idempotencyKey: hunchJobKey(profileId),
     runAfter: new Date(Date.now() + (options.immediate ? 0 : HUNCH_BURST_MS)), rerunAfterMs: HUNCH_BURST_MS,
     ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
 }
@@ -834,7 +865,7 @@ function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typ
 export async function enqueueWeekReading(profileId: string, groupId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   return enqueueKeyedJob({ profileId, type: "write_week_reading", payload: { groupId },
-    idempotencyKey: `write_week_reading:${profileId}:${groupId}`, maxAttempts: 1 }, transaction);
+    idempotencyKey: weekReadingJobKey(profileId, groupId), maxAttempts: 1 }, transaction);
 }
 
 /** The pods' steps (plan F5), asked by the organizer: one job per cohort;
@@ -1375,7 +1406,7 @@ export async function drainBackgroundJobs(
       const budgetSpent = lockDeferral
         ? lockDeferral.runAfter === null
         : job.attempts >= job.maxAttempts || malformedRetrySpent;
-      const terminal = failureDisposition(err, budgetSpent) !== 'retryable';
+      const terminal = failureDisposition(err, budgetSpent, job.type) !== 'retryable';
       await store.markFailedOrPending(job, err, terminal, failedAt, lockDeferral);
       if (terminal && job.type === "enrich_attachment" && !options.store) await settleReactionAfterFailedRead(job);
       if (terminal) result.failed += 1;
@@ -1598,7 +1629,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       if ((job.payload as Record<string, unknown> | null)?.burst !== true) return dropPoisonPayload(job);
       const provider = await getDefaultModelProvider();
       const { openerWork } = await import('./conversation-replies.js');
-      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork,
+      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork, another: (job.payload as Record<string, unknown>).another === true,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
@@ -1788,10 +1819,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
          was nothing to read yet. Once its reading is ready, it asks, keyed by
          the save as the capture would have been, while no reading is live. */
       if (enrichment.status === 'ready') {
-        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text }).from(inspirations)
+        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text, at: inspirations.createdAt }).from(inspirations)
           .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
         // Only a save with no typed words: a typed save already asked at capture.
-        if (owner?.source === 'app' && !owner.text.trim()) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
+        // And only one of the last day, as for its line: an old one read at last is old.
+        if (owner?.source === 'app' && !owner.text.trim() && owner.at.getTime() > Date.now() - SAVE_REACTION_READ_WAIT_MS) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
       }
 
       // The enrichment writer already committed scope-correct derivation
@@ -2083,19 +2115,20 @@ function backgroundJobDueTime(alias='candidate'){
 
 /** Hosted claims already serialize their short claim transaction. Derivation
  * for one profile can wait in the queue while other profiles and job types
- * remain runnable. An expired lease does not take a slot. */
-export function signalDerivationSlotAvailable(at: ReturnType<typeof sql>, alias: string) {
+ * remain runnable. An expired lease does not take a slot. `many`: asked of every
+ * due job at once, so who is being derived for is read once. */
+export function signalDerivationSlotAvailable(at: ReturnType<typeof sql>, alias: string, many = false) {
   const job = sql.identifier(alias);
-  return sql`(${job}.type <> 'derive_signals'::background_job_type OR NOT EXISTS (
-    SELECT 1 FROM background_jobs active_derivation
-    WHERE active_derivation.profile_id = ${job}.profile_id
-      AND active_derivation.type = 'derive_signals'::background_job_type
+  return sql`(${job}.type <> 'derive_signals'::background_job_type OR ${many ? sql`${job}.profile_id NOT IN (SELECT active_derivation.profile_id` : sql`NOT EXISTS (SELECT 1`}
+    FROM background_jobs active_derivation
+    WHERE ${many ? sql`` : sql`active_derivation.profile_id = ${job}.profile_id AND`}
+      active_derivation.type = 'derive_signals'::background_job_type
       AND active_derivation.status = 'running'::background_job_status
       AND active_derivation.locked_at >= ${at} - (${STALE_LOCK_SECONDS} || ' seconds')::interval
   ))`;
 }
 
-function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,alias='candidate') {
+function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,alias='candidate',many=false) {
   const row=sql.identifier(alias);
   return sql`
     (
@@ -2119,8 +2152,8 @@ function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,
     -- worker must leave it queued, not claim it and spend unsupported retries.
     -- Peek and claim share this predicate, including stale-lease reclamation.
     AND ${row}.type::text IN (${sql.join(backgroundJobTypeValues.map((type) => sql`${type}`), sql`, `)})
-    AND NOT ${embeddingPolicyWaitBlocked(alias)}
-    ${process.env.AWS_LAMBDA_FUNCTION_NAME ? sql`AND ${signalDerivationSlotAvailable(sql`${nowIso}::timestamptz`,alias)}` : sql``}
+    AND NOT ${embeddingPolicyWaitBlocked(alias,many)}
+    ${process.env.AWS_LAMBDA_FUNCTION_NAME ? sql`AND ${signalDerivationSlotAvailable(sql`${nowIso}::timestamptz`,alias,many)}` : sql``}
     ${overdueBeforeIso?sql`AND ${backgroundJobDueTime(alias)}<=${overdueBeforeIso}::timestamptz`:sql``}
   `;
 }
@@ -2207,40 +2240,40 @@ export async function settleAbandonedExhaustedLeases(database:Pick<ReturnType<ty
  * `started_at` survives completion so a just-served kind steps behind another
  * instead of its next row immediately becoming first again. That fairness
  * fixes the measured August bulk-derivation starvation without changing caps.
+ *
+ * WHY WINDOWS AND NOT A JOIN (2026-12-30). A join of the due jobs to their lines is a little quicker while Postgres
+ * knows how many are due. When everybody comes at once it does not yet, takes them for one or two, and the join
+ * took 300 ms where this took 25. The order did not change: `queue-order.db.test.ts` holds it to the older question.
  */
 function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
   return sql`
-    SELECT
-      candidate.id,
-      candidate.profile_id,
-      (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 3: a chat reply someone is waiting on; 2: a save's reaction someone is watching for;
-      -- 1: a new account's first read; 0: everything else.
-      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
-      WHEN candidate.type = 'react_to_save'::background_job_type
-        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
-        THEN 2
-      WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
-        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
-        AND EXISTS (
-          SELECT 1 FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
-          WHERE owner.id = candidate.profile_id
-            AND account.created_at <= ${nowIso}::timestamptz
-            AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
-            AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
-              OFFSET ${FIRST_READ_MAX_SAVES} LIMIT 1))) THEN 1
-      ELSE 0 END) AS waited_on,
-      turn.last_started,
-      candidate.run_after,
-      candidate.created_at
-    FROM background_jobs AS candidate
-    LEFT JOIN (
-      SELECT prior.profile_id, prior.type, max(prior.started_at) AS last_started
-      FROM background_jobs AS prior
-      GROUP BY prior.profile_id, prior.type
-    ) AS turn
-      ON turn.profile_id = candidate.profile_id AND turn.type = candidate.type
-    WHERE ${runnableBackgroundJobPredicate(nowIso,overdueBeforeIso)}
+    SELECT due.id, due.profile_id, due.reclaimed, due.waited_on, due.run_after, due.created_at,
+      -- When this kind of work last started for this profile, whatever became of it: asked once for each line, at its
+      -- first row, and never by reading every job there has ever been (background_jobs_turn_idx).
+      max(CASE WHEN due.lap = 1 THEN (SELECT max(prior.started_at) FROM background_jobs AS prior
+        WHERE prior.profile_id = due.profile_id AND prior.type = due.type) END)
+        OVER (PARTITION BY due.profile_id, due.type) AS last_started
+    FROM (
+      SELECT
+        candidate.id,
+        candidate.profile_id,
+        candidate.type,
+        (candidate.status = 'running'::background_job_status) AS reclaimed,
+        -- 5: a chat reply someone is waiting on; 4: a save's answer, then 3: a new account's first read, while they may be
+        -- looking; 2: the evening's line, and that answer for as long as it would be written; 1: that first read a
+        -- while longer; 0: everything else.
+        (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 5
+        WHEN ${answersSave(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 4
+        WHEN ${firstRead(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 3
+        WHEN candidate.type = 'write_tonight_line'::background_job_type OR ${answersSave(sql`candidate`, nowIso)} THEN 2
+        WHEN ${firstRead(sql`candidate`, nowIso)} THEN 1
+        ELSE 0 END) AS waited_on,
+        candidate.run_after,
+        candidate.created_at,
+        row_number() OVER (PARTITION BY candidate.profile_id, candidate.type) AS lap
+      FROM background_jobs AS candidate
+      WHERE ${runnableBackgroundJobPredicate(nowIso,overdueBeforeIso,'candidate',true)}
+    ) AS due
   `;
 }
 
@@ -2255,26 +2288,35 @@ const WAITED_REPLY_CLAIMS = 2;
 const waitedReply = (job: SQL, nowIso: string) => sql`(${job}.type = 'generate_conversation_reply'::background_job_type
   AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${WAITED_REPLY_FRESH_SECONDS} || ' seconds')::interval)`;
 
+/** Past this, a reaction job is settled without a call: nobody is waiting. */
+export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
+/** The answer to a save, for as long as it would still be written. It had its place for one
+    minute only, and ten pictures take longer than that to be read (2026-12-30). */
+const answersSave = (job: SQL, nowIso: string, seconds = SAVE_REACTION_STALE_MS / 1000) => sql`(${job}.type = 'react_to_save'::background_job_type
+  AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${seconds} || ' seconds')::interval)`;
+/** While they may still be looking, this and a new account's first read go before the evening's lines: a hundred
+    and fifty are due at nine at once, and a line some minutes later is still that evening's. */
+const WATCHED_SECONDS = 60;
+
 /**
  * WHO THE STARTS HELD BACK ARE FOR (`MODEL_BUDGET_STARTS_HELD_BACK`): work a person is
  * looking at the screen for. A chat reply, however long it has waited; their week in one
- * sentence, which they pressed for; and the thought about the NEWEST inspiration, while it is
- * fresh. The newest alone: ten pictures at once would otherwise ask for ten of these and leave
- * nothing for what is said next. Reading a picture, patterns, the reading, search and the
- * night's work are everything else.
+ * sentence, which they pressed for; the evening's line, which is due at nine and is one an
+ * evening (ten pictures at ten to nine moved it to ten, January 10 walked); and the thought
+ * about the NEWEST inspiration, while it would still be written. The newest alone: ten pictures
+ * at once would otherwise ask for ten of these and leave nothing for what is said next.
+ * Reading a picture, patterns, the reading, search and the rest of the night's work are
+ * everything else.
  */
 const someoneIsWaiting = (job: SQL, nowIso: string) => sql`COALESCE(CASE ${job}.type
   WHEN 'generate_conversation_reply'::background_job_type THEN true
   WHEN 'write_week_reading'::background_job_type THEN true
-  WHEN 'react_to_save'::background_job_type THEN
-    GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
+  WHEN 'write_tonight_line'::background_job_type THEN true
+  WHEN 'react_to_save'::background_job_type THEN ${answersSave(job, nowIso)}
     AND ${job}.payload->>'inspirationId' = (SELECT newest.id::text FROM inspirations newest
       WHERE newest.profile_id = ${job}.profile_id ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1)
   ELSE false END, false)`;
 
-/** A save's reaction jumps the queue only while someone may be watching for
-    it; after that it takes its turn like any other job. */
-const SAVE_REACTION_FRESH_SECONDS = 60;
 /** THE FIRST READ IS WATCHED FOR TOO (journeys audit M4, 2026-12-06). An
     account still in onboarding is on a screen that waits about twenty
     seconds for its first read, and that read waits on each answer's
@@ -2293,11 +2335,17 @@ const FIRST_READ_NEW_ACCOUNT_MINUTES = 30;
     hour and keep every one of their jobs ahead of everyone else's. Onboarding makes about three saves and the day-one
     import waits for the first read, so past this many saves nothing jumps. */
 const FIRST_READ_MAX_SAVES = 6;
-/** Past this, a reaction job is settled without a call: nobody is waiting. */
-export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
-
+const firstRead = (job: SQL, nowIso: string, seconds = FIRST_READ_FRESH_SECONDS) => sql`(${job}.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
+  AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${seconds} || ' seconds')::interval
+  -- The new accounts are found once, not once for each job.
+  AND ${job}.profile_id IN (
+    SELECT owner.id FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
+    WHERE account.created_at <= ${nowIso}::timestamptz
+      AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
+      AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
+        OFFSET ${FIRST_READ_MAX_SAVES} LIMIT 1)))`;
 /** The same order the claim takes rows in: a fresh job someone is watching for
-    first (a chat's reply, a save's reaction, or a new account's first read), then longest-unserved kind (never-served first of all), then
+    first (a chat's reply, a save's reaction and a new account's first read, the evening's line), then longest-unserved kind (never-served first of all), then
     oldest due, then oldest made.
 
     WATCHED FOR: a save's reaction (founder, 2026-11-28). The bubble looks
@@ -2322,7 +2370,7 @@ async function readBackgroundJobQueueHead(now: Date,overdueBefore?:Date): Promis
       fair.reclaimed AS "reclaimed",
       ${someoneIsWaiting(sql`headjob`, nowIso)} AS "waited",
       ${retiredGroupWork(sql`headjob`)} AS "retired"
-    FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair
+    FROM (SELECT * FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair ${RUNNABLE_JOB_ORDER}) AS fair
     JOIN profiles AS profile ON profile.id = fair.profile_id
     JOIN background_jobs AS headjob ON headjob.id = fair.id
     ${RUNNABLE_JOB_ORDER}
@@ -2382,6 +2430,11 @@ function startsOf(account: SQL, since: Date) {
     ) meter
     WHERE meter.account_id=${account} AND meter.started_at>=${since.toISOString()}::timestamptz`;
 }
+
+/** Postgres compiles a statement it thinks is long, and it thought so of this one at 7,500 due: 190 ms of compiling for
+ * 16 of choosing, while every other worker waits at the fence. It is priced far below that now (`many`); this is so it
+ * stays off at any size. For this transaction only. */
+const PLAIN_PLAN = sql`SELECT set_config('jit', 'off', true)`;
 
 /** One start is counted at a time, for every account and worker of a stage. */
 const CLAIM_FENCE = sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.background-job-claims', 0))`;
@@ -2502,7 +2555,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       -- base row it joins back to. Same snapshot, same predicate, same
       -- order as the head peek — the coherence fact the header relies on.
       SELECT locked.id
-      FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair
+      FROM (SELECT * FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair ${RUNNABLE_JOB_ORDER}) AS fair
       JOIN background_jobs AS locked ON locked.id = fair.id
       -- Ranking can retain an older MVCC tuple. Recheck eligibility on the
       -- locked base row so EvalPlanQual cannot claim completed/active work.
@@ -2526,7 +2579,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       job.profile_id AS "profileId",
       job.type,
       CASE WHEN jsonb_typeof(job.payload) = 'object'
-        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion']
+        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion','sweptAgain']
            ELSE job.payload END AS payload,
       job.payload->'lockDeferral' AS "lockDeferral",
       job.payload->>'terminalRecoveryVersion' AS "terminalRecoveryVersion",
@@ -2564,7 +2617,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
   // before a lease is armed or work runs.
   const rows = await db.transaction(async tx => {
     await together(() => tx.setTransaction({ isolationLevel: 'read committed' }),
-      () => tx.execute(CLAIM_FENCE));
+      () => tx.execute(PLAIN_PLAN), () => tx.execute(CLAIM_FENCE));
     if (canClaim && !canClaim()) return [];
     return claim(tx);
   });
@@ -2675,7 +2728,7 @@ async function markJobFailedOrPending(
     lockDeferral?.runAfter ?? (exhausted ? coerceDate(job.runAfter) : calculateBackoffRunAfter(job, now, err))
   ).toISOString();
   const diagnostic = jobFailureDiagnostic(err);
-  const disposition = failureDisposition(err, exhausted);
+  const disposition = failureDisposition(err, exhausted, job.type);
   const [settled] = await getDb().execute<{ status: 'failed' | 'pending'; runAfter: Date | string; currentFailure: boolean }>(sql`
     UPDATE background_jobs
     SET status = CASE WHEN rerun_requested THEN 'pending'::background_job_status ELSE ${status}::background_job_status END,
@@ -2884,13 +2937,17 @@ function jobFailureDiagnostic(error: unknown): string {
     if (status === 402) return 'provider_credit_refused';
     return Number.isInteger(status) && status >= 400 && status <= 599 ? `provider_http_${status}` : 'provider_http_failure';
   }
+  if (error instanceof InputsMovedError) return 'inputs_moved';
   if (error instanceof TopOfMindPublicationError) return 'reading_publication_checks';
   if (error instanceof ModelDidNotAnswerError) return 'model_unusable_output';
   if (error instanceof ModelConfigurationError) return 'model_configuration';
   return JSON.stringify(safeErrorDiagnostic(error));
 }
 
-function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
+/** Work that only reads what a person saved or answered. Asked again, it writes nobody a line twice. */
+const READS_ONLY: ReadonlySet<string> = new Set(['derive_signals', 'derive_review_answer', 'review_signal_support']);
+
+function failureDisposition(error: unknown, budgetSpent: boolean, type: string): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
   if (error instanceof EmbeddingProviderUnavailableError && error.code === 'invalid_configuration') return 'permanent';
   if (error instanceof EmbeddingIndexNeedsRetry) {
     if (error.code === 'publication_pending') {
@@ -2902,6 +2959,7 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
   }
   if (error instanceof ModelConfigurationError || (error instanceof OpenRouterHttpError && error.creditRefused)) return 'permanent';
   const bounded = budgetSpent ? 'exhausted' : 'retryable';
+  if (error instanceof InputsMovedError && READS_ONLY.has(type)) return bounded;
   if (error instanceof OpenAiHttpError || error instanceof OpenRouterHttpError || error instanceof AnthropicHttpError) {
     if (isRetryableProviderResponse(error)) return bounded;
     if (error.status >= 400 && error.status < 500 && ![408, 409, 429].includes(error.status)) return 'permanent';

@@ -619,10 +619,10 @@ describe("top of mind", () => {
   it("checks a shown version in its explicit profile with cancellation and support metadata intact", async () => {
     const controller = new AbortController();
     stubFetch(Response.json({ topOfMind: { ...topOfMind, profileId: 'profile-1', generationRevision: '9007199254740993', supportChanged: true,
-      entries: topOfMind.entries.map((entry) => ({ ...entry, supportChanged: true })) } }));
+      entries: topOfMind.entries.map((entry) => ({ ...entry, supportChanged: true, does: 'idea' })) } }));
     const result = await loadTopOfMindVersion(topOfMind.id, 'profile-1', controller.signal);
     expect(result).toMatchObject({ id: topOfMind.id, profileId: 'profile-1', generationRevision: '9007199254740993', supportChanged: true });
-    expect(result?.entries[0]).toMatchObject({ supportChanged: true });
+    expect(result?.entries[0], 'what the line does was lost on the way, so every thought had the same faces').toMatchObject({ supportChanged: true, does: 'idea' });
     expect(fetch).toHaveBeenCalledWith('/api/top-of-mind/versions/top-of-mind-1?profile=profile-1', {
       method: 'GET', credentials: 'include', headers: { Accept: 'application/json' }, signal: DEADLINE,
     });
