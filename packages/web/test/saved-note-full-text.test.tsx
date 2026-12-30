@@ -31,6 +31,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Archive } from "./helpers/archive";
+import { write } from "./helpers/write-note";
 
 const LONG = Array.from({ length: 40 }, (_, i) => `line ${String(i).padStart(2, "0")} of a long thought.`).join(" ").slice(0, 1000);
 const state = vi.hoisted(() => ({
@@ -235,6 +236,8 @@ it("does not pick the attachment's label up into a photo-only save's text", asyn
     attachments: [{ id: "a1", type: "image", label: "IMG_0001.jpg" }],
   }, "");
   await answer(true);
+  expect(page(), "an empty field under a picture somebody came to look at").toBeNull();
+  await write();
   expect(page().value).toBe("");
   await type("the light on the wall");
   await act(async () => save().click());
@@ -384,6 +387,7 @@ it("keeps one note's upload off another note's bar", async () => {
   await act(async () => other.click());
   await answer(true);
   expect(bar(), "and not on the next note").toBe("");
+  await write();
   expect(slot.querySelector<HTMLButtonElement>('[aria-label="Add file"]')?.disabled, "whose tools it does not hold").toBe(false);
 });
 
@@ -445,6 +449,7 @@ it("opens the listening view from a saved note's mic, and Done drops the words i
   try {
     await openSave(longRow, "an older line");
     await answer(true);
+    await write();
     const mic = slot.querySelector<HTMLButtonElement>('.waka-dock-tool[aria-label="Your voice"]')!;
     expect(mic, "the saved note has no mic").toBeTruthy();
     await act(async () => mic.click());
@@ -481,6 +486,7 @@ it("aborts the mic when the note closes: the words heard are kept, a late result
   try {
     await openSave(longRow, "an older line");
     await answer(true);
+    await write();
     await act(async () => slot.querySelector<HTMLButtonElement>('.waka-dock-tool[aria-label="Your voice"]')!.click());
     const session = Engine.live!;
     await act(async () => session.say("and a new one"));

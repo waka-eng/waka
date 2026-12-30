@@ -56,25 +56,26 @@ it('says nothing about an inspiration whose words did not come', async () => {
   expect(became()).toBeNull();
 });
 
-it('asks what comes next under a written thought, and begins the chat on that thought', async () => {
+it('begins the talk on the thought, and what comes next goes into it', async () => {
   await act(async () => arrive()); await settle();
-  const next = became()!.querySelector<HTMLButtonElement>('button.waka-became-ask');
-  expect(next?.textContent, 'the thought was the end of the page').toBe(ASKS);
+  const next = became()!.querySelector<HTMLButtonElement>('.waka-hand[data-side="right"]');
+  expect(next?.textContent, 'the thought was the end of the page').toBe('Talk more');
   await act(async () => next!.click());
-  expect(reads.ask).toHaveBeenCalledWith({ id: 'oven', text: WORDS, sentence: THOUGHT, question: ASKS });
+  expect(reads.ask).toHaveBeenCalledWith({ id: 'oven', text: WORDS, sentence: THOUGHT, asks: [ASKS] });
 });
 
 /* NO DRAWING OF AN INSPIRATION (founder, 2026-12-29: "too many things dont
    generate a good image to view sinpirations"). REPLACES 2026-12-28 "says what
    the lights are for while it is drawn": nothing is waited for any more. */
-it('shows the thought, what comes next and the close ones together, and asks for no drawing', async () => {
+it('shows the thought and the way to the close ones together, and asks for no drawing', async () => {
   const asked = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"phase":"drawing"}', { status: 200 }));
   reads.close.mockResolvedValue([{ id: 'kiln', words: 'A kiln takes days to cool.', photoId: null, savedAt: new Date().toISOString() }]);
   await act(async () => root.unmount()); root = createRoot(host);
   await act(async () => root.render(<Archive locale="ko-KR" title="내 영감" onBack={() => undefined} onWaka={{ ask: reads.ask, notQuite: reads.notQuite }} />)); await settle();
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
   await act(async () => arrive()); await settle();
-  expect([...became()!.children].map(part => part.className)).toEqual(['waka-back-reading-line', 'waka-became-ask', 'waka-became-part']);
+  expect([...became()!.children].map(part => part.className), 'a list nobody asked for').toEqual(['waka-became-says']);
+  expect([...became()!.querySelectorAll('.waka-hand')].map(hand => hand.textContent)).toEqual(['비슷한 메모', '더 얘기']);
   expect(became()!.querySelector('[role="status"], .chat-thinking-dots'), 'something is still waited for').toBeNull();
   expect(became()!.textContent).not.toContain('그림');
   expect(asked.mock.calls.map(call => String(call[0])).filter(url => /drawing/.test(url))).toEqual([]);

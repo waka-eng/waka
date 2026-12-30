@@ -57,7 +57,9 @@ it("an opened save shows the same link as any earlier save: the payoff is the mo
   vi.mocked(fetchSaveReaction).mockResolvedValue(kept(null));
   await act(async () => root.render(<SaveBecame id="now" profileId="p1" locale="ko-KR" onOpen={() => {}} />));
   await settle();
-  expect(row()).not.toBeNull();
+  /* With no line why there is no reason to show it: it stands with the close ones, one press away (2026-12-30). */
+  expect(row()).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became-near")!.click());
   expect(row()?.className).toBe("waka-list-row waka-linked-save");
   expect(line()).toBeNull();
   expect(vi.mocked(markReactionSaid)).not.toHaveBeenCalled();
@@ -73,17 +75,16 @@ it.each(["ko-KR", "en-US"] as const)("with nothing to say, an opened save says n
   expect(host.innerHTML).toBe("");
 });
 
-it("its next question is never its line said again", async () => {
+it("what they might ask next goes into the talk with WAKA's sentence, and is never that sentence said again", async () => {
   const thought = "Leaving the party before the last song, again.";
-  for (const [asks, label] of [[["Why leave the party before the last song?", "Who would I stay for?"], "Who would I stay for?"], [["Leaving a party before the last song again?"], "Tell me more"]] as const) {
+  for (const [asks, goes] of [[["Why leave the party before the last song?", "Who would I stay for?"], ["Who would I stay for?"]], [["Leaving a party before the last song again?"], []]] as const) {
     vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: "ready", thought, asks: [...asks], ask: null });
-    const pressed: (string | null)[] = [];
-    await act(async () => root.render(<SaveBecame key={label} id={label} profileId="p1" locale="en-US" onOpen={() => {}} onAsk={(_, question) => pressed.push(question)} />));
+    const pressed: unknown[] = [];
+    await act(async () => root.render(<SaveBecame key={goes.length} id={`m${goes.length}`} profileId="p1" locale="en-US" onOpen={() => {}} onAsk={(...told) => pressed.push(told)} />));
     await settle();
-    const next = host.querySelector<HTMLButtonElement>(".waka-became-ask")!;
-    expect(next.textContent).toBe(label);
-    act(() => next.click());
-    /* a question they see is theirs; "Tell me more" says nothing for them (2026-12-28) */
-    expect(pressed).toEqual([asks.find(ask => ask === label) ?? null]);
+    const more = host.querySelector<HTMLButtonElement>('.waka-hand[data-side="right"]')!;
+    expect(more.textContent).toBe("Talk more");
+    act(() => more.click());
+    expect(pressed).toEqual([[thought, goes]]);
   }
 });

@@ -84,6 +84,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Archive } from "./helpers/archive";
+import { write } from "./helpers/write-note";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(HERE, "../src");
@@ -339,6 +340,7 @@ describe("the saved note's Save asks the one rule", () => {
    never a live microphone with no way to stop it. */
 it("cancels a running recording when the note is deleted", async () => {
   await openTheSavedNote();
+  await write();
   await act(async () => record()!.click());
   expect(stopRecording(), "the recorder is running").not.toBeNull();
   await openNoteActions();
@@ -359,7 +361,8 @@ it("stops a recording when its note is left, and attaches the clip to that note"
     await act(async () => { await Promise.resolve(); });
   }
   await act(async () => host.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
-  for (let turn = 0; turn < 6 && !record(); turn += 1) await act(async () => { await Promise.resolve(); });
+  for (let turn = 0; turn < 6; turn += 1) await act(async () => { await Promise.resolve(); });
+  await write();
   await act(async () => record()!.click());
   expect(stopRecording(), "the recorder is running").not.toBeNull();
   const leave = onNoteOpen.mock.calls.filter(([close]) => typeof close === "function").at(-1)![0] as () => void;

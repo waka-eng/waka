@@ -8,6 +8,7 @@ import { savedMoment } from '../lib/kept-bubble';
 import { asksOrOffers } from '../lib/line-asks';
 import { t, type SupportedLocale } from '../lib/locales';
 import { prefersStillness } from '../lib/motion';
+import { askBeyond } from '../lib/same-thought';
 import { eachOnce } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
 import { Companion } from './Companion';
@@ -30,17 +31,21 @@ function useBecame(id: string, profileId: string | null, onRead?: (has: Has) => 
     const controller = new AbortController();
     const scope = profileId ? { profile: profileId } : {};
     void (async () => {
-      const answer: SaveReaction | null = await fetchSaveReaction(id, scope, controller.signal).catch(() => null);
+      /* Asked for together: the page above waits to know its room. */
+      const [answer, close] = await Promise.all([
+        fetchSaveReaction(id, scope, controller.signal).catch((): SaveReaction | null => null),
+        fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]),
+      ]);
       if (controller.signal.aborted) return;
       const moment = savedMoment(answer, true);
       const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why }
         /* The earlier save stands under the thought. */
         : answer?.link ?? null;
       const thought = moment?.kind === 'thought' ? moment.line : null;
-      tell.current?.(link?.why ? 'two' : thought ? 'says' : 'none');
-      const close = await fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]);
       /* Said once, whole: nothing is added under what they are reading. */
-      if (!controller.signal.aborted) setBecame({ id, read: { link, thought, asks: (moment?.kind === 'thought' || moment?.kind === 'link') && moment.asks || [],
+      if (controller.signal.aborted) return;
+      tell.current?.(link?.why ? 'two' : thought ? 'says' : 'none');
+      setBecame({ id, read: { link, thought, asks: (moment?.kind === 'thought' || moment?.kind === 'link') && moment.asks || [],
         close: close.filter(row => row.id !== link?.save.id), ...(answer?.phase === 'ready' && answer.old ? { old: answer.old } : {}) } });
     })();
     return () => controller.abort();
@@ -48,7 +53,7 @@ function useBecame(id: string, profileId: string | null, onRead?: (has: Has) => 
   return became?.id === id ? became.read : null;
 }
 
-/** Whose close ones stand open, and how far down that page was: one opened from there comes back to there. */
+/** Whose close ones stood open when one of them was opened, and how far down that page was: coming back is to there. */
 const stoodOpen = new Map<string, number>();
 
 /**
@@ -112,7 +117,9 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk
   const listed = Boolean(stands && read && open);
   useLayoutEffect(() => {
     const at = stoodOpen.get(id), page = near.current?.closest('.waka-over--note');
-    if (listed && page && at) page.scrollTop = at;
+    if (!listed || at === undefined) return;
+    stoodOpen.delete(id);
+    if (page && at) page.scrollTop = at;
   }, [listed, id]);
   if (!stands || !read || (!read.link && !read.thought && !read.close.length && !who.length)) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -122,7 +129,6 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk
   const said = read.thought ?? link?.why ?? null;
   const close = eachOnce(alone ? [alone.save, ...read.close] : read.close);
   const turn = () => {
-    if (open) stoodOpen.delete(id); else stoodOpen.set(id, 0);
     setOpen(!open);
     if (!open) requestAnimationFrame(() => near.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }));
   };
@@ -143,7 +149,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk
         </div>
         <div className="waka-became-waka"><Companion size={CREATURE_MARK} /><div className="waka-became-hands">
           <Hands left={close.length ? { shape: 'from', word: similar, label: similar, run: turn, open } : undefined}
-            right={!read.old && onOpen && onAsk ? { shape: 'talk', word: say(asksOrOffers(said) ? 'handAnswer' : 'handMore'), label: say(asksOrOffers(said) ? 'worldLineAnswer' : 'worldLineMore'), run: () => onAsk(said, read.asks) } : undefined} />
+            right={!read.old && onOpen && onAsk ? { shape: 'talk', word: say(asksOrOffers(said) ? 'handAnswer' : 'handMore'), label: say(asksOrOffers(said) ? 'worldLineAnswer' : 'worldLineMore'), run: () => onAsk(said, read.asks.filter(ask => askBeyond(said, [ask]) !== null)) } : undefined} />
         </div></div>
       </div> : close.length ? <button type="button" className="waka-line-ask waka-became-near" aria-expanded={open} onClick={turn}>{similar}</button> : null}
       {close.length && open ? (

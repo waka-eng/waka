@@ -28,6 +28,7 @@
  * the real save rule run. For the saved note, `finalizeAttachment` records the
  * attach-to-this-note write and then never settles.
  */
+import { write } from './helpers/write-note';
 import { act } from 'react';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -165,6 +166,8 @@ it('gives a saved note open in the archive the same direct presses, and attaches
   /* Its one menu is the ⋯ about the note (share, download, delete), in the
      bar beside Back since 2026-11-30; nothing else there opens one. */
   expect(lent()?.querySelector('button[aria-haspopup="menu"]:not(.jar-note-actions-trigger)'), 'the saved note still has a ＋ menu').toBeNull();
+  /* Looked at first (2026-12-30): the tools come with a press into its words. */
+  await write();
   expect(lent()?.querySelector('button[aria-label="Add photo"] [data-home-action-icon="photo"]'), 'the saved note has no Add photo').toBeTruthy();
   expect(lent()?.querySelector('button[aria-label="Add file"] [data-home-action-icon="file"]'), 'the saved note has no Add file').toBeTruthy();
   await choose(accept => accept.includes('application/pdf'), new File(['plain words'], 'notes.md', { type: '' }));
