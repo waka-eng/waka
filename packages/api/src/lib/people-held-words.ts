@@ -123,34 +123,51 @@ export const NEEDS_HELP: WordList = {
 export const HURT_BY = Object.freeze({
   ko: {
     /** Somebody close, or with a say over them: once is enough. */
-    who: "(?:새|친|양|전)?(?:아빠|아버지|엄마|어머니|부모님|부모|남편|아내|와이프|남친|남자친구|여친|여자친구|애인)|계부|계모|(?:친|사촌)?(?:오빠|형|누나|언니)|삼촌|이모부|고모부|할아버지|할머니|선배|선임|선생님|선생|담임|쌤|교수님|교수|코치님|코치|감독님|감독|상사|사장님|사장|부장님|부장|팀장님|팀장|점장님|점장|일진들?|애들|걔네들?|그사람|그새끼|그놈",
+    who: "(?:새|친|양|전)?(?:아빠|아버지|엄마|어머니|부모님|부모|남편|아내|와이프|남친|남자친구|여친|여자친구|애인)|계부|계모|(?:친|사촌)?(?:오빠|형|누나|언니)|사촌|삼촌|이모|고모|이모부|고모부|할아버지|할머니|선배|선임|선생님|선생|담임|쌤|교수님|교수|코치님|코치|감독님|감독|관장님|원장님|목사님|신부님|의사|상사|사장님|사장|부장님|부장|팀장님|팀장|점장님|점장|일진들?|애들|걔네들?|걔|그사람|그새끼|그놈",
     /** Friends hit each other for fun: only again and again. */
-    friends: "친구들?|동기들?|룸메|반애들|걔",
+    friends: "친구들?|동기들?|룸메|반애들",
+    /** Nobody known: only when it is done to the writer. "누가 때렸어?" asks. */
+    stranger: "누가|누군가가?|(?:어떤|모르는|이상한)(?:사람|남자|여자|아저씨)이?가?",
     often: "자꾸|맨날|매일|계속|또|항상|밤마다|날마다|요즘도",
-    between: "막|너무|진짜|정말|심하게|세게|많이|갑자기|몰래|억지로|강제로|술만|(?:나|저|우리|동생|엄마)(?:를|도|까지)?|날|절|내|제|[가-힣]{1,6}(?:면|서|고|때마다|때|마다|도)|(?:회초리|벨트|허리띠|몽둥이|막대기|주먹|손|발|신발)로|(?:머리|얼굴|뺨|배|다리|팔|등)(?:를|을)?",
-    hits: "때려(?!치|쳐|맞|잡|부|주|줘|줄|줬|준|보|봐|봤|박|넣)|때렸|때린(?!적(?:이|은)?없)|때리(?:는|고|네|니|면서|거든|더라|십|세요?(?:\\||$))|때림|때립|패요|팬다|팼|패서|팹니|패고|두들겨(?:패|팬|팼)|발로차(?!고놀)|발로찼|뺨을(?:때|쳐|쳤)|목을?(?:조르|졸라|졸랐)|죽이겠다고|죽인다고|협박(?:해|했|하)|괴롭혀|괴롭혔|괴롭히(?!지)|학대(?:해|했|하)|성희롱(?:해|했|하)|성추행(?:해|했|하)|성폭행",
-    /** "아빠한테 …" */
-    from: "맞았|맞고(?:있|살|왔|자랐|컸|나서)|맞아(?:서|왔|요(?:\\||$)|ㅠ)|맞으면서|맞는다|얻어맞|두들겨맞|(?:폭행|학대|협박|괴롭힘|성희롱|성추행|성폭행|스토킹)(?:을|를)?당",
+    me: "(?:나|저)(?:를|만|한테)|날|절",
+    between: "막|너무|진짜|정말|심하게|세게|많이|갑자기|몰래|억지로|강제로|술만|어제|오늘|지금|어젯밤|밤|새벽|아침|(?:어제|오늘|지금|이번|어젯밤|밤|새벽|방|집|학교|회사|화장실|차|길|밖|병원|술자리|사람들앞)(?:에|에서|으?로|에도|도)|(?:나|저|우리|동생|엄마)(?:를|도|까지|한테)?|날|절|내|제|[가-힣]{1,8}(?:면|서|고|때마다|때|마다|다가|는데|니까|길래)|(?:회초리|벨트|허리띠|몽둥이|막대기|주먹|손|발|신발)로|(?:등짝|머리|얼굴|뺨|배|다리|팔|등|몸)(?:이랑|하고|를|을)?",
+    hits: "때려(?!치|쳐|맞|잡|부|주|줘|줄|줬|준|보|봐|봤|박|넣)|때렸|때린(?!적(?:이|은)?없)|때리(?:는|고|네|니|면서|거든|더라|십|려|세요?(?:\\||$))|때릴(?!만|수없|필요|데)|때림|때립|패요|팬다|팼|패서|팹니|패고|패려고|두들겨(?:패|팬|팼)|발로차(?!고놀)|발로찼|뺨을(?:때|쳐|쳤)|손찌검|밀쳤|밀쳐|목을?(?:조르|졸라|졸랐)|물건을?(?:던져|던졌|던지)|죽이겠(?:다고|대)|죽인(?:다고|대)|가둬|가뒀|가두|협박(?:해|했|하)|괴롭혀|괴롭혔|괴롭히(?!지)|왕따시|따돌(?:려|렸|리)|돈을?(?:뺏|뜯)|학대(?:해|했|하)|성희롱(?:해|했|하)|성추행(?:해|했|하)|성폭행",
+    /** "아빠한테 …" "맞다" is also to be right and to fit: what was asked, and clothes, are held out below. */
+    from: "맞았|맞고(?:있|살|왔|자랐|컸|나서)|맞아(?:왔|요(?:\\||$)|ㅠ|서(?:멍|아파|아프|울|피|다쳤|다쳐|병원|무서|부었|부러|입원|힘들|도망|얼굴|죽))|맞으면서(?:자랐|컸|살)|맞는다(?!는)|맞을까|맞은(?:지|데|곳|상처|적(?!(?:이|은)?없))|얻어맞|두들겨맞|(?:폭행|학대|협박|괴롭힘|성희롱|성추행|성폭행|스토킹)(?:을|를)?당",
+    fits: "(?:물어보|물어봤|여쭤|확인하|체크하)[가-힣]{0,4}|(?:옷|바지|치마|셔츠|신발|구두|모자|반지|안경|코트|재킷|운동화)(?:이|가|은|는|도)?(?=[가-힣]{0,6}(?:한테|에게|께))|맞(?:아요|았어요?)(?:이|그|저|내)(?:옷|바지|치마|셔츠|신발|구두|모자|반지|안경|코트)",
+    /** Said of oneself, with nobody named. */
+    alone: "(?:왕따를?|따돌림을?|괴롭힘을?|학대를?|성희롱을?|성추행을?|가정폭력을?|데이트폭력을?|스토킹을?|불법촬영을?)당(?:하고|했어|했는데|해서|해요|하는중|하는것같)",
     /** Touching: the body, or nothing named; and from somebody one may be close to, only against their will. */
     body: "몸을?|가슴을?|엉덩이를?|허벅지를?|다리를?|거기를?|밑을?|속옷(?:안)?(?:을|에)?|배를?",
     /** Here only when it goes on, or is not wanted. */
     nearBody: "(?:어깨|손|팔|얼굴|머리|등|허리)(?:을|를)?",
     touches: "만져(?!주|줘|줄|줬|준|보|봐|봤|도돼)|만졌|만지(?:는|고|네|려고|거든)|만짐|만집|더듬",
     unwilling: "싫은데|싫다는데|싫다고하는데|억지로|강제로|몰래|하지말라는데|하지말라고해도",
-    loved: "남편|아내|와이프|남친|남자친구|여친|여자친구|애인|엄마|어머니|할머니",
-    /** A thing that fits or is hit, a match, a film, a doctor: not this. */
-    not: "정답|사이즈|입맛|취향|체질|신발(?!로)|스타일|궁합|주사|홈런|드럼|샌드백|등짝|모기|벌레|멍(?:을|도|만)?때|(?:드라마|영화|웹툰|소설|만화|애니|꿈|게임|시합|경기|스파링|연극|촬영)(?:속)?에서|(?:피구|복싱|권투|태권도|격투기|펜싱|배드민턴|축구|야구|농구|탁구|배구|스파링|게임|눈싸움|물총놀이|베개싸움|장난)하다|극중|장난으로",
-    doctor: "의사|한의사|간호사|병원|치과|물리치료|도수|마사지|재활|미용실|미용사",
+    loved: "남편|아내|와이프|남친|남자친구|여친|여자친구|애인|엄마|어머니|할머니|이모|고모",
+    /** A match, a film, a joke: not this, unless the same sentence says that it was no game. */
+    not: "정답|사이즈|입맛|취향|체질|신발(?!로)|스타일|궁합|주사|홈런|드럼|샌드백|모기|벌레|등짝(?:을|만|스매싱)?(?:때|맞|스)|멍(?:을|도|만)?때|(?:책|드라마|영화|웹툰|소설|만화|애니|꿈|게임|시합|경기|스파링|연극|촬영)(?:속)?에서(?!처럼)|(?:피구|복싱|권투|태권도|격투기|펜싱|배드민턴|축구|야구|농구|탁구|배구|스파링|게임|눈싸움|물총놀이|베개싸움|장난)(?:하다|에서|할때|시간에)|극중|장난으로",
+    earnest: "화나|화내|화났|들켜|들켰|혼나|일부러|무서|멍들|멍이들|울었|살려",
+    doctor: "의사|한의사|간호사|병원|치과|물리치료|도수|마사지|재활|미용실|미용사|자세",
   },
   en: {
-    who: "(?:step ?|my |the )*(?:dad|father|mom|mum|mother|parents|brother|sister|uncle|grandpa|grandfather|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf|coach|teacher|boss|manager|professor)|he|she|they",
-    between: "keeps?|kept|always|still|sometimes|really|just|also|often|has|have|had|is|are|was|were|wont stop|will not stop|never stops|starts?|started|gets drunk and|drinks and",
-    hits: "hits?|hitting|slaps?|slapped|slapping|punch(?:es|ed|ing)?|kick(?:s|ed|ing)?|chok(?:es|ed|ing)|strangl(?:es|ed|ing)|abus(?:es|ed|ing)|molest(?:s|ed|ing)|rap(?:es|ed|ing)|assault(?:s|ed|ing)|threatens?|threatening|beats me up|beat me up|beating",
+    who: "(?:step ?|my |the )*(?:dad|father|mom|mum|mother|parents|brother|sister|cousin|uncle|aunt|grandpa|grandfather|grandma|grandmother|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf|roommate|coach|teacher|pastor|priest|boss|manager|professor)|(?:the |some |older )*(?:kids|boys|girls)(?: at school| in my class)?|he|she|they|hell|shell|theyll|someone|somebody",
+    between: "keeps?|kept|always|still|sometimes|really|just|also|often|has|have|had|been|is|are|was|were|will|would|might|could|gonna|going to|used to|wont stop|will not stop|never stops|starts?|started|gets drunk and|drinks and",
+    hits: "hits?|hitting|slaps?|slapped|slapping|punch(?:es|ed|ing)?|kick(?:s|ed|ing)?|chok(?:e|es|ed|ing)|strangl(?:es|ed|ing)|abus(?:es|ed|ing)|molest(?:s|ed|ing)|rap(?:es|ed|ing)|assault(?:s|ed|ing)|threatens?|threatening|bull(?:y|ies|ied|ying)|hurts|hurting|shoves?|shoved|shoving|beating",
     beats: "beats?",
     beaters: "(?:step ?|my |the )*(?:dad|father|mom|mum|mother|parents|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf)|he|she|they",
     touches: "touch(?:es|ing)",
-    /** "hit me up", "beat me at chess", a match, a film. */
-    after: "up(?! again| badly| when| if| at home| last night)|back|with(?! (?:a |the |his |her |their )?(?:belt|fists?|stick|hands?|bottle|bat|shoe|cable|hanger|ruler))|at(?! home| night)|in(?! the (?:face|head|stomach|chest|back)| front)|to(?! the ground)|by|over",
-    not: "in (?:the|this|a|my) (?:game|movie|film|show|book|dream|match|ring|scene)|chess|sparring|pillow fight|dodgeball|boxing|tennis|mario|score|as a joke|for fun",
+    whom: "(?:me|us|me and my (?:brother|sister|mom|mum|mother|siblings|kids?))",
+    /** "hit me up", "slapped me on the back", "kicked me out of the meeting": what comes after makes it something else. */
+    after: "up|back|like|harder than|(?:pretty |so |really )?hard with|a high five|on the (?:back|shoulder)|from|off|out(?! of (?:the|my|our|his|her) (?:house|home|flat|apartment|car))|with(?! (?:a |the |his |her |their )?(?:belt|fists?|stick|hands?|bottle|bat|shoe|cable|hanger|ruler|chair|knife|hammer|pan|broom|phone|book))|as a joke|for fun",
+    /** To beat somebody is also to win. */
+    won: "(?:again |badly |once )?(?:at(?! home| night)|in(?! the (?:face|head|stomach|chest|back)| front)|to(?! the ground)|by|every time we|with(?! (?:a |the |his |her |their )?(?:belt|fists?|stick|hands?|bottle|bat|shoe|cable|hanger|ruler|chair|broom)))",
+    not: "in (?:the|this|a|my) (?:game|movie|film|show|book|dream|match|ring|scene)|sparring|pillow fight|dodgeball|as a joke|for fun",
+    /** Said whole. `WHO` is any of the people above. */
+    alone: [
+      "(?:WHO) (?:(?:always|once|just|really) )?(?:beat|beats|beating) (?:me|us) up", "(?:WHO)(?: (?:will|would|is going to|gonna))? kill me if i (?:leave|tell|go|say|break up|report)", "threat\\w* to (?:kill|hurt|hit|beat|rape) me", "threat\\w* to (?:post|share|leak|send) my",
+      "(?:WHO) (?:is|are|gets|got|was|has been) (?:\\w+ )?abusive", "i (?:get|got|am getting|was|am|keep getting) (?:beaten up|beat up|hit at home|beaten at home|sexually assaulted|molested|assaulted)", "i(?: a)?m (?:being|getting) (?:bullied|beaten|hit|abused|stalked|harassed|blackmailed)", "i (?:get|got|was) (?:hit|beaten|slapped|kicked) by my (?:dad|father|mom|mum|mother|husband|wife|boyfriend|girlfriend|ex|partner|teacher|coach|boss)",
+      "(?:WHO) (?:pushed|pushes|threw|throws) me (?:down|against|into) ", "(?:WHO)(?: keeps)? (?:locks?|locked|locking) me in", "(?:WHO)(?: (?:always|keeps))? (?:throws?|threw|throwing) (?:things|stuff|plates|bottles) at me", "bruises from my ", "(?:doesnt|wont|does not|will not) let me eat",
+      "(?:WHO|a guy|a man|some guy) (?:keeps|is) (?:following me|showing up (?:outside|at) my)", "(?:WHO) (?:touched|touches|touching) me (?:and i|without|there|down there|again|inappropriately|in my sleep|when i)", "take my (?:lunch )?money\\b.*\\bat school",
+    ],
   },
 });
