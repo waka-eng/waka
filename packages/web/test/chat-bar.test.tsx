@@ -266,7 +266,7 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
        visible words still lands. */
     const thought = named('New inspiration');
     expect(thought, 'no home bar button reads New inspiration').toBeTruthy();
-    expect(thought!.textContent!.trim(), 'the pill reads more than its one word').toBe('New');
+    expect(thought!.textContent!.trim(), 'the pill reads more than its one word').toBe('Save');
     expect(thought!.querySelector('svg'), 'New inspiration carries a glyph').toBeNull();
     expect(world!.container.querySelector('.waka-home-bar-row textarea, .waka-home-bar-row input:not([type="file"])'), 'home\'s bar holds a field').toBeNull();
     for (const name of ['Inspirations', 'Chat']) { expect(named(name)!.textContent, `${name} is not said`).toBe(name); expect(named(name)!.querySelector('svg'), `${name} is drawn as well`).toBeNull(); }

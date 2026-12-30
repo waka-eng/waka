@@ -206,11 +206,11 @@ it('what answers a line is behind the page’s ⋯, the menu every row in the pr
   expect(bubble().querySelector('[aria-haspopup]'), 'the bubble has a menu again').toBeNull();
   await press(sentence()); await settle(2);
   const more = page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!;
-  expect([more.getAttribute('aria-haspopup'), more.getAttribute('aria-label')]).toEqual(['menu', 'More']);
+  expect([more.getAttribute('aria-haspopup'), more.textContent]).toEqual(['menu', 'More']);
   await act(async () => more.click());
   const items = [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
   expect(items.map(row => row.textContent)).toEqual(['Not quite', 'Edit']);
-  expect(page()!.querySelector('.waka-line-share')?.getAttribute('aria-label'), 'sending it is behind a menu').toBe('Share');
+  expect(page()!.querySelector('.waka-line-share')?.textContent, 'sending it is behind a menu').toBe('Share');
   expect(document.activeElement).toBe(items[0]);
   /* one layer at a time: Escape puts the menu away, and the page stays */
   await act(async () => { items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(1);

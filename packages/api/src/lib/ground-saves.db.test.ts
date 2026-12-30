@@ -15,7 +15,7 @@
  * verbatim there, and the words it shares with another save under the entry. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { getLiveTopOfMind } from '../routes/top-of-mind.js';
+import { getLiveTopOfMind, updateLiveEntry } from '../routes/top-of-mind.js';
 import { chooseGroundSaves, GROUND_SAVES_MAX, loadGroundSaves } from './ground-saves.js';
 
 let t: TestDatabase;
@@ -150,6 +150,17 @@ describe('the saves a top-of-mind entry rests on', () => {
     const [save] = (await direct(p))!.filter((one) => one.inspirationId === p.ids[0][0]);
     expect(save).toMatchObject({ preview: said, quote: said, lit: [{ start: 0, end: said.length }], litFrom: 'quote' });
     expect((await t.sql`SELECT text FROM inspirations WHERE id=${p.ids[0][0]}`)[0]!.text, 'what is kept is as they wrote it').toBe(at);
+  });
+
+  it('keeps them under the line when it is put in their own words, and still drops one that is deleted', async () => {
+    const p = await person('reworded', [[{ text: 'Reworded, one.', hoursAgo: 5 }, { text: 'Reworded, three.', hoursAgo: 90 }], [{ text: 'Reworded, two.', hoursAgo: 50 }]]);
+    const before = await grounds(p.profileId);
+    expect(before).toHaveLength(3);
+    const saved = await updateLiveEntry(t.db as never, { profileId: p.profileId, entryId: p.entryId, patch: { body: 'City by day, quiet by night.', lockedAt: new Date() } });
+    expect(saved?.groundSaves, 'what it came from went with its old words').toEqual(before);
+    expect(await grounds(p.profileId)).toEqual(before);
+    await t.sql`DELETE FROM inspirations WHERE id = ${p.ids[0]![1]!}`;
+    expect((await grounds(p.profileId))?.map(save => save.inspirationId)).toEqual([p.ids[0]![0], p.ids[1]![0]]);
   });
 
   it('drops a deleted save', async () => {

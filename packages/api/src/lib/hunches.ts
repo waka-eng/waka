@@ -282,13 +282,16 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
   const row = kept.find(stays) ?? (read ? kept.find(one => felt.get(one.body)?.kind === 'think') : undefined) ?? held.find(one => one.id === newest?.id && !rests(one)) ?? held.find(one => !rests(one));
   if (!row) return null;
   const offered = [row, ...held.filter(one => one.id !== row.id)].slice(0, GUESSES_OFFERED);
-  const hashes = new Map(offered.map(one => [one.id, openingSubjectHash('hunch', '', one.body)]));
-  const openings = await readStandingOpenings(db, profileId, [...hashes.values()]);
-  const chats = await standingChatFor(db, profileId, offered.map(one => ({ kind: 'hunch' as const, id: one.id, text: one.body })));
-  const replies = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, at: saveReactions.createdAt }).from(saveReactions)
+  const replies = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, does: saveReactions.does, at: saveReactions.createdAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, [...new Set(offered.flatMap(one => one.inspirationIds))])));
-  const view = (one: (typeof offered)[number]): HunchView => { const reaction = felt.get(one.body), reply = replies.find(row => one.inspirationIds.includes(row.id) && isTheSameSentence(one.body, [row.line]));
-    return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks: openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? [], chatId: chats.get(one.id) ?? null, ...(reply ? { said: reply.at.toISOString() } : {}), ...(one.does ? { does: one.does } : {}), ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
+  /* Said of one of its saves already: the same sentence, with the name its writer gave it and the questions written after it. */
+  const replyOf = (one: { body: string; inspirationIds: string[] }) => replies.find(row => one.inspirationIds.includes(row.id) && isTheSameSentence(one.body, [row.line]));
+  const hashes = new Map(offered.map(one => [one.id, openingSubjectHash('hunch', '', one.body)])), saidHash = (id: string) => openingSubjectHash('inspiration', id, '');
+  const openings = await readStandingOpenings(db, profileId, [...hashes.values(), ...offered.flatMap(one => { const reply = replyOf(one); return reply ? [saidHash(reply.id)] : []; })]);
+  const chats = await standingChatFor(db, profileId, offered.map(one => ({ kind: 'hunch' as const, id: one.id, text: one.body })));
+  const view = (one: (typeof offered)[number]): HunchView => { const reaction = felt.get(one.body), reply = replyOf(one), does = one.does ?? reply?.does;
+    const asks = openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? (reply && openings.find(opening => opening.subjectHash === saidHash(reply.id) && opening.line === reply.line)?.asks) ?? [];
+    return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks, chatId: chats.get(one.id) ?? null, ...(reply ? { said: reply.at.toISOString() } : {}), ...(does ? { does } : {}), ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
   return { ...view(row), newest: newest?.id ?? null, others: offered.slice(1).map(view) };
 }
 
@@ -306,12 +309,12 @@ export async function offerWhatWasSaid(db: Db, profileId: string): Promise<'offe
   const window = await hunchWindow(db, profileId, true);
   if (!window.length || Date.now() - Math.max(...window.map(row => row.createdAt.getTime())) < SAVED_JUST_NOW_MS) return 'not_now';
   const { standingThought } = await import('./save-close.js');
-  const [replies, no] = await together(() => db.select({ id: saveReactions.inspirationId, line: saveReactions.line, cites: saveReactions.connectsTo, at: saveReactions.createdAt }).from(saveReactions)
+  const [replies, no] = await together(() => db.select({ id: saveReactions.inspirationId, line: saveReactions.line, cites: saveReactions.connectsTo, does: saveReactions.does, at: saveReactions.createdAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, window.map(row => row.id)), isNull(saveReactions.closerAt), reactionSayable(profileId))).orderBy(desc(saveReactions.createdAt)), () => saidNo(db, profileId));
-  const held: Array<{ body: string; inspirationIds: string[]; at: Date }> = [];
+  const held: Array<{ body: string; inspirationIds: string[]; does: string | null; at: Date }> = [];
   for (const row of replies) {
     const body = asksOrOffers(row.line) ? null : await standingThought(db, profileId, row.id, { line: row.line, no });
-    if (body) held.push({ body, inspirationIds: [row.id, ...row.cites.filter(id => id !== row.id)], at: row.at });
+    if (body) held.push({ body, inspirationIds: [row.id, ...row.cites.filter(id => id !== row.id)], does: row.does, at: row.at });
   }
   if (!held.length) return 'none';
   return db.transaction(async tx => {
@@ -323,7 +326,7 @@ export async function offerWhatWasSaid(db: Db, profileId: string): Promise<'offe
       if (isTheSameSentence(row.body, known)) continue;
       known.push(row.body); offered = true;
       /* Never the newest guess: that is the one written across them. */
-      await tx.insert(hunches).values({ profileId, body: row.body, inspirationIds: row.inspirationIds, status: 'replaced', createdAt: row.at });
+      await tx.insert(hunches).values({ profileId, body: row.body, inspirationIds: row.inspirationIds, does: row.does, status: 'replaced', createdAt: row.at });
     }
     return offered ? 'offered' : 'none';
   });

@@ -6333,6 +6333,50 @@ a rule for what the writer says, and none for the lines we write in its place.**
 Every other line of ours was read: the rest are WAKA speaking for itself, or a sample only developers see. **Held by**
 `old-form.test.ts`, in both languages.
 
+### Law 1 and Law 5: walked once more, by nobody new (2026-12-30)
+
+Found by walking the whole of it at 320, 390 and 1728, in both languages and at twice the text size.
+
+- **One thing, two names.** The person's own principle stood under "요즘 드는 생각" on a quiet day, and one sentence about
+  one save was "저장한 걸 보고 든 생각" today and "아직은 짐작" tomorrow, with other faces and another button. **The class: a
+  name given by the place it stands in.** **The rule: the name, the faces and the way on belong to the
+  sentence.** What a line does travels with it from every read (`does`, `asks`). And a principle that was there before
+  the reading that says it had two dots; it has one.
+- **Asked about something that could not be read.** At twice the size a question lost its third row through the letters,
+  and an old 메모 ended in "…" on the widest desk. **The rule: what is asked, and what it is asked about, are there whole.**
+  WAKA steps down first; then the letters give, never below the size everybody has (`fitWords`).
+- **"그 주를"**: which one, and what of it. The question names the program and says "저장한 것들".
+- **Correcting a line** was two small words afloat on an empty page, and what the line came from was gone after it. The
+  sentence is the field, in its own bubble; 저장 is the one outlined press; the saves stay beside it, during and after,
+  because a line in somebody's own words came from the same saves. Tried beside it: 저장 over 취소, which pushed a save off
+  the page.
+- **A mark with no word**, again (*"이모콘만 있으니깐 뭐가 뭔지 모르겠음"*): share and ⋯ on a line's page say theirs. Tried: the word alone
+  (then nothing says it is a menu) and the word under the mark.
+- **Light cut square.** A lit word's glow was clipped by its own row, which drew a box behind it.
+- **WAKA's line cut through its letters** after a message was sent, over an empty page. A short one stays whole over theirs.
+- **A bar with one side.** Somebody invited to a program had 내 영감 and nothing across from it until the first save. Three
+  places from the start. Tried: the two of them centred, where the pill would move at the first save.
+- **English**: "Inspirations" lay on the ends of its button, and "New" said new of nothing. It is "Save".
+
+**Held by** `hunch-bubble`, `top-of-mind-first`, `heard-and-large`, `brought-back`, `line-page`, `answer-comes`,
+`empty-home-asks`, `ground-saves.db`, `hunches.db`. **Look next** at the marks that still have no word: link, paste, open as
+a page and ⋯ in the notepad; search over the lists; ⋯ on a past chat; the gear; download on a picture and a talk's 메모.
+
+### Law 2, again: nothing holds them, and nothing is lost in silence (2026-12-30)
+
+No founder words; found by walking it with a slow and a failing server.
+
+- **"다시 생각하는 중…" held home for up to a minute and a half**: no dots, and a press on WAKA did nothing. **The class: a wait
+  of ours that takes away what they could do meanwhile.** Once what is closer has gone, every dot is back. The sentence that
+  comes takes the place the thinking has, and what they read by then stays. The same for an early guess.
+- **A face that did not arrive** was taken off and said only on its own line: pressed on from, it was gone and nobody was
+  told, and it was never sent again. It is sent twice more by itself, or when there is a network, and stands meanwhile. If
+  that fails too it comes off, and the bar says so wherever they are; a press there sends it.
+- **A correction that did not go** no longer pulls them back from what they went on to. The bar brings the words back.
+
+**Held by** `reading-not-quite`, `hunch-bubble`, `line-reactions`, `line-reactions-home`. **Look next** at a face pressed
+just before the app is closed: what had not gone by then is not kept on the device.
+
 ### Overlapping buttons, again: what opens or speaks over a page (2026-12-31)
 
 Founder, before: "also overlapping buttons". Two more, both at 390x664. The menu of an opened inspiration lay UNDER the

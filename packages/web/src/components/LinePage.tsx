@@ -29,7 +29,6 @@
  */
 import type { OpeningSelection } from '../lib/conversation-opening';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 
 import { CREATURE_MARK } from '../character/sizes';
 import { comeAlong } from '../lib/bubble-comes-along';
@@ -50,7 +49,7 @@ import { LineMore, type LineAct } from './LineMore';
 import type { ReadingDetailActions } from './ReadingDetails';
 import { BubbleOf } from './ReadingBubbleText';
 import { SavedPhoto } from './SavedPhoto';
-import { SurfaceHeader, useNativeBack } from './SurfaceHeader';
+import { useNativeBack } from './SurfaceHeader';
 
 const ReadingDetails = lazy(() => import('./ReadingDetails'));
 
@@ -117,12 +116,15 @@ export function LinePage({ content, arrives, from, locale, asking, gesture = nul
   gesture?: string | null;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [editing, setEditing] = useState<{ text: string; details: ReadingDetailActions } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string; details: ReadingDetailActions } | null>(null), [foot, setFoot] = useState<HTMLDivElement | null>(null);
+  /* Their words stand from the press on; the reading is read again behind them. */
+  const [put, setPut] = useState<{ id: string; was: string; words: string } | null>(null);
   const [once] = useState(arrives), [start] = useState(from);
   const beside = useMediaQuery(BESIDE);
   useNativeBack(onBack, gesture);
   const saves = eachOnce(content?.saves ?? []), size = Math.min(saves.length, 3);
-  const edit = content?.edit;
+  const edit = content?.edit, line = content ? put?.id === content.id && put.was === content.line ? put.words : content.line : '';
+  const writing = editing && content && editing.id === content.id && !content.field ? editing : null;
   /* The bubble that was pressed is the one that is here: it comes from where it stood, and theirs after it. */
   const bubble = useRef<HTMLDivElement>(null), waka = useRef<HTMLDivElement>(null), came = useRef(false);
   useLayoutEffect(() => { if (once && start && bubble.current && !came.current) { came.current = true; comeAlong(bubble.current, start, waka.current); } }, [once, start, Boolean(content)]);
@@ -146,7 +148,7 @@ export function LinePage({ content, arrives, from, locale, asking, gesture = nul
   const ask = content?.beside ? undefined : content?.ask, held = content?.beside && !ask && content.ask ? [{ first: true, label: content.ask.label, run: content.ask.run, disabled: asking }] : [];
   const more: readonly LineAct[] = content?.field ? [] : content && edit ? [
     ...(content.acts ?? []).filter(act => act.first),
-    { label: say('worldEditWording'), run: () => setEditing({ text: content.line, details: edit }) },
+    { label: say('worldEditWording'), run: () => setEditing({ id: content.id, text: line, details: edit }) },
     ...(content.acts ?? []).filter(act => !act.first),
   ] : content?.acts ?? [];
   const acts = held.length ? [...held, ...more] : more;
@@ -174,19 +176,22 @@ export function LinePage({ content, arrives, from, locale, asking, gesture = nul
       : content.beside ? <button key="beside" type="button" className="waka-line-ask" data-beside="" onClick={settled(() => { pressed.current = true; content.beside!(); })}>{say('worldLineBeside')}</button> : null}
     {content.aside ? <button type="button" className="waka-line-aside" onClick={content.aside.run}>{content.aside.label}</button> : null}
   </div> : null;
+  const said = <p key={id} className="waka-line-said jar-char-bubble-reading" lang={textLang(line)}>{line}</p>;
+  /* The keyboard goes on from what opened it. */
+  const over = () => { setEditing(null); requestAnimationFrame(() => document.querySelector<HTMLElement>('.waka-line-more > button')?.focus({ preventScroll: true })); };
   const says = content && !content.field ? <div className="waka-line-says">
     <div ref={bubble} className="jar-char-bubble-body waka-ground-bubble waka-line-bubble">
       {content.of ? <BubbleOf>{content.of}</BubbleOf> : null}
-      {content.old ? <del className="waka-reading-old" lang={textLang(content.old)}>{content.old}</del> : null}
-      <p key={id} className="waka-line-said jar-char-bubble-reading" lang={textLang(content.line)}>{content.line}</p>
+      {content.old && !writing ? <del className="waka-reading-old" lang={textLang(content.old)}>{content.old}</del> : null}
+      {writing ? <Suspense fallback={said}><ReadingDetails text={writing.text} locale={locale} actions={writing.details} foot={foot} onSaved={words => setPut({ id: content.id, was: content.line, words })} onClose={over} /></Suspense> : said}
     </div>
     <div ref={waka} className="waka-line-waka"><Companion size={CREATURE_MARK} pressable={false} /></div>
-    {beside ? asks : null}
+    {writing ? <div ref={setFoot} className="waka-line-asks waka-line-puts" /> : beside ? asks : null}
   </div> : null;
   const theirs = froms || content?.facts || content?.after || against;
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
-      aria-label={content?.first ? content.line : say(saves.length ? 'lineCameFrom' : 'worldNowTitle')} data-way-out="line" data-first={content?.first ? '' : undefined} data-of={size || undefined} data-comes={once && start ? '' : undefined} data-arrives={once && !turned.current ? '' : undefined} data-turned={turned.current || undefined} onClose={onBack}>
+      data-writing={writing ? '' : undefined} aria-label={content?.first ? content.line : say(saves.length ? 'lineCameFrom' : 'worldNowTitle')} data-way-out="line" data-first={content?.first ? '' : undefined} data-of={size || undefined} data-comes={once && start ? '' : undefined} data-arrives={once && !turned.current ? '' : undefined} data-turned={turned.current || undefined} onClose={onBack}>
       <div className="waka-line-page" data-alone={content && !content.field && !theirs ? '' : undefined}>
         {says}
         {!content ? <span className="waka-line-wait" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span>
@@ -200,28 +205,12 @@ export function LinePage({ content, arrives, from, locale, asking, gesture = nul
             </div></div>
           </div> : null}
       </div>
-      {beside && says ? null : asks}
+      {writing || beside && says ? null : asks}
       {/* What came, for somebody who does not see it come. */}
       {content?.beside || turned.current ? <p className="sr-only" role="status">{turned.current ? `${saves[0]?.words ?? ''} ${content?.line ?? ''}` : ''}</p> : null}
-      <ChatBar locale={locale} onBack={onBack} className="chat-list-bar" action={acts.length || content?.share ? <>
-        {content?.share ? <button type="button" className="waka-home-bar-round waka-line-share" aria-label={say('worldShare')} title={say('worldShare')} onClick={content.share}><HomeActionIcon kind="share" /></button> : null}
-        {acts.length ? <LineMore locale={locale} acts={acts} /> : null}</> : undefined} />
+      <ChatBar locale={locale} onBack={onBack} className="chat-list-bar" action={writing ? <span className="waka-line-marks" /> : acts.length || content?.share ? <span className="waka-line-marks">
+        {content?.share ? <button type="button" className="waka-home-bar-round waka-line-share waka-says-word" onClick={content.share}><HomeActionIcon kind="share" /><span>{say('worldShare')}</span></button> : null}
+        {acts.length ? <LineMore locale={locale} acts={acts} /> : null}</span> : undefined} />
     </DialogSurface>
-    {editing ? <EditLine {...editing} locale={locale} onDone={() => setEditing(null)} /> : null}
   </div>;
-}
-
-/** Rewriting needs a field and room to type: the quiet page with the words
-    already in it. Leaving it with unsaved words asks first. */
-function EditLine({ text, details, locale, onDone }: { text: string; details: ReadingDetailActions; locale: SupportedLocale; onDone: () => void }) {
-  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [state, setState] = useState({ dirty: false, busy: false });
-  const [asks, setAsks] = useState(false);
-  const close = () => { if (state.busy) return; if (state.dirty) setAsks(true); else onDone(); };
-  return createPortal(<div className="waka-reading-sheet">
-    <DialogSurface className="waka-reading-full" aria-label={say('worldNowTitle')} onClose={close}>
-      <SurfaceHeader locale={locale} back={{ kind: 'close', onBack: close, disabled: state.busy }} title={say('worldNowTitle')} />
-      <div className="waka-reading-full-body" tabIndex={0}>{asks ? <div role="alert"><p>{say('worldReadingDiscardConfirm')}</p><button onClick={() => setAsks(false)}>{say('worldReadingKeepEditing')}</button><button onClick={onDone}>{say('worldReadingDiscard')}</button></div> : null}<Suspense fallback={<p role="status">{say('worldSourceChecking')}</p>}><ReadingDetails text={text} locale={locale} actions={details} onEditState={setState} onClose={onDone} /></Suspense></div>
-    </DialogSurface>
-  </div>, document.body);
 }

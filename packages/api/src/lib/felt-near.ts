@@ -21,6 +21,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { feltSave, type LineReaction } from '../../../web/src/lib/line-reactions.js';
 import { askedBefore, inspirations, saveReactions, tonightLines, topOfMindEntries } from '../db/index.js';
 import { askedBeforeAvailable } from './asked-before-flag.js';
+import { readReactionAsks } from './chat-openings.js';
 import type { getDb } from './db.js';
 import { asFelt, keptByReaction, readLineReactions, type GivenReaction } from './felt-thoughts.js';
 import { isRefused, type SaidNo } from './said-no.js';
@@ -34,7 +35,8 @@ type Db = ReturnType<typeof getDb>;
     loses none of its days: they are counted only while it is in front of them (`useReactionDay`). */
 const NEAR_EACH = 2, NEAR_MOST = 4;
 export interface NearLine { near: 'thought' | 'save' | 'asked' | 'night'; id: string; text: string; reaction: LineReaction;
-  /** What it rests on, as the page shows it; for a memo that was brought up, the memo itself. */ saves: CloseSave[]; /** When the question was asked, or the evening the line is of. */ from?: string }
+  /** What it rests on, as the page shows it; for a memo that was brought up, the memo itself. */ saves: CloseSave[]; /** When the question was asked, or the evening the line is of. */ from?: string;
+  /** Of a thought: its writer's word for what it does and what they might ask next, as on the day it was first said. */ does?: string; asks?: string[] }
 export interface FeltElsewhere { told: Array<{ text: string; reaction: LineReaction }>; near: NearLine[] }
 
 /** Null when they gave none outside a reading: then nothing more is asked of the database. */
@@ -46,7 +48,7 @@ export async function feltElsewhere(db: Db, profileId: string, felt: ReadonlyMap
   if (!thoughts.length && !saves.length && !asked.length && !nights.length) return { told, near: [] };
   const mine = (ids: string[]) => and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender());
   const [written, own, answers, evenings] = await together(
-    () => thoughts.length ? db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo }).from(saveReactions)
+    () => thoughts.length ? db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, does: saveReactions.does }).from(saveReactions)
       .innerJoin(inspirations, and(eq(inspirations.id, saveReactions.inspirationId), mine(thoughts)))
       .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.closerAt), reactionSayable(profileId))) : [],
     () => saves.length ? db.select({ id: inspirations.id }).from(inspirations).where(mine(saves)) : [],
@@ -58,7 +60,10 @@ export async function feltElsewhere(db: Db, profileId: string, felt: ReadonlyMap
       .where(and(eq(tonightLines.profileId, profileId), inArray(tonightLines.id, nights), isNotNull(tonightLines.body), noneTender(profileId, sql`${tonightLines.inspirationIds}`))) : []);
   const stands: Array<Omit<NearLine, 'reaction' | 'saves'> & { on: string[] }> = [];
   for (const row of written) if (await saysNow(db, profileId, row.id, { line: row.line, connectsTo: row.connectsTo, ask: null, no }) === row.line)
-    stands.push({ near: 'thought', id: row.id, text: row.line, on: [row.id, ...row.connectsTo] });
+  {
+    const asks = await readReactionAsks(db, profileId, row.id, row.line);
+    stands.push({ near: 'thought', id: row.id, text: row.line, ...(row.does ? { does: row.does } : {}), ...(asks?.length ? { asks } : {}), on: [row.id, ...row.connectsTo] });
+  }
   for (const row of own) stands.push({ near: 'save', id: row.id, text: feltSave(row.id), on: [row.id] });
   for (const row of answers) if (!isRefused(row.sentence!, no) && !isRefused(row.question, no)) stands.push({ near: 'asked', id: row.id, text: row.sentence!, from: row.at.toISOString(), on: [row.saveId!] });
   for (const row of evenings) if (!isRefused(row.body!, no)) stands.push({ near: 'night', id: row.id, text: row.body!, from: row.evening, on: row.saveIds });
