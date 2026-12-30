@@ -5610,6 +5610,14 @@ written for one state and shown in another.** The first says 열기, the second 
 third is gone, and the star is named until it has been pressed on two different days. **Held by** `line-page`,
 `saves-rows`, `home-navigation`. **Look next** where one label is chosen for several states.
 
+### Law 6, again: words that belong together stay together (2026-12-30)
+
+"꺼내 보여 / 주는 자리가" broke inside one breath with room left on the line, and a light could stop inside a word.
+**The class: text cut where a machine counts, not where a person would pause.** The film already knew which small words
+lean on which; that one list (`lib/held-words`) is now asked by WAKA's bubble too. A light over a stored quote goes on to
+the end of its word. **Held by** `breath-words`, `shared-words`. **Look next** at a principle and a chat's lines, which do
+not ask the list yet.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

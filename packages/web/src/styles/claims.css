@@ -4493,6 +4493,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    whose sentence wraps is as wide as it can be, so two short halves stood in
    the middle of an empty one; the copy carries the break instead. */
 .jar-char-bubble-body :is(.jar-bubble-ph, h1) { white-space: pre-line; }
+.waka-held-together { display: inline-block; max-width: 100%; }
 .jar-char-bubble-reading {
   display: block;
   /* THE COMPANION SPEAKS IN THE INTERFACE FACE, NOT THE READING ONE.
