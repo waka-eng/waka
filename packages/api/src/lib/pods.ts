@@ -31,6 +31,7 @@ import { readMutualPairs } from './meetings.js';
 import { citiesOf, originOf, recordPodFormed } from './pod-lasting.js';
 import { noAnswerUnder, wordsIn } from './placed-words.js';
 import { notTender } from './tender.js';
+import { together } from './together.js';
 import { hueOf, rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -127,13 +128,14 @@ export async function setPodMet(db: Db, input: { cohortId: string; profileId: st
 }
 
 export async function readPodStanding(db: Db, groupId: string, profileId: string) {
-  const [optIn] = await db.select({ city: podOptIns.city }).from(podOptIns).where(and(eq(podOptIns.groupId, groupId), eq(podOptIns.profileId, profileId)));
-  const mine = (await podsOf(db, groupId)).find((pod) => pod.members.includes(profileId)) ?? null;
+  const [[optIn], pods] = await together(() => db.select({ city: podOptIns.city }).from(podOptIns).where(and(eq(podOptIns.groupId, groupId), eq(podOptIns.profileId, profileId))),
+    () => podsOf(db, groupId));
+  const mine = pods.find((pod) => pod.members.includes(profileId)) ?? null;
   if (!mine) return { optedIn: Boolean(optIn), city: optIn?.city ?? null, pod: null };
-  const names = await namesOf(db, mine.members), today = await podMetToday(db, mine.podId);
+  const [names, today, step] = await together(() => namesOf(db, mine.members), () => podMetToday(db, mine.podId), () => readPodStep(db, mine.podId));
   return {
     optedIn: Boolean(optIn), city: optIn?.city ?? null,
-    pod: { line: mine.line, step: await readPodStep(db, mine.podId), met: today.met, metHow: today.how, members: mine.members.map((id) => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), me: id === profileId }))
+    pod: { line: mine.line, step, met: today.met, metHow: today.how, members: mine.members.map((id) => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), me: id === profileId }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko')) },
   };
 }

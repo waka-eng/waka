@@ -39,6 +39,7 @@ import {
 import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
+import { together } from './together.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -315,6 +316,10 @@ export interface AuthorTarget {
   groupId: string;
 }
 
+/** The cohorts they sit in, as part of another question: asked beside the seats, not after them. */
+const seatedIn = (db: Db, profileId: string) => db.select({ id: groupMembers.groupId }).from(groupMembers)
+  .innerJoin(groups, eq(groups.id, groupMembers.groupId)).where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort')));
+
 async function listSeatedCohorts(db: Db, profileId: string) {
   const seats = await db
     .select({
@@ -359,11 +364,7 @@ export async function readListsForProfile(
   input: { profileId: string; cohortsOn: boolean },
 ): Promise<ReaderBroadcastListSummary[]> {
   if (!input.cohortsOn) return [];
-  const seatByGroup = await listSeatedCohorts(db, input.profileId);
-  const cohortIds = [...seatByGroup.keys()];
-  if (!cohortIds.length) return [];
-
-  const rows = await db
+  const [seatByGroup, rows] = await together(() => listSeatedCohorts(db, input.profileId), () => db
     .select({
       id: broadcastLists.id,
       audience: broadcastLists.audience,
@@ -390,11 +391,11 @@ export async function readListsForProfile(
         eq(broadcastLists.status, 'published'),
         isNotNull(broadcastLists.publishedAt),
         eq(broadcastLists.audience, 'cohort'),
-        inArray(broadcastLists.groupId, cohortIds),
+        inArray(broadcastLists.groupId, seatedIn(db, input.profileId)),
       ),
     )
     .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id))
-    .limit(BROADCAST_LIST_LIMIT);
+    .limit(BROADCAST_LIST_LIMIT));
 
   if (!rows.length) return [];
 
@@ -457,9 +458,7 @@ export async function readListDetailForProfile(
   input: { profileId: string; listId: string; cohortsOn: boolean },
 ): Promise<ReaderBroadcastListDetail | null> {
   if (!input.cohortsOn) return null;
-  const seatByGroup = await listSeatedCohorts(db, input.profileId);
-
-  const [row] = await db
+  const [seatByGroup, [row], itemRows] = await together(() => listSeatedCohorts(db, input.profileId), () => db
     .select({
       id: broadcastLists.id,
       audience: broadcastLists.audience,
@@ -489,11 +488,7 @@ export async function readListDetailForProfile(
         isNotNull(broadcastLists.publishedAt),
       ),
     )
-    .limit(1);
-
-  if (!row || !row.groupId || !seatByGroup.has(row.groupId)) return null;
-
-  const itemRows = await db
+    .limit(1), () => db
     .select({
       id: broadcastItems.id,
       position: broadcastItems.position,
@@ -518,8 +513,11 @@ export async function readListDetailForProfile(
       broadcastItemDismissals,
       and(eq(broadcastItemDismissals.itemId, broadcastItems.id), eq(broadcastItemDismissals.profileId, input.profileId)),
     )
-    .where(and(eq(broadcastItems.listId, row.id), isNull(broadcastItems.removedAt)))
-    .orderBy(asc(broadcastItems.position), asc(broadcastItems.id));
+    .where(and(eq(broadcastItems.listId, input.listId), isNull(broadcastItems.removedAt)))
+    .orderBy(asc(broadcastItems.position), asc(broadcastItems.id)));
+
+  /* What is in it is looked at only for somebody who may read it. */
+  if (!row || !row.groupId || !seatByGroup.has(row.groupId)) return null;
 
   const savedInspirationIds = itemRows
     .map((item) => item.inspirationId)
@@ -639,11 +637,7 @@ export async function readBroadcastFeedForProfile(
   input: { profileId: string; cohortsOn: boolean },
 ): Promise<ReaderBroadcastFeed> {
   if (!input.cohortsOn) return { shared: [], archived: [] };
-  const seatByGroup = await listSeatedCohorts(db, input.profileId);
-  const cohortIds = [...seatByGroup.keys()];
-  if (!cohortIds.length) return { shared: [], archived: [] };
-
-  const rows = await db
+  const [seatByGroup, rows] = await together(() => listSeatedCohorts(db, input.profileId), () => db
     .select({
       id: broadcastItems.id,
       listId: broadcastLists.id,
@@ -678,11 +672,11 @@ export async function readBroadcastFeedForProfile(
         eq(broadcastLists.status, 'published'),
         isNotNull(broadcastLists.publishedAt),
         eq(broadcastLists.audience, 'cohort'),
-        inArray(broadcastLists.groupId, cohortIds),
+        inArray(broadcastLists.groupId, seatedIn(db, input.profileId)),
         isNull(broadcastItems.removedAt),
       ),
     )
-    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
+    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id)));
 
   /* Collapse twin items from one multi-cohort send across different cohorts so a
      person sitting in both cohorts sees each item once and deciding it clears both. */
