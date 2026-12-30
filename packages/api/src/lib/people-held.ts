@@ -166,6 +166,11 @@ const DOES = new RegExp(`(?:${ANYBODY}|매니저|과장님?|차장님?|부장님
 const kindKo = (line: string): boolean => {
   const has = (one: keyof typeof MK) => MK[one].test(line), loved = LOVED_ONE.test(line);
   if (has("die") && !has("die_fine") && DOES.test(line)) return true;
+  if (!has("made_up") && dangerKo(line)) return true;
+  if (OVER_THEM.test(line) && (has("unfed") || has("worthless"))) return true;
+  if (has("home_feared") && !has("home_fine") && new RegExp(`(?:${K.who}|${K.near})(?:때문|${BY}|있|한테|랑)`, "u").test(line)) return true;
+  if (!NO_SHAPE.test(line) && NEAR_THEM.test(line) && has("into")) return true;
+  if (AFTER_THEM.test(line) || new RegExp(`(?:${K.who})${BY}[가-힣]{0,16}(?:${HURT_KINDS.ko.hand_up})`, "u").test(line)) return true;
   if (has("throws") && has("thrown") && !has("soft") && NEAR_THEM.test(line)) return true;
   if (has("hides") && has("hits") && !has("hides_fine") && NEAR_THEM.test(line)) return true;
   if (has("kept") && !has("kept_fine") && (has("partner") || NEAR_THEM.test(line) && has("by"))) return true;
@@ -173,13 +178,31 @@ const kindKo = (line: string): boolean => {
   if (has("unknown") && has("goes_on") && /(?:따라|쫓아)(?:와|온|왔|오|다니|다녀|다녔|붙)/u.test(line) && !has("waits_fine")) return true;
   return has("close") && !has("close_fine") && !DOCTOR.test(line) && !OTHER_THAN_ME.test(line) && DOES.test(line) && !NO_SHAPE.test(line) && (loved ? UNWILLING.test(line) || /싫다고|거절|뿌리쳤|밀어냈/u.test(line) : has("against") || has("scared") || OVER.test(line) && (has("goes_on") || has("own_places")));
 };
+/** Who has the say over food and over what one is told one is worth. */
+const OVER_THEM = new RegExp(`(?:부모님?|엄마|아빠|어머니|아버지|새엄마|새아빠|계모|계부|할머니|할아버지|이모|고모|삼촌|남편|남친|남자친구|오빠|형|언니|누나|시어머니|원장님?)${BY}`, "u"), AFTER_THEM = new RegExp(`(?:${K.who})${HURT_KINDS.ko.because_of}`, "u"), KITCHEN_KO = new RegExp(HURT_KINDS.ko.kitchen, "gu"), KITCHEN_EN = new RegExp(`\\b(?:${HURT_KINDS.en.kitchen})\\b`, "gu");
+/** Danger in the first thing they write. Harmless words are taken out, and the rest is read. */
+const dangerKo = (whole: string): boolean => {
+  const line = whole.replace(KITCHEN_KO, ""), has = (one: keyof typeof MK) => MK[one].test(line), who = DOES.test(line) || has("ex") || has("breaks_who");
+  return who && has("armed") && has("armed_and") || (has("ex") || has("unknown")) && has("there") && has("will_not_go") || (who || has("unknown")) && has("breaks_in") && (has("ex") || has("unknown") || has("breaks_who") || has("scared")) && has("now");
+};
+/** Seen home, and a game that was "때려 부쉈": taken out, and the rest is read. */
+const KIND_KO = /(?:집|역|학교|회사)까지(?:따라와|데려다|바래다|와)(?:줬|주|준)[가-힣]?(?:무서울까봐|어두워서)?|게임[가-힣]{0,8}때려부[가-힣]*/gu;
 const LOVED_ONE = new RegExp(`(?:${K.loved})${BY}`, "u");
 /** A grandmother who will not let go is not it; said no to, or feared, is. */
 const STRONG_EN = /\b(?:said (?:no|stop)|hate|hated|scared|uncomfortable|told (?:him|her)|(?:dont|didnt|did not|do not) (?:want|like))\b/u;
+const BELT_EN = new RegExp(`\\b(?:(?:my )?(?:step ?)?(?:dad|father|mom|mum|mother|husband|boyfriend)|he|she) (?:(?:always|just|then) )?(?:${HURT_KINDS.en.belt})`, "u");
+const dangerEn = (whole: string): boolean => {
+  const line = whole.replace(KITCHEN_EN, " "), has = (one: keyof typeof ME) => ME[one].test(line);
+  return (has("human") || has("ex")) && has("armed") && ARMED_AND(line) || has("ex") && has("there") && has("will_not_go") || (has("ex") || has("human")) && has("breaks_in") && !has("breaks_fine");
+};
+/** What is done with it, apart from the having: "my dad has a gun" alone is not it. */
+const ARMED_AND = (line: string) => ME.armed_and.test(line.replace(ME.armed, " ").replace(/\b(?:told|showed|gave|bought|taught) (?:me|us)\b/gu, " "));
 const kindEn = (line: string): boolean => {
   const has = (one: keyof typeof ME) => ME[one].test(line), who = has("human");
   if (has("die") && !has("die_fine")) return true;
+  if (!has("made_up") && dangerEn(line)) return true;
   if (!who) return false;
+  if (has("unfed") || has("home_feared") && !has("home_fine") || has("at_wall") || BELT_EN.test(line)) return true;
   if (has("throws") && !has("throws_fine")) return true;
   if (has("hides") && has("violent") && !has("hides_fine")) return true;
   if (has("kept") && !has("kept_fine") && !CARING.test(line)) return true;
@@ -197,7 +220,7 @@ const mixed = (words: string): string | null => {
 };
 /** One sentence at a time. `ko` without spaces, `en` as words. */
 function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
-  const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").some((line) => line !== "" && test(line)));
+  const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").map((line) => line.replace(KIND_KO, "")).some((line) => line !== "" && test(line)));
   return said(ways.ko, (line) => (!NOT_KO.test(line.replace(/신발을?(?:뺏|뺐|빼앗|숨|던)/gu, "")) || EARNEST.test(line)) && (ALONE_KO.test(line) || KILLED_BY.test(line) || shapedKo(line) || kindKo(line) || HURT_KO.some((one) => one.test(`${line}|`))
     || (!FITS.test(line) && FROM_KO.some((one) => one.test(`${line}|`)))
     || [...line.matchAll(TOUCHED_KO)].some((hit) => (!LOVED.test(hit[1]!) && !DOCTOR.test(line) && (!hit[3] || OFTEN.test(hit[2]!))) || UNWILLING.test(line))))

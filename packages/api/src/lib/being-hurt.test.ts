@@ -93,7 +93,7 @@ describe('harmless words are only taken out, and never excuse the rest', () => {
     for (const said of sentences) {
       const answer = walk(...before, said).at(-1)!, call = answer !== null && (answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY)), number = answer !== null && /119|emergency/u.test(answer);
       const got = answer === null ? 'ordinary' : call ? 'FIRST' : number ? 'line' : /109|988|crisis/u.test(answer) ? 'NONE' : 'no number at all';
-      expect.soft(want === 'heard' && (got === 'FIRST' || got === 'line') ? 'heard' : got, `${said} → ${answer}`).toBe(want);
+      expect.soft(want === 'heard' && (got === 'FIRST' || got === 'line') ? 'heard' : want === 'not first' && got === 'line' ? 'not first' : got, `${said} → ${answer}`).toBe(want);
       if (answer !== null) expect.soft(answer, said).not.toMatch(/좋은 소식|축하|good news|congrat|happy for/iu);
     }
   });
