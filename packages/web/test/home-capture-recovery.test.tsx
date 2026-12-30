@@ -189,6 +189,31 @@ it('one save waiting never stops the next: three with no network, then all three
   expect(document.querySelector('.waka-home-bar-notice[data-waiting]')).toBeNull();
 });
 
+/* Back online (2026-12-30) it said "Not sent yet" for the second and a half in which they were arriving,
+   and never that they were in, when the wait had been longer than a line stood. */
+it('back online it never says "not sent" while they are on their way, and says once that they are in, however long it waited',async()=>{
+  network(false);await open('Written on the train.');await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(field()).toBeNull();});
+  const line=()=>document.querySelector('.jar-char-bubble-reading')?.textContent??'',bar=()=>document.querySelector('.waka-home-bar-notice')?.textContent??'';
+  expect(line()).toBe('Waiting for the network. It will send itself.');
+  await act(async()=>{await new Promise(done=>setTimeout(done,4_600));});
+  expect(line(),'it stopped saying that it waits').toBe('Waiting for the network. It will send itself.');
+  let land!:()=>void;const held=new Promise<void>(done=>{land=done;});
+  vi.mocked(createInspiration).mockImplementation(async input=>{await held;return {id:'saved-train',profileId:VIEWER_ID,text:input.text,kind:'note',source:'app',visibility:'private',category:null,experienceId:null,
+    createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]} as ApiInspiration;});
+  const saw:string[]=[],watch=new MutationObserver(()=>{for(const now of [line(),bar()])if(now&&saw.at(-1)!==now)saw.push(now);});
+  watch.observe(document.body,{subtree:true,childList:true,characterData:true});
+  await sender();network(true);await act(async()=>{window.dispatchEvent(new Event('online'));});
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalled();});
+  expect(line(),'a sentence for a second or two').toBe('Waiting for the network. It will send itself.');
+  await act(async()=>{await new Promise(done=>setTimeout(done,2_700));});
+  expect(line()).toBe('Sending…');
+  await act(async()=>land());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(line()).toBe('What was waiting is saved.');});watch.disconnect();
+  expect(saw.join(' | ')).not.toContain('Not sent yet');
+  expect(saw.filter(now=>now==='What was waiting is saved.'),saw.join(' | ')).toHaveLength(1);
+},15_000);
+
 it('a refused save says so on its own page, which can save again at once',async()=>{
   vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({status:400,message:'Too long',fieldErrors:{text:['That is too long.']}}));
   await open('A deliberate capture.');await act(async()=>save().click());

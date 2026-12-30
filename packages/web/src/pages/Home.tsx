@@ -12,7 +12,7 @@ import { usePrincipleCohort } from '../lib/use-principle-cohort';
 import { pastedFiles } from '../lib/pasted';
 import { takeHandedToHome } from '../lib/bar-handoff';
 import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/cohort-placement';
-import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
+import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, outboxTryFailed, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
 import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
 import { BroughtBack } from '../components/BroughtBack';
@@ -213,7 +213,7 @@ import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
-import { type SavedMoment, bubbleStayMs, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
+import { type SavedMoment, LINE_STAY_MS, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
 import { keptKey, useKeptLines, type KeptKey } from "../lib/kept-lines";
 import { PairToFind } from "../components/PairToFind";
 import { usePairToFind } from "../lib/pair-to-find";
@@ -441,6 +441,8 @@ const IMPORT_ALL_IN_MS = 4_000;
    a normal hesitation mid-word does not write, short enough that closing
    the card straight after typing cannot beat it. */
 const NAME_SETTLE_MS = 700;
+/** How long what waited may be arriving before home says that it is sending. */
+const BACK_ONLINE_MS = 2_500;
 /**
  * HOW LONG THE BUBBLE STAYS DOWN WHILE THE CREATURE CHANGES FORM.
  *
@@ -1248,6 +1250,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** A requested activity line or a short confirmation/error from an action. */
   const [charSay, setCharSayNow] = useState("");
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
+  /** What the bubble says is of a save of theirs, over a line that is one press away. */
+  const overLine = useRef(false);
   /** Counts the saves said, so each "Saved" has its own stay. What follows it is `lib/kept-lines`. */
   const [keptSaves, setKeptSaves] = useState(0);
   type CompanionPrompt = 'reading' | 'broadcast' | 'back' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'last-night' | 'refused' | `line:${string}` | `near:${string}`;
@@ -2870,8 +2874,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     /* FROM THE LINE IT IS ABOUT TO SAY, if a tap is still dissolving: a
        second tap goes one further, it does not repeat the first. */
     const said = promptChoiceRef.current.scope === promptScope ? promptChoiceRef.current.kind : 'reading';
-    /* "Saved" stands over the first line: past it is that line, not the one after. */
-    const current = pendingLine.current ?? (charSayRef.current === say('worldBubbleKept') ? null : said);
+    /* "Saved", or that it waits, stands over a line: past it is that line, not the one after. */
+    const over = overLine.current && promptLines.includes(said), current = pendingLine.current ?? (overLine.current ? null : said);
     /* A TAP MOVES PAST THE IMPORT ASK, for this visit only (founder,
        2026-12-15: "start with this screen … and then as you tap on it, it
        would be like, what is something that recently inspired you"). The
@@ -2880,7 +2884,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const passImport = askToImportRef.current && noneSavedRef.current;
     const passLine = said === 'reading' && !charSayRef.current ? passLineRef.current : null;
     /* past the ask, the first line is the reading's (its ask, at none) */
-    const next = passImport && promptLines[0] === 'reading' ? 'reading' : to && promptLines.includes(to) ? to : promptLines[((current ? promptLines.indexOf(current) : -1) + 1) % promptLines.length]!;
+    const next = passImport && promptLines[0] === 'reading' ? 'reading' : to && promptLines.includes(to) ? to : over && pendingLine.current === null ? said : promptLines[((current ? promptLines.indexOf(current) : -1) + 1) % promptLines.length]!;
     pendingLine.current = next;
     /* THE CAPTURED LINE, NOT THE REF AT FIRE TIME. The ref is written back
        to the line on screen at every render, so reading it 480ms later said
@@ -5088,8 +5092,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      the sim's own use; nothing in the page asks it where to put a panel. */
 
   /* The companion's line is a whisper, not a status bar: it goes after 4s.
-     "Kept" stays longer and waits for a screenshot's words — see
-     `bubbleStayMs` and the effect beside `keptWords`, below. */
+     "Saved", and that a save waits, stay until a press (`overLine`). */
 
   /* THE EVIDENCE INDEX HAS NO CHANGE SIGNAL ANY MORE, because it no longer
      changes after load. `provTick` was how React was told the ref had been
@@ -6400,10 +6403,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
      else stands in it, and by the second save WAKA's thought about the first
      always does: ten pictures chosen were answered by nothing at all, for as
      long as they took. The line stays, and the bar says it instead. */
-  const importInBubble = readingPlaceFree && !lead && !standingAsAgent;
-  const importInBubbleRef = useRef(importInBubble); importInBubbleRef.current = importInBubble;
+  const importInBubble = readingPlaceFree && !lead && !hunch && !standingAsAgent;
   const importTimers = useRef<number[]>([]);
   const importAbort = useRef<AbortController | null>(null);
+  const importRunRef = useRef(importRun); importRunRef.current = importRun;
+  const leadRef = useRef(lead); leadRef.current = lead;
   /* THE PICKERS LIVE HERE, NOT IN THE BUBBLE (code review, 2026-11-27). The
      system picker can stay open for a long time, and the bubble's ask may go
      while it is open (a hunch lands, the connection drops); an input that
@@ -6507,24 +6511,40 @@ const RETRY_READ_LIMIT_MS = 20_000;
      fine. Both lines stay true to what happens: it goes by itself either way
      (`WeekOutboxFlush`), and the words follow the network while they stand. */
   const networkGone = useNetworkGone();
-  const waitLine = say(networkGone ? 'weekWaiting' : outbox.bringing || (!outbox.waiting && charSay === say('worldImportBringing')) ? 'worldImportBringing' : 'worldSendsItself');
-  const saysWaiting = charSay !== '' && [say('weekWaiting'), say('worldSendsItself'), say('worldImportBringing')].includes(charSay);
+  /* BACK ONLINE, WHAT IT SAYS STAYS WHILE THEY ARRIVE (2026-12-30): that is a second or two, and a
+     sentence for it was gone before it was read. Longer than that, it says that it is sending. */
+  const [backSince, setBackSince] = useState(false), wasGone = useRef(networkGone);
+  if (wasGone.current !== networkGone) { wasGone.current = networkGone; setBackSince(!networkGone); }
+  useEffect(() => { if (!backSince) return undefined; const timer = window.setTimeout(() => setBackSince(false), BACK_ONLINE_MS); return () => window.clearTimeout(timer); }, [backSince]);
+  const stillGone = networkGone || backSince && !outbox.failed;
+  const waitLine = say(importRun === 'bringing' ? 'worldImportBringing' : stillGone ? 'weekWaiting' : outbox.bringing || (!outbox.waiting && charSay === say('worldImportBringing')) ? 'worldImportBringing' : outbox.failed ? 'worldSendsItself' : 'worldChatSending');
+  const saysWaiting = charSay !== '' && [say('weekWaiting'), say('worldSendsItself'), say('worldChatSending'), say('worldImportBringing')].includes(charSay);
+  const saysIn = charSay === say('worldSavedAfterWait');
+  overLine.current = saysWaiting || saysIn || charSay === say('worldBubbleKept');
+  const waitLineRef = useRef(() => waitLine); waitLineRef.current = () => say(networkGone ? 'weekWaiting' : outbox.failed ? 'worldSendsItself' : 'worldChatSending');
   useEffect(() => { if (saysWaiting) setCharSayNow(waitLine); }, [saysWaiting, waitLine]);
+  /** Said over the bar while a line of WAKA's stands in the bubble: read once, then gone by itself. */
+  const saysOverBar = (said: MessageKey[]) => {
+    setImportNotice(said);
+    importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_ALL_IN_MS));
+  };
   const arrived = useRef<(news: OutboxNews) => void>(() => {});
   arrived.current = news => {
     if (news.scope.accountId !== storageScope?.accountId || news.scope.profileId !== storageScope.profileId) return;
-    const quiet = !mouthOpen && !reviewing && (!charSay || saysWaiting || [say('worldBubbleKept'), say('worldSavedAfterWait')].includes(charSay));
+    const quiet = !mouthOpen && !reviewing && (!charSay || overLine.current);
     /* MANY BROUGHT IN ARE ONE ACT (2026-12-29): the rest are there without a
        light or a word each, and the last rises and is spoken of for all. */
     if (news.kind === 'landed' && news.among) { if (news.among === 'behind') landImported(news.made); else void riseAndLand(news.made, () => !readingMountedRef.current); return; }
-    if (news.kind === 'landed') { if (saysWaiting && !kept.holds()) setCharSay(say('worldSavedAfterWait')); void riseAndLand(news.made, () => !readingMountedRef.current); return; }
+    if (news.kind === 'landed') { if (saysWaiting && weekOutboxWaiting(news.scope) <= 1) setCharSay(say('worldSavedAfterWait')); void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     if (news.kind === 'added') { if (quiet) setCharSay(storageScope && !networkGone && !weekOutboxWaiting(storageScope, true) ? say('worldImportBringing') : waitLine); return; }
     if (news.kind !== 'rested' || news.among === 'behind' || mouthOpen || reviewing) return;
     const made = news.newest, detail = toInspirationDetail(made);
     importTimers.current.push(window.setTimeout(() => {
       const line = { owner: `${news.scope.accountId}:${news.scope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments, ...(news.among ? {} : { came: true as const }) };
       /* Nobody pressed the line that stands away: this one is a dot behind it. Over the word that it waits, it is what came of it. */
-      if (kept.holds() || !quiet || !charSayRef.current && (lead || hunch || promptLines.length > 1)) { kept.join(line); return; }
+      /* SAID ONCE, WHEN ALL OF IT IS IN (2026-12-30): where it was said to wait, else over the bar. */
+      const more = Boolean(storageScope && weekOutboxWaiting(storageScope, !news.among));
+      if (more || !saysWaiting && !saysIn && (kept.holds() || !quiet || !charSayRef.current && (lead || hunch || promptLines.length > 1))) { kept.join(line); if (!more) saysOverBar([news.among ? 'worldBubbleKept' : 'worldSavedAfterWait']); return; }
       kept.put(line); setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
     }, prefersStillness() ? 0 : IMPORT_FLIGHT_MS));
   };
@@ -6532,10 +6552,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* Nothing waits any more and nothing landed to say (it was refused): the
      line goes. Not before a landing's light has had its flight. */
   useEffect(() => {
-    if (!saysWaiting || outbox.waiting) return;
+    if (!saysWaiting || outbox.waiting || importRun === 'bringing') return;
     const timer = window.setTimeout(() => setCharSayNow(now => now === waitLine ? '' : now), IMPORT_FLIGHT_MS + 300);
     return () => window.clearTimeout(timer);
-  }, [saysWaiting, outbox.waiting, waitLine]);
+  }, [saysWaiting, outbox.waiting, waitLine, importRun]);
   /** What was refused opens as a note of its own; a draft already begun is set aside, not lost. */
   const openRefused = async (requestId: string) => {
     if (!storageScope) return;
@@ -6572,11 +6592,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const sim = simApiRef.current;
     if (letGo && sim) heap.current = wakaHands.current?.layHeap(files, letGo, { at: () => sim.creatureAt({ resting: true }), take: (thing, way) => sim.take(thing, way) }) ?? null;
     setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
-    const flights: Promise<void>[] = [], first = noneSavedRef.current;
+    /* ANSWERED WHERE ANY SAVE IS (2026-12-30): ten pictures were met with three lights, and with no word
+       that they were in. The words stand from the choosing to the last of them, or until a press. */
+    if (!reviewingRef.current) setCharSay(say('worldImportBringing'));
+    const flights: Promise<void>[] = [], first = noneSavedRef.current, guessedBefore = hunchRef.current?.id;
     let newest: ApiInspiration | null = null;
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, fromMoment,
       /* A picture the network would not take waits as any save does. */
-      onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: (made, from) => {
+      onUnsent: async save => { await enqueueWeekSaves(storageScope, [save], null); outboxTryFailed(storageScope); }, onLanded: (made, from) => {
       newest = made;
       flights.push(takenByWaka(made, from, () => controller.signal.aborted));
     } }).then(async ({ landed, leftOut, capacity }) => {
@@ -6586,21 +6609,27 @@ const RETRY_READ_LIMIT_MS = 20_000;
       importAbort.current = null;
       /* NOTHING LANDED: no reading is coming from this, so the bubble goes
          straight back to what it says and does not claim to be reading. */
-      setImportRun(landed ? 'reading' : null); setImportLanded(landed > 0);
+      const made = newest as ApiInspiration | null, stillSaid = charSayRef.current === say('worldImportBringing'), waits = weekOutboxWaiting(storageScope) > 0;
+      const reads = landed > 0 && !leadRef.current && !hunchRef.current && !(first && landed === 1 && !leftOut);
+      setImportRun(reads ? 'reading' : null); setImportLanded(landed > 0);
       /* AND ASK FOR THE HUNCH THE WAY A SAVE DOES, with its retries, however
          the count's own watcher saw these land. */
       if (landed && !lead) pollHunch(newestHunch.current);
-      if (landed) importTimers.current.push(window.setTimeout(() => setImportRun(run => run === 'reading' ? null : run), IMPORT_READING_MS));
+      const saysSaved = () => {
+        if (!made || !memoryScope) return;
+        const detail = toInspirationDetail(made);
+        kept.put({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments });
+        setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
+      };
+      /* With nothing better by then, "Saved" is what stays. */
+      if (reads) importTimers.current.push(window.setTimeout(() => { if (importRunRef.current !== 'reading') return; setImportRun(null); if (!charSayRef.current) saysSaved(); }, IMPORT_READING_MS));
       /* THE ONE PHOTO THEY START WITH IS ANSWERED AS ONE THEY WRITE IS
          (2026-12-28): the bubble says Saved, looks, and says WAKA's thought
          about it. Several at once still wait for the guess across them. */
-      const made = newest as ApiInspiration | null;
-      if (first && made && landed === 1 && !leftOut && memoryScope) {
-        const detail = toInspirationDetail(made);
-        savedHere.current();
-        kept.put({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments });
-        setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept')); setImportRun(null);
-      }
+      if (landed) savedHere.current();
+      /* A guess that came of them while they came is what follows; that they are saved is the bar's to say. */
+      const guessed = Boolean(hunchRef.current && hunchRef.current.id !== guessedBefore);
+      if (stillSaid) { if (reads || guessed && landed) setCharSay(''); else if (waits) setCharSay(waitLineRef.current()); else if (landed) saysSaved(); else setCharSay(''); }
       if (leftOut) {
         /* SAID PLAINLY, WITH A DOOR THAT WORKS. Photos can go again through
            the bar's photo button; the bar has no file door, so files are only
@@ -6609,11 +6638,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         const next: MessageKey | null = capacity ? 'worldImportTryLater' : door === 'photos' ? 'worldImportTryPhotoButton' : null;
         setImportNotice([landed ? 'worldImportFewLeftOut' : 'worldImportNoneCameIn', ...(next ? [next] : [])]);
         importTimers.current.push(window.setTimeout(() => setImportNotice(null), IMPORT_NOTICE_MS));
-      } else if (landed && !importInBubbleRef.current) {
-        const said: MessageKey[] = [IMPORT_ALL_IN];
-        setImportNotice(said);
-        importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_ALL_IN_MS));
-      }
+      } else if (landed && (!stillSaid || guessed) && !waits && !reads) saysOverBar([IMPORT_ALL_IN]);
     });
   };
   /* THE SAME DOORS, FROM SETTINGS, WHERE THEY ARE FINISHED (`SettingsBringIn`):
@@ -6890,7 +6915,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       } else void goOnWaitingRef.current(intent, true);
       return;
     }
-    if (inspirationSave.phase === 'uncertain' && !inspirationSave.busy) { void goOnWaitingRef.current(intent); return; }
+    if (inspirationSave.phase === 'uncertain' && !inspirationSave.busy) { void goOnWaitingRef.current(intent).then(() => { if (memoryScopeRef.current) outboxTryFailed(memoryScopeRef.current); }); return; }
     if (!inspirationSave.busy) return;
     const timer = window.setTimeout(() => { void goOnWaitingRef.current(intent); }, Math.max(0, pressedAt.current + DIRECT_SAVE_MS - Date.now()));
     return () => window.clearTimeout(timer);
@@ -6988,7 +7013,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         try { submittedMedia = await uploadDraftFiles(initialMedia, controller, current, submittedReference); }
         catch (reason) {
           if (composerEpoch.current !== epoch || !(late || mayStillArrive(reason))) throw reason;
-          await wait(); return;
+          await wait(); if (!late && memoryScope) outboxTryFailed(memoryScope); return;
         }
       }
       const input = inspirationBody(text, submittedMedia, arrivedVia, noteMomentId ?? undefined);
@@ -7597,12 +7622,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* Seeded from the save's own response (`enrichment.words`), so a read
      that was already settled is not asked for again. */
   const keptWords = useImageWords(savedUp ? keptImageId : null, keptImage?.words).words;
-  /* HOW LONG THE LINE STAYS. Measured from when it began saying it, so a
-     word arriving mid-stay re-plans the time left instead of restarting it.
-     Keyed on the SAVE, not the string (code review, 2026-11-08): a second
-     save while "Kept" stood said the same word, so its stay was measured
-     from the first save and it left early. */
-  const lineSince = useRef<{ said: string; at: number }>({ said: '', at: 0 });
   /* ═══ IT REACTS TO WHAT YOU SAVED (founder, 2026-11-28: "when I save
      something this is so generic I think it should have like a reaction to
      what I saved and prompt me to chat about it") ═══
@@ -7642,14 +7661,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const awaited = Boolean(kept.looking && kept.looking.beat === kept.newest?.beat);
   useEffect(() => {
     if (!charSay) return undefined;
-    const saying = `${charSay}#${keptSaves}`;
-    if (lineSince.current.said !== saying) lineSince.current = { said: saying, at: Date.now() };
-    const saved = charSay === say('worldBubbleKept');
-    /* Many brought in take longer than a line stands: it stays until they are in (and then goes, `saysWaiting`), or is the bar's to say. */
-    const stay = charSay === say('worldImportBringing') ? 30_000 : bubbleStayMs({ kept: saved, looking: saved && awaited, elapsedMs: Date.now() - lineSince.current.at });
-    const id = window.setTimeout(() => { lineSince.current = { said: '', at: 0 }; setCharSay(""); }, stay);
+    /* THEIR SAVE, OR THAT IT WAITS, STANDS UNTIL THEY PRESS (2026-12-30; `kept-bubble`): what goes by itself is a whisper. */
+    if (overLine.current) return undefined;
+    const id = window.setTimeout(() => setCharSay(""), LINE_STAY_MS);
     return () => window.clearTimeout(id);
-  }, [charSay, awaited, keptSaves]);
+  }, [charSay, keptSaves, setCharSay]);
   /* A new save may have its line land after the look gives up: once the
      bubble is free again, home asks for it, in this same visit. */
   useEffect(() => { if (kept.looking) lateAsked.current = false; }, [kept.looking?.beat]);
@@ -7842,7 +7858,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      bubble is asked again while the visit lasts. */
   const lateAsked = useRef(false);
   const lateFree = atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
-    && !charSay && !kept.looking && !keptStands.length && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite;
+    && !charSay && !kept.looking && !keptStands.some(row => !row.before) && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite;
   useEffect(() => { if (!atNowView) lateAsked.current = false; }, [atNowView]);
   /* A PHONE LEAVES HOME OPEN OVERNIGHT, and coming back on a later day is a new
      visit (2026-12-28): what was said last night has been said, and home asks
@@ -7855,6 +7871,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       lateAsked.current = false;
       /* The day opens on their top of mind (founder, 2026-12-29). A line nobody has
          seen yet is kept, as the next dot, and nothing else is asked for. */
+      if (overLine.current) setCharSayNow('');
       passKeptDay(day); stays.anew(); openAnewRef.current();
       promptChoiceRef.current = { scope: promptScopeRef.current, kind: 'reading' }; setPromptChoice(promptChoiceRef.current);
     };
@@ -10186,7 +10203,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.principleId || viewNavigation.view?.compose || walkingHome);
-  const feltHeld = feelable && !(importRun && !lead) && !backgroundHidden && homeChromeShown && !firstLineHeld && !(unheard && !feltNow) ? feelable : null;
+  const feltHeld = feelable && !(importRun && !lead && !hunch) && !backgroundHidden && homeChromeShown && !firstLineHeld && !(unheard && !feltNow) ? feelable : null;
   /* ═══ WAKA ANSWERS A YES AND A NO WITH ITS BODY (2026-12-30) ═══ (`lib/waka-feels`).
      A no sends it behind its bubble. */
   useEffect(() => onWakaFeels(feeling => { if (simApiRef.current) wakaHands.current?.answer(simApiRef.current, feeling); }), []);
@@ -12367,15 +12384,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            is the notepad. The offer ("Feeling inspired?
                            Save it.") and this line are the two that name
                            it, and they go to the same place. */
-                        importRun && !standingAsAgent ? (
+                        importRun && !hunch && !standingAsAgent ? (
                           /* ═══ BRINGING THEM IN, THEN READING THEM (day one
                              import) ═══ A state, never a count. */
-                          /* Drawn, not printed (founder, 2026-12-22, "Reading
-                             them now…" among the "broken / ugly"): the same
-                             three lights the creature thinks in after a save. */
-                          <span className="jar-char-bubble-reading jar-char-bubble-thinking">
+                          /* THAT THEY COME, AND THAT THEY ARE SAVED, IS IN WORDS (2026-12-30:
+                             ten pictures were met with three lights and no word). The
+                             reading is still drawn, not printed (founder, 2026-12-22,
+                             "Reading them now…" among the "broken / ugly"). */
+                          <span className="jar-char-bubble-reading waka-kept-doing">{importRun === 'bringing' ? say('worldImportBringing') : <>{say('worldBubbleKept')}
                             <span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
-                            <span className="sr-only">{say(importRun === 'bringing' ? 'worldImportBringing' : 'worldImportReading')}</span></span>
+                            <span className="sr-only">{say('worldImportReading')}</span></>}</span>
                         ) : hunch && !lineBack && !standingAsAgent ? (
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
@@ -14202,8 +14220,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : bringBack && !standingAsAgent ? { text: say('worldConversationNotSent'), onOpen: bringBack }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }
             : standingAsAgent ? undefined
-            : importRun === 'bringing' && !importInBubble && !outbox.waiting ? { text: say('worldImportBringing'), waiting: 'said' as const }
-            : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : outbox.bringing ? 'worldImportBringing' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
+            : importRun === 'bringing' && !importInBubble && !outbox.waiting ? { text: say('worldImportBringing'), waiting: saysWaiting ? 'light' as const : 'said' as const }
+            : outbox.waiting ? { text: say(stillGone ? 'worldSaveWaits' : outbox.bringing ? 'worldImportBringing' : outbox.failed ? 'worldSendsItself' : 'worldChatSending'), waiting: overLine.current ? 'light' : 'said' } : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
              archive's, which leads with the same search. With the Actions

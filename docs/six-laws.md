@@ -2696,6 +2696,26 @@ laptop a chat (theirs, WAKA's, the field) is 15px. Home's bubble, an opened insp
 and a principle are a few words alone on a page, and stay 17.
 **Held by** `walk-two`.
 
+#### And a save with nothing to say of it (2026-12-30)
+
+Found walking the batch with a real server. A save whose line was refused said "I'll put it in here."
+for sixteen seconds; then the sentence about the save BEFORE it came up by itself, named a guess, with
+faces to press. It read as the answer to what they had just written. "Saved", that a save waits, and
+that what waited is in now have no clock: they stand until a press, and a press goes to what stood
+before (`overLine`, `kept-lines` `before`). REPLACES "passes in its own time" (`bubbleStayMs`). Only a
+whisper about a press they made (a failed talk, a kept sentence) still goes after four seconds.
+
+**And never two sentences in the time it takes to read the first.** A picture said "I'll put the photo in
+here." for a tenth of a second, then "Saved. Let me read it first.". A picture, a link or a recording now
+says from the start that it is read, and whatever the server is quick with waits until what stands has
+been read (`readFor`); where somebody answers never waits. The same was so of a second written save
+("in here" for half a second), and of the word for sending, back online. Held by `kept-bubble`, `kept-lines`.
+
+**A short answer in a chat stood whole in one frame**, under the ruling "not show the full message from 0
+to 1": two plain sentences were let through as read in a glance. Every answer of more than one phrase
+comes a phrase at a time, a short one in about a second. Help, what follows something hard, what was
+heard before and what was looked away from still stand whole at once. Held by `answer-comes`.
+
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
 
 > *"all of it should say 'You're' in front. Make sure that like everything has
@@ -4785,6 +4805,19 @@ they go on a new line after them. Held by `keyboard-in-the-press`, `home-capture
 
 **Look next** at a file picked while its page is being replaced (it lands on the newer page), and at
 any screen that waits for an answer and can be left before it comes.
+
+### Law 1, again: "not sent" is said of a try that failed, and "saved" once it is so (2026-12-30)
+
+Back online home said "Not sent yet. It will send itself." for the second and a half in which everything
+was arriving, and never that it was in, because the line that waited had gone after four seconds. **The
+class: what a wait says is what is so.** "Not sent yet" needs a try that failed with a network there
+(`outboxFailing`, asked by home, its bar and a list's page); until then what it said stays, and after two
+and a half seconds it says that it is sending. When all of it is in, "What was waiting is saved." is said
+once, in the bubble that said it waits, or over the bar where they had pressed on.
+
+Ten pictures at once were met with three lights and no word that they were in. The bubble says that they
+are being brought in, and "Saved" once the last is; pressed past, the bar says both. The reading after it
+is still drawn, not printed. Held by `home-capture-recovery`, `day-one-import`.
 
 ### Law 1, again: what the page says is over must be over (2026-12-29)
 

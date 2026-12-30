@@ -10,7 +10,8 @@
  * laid out whole and only shown in pieces, so no line moves while it comes. A piece is a few
  * words, never a letter and never part of one word between spaces.
  *
- * WORDS OF HELP ARE NEVER HELD BACK, nor is a short plain answer: they stand at once (`standsAtOnce`).
+ * WORDS OF HELP ARE NEVER HELD BACK: they stand at once (`standsAtOnce`). A short plain answer did
+ * too, and one of two sentences was still nothing and then all of it: it comes the same way, sooner.
  */
 import { isHard } from './hard-words';
 
@@ -50,19 +51,16 @@ export function sayer(whole: string): { say(text: string): Piece[]; /** when the
 
 /** What has been said on this device since the app opened: a line comes in once, and stands from then on. */
 const heard = new Set<string>();
-/** Whether a line WAKA says outside a chat comes in now. Not one heard before, nor one that must stand at once. It always rests on something of theirs, so it is never the short plain reply. */
-export const comesIn = (line: string, theirs: string, still: boolean): boolean => Boolean(line) && !heard.has(line) && !standsAtOnce({ content: line, citations: [theirs] }, theirs, still);
+/** Whether a line WAKA says outside a chat comes in now. Not one heard before, nor one that must stand at once. */
+export const comesIn = (line: string, theirs: string, still: boolean): boolean => Boolean(line) && !heard.has(line) && !standsAtOnce({ content: line }, theirs, still);
 export const wasHeard = (line: string): void => { heard.add(line); };
 /** Only for tests: the app opened again. */
 export const forgetHeard = (): void => heard.clear();
 
 /** Somebody to call, in any of the ways the server gives one. */
 const SOMEBODY_TO_CALL = /(?<!\d)(?:109|112|119|911|988|999|1366|1388|1577-?0199|1588-?9191)(?!\d)|\bemergency\b/iu;
-/** So little that it is read in a glance: a goodbye, or a plain "I can't do that here". */
-const A_GLANCE = 24;
-/** It stands whole at once: help, anything said to somebody having a hard time, and what is read in a glance. */
-export function standsAtOnce(answer: { content: string; followUpQuestion?: string | null; citations?: readonly unknown[]; nextAsks?: readonly string[] }, asked: string, still: boolean): boolean {
-  const words = `${answer.content} ${answer.followUpQuestion ?? ''}`;
-  return still || SOMEBODY_TO_CALL.test(words) || isHard(asked) || weight(words) <= A_GLANCE
-    || !answer.citations?.length && !answer.nextAsks?.length && !answer.followUpQuestion && !answer.content.includes('\n') && weight(words) <= 70 && (answer.content.match(/[.!?。…](?=\s|$)/gu)?.length ?? 0) <= 2;
+/** It stands whole at once: help, anything said to somebody having a hard time, and one phrase, which has nothing to come after it. */
+export function standsAtOnce(answer: { content: string; followUpQuestion?: string | null }, asked: string, still: boolean): boolean {
+  const words = [answer.content, answer.followUpQuestion].filter(Boolean).join('\n');
+  return still || SOMEBODY_TO_CALL.test(words) || isHard(asked) || pieces(words).length < 2;
 }

@@ -174,12 +174,13 @@ it('never asks right after a save: the question waits for the next time home is 
   expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the after-save moment did not have the bubble').toContain('Glued the chair myself');
   expect(askedOnHome()).toEqual([]);
 
-  /* The after-save bubble has gone (a save still being thought about says so for
-     a minute, 2026-12-28), and the visit is still done asking. */
+  /* However long they stay, the visit is done asking. */
   await settle(2_000, 45);
   expect(askedOnHome(), 'the question came back in the same visit as the save').toEqual([]);
 
+  /* The next opening; "Saved" itself stands until they press (2026-12-30). */
   await reopen();
+  await press('.jar-char-press');
   expect(askedOnHome()).toEqual(['a']);
 });
 
