@@ -1,8 +1,9 @@
 /**
  * `/admin` — Desktop-first Visual Admin Dashboard home.
  *
- * Fetches `GET /api/admin/analytics` once (no duplicate `/status` round-trip),
- * derives left-rail status and `cohortsOn` from the single payload, and surfaces
+ * Fetches `GET /api/admin/analytics` once (no duplicate `/status` round-trip)
+ * plus `/people-reports/waiting` for the two who read reports, derives
+ * left-rail status and `cohortsOn` from the single payload, and surfaces
  * clear loading, closed, and retryable error states so the workspace never goes blank.
  */
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ import {
   type ApiAdminAnalyticsStatus,
 } from "../../lib/api/admin-analytics";
 import { ApiError } from "../../lib/api/http";
+import { fetchReportsWaiting } from "../../lib/api/people-reports";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import { Door } from "../Door";
 import { AdminAnalyticsBody } from "./AdminAnalytics";
@@ -29,6 +31,8 @@ export function AdminHome({
   const [phase, setPhase] = useState<"loading" | "ready" | "closed" | "unread">("loading");
   const [analytics, setAnalytics] = useState<ApiAdminAnalytics | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /* Null for everybody but the two who read reports: to them the server says there is no such page, and no door is drawn. */
+  const [reports, setReports] = useState<{ waiting: boolean; late: boolean; unreadable: boolean } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,7 +51,9 @@ export function AdminHome({
           setPhase("unread");
         }
       });
-
+    void fetchReportsWaiting(controller.signal).then((found) => {
+      if (!controller.signal.aborted) setReports(found);
+    }, () => undefined);
     return () => controller.abort();
   }, [attempt]);
 
@@ -76,6 +82,7 @@ export function AdminHome({
       activeNav="overview"
       status={derivedStatus}
       cohortsOn={cohortsOn}
+      reports={reports}
       dataAttr={{ "data-admin-home": true }}
     >
       <div className="waka-adm-topbar">

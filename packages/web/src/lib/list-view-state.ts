@@ -81,6 +81,18 @@ export function useListFilters(viewState?: ListViewState) {
   };
 }
 
+/** A search that found nothing is over when its list is left: kept, the next
+    look at everything they saved was one line saying there is none. */
+export function useNothingFound(memory: ListViewState, nothing: boolean) {
+  const last = useRef(nothing);
+  last.current = nothing;
+  useEffect(() => () => {
+    if (!last.current) return;
+    Object.assign(memory, { query: '', scrollTop: 0, searchPages: 1 });
+    memory.keep?.();
+  }, [memory]);
+}
+
 /** Loading placeholders and note editors must never replace the list position. */
 export function useListScroll(memory: ListViewState, ready: boolean, filterKey: string, topRequest = 0) {
   const ref = useRef<HTMLDivElement>(null);

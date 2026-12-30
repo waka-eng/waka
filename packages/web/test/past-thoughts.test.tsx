@@ -13,7 +13,9 @@
  * `lib/auth-context` (a signed-in owner), `lib/platform`, `@capacitor/core` and
  * `@capacitor/app`, the canvas (`helpers/canvas-stub`), and `components/ConversationPanel`, a stand-in that records
  * what home hands the chat. The page, the line's page and the navigation are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -78,7 +80,7 @@ const mount = async () => { world = await mountWorld(FACTS, { routerTools: <Wher
 const go = async (to: string) => { await act(async () => navigate(to)); await settle(3); };
 
 const sentence = () => world!.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading');
-const row = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act');
+const row = () => wayOn(world!.container);
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const words = () => document.querySelector('.waka-over--line .waka-line-said')?.textContent;
 const past = () => document.querySelector<HTMLElement>('[data-way-out="past"]');
@@ -94,6 +96,12 @@ it('is one press from the line home says, once there is something before it, and
   expect(location.search).toBe('?open=past');
   expect(past()!.textContent).toContain(en.pastTitle);
   expect(vi.mocked(fetchPastThoughts)).toHaveBeenCalledTimes(1);
+});
+
+it('calls a thing saved today 오늘, as its own page does', async () => {
+  vi.mocked(fetchPastThoughts).mockResolvedValue({ thoughts: [{ ...NOW, movedBy: [{ ...SAVE('six', 'Saved this morning'), savedAt: new Date().toISOString(), talk: null }] as never }, THEN], next: null });
+  await mount(); await go('/?open=past');
+  expect(past()!.querySelector('.waka-past-moved .waka-line-day')!.textContent).toBe('Today');
 });
 
 it('has no way in and no empty page with one thought or none', async () => {

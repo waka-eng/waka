@@ -48,7 +48,7 @@ export interface WorldFacts {
    * that axis means with nothing to be public TO. A fixture that stopped
    * being able to express the flag would quietly decide that question.
    */
-  inspirations: Array<{ id: string; text: string; daysAgo: number; isPublic?: boolean }>;
+  inspirations: Array<{ id: string; text: string; daysAgo: number; isPublic?: boolean; /** None unless said. */ attachments?: Inspiration["attachments"] }>;
 }
 
 /* `groups` IS GONE FROM THE FACTS, and with it `DECIDED` — the lead entry of
@@ -107,7 +107,7 @@ export function dataMockFrom(facts: WorldFacts) {
         source: "app" as const,
         capturedMs: at(c.daysAgo),
         updatedMs: at(c.daysAgo),
-        attachments: [],
+        attachments: c.attachments ?? [],
         reflectionCount: 0,
       }));
       return { inspirations, total: inspirations.length, short: false };
@@ -162,7 +162,6 @@ export function apiMockFrom(_facts: WorldFacts) {
   const none = async () => [];
   return {
     fetchProfiles: none,
-    listInspirationReviews: none,
     fetchTopOfMindVersions: none,
     /* Introductions are not offered in a fixture world unless a test says so. */
     fetchIntroductions: async () => ({ available: false, consent: { enabled: false, answered: false }, offerConsent: false, introduction: null }),
@@ -336,12 +335,15 @@ export async function openWritingPage(container: HTMLElement): Promise<void> {
   await act(async () => door.click());
 }
 
-export async function mountWorld(facts: WorldFacts, options: { initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
+export async function mountWorld(facts: WorldFacts, options: { still?: boolean | 'later' | null; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
   const { default: HomePage } = await import("../../src/pages/Home");
   const { AuthProvider } = await import("../../src/lib/auth-context");
   /* Every page home opens is in hand before anyone presses, as it is for a
      person (`home-pieces.ts`). What a press does before that: `late-piece.test.tsx`. */
   await (await import("../../src/components/home-pieces")).fetchLatePieces();
+
+  /* Nobody here waits to hear whether home may ask (`still-days`), unless a test says so. */
+  if (options.still !== null) (await import("../../src/lib/still-days")).heardStill(VIEWER_ID, options.still ?? false);
 
   installRandom();
   const step = installClock();

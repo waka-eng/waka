@@ -55,6 +55,7 @@ env:
   AWS_DEFAULT_REGION: us-west-2
   WAKA_GENERATION_PROVIDER: ${{ vars.WAKA_GENERATION_PROVIDER_DEVELOPMENT || 'openai' }}
   WAKA_SIGNUP_ADMISSION: ${{ vars.WAKA_SIGNUP_ADMISSION_DEVELOPMENT || 'off' }}
+  WAKA_REPORT: ${{ vars.WAKA_REPORT_DEVELOPMENT || '0' }}
   WAKA_ASKED_BEFORE: ${{ vars.WAKA_ASKED_BEFORE_DEVELOPMENT || '0' }}
   WAKA_NEW_FROM_OLD: ${{ vars.WAKA_NEW_FROM_OLD_DEVELOPMENT || '0' }}
   WAKA_TURNSTILE_SITE_KEY: ${{ vars.WAKA_TURNSTILE_SITE_KEY_DEVELOPMENT }}
@@ -64,6 +65,7 @@ env:
   WAKA_OPERATIONS_ALERT_TOPIC_ARN: ${{ vars.WAKA_OPERATIONS_ALERT_TOPIC_ARN_DEVELOPMENT }}
   WAKA_ALERT_SNS_TOPIC_ARN: ${{ vars.WAKA_ALERT_SNS_TOPIC_ARN_DEVELOPMENT }}
   WAKA_ADMIN_HUB: ${{ vars.WAKA_ADMIN_HUB_DEVELOPMENT }}
+  WAKA_COHORTS: ${{ vars.WAKA_COHORTS_DEVELOPMENT }}
   DEV_DOMAIN: dev.waka.im
   WAKA_CONVERSATION_REPLIES: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_conversation_replies == false && '0' || '1' }}
 
@@ -173,6 +175,9 @@ jobs:
           fi
 
       - name: Validate explicit stage options
+        env:
+          WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_DEVELOPMENT }}
+          WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_DEVELOPMENT }}
         run: node scripts/validate-stage-options.mjs
 
       - name: Verify separate configured database targets
@@ -262,6 +267,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
           WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_DEVELOPMENT }}
+          WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_DEVELOPMENT }}
         run: pnpm sst deploy --stage "$SST_STAGE"
 
       - name: Verify idle queue polling is absent

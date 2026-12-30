@@ -32,12 +32,13 @@ import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError, type ApiViewer } from "../../lib/api";
 import { useReturnedError, useReturnedErrorEvent } from "../../lib/returned-error";
 import { hasSignedInHere, sessionEndedHere, useAuth } from "../../lib/auth-context";
-import { currentKeep, endKeep, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
+import { currentKeep, endKeep, heldCount, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
 import { authDoneDestination, openAuthPopup, watchAuthPopups } from "../../lib/auth-popup";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
-import { insideAnApp } from "../../lib/in-app-browser";
+import { insideAnApp, opensABrowser } from "../../lib/in-app-browser";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
+import { sharesAtTheDoor } from "../../lib/shares-waiting";
 import { OpenElsewhere } from "../OpenElsewhere";
 import { Fine, QuietLine, Said, Unfolding } from "./Skeleton";
 
@@ -70,13 +71,15 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
   const [unreached, setUnreached] = useState(false);
   const code = useReturnedError();
   const passkeys = usePasskeysHere();
-  /* inside another app Google refuses, so email is the way in (`OpenElsewhere`) */
-  const inApp = insideAnApp() !== null;
+  /* inside another app Google refuses: the browser is the way in where the app
+     opens one, and email where it does not (`OpenElsewhere`) */
+  const inApp = insideAnApp() !== null, leaves = opensABrowser(), onlyEmail = inApp && !leaves;
+  const chose = (location.state as { emailChosen?: unknown } | null)?.emailChosen === true;
   /* Opened from inside another app by somebody who is signed in there (`pages/HomeScreen`):
      email is how they signed up, and their address came with them where it could. */
   const carried = (location.state as { email?: unknown } | null)?.email;
   const byEmail = typeof carried === "string";
-  const [open, setOpen] = useState(inApp || byEmail);
+  const [open, setOpen] = useState(onlyEmail || byEmail || chose);
   const returnTo = resolveRedirect(location);
   /* NOTHING IN THE CORNERS (founder, 2026-11-30): no back arrow. The way
      back to the first screen is "New here? Begin" in the foot, Escape, and
@@ -96,7 +99,7 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const target = event.target;
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (escape.current.open && !inApp) { setOpen(false); return; }
+      if (escape.current.open && !onlyEmail) { setOpen(false); return; }
       escape.current.toFirstScreen();
     };
     window.addEventListener("keydown", onKey);
@@ -120,20 +123,21 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
       <div className="onb-stage">
         <Said sayKey={`signin-${code ?? ""}`} line={line} note={note} />
         <div className="onb-ways">
-          <OpenElsewhere locale={locale} path={`/login?${new URLSearchParams({ returnTo })}`} />
+          {leaves && open ? null : <OpenElsewhere locale={locale} main={leaves} path={`/login?${new URLSearchParams({ returnTo })}`} />}
           <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} onUnreached={setUnreached} />
           {/* ONE MAIN WAY, ONE QUIET DOOR TO THE REST (founder, 2026-12-06,
               of four ways in a column: "so many buttons. dont make it
               overwhelming"). Google (and Apple where it is offered) stand
-              alone, lit; a passkey and email wait behind "Other ways". */}
+              alone, lit; a passkey and email wait behind the door sign-up has,
+              by the same name (2026-12-30; it was "Other ways" here). */}
           {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} onUnreached={setUnreached} />}
           <Unfolding open={open}>
             <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
             <LoginForm locale={locale} email={byEmail ? carried : ""} saidAbove={cannot} />
           </Unfolding>
           <QuietLine>
-            {inApp ? null : <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-              {t(locale, open ? "entryFewerOptions" : "entryOtherWays")}
+            {onlyEmail ? null : <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {t(locale, open ? "entryFewerOptions" : "entryUseEmail")}
             </button>}
             <button type="button" className="onb-quiet" onClick={toFirstScreen}>{t(locale, "entryNewHere")}</button>
           </QuietLine>
@@ -145,8 +149,8 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
 }
 
 /* ═══ REMEMBER = SIGN UP ═════════════════════════════════════════════════
-   NOTHING HERE NAVIGATES THE PAGE AWAY: the answers live only in this
-   page's memory (`onboarding-answers.ts`). Email and "Sign in instead" run
+   NOTHING HERE NAVIGATES THE PAGE AWAY: a keep begun here is in this page's
+   memory (`onboarding-answers.ts`; no answers are in it since 2026-12-14). Email and "Sign in instead" run
    in the page; Google and Apple on the web run in a popup
    (`lib/auth-popup.ts`); the app uses its own sheets. Each way marks the keep
    pending as it starts, names the account its own result returned
@@ -158,9 +162,20 @@ export function RememberScreen({ locale, onBack }: {
   onBack: () => void;
 }): JSX.Element {
   const { login, refresh } = useAuth();
-  /* inside another app Google refuses, so email is the way in (`OpenElsewhere`) */
+  /* ═══ INSIDE KAKAOTALK OR INSTAGRAM THE BROWSER IS THE WAY, AND EMAIL THE OTHER
+     ONE (2026-12-29) ═══ This page said to stay, because what had been answered
+     before the account lived only in it. Nothing is answered before an account
+     since 2026-12-14 (`onboarding-answers`: nothing adds one), so leaving loses
+     nothing: where this visit was going (a link, an invitation) and the
+     language go along in the address, and this page stays open behind. All but
+     something shared, which waits in this very tab: then it does stay. */
   const inApp = insideAnApp() !== null;
-  const [open, setOpen] = useState(inApp);
+  const location = useLocation();
+  const [waits] = useState(() => heldCount() > 0 || sharesAtTheDoor().length > 0);
+  const leaves = opensABrowser() && !waits;
+  const going = resolveRedirect(location);
+  const there = `/login?${new URLSearchParams({ signup: "1", lang: locale, ...(going === "/" ? {} : { returnTo: going }) })}`;
+  const [open, setOpen] = useState(inApp && !leaves);
   const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<MessageKey | null>(null);
@@ -234,7 +249,7 @@ export function RememberScreen({ locale, onBack }: {
       <div className="onb-stage">
         {/* The reason is read before the way in is chosen; over the fields it is
             only words in their room (2026-12-28). News always stays. */}
-        <Said sayKey={`remember-${taken ? "taken" : code ?? ""}`} line={line} note={open && noteKey === "onboardingRememberNote" ? null : t(locale, noteKey)} />
+        <Said sayKey={`remember-${taken ? "taken" : code ?? ""}`} line={line} note={noteKey !== "onboardingRememberNote" ? t(locale, noteKey) : open ? null : t(locale, leaves ? "inAppWhy" : noteKey)} />
         <div className="onb-ways">
           {taken ? (
             <>
@@ -256,7 +271,7 @@ export function RememberScreen({ locale, onBack }: {
                 onSignedIn={signedIn} onFailed={endKeep} />
               {/* the app's sheet comes back to onboarding itself, so the page
                   (and an upload) is never navigated away */}
-              <OpenElsewhere locale={locale} stay />
+              {leaves && open ? null : inApp ? <OpenElsewhere locale={locale} stay={waits} main={leaves} said={leaves} path={there} /> : null}
               {inApp ? null : <GoogleSignInButton locale={locale} className="onb-peb onb-peb--lit" returnTo="/onboarding"
                 needsVerification={code !== null && GOOGLE_VERIFY.has(code)}
                 onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale))}
@@ -276,7 +291,7 @@ export function RememberScreen({ locale, onBack }: {
                   with email open it stood beside a second Back. */}
               <QuietLine>
                 {open ? null : <button type="button" className="onb-quiet" aria-expanded={false} onClick={() => setOpen(true)}>{t(locale, "entryUseEmail")}</button>}
-                <button type="button" className="onb-quiet" onClick={open && !inApp ? () => setOpen(false) : onBack}>{t(locale, "entryFewerOptions")}</button>
+                <button type="button" className="onb-quiet" onClick={open && !(inApp && !leaves) ? () => setOpen(false) : onBack}>{t(locale, "entryFewerOptions")}</button>
               </QuietLine>
               <Fine><LegalLinks locale={locale} /></Fine>
             </>

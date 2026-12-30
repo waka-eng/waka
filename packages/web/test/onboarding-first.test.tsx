@@ -196,12 +196,12 @@ describe("a signed-out visitor", () => {
     await press("Sign in");
     /* nobody has signed in on this browser (2026-12-28) */
     expect(page.querySelector("h1")?.textContent).toBe("Welcome.");
-    expect(button("Other ways")).toBeDefined();
+    expect(button("Use email")).toBeDefined();
     /* the same frame as the hello (2026-12-26): Google is the one act, then
        one quiet line, then the fine print's row */
     expect([...page.querySelector(".onb-ways")!.children].map((row) => row.className.split(" ").slice(0, 2).join(" ")))
       .toEqual(["onb-peb onb-peb--lit", "onb-foot-line", "onb-fine"]);
-    expect([...page.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Other ways", "I’m new here"]);
+    expect([...page.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Use email", "I’m new here"]);
     expect(page.querySelector(".waka-surface-back"), "a back arrow came back to the corner").toBeNull();
     await press("I’m new here");
     expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
@@ -290,9 +290,24 @@ describe("making the account, then home", () => {
     expect(page.textContent).toContain("HOME");
     /* REPLACES the call with the name alone (2026-12-29): it says whose name it is too, here and below. */
     expect(updateAuthProfile).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Mina", completeOnboarding: true }), "prof-1");
+    expect(updateAuthProfile, "the name and the stamp are one request (2026-12-30)").toHaveBeenCalledTimes(1);
     expect(createInspiration).not.toHaveBeenCalled();
     /* nothing of this ever touched IndexedDB */
     expect(indexedDBSeen.open).not.toHaveBeenCalled();
+  });
+
+  it("a refusal of that one request keeps the name in its field, says so, and Continue asks again", async () => {
+    vi.mocked(signup).mockImplementation(async () => { current = viewer(); return current; });
+    const page = await toAccount();
+    await signUpByEmail(page);
+    vi.mocked(updateAuthProfile).mockRejectedValueOnce(new Error("down"));
+    await name(page);
+    await until(() => Boolean(page.querySelector('[role="alert"]')));
+    expect(atHome()).toBe(false);
+    expect(page.querySelector<HTMLInputElement>(".onb-well")!.value).toBe("Mina");
+    await name(page);
+    await until(atHome);
+    expect(updateAuthProfile).toHaveBeenCalledTimes(2);
   });
 
   it("shows the intro after the name when it was not seen before the account", async () => {
@@ -508,7 +523,7 @@ describe("the popup's soft close and late answers", () => {
 describe("Escape on the sign-in beat", () => {
   it("does nothing in a field, folds the fields first (keeping what was typed), then goes back keeping returnTo", async () => {
     const page = await render("/login?returnTo=%2Fdays");
-    await press("Other ways");
+    await press("Use email");
     setField('input[name="email"]', "mina@example.test");
     const email = page.querySelector<HTMLInputElement>('input[name="email"]')!;
     await act(async () => { email.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
@@ -518,7 +533,7 @@ describe("Escape on the sign-in beat", () => {
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
     expect(page.querySelector<HTMLElement>(".onb-unfold")!.hidden).toBe(true);
-    await press("Other ways");
+    await press("Use email");
     expect(page.querySelector<HTMLInputElement>('input[name="email"]')!.value).toBe("mina@example.test");
     await press("Back");
 
@@ -526,7 +541,7 @@ describe("Escape on the sign-in beat", () => {
     await flush();
     expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
     await press("Sign in");
-    await press("Other ways");
+    await press("Use email");
     /* nobody has signed in on this browser (2026-12-28) */
     expect(page.querySelector("h1")?.textContent).toBe("Welcome.");
     /* the round trip through the first screen kept where this visit was going */

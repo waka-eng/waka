@@ -14,7 +14,9 @@
  * `createFeedback`, the answer's one write), `lib/auth-context` (a signed-in
  * owner) and the canvas (`helpers/canvas-stub`). The page, the bar and the
  * bubble are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -51,7 +53,7 @@ const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textCon
 it('asks what is closer, takes the answer in the bar, and shows the new reading when it lands', async () => {
   world = await mountWorld(FACTS); await settle();
   /* 2026-12-28: every answer to the line is behind the ⋯ of the page its row opens */
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click());
   const notQuite = [...document.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(b => b.textContent === 'Not quite');
   expect(notQuite, 'the ⋯ does not offer Not quite').toBeTruthy();
@@ -78,7 +80,7 @@ it('asks what is closer, takes the answer in the bar, and shows the new reading 
 
 /** Presses Not quite on the line's page and sends what is closer. */
 async function correct(words: string) {
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click());
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(b => b.textContent === 'Not quite')!.click()); await settle();
   const field = world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
@@ -97,7 +99,7 @@ it('when nothing closer comes of it, their own words stand where the line was, a
   expect(world.container.querySelector('.jar-char-bubble del')?.textContent).toBe('You keep saving ways out.');
   expect(world.container.querySelector('.jar-char-bubble-reading')?.textContent).toBe('Room to grow, not a way out.');
   /* Its page says the same, and offers no question written for the crossed line, nor a second Not quite. */
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   expect(document.querySelector('.waka-over--line del')?.textContent).toBe('You keep saving ways out.');
   expect(document.querySelector('.waka-line-said')?.textContent).toBe('Room to grow, not a way out.');
   expect(document.querySelector('.waka-line-ask')).toBeNull();

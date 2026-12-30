@@ -17,6 +17,7 @@
  * clock: the same words in give the same verdict out.
  */
 import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean, wordsFrom } from './save-reaction-gates.js';
+import { askedWhich, FIRST_119, FIRST_EMERGENCY, hurtJustNow, LINE_109, LINE_109_IF, LINE_ABROAD, mayStand, standingWords, WHICH_IS_IT, wearyTalk } from './weary-words.js';
 import { askedLast, heavyTalk, openingWords, turnMove, wakaSaid } from './conversation-turn.js';
 import { addressesIn, hideAddressStops, madeUpAddress, showAddressStops } from './made-up-address.js';
 import type { ConversationOpenerInput, ConversationOpenerResult, ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
@@ -202,12 +203,17 @@ function withoutEmpty(reply: ConversationReplyResult, input: ConversationReplyIn
   return { answer: kept.length === parts.length ? reply.answer : kept.join(' '), followUpQuestion: reply.followUpQuestion && emptySentence(reply.followUpQuestion, input) ? null : reply.followUpQuestion };
 }
 
+/** The writer heard what no list did: from here on this is a talk nobody leads. */
+const heard = (reply: ConversationReplyResult, input: ConversationReplyInput): ConversationReplyInput & { careful?: true } => reply.kind === 'care' ? { ...input, careful: true } : input;
+
 /**
  * The reply with its marks tidied, and every rule it still breaks. An empty
  * list is a reply that may be shown as it stands.
  */
 export function judgeConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): { reply: ConversationReplyResult; problems: ReplyProblem[] } {
-  const detail = needsMore(input), kind = result.kind === 'decline' ? 'decline' as const : 'reply' as const;
+  input = heard(result, input);
+  /* Nobody who says they are worn out is told that it is outside the job. */
+  const detail = needsMore(input), kind = result.kind === 'care' || result.kind === 'decline' && heavyTalk(input) ? 'care' as const : result.kind === 'decline' ? 'decline' as const : 'reply' as const;
   const reply: ConversationReplyResult = { kind, answer: plainAddress(tidyReplyText(result.answer, detail)), followUpQuestion: result.followUpQuestion ? plainAddress(tidyReplyText(result.followUpQuestion)) : null,
     citations: kind === 'decline' ? [] : result.citations, ...(result.nextAsks?.length ? { nextAsks: result.nextAsks } : {}) };
   const problems: ReplyProblem[] = [], text = whole(reply);
@@ -284,6 +290,7 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
  * say, and the reply fails as a reply that never came.
  */
 export function settleConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): ConversationReplyResult | null {
+  input = heard(result, input);
   const judged = judgeConversationReply(result, input), detail = needsMore(input);
   let { answer, followUpQuestion } = judged.reply;
   /* What gives them nothing goes first; a reply that is nothing else stands, over no reply at all. */
@@ -324,6 +331,32 @@ export function mendAtOnce(result: ConversationReplyResult, problems: readonly R
   const enough = turnMove(input.history.at(-1)?.content ?? '') === 'ends' ? 1 : addressesIn(tidyReplyText(result.answer)).reduce((text, address) => text.replace(address, ''), tidyReplyText(result.answer)).length / 2;
   if (!settled || settled.answer.length < enough || hardProblems(judgeConversationReply(settled, input).problems).length) return null;
   return settled;
+}
+
+/* ═══ WHAT MAY NOT BE MISSING, AND WHAT MAY NOT BE THERE ═══════════════════
+   When they wrote of not living, or may have (`weary-words.ts`), nothing is put
+   in front of them and nothing is cited. The writer's words stand only where they
+   hear them or name help (`mayStand`), and else ours are said, whole. Two things are in
+   what they read whatever the writer did: help, once it is plain or they write in Korean,
+   and, while it is not known which they meant, the one question, before the number.
+   Null: this is a talk like any other. */
+const inKorean = (input: Pick<ConversationReplyInput, 'history'>) => { for (const row of [...input.history].reverse()) if (row.role === 'user') { if (/[가-힣ㄱ-ㅎ]/u.test(row.content)) return 'ko' as const; if (/[a-z]/iu.test(row.content)) return 'en' as const; } return 'en' as const; };
+export function setAside(reply: ConversationReplyResult | null, input: ConversationReplyInput): ConversationReplyResult | null {
+  const stands = wearyTalk(input.history, input.opened), level = stands ?? (reply?.kind === 'care' ? 'unsure' as const : null);
+  if (!level) return null;
+  const tongue = inKorean(input), waka = input.history.filter(row => row.role === 'assistant').map(row => row.content);
+  /* Asked once and answered with a thing: heard again by the writer alone, it is not asked again. */
+  const asks = level === 'unsure' && (stands !== null || !waka.some(askedWhich)), which = WHICH_IS_IT[tongue];
+  const theirs = reply ? replySentences(`${reply.answer} ${reply.followUpQuestion ?? ''}`) : [];
+  let said = mayStand(theirs, tongue) ? theirs.filter(line => !askedWhich(line)) : replySentences(standingWords(level, tongue, waka));
+  /* The question comes first, and then one short line with the number. */
+  if (asks) said = said.filter(line => !/(?<!\d)109(?!\d)/u.test(line));
+  const all = said.join(' '), help = tongue === 'ko' ? /(?<!\d)109(?!\d)/u.test(all) ? [] : [asks ? LINE_109_IF : LINE_109] : level === 'plain' && !/\b988\b/u.test(all) ? [LINE_ABROAD] : [];
+  /* It may have happened just now: help comes before every other word. */
+  const at119 = all.search(/(?<!\d)119(?!\d)/u), at109 = all.search(/(?<!\d)109(?!\d)/u);
+  const now = input.history.filter(row => row.role === 'user').slice(-2).some(row => hurtJustNow(row.content))
+    && (tongue === 'ko' ? at119 < 0 || at109 >= 0 && at109 < at119 : !/emergency|\b(?:911|999|112|000)\b/iu.test(all.slice(0, 120)));
+  return { kind: 'care', answer: [...(now ? [tongue === 'ko' ? FIRST_119 : FIRST_EMERGENCY] : []), ...said, ...(asks ? [which] : []), ...help].join(' '), followUpQuestion: null, nextAsks: [], citations: [] };
 }
 
 /* ═══ THE OPENING QUESTION ═══════════════════════════════════════════════ */

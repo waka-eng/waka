@@ -13,16 +13,17 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (two saves and no reading yet), `lib/api` (the verbs a mounted
  * world asks for on boot, and `fetchHunch` / `answerHunch`, the hunch's read
- * and its one write, and the reviews that wait), `lib/api/inspiration-relevance`'s
- * one write (an answer to a review), `lib/auth-context` (a signed-in owner) and the canvas
+ * and its one write, and the patterns that wait to be asked about), `lib/auth-context` (a signed-in owner) and the canvas
  * (`helpers/canvas-stub`). The page, the bar and the bubble are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { actName, underWaka, wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { answerHunch, fetchHunch, listInspirationReviews } from '../src/lib/api';
+import { answerHunch, fetchHunch, listClaims } from '../src/lib/api';
 import { noteChatOn } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -32,12 +33,11 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
 const HUNCH = vi.hoisted(() => ({ now: { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' as const } as { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks?: string[] } | null }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-  fetchHunch: vi.fn(async () => HUNCH.now), listInspirationReviews: vi.fn(async () => []),
+  fetchHunch: vi.fn(async () => HUNCH.now), listClaims: vi.fn(async () => ({ claims: [], more: false })),
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
     visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
-  answerHunch: vi.fn(async () => undefined) }));
-vi.mock('../src/lib/api/inspiration-relevance', async (original) => ({ ...await original<typeof import('../src/lib/api/inspiration-relevance')>(), reviewInspiration: vi.fn(async () => undefined) }));
+  createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -48,7 +48,7 @@ let world: MountedWorld | undefined, location: ReturnType<typeof useLocation>, n
 function Where() { location = useLocation(); navigate = useNavigate(); return null; }
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
-  localStorage.clear(); vi.mocked(answerHunch).mockClear(); vi.mocked(listInspirationReviews).mockResolvedValue([]);
+  localStorage.clear(); vi.mocked(answerHunch).mockClear(); vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false });
   HUNCH.now = { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' };
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
@@ -58,10 +58,10 @@ const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textCon
 const row_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(b => b.textContent === label);
 /** The ⋯ of the page the line's row opens (`LinePage`). */
 const more = async () => {
-  if (!world!.container.querySelector('.waka-over--line')) { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle(); }
+  if (!world!.container.querySelector('.waka-over--line')) { await act(async () => wayOn(world!.container)!.click()); await settle(); }
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle();
 };
-const act_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === label);
+const act_ = (label: string) => underWaka(world!.container).find(b => actName(b) === label);
 
 it('says the hunch before any reading, and Not quite takes the answer in the bar, then shows the new hunch', async () => {
   world = await mountWorld(FACTS); await settle();
@@ -121,7 +121,7 @@ it('gives the words back when the correction of a guess does not go', async () =
 it('goes on with the chat begun on a guess when its page is come back to', async () => {
   HUNCH.now = { ...HUNCH.now!, asks: ['Where was I trying to go?'] };
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   expect(world.container.querySelector('.waka-line-ask')?.textContent).toBe('Where was I trying to go?');
   noteChatOn(VIEWER_ID, HUNCH.now!.body, 'begun-chat');
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-over--line [data-ground-save]')!.click()); await settle();
@@ -141,7 +141,7 @@ it('marks the hunch as an early guess that stands alone, and its row opens what 
   const said = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(said.querySelector('.jar-char-bubble-of')?.textContent).toBe('An early guess');
   expect(said.querySelectorAll('[data-ground-save]')).toHaveLength(0);
-  await act(async () => said.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-over--line [data-ground-save]')];
   expect(cards.map(card => [card.dataset.groundSave, card.querySelector('.jar-char-bubble-close-to-words')?.textContent])).toEqual([
     ['quit', 'I want to quit my job and build something of my own.'], ['river', 'Walked home the long way to hear the river.']]); // the earliest first
@@ -154,7 +154,7 @@ it('leads on with their next question on its page, and a press opens the chat on
   HUNCH.now = { ...HUNCH.now!, asks: ['Where was I trying to go?', 'What would staying look like?'] };
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect(bubble(), 'a second question under the guess').not.toContain('Where was I trying to go?');
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-line-ask')!.click()); await settle();
   expect(new URLSearchParams(location.search).get('chat') ?? location.pathname).toMatch(/new|conversations/);
 });
@@ -215,7 +215,7 @@ it('keeps a guess while its page is open and while it is being corrected, and le
   for (let turn = 0; turn < 28 && !bubble().includes('Two of your saves'); turn += 1) await settle(125);
   HUNCH.now = { id: 'h4', body: 'You keep going back to the water. Am I close?', inspirationIds: ['river'], status: 'pending' };
   await settle(1000); await settle(1000);
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   expect(world.container.querySelector('.waka-over--line')?.textContent).toContain('Two of your saves are about leaving somewhere');
   const more = world.container.querySelector<HTMLButtonElement>('.waka-line-more > button');
   expect(more, 'what can be done with it left its page').not.toBeNull();
@@ -244,14 +244,14 @@ it('a newer guess that lands while they say what is closer does not take the que
 
 /* The choice outlived its dot (review, 2026-12-28): answered, and the guess read on its page, the next question was up with no press. */
 it('does not put the next question up by itself after the one they chose was answered', async () => {
-  const review = { id: '66666666-6666-4666-8666-666666666666', text: 'Build a business I can run alone.', kind: 'note', createdAt: '2026-08-01T12:00:00Z', sourceRevision: '3', reviewVersion: 0, memoryExcludedAt: null, reviewAfter: null, attachmentLabel: null, photoId: null, labelType: null };
-  vi.mocked(listInspirationReviews).mockResolvedValue([review] as never);
+  const review = { id: 'pattern-one', statement: 'You like work you can finish alone.', status: 'active', confidence: 80, evidenceCount: 3, lastEvidenceAt: null, locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-08-01T00:00:00Z' };
+  vi.mocked(listClaims).mockResolvedValue({ claims: [review], more: false } as never);
   world = await mountWorld(FACTS); await settle();
   await act(async () => world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[1]!.click()); await settle();
   expect(world.container.querySelector('.jar-pick'), 'the question is not there to choose').not.toBeNull();
-  await act(async () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-pick button')].find(one => one.textContent?.trim() === 'Yes')!.click()); await settle(700);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-under [data-answer="yes"]')!.click()); await settle(700);
   expect(bubble()).toContain('Two of your saves are about leaving somewhere');
-  vi.mocked(listInspirationReviews).mockResolvedValue([{ ...review, id: '77777777-7777-4777-8777-777777777777' }] as never);
+  vi.mocked(listClaims).mockResolvedValue({ claims: [{ ...review, id: 'pattern-two', statement: 'You keep old tools.' }], more: false } as never);
   await act(async () => act_('See where this came from')!.click()); await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-over--line .chat-back-now')!.click()); await settle();
   expect(world.container.querySelectorAll('.jar-char-line-go'), 'no question came, so this proves nothing').toHaveLength(2);

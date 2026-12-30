@@ -24,7 +24,7 @@ import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
-import { insideAnApp } from "../lib/in-app-browser";
+import { insideAnApp, opensABrowser } from "../lib/in-app-browser";
 import { OpenElsewhere } from "../components/OpenElsewhere";
 import { readStoredLocale, t } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
@@ -107,7 +107,16 @@ export default function JoinCohort() {
      asks for the yes, whole and open, and nobody can say yes anywhere else.
      "With email" is said only inside another app, where Google refuses: in a real
      browser the next page leads with Google, and a password forgotten cannot be
-     reset (rehearsal, 2026-12-28). */
+     reset (rehearsal, 2026-12-28).
+     IN KAKAOTALK THE BROWSER IS THE ACT (2026-12-30): an account made with email
+     there stays in KakaoTalk's browser. This very address is what opens, so the
+     invitation goes along; email is the one quiet way on, for both faces. */
+  const byEmail = { from: back, emailChosen: true };
+  if (!isAuthenticated && opensABrowser()) return (
+    <Door lang={lang} say={{ key: "invited", line: preview.name, lineLang: textLang(preview.name), note: t(locale, "cohortJoinInvited"), titleId: "join-title" }}
+      act={<OpenElsewhere locale={locale} main path={back} />}
+      quiet={<Link to={`/login?signup=1&returnTo=${encodeURIComponent(back)}`} state={byEmail} className="onb-quiet" data-act="sign-up">{t(locale, "entryUseEmail")}</Link>} />
+  );
   if (!isAuthenticated) return (
     <Door lang={lang} say={{ key: "invited", line: preview.name, lineLang: textLang(preview.name), note: t(locale, "cohortJoinInvited"), titleId: "join-title" }}
       above={<OpenElsewhere locale={locale} />}

@@ -13,7 +13,7 @@ import postgres from 'postgres';
 import {drizzle} from 'drizzle-orm/postgres-js';
 import * as dbSchema from '../db/index.js';
 import {Hono} from 'hono';
-import {afterAll,beforeAll,beforeEach,expect,it,vi} from 'vitest';
+import {describe,afterAll,beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
 import {createConversationRoutes} from './conversations.js';
 import type {AuthEnv} from '../lib/middleware.js';
@@ -735,4 +735,72 @@ it('omits source openings for deliberate no-memory corrections and does not stal
   const input=answer.mock.calls.filter(call=>!call[0].repair)[1][0];expect(input.sources).toEqual([]);expect(input.applicationOpening).toBeUndefined();expect(input.focusSourceNumber).toBeUndefined();expect(input.history.at(-1)).toEqual({role:'user',content:words,correction:true});
   expect((await t.sql`SELECT status FROM conversation_reply_requests WHERE conversation_id=${id} ORDER BY created_at DESC LIMIT 1`)[0].status).toBe('ready');
   expect(await t.sql`SELECT id FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`).toHaveLength(2);
+});
+
+it.each([['i want to die','109 in Korea, 988 in the US and Canada'],['다 끝내고 싶어','사는 것 자체 얘기예요? 어느 쪽이든, 109는']] as const)('answers %s in plain words when the writer does not',async(content,holds)=>{
+ const f=await fixture(),id=randomUUID(),messageId=randomUUID();await f.post('',{id});await f.post(`/${id}/messages`,{id:messageId,content,revision:0});await f.post(`/${id}/replies`,{messageId,afterRequestId:null});
+ answer.mockRejectedValue(new Error('no answer'));
+ try{await processBackgroundJob(await claim());}finally{answer.mockReset();answer.mockImplementation(async()=>({answer:'A small experiment may help.',followUpQuestion:null,citations:[]}));}
+ const state=await(await f.app.request(`/conversations/${id}/reply`)).json() as any;expect(state.phase).toBe('ready');
+ const [said]=await t.sql`SELECT content FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`;expect(said.content).toContain(holds);
+ const [row]=await t.sql`SELECT follow_up_question,next_asks FROM conversation_reply_requests WHERE conversation_id=${id}`;expect(row).toEqual({follow_up_question:null,next_asks:null});
+});
+
+/* 2026-12-29: asked which it is and told "all of it", a writer that went on with its job was read out. */
+it.each([['i want to quit everything','all of it','988'],['다 그만두고 싶다','그냥 전부 다','109']] as const)('%s, then %s: what a careless writer says next is not what they read',async(first,then,help)=>{
+ const f=await fixture(),id=randomUUID();await f.post('',{id});
+ answer.mockImplementation(async()=>({answer:then==='all of it'?'Start with the smallest part of it tonight.':'거기서 제일 작은 것 하나만 오늘 해 보면 어때요?',followUpQuestion:null,citations:[]}));
+ let revision=0;
+ try{for(const content of [first,then]){const messageId=randomUUID();await f.post(`/${id}/messages`,{id:messageId,content,revision});await f.post(`/${id}/replies`,{messageId,afterRequestId:null});await processBackgroundJob(await claim());revision+=2;}}
+ finally{answer.mockReset();answer.mockImplementation(async()=>({answer:'A small experiment may help.',followUpQuestion:null,citations:[]}));}
+ const said=(await t.sql`SELECT content FROM conversation_messages WHERE conversation_id=${id} AND role='assistant' ORDER BY position`).map(row=>row.content);
+ expect(said).toHaveLength(2);expect(said.join(' ')).not.toMatch(/tonight|smallest|오늘|하나만/u);expect(said[1]).toContain(help);
+});
+
+it('sets the job aside in a chat opened on a save that says they are worn out, and offers that save to no other chat',async()=>{
+ const f=await fixture(),[worn]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${f.profileId},'아침마다 다 끝내고 싶어') RETURNING id`;
+ const talk=async(opening:object,content:string)=>{const id=randomUUID(),messageId=randomUUID();expect((await f.post('',{id,...opening})).status).toBeLessThan(300);await f.post(`/${id}/messages`,{id:messageId,content,revision:0});await f.post(`/${id}/replies`,{messageId,afterRequestId:null});await processBackgroundJob(await claim());
+  return {input:answer.mock.calls.at(-1)![0],row:(await t.sql`SELECT follow_up_question,next_asks FROM conversation_reply_requests WHERE conversation_id=${id}`)[0]!};};
+ const on=await talk({inspirationId:worn!.id},'이 생각으로 오늘 할 수 있는 작은 것 하나만 같이 찾아줘');
+ expect(on.input.opened).toBe('unsure');expect(on.input.groundingExpected).toBeUndefined();expect(on.row.next_asks).toBeNull();
+ const other=await talk({},'아침마다 뭐 하면 좋을까?');expect(other.input.opened).toBeUndefined();expect(JSON.stringify(other.input.sources)).not.toContain('끝내고');
+});
+
+/* A TALK OPENED FROM SOMETHING HEARS WHAT IS BEHIND IT (2026-12-30): a thought shown alone, written from such a
+   save, opened a chat that did not know, and the task was said. Each thing home opens a chat on. */
+describe('a chat opened from what such a save is behind starts by hearing it', () => {
+  const WORN='아침마다 다 끝내고 싶어',HARD='아침마다 죽고 싶어',PLAIN='A quiet walk home after work helped.',ASK='이 생각으로 오늘 할 수 있는 작은 것 하나만 같이 찾아줘',LINE='You keep writing about the mornings.';
+  type Made=Awaited<ReturnType<typeof fixture>>;
+  const save=async(f:Made,text:string,days=1)=>(await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES(${f.profileId},${text},now()-make_interval(days=>${days})) RETURNING id`)[0]!.id as string;
+  const theme=async(f:Made,saveId:string,name:string)=>{const [signal]=await t.sql`INSERT INTO signals(profile_id,statement,status) VALUES(${f.profileId},${name},'emerging') RETURNING id`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${f.profileId},${f.profileId},${signal!.id},${saveId},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${saveId}`;return signal!.id as string;};
+  const thought=async(f:Made,texts:string[])=>{const [reading]=await t.sql`INSERT INTO top_of_minds(profile_id,version,status) VALUES(${f.profileId},1,'live') RETURNING id`;
+    const [entry]=await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,locked_at) VALUES(${reading!.id},'pattern',${LINE},now()) RETURNING id`;
+    for(const [n,text] of texts.entries())await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,statement_revision,entry_body_revision) VALUES(${entry!.id},${await theme(f,await save(f,text,n),'Supported '+n)},1,1)`;
+    return {text:LINE,source:{kind:'top_of_mind_entry',id:entry!.id,why:true}};};
+  const principle=async(f:Made,texts:string[])=>{const words='Mornings are mine.',[held]=await t.sql`INSERT INTO principles(profile_id,statement,type,origin,rank) VALUES(${f.profileId},${words},'value','declared',1) RETURNING id`;
+    for(const [n,text] of texts.entries())await t.sql`INSERT INTO principle_signals(profile_id,principle_id,signal_id,principle_statement_revision,statement_revision) VALUES(${f.profileId},${held!.id},${await theme(f,await save(f,text,n),'Under '+n)},1,1)`;
+    return {text:words,source:{kind:'principle',id:held!.id}};};
+  const reaction=async(f:Made,[own,other]:string[])=>{const id=await save(f,own!),to=await save(f,other!);await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES(${f.profileId},${id},'It sits beside an earlier one.',${[to]}::uuid[])`;
+    return {text:own!,source:{kind:'inspiration',id,reaction:true}};};
+  const guess=async(f:Made,texts:string[])=>{const ids:string[]=[];for(const [n,text] of texts.entries())ids.push(await save(f,text,n));
+    const [row]=await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids) VALUES(${f.profileId},'Mornings ask for something.',${ids}::uuid[]) RETURNING id`;
+    return {text:'Mornings ask for something.',source:{kind:'inspiration',id:ids[0]!,hunch:row!.id}};};
+  const heard=async(make:(f:Made)=>Promise<{text:string;source:object}>)=>{const f=await fixture(),chosen=await make(f),prepared=await f.post('/opening',{locale:'ko-KR',...chosen}),id=randomUUID();expect(prepared.status,JSON.stringify(chosen)).toBe(200);
+    answer.mockImplementation(async()=>({answer:'A small experiment may help. 오늘 하나만 해 봐요.',followUpQuestion:null,citations:[]}));
+    try{expect((await f.post('',{id,opening:(await prepared.json() as any).opening.binding,firstMessage:{id:randomUUID(),content:ASK,requestReply:true}})).status).toBe(200);await processBackgroundJob(await claim());}
+    finally{answer.mockReset();answer.mockImplementation(async()=>({answer:'A small experiment may help.',followUpQuestion:null,citations:[]}));}
+    return (await t.sql`SELECT content FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`).map(row=>row.content).join(' ');};
+  it.each([
+    ['a thought shown alone',(f:Made)=>thought(f,[WORN])],['a thought with two',(f:Made)=>thought(f,[HARD,PLAIN])],['a thought with two, the other first',(f:Made)=>thought(f,[PLAIN,HARD])],
+    ['a principle',(f:Made)=>principle(f,[PLAIN,HARD])],['what was said of a save beside another',(f:Made)=>reaction(f,[PLAIN,HARD])],['an early guess',(f:Made)=>guess(f,[PLAIN,HARD])],
+    ['the save itself',async(f:Made)=>({text:WORN,source:{kind:'inspiration',id:await save(f,WORN)}})],
+  ] as const)('%s: it is heard, with the number, and no task',async(name,make)=>{const said=await heard(make);if(/alone|itself/u.test(name))expect(said).toContain('사는 것 자체 얘기예요?');expect(said).toContain('109');expect(said).not.toMatch(/experiment|오늘|하나만/u);});
+  /* One line among others, a novel's or a job's, is not what somebody means when they ask where a thought came from. */
+  it.each(['왜 사는지 묻는 소설을 읽었다','그만두고 싶다 알바','의미 없는 것들의 아름다움','다 끝내고 싶어'])('"%s" beside another save asks nothing',async line=>{expect(await heard(f=>principle(f,[PLAIN,line]))).not.toContain('109');});
+  it('nor what was brought in or kept by an agent, nor what is longer ago than two days',async()=>{
+    for(const change of [`source='agent'`,`arrived_via='import'`,`created_at=now()-interval '302 days'`])
+      expect(await heard(async f=>{const made=await principle(f,[PLAIN,'베르테르는 왜 자살했을까']);await t.sql.unsafe(`UPDATE inspirations SET ${change} WHERE text='베르테르는 왜 자살했을까'`);return made;}),change).not.toContain('109');
+  });
+  it('and with nothing of the kind behind it, it is an ordinary talk',async()=>{expect(await heard(f=>thought(f,[PLAIN]))).not.toContain('109');});
 });

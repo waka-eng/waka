@@ -48,6 +48,7 @@ jobs:
       VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST_PRODUCTION }}
       WAKA_GENERATION_PROVIDER: ${{ vars.WAKA_GENERATION_PROVIDER_PRODUCTION || 'openai' }}
       WAKA_SIGNUP_ADMISSION: ${{ vars.WAKA_SIGNUP_ADMISSION_PRODUCTION || 'closed' }}
+      WAKA_REPORT: ${{ vars.WAKA_REPORT_PRODUCTION || '0' }}
       WAKA_ASKED_BEFORE: ${{ vars.WAKA_ASKED_BEFORE_PRODUCTION || '0' }}
       WAKA_NEW_FROM_OLD: ${{ vars.WAKA_NEW_FROM_OLD_PRODUCTION || '0' }}
       WAKA_PRODUCTION_PREPARED_QUERIES: ${{ vars.WAKA_PRODUCTION_PREPARED_QUERIES || '1' }}
@@ -58,6 +59,7 @@ jobs:
       WAKA_OPERATIONS_ALERT_TOPIC_ARN: ${{ vars.WAKA_OPERATIONS_ALERT_TOPIC_ARN_PRODUCTION }}
       WAKA_ALERT_SNS_TOPIC_ARN: ${{ vars.WAKA_ALERT_SNS_TOPIC_ARN_PRODUCTION }}
       WAKA_ADMIN_HUB: ${{ vars.WAKA_ADMIN_HUB_PRODUCTION }}
+      WAKA_COHORTS: ${{ vars.WAKA_COHORTS_PRODUCTION }}
     name: SST deploy waka.im
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -156,6 +158,9 @@ jobs:
           fi
 
       - name: Validate explicit stage options
+        env:
+          WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_PRODUCTION }}
+          WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_PRODUCTION }}
         run: node scripts/validate-stage-options.mjs
 
       - name: Verify separate configured database targets
@@ -181,6 +186,7 @@ jobs:
           SST_SECRET_DiscordWebhookUrl: ${{ secrets.WAKA_DISCORD_WEBHOOK_URL }}
           SST_SECRET_TurnstileSecret: ${{ vars.WAKA_SIGNUP_ADMISSION_PRODUCTION == 'turnstile' && secrets.TURNSTILE_SECRET_PRODUCTION || '' }}
           WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_PRODUCTION }}
+          WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_PRODUCTION }}
         run: node scripts/preview-production.mjs
 
       - name: Save sanitized infrastructure preview
@@ -295,6 +301,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
           WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_PRODUCTION }}
+          WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_PRODUCTION }}
         run: pnpm sst deploy --stage "$SST_STAGE"
 
       - name: Connect Route53 production domain

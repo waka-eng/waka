@@ -61,7 +61,7 @@ const bubble = () => world!.container.querySelector('.waka-intro-bubble')?.textC
 const scene = () => world!.container.querySelector('.waka-intro-scene');
 const page = () => document.body.textContent ?? '';
 const press = async (label: string) => {
-  const button = [...document.body.querySelectorAll<HTMLButtonElement>('.waka-intro-bubble .jar-char-bubble-act, .waka-intro-act, .waka-intro-end, .waka-surface-back')]
+  const button = [...document.body.querySelectorAll<HTMLButtonElement>('.waka-under .jar-char-bubble-act, .waka-intro-act, .waka-intro-end, .waka-surface-back')]
     .find(b => b.textContent === label || b.getAttribute('aria-label') === label);
   expect(button, `no "${label}" to press`).toBeTruthy();
   await act(async () => button!.click()); await settle();

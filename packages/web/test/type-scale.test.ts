@@ -618,7 +618,7 @@ describe("one typeface", () => {
   it("no stylesheet spells a font stack outside the token definitions", () => {
     const literal: string[] = [];
     for (const file of sheets) {
-      if (file === "fonts.css" || file === "font-files.css") continue;
+      if (file === "fonts.css" || file === "font-files.css" || file === "first-face.css") continue;
       let css = read(file);
       if (DEFINES[file]) css = css.replace(DEFINES[file]!, "");
       /* every `font-family` is a token or `inherit` */
@@ -653,8 +653,18 @@ describe("one typeface", () => {
     expect(0.92 * adjust).toBeCloseTo(0.8643, 3);
     const lines = (face: string) => ['ascent', 'descent'].map((edge) => Number(new RegExp(`${edge}-override: ([\\d.]+)%`).exec(face)![1]));
     lines(faces[1]!).forEach((edge, at) => expect(edge * adjust).toBeCloseTo(lines(faces[0]!)[at]!, 1));
+    /* the first screen's own letters (`scripts/cut-hello.py`): the same face, cut
+       from the same file, under the second name of `--waka-face`, and each only
+       for the letters it holds */
+    const cut = [...read("first-face.css").matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]!);
+    expect(cut).toHaveLength(2);
+    for (const face of cut) {
+      expect(face).toMatch(/font-family: Pretendard;/);
+      expect(face).toMatch(/src: url\("\.\.\/fonts\/(?:first|next)-face\.woff2"\)/);
+      expect(face).toMatch(/unicode-range: U\+/);
+    }
     /* no other stylesheet declares a face or imports one */
-    for (const file of sheets) if (!/^font(?:s|-files)\.css$/.test(file)) expect(read(file), `${file} loads a font`).not.toMatch(/@font-face|@import[^;]*(?:font|pretendard)/i);
+    for (const file of sheets) if (!/^(?:font(?:s|-files)|first-face)\.css$/.test(file)) expect(read(file), `${file} loads a font`).not.toMatch(/@font-face|@import[^;]*(?:font|pretendard)/i);
     /* nothing is asked of another host, by the page or by a script */
     const html = readFileSync(resolve(HERE, "../index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, " ");
     expect(html).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net/);
@@ -665,7 +675,7 @@ describe("one typeface", () => {
       expect(link, "a font preload without crossorigin is fetched twice").toMatch(/\bcrossorigin\b/);
     }
     expect(Object.keys(JSON.parse(readFileSync(resolve(HERE, "../package.json"), "utf8")).dependencies).filter((name) => /font|pretendard/i.test(name))).toEqual(["pretendard"]);
-    expect(readFileSync(resolve(SRC, "main.tsx"), "utf8")).toMatch(/^import "\.\/styles\/fonts\.css";$\n^void import\("\.\/styles\/font-files\.css"\)/m);
+    expect(readFileSync(resolve(SRC, "main.tsx"), "utf8")).toMatch(/^import "\.\/styles\/fonts\.css";$\n^void .*\bimport\("\.\/styles\/font-files\.css"\)/m);
   });
 
   it("no script names a face except the one file that holds it", () => {

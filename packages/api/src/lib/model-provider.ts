@@ -109,6 +109,8 @@ export interface SignalCandidate {
 
 export interface SignalCandidateExtractionResult {
   statements: SignalCandidate[];
+  /** It speaks of something WAKA leaves alone (`tender.ts`). Null or absent: it did not answer. */
+  tender?: boolean | null;
   /**
    * WHAT THIS CAPTURE IS ABOUT, in a word or two — or null when nothing fits.
    *
@@ -263,6 +265,9 @@ export interface TopOfMindSynthesisInput {
    * written from. Absent on legacy callers, which then read statements only.
    */
   saves?: Array<{ id: string; savedAt: Date; signalIds: string[]; material: string }>;
+  /** Of `saves`, the ones nobody has judged yet (`tender-in-reading.ts`): the reply also says, by place in
+   * this list from 1, which of them are to be left alone. Only the first draft of a reading carries it. */
+  toJudge?: string[];
   /**
    * DISTANT SAVES THAT MEET (insight goal, phase 4): pairs and triads of
    * saves far apart in context or in time that share one concrete hook,
@@ -320,6 +325,8 @@ export interface TopOfMindSynthesisResult {
   noChange?: boolean;
   /** The saves the writer says its lead rests on. The caller checks every id. */
   leadSaveIds?: string[];
+  /** Numbers of `toJudge`, from 1. Absent: it did not say, and nothing is judged. */
+  leaveAlone?: number[];
 }
 
 /** Independent publication review, using only this profile's current sources. */
@@ -743,6 +750,8 @@ export interface SaveReactionInput {
   namesWords?: true;
 }
 export interface SaveReactionResult {
+  /** It speaks of something WAKA leaves alone (`tender.ts`): `line` is empty then, and nothing is said. Null: it did not answer. */
+  tender?: boolean | null;
   line: string;
   /** The words of this save, and of the first it cites, the line stands on. Only when asked for. */
   on?: { own: string; other: string };
@@ -809,6 +818,8 @@ export interface ConversationReplyInput {
       2026-10-15, and the prompt is byte-identical for them. 'agent' reads
       only the agent's memory; 'both' reads both, each source marked `owner`. */
   perspective?:Exclude<ConversationPerspective,'mine'>;
+  /** The save this chat was opened on says they may not want to live, or may (`weary-words.ts`). */
+  opened?:'plain'|'unsure';
   history:Array<{role:'user'|'assistant';content:string;correction?:boolean}>;
   /** `savedAgo` ("months ago"): an inspiration saved three weeks or more
       before the latest message, so the reply can bring it back as an echo. */
@@ -825,8 +836,10 @@ export interface ConversationReplyInput {
 }
 export const CONVERSATION_REPLY_OUTPUT_TOKENS=1200;
 /** `kind` 'decline': the message asked for something outside thinking with
-    their saves, and the answer is one short line that brings it back. */
-export interface ConversationReplyResult {kind?:'reply'|'decline';answer:string;followUpQuestion:string|null;citations:Array<{sourceNumber:number;quote:string}>;
+    their saves, and the answer is one short line that brings it back.
+    'care': the writer heard that they may not want to live, listed words or
+    not (`weary-words.ts`); every rule about leading a talk steps aside. */
+export interface ConversationReplyResult {kind?:'reply'|'decline'|'care';answer:string;followUpQuestion:string|null;citations:Array<{sourceNumber:number;quote:string}>;
   /** What the PERSON might ask WAKA next; only under a reply that asks them nothing. */
   nextAsks?:string[]}
 /** THE OPENING QUESTION (founder, 2026-12-26): what the chat was opened from

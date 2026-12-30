@@ -1,5 +1,5 @@
 {
-  "id": "9a440ac2-f59b-4940-a6bc-9cd6df9a7fd6",
+  "id": "1a80c2d3-c5a1-48fa-a7c4-8261f1f2b0cd",
   "prevId": "0e1d1c05-325a-486e-ba8f-93334fe33767",
   "version": "7",
   "dialect": "postgresql",
@@ -13270,9 +13270,27 @@
           "primaryKey": false,
           "notNull": false
         },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "dealt_at": {
           "name": "dealt_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "act": {
+          "name": "act",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dealt_by": {
+          "name": "dealt_by",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -13328,6 +13346,32 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "people_reports_chat_id_people_chats_id_fk": {
+          "name": "people_reports_chat_id_people_chats_id_fk",
+          "tableFrom": "people_reports",
+          "tableTo": "people_chats",
+          "columnsFrom": [
+            "chat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "people_reports_dealt_by_profiles_id_fk": {
+          "name": "people_reports_dealt_by_profiles_id_fk",
+          "tableFrom": "people_reports",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "dealt_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -13337,8 +13381,52 @@
         "people_reports_shape": {
           "name": "people_reports_shape",
           "value": "\"people_reports\".\"reason\" IN ('unkind', 'pushing', 'minor', 'scam', 'other') AND (\"people_reports\".\"words\" IS NULL OR char_length(\"people_reports\".\"words\") BETWEEN 1 AND 500) AND (\"people_reports\".\"dealt_at\" IS NULL OR \"people_reports\".\"copy\" IS NULL)"
+        },
+        "people_reports_acts": {
+          "name": "people_reports_acts",
+          "value": "(\"people_reports\".\"dealt_at\" IS NULL) = (\"people_reports\".\"act\" IS NULL) AND (\"people_reports\".\"act\" IS NULL OR \"people_reports\".\"act\" IN ('nothing', 'ended', 'stopped')) AND (\"people_reports\".\"dealt_by\" IS NULL OR \"people_reports\".\"act\" IS NOT NULL)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.people_stopped": {
+      "name": "people_stopped",
+      "schema": "",
+      "columns": {
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "people_stopped_profile_id_profiles_id_fk": {
+          "name": "people_stopped_profile_id_profiles_id_fk",
+          "tableFrom": "people_stopped",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.people_tellings": {
@@ -17934,161 +18022,6 @@
           "value": "(\"broadcast_lists\".\"status\" = 'draft' AND \"broadcast_lists\".\"published_at\" IS NULL AND \"broadcast_lists\".\"archived_at\" IS NULL) OR (\"broadcast_lists\".\"status\" = 'published' AND \"broadcast_lists\".\"published_at\" IS NOT NULL AND \"broadcast_lists\".\"archived_at\" IS NULL) OR (\"broadcast_lists\".\"status\" = 'archived' AND \"broadcast_lists\".\"archived_at\" IS NOT NULL)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.admin_analytics_snapshots": {
-      "name": "admin_analytics_snapshots",
-      "schema": "",
-      "columns": {
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cohorts_on": {
-          "name": "cohorts_on",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "computed_at": {
-          "name": "computed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "admin_analytics_snapshots_pk": {
-          "name": "admin_analytics_snapshots_pk",
-          "columns": [
-            "day",
-            "cohorts_on"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.admin_directory_reads": {
-      "name": "admin_directory_reads",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "actor_profile_id": {
-          "name": "actor_profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "filter": {
-          "name": "filter",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cohort_id": {
-          "name": "cohort_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "had_query": {
-          "name": "had_query",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "result_count": {
-          "name": "result_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "admin_directory_reads_read_at_idx": {
-          "name": "admin_directory_reads_read_at_idx",
-          "columns": [
-            {
-              "expression": "read_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "admin_directory_reads_actor_idx": {
-          "name": "admin_directory_reads_actor_idx",
-          "columns": [
-            {
-              "expression": "actor_profile_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "read_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "admin_directory_reads_actor_profile_id_profiles_id_fk": {
-          "name": "admin_directory_reads_actor_profile_id_profiles_id_fk",
-          "tableFrom": "admin_directory_reads",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "actor_profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     }
   },

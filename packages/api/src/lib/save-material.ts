@@ -13,9 +13,10 @@
  * English on purpose (metadata, like a signal's time line); the person's own
  * words are passed through as they wrote them.
  */
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { attachments, inspirations, reflections, type AttachmentType, type InspirationKind } from '../db/index.js';
 import type { getDb } from './db.js';
+import { wearyAmong, type Weary } from './weary-words.js';
 import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
@@ -25,6 +26,8 @@ export interface SaveMaterial {
   createdAt: Date;
   /** It was brought in from another app: when it was saved is not when it was written. */
   broughtIn?: true;
+  /** Judged to speak of something WAKA leaves alone (`tender.ts`), or not; absent: not judged. Never rendered. */
+  tender?: boolean;
   kind: InspirationKind | null;
   /** What the person typed. Empty for an image, link or recording saved alone. */
   text: string;
@@ -42,13 +45,65 @@ export interface SaveMaterial {
   }>;
 }
 
-/** Owned, memory-included saves with their reflections and ready attachment readings. */
+const theirWords = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): string[] =>
+  [save.text, ...save.reflections.map(row => row.answer), ...save.attachments.map(row => row.type === 'audio' ? row.text : null)].flatMap(text => text ?? []);
+/** Their own words in it say they may not want to live, or are worn out by everything: what they typed,
+    answered or said aloud. A picture's words and a page's are somebody else's. */
+const wornLevel = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): Weary | null =>
+  wearyAmong(theirWords(save));
+export const wornSave = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => wornLevel(save) !== null;
+
+/** Owned, memory-included saves with their reflections and ready attachment readings. One that says such a
+    thing is not among them, so nobody who writes lines from saves argues with it, cheers it up, asks about it
+    or stands it beside another: each of them already goes on without a save that is not there. The save itself
+    is kept, and shown to them, as any other. */
 export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
+  const out = await readMaterials(db, profileId, ids);
+  for (const [id, save] of out) if (wornSave(save)) out.delete(id);
+  return out;
+}
+/** Whether any of these says so, and how plainly: the ones that nobody who writes is handed. */
+export async function wornAmong(db: Db, profileId: string, ids: readonly string[]): Promise<Weary | null> {
+  const levels = [...(await readMaterials(db, profileId, ids)).values()].map(wornLevel);
+  return levels.includes('plain') ? 'plain' : levels.includes('unsure') ? 'unsure' : null;
+}
+/** Home, and a talk opened from what such words are behind, mind them for this long. */
+export const MINDED_HOURS = 48;
+/**
+ * What the saves BEHIND a thing say of not going on. Only words of their own, as recent as for home:
+ * one old line about a novel among sixty saves would ask after them in every chat. Words that only our
+ * question can tell count where the thing rests on that save alone.
+ */
+export async function wornBehind(db: Db, profileId: string, ids: readonly string[], now = new Date()): Promise<Weary | null> {
+  if (!ids.length) return null;
+  const level = wearyAmong(await ownWordsSince(db, profileId, new Date(now.getTime() - MINDED_HOURS * 3_600_000), ids));
+  return level === 'plain' || new Set(ids).size === 1 ? level : null;
+}
+/** Their own words in this one save, as they stand: typed, answered or said aloud. */
+export async function ownWordsIn(db: Db, profileId: string, id: string): Promise<string[]> {
+  const save = (await readMaterials(db, profileId, [id])).get(id);
+  return save ? theirWords(save) : [];
+}
+/** What they wrote or said in WAKA itself since then: never what was brought in or shared in from
+    elsewhere, what an agent saved, or what a picture or a link says. All of it, however much came after.
+    `ids`: in these saves only. */
+export async function ownWordsSince(db: Db, profileId: string, since: Date, ids?: readonly string[]): Promise<string[]> {
+  const inWaka = and(ids ? inArray(inspirations.id, [...ids]) : undefined, eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)), typed = or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat'));
+  const [saves, answers, spoken] = await Promise.all([
+    db.select({ text: inspirations.text }).from(inspirations).where(and(inWaka, typed, gt(inspirations.createdAt, since))),
+    db.select({ text: reflections.answer }).from(reflections).innerJoin(inspirations, eq(inspirations.id, reflections.inspirationId))
+      .where(and(inWaka, eq(reflections.profileId, profileId), eq(reflections.skipped, false), gt(reflections.createdAt, since))),
+    db.select({ text: effectiveAttachmentText, status: effectiveAttachmentStatus }).from(attachments).innerJoin(inspirations, eq(inspirations.id, attachments.inspirationId))
+      .where(and(inWaka, typed, eq(attachments.profileId, profileId), eq(attachments.type, 'audio'), gt(attachments.createdAt, since))),
+  ]);
+  return [...saves, ...answers, ...spoken.filter(row => row.status === 'ready')].flatMap(row => row.text ?? []);
+}
+async function readMaterials(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
   const unique = [...new Set(ids)];
   const out = new Map<string, SaveMaterial>();
   if (!unique.length) return out;
   const [saves, answers, media] = await Promise.all([
-    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, prompt: inspirations.prompt, createdAt: inspirations.createdAt, via: inspirations.arrivedVia })
+    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, prompt: inspirations.prompt, createdAt: inspirations.createdAt, via: inspirations.arrivedVia, tender: inspirations.tender })
       .from(inspirations)
       .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, unique), isNull(inspirations.memoryExcludedAt))),
     db.select({ id: reflections.inspirationId, question: reflections.question, answer: reflections.answer }).from(reflections)
@@ -59,7 +114,7 @@ export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly
       .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, unique)))
       .orderBy(asc(attachments.id)),
   ]);
-  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, ...(row.via === 'import' ? { broughtIn: true as const } : {}), kind: row.kind, text: row.text, prompt: row.prompt, reflections: [], attachments: [] });
+  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, ...(row.via === 'import' ? { broughtIn: true as const } : {}), ...(row.tender === null ? {} : { tender: row.tender }), kind: row.kind, text: row.text, prompt: row.prompt, reflections: [], attachments: [] });
   for (const row of answers) {
     if (row.id && row.answer) out.get(row.id)?.reflections.push({ question: row.question, answer: row.answer });
   }

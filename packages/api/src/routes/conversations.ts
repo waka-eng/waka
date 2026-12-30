@@ -1,3 +1,4 @@
+import {talkIsWeary} from '../lib/still-days.js';
 import { databaseSqlState, safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import {conversationOpeningSchema,openingSelectionSchema,openingIdentity,prepareConversationOpening,projectConversationOpening,resolveConversationOpening} from '../lib/conversation-opening.js';
 import {chargeChatRequest,ChatRateLimitError} from '../lib/chat-rate-limit.js';
@@ -8,6 +9,7 @@ import {and,asc,desc,eq,gte,isNotNull,isNull,sql} from 'drizzle-orm';
 import {attachments,conversationMessages,conversationPerspectiveValues,conversationReplyRequests,conversations,inspirationConversationOrigins,inspirations,principles,profiles} from '../db/index.js';
 import {getDb} from '../lib/db.js';
 import {listedConversation,profileHasStandingChat} from '../lib/conversation-stands.js';
+import {lastTalk} from '../lib/last-talk.js';
 import {requireAuth,humanSessionsOnly,type AuthEnv} from '../lib/middleware.js';
 import {resolveTargetProfile} from './inspirations-tenancy.js';
 import {profileQuerySchema} from './inspirations-validation.js';
@@ -97,7 +99,7 @@ async function readConversation(db:Reader,profileId:string,id:string,window?:Mes
   const [shown,[initialPrinciple],[initialInspiration],saved,topic,memory,opening,asked,media]=await together(()=>messages,()=>principle,()=>pinned,()=>savedFrom,()=>topicOf,()=>conversationMemory(db,profileId,row),()=>projectConversationOpening(db,profileId,row.opening,{oneSnapshot}),()=>row.revision>1?requestsFor(db,profileId,id):undefined,
     ()=>readMessageAttachments(db,profileId,id));
   const told=await projectConversationMessages(db,profileId,id,shown,memory,asked,media);
-  return {...row,opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration?namedPin(initialInspiration):null,messages:told.map(message=>({...message,savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
+  return {...row,...(talkIsWeary(shown)?{still:true as const}:{}),opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration?namedPin(initialInspiration):null,messages:told.map(message=>({...message,savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
   });
 }
 /** The save a chat stands under. Only a link, it is `called` what the link calls
@@ -188,6 +190,8 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
     const rows=found.slice(0,limit).map(row=>{const {phrase,...rest}=row as typeof row&{phrase?:boolean};return phrase===false?{...rest,foundBy:'words' as const}:rest;});
     return c.json({profileId,conversations:rows,more:found.length>limit,...conversationCapabilities()});
   });
+  /* The one talk WAKA may ask to go on with, or none (`last-talk.ts`). */
+  routes.get('/last',async c=>c.json({profileId:c.get('conversationProfileId'),last:await lastTalk(database(),c.get('conversationProfileId'))}));
   routes.post('/opening',async c=>{
     const input=z.union([openingSelectionSchema,z.object({binding:conversationOpeningSchema}).strict()]).safeParse(await c.req.json().catch(()=>null));
     if(!input.success)return c.json({error:'Invalid conversation opening'},400);

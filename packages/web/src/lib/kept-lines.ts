@@ -28,7 +28,7 @@ import type { InspirationDetail } from './data';
 export type KeptSave = { owner: string; id: string; text: string; /** The person's own words; `text` may be a label such as Photo. */ own: string;
   attachments: InspirationDetail['attachments']; /** Its "Saved" says that what waited is saved. */ came?: true };
 export type KeptLine = KeptSave & { /** Which saying of it this is: the same save may be said twice. */ beat: number;
-  moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true;
+  moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true; /** The server asks for quiet over it: "Saved", and none of their words back. */ quiet?: true;
   /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string };
 export type KeptKey = `kept:${string}`;
 export const keptKey = (line: { id: string }): KeptKey => `kept:${line.id}`;
@@ -44,10 +44,6 @@ export function useKeptLines(state: { owner: string | null; profileId: string | 
   const [all, setAll] = useState<KeptLine[]>([]);
   const now = useRef(all);
   const beats = useRef(0);
-  /** Whose run of saves with nothing like them has been told so. Said of each one,
-      "nothing like this yet" stopped being news and became a refrain (2026-12-29):
-      once read, the next ones are only "Saved", until something else is said. */
-  const toldFirst = useRef<string | null>(null);
   const saying = useRef(state.saying); saying.current = state.saying;
   const profile = useRef(state.profileId); profile.current = state.profileId;
   const change = useCallback((next: (lines: KeptLine[]) => KeptLine[]) => { const to = next(now.current); if (to !== now.current) { now.current = to; setAll(to); } }, []);
@@ -59,8 +55,6 @@ export function useKeptLines(state: { owner: string | null; profileId: string | 
   /** Whether a line is being read or awaited: nothing that comes by itself is said over it. */
   const holds = useCallback(() => now.current.some(row => stands(row) || waits(row)), []);
   const seen = useCallback((id: string, day: string) => {
-    const line = now.current.find(row => row.id === id);
-    if (line?.moment) toldFirst.current = line.moment.kind === 'first' ? line.owner : null;
     change(lines => lines.some(row => row.id === id && !row.seenOn) ? lines.map(row => row.id === id ? { ...row, seenOn: row.seenOn ?? day } : row) : lines);
   }, [change]);
   const passDay = useCallback((day: string) => { change(lines => lines.filter(row => waits(row) || stands(row) && (!row.seenOn || row.seenOn >= day))); return now.current.length > 0; }, [change]);
@@ -91,8 +85,8 @@ export function useKeptLines(state: { owner: string | null; profileId: string | 
       const show = (over: boolean) => {
         if (!live) return;
         const done = over || Boolean(answer && momentSettled(answer));
-        const found = savedMoment(answer, over, media, waited), moment = found?.kind === 'first' && toldFirst.current === line.owner ? null : found;
-        change(rows => rows.map(row => row.beat !== beat ? row : { ...row, moment, done, ...(done && !saying.current() ? { after: true as const } : {}) }));
+        const moment = savedMoment(answer, over, media, waited);
+        change(rows => rows.map(row => row.beat !== beat ? row : { ...row, moment, done, ...(answer?.phase === 'none' && answer.still ? { quiet: true as const } : {}), ...(done && !saying.current() ? { after: true as const } : {}) }));
       };
       for (const wait of [...reactionLooks(media), null]) {
         try { answer = await ask(line.id); misses = 0; } catch { misses += 1; }

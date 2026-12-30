@@ -18,7 +18,9 @@
  * gone state in this file exactly as it did for the founder. Every reply
  * word is synthetic; no model is reached. `components/Companion` is the shipped one with
  * its `look` noted as it is drawn (jsdom paints no eyes). The stylesheet and Home's source
- * are read from disk, unmocked. */
+ * are read from disk, unmocked.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA. */
+import { underWaka } from './helpers/under-waka';
 import {act} from 'react';
 import {readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -102,7 +104,7 @@ describe('a chat act stands only under a thought, in the words of its next move 
     expect(acts.map(row=>row.textContent)).toEqual([ASKS[0]]);await act(async()=>acts[0]!.click());expect(press).toHaveBeenCalledTimes(1);
   });
   it('no bubble says the bare "Chat about this", and none says a stock invitation or a guess no save said',()=>{
-    const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/LinePage.tsx','../src/components/PrinciplesGround.tsx','../src/components/InspirationReviewCard.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
+    const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/LinePage.tsx','../src/components/PrinciplesGround.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
     for(const source of bubbles)expect(source).not.toContain("'worldTalkAboutThis'");
     expect(home).not.toContain('worldTalkAboutThis');expect(en).not.toHaveProperty('worldTalkAboutThis');
     /* NOR ONE QUESTION UNDER EVERY THOUGHT (founder, 2026-12-28: "이게 안 맞을때도
@@ -129,12 +131,12 @@ describe('the chat already begun on a line is the one a press goes back to',()=>
 
 describe('the gone state, when it honestly happens',()=>{
   const goneSave={locale:'ko-KR' as const,text:'지운 메모',source:{kind:'inspiration' as const,id:'55555555-5555-4555-8555-555555555555'}};
-  it('is the creature with one sentence in its bubble and the way on at the bubble’s foot; what was typed stays',async()=>{
+  it('is the creature with one sentence in its bubble and the way on under it; what was typed stays',async()=>{
     await open(goneSave,{quote:'지운 메모'},'ko-KR');
     const gone=host.querySelector('.chat-creature[data-gone] .chat-creature-says.chat-gone')!;
     expect(gone,'the gone state is not the creature’s to say').toBeTruthy();
     expect(gone.querySelector('.chat-gone-line')?.textContent).toBe('그 내용은 바뀌었거나 지워졌어요.');
-    const acts=[...gone.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')];
+    const acts=underWaka(host);
     expect(acts.map(act=>act.textContent)).toEqual(['그냥 대화하기']);
     expect(host.querySelectorAll('.chat-reply-status:not(.sr-only)').length,'the grey line is still there as well').toBe(0);
     await type('적어 둔 말');
@@ -190,7 +192,8 @@ describe('the chat a line opens',()=>{
     await open(lineSelection,{ask:LINE,asks:ASKS});expect(looked.now).toBeNull();
     await type('half a th');expect(looked.now,'it looks at words it does not have').toBeNull();
     await type('');await act(async()=>host.querySelectorAll<HTMLButtonElement>('.chat-ask')[1]!.click());await tick(0);
-    expect(looked.now!.x).toBeGreaterThan(0);expect(looked.now!.y).toBeGreaterThan(0);
+    /* REPLACES "a row down" (2026-12-29): WAKA has come over, so what they said is a row up from it. */
+    expect(looked.now!.x).toBeGreaterThan(0);expect(looked.now!.y).toBeLessThan(0);
   });
   it('and faces them again when it answers',async()=>{
     const said={id:'m1',profileId:scope.profileId,conversationId:chatId,position:1,role:'user',content:'Which one?',createdAt:'2026-12-28T00:00:00Z'};
@@ -316,7 +319,9 @@ describe('a new chat opens on something WAKA brings',()=>{
     expect(home).toMatch(/Number\(Boolean\(b\.asks\?\.length\)\) - Number\(Boolean\(a\.asks\?\.length\)\)/);
     expect(home).toContain("chatOn({}, own.id)");
     expect(home).toMatch(/!passedOver\.current\.has\(row\.body\) && !chatOnEntryNow\(row\)/);
-    expect(home).toMatch(/if \(next\) \{ chatOnEntry\(next, undefined, true\); return; \}/);expect(home).toMatch(/own\.id\); \} else openTalk\(null\)/);
+    expect(home).toMatch(/if \(next\) \{ chatOnEntry\(next, undefined, true\); return; \}/);
+    /* Then the last talk, asked about, and only then the silent page (2026-12-29, `talk-goes-on`). */
+    expect(home.indexOf('talk: lastTalk.id')).toBeGreaterThan(home.indexOf('chatOnEntry(next, undefined, true)'));expect(home).toContain('if (another) chatOn({ empty: true }); else openTalk(null); };');
     await open(undefined);expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();expect(asked()).toEqual([]);expect(host.querySelector('.chat-lead-another')).toBeNull();
   });
   it('the questions stand on the person’s side in the bar’s column, big enough for a thumb',()=>{

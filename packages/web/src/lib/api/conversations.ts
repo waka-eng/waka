@@ -1,13 +1,14 @@
 import {isOpeningView,type ConversationOpening,type ConversationOpeningView,type OpeningSelection} from '../conversation-opening';
 import {ApiError,apiPath,deleteJson,getJson,postJson} from './http';
+import {mayBeStill,wordsChanged} from '../still-days';
 import {noteChatStands} from '../chat-stands';
 import {forgetChat} from '../chat-subjects';
 import {isApiMessageAttachment,type ApiMessageAttachment} from './attachments';
 export type ConversationSourceKind='principle'|'top_of_mind_entry'|'inspiration';
-export interface ApiConversationMessage{id:string;profileId:string;conversationId:string;position:number;role:'user'|'assistant';content:string;createdAt:string;correctsMessageId?:string|null;savedInspirationIds?:string[];followUpQuestion?:string|null;/** What the person might ask next, under a reply that asks them nothing. */nextAsks?:string[];memoryChanged?:boolean;replyRequestId?:string|null;
+export interface ApiConversationMessage{id:string;profileId:string;conversationId:string;position:number;role:'user'|'assistant';content:string;createdAt:string;/** "ㅇㅇ", "그냥 잘래": there is nothing in it to save. */onlyAnswer?:true;correctsMessageId?:string|null;savedInspirationIds?:string[];followUpQuestion?:string|null;/** What the person might ask next, under a reply that asks them nothing. */nextAsks?:string[];memoryChanged?:boolean;replyRequestId?:string|null;
   /** Photos and files sent with a user message (`attachmentIds`); [] when none. Open one with `fetchAttachmentUrl(id)`. A message may be attachments only: `content` is then ''. */
   attachments?:ApiMessageAttachment[];citations?:Array<{index:number;kind:ConversationSourceKind;id:string;available:boolean;preview?:string;photoId?:string;historical?:boolean;recordedAt?:string}>}
-export interface ApiConversation{opening?:ConversationOpeningView|null;id:string;profileId:string;revision:number;perspective?:'mine'|'agent'|'both';agentProfileId?:string|null;createdAt:string;updatedAt:string;messages:ApiConversationMessage[];messageWindowStart?:number;preview?:string;generationEnabled?:boolean;initialPrinciple?:{id:string;statement:string;state:string}|null;
+export interface ApiConversation{/** They wrote of not going on: nothing here is offered to save. */still?:true;opening?:ConversationOpeningView|null;id:string;profileId:string;revision:number;perspective?:'mine'|'agent'|'both';agentProfileId?:string|null;createdAt:string;updatedAt:string;messages:ApiConversationMessage[];messageWindowStart?:number;preview?:string;generationEnabled?:boolean;initialPrinciple?:{id:string;statement:string;state:string}|null;
   /* WHAT THIS CONVERSATION IS PINNED TO. Founder: "user can pick an
      inspiration on the right ... and then when the user specifically brings
      that up then the agent can read it." The server pins it into the reply's
@@ -45,10 +46,17 @@ function checked(body:{conversation:ApiConversation;generationEnabled:boolean},p
   // A message's attachments are its own: right conversation, right message, never staged once sent, at most six.
   if(row.messages.some(message=>message.attachments!==undefined&&(!Array.isArray(message.attachments)||message.attachments.length>6||
     message.attachments.some(item=>!isApiMessageAttachment(item)||item.conversationId!==id||item.messageId!==message.id||item.staged))))throw invalid();
+  if(row.still===true)mayBeStill(profile);
   return {...row,generationEnabled:body.generationEnabled};
 }
 /** `page`: so many of them, after the last one already listed. `more` is absent from a server that sends them all. */
 export async function listConversations(profile:string,signal?:AbortSignal,query='',page?:{limit:number;before?:string}){const body=await getJson<{profileId:string;conversations:ConversationSummary[];generationEnabled:boolean;more?:boolean}>(path(profile)+(query.trim()?`&q=${encodeURIComponent(query.trim())}`:'')+(page?`&limit=${page.limit}${page.before?`&before=${encodeURIComponent(page.before)}`:''}`:''),'Could not load conversations.',signal);if(body?.profileId!==profile||typeof body.generationEnabled!=='boolean'||!Array.isArray(body.conversations)||body.conversations.length>100||body.conversations.some(row=>row.profileId!==profile||typeof row.id!=='string'||typeof row.preview!=='string'))throw invalid();return body;}
+/** The talk WAKA may ask to go on with, and when they last said something in it. None after a hard one. */
+export async function fetchLastTalk(profile:string,signal?:AbortSignal):Promise<LastTalk|null>{
+  const {last}=await getJson<{last:LastTalk|null}>(path(profile,'/last'),'Could not load conversations.',signal);
+  return last&&typeof last.id==='string'&&Number.isFinite(Date.parse(last.at))?last:null;
+}
+export interface LastTalk{id:string;at:string}
 export async function fetchConversation(profile:string,id:string,signal?:AbortSignal,from?:number){return checked(await readWindow(profile,`/${encodeURIComponent(id)}`,signal,from),profile,id);}
 /** `talkWith` picks whose memory the reply reads — see `conversations.perspective`
     on the server. Absent is the person's own, as every chat before it. */
@@ -122,6 +130,7 @@ export async function deleteConversation(profile:string,id:string,signal?:AbortS
   /* The delete answers whether any chat is left, so home's round Chat goes
      with the last one without a second request. */
   const body=await deleteJson<{deleted:boolean;hasChat?:boolean}>(path(profile,`/${encodeURIComponent(id)}`),{},'Could not delete this conversation.',signal);
+  wordsChanged();
   forgetChat(id);
   if(typeof body?.hasChat==='boolean')noteChatStands(profile,body.hasChat);
 }

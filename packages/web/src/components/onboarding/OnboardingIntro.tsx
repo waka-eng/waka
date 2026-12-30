@@ -51,9 +51,11 @@
  */
 import { Fragment, useEffect, useState } from "react";
 
-import { supportedLocales, t, type SupportedLocale } from "../../lib/locales";
+import { supportedLocales, t, type SupportedLocale } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
-import { SaveWords } from "../GroundSaves";
+import type { Way } from "../../lib/front-door";
+import { SaveWords } from "../SaveWords";
+import { useHeard } from "./CreatureStage";
 import { Fine, QuietLine, Said } from "./Skeleton";
 
 export interface IntroWelcome {
@@ -71,15 +73,23 @@ function example(written: string) {
    whole of it is simply there. */
 let told = false;
 
-export function OnboardingIntro({ locale, onDone, welcome }: { locale: SupportedLocale; onDone: () => void; welcome?: IntroWelcome }): JSX.Element {
+/** What was pressed, and the lights in its place while what it opens is coming. */
+function Heard({ waits, children }: { waits: boolean; children: string }): JSX.Element {
+  if (!waits) return <>{children}</>;
+  return <span className="onb-heard"><span>{children}</span><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span></span>;
+}
+
+export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trouble = false }: { locale: SupportedLocale; onDone: () => void; welcome?: IntroWelcome; /** Pressed, and what it opens is still coming (`first-hello.tsx`): WAKA hops at once, and then the lights stand where the press was. */ waitsFor?: Way | null; /** What was pressed could not be had: WAKA says so, and the act is to try again. */ trouble?: boolean }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
+  const busy = waitsFor !== null;
+  useHeard(busy);
   const [tells, setTells] = useState(() => !told);
   useEffect(() => { told = true; }, []);
   const shown = [example(say("onboardingShownFirst")), example(say("onboardingShownSecond"))];
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
-        <Said sayKey={`hello-${locale}`} line={say("onboardingHello")} over={
+        <Said sayKey={`${trouble ? "missed" : "hello"}-${locale}`} line={say(trouble ? "notReached" : "onboardingHello")} lineRole={trouble ? "alert" : undefined} over={trouble ? null :
           <div className="onb-shown" data-tells={tells ? "" : undefined}>
             <p id="onb-shown-of">{say("onboardingShownOf")}</p>
             <ul aria-labelledby="onb-shown-of">
@@ -91,14 +101,14 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
           </div>
         } />
         <div className="onb-ways">
-          <button type="button" className="onb-peb onb-peb--lit" onClick={onDone}>
-            {say(welcome ? "onboardingBegin" : "onboardingStart")}
+          <button type="button" className="onb-peb onb-peb--lit" disabled={busy} aria-busy={waitsFor === "account" || undefined} onClick={onDone}>
+            <Heard waits={waitsFor === "account"}>{say(trouble ? "worldRetry" : welcome ? "onboardingBegin" : "onboardingStart")}</Heard>
           </button>
           <QuietLine>
-            {welcome ? <button type="button" className="onb-quiet" onClick={welcome.onSignIn}>{say("onboardingSignInLine")}</button> : null}
+            {welcome ? <button type="button" className="onb-quiet" disabled={busy} aria-busy={waitsFor === "sign-in" || undefined} onClick={welcome.onSignIn}><Heard waits={waitsFor === "sign-in"}>{say("onboardingSignInLine")}</Heard></button> : null}
             {welcome ? supportedLocales.filter(option => option.code !== locale).map(option => (
               /* named in its own words: the language you would switch to */
-              <button key={option.code} type="button" className="onb-quiet" lang={option.code}
+              <button key={option.code} type="button" className="onb-quiet" lang={option.code} disabled={busy}
                 aria-label={`${say("profileLanguageLabel")}: ${option.nativeLabel}`}
                 onClick={() => { setTells(false); welcome.onLocale(option.code); }}>{option.nativeLabel}</button>
             )) : null}

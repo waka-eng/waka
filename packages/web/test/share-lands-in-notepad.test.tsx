@@ -18,7 +18,9 @@
  * `fetchProfiles`, so an agent's wall can be stood on.
  * `lib/auth-context` states the owner. `helpers/canvas-stub` and
  * `helpers/render-home` replace drawing and time.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { actName, underWaka } from './helpers/under-waka';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -214,4 +216,34 @@ it('a page that keeps opening the share address pushes nothing out', async () =>
   const rows = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((name) => name.endsWith(':sharedIn'))!)!) as Array<{ text: string }>;
   expect(rows.map((row) => row.text)).toEqual(Array.from({ length: SHARES_MOST }, (_, n) => `line ${n}.`));
   expect(bubbleText()).toContain('line 0.');
+});
+
+/* A CHAT WITH SOMEBODY ELSE'S WORDS IS NOT TAKEN (2026-12-29), by the import's own reader. */
+const controls = () => underWaka(world.container).map(actName);
+const TWO = '한봄 님과 카카오톡 대화\n\n2026년 3월 1일 오후 3:05, 도윤 : 잠이 안 와\n2026년 3월 1일 오후 3:06, 한봄 : 국이 맑더라';
+it('a chat with somebody else in it is refused kindly, never offered or put on the device, and the import is one press away', async () => {
+  share(TWO); world = await mountWorld(FACTS); await settle();
+  expect(bubbleText()).toContain('A chat with someone else’s words in it stays out. Your chat with yourself is fine.');
+  expect(controls()).toEqual(['Bring in from other apps', 'Close']);
+  expect(onDevice() + document.body.textContent).not.toMatch(/도윤|잠이 안 와/u);
+  await press('Bring in from other apps');
+  expect(document.querySelector('[data-bring="files"]'), 'the page that says what may come in').not.toBeNull();
+  expect(bubbleText()).not.toContain('stays out');
+  expect(created.calls).toEqual([]);
+});
+it('a chat only one person wrote in is shown note by note and asked about first, as the import does', async () => {
+  share('한봄 님과 카카오톡 대화\n\n2026년 3월 1일 오후 3:05, 한봄 : 국이 맑더라\n2026년 3월 2일 오후 3:06, 한봄 : 우산을 두고 왔다');
+  world = await mountWorld(FACTS); await settle();
+  expect(controls()).toEqual(['Save separately', 'Not this']);
+  expect(bubbleText(), 'known by the newest thing said, not by a date').toContain('“우산을 두고 왔다”');
+  await press('Save separately');
+  const sheet = document.querySelector('.waka-bring')!;
+  expect(sheet.textContent).toContain('Did you write all of these?');
+  expect(sheet.querySelector('[data-bring-save]'), 'no save before they say so').toBeNull();
+  expect(created.calls).toEqual([]);
+});
+it('a note that quotes one line of a chat is offered as any note is', async () => {
+  share('엄마가 보낸 말이 계속 생각난다.\n[엄마] [오후 3:05] 밥은 먹었니\n이런 말이 제일 어렵다.');
+  world = await mountWorld(FACTS); await settle();
+  expect(controls()).toEqual(['Just save it', 'Add words', 'Not this']);
 });

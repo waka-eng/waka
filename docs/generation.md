@@ -1077,13 +1077,13 @@ them on purpose, deterministically and with no model call:
   question, a link's title or page, or a model's description of an image.
 - **Hooks.** What two saves concretely share: a phrase of two to four words
   with at least two content words at both ends ("watch what happens", "밥
-  먹었어"; never "in the morning", never numbers alone), the same person (a
-  kinship or role word) or name (a word both saves capitalise mid-sentence,
-  never a day, month, language, common place or brand, and never a word the
-  pool also writes in lower case), a rare word or a clock
+  먹었어"; never "in the morning", never numbers alone), a rare word or a clock
   time ("6:40"), a mirrored act from a small lexicon (hold, write, show,
   feed, 먹, 말, 보여주…), or the same register (both questions, both someone's
-  words quoted; only when far apart in both context and time). Words are
+  words quoted; only when far apart in both context and time). **Somebody in
+  both is not one (2026-12-29):** a kinship or role word, a name (a capital
+  mid-sentence, or 한테, 에게, 께, 랑 after it) or a phrase that says no more
+  than who joins nothing by itself. Words are
   stemmed: English suffixes, and Korean particles and stacked endings only
   when the stem keeps two syllables (바다, 바지, 사과, 사고 stay whole; 아이가 and
   고양이를 become 아이 and 고양이) or is a common one-syllable noun or verb
@@ -1934,10 +1934,17 @@ A sitting contains at most **five cards total**, one visible at a time:
 
 | Priority | Eligible content | Order and repeat rule |
 | --- | --- | --- |
-| 1 | Pending captures proposed by a collector/MCP connection for the human to keep or decline | Oldest proposal first. Pending proposals expire after seven days, so they take the slots remaining after reserving up to two for due originals. Kept, declined and expired proposals do not return. |
-| 2 | Saved originals due for a relevance check (up to two reserved slots) | First check thirty days after saving; then a year after “Still relevant” (since 2026-12-29, and for a yes given before that day too; it was thirty days), or seven days after “Later.” Those due take turns by the day (`today`, the start of the person's own day; the day in UTC without it): the next day starts at the next one, and nothing moves within a day. “No longer relevant” stays in the archive, stops returning, and withdraws its derived support. It can be made relevant again from the archive. |
-| 3 | Active or emerging signals with no feedback on their current wording | Most recent evidence first, then creation date and ID for stable ties. Confidence does not affect this order. A changed statement can return after its sources are revalidated. |
-| 4 | Active, unlocked signals whose latest answer on the current wording was `true` or `partly` more than 90 days ago (`CLAIM_REASK_DAYS`) | Oldest answer first, only in slots not taken by unanswered signals. A fresh answer restarts the interval. `not_true` on the same wording is not re-asked. |
+| 1 | Pending captures proposed by a collector/MCP connection for the human to keep or decline | Oldest proposal first. Pending proposals expire after seven days, so they go before patterns. Kept, declined and expired proposals do not return. |
+| 2 | Active or emerging signals with no feedback on their current wording | Most recent evidence first, then creation date and ID for stable ties. Confidence does not affect this order. A changed statement can return after its sources are revalidated. |
+| 3 | Active, unlocked signals whose latest answer on the current wording was `true` or `partly` more than 90 days ago (`CLAIM_REASK_DAYS`) | Oldest answer first, only in slots not taken by unanswered signals. A fresh answer restarts the interval. `not_true` on the same wording is not re-asked. |
+
+**No saved original is ever asked about (since 2026-12-29).** Home asked "이 메모, 지금도
+중요해요?" / "Does this still matter to you?" of whatever was thirty days old, and age was all
+it went by: a reviewer wrote 184 invented lines about a death, an illness, abuse and wanting to
+die, and 184 of 184 were offered. No list of words closes that, so nothing of theirs is lifted
+for that question. `GET /api/inspiration-relevance` answers an empty list, because a page already
+open still calls it; `GET` and `POST /api/inspiration-relevance/:id` are as they were, and one
+left out earlier has its way back on its own page. A chat begun on the question still opens.
 
 | Constant (`signals.ts`) | Value | Meaning |
 | --- | --- | --- |
@@ -1955,7 +1962,7 @@ an admission rule for asking a human.
 Selection uses SQL and the rules above, without another model call. Five is
 a bound on the current sitting, not a daily generation quota. Home reads the
 queue on arrival, profile change, reconnect, or returning Home from another page; more can be offered on a later
-visit. Exiting leaves unanswered cards available. A failed queue read offers a retry in Actions; successful endpoints can still contribute cards. Relevance checks use current source revisions and a versioned, idempotent decision. No choice is replayed onto edited material. No cron, timer, background scan, or LLM is used to select these originals.
+visit. Exiting leaves unanswered cards available. A failed queue read offers a retry in Actions; successful endpoints can still contribute cards. Leaving an original out, or taking it back, uses its current source revision and a versioned, idempotent decision. No choice is replayed onto edited material.
 
 Answers send at the press. The outgoing animation starts immediately, but a
 reading card advances only after the write succeeds. Slow saves show progress
@@ -2156,6 +2163,21 @@ the words already in the chat, with no model:
   to take it seriously and point to a person or a crisis line. In Korean it
   names 109, the national line open day and night, and 119 for danger now;
   elsewhere it names no number unless they say where they are.
+- **Worn out, or not living** (`lib/weary-words.ts`, 2026-12-30). `plain` is the
+  line above. `unsure` ("다 끝내고 싶어") sets the job aside too, stays with what
+  they said and asks one question: this thing, or being alive at all. A thing
+  named and the talk goes on; anything else is plain. The list misses much that
+  is said sideways, so the writer may answer `kind: "care"` on its own ear, and
+  the gates step aside as they do for the list. In code (`setAside`): 109 in a
+  Korean reply, the question while it is unsure, nothing offered or cited, and
+  plain words of WAKA's own if the writer does not answer. Pills or a cut that
+  may be minutes old put 119 (elsewhere, the local emergency number) first. A
+  chat opened on such a save counts it as said (`opened`), and no other chat is
+  offered it.
+- **Saved instead of said:** `loadSaveMaterials` leaves such a save out, so no
+  writer reads it; the after-save read answers `none` at once; no theme, no
+  opening question and no follow-up is made of it, and home offers no game for a
+  day. The save itself is kept and shown.
 
 The gates read across turns too: a reply that only asks, a second question in a
 row when they asked nothing, the opening line said again, the same idea after a
@@ -2285,6 +2307,22 @@ At the larger tier's price ($1 in, $5 out, per million): $0.0010 for a no, $0.00
 yes, $0.0022 for the longest inspiration it may read; at one a day, at most $0.07
 a person a month, without reasoning tokens. On the small tier about a tenth.
 
+### Their own lines, for the film of their season (2026-12-29)
+
+No model. `GET /api/report/lines` (`packages/api/src/lib/reports.ts`, off unless
+`WAKA_REPORT=1`) gives the person at most `REPORT_LINES_OFFERED` (24) short things they
+typed, word for word, `REPORT_LINES_OF_ONE` (2) of one inspiration at most, to pick a
+film from (`docs/goals/a-report-about-me.md`). It keeps nothing. What may be a line is in
+`report-lines.ts`, a heading or a want in `report-phrases.ts`, and pain in `fit-to-show.ts`.
+
+**What is read is bounded, because it runs in the request:** the newest
+`REPORT_SAVES_READ` (400) inspirations they put down themselves. Lines are cut from the first
+`REPORT_LETTERS_READ` (800) letters of each, and of each answer, up to the end of a sentence.
+All of it is still looked at for pain, and one longer than anybody can save here gives no
+line. Past `REPORT_LETTERS_IN_ALL` (1,000,000) letters, answers and photo descriptions
+included, older ones are not read. No rule goes back over a text for each letter in it
+(`report-speed.test.ts`).
+
 ### The opening question
 
 A chat opened from a top of mind line, a principle or one save is created at
@@ -2317,6 +2355,90 @@ Implementation: `packages/api/src/lib/conversation-replies.ts`,
 `packages/api/src/routes/conversations.ts`,
 `packages/web/src/components/ConversationPanel.tsx` and
 `packages/web/src/lib/use-conversation-reply.ts`.
+
+## What WAKA leaves alone (2026-12-29)
+
+A review ran 184 invented lines through everything live: a wake, a lump, a bruise that turned
+yellow. A list of words knew none of the quiet ones, so WAKA put a clever thought to argue with
+over them and made cards of them. A reader knows, and one already reads every inspiration.
+
+**One more field in two calls already made.** `reactToSave` and `extractSignalCandidates` each
+answer `tender` first: whether this speaks of a death, an illness, harm done to somebody or to
+themselves, wanting to die, or a wound that is still open; in doubt, true. Both, because the first
+is not made for something brought in, edited or read late, and the second is. Yes from either is
+yes, and so is yes from our own list (`tender-words.ts`), which stands in front and then costs no
+call. In the answer that says yes nothing else is written: no line, no question, no statement. The
+bubble says it is saved and is quiet. An answer without the field is not judged, not a no.
+
+**Kept with the inspiration**, `inspirations.tender` (null: not judged), with the state and the
+words it was read of. **A no belongs to the words it was given for:** when they change (its text, an
+answer, a recording's words, what was read off a picture or a page) it is not judged again, in the
+same write, and our own list speaks until it is read. A yes stands until the new ones are read. It is in no answer of any route, no view of a cohort and nothing sent
+out. Their export says in plain words that WAKA does not bring it up by itself. It goes with its row.
+
+**Where WAKA lifts something by itself** a yes is not used: a reading and its pairs, the early
+thought, the week, the evening, principles, what a chat opens with or is offered, a question
+brought back, a cohort's suggestions, somebody else's view of a line. Not
+judged is used there as before, under one rule every writer and reviewer has in the same words
+(`TENDER_RULE`): do not write about it at all. **A game needs a no**: find
+the pair lays its cards by itself, so it takes only what was judged clear in the words it has now
+(`clearOfTender`). **A picture for others does not**: they press the row themselves, so what nobody
+has judged is offered by the lists (`fit-to-show.ts`) and only a yes is left out. So it is with the
+lines of a film, which they pick too (`lib/reports.ts`).
+
+**At home a no is needed too** (2026-12-30), wherever WAKA says something of theirs back by itself. A
+line of yesterday's comes back only when every inspiration of that day was judged no (`mayRecall`). A
+new one is joined to an earlier one only when it was judged no, and the earlier one too; in a written
+line either may be from before anybody was asked (`JUDGED_SINCE`), if our lists find nothing in it. A yes
+ends "잘 들었어요" over their words, and puts off "캡처나 메모도 있죠?" for a day (`later`, beside `still`,
+told to the person's own page only). The risk that stays: an old one that speaks of pain in words no list
+knows, which nobody has judged, can still be named in a line written about another.
+
+**Where they go by choice nothing changes:** its own page, search, a chat on it. Only 비슷한 메모 is not
+there, on its page or with it on another's: nobody asked for that. That
+chat begins with their words and WAKA waits: no opener is asked for. A reply does not
+bring one into a talk of something else: "아빠한테 맞았다" stays out while they ask what to give
+아빠 for his birthday. It comes when what they wrote is about that very thing: a word in both that
+says more than who, or one of these things said outright about the same person
+(`sharesMoreThanWho`). By meaning alone it never comes. What nobody has judged goes by the lists.
+
+**When a yes comes late**, every stored thought, starter, pair and line WAKA wrote from it and nobody
+answered goes in the same statement (migration `tender_is_known`). A line of the reading, today's or
+an earlier one's, is in no reader from then on, a chat asked how their thinking changed included, and
+the reading is asked for again (`withdraw-from-signals.ts`). No pattern rests on it while it is a yes:
+each writer of evidence leaves it out, the table refuses it behind them all, and every yes withdraws,
+not only one that turned. The writers are named in `tender-yes-and-no.db.test.ts`; a new one fails it.
+
+**It deletes nothing they typed or pressed.** A guess they answered, what they said is closer, a verdict
+on a week, an evening or a step, a principle they said yes or no to: all stay, every refusal keeps
+working (`said-no.ts`), and no reader brings one up or hands it to a writer while the judgement is yes.
+A chat already begun on a line, a guess or a pattern keeps the words it began with and opens on them,
+yes or no: they chose that talk. A guess is kept for it even if they never answered it (migration
+`their_talk_stays`), and said nowhere else while it is a yes. A run already writing finds its material changed and does not publish.
+
+**In a cohort** it stays placed and is seen as its owner chose, and brings nobody together: it is no
+reason in who else kept this, in a suggested meeting or in a pod, and no "why" an organizer reads. A
+list of what was placed is always whole (`listPodProposals`): left out of one list and not of another
+the same person reads, it would be told apart as the one judged. Accepted (2026-12-30): a careful
+student who kept the same rare link might suspect something from a name that is not there. It does not
+say whose it is, or that anything was judged.
+
+**What a no brings back.** With words of its own, a yes is taken back only after they are edited, and
+then little returns at once: a guess and a line after a save were about the old words and went with
+them, a line of an earlier reading was written from words that are gone, and a pattern that stood on
+it alone is said again only once a reading has put it under the pattern. An inspiration of a photo or
+a recording alone is judged again when an answer is added or it is read again: then what they answered
+or felt something at is there at once, and a pattern waits for the reading all the same.
+
+**What was saved before is null**, and nothing is backfilled. The reading reads up to 24 of a
+person's inspirations anyway, so its first draft also gives the numbers of the ones nobody has
+judged that are to be left alone (`toJudge`, `lib/tender-in-reading.ts`): no call is made for it, and
+with none to judge the call is word for word what it was. Only one shown in full is asked about. A
+line that rests on one it named is not published, and the answer is kept after the reading is
+written: kept first, a yes would throw away the reading that was paid for. Words changed since:
+not kept. **Only a yes is kept.** One missed among two dozen would count as a no and could become a
+card in the game, so until a paid try has shown how careful such a reading is, the rest stay null and
+are asked about again. No answer, or a number that was never shown: nothing is judged.
 
 ## Deletion, restoration and erasure
 
@@ -3197,6 +3319,11 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `ASKED_SENTENCE_MAX_EN` | 140 | Longest sentence said, in English |
 | `ASKED_SENTENCE_MAX_KO` | 64 | And in Korean |
 | `ASKED_ANSWER_MAX_OUTPUT_TOKENS` | 400 | Output ceiling of the one call; 5 to about 80 are written |
+| `REPORT_SAVES_READ` | 400 | Newest inspirations the lines of a film are cut from |
+| `REPORT_LETTERS_READ` | 800 | Letters of each, and of each answer, they are cut from |
+| `REPORT_LETTERS_IN_ALL` | 1000000 | Letters of all of them that are looked at, newest first |
+| `REPORT_LINES_OFFERED` | 24 | Lines to pick from |
+| `REPORT_LINES_OF_ONE` | 2 | Of those, from one inspiration |
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |
@@ -3212,7 +3339,8 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 **A pair to find (2026-12-28).** `GET /api/inspirations/pair-to-find`
 (`lib/save-pair.ts`) reads one link that stands (`readSaveLink`) and one other
 earlier save that nothing joins to it: no line, no shared signal, no nearness
-of meaning, no word in common. Home asks which of the two goes with the save,
+of meaning, no word in common. Each of the three was judged clear of what WAKA
+leaves alone, in the words it has now. Home asks which of the two goes with the save,
 then says the stored line. It reads only: no model, no write, one a day.
 
 **Right after a save (2026-12-26).** What follows "Saved" is one of the
@@ -3224,8 +3352,10 @@ alone as `thought` when no line why stands. Whether there is a link is decided i
 
 1. *Cheap check, no model* (`readLinkCandidates`, `lib/save-close.ts`): the
    nearest earlier saves by stored vectors, leaving out the same sitting. None:
-   the outcome is `first_of_kind`, one fixed catalogue line, and the app shows
-   no lights. Some: the app shows its lights with those saves passing dim
+   the outcome is `first_of_kind`, which is kept and not said (2026-12-29:
+   "Nothing like this yet" fits anything, so it was said of painful words too):
+   the app shows no lights and "Saved" stands; on a person's first three it says
+   that it heard (`SaidBack`). Some: the app shows its lights with those saves passing dim
    under them, so a looking always ends in a save.
 2. *The line why* comes from the same single call that writes the reaction
    (`links`, at most `SAVE_LINKS_OFFERED`; no extra call). Of the eight earlier
@@ -3250,11 +3380,11 @@ stood in its place or nothing was known), the id of the person's own earlier
 save it showed, and when the screen reported it shown and pressed. Never a
 line: the table has no column for one.
 
-*It does not need the line.* "Nothing like this yet. I'll keep it close." is
-said from the cheap check, with no model, so the moment is not stored on the
+*It does not need the line.* `first_of_kind` is known
+from the cheap check, with no model, so the moment is not stored on the
 reaction row (which requires a line; 0128 put it there, and a save whose call
-failed or whose line was refused twice could then never make or keep the
-promise it had been told). It is written:
+failed or whose line was refused twice could then never be come
+back to). It is written:
 
 - when the screen reports it shown (`POST /:id/reaction/said`), whether or not
   the job has written anything yet. That freezes it: what the person saw is
@@ -3310,6 +3440,7 @@ model against treating it as instructions.
 |---|---|---|
 | `MODEL_BUDGET_WINDOW_MS` | 3600000 | The sliding window every count is taken over (1 hour) |
 | `MODEL_BUDGET_JOBS_PER_ACCOUNT` | 60 | Job **starts** one account may take per window — see below for what a start is, and is not |
+| `MODEL_BUDGET_STARTS_HELD_BACK` | 10 | The last of those starts, for work a person is looking at the screen for; everything else stops at 50 |
 | `MODEL_BUDGET_RELEASE_MARGIN_MS` | 1000 | Nudge past the start that frees a slot, so a wake-up cannot re-read the same boundary |
 | `COHORT_SPEND_RECHECK_MS` | 3600000 | At a cohort's or a student's monthly ceiling, how long model jobs wait before the queue looks again (1 hour). The ceilings are `COHORT_MODEL_CEILING_USD` in the same file, only with `WAKA_COHORTS=1`; saves are always kept |
 
@@ -3318,6 +3449,16 @@ spend. Before claiming anything, the drain reads which account owns the head
 of the queue and counts what that account has already started inside the
 window. When the budget is gone it pushes that account's whole due backlog to
 the moment the window frees a slot, and serves somebody else instead.
+
+**The last ten are for somebody who is waiting** (2026-12-30). Ten pictures
+spent the whole hour before a word was said, and a reply waited for the next
+one. So work nobody is looking at stops at 50 starts, of any kind, and only
+these may take the last ten: a chat reply, the week in one sentence somebody
+pressed for, and the thought about the newest inspiration while it is fresh
+(`someoneIsWaiting`, `queue.ts`). The ceiling is still 60. A picture saved past
+50 is read when the hour frees, and what WAKA says of it comes then too. Chat's
+own limit is twenty replies an hour, so talk alone leaves the rest at least
+thirty starts in every hour.
 
 Nothing is refused and nothing is dropped: a deferred job is a pending job
 whose `run_after` is later, which is the mechanism retry backoff already uses.
@@ -3346,11 +3487,12 @@ believed to be stronger than it is protects nothing:
   earlier failed attempts. Legacy job snapshots remain a fallback when no run
   records that start; overwritten historical starts cannot be reconstructed.
   Review-answer and chat dispatches retain their dedicated meters and are not
-  double-counted as ordinary queue starts. Run records expire after two days,
+  double-counted as ordinary queue starts; a reply claimed and not sent yet
+  holds its place. Run records expire after two days,
   cleaned by the existing daily maintenance event, with no new polling.
-- **A throughput throttle, not an invoice ceiling.** The admission peek and
-  claim remain separate, so concurrent workers can slip past the hourly
-  threshold; stale-lease reclaim retains its existing grandfathered treatment.
+- **A throughput throttle, not an invoice ceiling.** The claim counts the
+  account again, one claim at a time, so two workers never both take its last
+  start; stale-lease reclaim retains its existing grandfathered treatment.
   One job can purchase several model calls, depending on stage, candidate
   matches and reviews. These counts are not a hard dollar cap or proof of
   exact billing. Actual provider usage remains separate operational telemetry.

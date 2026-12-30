@@ -10,7 +10,9 @@
  * `lib/week-outbox`'s news that a waiting save landed; `lib/auth-context` (a signed-in
  * owner, in each language) and the canvas (`helpers/canvas-stub`). The choice, the
  * page, the dots and the bubble are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
+import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -19,7 +21,7 @@ import { createFeedback, fetchSaveReaction, fetchUnsaidReaction, listClaims, mar
 import { reportLineMet } from '../src/lib/api/top-of-mind';
 import type { Entry } from '../src/lib/data';
 import { t } from '../src/lib/locales';
-import { openingDay } from '../src/lib/lines-read';
+import { openingDay } from '../src/lib/opening-day';
 import { lineMark } from '../src/lib/line-mark';
 import { homeLines } from '../src/lib/home-lines';
 import { asksOrOffers } from '../src/lib/line-asks';
@@ -88,6 +90,8 @@ async function save(locale: Locale) {
   await settle(3); await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
 }
 
+/** Every line says what kind it is, by what its own words do (founder, 2026-12-30). */
+const SAYS_KIND = { 'en-US': { ask: 'A question for you', offer: 'Something to try', kept: 'From what you saved' }, 'ko-KR': { ask: '생각해 볼 질문', offer: '한번 해 볼 것', kept: '저장한 걸 보고 든 생각' } } as const;
 describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%s)', locale => {
   const S = SAYS[locale];
   const questions = (more = {}) => [entry('ask', S.ask, 0, more), entry('offer', S.offer, 1)];
@@ -95,13 +99,13 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
   it('with only questions, it is the pattern the first was written from, and each question is a dot behind it', async () => {
     await open(locale, questions(states(locale)));
     first(locale, S.pattern); expect(dots()).toHaveLength(3);
-    await press(1); expect([label(), words()]).toEqual([null, S.ask]);
-    await press(2); expect([label(), words()]).toEqual([null, S.offer]);
+    await press(1); expect([label(), words()]).toEqual([SAYS_KIND[locale].ask, S.ask]);
+    await press(2); expect([label(), words()]).toEqual([SAYS_KIND[locale].offer, S.offer]);
   });
   it('with only questions and no pattern that can be said, it says so plainly, and leads nowhere', async () => {
     await open(locale, questions({ states: null }));
     first(locale, S.plain); expect(dots()).toHaveLength(3);
-    expect(world!.container.querySelector('.jar-char-bubble-act')).toBeNull();
+    expect(wayOn(world!.container)).toBeNull();
     await settle(30); expect(vi.mocked(reportLineMet), 'words that are not a line of theirs were reported as one').not.toHaveBeenCalled();
   });
   it('with nothing under the questions either, it is a line of an earlier reading, or a principle they said yes to', async () => {
@@ -121,7 +125,7 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought: S.kept, ask: null });
     await open(locale, [entry('states', S.states, 0), entry('ask', S.ask, 1)]);
     await save(locale); await settle(8, 400);
-    expect([at(), label(), words()]).toEqual([1, null, S.kept]);
+    expect([at(), label(), words()]).toEqual([1, SAYS_KIND[locale].kept, S.kept]);
     await settle(60, 500); expect(words(), 'it went by itself').toBe(S.kept);
     await press(0); first(locale, S.states);
     await press(1); expect(words()).toBe(S.kept);
@@ -141,7 +145,7 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     vi.mocked(fetchUnsaidReaction).mockResolvedValue({ inspirationId: 'bench', text: 'A bench.', link: null, thought: S.kept, ask: null, ...more });
     await open(locale, [entry('states', S.states, 0), entry('ask', S.ask, 1)]);
     first(locale, S.states); expect(vi.mocked(markReactionSaid)).not.toHaveBeenCalled();
-    await press(1); expect([label(), words()]).toEqual([null, S.kept]);
+    await press(1); expect([label(), words()]).toEqual([SAYS_KIND[locale].kept, S.kept]);
     expect(vi.mocked(markReactionSaid)).toHaveBeenCalledTimes(1);
   });
   it('somebody to meet waits behind it, and the first is one press back', async () => {
@@ -163,7 +167,7 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
 
 it('opens the pattern on a page of its own, and "Not quite" corrects the pattern, not the question', async () => {
   await open('en-US', [entry('ask', SAYS['en-US'].ask, 0, states('en-US'))]);
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(SAYS['en-US'].pattern);
   expect([...page()!.querySelectorAll('[data-ground-save]')].map(one => one.getAttribute('data-ground-save')), 'it stood on the saves of the question').toEqual(['bench']);
   await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
@@ -180,7 +184,7 @@ it('opens the pattern on a page of its own, and "Not quite" corrects the pattern
 it('opens an earlier line on its own saves, and "Not quite" is of that line', async () => {
   const S = SAYS['en-US'];
   await open('en-US', [entry('ask', S.ask, 0, { states: { entryId: 'old-line', text: S.states, groundSaves: [ground('bench', 'A bench by the canal, one other person on it.')] } })]);
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   expect([page()!.querySelector('.waka-line-said')?.textContent, [...page()!.querySelectorAll('[data-ground-save]')].map(one => one.getAttribute('data-ground-save'))]).toEqual([S.states, ['bench']]);
   await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
   const items = [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
@@ -196,7 +200,7 @@ it('opens a principle said first as the principle it is', async () => {
   const S = SAYS['en-US'];
   STATE.principles = [{ ...PRINCIPLE, statement: S.other }];
   await open('en-US', [entry('ask', S.ask, 0, { states: { principleId: 'p1', text: S.other, groundSaves: [] } })]);
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(S.other);
   await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
   const items = [...page()!.querySelectorAll('[role="menuitem"]')].map(one => one.textContent);
@@ -220,7 +224,7 @@ it('what WAKA said of a save in the very words of the first line is not a second
 /* ═══ THE WALK'S FAULTS (2026-12-29) ═══ */
 const claim = (id: string, statement: string) => ({ id, statement, status: 'active', confidence: 80, evidenceCount: 3, lastEvidenceAt: null, locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-12-01T00:00:00Z' });
 const waiting = (...claims: unknown[]) => vi.mocked(listClaims).mockResolvedValue({ claims, more: false } as never);
-const answerWith = (value: string) => act(async () => world!.container.querySelector<HTMLButtonElement>(`.jar-char-bubble [data-answer="${value}"]`)!.click());
+const answerWith = (value: string) => act(async () => world!.container.querySelector<HTMLButtonElement>(`.waka-under [data-answer="${value}"]`)!.click());
 
 it.each([['the first line', 0], ['a line behind it', 1]])('does not ask about a pattern %s says in as good as its own words', async (_where, at) => {
   const line = '한 사람 목소리가 들릴 만큼 작은 자리를 찾아요.', other = SAYS['ko-KR'].other;
@@ -271,7 +275,7 @@ it('their words stand first, over the pattern or the earlier line they put right
     await open('en-US', [entry('ask', S.ask, 0, { states: { ...from, text: 'With people I know.', old: S.pattern, groundSaves: [ground('bench', 'A bench by the canal, one other person on it.')] } })]);
     first('en-US', 'With people I know.');
     expect(world!.container.querySelector('.jar-char-bubble del')?.textContent).toBe(S.pattern);
-    await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+    await act(async () => wayOn(world!.container)!.click()); await settle();
     expect([page()!.querySelector('.waka-line-said')?.textContent, page()!.querySelector('del')?.textContent]).toEqual(['With people I know.', S.pattern]);
     await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
     expect([...page()!.querySelectorAll('[role="menuitem"]')].map(one => one.textContent)).toEqual(['Share']);

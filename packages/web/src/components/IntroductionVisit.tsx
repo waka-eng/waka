@@ -29,6 +29,7 @@
  * the same body for everyone so it carries nothing of them), a little smaller
  * than yours because it is a guest at your home, facing you.
  */
+import { BubbleActs } from "./UnderWaka";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 
 import { Companion } from "./Companion";
@@ -57,12 +58,13 @@ export function IntroductionBubble({ intro, locale }: { intro: Introductions; lo
     <div className="jar-char-bubble waka-intro-bubble" data-jar-chrome="1" data-jar-interactive="1" data-intro-stage={stage}>
       <span className="jar-char-bubble-body">
         {stage === "ask-consent" ? <>
+          <span className="jar-char-bubble-of">{say("kindAsks")}</span>
           <span className="jar-char-bubble-reading">{say("introAskConsent")}</span>
           <span className="waka-intro-fine">{say("introAskFine")}</span>
-          <span className="jar-char-bubble-acts">{act(say("introTurnOn"), intro.turnOn)}{act(say("introNotNow"), intro.declineAsk)}</span>
+          <BubbleActs>{act(say("introTurnOn"), intro.turnOn)}{act(say("introNotNow"), intro.declineAsk)}</BubbleActs>
         </> : <>
           <span className="jar-char-bubble-reading">{say(stage === "on" ? "introOn" : "introOff")}</span>
-          <span className="jar-char-bubble-acts">{act(say("introDone"), intro.done)}</span>
+          <BubbleActs>{act(say("introDone"), intro.done)}</BubbleActs>
         </>}
       </span>
     </div>

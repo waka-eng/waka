@@ -103,9 +103,10 @@ describe('what it came from, then what WAKA made of it, then one question', () =
       { id: 'e', words: 'A quiet street' }] });
     const words = (id: string) => $(`[data-ground-save="${id}"] .jar-char-bubble-close-to-words`)!;
     expect(all('.waka-lit').map(mark => mark.textContent)).toEqual(['evenings', 'evenings']);
-    expect([words('a').textContent, words('a').dataset.lit]).toEqual([A, '']);
+    expect(words('a').textContent).toBe(A);
     expect(words('d').querySelector('.waka-lit'), 'a span was lit where its words do not stand').toBeNull();
-    expect([words('d').dataset.lit, words('e').dataset.lit], 'one with nothing lit was dimmed').toEqual([undefined, undefined]);
+    /* no row is dimmed beside another, so the one that shares nothing is never the bright one (2026-12-30; it was marked `data-lit` and dimmed) */
+    expect(['a', 'd', 'e'].map(id => words(id).hasAttribute('data-lit')), 'a row was marked to be dimmed').toEqual([false, false, false]);
     expect(host.textContent, 'a numeral or a label rides with the light').not.toMatch(/\d+ (shared|words)|shared|in common/i);
   });
 
@@ -258,14 +259,14 @@ describe('what home says first, and what comes after', () => {
    (founder, 2026-12-28, of a question with the same question in other words under it) */
 describe('a row says what pressing it gives', () => {
   const home = source('pages/Home.tsx'), rows = [
-    ...home.matchAll(/<BubbleFoot row=\{[\s\S]*?\/>/g), ...home.matchAll(/ row=\{(?:entryRow|guessAsks)[\s\S]*?\/>/g),
-    ...home.matchAll(/const (?:pageRow|entryRow|goOn) = [\s\S]*?;\n/g), ...source('components/PairToFind.tsx').matchAll(/<BubbleFoot row=\{[^\n]*/g),
-    ...source('components/ReadingBubbleText.tsx').matchAll(/const shown[^\n]*/g), ...source('components/WeekSaid.tsx').matchAll(/<BubbleFoot[^\n]*|data-act="from"[^\n]*/g),
+    ...home.matchAll(/<BubbleFoot locale=\{locale\} row=\{[\s\S]*?\/>/g), ...home.matchAll(/ row=\{(?:entryRow|guessAsks)[\s\S]*?\/>/g),
+    ...home.matchAll(/const (?:pageRow|entryRow|goOn) = [\s\S]*?;\n/g), ...source('components/PairToFind.tsx').matchAll(/<BubbleFoot locale=\{locale\} row=\{[^\n]*/g),
+    ...source('components/ReadingBubbleText.tsx').matchAll(/const shown[^\n]*/g), ...source('components/ReadingBubbleText.tsx').matchAll(/<Hands left=\{\{[^\n]*/g),
   ].map(match => match[0]);
   const keys = [...new Set(rows.flatMap(row => [...row.matchAll(/'(world\w+)'|"(world\w+)"/g)].map(match => (match[1] ?? match[2])!)))];
 
   it('no row on home is a question, in either language, and none is words written for a line', () => {
-    expect(keys.sort()).toEqual(['worldKeepTalking', 'worldLineAnswer', 'worldLineMore', 'worldLineOpens', 'worldLineThen', 'worldLineTogether', 'worldLineWhole']);
+    expect(keys.sort()).toEqual(['worldKeepTalking', 'worldLineAnswer', 'worldLineMore', 'worldLineOpens', 'worldLineThen', 'worldLineTogether', 'worldLineWhole', 'worldSaveRefusedOpen']);
     for (const key of keys) for (const words of [en, ko] as Record<string, string>[]) expect(words[key], key).toMatch(/[^?？]$/);
     for (const row of rows) for (const label of row.matchAll(/label: (?!string)([^,}\n]+)/g)) expect(label[1], 'a row wears words that could be another line').toMatch(/^(?:say|t)\(/);
   });

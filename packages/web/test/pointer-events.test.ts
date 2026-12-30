@@ -123,6 +123,8 @@ const MUST_TAKE_A_PRESS: ReadonlyArray<readonly [string, string, readonly string
   /* AN INTRODUCTION ON HOME (2026-11-29): the pool and the guest are light,
      the pebbles under them (Say hello, Not now, Start a chat, Done) are not. */
   ["claims.css", ".waka-intro-scene", ["waka-intro-acts", "waka-intro-done"]],
+  /* WAKA'S SECRET (2026-12-30): "here, together" is a line; the way back is pressed. */
+  ["claims.css", ".waka-secret-foot", ["waka-secret-back"]],
   [
     "claims.css",
     ".waka-corners",
@@ -154,7 +156,7 @@ const MUST_TAKE_A_PRESS: ReadonlyArray<readonly [string, string, readonly string
      everywhere the words are not. */
   ["claims.css", ".jar-char-bubble", ["jar-char-bubble-body"]],
   /* WHAT THEY FELT, UNDER WAKA (2026-12-29): the world stays draggable round the five. */
-  ["claims.css", ".waka-feel-under", ["waka-feel"]],
+  ["under-waka.css", ".waka-under", ["waka-hand", "waka-feel-one"]],
   /* THE SAVE BOX'S GROUND. It is `none` so the world stays draggable around
      the field; the field, its slots and the armed destination opt back in. */
   ["home.css", ".jar-mouth", ["jar-mouth-rest", "jar-mouth-field", "jar-mouth-slot--note"]],
@@ -218,7 +220,7 @@ describe("nothing visible loses its press", () => {
 
     const unlisted = [...new Set([...deadGrounds("claims.css"), ...deadGrounds("home.css")])]
       /* Only a bare class is a container a control can live in; a `::before`
-         glow or an `[aria-hidden]` flourish has nothing inside it to press. */
+         glow or an `[aria-hidden]` ornament has nothing inside it to press. */
       .filter((selector) => /^\.[a-z][a-z0-9-]*$/.test(selector))
       .filter((selector) => !covered.has(selector))
       .filter((selector) => !revivesItsChildren(selector))
@@ -244,6 +246,8 @@ describe("nothing visible loses its press", () => {
                press in them. */
             ".jar-char-lines",
             ".waka-home-bar-beckon",
+            /* the list's name over its button, which is the thing to press */
+            ".waka-home-bar-name",
             /* Day one import (2026-11-27): the lights rising from the bar into
                the creature are aria-hidden paint, one span each. */
             ".waka-import-lights",
@@ -316,6 +320,9 @@ describe("nothing visible loses its press", () => {
                let pointer drop events pass straight through to the drop zone. */
             ".waka-adm-drop-veil",
             ".waka-adm-drag-ghost",
+            /* WAKA LISTENING (2026-12-30): `aria-hidden`, a canvas that leans in
+               over the words. The words scroll under it; the acts are its own row. */
+            ".waka-listening-being",
           ].includes(selector),
       );
     expect(

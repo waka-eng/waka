@@ -34,7 +34,7 @@ import type { getDb } from './db.js';
 import { groundStands } from './earlier-statement.js';
 import { loadGroundSaves, type GroundSave } from './ground-saves.js';
 import { hiddenLineIds } from './hidden-lines.js';
-import { readLineReactions } from './line-reactions.js';
+import { readLineReactions } from './felt-thoughts.js';
 import type { LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { isTheSameSentence } from './person-answers.js';
 import { personalEntrySupportCurrent } from './personal-output.js';

@@ -25,9 +25,8 @@
  */
 
 import { WeekOutboxFlush } from "./components/WeekOutboxFlush";
-import React, { Suspense, lazy } from "react";
-import ReactDOM from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import React, { Suspense, lazy as comesAlone, useEffect, useLayoutEffect } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { arriveAtTodaysAddress } from "./lib/old-addresses";
 
@@ -48,10 +47,14 @@ import NotHere from "./pages/NotHere";
 import LoginPage from "./pages/Login";
 import { legalPaths } from "./components/LegalLinks";
 import { MobileShell } from './components/MobileShell';
+import { CardGate } from './components/CardGate';
 import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
+import { letIn, pageIsHere, useWayThrough } from './lib/front-door';
+import { dressed } from './lib/dress';
+import { standUp } from './lib/stand-up';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // The one typeface, from the app's own origin, for the web and the phone
@@ -59,7 +62,7 @@ import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // layer order below. The files' own rules follow the page: without them the
 // words stand in the device's face, on the same lines.
 import "./styles/fonts.css";
-void import("./styles/font-files.css").catch(() => undefined);
+void pageIsHere().then(dressed).then(() => import("./styles/font-files.css")).catch(() => undefined);
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
 // move without silently restoring bundle-order precedence.
@@ -88,6 +91,7 @@ import "./styles/legal.css";
 // onboarding's sheet below, whose page-scoped rules keep the last word on
 // the pages before home.
 import "./styles/material.css";
+import "./styles/under-waka.css";
 // Onboarding's material: the first screen anybody sees, and the sign-in beat
 // on `/login`, which the eager login page draws before onboarding's own
 // chunk could bring it.
@@ -110,13 +114,16 @@ import { startSharpnessReadout } from "./lib/sharpness-readout";
   is worse than no comment — it is a map of a building that has been pulled
   down, and the next person reads it as the current shape of the product.
 */
+/* A page of its own file waits for the app's sheet too, which comes late behind a hello (`lib/dress.ts`). */
+const lazy = <T extends React.ComponentType<any>>(open: () => Promise<{ default: T }>) => comesAlone(() => Promise.all([open(), dressed()]).then(([page]) => page));
 const openHome = () => import("./pages/Home");
 const HomePage = lazy(openHome);
 // Secondary routes load their own screens. Days must not pull its
 // Menu/settings/chat dependencies into the public login's startup bundle.
 // Login stays eager so the first screen adds no extra module round trip.
 const Days = lazy(() => import("./pages/Days").then(module => ({ default: module.Days })));
-const OnboardingPage = lazy(() => import("./pages/Onboarding"));
+const openOnboarding = () => import("./pages/Onboarding");
+const OnboardingPage = lazy(openOnboarding);
 const JoinCohort = lazy(() => import("./pages/JoinCohort"));
 const openTogether = () => import("./pages/Together");
 const Together = lazy(openTogether);
@@ -127,10 +134,17 @@ const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const AdminHub = lazy(() => import("./pages/AdminHub"));
 const ShareSetup = lazy(() => import("./pages/ShareSetup"));
 const PasswordFirst = lazy(() => import("./pages/PasswordFirst"));
-/* In the build only where it is asked for (`vite.config.ts`); elsewhere neither the page nor its address is there. */
+/* Each is in the build only where it is asked for (`vite.config.ts`); elsewhere neither the page nor its address is there. */
+const SeasonFilm = import.meta.env.VITE_SEASON_FILM === "1" ? lazy(() => import("./pages/SeasonFilm")) : null;
+const WakaCard = import.meta.env.VITE_WAKA_CARD === "1" ? lazy(() => import("./pages/WakaCard")) : null;
+/* While somebody else holds the phone their card stands in front of every address. */
+const InFront = import.meta.env.VITE_WAKA_CARD === "1" ? CardGate : React.Fragment;
 const FilmTry = import.meta.env.VITE_FILM_TRY === "1" ? lazy(() => import("./pages/FilmTry")) : null;
+const SecretTry = import.meta.env.VITE_WAKA_SECRET === "1" ? lazy(() => import("./pages/SecretTry")) : null;
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
-const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
+/* All but this one: its rules come before it (`dressDoor`). */
+const openWelcome = () => import("./components/onboarding/Welcome");
+const WelcomePage = comesAlone(() => openWelcome().then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
 const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_MOBILE_DIAGNOSTICS === '1' ? lazy(() => import('./pages/MobileChecks')) : null;
@@ -187,26 +201,42 @@ function ProtectedHome() {
  */
 function OnboardingRoute() {
   const { isAuthenticated, isLoading, unanswered, askAgain } = useAuth();
+  /* WHAT COMES AFTER THE ACCOUNT IS FETCHED WHILE THEY MAKE IT (2026-12-29). The
+     three questions' page and home were asked for only once the server had said
+     yes, and on a hall's line home alone was three seconds more. */
+  const newcomer = !isLoading && !isAuthenticated && !unanswered;
+  useEffect(() => { if (newcomer) void pageIsHere().then(() => Promise.all([dressed(), openOnboarding()])).then(openHome).catch(() => undefined); }, [newcomer]);
   if (isLoading) return <LoadingHome />;
   if (!isAuthenticated && unanswered) return <NotReached askAgain={askAgain} />;
   if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;
   return <RequireAuth><Suspense fallback={<LoadingHome />}><OnboardingPage /></Suspense></RequireAuth>;
 }
 
+/** The press on the hello that stood in front while this came (`lib/front-door.ts`).
+ * Begin is `Welcome`'s to answer; the sign-in line is answered here, and so is a
+ * press that finds somebody already here. */
+function ThroughTheHello() {
+  const through = useWayThrough(), navigate = useNavigate(), { pathname } = useLocation(), { isAuthenticated } = useAuth();
+  /* Once only: `navigate` is a new one at every address, and a second step onto /login cost a second Back. */
+  useEffect(() => { if (through === "sign-in" && !isAuthenticated && pathname !== "/login") navigate("/login"); }, [through, isAuthenticated, navigate, pathname]);
+  useLayoutEffect(() => { if (through && (isAuthenticated || pathname === "/login")) letIn(); }, [through, isAuthenticated, pathname]);
+  return null;
+}
+
 /* Before React mounts, so a stylesheet that never arrives cannot cost the
    screen that needed it. See lib/preload-recovery.ts for why this is narrow
    rather than a blanket ignore. */
 applyDocumentLocale(readStoredLocale());
-installPreloadRecovery();
+if (!window.__wakaHello) installPreloadRecovery();
 /* Onboarding's answers live in memory now; the stores that once held them go. */
 forgetLegacyHeldStores();
 startAnalytics();
 /* Android's share menu can send a picture (`lib/share-worker.ts`). */
 installShareWorker();
 /* The phone's own offer to hold WAKA waits for the creature's (`lib/home-screen.ts`). */
-watchForHomeScreen();
+if (!window.__wakaHello) watchForHomeScreen();
 // Every pebble answers a press with light and a spring (`lib/pebble.ts`).
-installPebbles();
+if (!window.__wakaHello) installPebbles();
 
 /* Someone is known here: the page they are going to, and home's reading,
    leave with the question of who they are (`lib/home-ahead.ts`). */
@@ -232,9 +262,8 @@ arriveAtTodaysAddress();
 
 /* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
    the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */
-if (returnPageAttempt() !== null) {
-  ReactDOM.createRoot(root).render(<AuthDone />);
-} else ReactDOM.createRoot(root).render(
+if (returnPageAttempt() !== null) void standUp(root, () => <AuthDone />);
+else void standUp(root, () => (
   <React.StrictMode>
     <BrowserRouter>
       <AnalyticsNavigation />
@@ -245,8 +274,10 @@ if (returnPageAttempt() !== null) {
       */}
       <AuthProvider>
         <MobileShell />
+        <ThroughTheHello />
         <WeekOutboxFlush />
         <ArchiveRecordingBoundary>
+        <InFront>
         <Routes>
           {MobileChecks && <Route path="/mobile-check" element={<Suspense fallback={null}><MobileChecks /></Suspense>} />}
           {/* EVERY ROUTE HAS A CRASH BOUNDARY, not only home. A render error
@@ -313,13 +344,17 @@ if (returnPageAttempt() !== null) {
           <Route path="/admin" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="home" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/analytics" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="analytics" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/people" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="people" /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/admin/reports" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="reports" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/send" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="send" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/programs" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="programs" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/c/:groupId" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/c/:groupId/people" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program-people" /></Suspense></SurfaceBoundary></RequireAuth>} />
-          <Route path="/share-setup" element={<RequireAuth cohortPlace><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/share-setup" element={<RequireAuth><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
+          {SeasonFilm ? <Route path="/season-film" element={<RequireAuth><SurfaceBoundary surface="the film of a season"><Suspense fallback={<LoadingHome />}><SeasonFilm /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
+          {WakaCard ? <Route path="/card" element={<RequireAuth><SurfaceBoundary surface="their card"><Suspense fallback={<LoadingHome />}><WakaCard /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
           {FilmTry ? <Route path="/season-film/try" element={<SurfaceBoundary surface="trying the film on this phone"><Suspense fallback={<LoadingHome />}><FilmTry /></Suspense></SurfaceBoundary>} /> : null}
+          {SecretTry ? <Route path="/secret/try" element={<SurfaceBoundary surface="trying the secret on this phone"><Suspense fallback={<LoadingHome />}><SecretTry /></Suspense></SurfaceBoundary>} /> : null}
           <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together" element={<RequireAuth><SurfaceBoundary surface="together"><Suspense fallback={<LoadingHome />}><Together /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together/c/:groupId" element={<RequireAuth><SurfaceBoundary surface="together"><Suspense fallback={<LoadingHome />}><Together view="home" /></Suspense></SurfaceBoundary></RequireAuth>} />
@@ -428,8 +463,9 @@ if (returnPageAttempt() !== null) {
               used to draw home, or the first-run hello, without a word */}
           <Route path="*" element={<SurfaceBoundary surface="an address with nothing at it"><NotHere /></SurfaceBoundary>} />
         </Routes>
+        </InFront>
         </ArchiveRecordingBoundary>
       </AuthProvider>
     </BrowserRouter>
-  </React.StrictMode>,
-);
+  </React.StrictMode>
+));

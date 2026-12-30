@@ -14,7 +14,7 @@
  * of the person, where they can say it is not quite so.
  */
 import { gateOneAsk } from './chat-opening-gates.js';
-import { saidHeavy } from './conversation-turn.js';
+import { weary } from './weary-words.js';
 import { leavesForeignWord, lineBarIssue, pointsAtNothing } from './line-bar.js';
 import { besideAddress, onlyAddress } from './quoted-save.js';
 import type { AskedAnswerResult } from './model-provider.js';
@@ -28,7 +28,7 @@ const FEELS = /\b(?:afraid|scared|fear|fears|lonely|loneliness|happy|happier|hap
 /* Telling them, or telling them who they are. */
 const PRESCRIBES = /\byou (?:should|must|need to|have to|ought)\b|\b(?:try|start|stop|remember|make sure|let yourself|give yourself|keep) (?:to |\w+ing\b)|\bdon'?t forget\b|해야 ?(?:해|돼|하|겠)|하세요|보세요|으세요|해 ?봐요|해 ?보면 좋|합시다|시작하면 돼/iu;
 const ABOUT_THEM = /\byou(?:'re| are)? (?:always|never|only ever|tend to|really|truly|clearly)\b|\bpeople like you\b|당신|(?:늘|항상|언제나|절대|한 번도) [^.?!]{0,16}(?:사람|편이|타입)/iu;
-/* Hard days are wider than the words `heavyTalk` steps aside for. Nobody's grief is brought back as a question. */
+/* Hard days are wider than the words `weary-words.ts` holds. Nobody's grief is brought back as a question. */
 const HARD_DAY = /\b(?:died|passed away|funeral|grie(?:f|ving)|panic attack|can(?:'|’)?t (?:cope|breathe|go on)|breaking down|sobbing|cried all|hospice|miscarr\w*|abus(?:e|ed|ive)|assault\w*|hopeless|worst (?:day|week))\b|돌아가셨|장례|세상을 떠|하늘나라|공황|숨이 안 쉬|숨을 못 쉬|무너질 것|무너졌|(?:계속|밤새|펑펑|엉엉) ?울|버틸 수가 없|못 버티|견딜 수가 없|너무 (?:힘들|괴로|외로)|유산했|최악|(?:다|완전|전부) ?망했|학대|폭행|맞고 ?(?:자랐|살)/iu;
 
 export const ASKED_SENTENCE_MAX_EN = 140;
@@ -40,12 +40,15 @@ const TENDER = /\b(?:death|dead|die|dies|dying|died|mourn\w*|bereave\w*|grief|gr
 /* Dough and leather are spelled with "dead" inside them, and wind that blows with
    "sleepless" (2026-12-29: someone's bread and somebody's power lines were
    left out as grief and illness). Taken out whole, so what stands beside them
-   is still read. Sleep itself is never written with these before it. */
-const SOUNDS_ALIKE = /(?:반죽|가죽)(?=은|이|을|에|과|도|만|으|의|인|\s|$)|(?<![가-힣])(?:바람|입김|피리|풍선|휘파람|나팔)(?:이|을|도|만)? ?불면(?!증)/gu;
+   is still read. Sleep itself is never written with these before it. Nor are porridge and
+   fireworks grief, nor doing it "혼자해" harm. What could be either is left as pain: "반죽은
+   듯이", "내가죽은", "소가죽은". */
+const SOUNDS_ALIKE = /(?:반죽(?!은 ?(?:듯|상태|채|거나|사람|목숨|몸))|(?<![가-힣])(?:(?:인조|천연|합성|통) ?)?가죽|(?:단?호박|단?팥|전복|야채|소고기|녹두|옥수수|쌀|잣|흰|깨)죽|폭죽)(?=은|이|을|에|과|도|만|으|의|인|\s|$)|(?<![가-힣])(?:바람|입김|피리|풍선|휘파람|나팔)(?:이|을|도|만)? ?불면(?!증)|아프(?:리카|간)|(?:경|국)제사(?!상)|영상실|연애도|(?:혼|각|투)자해|수입원|회사별|자유언론|(?:입|방|유|대)학대/gu;
 /** Grief, health, and everything the standing rules never let WAKA conclude. */
+const SENSITIVE = new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu');
 export const tooTender = (said: string): boolean => {
-  const text = said.replace(SOUNDS_ALIKE, '○');
-  return TENDER.test(text) || HARD_DAY.test(text) || saidHeavy([text]) || new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu').test(text);
+  const tender = (text: string) => TENDER.test(text) || HARD_DAY.test(text) || SENSITIVE.test(text);
+  return weary(said) !== null || tender(said) && tender(said.replace(SOUNDS_ALIKE, '○'));
 };
 
 /* "Shall we…", "how about…": an offer is taken up, never answered. */

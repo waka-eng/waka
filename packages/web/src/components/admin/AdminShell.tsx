@@ -13,7 +13,7 @@ import type { ApiAdminCohort } from "../../lib/api/lists";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 
-export type AdminShellNav = "overview" | "people" | "send" | "programs";
+export type AdminShellNav = "overview" | "people" | "send" | "programs" | "reports";
 
 function RailCohortItem({
   cohort,
@@ -59,6 +59,7 @@ export function AdminShell({
   activeNav,
   status: providedStatus,
   cohortsOn: providedCohortsOn,
+  reports,
   cohorts,
   activeCohortId,
   onSelectCohort,
@@ -69,6 +70,7 @@ export function AdminShell({
   activeNav: AdminShellNav;
   status?: ApiAdminAnalyticsStatus | null;
   cohortsOn?: boolean;
+  reports?: { waiting: boolean; late: boolean; unreadable: boolean } | null;
   cohorts?: readonly ApiAdminCohort[];
   activeCohortId?: string | null;
   onSelectCohort?: (groupId: string) => void;
@@ -141,6 +143,21 @@ export function AdminShell({
             >
               <span className="waka-adm-nav-name">{say("adminDoorAnalytics")}</span>
             </Link>
+            {reports ? (
+              <Link
+                to="/admin/reports"
+                className={`waka-adm-nav-link${activeNav === "reports" ? " waka-adm-nav-link--active" : ""}`}
+                data-door="reports"
+              >
+                <span className="waka-adm-nav-name">{say("reportsTitle")}</span>
+                <span
+                  className="waka-adm-badge"
+                  data-reports-state={reports.unreadable ? "unreadable" : reports.late ? "late" : reports.waiting ? "waiting" : "none"}
+                >
+                  {say(reports.unreadable ? "reportsUnreadable" : reports.late ? "reportsDoorLate" : reports.waiting ? "reportsDoorWaiting" : "reportsNone")}
+                </span>
+              </Link>
+            ) : null}
             {cohortsOn ? (
               <>
                 <Link

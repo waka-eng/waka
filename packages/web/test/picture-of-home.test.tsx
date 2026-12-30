@@ -22,18 +22,19 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { clipOf, cornersOf, gradientOf, shadowsOf, splitTop, stopsOf } from '../src/lib/css-paint';
 import { LEAST_WIDE, pictureArea, pictureScale, takeHomePicture, WHOLE_VIEW } from '../src/lib/home-picture';
+import { fetchAttachmentUrl } from '../src/lib/api';
 import type { Entry } from '../src/lib/data';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'row', text: 'The empty row in the calendar is the one I look at.', daysAgo: 1 },
   { id: 'bus', text: 'Let one bus go by on purpose.', daysAgo: 4 },
-] }));
+] as { id: string; text: string; daysAgo: number }[] }));
 const LINES = ['You draw the empty row first, then fit the week around it.', 'The best cover came on a Saturday with nothing in it.', 'Were you clearing the waiting away, or looking for something worth it?'];
 const STATE = vi.hoisted(() => ({ entries: [] as unknown[], away: false, hard: false }));
 vi.mock('../src/lib/home-picture', async original => ({ ...await original<typeof import('../src/lib/home-picture')>(), takeHomePicture: vi.fn() }));
 vi.mock('../src/lib/data', async original => { const read = async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries: STATE.entries });
   return { ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS), loadTopOfMind: read, loadTopOfMindVersion: read }; });
-vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchHunch: vi.fn(async () => null),
+vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchAttachmentUrl: vi.fn(), fetchHunch: vi.fn(async () => null),
   fetchInspiration: vi.fn(async (id: string) => { const row = FACTS.inspirations.find(one => one.id === id); if (!row || STATE.away) throw new Error('away'); return { ...row, fitToShow: !STATE.hard }; }) }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -62,24 +63,31 @@ beforeEach(() => {
 afterEach(() => { world?.unmount(); world = undefined; vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); for (const name of ['share', 'canShare', 'clipboard']) Reflect.deleteProperty(navigator, name); });
 async function settle(turns = 6) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
 const q = <T extends HTMLElement = HTMLElement>(selector: string) => world!.container.querySelector<T>(selector) ?? document.querySelector<T>(selector);
-const mark = () => q<HTMLButtonElement>('.jar-char-bubble-act--picture');
+const mark = () => q<HTMLButtonElement>('.waka-hand[data-hand="share"]');
+/** The one way back on screen: the bar's under a picture, the page's own under the rows. */
+const goBack = () => { const all = [...document.querySelectorAll<HTMLButtonElement>('.waka-picture :is(.waka-back, .waka-home-bar-back)')]; expect(all, 'one way back').toHaveLength(1); return all[0]; };
 const mode = () => q('.waka-picture');
-const acts = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-picture-act')];
+/** What sends it. */
+const acts = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-home-bar-pill > .waka-picture-act')];
 const home = async () => { world = await mountWorld(FACTS); await settle(8); };
 /** The world is waited for up to STILL_BY_MS of frames; jsdom has no layout to come to rest. */
 const until = async (ready: () => boolean) => { const by = Date.now() + 6000; while (!ready() && Date.now() < by) await settle(1); expect(ready(), 'it never came').toBe(true); };
 const take = async () => { await act(async () => mark()!.click()); await until(() => Boolean(q('.waka-picture-view'))); };
 
 describe('the way in', () => {
-  it('stands at the end of the thought’s own row, on every one of their thoughts', async () => {
+  it('stands at WAKA’s hand, outside the bubble, on every one of their thoughts, and a question has Answer there', async () => {
     await home();
-    for (let dot = 0; dot < LINES.length; dot += 1) {
+    for (let dot = 0; dot < LINES.length - 1; dot += 1) {
       await act(async () => q('.jar-char-lines')!.querySelectorAll<HTMLButtonElement>('button')[dot]!.click()); await settle(3);
       expect(q('.jar-char-bubble-reading')?.textContent).toBe(LINES[dot]);
-      expect(world!.container.querySelectorAll('.jar-char-bubble-act--picture'), 'one mark, and one only').toHaveLength(1);
-      expect(mark()!.parentElement!.lastElementChild).toBe(mark());
+      expect(world!.container.querySelectorAll('.waka-hand[data-hand="share"]'), 'one mark, and one only').toHaveLength(1);
+      expect(mark()!.dataset.side).toBe('right'); expect(mark()!.closest('.jar-char-bubble')).toBeNull();
       expect(mark()!.getAttribute('aria-label')).toBe('Share as a picture');
     }
+    /* A question is to be answered and not shown: its hand is Answer, and home offers no picture of it (2026-12-30). */
+    await act(async () => q('.jar-char-lines')!.querySelectorAll<HTMLButtonElement>('button')[LINES.length - 1]!.click()); await settle(3);
+    expect(q('.jar-char-bubble-reading')?.textContent).toBe(LINES.at(-1));
+    expect(mark()).toBeNull(); expect(q('.waka-hand[data-side="right"]')?.getAttribute('data-hand')).toBe('talk');
   });
   it('is not there while WAKA has no thought of theirs to say', async () => {
     STATE.entries = [];
@@ -94,7 +102,7 @@ describe('pressed', () => {
     expect(q('.jar')!.hasAttribute('data-picture')).toBe(true);
     const css = readFileSync(resolve(__dirname, '../src/styles/claims.css'), 'utf8');
     for (const gone of ['.waka-corners', '.jar-char-lines']) expect(css).toMatch(new RegExp(`\\.jar\\[data-picture\\] :is\\([^)]*\\${gone}[^)]*\\) \\{ opacity: 0; visibility: hidden`));
-    expect(css, 'the row and its line leave with the bubble closing over them').toMatch(/\.jar\[data-picture\] \.jar-char-bubble-body > \.jar-char-bubble-acts \{\s*max-height: 0;/);
+    expect(css, 'what is under WAKA stays in the picture').toMatch(/\.jar\[data-picture\] \.waka-under \{ opacity: 0; visibility: hidden/);
     const view = q<HTMLImageElement>('.waka-picture-view')!;
     expect([view.getAttribute('src'), view.alt, view.style.width, view.style.height]).toEqual(['blob:picture', LINES[0], '390px', '664px']);
     expect(document.querySelector('.waka-share'), 'a card opened over home').toBeNull();
@@ -255,43 +263,135 @@ describe('with their own words in it', () => {
   const press = async (button: HTMLElement) => { await act(async () => button.click()); await settle(3); };
   const lines = () => [...document.querySelectorAll('.waka-phrases-one')].map(one => one.getAttribute('aria-label'));
   const ways = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-phrases-acts > button')];
-  const dress = async (breaks = false) => {
+  const rows = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-phrase-line')];
+  const pictures = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-phrase-photo')];
+  const way = (name: string) => ways().find(button => button.textContent === name)!;
+  const row = (words: string) => rows().find(button => button.textContent === words)!;
+  const EMPTY = 'The empty row in the calendar is the one I look at.', BUS = 'Let one bus go by on purpose.';
+  const drawn = vi.fn();
+  /** Up to the rows, and no further: nothing is chosen. */
+  const dress = async (many = 2) => {
     await import('../src/components/PhrasePicture'); /* its own file: here the clock is ours and would not wait for it */
     Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => undefined });
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => done(WITH_WORDS));
+    drawn.mockReset();
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => { drawn(); done(WITH_WORDS); });
     vi.mocked(takeHomePicture).mockResolvedValue({ blob: PICTURE, area: { x: 0, y: 0, w: 390, h: 664 }, scale: 3, bubble: { x: 20, y: 140, w: 350, h: 100 }, being: { x: 135, y: 250, w: 120, h: 120 } });
     await home(); await take();
     await until(() => Boolean(q('.waka-dress-ask')));
-    if (breaks) Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => { throw new Error('broken'); } });
+    expect(mode()!.textContent, 'a line of theirs before any press').not.toContain(BUS);
     await press(q('.waka-dress-ask')!);
-    if (breaks) return;
-    await until(() => lines().length > 0 && !acts()[0]!.disabled);
+    await until(() => rows().length === many);
   };
-  afterEach(() => { STATE.away = STATE.hard = false; Reflect.deleteProperty(HTMLImageElement.prototype, 'decode'); });
+  const stands = () => until(() => lines().length > 0 && Boolean(acts()[0]) && !acts()[0]!.disabled);
+  const none = (when: string) => expect([lines(), drawn.mock.calls.length, acts().length], when).toEqual([[], 0, 0]);
+  afterEach(() => { STATE.away = STATE.hard = false; FACTS.inspirations.splice(2); Reflect.deleteProperty(HTMLImageElement.prototype, 'decode'); });
 
-  it('stands arranged at one press, and what is sent is the picture on screen', async () => {
-    await dress();
-    expect(lines().sort()).toEqual(['Let one bus go by on purpose.', 'The empty row in the calendar is the one I look at.']);
+  /* REPLACES "stands arranged at one press": WAKA never picks (2026-12-29). */
+  it('puts none of their lines beside WAKA before they press it, and then that one alone', async () => {
+    await dress(); await settle(20);
+    none('something stood before a press');
+    expect(rows().map(button => button.textContent), 'newest first').toEqual([EMPTY, BUS]);
+    expect(rows().some(button => button.hasAttribute('aria-pressed') || button.hasAttribute('data-best')), 'one row is said to be better').toBe(false);
+    await press(row(BUS)); await stands();
+    expect(lines()).toEqual([BUS]);
     expect(q('.waka-picture-view'), 'two pictures at once').toBeNull();
     act(() => { acts()[0]!.click(); expect(share).toHaveBeenCalledOnce(); });
     expect((share.mock.calls[0]![0] as { files: File[] }).files[0]!.size).toBe(WITH_WORDS.size);
   });
+  it('asks again for other words, for one more line, and the next time it is opened', async () => {
+    await dress(); await press(row(BUS)); await stands();
+    await press(way('Other words')); await until(() => rows().length === 2);
+    expect(acts(), 'a picture could be sent from the rows').toHaveLength(0);
+    /* Their rows are a page, so the way back is the page's, in the place every page has it (2026-12-30). */
+    expect(goBack()!.matches('.waka-surface-foot > .waka-bar-line > .waka-back:only-child'), 'it stood in the middle, over a row').toBe(true);
+    expect(q('.waka-picture-bar')).toBeNull();
+    /* The way back is to what stood. */
+    await press(goBack()!);
+    expect([rows().length, lines()]).toEqual([0, [BUS]]);
+    await press(way('Other words')); await until(() => rows().length === 2); await press(row(EMPTY)); await stands();
+    expect(lines()).toEqual([EMPTY]);
+    await press(way('One more line')); await until(() => rows().length === 1);
+    expect(rows().map(button => button.textContent), 'one that stands already is offered again').toEqual([BUS]);
+    await press(row(BUS)); await stands();
+    expect(lines().sort()).toEqual([BUS, EMPTY]);
+    await press(goBack()!);
+    drawn.mockReset();
+    await press(q('.waka-dress-ask')!); await until(() => rows().length === 2); await settle(10);
+    none('what they chose last time was put back for them');
+  });
+  it('shows six at a time, and more at the end of them, the second time too', async () => {
+    for (let at = 0; at < 20; at += 1) FACTS.inspirations.push({ id: `more${at}`, text: `One more of theirs ${'abcdefghijklmnopqrst'[at]}`, daysAgo: 5 + at });
+    /* A row is 200 tall and the page 600: jsdom lays nothing out. */
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => rows().length * 200);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    await dress(6); await settle(10);
+    expect(rows()).toHaveLength(6);
+    const down = async () => { const list = q('.waka-phrase-choose')!; await act(async () => { list.scrollTop = rows().length * 200 - 600; list.dispatchEvent(new Event('scroll', { bubbles: true })); }); await settle(6); };
+    await down(); expect(rows()).toHaveLength(12);
+    await down(); await down(); expect(rows()).toHaveLength(22);
+    await press(row(BUS)); await stands(); await press(way('Other words')); await settle(6);
+    expect(rows()).toHaveLength(6);
+    await down(); expect(rows()).toHaveLength(12);
+  });
+  it('draws home again, not their words, after a reload', async () => {
+    await dress(); await press(row(BUS)); await stands();
+    world!.unmount(); world = undefined;
+    await dress(); await settle(10);
+    none('a reload chose for them');
+  });
+  it('stands in the photo a line was saved with, and another photo only when they press one', async () => {
+    const photo = (id: string) => ({ attachments: [{ id, type: 'image', label: `${id}.jpg` }] });
+    FACTS.inspirations.push({ id: 'pool', text: 'Nobody was in the pool.', daysAgo: 2, ...photo('p1') } as never, { id: 'sea', text: 'The sea was loud.', daysAgo: 3, ...photo('p2') } as never);
+    const opened: string[] = [];
+    vi.mocked(fetchAttachmentUrl).mockImplementation(async id => { opened.push(id); return `https://files.example.test/${id}`; });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('a photo')));
+    await import('../src/components/PhrasePicture');
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => undefined });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => { drawn(); done(WITH_WORDS); });
+    drawn.mockReset();
+    vi.mocked(takeHomePicture).mockResolvedValue({ blob: PICTURE, area: { x: 0, y: 0, w: 390, h: 664 }, scale: 3, bubble: { x: 20, y: 140, w: 350, h: 100 }, being: { x: 135, y: 250, w: 120, h: 120 } });
+    await home(); await take(); await until(() => Boolean(q('.waka-dress-ask'))); await press(q('.waka-dress-ask')!);
+    await until(() => rows().length === 4); await settle(10);
+    none('a photo stood before a press'); expect(opened).toEqual([]);
+    /* No photo of its own: home, and none of the others put behind it. */
+    await press(row(BUS)); await stands();
+    expect(opened).toEqual([]);
+    await until(() => Boolean(way('Choose a photo')));
+    await press(way('Choose a photo')); await until(() => pictures().length === 2);
+    expect(opened, 'one was opened before it was pressed').toEqual([]);
+    expect(document.querySelector('.waka-phrase-none-ask'), 'there is no photo to take away').toBeNull();
+    await press(pictures()[1]!); expect(q('.waka-phrases [role="alert"]')).toBeNull(); await stands();
+    expect([opened, lines()]).toEqual([['p2'], [BUS]]);
+    /* They said which: other words do not change it. */
+    await press(way('Other words')); await until(() => rows().length === 4); await press(row('Nobody was in the pool.')); await stands();
+    expect([opened, lines()]).toEqual([['p2'], ['Nobody was in the pool.']]);
+    await press(way('Choose a photo')); await until(() => pictures().length === 2);
+    await press(q<HTMLButtonElement>('.waka-phrase-none-ask')!); await stands();
+    expect([opened, way('One more line')?.textContent]).toEqual([['p2'], 'One more line']);
+    /* Opened afresh, its own photo comes with it. */
+    await press(goBack()!); await press(q('.waka-dress-ask')!); await until(() => rows().length === 4);
+    await press(row('Nobody was in the pool.')); await stands();
+    expect(opened).toEqual(['p2', 'p1']);
+  });
   it('lets one be moved by the keys, and taken off, and never the last', async () => {
-    await dress();
+    await dress(); await press(row(EMPTY)); await stands();
     const one = document.querySelector<HTMLButtonElement>('.waka-phrases-one')!, was = one.style.top;
     await act(async () => { one.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); });
     expect(acts()[0]!.disabled, 'a picture that is no longer the one on screen could be sent').toBe(true);
     expect(one.style.top).not.toBe(was);
-    await press(one);
-    expect(ways().map(button => button.textContent), 'no other line of theirs is left to offer').toEqual(['Take off']);
-    await press(ways()[0]!);
-    expect(lines()).toHaveLength(1);
+    await press(way('One more line')); await until(() => rows().length === 1); await press(row(BUS)); await stands();
+    expect(ways().map(button => button.textContent), 'the one just put in is the one in hand').toEqual(['Other words', 'Take off']);
+    await press(way('Take off'));
+    expect(lines()).toEqual([EMPTY]);
     await press(document.querySelector<HTMLButtonElement>('.waka-phrases-one')!);
     expect(ways().map(button => button.textContent)).toEqual(['Other words']);
   });
-  it('goes back to the plain picture, as it was', async () => {
+  it('goes back to the plain picture, as it was, from the rows and from the picture', async () => {
     await dress();
-    await press(q<HTMLButtonElement>('.waka-picture-bar .waka-home-bar-back')!);
+    await press(goBack()!);
+    expect([q('.waka-phrases'), Boolean(q('.waka-picture-view'))]).toEqual([null, true]);
+    await press(q('.waka-dress-ask')!); await until(() => rows().length === 2); await press(row(BUS)); await stands();
+    await press(goBack()!);
     expect([q('.waka-phrases'), Boolean(q('.waka-picture-view'))]).toEqual([null, true]);
     await act(async () => acts()[0]!.click());
     expect((share.mock.calls[0]![0] as { files: File[] }).files[0]!.size).toBe(PICTURE.size);
@@ -306,12 +406,14 @@ describe('with their own words in it', () => {
     }
   });
   it('says so when the picture could not be made, and makes it on another press', async () => {
-    await dress(true);
+    await dress();
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => { throw new Error('broken'); } });
+    await press(row(BUS));
     await until(() => Boolean(q('.waka-phrases [role="alert"]')));
     expect(ways().map(button => button.textContent)).toEqual(['Try again']);
     Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => undefined });
     await press(ways()[0]!);
-    await until(() => lines().length === 2);
+    await until(() => lines().length === 1);
     expect(q('.waka-phrases [role="alert"]')).toBeNull();
   });
 });

@@ -330,6 +330,11 @@ const DECLARES_A_PAGE = /modal=\{false\}/;
 const SURFACE_LEFT_BY_DOCK = /data-way-out="([a-z]+)"/;
 
 const NO_VISIBLE_WAY_OUT: Record<string, string> = {
+  /* Its "<" is drawn in every state, but this gate reads only what stands between the surface's
+     own tags, and a talk's body is chosen above them. In a talk it is the "<" beside the field
+     (`ChatBar`'s, where a chat's own is); while it loads, when it is over and on its "…" page it is
+     `SurfaceHeader`'s. `people-talk.test.tsx` presses each one. */
+  "components/people/PeopleTalk.tsx": "its \"<\" stands in the body the talk is given, beside the field or in SurfaceHeader",
   /* EMPTY, AND IT EMPTIED ITSELF. Both entries named corner MENUS — lists
      whose every row leaves them, so the only control they could add is the
      "Close menu" row the founder cut as useless. Neither is a menu now: the
@@ -491,7 +496,7 @@ describe("every surface has a way out you can see", () => {
     /* 2026-12-29: and the one on screen is put by for the day (`put-off`). */
     expect(code(home), "the questions lost \"Later\"").toMatch(
       /const sittingLater = useMemo\(\(\) => \(\{ label: t\(locale, 'worldReviewLater'\), onLater: \(\) => \{[\s\S]{0,600}?putOff\(storageScope\?\.profileId, id\);[\s\S]{0,600}?if \(reviewing\) leaveReview\(\); else creatureSpeaks\('reading'\); \} \}\)/);
-    expect(code(home).match(/later=\{sittingLater\}/g) ?? [], "a card of the sitting has no \"Later\"").toHaveLength(3);
+    expect(code(home).match(/later=\{sittingLater\}/g) ?? [], "a card of the sitting has no \"Later\"").toHaveLength(2);
     expect(code(home), "the creature is not the way out while it asks").toMatch(/reviewing && !harvestWhy \? \(\s*<button type="button" className="jar-char-press" aria-label=\{say\('worldReviewLeave'\)\}[\s\S]{0,160}onClick=\{leaveReview\}/);
     expect(code(home), "the platform's back does not leave the sitting").toMatch(/useNativeBack\(leaveReview, phase === 'ready' && sittingOnTop \?/);
     expect(code(home), "the corner X came back to the questions").not.toMatch(/kind: 'close', onBack: \(\) => setReviewing\(false\)/);

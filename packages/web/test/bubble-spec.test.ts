@@ -20,8 +20,8 @@
  * is not counted as a rule; the rendered sizes are checked by the 390x844
  * screenshots, not here.
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -101,33 +101,28 @@ describe("every speech bubble reads one shared spec", () => {
     }
   });
 
-  it("gives the act row the shared size and a thumb's target", () => {
+  it("gives an answer in words the shared size and a thumb's target", () => {
     const act = ALL.find((r) => r.file === "claims.css" && r.selectors.includes(".jar-char-bubble-act") && decl(r.body, "font-size"));
     expect(decl(act?.body ?? "", "font-size")).toBe("var(--bubble-act)");
     expect(decl(act?.body ?? "", "min-height")).toBe("var(--bubble-act-h)");
-    const acts = ALL.find((r) => r.selectors.includes(".jar-char-bubble-acts") && decl(r.body, "margin"));
-    expect(decl(acts?.body ?? "", "margin")).toBe(
-      "var(--sp-4) calc(var(--bubble-pad-x) * -1) calc(var(--bubble-pad-y) * -1)",
-    );
   });
 
-  it("in the pale bubble draws an act as the row under a hairline, and on the dark ground as an outline", () => {
-    /* The ground says which (2026-12-28). The row in the bubble is the
-       founder's (2026-10-15, "i like this the most"); on the dark there is no
-       bubble to be the foot of, and words alone read as another sentence. */
+  it("draws nothing to press in the bubble, and every word that can be pressed as an outline on the dark ground", () => {
+    /* The founder, 2026-12-30: "Maybe the speech bubble should just be the speech bubble".
+       It replaces the row under a hairline (2026-10-15): words alone on the dark read as another sentence. */
     const every = [...ALL, ...rules("material.css")];
-    const hairline = every.find((r) => r.file === "material.css" && r.selectors.includes(".jar-char-bubble-acts::before"));
-    expect(decl(hairline?.body ?? "", "height")).toBe("1px");
-    expect(decl(hairline?.body ?? "", "background")).toContain("linear-gradient");
-    const inBubble = every.filter((r) => r.selectors.some((s) => /jar-char-bubble-act(?![\w-])/.test(s)));
-    expect(inBubble.length).toBeGreaterThan(3);
-    for (const r of inBubble) expect(decl(r.body, "box-shadow") ?? "none", r.selectors.join()).toBe("none");
+    const inside = every.flatMap((r) => r.selectors).filter((s) => /jar-char-bubble-body\S*\s.*jar-char-bubble-acts?(?![\w-])/.test(s));
+    expect(inside, "a rule for something to press inside the bubble").toEqual([]);
+    const line = every.find((r) => r.selectors.includes(".jar-char-bubble-act::before"));
+    expect(decl(line?.body ?? "", "box-shadow")).toContain("inset 0 0 0 1px");
+    for (const file of readdirSync(join(__dirname, "../src/components")).filter((name) => name.endsWith(".tsx") && name !== "UnderWaka.tsx"))
+      expect(readFileSync(join(__dirname, "../src/components", file), "utf8"), `${file} draws its acts in the bubble: use BubbleActs`).not.toMatch(/<(?:span|div) className="jar-char-bubble-acts/);
     const outlined = every.filter((r) => decl(r.body, "box-shadow") === "var(--ask-ring)").flatMap((r) => r.selectors);
     for (const s of [".waka-over .waka-over-empty > button", ".waka-days-card .waka-over-empty > button", ".jar-principle-actions > button:not(.jar-principle-quiet)",
       ".chat-page[data-paper] .chat-ask", ".waka-became-ask"]) expect(outlined, s).toContain(s);
     const copies = every.filter((r) => /inset 0 0 0 1px/.test(decl(r.body, "box-shadow") ?? "") && r.selectors.some((s) => /-ask$/.test(s)));
     expect(copies.map((r) => r.selectors.join()), "an outline of its own instead of --ask-ring").toEqual([]);
-    for (const s of outlined) expect(s, "an outline round something that is only read").toMatch(/button|-ask$/);
+    for (const s of outlined) expect(s, "an outline round something that is only read").toMatch(/button|-ask(?:::before)?$/);
   });
 
   it("lets no surface override the bubble's size, measure or padding", () => {

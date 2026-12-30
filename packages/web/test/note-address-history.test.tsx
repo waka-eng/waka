@@ -18,7 +18,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useViewNavigation } from '../src/lib/use-view-navigation';
 import { EMPTY_VIEW } from '../src/lib/view-location';
 
@@ -201,4 +201,21 @@ it.each(['/?open=principles', '/principles/one', '/?open=claims'])('a save press
   expect(here).toBe('/?open=saves&note=kept');
   await run(() => nav.closeNote());
   expect(here).toBe(page);
+});
+
+/* 2026-12-30: on a slow phone the world wrote down where it was before the
+   note's own address had been drawn, and pushed the note a second time. Closing
+   after the save stepped back onto that empty copy: the note stood open. */
+/* However long that takes: somebody who types as the note opens holds it back for seconds. */
+it.each([0, 5_000])('what the world writes down never lands on top of an address a press asked for %i ms ago', async (late) => {
+  await mount(['/']);
+  await run(() => {
+    nav.write({ ...EMPTY_VIEW, compose: true });
+    const now = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(now + late);
+    nav.write({ ...EMPTY_VIEW, compose: true }, { observed: true, query: '' });
+  });
+  vi.restoreAllMocks();
+  expect(here).toBe('/?compose=1');
+  await run(() => nav.closeComposer());
+  expect(here, 'the note is still open').toBe('/');
 });

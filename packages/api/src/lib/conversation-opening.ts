@@ -1,15 +1,19 @@
-import { storedAskedLine } from './asked-before.js';
-import {and,asc,eq,inArray,isNull,sql} from 'drizzle-orm';
+import { askedBeforeAvailable, storedAskedLine } from './asked-before.js';
+import {wornAmong,wornBehind} from './save-material.js';
+import {wearyAmong,type Weary} from './weary-words.js';
+import {and,asc,desc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {z} from 'zod';
-import {attachments,hunches,inspirations,principles,principleSignals,saveDrawings,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
+import {askedBefore,attachments,hunches,inspirations,principles,principleSignals,saveDrawings,saveReactions,signalEvidence,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,matchesReference,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
+import {noneTender,reactionSayable} from './tender.js';
 import {together} from './together.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
 import {loadSignalEvidence} from './review-evidence.js';
+import {refusedSignals} from './refused-signals.js';
 import {GROUND_SAVES_MIN,loadGroundSaves} from './ground-saves.js';
 import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
@@ -63,18 +67,34 @@ async function storedDrawingLine(db:Reader,profileId:string,inspirationId:string
   return row?.line??undefined;
 }
 async function storedReaction(db:Reader,profileId:string,inspirationId:string){
-  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt))).limit(1);
+  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt),reactionSayable(profileId))).limit(1);
   return row?.line;
 }
 /* HOME'S EARLY GUESS OPENS A CHAT AS A LINE OF THE READING DOES (2026-12-28).
    The chat stands on the saves the guess rests on, the first as its source and
    the other beside it, and opens on the guess itself. A guess is named by its
    row and its words: answered or replaced later, the chat already begun on it
-   still opens; deleted with its save, it does not. */
+   still opens; deleted with its save, it does not.
+   A PATTERN SAID FIRST IS OPENED THE SAME WAY (2026-12-30), so 🔥 on it leads somewhere too:
+   on its words and the inspirations home shows under it. Its evidence grows and goes.
+   A TALK THEY CHOSE IS THEIRS TO GO ON WITH (2026-12-30). No new one opens on what rests on something WAKA
+   leaves alone (`tender.ts`), nor on a pattern no longer said. One already begun (`begunOn`) opens on the words
+   it began with whatever WAKA judged since: telling them it changed or was deleted would be untrue. What it was
+   begun on is proved by the caller, save by save: one of those edited or deleted, it does not open. */
 const hunchDigest=(body:string)=>conversationHash(['hunch',body]);
-async function storedHunch(db:Reader,profileId:string,id:string){
-  const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id))).limit(1);
-  return row??null;
+async function storedHunch(db:Reader,profileId:string,id:string,begunOn?:string[]){
+  const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id),begunOn?undefined:noneTender(profileId,sql`${hunches.inspirationIds}`))).limit(1);
+  if(row)return row;
+  if(begunOn){
+    const [begun]=await db.select({body:signals.statement}).from(signals).where(and(eq(signals.id,id),eq(signals.profileId,profileId),
+      sql`NOT EXISTS (SELECT 1 FROM signal_evidence proof WHERE proof.signal_id=${signals.id} AND proof.owner_profile_id<>${profileId}::uuid)`)).limit(1);
+    return begun?{body:begun.body,inspirationIds:begunOn}:null;
+  }
+  const [signal]=await db.select({body:signals.statement,under:sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id="signals"."id" AND proof.profile_id=${profileId}::uuid AND proof.owner_profile_id=${profileId}::uuid AND proof.inspiration_id IS NOT NULL)`})
+    .from(signals).where(and(eq(signals.id,id),eq(signals.profileId,profileId),personalSignalReadable(profileId))).limit(1);
+  if(!signal||(await refusedSignals(db,profileId,[id])).size)return null;
+  const on=(await loadGroundSaves(db,profileId,[{id,signalIds:[id],min:1}])).get(id)?.map(save=>save.inspirationId)??[];
+  return on.length&&on.every(save=>signal.under.includes(save))?{body:signal.body,inspirationIds:on}:null;
 }
 /** The binding hash: the source proof alone. */
 const sourceHash=(source:unknown,why:boolean,supports:unknown,question:string|null,imageId:string|null)=>
@@ -159,6 +179,37 @@ export async function principleWitnesses(db:Reader,profileId:string,principleId:
   const read=(await readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})))).inspirations;
   return ids.flatMap(id=>read.find(row=>row.id===id)??[]);
 }
+/* ═══ WHAT A CHAT WAS OPENED FROM, HEARD WHOLE (2026-12-30) ═════════════════════════════
+   A thought shown alone, written from "다 끝내고 싶어", opened a chat that did not know it: that save
+   is handed to nobody who writes, so it was gone before anyone asked. The save pressed is asked whole. Every save behind
+   the thing pressed, the shown and the unshown, is asked as home asks (`wornBehind`), and so are the thing's own words. Only whether, and
+   how plainly: none of them is handed on. The newest BEHIND_READ of them. */
+const BEHIND_READ=60;
+export async function wearyBehind(db:Reader,profileId:string,from:{opening:unknown;principleId?:string|null;inspirationId?:string|null}):Promise<Weary|null>{
+  const parsed=conversationOpeningSchema.safeParse(from.opening),binding=parsed.success&&parsed.data.kind==='source'?parsed.data:null;
+  const named=[...(binding?[binding.source,...binding.supports]:[]),...(from.principleId?[{kind:'principle' as const,id:from.principleId}]:[]),...(from.inspirationId?[{kind:'inspiration' as const,id:from.inspirationId}]:[])];
+  if(!named.length)return null;
+  const of=(kind:string)=>[...new Set(named.filter(row=>row.kind===kind).map(row=>row.id))],pressed=binding?.source.kind==='inspiration'&&!binding.hunch?binding.source.id:from.inspirationId??null,saves=of('inspiration').filter(id=>id!==pressed),held=of('principle'),lines=of('top_of_mind_entry');
+  /* A sentence said of a save stands on the other save it was written about too, or on the question it answers. */
+  if(binding?.reaction){
+    const [reactions,answered]=await together(()=>db.select({to:saveReactions.connectsTo}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,binding.source.id))),
+      ()=>askedBeforeAvailable()?db.select({entry:askedBefore.entryId,line:askedBefore.sentence}).from(askedBefore).where(and(eq(askedBefore.profileId,profileId),eq(askedBefore.inspirationId,binding.source.id))):[]);
+    saves.push(...reactions.flatMap(row=>row.to));lines.push(...answered.filter(row=>row.line&&reactionDigest(row.line)===binding.reaction).map(row=>row.entry));
+  }
+  const under=(ids:string[])=>ids.length?db.select({id:signalEvidence.inspirationId}).from(signalEvidence).where(and(eq(signalEvidence.ownerProfileId,profileId),inArray(signalEvidence.signalId,ids))).orderBy(desc(signalEvidence.createdAt)).limit(BEHIND_READ):[];
+  const [entries,statements,cited,rested]=await together(()=>lines.length?db.select({text:topOfMindEntries.body,grounds:topOfMindEntries.groundSaveIds}).from(topOfMindEntries).innerJoin(topOfMinds,and(eq(topOfMinds.id,topOfMindEntries.topOfMindId),eq(topOfMinds.profileId,profileId))).where(inArray(topOfMindEntries.id,lines)):[],
+    ()=>held.length?db.select({text:principles.statement}).from(principles).where(and(eq(principles.profileId,profileId),inArray(principles.id,held))):[],
+    ()=>lines.length?db.select({id:topOfMindEntrySignals.signalId}).from(topOfMindEntrySignals).innerJoin(topOfMindEntries,eq(topOfMindEntries.id,topOfMindEntrySignals.entryId)).innerJoin(topOfMinds,and(eq(topOfMinds.id,topOfMindEntries.topOfMindId),eq(topOfMinds.profileId,profileId))).where(inArray(topOfMindEntrySignals.entryId,lines)):[],
+    ()=>held.length?db.select({id:principleSignals.signalId}).from(principleSignals).innerJoin(principles,and(eq(principles.id,principleSignals.principleId),eq(principles.profileId,profileId))).where(inArray(principleSignals.principleId,held)):[]);
+  /* A pattern is opened as a guess is, on the saves shown under it: the others it was seen in are behind it too. */
+  const seenIn=await under([...cited,...rested,...(binding?.hunch?[binding.hunch]:[])].flatMap(row=>row.id??[]));
+  const own=pressed?await wornAmong(db,profileId,[pressed]):null;
+  if(own)return own;
+  const behind=[...new Set([...saves,...entries.flatMap(row=>Array.isArray(row.grounds)?row.grounds.filter(id=>typeof id==='string'):[]),...seenIn.map(row=>row.id)])];
+  /* Beside the save that was pressed, no other is what it rests on alone. */
+  const worn=await wornBehind(db,profileId,pressed?[pressed,...behind]:behind);
+  return wearyAmong([...entries,...statements].map(row=>row.text))==='plain'?'plain':worn;
+}
 const sentence=(text:string,lang:'en-US'|'ko-KR')=>lang==='ko-KR'?text:text.charAt(0).toLocaleUpperCase('en-US')+text.slice(1);
 async function activity(db:Reader,profileId:string,lang:'en-US'|'ko-KR',asOf:string){
   const weather=await assembleTheWeather(db as ReturnType<typeof getDb>,{profileId,now:new Date(asOf),includeAntechamber:false,locale:lang});
@@ -227,7 +278,7 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     /* The whole proof, asked for at once: what was said, that each source reads as it did, and that the line still rests on them. */
     const prove=()=>together(()=>currentConversationReferences(db,profileId,references),()=>binding.why?whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id)):null);
     const [[sources,witnesses],reactionLine,drawingLine,guess,askedLines]=await together(()=>prove(),()=>binding.reaction?storedReaction(db,profileId,binding.source.id):undefined,
-      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id):undefined,()=>binding.reaction?storedAskedLine(db,profileId,binding.source.id):[]);
+      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id,[binding.source,...binding.supports].map(row=>row.id)):undefined,()=>binding.reaction?storedAskedLine(db,profileId,binding.source.id):[]);
     const line=[reactionLine,drawingLine,...askedLines].find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
     if(binding.hunch&&(!guess||hunchDigest(guess.body)!==binding.hunch.hash||!same(guess.inspirationIds,[binding.source,...binding.supports].map(row=>row.id))))return missing;
     const ask=guess?.body??line??(binding.question?catalogue(binding.locale)[binding.question]:undefined);

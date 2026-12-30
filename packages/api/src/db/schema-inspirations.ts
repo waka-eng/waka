@@ -24,6 +24,8 @@
 
 import { relations, sql } from "drizzle-orm";
 import {
+  bigint,
+  boolean,
   check,
   index,
   customType,
@@ -127,6 +129,16 @@ export const inspirations = pgTable(
      * the save's own words. NULL for an ordinary save.
      */
     prompt: text("prompt"),
+    /**
+     * WHETHER IT SPEAKS OF SOMETHING WAKA LEAVES ALONE (2026-12-29,
+     * `lib/tender.ts`): a death, an illness, harm, wanting to die, an open
+     * wound. NULL is not judged. Never shown to anybody, never a label. It is
+     * true of `tenderRevision` of the material (`inspiration_revisions`), and
+     * of the words `tenderTextHash` names.
+     */
+    tender: boolean("tender"),
+    tenderRevision: bigint("tender_revision", { mode: "number" }),
+    tenderTextHash: text("tender_text_hash"),
     source: inspirationSourceEnum("source").notNull().default("app"),
     visibility: inspirationVisibilityEnum("visibility").notNull().default("private"),
     /**

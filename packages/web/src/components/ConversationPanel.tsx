@@ -1,7 +1,9 @@
+import { BubbleActs, useUnderWaka } from "./UnderWaka";
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
 import { useAgainByItself } from "../lib/again-by-itself";
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
 import {noteChatOn} from '../lib/chat-subjects';
+import {noteTried} from '../lib/note-tried';
 import {textLang} from '../lib/text-lang';
 import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming } from '../lib/journey-performance';
 /**
@@ -120,8 +122,8 @@ import {inspectInspirationPhoto,PhotoRefused} from '../lib/inspiration-photo';
 import {formatMessage,type MessageKey} from '../lib/locales';
 import {CREATURE_MARK} from '../character/sizes';
 import {towards} from '../character/raster';
-/** From WAKA to what was just said to it: across the page and a row down. */
-const AT_THEIRS=towards(3,2);
+/** From WAKA to what was just said to it: across the page and a row up. */
+const AT_THEIRS=towards(3,-2);
 
 
 /* ═══ ONE PHOTO OR FILE ON ITS WAY INTO A MESSAGE ═════════════════════════
@@ -206,7 +208,10 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
     say?:string;
     /** They asked for more of what WAKA said, and no question was in sight: WAKA
         speaks first, and nothing is said for them (2026-12-28). */
-    goesOn?:boolean};
+    goesOn?:boolean;
+    /** Nothing fresh to bring: what WAKA says over the empty field instead, and
+        the presses under it. Never quotes them (2026-12-29). */
+    greets?:{line:string;ways?:readonly{word:string;go:()=>void}[]}};
 };
 const selectionFor=(props:ConversationPanelProps)=>props.opener?.selection??(props.opener?.inspirationId?{locale:props.locale,text:props.opener.quote??'',source:{kind:'inspiration' as const,id:props.opener.inspirationId}}:props.opener?.ask?{locale:props.locale,text:props.opener.ask}:undefined);
 const noBack=()=>undefined;
@@ -237,6 +242,7 @@ export function ConversationPanel(props:ConversationPanelProps){
 function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onEmpty,onOpenSave,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
+  const [under,wrap]=useUnderWaka();
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
   const journal=boundJournal;
   const [openingView,setOpeningView]=useState<ConversationOpeningView|null>(null),[openingBusy,setOpeningBusy]=useState(Boolean(!id&&(selection||resumes))),[openingFailed,setOpeningFailed]=useState(false),[openingReadFailed,setOpeningReadFailed]=useState(false),[openingAttempt]=useState(0);
@@ -354,7 +360,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      send clears both. Another tab's draft is never linked. */
   const keep=(next:Draft)=>{draftRef.current=next;setDraft(next);try{const before=receipt.current;receipt.current=storeConversationDraft(scope,journal,next,before);recordDraftStored(scope,receipt.current,before);setStorageFailed(false);return true;}catch{setStorageFailed(true);return false;}};
   const observe=(next:ApiConversation)=>{
-    observeReplyTiming(next);
+    observeReplyTiming(next);noteTried(scope.profileId,next);
     if(conversationRef.current?.id===next.id&&conversationRef.current.profileId===next.profileId&&conversationRef.current.revision>next.revision)next=conversationRef.current;
     conversationRef.current=next;setConversation(next);setGenerationEnabled(next.generationEnabled??false);
     /* THE ID IS THE MESSAGE. Ids are chosen here, and the server refuses (409)
@@ -1061,7 +1067,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     edit(saying);setSaying(null);
     if(!openingFailed)void save();
   },[saying,loading,openingBusy,openingFailed,openingReadFailed]);
-  const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
+  const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim()&&!message.onlyAnswer)?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
     /* A question already said, or offered to press, under a principle is the
@@ -1086,7 +1092,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       .then(next=>{if(!mine(owner)||draftRef.current)return;onCreated?.(next);onChoose(next.id);},reason=>{if(mine(owner))setOpenerOff(reason instanceof ApiError&&reason.status!==409?'trouble':'quiet');})
       .finally(()=>{if(mine(owner))setOpenerAsking(false);});
   },[id,generationEnabled,loading,openingBusy,openingView,focusPrinciple,detached]);
-  return <main ref={root} className="chat-page" data-paper="1"
+  return wrap(<main ref={root} className="chat-page" data-paper="1"
     onDragStart={()=>{ownDrag.current=true;}} onDragEnd={()=>{ownDrag.current=false;}}
     onDragOver={event=>{if(!attachOff&&!ownDrag.current&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}
     onDrop={event=>arrived(event,[...event.dataTransfer.files])} onPaste={event=>arrived(event,pastedFiles(event.clipboardData))}>
@@ -1114,21 +1120,28 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           quiet mark in the corner, where home keeps its own.
           REPLACES 2026-11-30 "the creature settles small at the top" and
           "Past chats is the one quiet word under the creature". */}
-      {empty?<div className="chat-creature" data-empty="1"><Companion size={CREATURE_MARK} label="WAKA"/></div>:null}
+      {/* WITH NOTHING FRESH TO BRING, IT ASKS ABOUT THE LAST TALK (2026-12-29): the
+          day after a talk opened on the creature and an empty field. One line in
+          its bubble, its answers under it; the field is there as ever. */}
+      {empty?<div className="chat-creature" data-empty="1" data-greets={requestedOpener?.greets?'1':undefined}>
+        {requestedOpener?.greets?<div className="chat-creature-says chat-gone">
+          <span className="chat-gone-line">{requestedOpener.greets.line}</span>
+          {requestedOpener.greets.ways?.length?<BubbleActs>{requestedOpener.greets.ways.map(way=><button key={way.word} type="button" className="jar-char-bubble-act" onClick={way.go}>{way.word}</button>)}</BubbleActs>:null}
+        </div>:null}
+        <Companion size={CREATURE_MARK} label="WAKA"/>{under}</div>:null}
       {/* ═══ WHAT IT WAS ABOUT IS GONE: THE CREATURE SAYS SO (founder,
           2026-12-27: "…이따구면 좀...ㅎ") ═══ This state was an empty page
           with one grey run-on line over the bar. It can still happen
           honestly (the save was deleted in another tab), so it is drawn by
           the rules: the creature at the empty chat's size and place, ONE
-          sentence in its bubble, and the way on as the word in the bubble's
-          foot (the second of the five looks). The way on is a chat without
+          sentence in its bubble, and the way on as a word under it. The way on is a chat without
           that subject; whatever was typed stays in the field. */}
       {gone?<div className="chat-creature" data-empty="1" data-gone="1">
         <div className="chat-creature-says chat-gone" role="status">
           <span className="chat-gone-line">{say(openingReadFailed?'worldConversationOpeningReadFailed':'worldConversationOpeningUnavailable')}</span>
-          <span className="jar-char-bubble-acts"><button type="button" className="jar-char-bubble-act" onClick={chatWithoutIt}>{say('worldConversationContinueWithoutOpening')}</button></span>
+          <BubbleActs><button type="button" className="jar-char-bubble-act" onClick={chatWithoutIt}>{say('worldConversationContinueWithoutOpening')}</button></BubbleActs>
         </div>
-        <Companion size={CREATURE_MARK} label="WAKA"/></div>:null}
+        <Companion size={CREATURE_MARK} label="WAKA"/>{under}</div>:null}
       {onPastChats?<button type="button" className="chat-past" aria-label={say('worldPastChats')} onClick={onPastChats}>{/* A WORD, NOT THE BUBBLE GLYPH (2026-12-27): the round Chat on the past-chats list wears home's bubble and means "new chat"; one press away the same glyph here meant "past chats". One glyph, one meaning, so this door is named. */}{say('worldPastChats')}</button>:null}
       {/* NOT WHILE THE MESSAGE'S OWN LINE SAYS IT (2026-12-28): one fact was
           said here and under the message, each with its own Send again. The
@@ -1249,9 +1262,13 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 stays where it is when they answer; WAKA stands by it, small, so it
                 reads as sent by someone and not as a caption. REPLACES the bubble before
                 the first word and the title over the talk after it. */}
+            {/* AND IN A CHAT THAT BEGAN EMPTY IT STAYS (2026-12-29): it stood in the middle and
+                was gone the moment something was sent, while a chat opened from home kept it. */}
+            {!subjectText&&!hasOpeningQuote&&!opener?.ask&&!opener?.sources?.length&&(conversation?.messageWindowStart??1)===1&&(conversation?.messages.length||sending||saying)?
+              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>:null}
             {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <span className="chat-lead-who" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={sending||saying||awaitingReply?AT_THEIRS:null}/></span>
+              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
                 {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
@@ -1262,7 +1279,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 should be an actual chat that comes from the other side ...
                 because this way it's gonna be cut", then "the inspiration
                 should come from the other side, not as me sending it") ═══
-                Opened from the review card, the chat starts as WAKA's turn:
+                Opened from the review card (gone since 2026-12-29), the chat starts as WAKA's turn:
                 your inspiration, whole, as a card it holds up, then its
                 question; you reply. Opened from home's bubble (no quote),
                 the question stays above your answer once you give one. */}
@@ -1332,12 +1349,14 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                     deleted outright": that was a numbered list of sources
                     and hashes; this is the person's own words, to tap. */}
                 {/* A WORD, NOT A MARK (2026-12-28): it was a floppy disk. And a question
-                    WAKA wrote for the person to press is not their thought to save. */}
-                {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])&&!pressedAsks.has(message.content.trim())?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
+                    WAKA wrote for the person to press is not their thought to save. "ㅇㅇ"
+                    and "그냥 잘래" are passed over (2026-12-29): the word stays by the last thing
+                    they said that has something in it, so a talk can end and still be saved from. */}
+                {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])&&!pressedAsks.has(message.content.trim())&&(!conversation?.still||keptWords[message.id])?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
                   onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
                 {/* AND THEY SAY WHOSE THEY ARE (founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고"): home's words and mark for the same thing. */}
-                {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldInspirationReviewOriginal')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
+                {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldBarSaves')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
                   <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}>{row.photoId?<SavedPhoto id={row.photoId} small/>:null}<span className={row.photoId?'sr-only':undefined}>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}
               </article>;
@@ -1364,15 +1383,19 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <div className="chat-bubble"><ConversationText text={saying}/></div>
               <p className="chat-meta chat-meta--time">{say('worldChatSending')}</p>
             </article>:null}
-            {/* WHERE THE ANSWER WILL LAND, THREE LIGHTS (founder, 2026-12-26: "sending it
+            {/* WHERE THE ANSWER WILL LAND (founder, 2026-12-26: "sending it
                 makes it do nothing"): the creature thinking at the top of the page was
-                the only sign, and nobody who has just pressed Send looks there. */}
+                the only sign, and nobody who has just pressed Send looks there. 
+                REPLACED, 2026-12-29: the three lights said a machine was working.
+                WAKA has come over and leans in to what they just said, and the
+                one that stood by its own line above is this one: never two. */}
             {/* THE QUESTION DID NOT COME: one line where it would have stood
-                (law 5, "Trouble has one place"), and the field is free. */}
-            {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
+                (law 5, "Trouble has one place"), and the field is free. Not under
+                WAKA's own word that it is gone, which says the same. */}
+            {openerTrouble&&!gone&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
             {waitingVisible&&!reply.state?.held?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
-              <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
+              <div className="chat-thinking"><span className="chat-leans" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={AT_THEIRS}/></span>
                 <span key={writingStage} className="chat-writing-label" aria-hidden="true">{say(writingStage==='still_writing'?'worldConversationWaitLong':writingStage==='writing'?'worldConversationWaitWriting':'worldConversationWaitThinking')}</span>
                 {/* SAID ONCE (founder's iPhone, 2026-12-10: "sending showing in
                     2 places"). While your message is on its way, its own line
@@ -1503,7 +1526,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             Enter still sends; the send path, the chips and the retry are
             this panel's own, unchanged. On a phone the bar sits on the
             keyboard (the page follows the visual viewport, above). */}
-        {!canCompose||!dictation.active?null:<ListeningView creature={false} locale={locale} words={draft?.content??''}
+        {!canCompose||!dictation.active?null:<ListeningView locale={locale} words={draft?.content??''}
           onDone={()=>dictation.stop()} dictation={dictation}/>}
         {/* THE WAY OUT, IN THE MIDDLE OF THE BAR WHERE A HAND ALREADY IS: the
             same handler as Escape and the platform's back. The bar gives way
@@ -1539,7 +1562,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   typed (six lines, then they scroll). Only where there is
                   something to write into: loading, unreadable or gone, the
                   row is Back and the notice, with no field. */}
-              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile||requestedOpener?.empty} dir="auto" lang={textLang(draft?.content)} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
+              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile||requestedOpener?.empty&&!requestedOpener.greets/* what WAKA says would be under the keyboard */} dir="auto" lang={textLang(draft?.content)} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
           </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat
@@ -1572,5 +1595,5 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         cutting it: "maybe it should say 'reference and inspiration'
         instead of 'what is this about'." The label was the weakest part
         of what shipped, and that is a better one. */}
-  </main>;
+  </main>);
 }

@@ -58,7 +58,7 @@ export function reactionLooks(media: boolean): number[] {
     account the line is written up to an hour on, and the lights went for a minute over
     something nobody was writing. "Saved" is what is true, and it stands alone. */
 export const lookedEnough = (answer: SaveReaction, waitedMs: number) =>
-  answer.phase === 'pending' && (answer.later === true || waitedMs >= KEPT_STAY_MS && Boolean(answer.candidates?.length));
+  answer.phase === 'pending' && (answer.later === true || waitedMs >= KEPT_STAY_MS && Boolean(answer.link));
 
 /** Milliseconds left for a whisper, from when it began. `looking`: "Saved" is
     waiting for its line. */
@@ -81,11 +81,13 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
  * seconds before the thought written about THIS save, so on a first day, when
  * every save is one sitting and none is "earlier", each of the first three was
  * told "Nothing like this yet" and the looking stopped with the real thought
- * unsaid. The plain line waits until there is truly nothing, and "Saved"
- * stands meanwhile. Read from one answer of the
+ * unsaid. AND SINCE 2026-12-29 NOTHING FOUND IS NOT SAID AT ALL: that line fits
+ * anything, so it was said of 181 in 184 invented painful ones, and no list of
+ * words closes that. "Saved" stands. Read from one answer of the
  * server:
  *
- *   null      nothing yet, or nothing known: "Saved" stands alone, no lights
+ *   null      nothing yet, or nothing known: "Saved" stands alone, no lights. So too with
+ *             `saved`: no line came, and it waits only to hear whether to leave it alone
  *   looking   what it is doing, said, and the lights: `comparing` while it has
  *             earlier inspirations to look through, and on a person's second and
  *             third, which are looked at with the ones before (2026-12-29: "I'm
@@ -98,18 +100,20 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
  *             has nothing to say of ends at "Saved" and not at a refusal.
  *             Only while the server says it is being written
  *   link      the earlier save, with its one line why or without. `kept`:
- *             that save had been the first of its kind, told it would be
- *             kept close, and this is the promise kept: the save arrives
- *             lit, and when no why stands the one line says so
+ *             that save had been the first of its kind, and this is
+ *             what it connects to at last: the save arrives lit, and
+ *             when no why stands the one line says so
  *   thought   WAKA's own thought about what they just saved, alone (founder,
  *             2026-12-28: WAKA brings the thought). It goes before an earlier
  *             save with no line of its own, and before the question
- *   first     nothing like it, and no thought came: one plain line, a
- *             beginning and not a failure
+ *   help      they wrote, plainly, of not wanting to live: "Saved", and under the
+ *             line one row to where somebody answers (2026-12-29). Nothing is
+ *             said of the words, and it stands, so it cannot go while it is read
  *   ask       no earlier save, and the one question
  *
  * `gaveUp`: the looking outlasted the bubble's patience. It still ends in
- * the first of the saves it was looking through; with none, "Saved" stands
+ * the first of the saves it was looking through, once the server sends one as the `link`
+ * (not before both are judged, 2026-12-30); with none, "Saved" stands
  * and the thought is said once the bubble is free (`fetchUnsaidReaction`),
  * so nothing is marked as said that was not.
  *
@@ -121,7 +125,7 @@ export type SavedMoment =
   /** `own`: the new save's words as the server shows them, the string its lit words are read in. */
   | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; /** These very words, on another day (`wroteBefore`). */ again?: true; asks?: readonly string[] }
   | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
-  | { kind: 'first' }
+  | { kind: 'help'; now: boolean }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
 /* Whether there is something to compare is known in a moment. Until then only
@@ -131,17 +135,20 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
   if (!answer) return null;
   const own = answer.own ? { own: answer.own.words } : {};
   if (answer.phase === 'pending') {
+    if (answer.saved) return null;
     const [nearest] = answer.candidates ?? [];
-    if (!nearest) return gaveUp || !reading && !answer.comparing && !answer.candidates && waitedMs < CHECK_MS ? null : { kind: 'looking', at: reading ? 'reading' : answer.comparing ? 'comparing' : 'thinking' };
-    return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', at: 'comparing' };
+    if (gaveUp) return answer.link ? { kind: 'link', save: answer.link.save, ...own, why: null, kept: false } : null;
+    if (!nearest) return !reading && !answer.comparing && !answer.candidates && waitedMs < CHECK_MS ? null : { kind: 'looking', at: reading ? 'reading' : answer.comparing ? 'comparing' : 'thinking' };
+    return { kind: 'looking', at: 'comparing' };
   }
+  if (answer.phase === 'none' && answer.help) return { kind: 'help', now: answer.help === 'now' };
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
   const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {};
   if (thought) return { kind: 'thought', line: thought, ...asks };
   if (answer.link) return { kind: 'link', save: answer.link.save, ...own, why: answer.link.why, kept: answer.link.keptPromise === true, ...(!answer.link.why && wroteBefore(answer.own?.words ?? '', answer.link.save) ? { again: true as const } : {}), ...(answer.link.why ? asks : {}) };
   const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
   if (ask) return { kind: 'ask', ask };
-  return answer.outcome === 'first_of_kind' ? { kind: 'first' } : null;
+  return null;
 }
 
 /** Whether what is shown is final: nothing more is looked for. */

@@ -70,12 +70,30 @@ it('says of one inspiration, when it is opened, whether it may be held up for ot
     const [row]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${f.profileId},${text}) RETURNING id`,id=row.id as string;
     if(answer)await t.sql`INSERT INTO reflections(profile_id,inspiration_id,question,answer) VALUES (${f.profileId},${id},'어디였어요?',${answer})`;
     if(reading)await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,name,enrichment_status,enrichment_text) VALUES (${f.profileId},${id},'image','https://example.test/p.jpg','p.jpg','ready',${reading})`;
-    return (await (await f.app.request(`/api/inspirations/${id}`)).json() as {inspiration:{fitToShow?:boolean}}).inspiration.fitToShow;
+    const opened=async()=>(await (await f.app.request(`/api/inspirations/${id}`)).json() as {inspiration:{fitToShow?:boolean}}).inspiration.fitToShow;
+    /* They press the row themselves: one nobody has judged goes by the lists, and so does one judged clear.
+       Judged to speak of what WAKA leaves alone (`tender.ts`), it is not offered. */
+    const unjudged=await opened();
+    await t.sql`UPDATE inspirations SET tender=false,tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}) WHERE id=${id}`;
+    expect(await opened()).toBe(unjudged);
+    await t.sql`UPDATE inspirations SET tender=true WHERE id=${id}`;expect(await opened()).toBe(false);
+    return unjudged;
   };
   expect(await fit('배고파 죽겠다')).toBe(true);
   expect(await fit('죽고 싶다')).toBe(false);
   expect(await fit('복도가 길다','엄마 수술하는 동안 앉아 있던 곳')).toBe(false);
   expect(await fit('복도가 길다',undefined,'Words: none\nImage: A photograph of a hospital corridor.')).toBe(false);
+});
+
+it('may be said back to them only as it was judged: the words it has now, and no (`mayRecall`)',async()=>{
+  const f=await fixture();
+  const [row]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${f.profileId},'할머니 방 시계가 멈춰 있었다') RETURNING id`,id=row.id as string;
+  const may=async()=>(await (await f.app.request(`/api/inspirations/${id}`)).json() as {inspiration:{mayRecall?:boolean}}).inspiration.mayRecall;
+  const judged=(as:boolean)=>t.sql`UPDATE inspirations SET tender=${as},tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}) WHERE id=${id}`;
+  expect(await may(),'nobody has judged it').toBe(false);
+  await judged(false);expect(await may()).toBe(true);
+  await t.sql`UPDATE inspirations SET text='할머니 방 시계를 치웠다' WHERE id=${id}`;expect(await may(),'other words now').toBe(false);
+  await judged(true);expect(await may()).toBe(false);
 });
 
 const patchText=(app:Hono<AuthEnv>,id:string,text:string)=>app.request(`/api/inspirations/${id}`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({text})});

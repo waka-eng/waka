@@ -34,6 +34,7 @@
  * the person's own words, quoted as a save under a line that says who
  * noticed it (`tone="pick"`, `AgentPick`).
  */
+import { BubbleActs } from "./UnderWaka";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { DRAG_SLOP_PX, decideSwipe, swipeProgress } from "../lib/claim-swipe";
@@ -65,7 +66,7 @@ export type PickAnswer = "keep" | "not";
    chat button (founder, 2026-10-15: "remove chat about it under the claim"). */
 interface Drag { pointerId: number; startX: number; startY: number; lastX: number; lastAt: number; velocity: number; moved: boolean }
 
-export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, said, before, header, later, children, onAnswer, onLeft, onOpen, className }: {
+export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, said, header, later, children, onAnswer, onLeft, onOpen, className }: {
   id: string;
   /** A further class on the bubble's root. */
   className?: string;
@@ -79,9 +80,6 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
   failureLabel?:string;
   /** A failure the sitting itself has to say here: its bubble is the creature's only voice. */
   said?: string;
-  /** What the creature says back to the answer before this one, ahead of
-      asking this (founder, 2026-11-19: it asked, so it answers the answer). */
-  before?: string;
   /** A quiet line over what is asked: who noticed it, or when it was last answered. */
   header?: ReactNode;
   /** "Later": the quiet last answer. Nothing is sent; the sitting is left
@@ -208,7 +206,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
        2026-10-15: "user should be able to click on the card to dive deeper."
        A press that began on a control inside the slip is that control's. */
     if (!current.moved) {
-      if (onOpen && !(event.target as HTMLElement).closest("button, a")) onOpen();
+      if (onOpen && !(event.target as HTMLElement).closest("button, a, [data-opens]")) onOpen();
       return;
     }
     try { event.currentTarget.releasePointerCapture?.(event.pointerId); } catch { /* never captured */ }
@@ -242,7 +240,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
   return (
     <div
       ref={root}
-      className={`jar-char-bubble jar-pick${tone === "reading" ? " jar-pick--reading" : ""}${className ? ` ${className}` : ""}${toward === "keep" ? " jar-pick--toward-keep" : toward === "not" ? " jar-pick--toward-not" : ""}`}
+      className={`jar-char-bubble jar-pick${tone === "reading" ? " jar-pick--reading" : ""}${className ? ` ${className}` : ""}`}
       data-jar-chrome="1"
       data-jar-interactive="1"
       data-moving={held || leaving ? "1" : undefined}
@@ -266,7 +264,6 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
       >
         <span className="waka-ask waka-ask--bubble">
           <span className="jar-pick-said">
-            {before ? <span className="jar-char-bubble-of" data-reply="" lang={textLang(before)}>{before}</span> : null}
             {header}
             {children}
           </span>
@@ -276,14 +273,14 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
               an answer is on its way the foot is the chat's three lights;
               the words are for a screen reader. */}
           {saving&&savingLabel
-            ? <span className="jar-char-bubble-acts jar-pick-wait" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{savingLabel}</span></span>
-            : <span className="jar-char-bubble-acts">
+            ? <BubbleActs className="jar-pick-wait" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{savingLabel}</span></BubbleActs>
+            : <BubbleActs>
                 {/* The yes first and in full ink, the others quiet: the one
                     order every question the creature asks keeps. */}
-                <button type="button" className="jar-char-bubble-act jar-pick-act jar-pick-act--keep" data-answer="yes" disabled={busy} onClick={() => commit("keep")}>{labelKeep}</button>
-                <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--not" data-answer="no" disabled={busy} onClick={() => commit("not")}>{labelNot}</button>
-                {later ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-answer="later" onClick={later.onLater}>{later.label}</button> : null}
-              </span>}
+                <button type="button" className="jar-char-bubble-act jar-pick-act" data-toward={toward ? toward === "keep" ? "this" : "other" : undefined} data-answer="yes" disabled={busy} onClick={() => commit("keep")}>{labelKeep}</button>
+                <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-toward={toward ? toward === "not" ? "this" : "other" : undefined} data-answer="no" disabled={busy} onClick={() => commit("not")}>{labelNot}</button>
+                {later ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-toward={toward ? "other" : undefined} data-answer="later" onClick={later.onLater}>{later.label}</button> : null}
+              </BubbleActs>}
         </span>
       </div>
     </div>

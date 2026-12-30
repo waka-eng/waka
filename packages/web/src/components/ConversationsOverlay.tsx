@@ -38,7 +38,7 @@
  * under it. Each is answered where it stands below.
  */
 import { useAgainByItself } from "../lib/again-by-itself";
-import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import { deleteConversation, listConversations, type ConversationSummary } from "../lib/api/conversations";
 import { DialogSurface } from "./DialogSurface";
@@ -49,9 +49,10 @@ import { t, type SupportedLocale } from "../lib/locales";
 import { dayWords, monthWords, timeOf } from "../lib/words";
 import { dayKey, monthKey } from "../lib/archive-days";
 import { useDockMenu } from "../lib/use-dock-menu";
+import { useMediaQuery } from "../lib/use-media-query";
 import { HomeActionIcon } from "./HomeActionIcon";
 import { textLang } from "../lib/text-lang";
-import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
+import { useListFilters, useListScroll, useNothingFound, type ListViewState } from '../lib/list-view-state';
 import { ThreadDay } from "./ArchiveDays";
 
 /** How far a row is pulled before its menu opens, and how long it is held. */
@@ -119,7 +120,9 @@ function clock(row: ConversationSummary, locale: SupportedLocale): string {
   return Number.isNaN(when.getTime()) ? "" : timeOf(when.getTime(), locale);
 }
 
-export function ConversationsOverlay({ locale, profileId, title, onBack, gesture = null, onOpen, onGone, viewState, topRequest, still = false }: {
+export function ConversationsOverlay({ locale, profileId, title, onBack, gesture = null, onOpen, onGone, viewState, topRequest, still = false, above }: {
+  /** Talks with people (`people/PeopleList`), while finding people is on. */
+  above?: ReactNode;
   /** This chat was deleted, so what was left unsent in it goes too. */
   onGone?: (id: string) => void;
   topRequest?: number;
@@ -151,6 +154,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
   const asked = useRef(search); asked.current = search;
   const listScroll = useListScroll(memory, phase === 'ready' && search === query.trim(), query, topRequest);
+  useNothingFound(memory, phase === 'ready' && rows.length === 0 && Boolean(search));
   /**
    * ERASING ONE: IN THE ROW'S OWN ⋯, NEVER ON THE ROW'S PRESS (founder,
    * 2026-12-27, on a desktop with a mouse: "삭제 위치도 좀 이상하고").
@@ -328,6 +332,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   const [finding, setFinding] = useState(false);
   useEffect(() => { if (finding) searchField.current?.focus({ preventScroll: true }); }, [finding]);
   const findOpen = finding || Boolean(query);
+  /* On a phone the field opens at the foot, by the thumb, and the title keeps its line. */
+  const narrow = useMediaQuery("(max-width: 899px)");
   const canFind = findOpen || (phase === "ready" && rows.length > 0);
 
   return (
@@ -351,7 +357,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
             line. With the field open the title is still the page's heading
             for a reader. */}
         <header className="chat-list-head">
-          <h2 className={`chat-list-title${findOpen ? " sr-only" : ""}`}>{title}</h2>
+          <h2 className={`chat-list-title${findOpen && !narrow ? " sr-only" : ""}`}>{title}</h2>
           {!canFind ? null : findOpen ? <div className="waka-over-find">
             <span className="waka-over-find-glyph" aria-hidden="true" />
             <input ref={searchField} className="waka-over-search" type="search" maxLength={200}
@@ -366,6 +372,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
             </button>
           )}
         </header>
+        {search ? null : above}
 
         {phase === "loading" ? (
           /* WAITING: the app's three lights where the list will be, as on
@@ -386,7 +393,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
         ) : rows.length === 0 ? (
           /* the empty list gives its one step (founder, 2026-12-28), as the
              empty saves list does */
-          <p className="waka-over-status waka-over-empty">{say("worldChatsEmpty")}
+          <p className="waka-over-status waka-over-empty"><span className="waka-chats-none">{say("worldChatsEmpty")}</span>
             <button type="button" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button></p>
         ) : (
           /* ═══ THE SAME LIST THE ARCHIVE IS ═══════════════════════════

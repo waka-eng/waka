@@ -18,6 +18,7 @@ import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import type { LineWords } from './line-words.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
+import { isTender, loadLiftable } from './tender.js';
 import { onlyLinkTitle, saveExcerptSource, saysNothing, shownExcerpt, SHOWN_SAVE_CHARS } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { isRefused, saidNo, type SaidNo } from './said-no.js';
@@ -71,11 +72,13 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
   if (!ids.length) return { saves: [], own: null };
   const [materials, photos] = await together(() => loadSaveMaterials(db, profileId, [inspirationId, ...ids]), () => firstPhotos(db, profileId, ids));
   const opened = materials.get(inspirationId);
+  /* Nothing is laid beside one WAKA leaves alone, and none of those is laid beside another (`tender.ts`). */
+  if (opened && isTender(opened)) return { saves: [], own: null };
   /* The stored line is the basis only for the one save it is about, and only
      while it still stands as a link between the two (`judgeSaveLink`). */
   const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, early) : null;
   const saves = eachOnce(ids.flatMap((id) => {
-    const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null;
+    const save = materials.get(id), shown = save && !isTender(save) ? asShown(save, photos.get(id) ?? null) : null;
     return shown ? [opened ? litBeside(opened, save!, shown, id === cited[0] ? stands : null, id === cited[0] ? reaction?.standsOn : null) : shown] : [];
   }), wordsAlone).slice(0, CLOSE_SAVES_SHOWN);
   return { saves, own: opened && saves.length ? { words: shownWords(opened) } : null };
@@ -124,6 +127,16 @@ interface StoredLine { line: string; /** The words its writer said it stands on 
 /** What they said no to, for a stored line nobody has answered on its own page (`said-no.ts`). */
 const refusedElsewhere = (db: Db, profileId: string, reaction: StoredLine) => reaction.closer ? [] : reaction.no ?? saidNo(db, profileId);
 
+/** Read by a reader and no. That a new save goes with an earlier one is said only where both are (2026-12-30): when
+    the call that writes the line failed nobody had judged it, and home joined it to another all the same. */
+const judgedNo = (...saves: readonly SaveMaterial[]) => saves.every(save => save.tender === false);
+/** From here every save is judged as its line is written (migration 0158, live by this hour). What was made before is
+    read again by nobody, so it is never judged no: held to that, every pair people already had lost its light. */
+const JUDGED_SINCE = new Date('2026-12-30T03:00:00Z');
+/** Whether a line may name these together: judged no, or from before anybody was asked. `loadLiftable` has already
+    left out a yes, and one our own lists find something in. */
+const maySayTogether = (...saves: readonly SaveMaterial[]) => saves.every(save => save.tender === false || save.tender === undefined && save.createdAt < JUDGED_SINCE);
+
 /** The stored line when it is a thought about this save alone: what the
     bubble says when no earlier save is shown with it. A line that rested on
     a save since deleted or left out of memory may repeat that save's words,
@@ -135,9 +148,11 @@ export async function standingThought(db: Db, profileId: string, inspirationId: 
   const [row] = await db.select({ cited: saveReactions.connectsTo }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
   if (!row) return null;
-  const materials = await loadSaveMaterials(db, profileId, [inspirationId, ...row.cited]);
+  const materials = await loadLiftable(db, profileId, [inspirationId, ...row.cited]);
   const rests = [inspirationId, ...row.cited].map(id => materials.get(id));
-  return rests.every(save => save !== undefined) ? thoughtHolds(rests as SaveMaterial[], reaction.line) : null;
+  if (!rests.every(save => save !== undefined)) return null;
+  /* A line about two is about two said as a thought, too: with the pair hidden, its sentence was not. */
+  return row.cited.length && !maySayTogether(...rests as SaveMaterial[]) ? null : thoughtHolds(rests as SaveMaterial[], reaction.line);
 }
 
 /**
@@ -167,10 +182,10 @@ export interface ShownSaveLink { save: CloseSave; why: string; own: OwnShown }
 export async function readSaveLink(db: Db, profileId: string, inspirationId: string, reaction: StoredLine & { connectsTo: readonly string[] } | null): Promise<ShownSaveLink | null> {
   const to = reaction?.connectsTo[0];
   if (!reaction || !to) return null;
-  const [materials, photos, early, no] = await together(() => loadSaveMaterials(db, profileId, [inspirationId, to]), () => firstPhotos(db, profileId, [to]), () => amongFirst(db, profileId, inspirationId),
+  const [materials, photos, early, no] = await together(() => loadLiftable(db, profileId, [inspirationId, to]), () => firstPhotos(db, profileId, [to]), () => amongFirst(db, profileId, inspirationId),
     () => refusedElsewhere(db, profileId, reaction));
   const own = materials.get(inspirationId), earlier = materials.get(to);
-  if (!own || !earlier || isRefused(reaction.line, no)) return null;
+  if (!own || !earlier || !maySayTogether(own, earlier) || isRefused(reaction.line, no)) return null;
   const why = lineOverEarlier(own, earlier, reaction.line, early);
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
   return save && why ? { save: litBeside(own, earlier, save, why, reaction.standsOn), why, own: { words: shownWords(own) } } : null;
@@ -231,7 +246,7 @@ export interface Looking { candidates: CloseSave[] | null; /** One of their firs
 export async function readLooking(db: Db, profileId: string, inspirationId: string): Promise<Looking> {
   const [[own], ground, mine, earlier] = await together(() => inMemory(db, profileId, inspirationId), () => placeByMeaning(db, profileId, inspirationId),
     () => loadSaveMaterials(db, profileId, [inspirationId]), () => earlierSaves(db, profileId, inspirationId));
-  const made = mine.get(inspirationId), readable = Boolean(own && made && !saysNothing(made)), comparing = readable && comparesNow(earlier, made?.broughtIn);
+  const made = mine.get(inspirationId), readable = Boolean(own && made && !saysNothing(made) && !isTender(made)), comparing = readable && comparesNow(earlier, made?.broughtIn);
   const nothing = (candidates: CloseSave[] | null, near = false): Looking => ({ candidates, comparing, own: null, link: null, near });
   if (!own || !made || !readable) return nothing(null);
   const { policy, vector } = ground;
@@ -241,13 +256,15 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
   const { before, since } = await findRelatedEachSide(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy }, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1));
   const ids = before.map((row) => row.id), near = before.length + since.length > 0;
   if (!ids.length) return nothing([], near);
-  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, ids), firstPhotos(db, profileId, ids)]);
+  /* WAKA lifts these by itself: never one of what it leaves alone (`tender.ts`). */
+  const [materials, photos] = await Promise.all([loadLiftable(db, profileId, ids), firstPhotos(db, profileId, ids)]);
   const candidates = eachOnce(ids.flatMap((id, at) => {
     const save = materials.get(id), tier = save ? linkTier({ savedAt: save.createdAt, sharesSignal: null }, own.createdAt) : null;
     const shown = save && tier !== null ? asShown(save, photos.get(id) ?? null) : null;
     return shown ? [{ shown: litBeside(made, save!, shown, null), tier: tier!, at }] : [];
   }).sort((a, b) => a.tier - b.tier || a.at - b.at), (row) => wordsAlone(row.shown)).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
-  const first = candidates[0];
+  /* What the looking may end in, with no line: `judgedNo`. */
+  const first = candidates.find(row => judgedNo(made, materials.get(row.id)!));
   if (!first) return nothing(candidates, near);
   return { candidates, comparing, near, own: { words: shownWords(made) },
     link: { save: first, why: null, ...(await promiseKept(db, profileId, inspirationId, first.id) ? { keptPromise: true as const } : {}) } };
@@ -263,14 +280,14 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
  *                   really the nearest, and the person judges with their
  *                   own eyes;
  *   first_of_kind   nothing like it among their newest saves, this sitting's
- *                   too (`findRelatedEachSide`): said plainly, as a beginning;
+ *                   too (`findRelatedEachSide`). Not said since 2026-12-29, only
+ *                   known: one that comes back to it says so (`promiseKept`);
  *   null            its meaning was never read, it says too little to be a
  *                   kind of anything, or only this sitting holds one like
  *                   it: nothing can be said.
  */
 export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
-/** `keptPromise`: the earlier save was told it was the first of its kind
-    ("I'll keep it close"), and this is the save that comes back to it. */
+/** `keptPromise`: the earlier save was the first of its kind, and this is the save that comes back to it. */
 export interface SaveMoment { outcome: SaveMomentOutcome | null; link: { save: CloseSave; why: string | null; keptPromise?: true } | null;
   /** The save itself, in the words `link.save.ownLit` indexes. Only with a link. */
   own?: OwnShown }
@@ -284,11 +301,10 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
   const looking = await readLooking(db, profileId, inspirationId);
   if (!looking.candidates) return { outcome: null, link: null };
   if (looking.link) return { outcome: 'link_only', link: looking.link, ...(looking.own ? { own: looking.own } : {}) };
-  /* "Nothing like this yet. I'll tell you when something connects" fits any
-     one word (2026-12-28). A bare word is only saved. */
+  /* A bare word is not a kind of anything (2026-12-28), so nothing comes back to it. */
   const own = (await loadSaveMaterials(db, profileId, [inspirationId])).get(inspirationId);
   if (own && !own.attachments.length && oneWord(own.text)) return { outcome: null, link: null };
-  /* THE LOOKING LEFT OUT THIS SITTING, SO IT CANNOT SAY "NOTHING LIKE THIS YET"
+  /* THE LOOKING LEFT OUT THIS SITTING, SO IT CANNOT CALL THIS A FIRST
      (2026-12-28, walking a new student's first minutes: two thoughts on one
      thing, ten minutes apart, and the second was called the first of its kind).
      The same scan saw this sitting's too (the newest five hundred of theirs, as

@@ -117,15 +117,23 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'broadcastDraft:': 'goes',
   /* The cohort's name for them and its talks: read again when they are back. */
   weekSeat: 'goes', weekSeats: 'goes',
+  /* The lines they picked for their film, and the one they wrote; and which program's evening was answered. */
+  filmPicks: 'goes', 'filmAnswered:': 'stays',
+  /* The lines they put on their card, and that somebody else holds it; which way they want it to read. */
+  cardLines: 'goes', cardHeld: 'goes', cardUpright: 'stays',
   /* That they were asked their team, tour or bus, and passed. */
   'groupingsAsked:': 'stays',
   /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */
   sharedIn: 'goes',
+  /* That home may ask (`still-days`): asked anew by whoever signs in. */
+  'still:no': 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */
   'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
-  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays',
+  /* That WAKA's secret was told here, once. */
+  'secret-told': 'stays',
+  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays', 'list:named': 'stays', 'line:said': 'stays',
   /* Retired surfaces. */
   'reflectionDraft:': 'goes', 'reviewDialogue:': 'goes', 'reviewSelection:': 'goes',
 };

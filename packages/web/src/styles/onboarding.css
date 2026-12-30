@@ -211,6 +211,13 @@
 /* ─── reading and reveal ───────────────────────────────────────────── */
 
 /* Waiting before home: the app's three lights where the one act will stand. */
+/* PRESSED, AND STILL COMING (2026-12-30). WAKA hops at once (720ms, `character/hop.ts`);
+   what takes longer than that shows the lights every page waits with, in the
+   place of the pressed words, so nothing moves. */
+.onb-heard { position: relative; }
+.onb-heard > span:first-child { animation: onb-heard 200ms 720ms reverse both; }
+.onb-heard > .chat-thinking-dots { position: absolute; inset: 0; justify-content: center; animation: onb-heard 200ms 720ms both; }
+@keyframes onb-heard { from { opacity: 0; } to { opacity: 1; } }
 .onb-wait-lights { justify-content: center; min-height: var(--sp-56); color: var(--onb-ink-soft); }
 
 /* DEV PREVIEW MARK — small, faint, out of the way, but always there. */
@@ -396,11 +403,12 @@
    window, so it takes its air from over the example. */
 @media (max-height: 620px) { .onb-entry:has(.onb-shown) .onb-stage { padding-top: calc(var(--sp-20) + env(safe-area-inset-top)); } }
 /* MEASURED at 844x390: the button stood at 368 of 390. WAKA and what it shows
-   stand beside the button there, as they do beside a form. */
+   stand beside the button there, as they do beside a form; and beside the
+   steps to the home screen, whose last one and way back were past the foot. */
 @media (max-height: 500px) and (min-width: 600px) {
-  .onb-entry:has(.onb-shown) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
-  .onb-entry:has(.onb-shown) .onb-entry-top { flex: 0 1 320px; padding-bottom: 0; }
-  .onb-entry:has(.onb-shown) .onb-ways { flex: 0 1 var(--onb-act); }
+  .onb-entry:has(.onb-shown, .onb-steps) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
+  .onb-entry:has(.onb-shown, .onb-steps) .onb-entry-top { flex: 0 1 320px; padding-bottom: 0; }
+  .onb-entry:has(.onb-shown, .onb-steps) .onb-ways { flex: 0 1 var(--onb-act); }
 }
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; max-width: var(--onb-act); align-self: center; }
 /* WHICH TEAM, TOUR OR BUS: a program may have forty, so they scroll in their own
@@ -542,7 +550,7 @@ form > .onb-well-label { margin-bottom: var(--sp-22); }
 .onb .onb-ways-hint { margin: 0; color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
 /* inside another app (`OpenElsewhere`): why, the way out, and what follows the press */
 .onb .onb-ways-hint > p { margin: 0; }
-.onb .onb-ways-hint > .onb-peb + p:not(:empty) { margin-top: var(--sp-12); }
+.onb .onb-ways-hint > .onb-peb + p:not(:empty), .onb .onb-ways-hint > p + .onb-peb { margin-top: var(--sp-12); }
 .onb .onb-ways-hint > .onb-quiet { display: inline-flex; align-items: center; min-height: 44px; color: var(--onb-ink); }
 .onb .onb-address { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; color: var(--onb-ink-soft); }
 /* a group inside what unfolds (the two faces of `/login?signup=1`) lays out as the unfolding itself */

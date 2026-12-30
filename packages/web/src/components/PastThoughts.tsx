@@ -28,8 +28,10 @@ import { textLang } from '../lib/text-lang';
 import { dateWords } from '../lib/words';
 import { ChatBar } from './ChatBar';
 import { DialogSurface } from './DialogSurface';
-import { Emoji, FELT } from './LineReactions';
-import { photoSpoken, SaveWords, type GroundSaveCard } from './GroundSaves';
+import { Face } from './Face';
+import { FELT } from './LineReactions';
+import { photoSpoken, type GroundSaveCard } from './GroundSaves';
+import { SaveWords } from './SaveWords';
 import { SavedPhoto } from './SavedPhoto';
 import { useNativeBack } from './SurfaceHeader';
 
@@ -59,7 +61,7 @@ export function PastThoughts({ past, cards, locale, gesture = null, feltAt, onOp
     return () => watch.disconnect();
   }, [thoughts, left]);
   const onScroll = () => { const at = scroller.current!; left.current = Math.max(0, at.scrollHeight - at.clientHeight - at.scrollTop); if (more && state === 'read' && at.scrollTop < NEAR_TOP) older(); };
-  const downward = [...thoughts].reverse(), day = (ms: string) => dateWords(Date.parse(ms), Date.now(), locale);
+  const downward = [...thoughts].reverse(), day = (ms: string) => new Date(ms).toDateString() === new Date().toDateString() ? say('worldChatsToday') : dateWords(Date.parse(ms), Date.now(), locale);
   const stem = (up = false) => <i className="waka-line-stem" data-up={up ? '' : undefined} aria-hidden="true" />;
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
@@ -78,7 +80,7 @@ export function PastThoughts({ past, cards, locale, gesture = null, feltAt, onOp
                 <span className="waka-line-day"><span>{save.talk ? <><span lang={textLang(save.talk)}>{save.talk}</span> · </> : null}{save.savedAt ? day(save.savedAt) : null}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg></span>
               </button></li>)}</ul>{stem()}</> : stem() : null}
             <button type="button" className="waka-past-thought" data-thought={one.id} onClick={() => onOpen(one)}>
-              <span className="waka-line-day">{now ? say('pastNow') : day(one.at)}{felt ? <Emoji kind={felt} label={formatMessage(locale, 'feelYours', { word: say(FELT[felt].word) })} /> : null}</span>
+              <span className="waka-line-day">{now ? say('pastNow') : day(one.at)}{felt ? <Face of={felt} label={formatMessage(locale, 'feelYours', { word: say(FELT[felt].word) })} /> : null}</span>
               <span className="waka-past-said" lang={textLang(one.text)}>{one.text}</span>
             </button>
           </li>;

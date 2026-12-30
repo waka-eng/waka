@@ -27,6 +27,7 @@
  */
 
 import { createCohortPlacementRoutes, createCohortRoutes } from "./routes/cohorts.js";
+import { createReportRoutes } from './routes/reports.js';
 import { createNoteRoutes } from "./routes/notes.js";
 import { createRecallRoutes } from "./routes/recall.js";
 import { createSignalDuplicatesRoutes } from "./routes/signal-duplicates.js";
@@ -75,6 +76,9 @@ import { recordMcpReads } from "./lib/mcp-reads.js";
 import { hunchRoutes } from "./routes/hunches.js";
 import { introductionRoutes } from "./routes/introductions.js";
 import { peopleRoutes } from "./routes/people.js";
+import { createPeopleReportRoutes } from "./routes/admin-people-reports.js";
+import { peopleSettingsProblem } from "./lib/people-base.js";
+import { reportReadersProblem } from "./lib/people-reports.js";
 import { firstVisitDeploymentProblem } from "./lib/first-visit.js";
 
 /* Said once, at startup, when the first visit is switched on somewhere it
@@ -82,6 +86,8 @@ import { firstVisitDeploymentProblem } from "./lib/first-visit.js";
 {
   const problem = firstVisitDeploymentProblem();
   if (problem) console.warn('[first-visit]', problem);
+  /* People and chats stay off until somebody can read reports and be written to. */
+  for (const one of [peopleSettingsProblem(), reportReadersProblem()]) if (one) console.warn('[people]', one);
 }
 
 export const app = new Hono();
@@ -163,6 +169,8 @@ app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
 app.route("/api/admin/analytics", createAdminAnalyticsRoutes());
 app.route("/api/admin/cohorts", createAdminCohortRoutes());
 app.route("/api/admin/users", createAdminUsersRoutes());
+// What was reported between people, for the two who read it. Nobody else finds an address here.
+app.route("/api/admin/people-reports", createPeopleReportRoutes());
 app.route("/api/lists", createListRoutes());
 
 // Cohorts (goal the-week-comes-home): behind WAKA_COHORTS. The per-save door
@@ -174,6 +182,7 @@ app.route("/api/share-door", createShareDoorRoutes());
 
 // Layer 1 — capture, edit, delete, and search the raw archive.
 app.route("/api/inspirations", inspirationsRoutes);
+app.route('/api/report', createReportRoutes());
 app.route('/api/review-sessions',createReviewSessionRoutes());
 app.route('/api/inspiration-relevance',createInspirationRelevanceRoutes());
 app.route('/api/conversations',createConversationRoutes());

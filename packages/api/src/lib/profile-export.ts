@@ -86,6 +86,7 @@ const mine = (column: Column) => (profileId: string) => eq(column, profileId);
 const mySide = (a: Column, b: Column) => (profileId: string) => sql`CASE WHEN ${table.introductions.profileAId} = ${profileId} THEN ${a} ELSE ${b} END`.mapWith(a);
 
 const t = table;
+const LEFT_ALONE = "WAKA does not bring this one up by itself.";
 /* The order here is the order of the file and of the parts. A new section goes
    where it reads best; an export under way when it lands still finishes. */
 const SECTIONS = {
@@ -99,7 +100,9 @@ const SECTIONS = {
      of work. The inspirations name them by id. */
   experiences: whole(t.experiences, { where: mine(t.experiences.profileId), by: [t.experiences.createdAt, t.experiences.id] }),
   /* The digest and the search index are made from the words, which are here. */
-  inspirations: whole(t.inspirations, { where: mine(t.inspirations.profileId), by: [t.inspirations.createdAt, t.inspirations.id], without: ["evidenceTextHash", "textSearchVector", "textSearchVectorPolicy"] }),
+  /* One WAKA leaves alone (`tender.ts`) says so in words: it is something WAKA made of theirs. Which state of the words was read is not. */
+  inspirations: whole(t.inspirations, { where: mine(t.inspirations.profileId), by: [t.inspirations.createdAt, t.inspirations.id], without: ["evidenceTextHash", "textSearchVector", "textSearchVectorPolicy", "tenderRevision", "tenderTextHash"],
+    map: ({ tender, ...row }) => ({ ...row, ...(tender ? { leftAlone: LEFT_ALONE } : {}) }) }),
   /* Only what is still on the shelf: a copy past its month is gone, even if no
      sweep has reached it yet. */
   deletedInspirations: whole(t.deletedInspirations, { where: (id, now) => and(eq(t.deletedInspirations.profileId, id), gte(t.deletedInspirations.deletedAt, deletedShelfCutoff(now))), by: [t.deletedInspirations.deletedAt, t.deletedInspirations.id] }),
@@ -219,7 +222,7 @@ const SECTIONS = {
   peopleChats: quiet(some(t.peopleChatMembers, { fields: { chatId: t.peopleChatMembers.chatId, colour: t.peopleChatMembers.colour, showsName: t.peopleChatMembers.showsName, muted: t.peopleChatMembers.muted, joinedAt: t.peopleChatMembers.joinedAt, readAt: t.peopleChatMembers.readAt, leftAt: t.peopleChatMembers.leftAt,
     topicIWrote: sql<string | null>`(SELECT c.topic FROM people_chats c WHERE c.id = ${t.peopleChatMembers.chatId} AND c.maker_id = ${t.peopleChatMembers.profileId})` },
     where: mine(t.peopleChatMembers.profileId), by: [t.peopleChatMembers.joinedAt, t.peopleChatMembers.id] })),
-  peopleMessages: quiet(some(t.peopleMessages, { fields: { chatId: t.peopleMessages.chatId, body: t.peopleMessages.body, createdAt: t.peopleMessages.createdAt },
+  peopleMessages: quiet(some(t.peopleMessages, { fields: { chatId: t.peopleMessages.chatId, body: t.peopleMessages.body, takenBackAt: t.peopleMessages.takenBackAt, createdAt: t.peopleMessages.createdAt },
     where: (id) => sql`EXISTS (SELECT 1 FROM people_chat_members m WHERE m.id = ${t.peopleMessages.memberId} AND m.profile_id = ${id})`, by: [t.peopleMessages.createdAt, t.peopleMessages.id] })),
   peopleAnswers: quiet(some(t.peopleAnswers, { fields: { chatId: t.peopleAnswers.chatId, value: t.peopleAnswers.value, answeredAt: t.peopleAnswers.answeredAt,
     asked: sql<string>`(SELECT a.kind FROM people_asks a WHERE a.id = ${t.peopleAnswers.askId})` },
@@ -228,8 +231,10 @@ const SECTIONS = {
   /* That they blocked somebody, and when. Not whom: they never had more than a colour. */
   peopleBlocks: quiet(some(t.peopleBlocks, { fields: { blockedAt: t.peopleBlocks.createdAt }, where: mine(t.peopleBlocks.blockerId), by: [t.peopleBlocks.createdAt, t.peopleBlocks.blockedId] })),
   /* What they reported, in their words. The copy holds the other's words, so it is not theirs to take. */
-  peopleReports: quiet(some(t.peopleReports, { fields: { reason: t.peopleReports.reason, words: t.peopleReports.words, reportedAt: t.peopleReports.createdAt, dealtAt: t.peopleReports.dealtAt },
+  peopleReports: quiet(some(t.peopleReports, { fields: { reason: t.peopleReports.reason, words: t.peopleReports.words, reportedAt: t.peopleReports.createdAt },
     where: mine(t.peopleReports.reporterId), by: [t.peopleReports.createdAt, t.peopleReports.id] })),
+  /** That they may not use people and chats any more, and since when. */
+  peopleStopped: quiet(some(t.peopleStopped, { fields: { stoppedAt: t.peopleStopped.createdAt }, where: mine(t.peopleStopped.profileId), by: [t.peopleStopped.createdAt, t.peopleStopped.profileId] })),
   peopleDevices: quiet(some(t.peopleDevices, { fields: { platform: t.peopleDevices.platform, lastSeenAt: t.peopleDevices.lastSeenAt }, where: mine(t.peopleDevices.profileId), by: [t.peopleDevices.lastSeenAt, t.peopleDevices.installationId] })),
   /* The ledger of reads by someone else ("what has to be true", 4): every day a
      cohort door answered other people with this one in the answer: the cohort,
@@ -280,7 +285,7 @@ export const LEFT_OUT: Record<string, string> = {
   backgroundJobs: "work waiting to be done", backgroundJobRuns: "work that was done", inspirationProcessing: "how far the reading of an inspiration got", inspirationRevisions: "how many times it changed, a number", generationRevisions: "how many times it changed, a number",
   profilePrincipleHistory: "a count of principles made", inspirationSaveRequests: "so one press is not saved twice: ids and hashes", attachmentObjects: "where files lie in storage",
   /* people who find each other: what stands between them, and what waits */
-  peopleFound: "how many were asked and until when: their own side of it is in peopleFound", peopleChats: "the talk itself, no words but the topic, which is in peopleChats for whoever wrote it", peoplePairs: "that WAKA once brought two people up: about both, told to neither", peopleAsks: "WAKA's own questions, with no person in them", peopleLinks: "a hash of a key", peopleLinkTries: "a counter against misuse, by a hash", peopleTellings: "a notice waiting to be sent, no words",
+  peopleFound: "how many were asked and until when: their own side of it is in peopleFound", peopleChats: "the talk itself, no words but the topic, which is in peopleChats for whoever wrote it", peopleReportReads: "who of the two that read reports read one, and when: never whose", peoplePairs: "that WAKA once brought two people up: about both, told to neither", peopleAsks: "WAKA's own questions, with no person in them", peopleLinks: "a hash of a key", peopleLinkTries: "a counter against misuse, by a hash", peopleTellings: "a notice waiting to be sent, no words",
   /* other people's, or everybody's */
   groupMoments: "the program's own schedule", cohortGroupings: "the program's own list of teams, buses and tours", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",

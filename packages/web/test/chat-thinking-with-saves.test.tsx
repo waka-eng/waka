@@ -14,11 +14,13 @@ import {readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRoot,type Root} from 'react-dom/client';
-import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {afterEach,beforeEach,expect,it,vi, onTestFinished} from 'vitest';
+import { forgetStill } from '../src/lib/still-days';
 import {ConversationPanel} from '../src/components/ConversationPanel';
 import {createConversation,fetchConversation,fetchConversationReply,listConversations,openConversationWithQuestion,prepareConversationOpening,saveConversationMessage,type ApiConversation,type ConversationReplyState} from '../src/lib/api/conversations';
 import {ApiError} from '../src/lib/api/http';
 import {createInspiration} from '../src/lib/api/inspirations';
+import {t} from '../src/lib/locales';
 vi.mock('../src/lib/api/inspirations',async original=>({...await original<typeof import('../src/lib/api/inspirations')>(),createInspiration:vi.fn()}));
 vi.mock('../src/lib/api/conversations',async original=>({...await original<typeof import('../src/lib/api/conversations')>(),createConversation:vi.fn(),fetchConversation:vi.fn(),fetchConversationReply:vi.fn(),requestConversationReply:vi.fn(),stopConversationReply:vi.fn(),listConversations:vi.fn(),saveConversationMessage:vi.fn(),prepareConversationOpening:vi.fn(),openConversationWithQuestion:vi.fn()}));
 const scope={accountId:'owner',profileId:'profile'},id='11111111-1111-4111-8111-111111111111',entry='33333333-3333-4333-8333-333333333333',ship='44444444-4444-4444-8444-444444444444',polish='55555555-5555-4555-8555-555555555555';
@@ -108,7 +110,7 @@ it('puts at most two of the saves a reply used under it, and each opens its save
   const cards=[...host.querySelectorAll<HTMLButtonElement>('.chat-used-saves .chat-save-card')];
   expect(cards.map(card=>card.textContent)).toEqual(['Ship before it feels ready.']);
   /* Founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고". */
-  expect(host.querySelector('.chat-used-caption')?.textContent).toBe('Your inspiration');
+  expect(host.querySelector('.chat-used-caption')?.textContent,'one mark, one name: home\'s').toBe(t('en-US','worldBarSaves'));
   await act(async()=>cards[0]!.click());expect(openSave).toHaveBeenCalledWith(other);
   expect(host.querySelector('.chat-meta--time'),'a time is printed under the reply').toBeTruthy();
 });
@@ -171,6 +173,14 @@ it('saves the person’s latest words as a save in one press, lights the mark, a
   await act(async()=>marks()[0]!.click());expect(createInspiration).toHaveBeenCalledTimes(1);
 });
 
+it('offers no save beside words written while the talk is about not going on (2026-12-29)',async()=>{
+  onTestFinished(forgetStill);
+  const last='99999999-9999-4999-8999-999999999993';
+  stored={...stored,opening:undefined,revision:1,still:true,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'Everything, really.',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
+  replyState={...replyState,phase:'idle',revision:1,messageId:last,requestId:null};
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose}/>));await tick(0);
+  expect(host.textContent).toContain('Everything, really.');expect(host.querySelector('.chat-keep-words')).toBeNull();
+});
 it('offers no save on a question WAKA wrote and the person only pressed',async()=>{
   const last='99999999-9999-4999-8999-999999999993';
   stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'Which one is this month?',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;

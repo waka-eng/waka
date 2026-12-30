@@ -83,7 +83,7 @@ const $ = <E extends HTMLElement = HTMLElement>(query: string) => world.containe
 const says = () => $('.jar-char-bubble .jar-char-bubble-reading')?.textContent?.trim() ?? null;
 const dots = () => [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
 const choices = () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-pair-pick button')];
-const row = () => $<HTMLButtonElement>('.jar-char-bubble-acts .jar-char-bubble-act');
+const row = () => $<HTMLElement>('.waka-hand[data-hand="from"]') ?? $('.jar-char-bubble [data-opens]');
 /** Found, the two stand together on their own page (2026-12-28; they stood under the bubble). */
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const together = () => [...page()!.querySelectorAll<HTMLElement>('.waka-line-from')].map(one => one.dataset.groundSave);
@@ -120,7 +120,7 @@ it('has no dot when there is no pair, or when the asking fails', async () => {
 it('is asked and shown on the person\'s own wall only', () => {
   const home = readFileSync(resolve(process.cwd(), 'src/pages/Home.tsx'), 'utf8');
   expect(home).toMatch(/usePairToFind\(storageScope,\s*phase === 'ready' && atWall\.kind === 'self' && /);
-  expect(home).toMatch(/const pairAsks = Boolean\(pairGame\) && atWall\.kind === 'self' && !charSay;/);
+  expect(home).toMatch(/const pairAsks = Boolean\(pairGame\) && !stillDays && atWall\.kind === 'self' && !charSay;/);
 });
 
 /* 2026-12-28, REPLACES "stands down when one is": the line about a save is a dot
@@ -178,7 +178,7 @@ it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.p
   expect(says()).toBe(`${line} ${WHY}`);
   expect(choices()).toHaveLength(0);
   expect($('.jar-char-bubble [data-ground-save], .waka-pair-own'), 'a card stood in or under what was said').toBeNull();
-  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(one => one.textContent)).toEqual([en.worldLineTogether]);
+  expect([...world.container.querySelectorAll('.waka-under button')].map(one => one.getAttribute('aria-label'))).toEqual([en.worldLineTogether]);
   expect(document.activeElement, 'the keyboard was left nowhere').toBe(row());
   await openPage();
   expect(together()).toEqual([id(2), id(1)]);

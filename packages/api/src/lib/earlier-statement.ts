@@ -42,7 +42,8 @@
  * says nearly the same or eight newer ones would crowd it out. Everything else is asked of
  * it as of any other: one they refused, or whose save is gone, is not sent. That the
  * device named it is not kept anywhere. A line their reaction keeps or brings back
- * (`line-reactions.ts`) is offered the same way, on every device.
+ * (`line-reactions.ts`) is offered the same way, on every device; so is one of those that asks,
+ * which stands behind and never first.
  *
  * ONLY THIS PERSON'S: every table is read by their own profile id.
  */
@@ -58,6 +59,7 @@ import { personalEntrySupportCurrent, personalPrincipleReadable, personalSignalR
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { evidenceSupportCurrent } from './signal-support-state.js';
+import { groundNotTender } from './tender.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
 
@@ -78,8 +80,8 @@ function eachNew<Row extends object>(rows: readonly Row[], words: (row: Row) => 
   return chosen;
 }
 
-/** Each save a line was written from still stands under what it cites, and is as it was then. */
-export const groundStands = (profileId: string) => sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
+/** Each save a line was written from still stands under what it cites, is as it was then, and is not one WAKA leaves alone (`tender.ts`). */
+export const groundStands = (profileId: string) => sql`${groundNotTender(profileId, sql`"top_of_mind_entries"."ground_save_ids"`)} AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
           THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
         WHERE NOT EXISTS (SELECT 1 FROM top_of_mind_entry_signals cited JOIN signals ON signals.id = cited.signal_id
           JOIN signal_evidence proof ON proof.signal_id = cited.signal_id AND proof.profile_id = ${profileId}::uuid AND proof.owner_profile_id = ${profileId}::uuid
@@ -113,7 +115,7 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
   /* Whichever reading its id is of, it is its words that stand. */
   const named = stands.length ? await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body }).from(topOfMindEntries)
     .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId)).where(and(inArray(topOfMindEntries.id, [...stands]), eq(topOfMinds.profileId, profileId))) : [];
-  const held = [...new Set(stands.flatMap(id => named.find(row => row.id === id)?.body ?? []))].filter(words => !asksOrOffers(words) && standing[0] && sameLanguage(words, standing[0]) && !standing.includes(words));
+  const held = [...new Set(stands.flatMap(id => named.find(row => row.id === id)?.body ?? []))].filter(words => standing[0] && sameLanguage(words, standing[0]) && !standing.includes(words));
   const fits = rows.filter(row => held.includes(row.body) || standsFirstOver(row.body, standing));
   const hidden = fits.length ? await hiddenLineIds(db, profileId, fits, now) : new Set<string>();
   return eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, said, EARLIER_OFFERED, held.map(words => fits.find(row => row.body === words && !hidden.has(row.id)))).map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
@@ -148,9 +150,10 @@ export async function confirmedPrinciples(db: Db, profileId: string, standing: r
   return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED, [rows.find(row => row.id === stands)]);
 }
 
-/** The pattern that stands first on their device, when no question of the reading rests on it any more. */
-export async function standingSignal(db: Db, profileId: string, stands: string, like: string): Promise<{ id: string; statement: string } | null> {
-  const [row] = await db.select({ id: signals.id, statement: signals.statement }).from(signals)
-    .where(and(eq(signals.id, stands), eq(signals.profileId, profileId), personalSignalReadable(profileId))).limit(1);
-  return row && saysAsTheyDo(row.statement, like) ? row : null;
+/** The patterns that stand first on their device, or that a reaction keeps, when no question of the reading rests on them any more. */
+export async function standingSignals(db: Db, profileId: string, stands: readonly string[], like: string): Promise<Array<{ id: string; statement: string }>> {
+  if (!stands.length) return [];
+  const rows = await db.select({ id: signals.id, statement: signals.statement }).from(signals)
+    .where(and(inArray(signals.id, [...stands]), eq(signals.profileId, profileId), personalSignalReadable(profileId)));
+  return stands.flatMap(id => rows.find(row => row.id === id && saysAsTheyDo(row.statement, like)) ?? []);
 }

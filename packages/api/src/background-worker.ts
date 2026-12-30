@@ -33,6 +33,7 @@ import {pruneGuestKeepAttempts,sweepExpiredGuests} from './lib/first-visit.js';
 import {pruneUsedAppleNonces} from './lib/apple-sign-in.js';
 import {eraseAccount} from './lib/account-erasure.js';
 import {getDb} from './lib/db.js';
+import {peopleSettingsProblem} from './lib/people-base.js';
 import {sql} from 'drizzle-orm';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
 import {deliverTerminalJobNotices} from './lib/job-failure-notices.js';
@@ -99,8 +100,8 @@ async function runScheduledSweeps(now=new Date()){
   try{const swept=await sweepIntroductionPassesScheduled();if(swept.queued||swept.skipped||swept.failed)console.info('[introductions-sweep]',JSON.stringify(swept));
     if(swept.failed)recordOperationalFault('maintenance');}
   catch(error){recordOperationalFault('maintenance');console.warn('[introductions-sweep] failed',safeErrorDiagnostic(error));}
-  /* People who find each other (`WAKA_PEOPLE`; nothing runs while it is off). */
-  try{const swept=await sweepPeopleScheduled();if(swept&&(swept.queued||swept.gone||swept.fell))console.info('[people-sweep]',JSON.stringify(swept));}
+  /* People who find each other (`WAKA_PEOPLE`; while it is off nobody is looked for, and what is held still goes in its time). */
+  try{const swept=await sweepPeopleScheduled();if(swept.queued||swept.gone||swept.fell)console.info('[people-sweep]',JSON.stringify(swept));}
   catch(error){recordOperationalFault('maintenance');console.warn('[people-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepStaleStagedAttachments(getDb(),now,sweepAttachmentObjects);if(swept)console.info('[staged-attachment-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[staged-attachment-sweep] failed',safeErrorDiagnostic(error));}
@@ -127,6 +128,7 @@ async function runScheduledSweeps(now=new Date()){
 
 type WorkerContext = { invokedFunctionArn?: string; getRemainingTimeInMillis?: () => number };
 
+{const problem=peopleSettingsProblem();if(problem)console.warn('[people]',problem);}
 export async function handler(event?:unknown, context?: WorkerContext) {
   try { return await runHandler(event, context); }
   catch (error) {

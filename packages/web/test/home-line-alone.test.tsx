@@ -79,7 +79,7 @@ async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) 
 const tiles = () => [...document.querySelectorAll<HTMLElement>('.waka-ground-save, .waka-ground-saves, .waka-linked-save, .jar-char-bubble-close-to, .jar-char-bubble [data-ground-save]')];
 const sentence = () => world!.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading')!;
 const bubble = () => world!.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-body')!;
-const rows = () => [...bubble().querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')];
+const rows = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-under :is(.waka-hand, .jar-char-bubble-act)')];
 /** The page a line opens. */
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const froms = () => [...page()!.querySelectorAll<HTMLElement>('.waka-line-from')];
@@ -96,14 +96,14 @@ it('the top of mind stands alone, however long home is left; a press opens its p
   expect(sentence().textContent).toBe('You ask for evenings nobody can touch.');
   expect(tiles(), 'home drew save tiles under its sentence with no press').toEqual([]);
   /* data arriving later moves nothing: the bubble holds the same things after every later read */
-  /* (the last is the mark for what they felt, drawn only where nothing fits under WAKA: 2026-12-29) */
+  /* its label and its words, and nothing to press (founder, 2026-12-30: "the speech bubble should just be the speech bubble") */
   const drawn = () => [...bubble().children].map(child => child.className.split(' ')[0]);
-  expect(drawn()).toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts', 'waka-feel-open']);
+  expect(drawn()).toEqual(['jar-char-bubble-of', 'waka-reading-preview']);
   expect(bubble().querySelector('.jar-char-bubble-of')?.textContent).toBe('Top of Mind');
   await settle(20);
-  expect(drawn(), 'the bubble changed at rest').toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts', 'waka-feel-open']);
-  /* and at the row's end, home as a picture (2026-12-29) */
-  expect(rows().map(row => row.textContent || row.getAttribute('aria-label')), 'the question stood beside the thought').toEqual(['See where this came from', 'Share as a picture']);
+  expect(drawn(), 'the bubble changed at rest').toEqual(['jar-char-bubble-of', 'waka-reading-preview']);
+  /* where it came from, and home as a picture (2026-12-29), at WAKA's hands */
+  expect(rows().map(row => row.getAttribute('aria-label')), 'the question stood beside the thought').toEqual(['See where this came from', 'Share as a picture']);
 
   for (const opens of [() => press(sentence()), () => press(rows()[0]!)]) {
     await opens(); await settle(2);
@@ -152,7 +152,7 @@ it('an early guess stands alone under its label; a press opens the page of the s
   world = await mountWorld(FACTS); await settle();
   expect(sentence().textContent).toBe('You seem to guard your evenings.');
   expect(tiles(), 'the early guess drew save tiles').toEqual([]);
-  expect([...bubble().children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts']);
+  expect([...bubble().children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'waka-reading-preview']);
   expect(bubble().querySelector('.jar-char-bubble-of')?.textContent, 'a guess was called the top of mind').not.toBe('Top of Mind');
   await press(sentence()); await settle(2);
   expect(theirWords().map(([id]) => id).sort()).toEqual(['founders', 'six']);
@@ -166,7 +166,7 @@ it('an early guess offers their next question on its page, and the chat opens on
   STATE.reading = false;
   STATE.hunch = { id: 'h1', body: 'You seem to guard your evenings.', inspirationIds: ['six', 'founders'], status: 'pending', asks: ['What are the evenings for?', 'Who gets the mornings?'], chatId: null };
   world = await mountWorld(FACTS); await settle();
-  expect(rows().map(row => row.textContent || row.getAttribute('aria-label'))).toEqual(['See where this came from', 'Share as a picture']);
+  expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['See where this came from', 'Share as a picture']);
   await press(rows()[0]!); await settle(2);
   expect(ask()?.textContent).toBe('What are the evenings for?');
   await act(async () => ask()!.click()); await settle(3);

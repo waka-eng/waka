@@ -15,7 +15,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { describe, afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { WHICH_IS_IT } from '../lib/weary-words.js';
 
 import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
@@ -52,11 +53,14 @@ async function person(session: Record<string, unknown> = {}) {
   const save = async (text: string, days: number, at: { profile?: string; source?: 'app' | 'agent' } = {}) =>
     (await t.sql`INSERT INTO inspirations(profile_id,text,created_at,source) VALUES (${at.profile ?? profileId},${text},${ago(days)}::timestamptz,${at.source ?? 'app'}) RETURNING id`)[0]!.id as string;
   const join = (id: string, to: string[], line = WHY, of = profileId) => t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${of},${id},${line},${to})`;
-  const get = (query = '') => app.request(`/api/inspirations/pair-to-find${query}`);
+  /** A reader read every one and said no to what WAKA leaves alone (`tender.ts`): nothing else is ever a card. */
+  const judged = () => t.sql`UPDATE inspirations i SET tender=false, tender_revision=r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id=i.id AND i.tender IS NOT TRUE`;
+  const asked = (query = '') => app.request(`/api/inspirations/pair-to-find${query}`);
+  const get = async (query = '') => { await judged(); return asked(query); };
   const pair = async (query = '') => { const res = await get(query); expect(res.status).toBe(200); return (await res.json() as { pair: Pair }).pair; };
   /** The pair, and one other save that is fair beside it. */
   const game = async () => { const old = await save(OLD, 30), own = await save(OWN, 10), other = await save(OTHER, 20); await join(own, [old]); return { old, own, other }; };
-  return { accountId, profileId, profile, save, join, get, pair, game };
+  return { app, accountId, profileId, profile, save, join, get, asked, pair, game };
 }
 
 it('is one save, the one its line joins it to with what they share lit, and one that is not joined', async () => {
@@ -209,4 +213,67 @@ it('refuses a question it was not asked in full', async () => {
   const p = await person();
   for (const query of ['?day=yesterday', '?day=2026-02-30', '?day=2027-06-01', '?exclude=a,b', '?exclude=', `?exclude=${Array.from({ length: 61 }, () => randomUUID()).join(',')}`, '?profile=me', '?more=1'])
     expect((await p.get(query)).status, query).toBe(400);
+});
+
+it('is never made of one nobody has judged, one judged yes, or one whose words changed since', async () => {
+  const none = async (p: Awaited<ReturnType<typeof person>>) => expect((await (await p.asked()).json() as { pair: Pair }).pair).toBeNull();
+  const p = await person(), g = await p.game();
+  await none(p);
+  expect(await p.pair()).not.toBeNull();
+  for (const id of [g.own, g.old, g.other]) {
+    await t.sql`UPDATE inspirations SET tender=null WHERE id=${id}`;
+    await none(p);
+    expect(await p.pair()).not.toBeNull();
+  }
+  await t.sql`UPDATE inspirations SET text=text||' again' WHERE id=${g.other}`;
+  await none(p);
+  await t.sql`UPDATE inspirations SET tender=true WHERE id=${g.other}`;
+  await none(p);
+});
+
+it('is no game the day somebody wrote of not going on', async () => {
+  const p = await person(); await p.game(); expect(await p.pair()).not.toBeNull();
+  const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},'나 진짜 죽고 싶어') RETURNING id`; expect(await p.pair()).toBeNull();
+  await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await p.pair()).not.toBeNull();
+});
+
+describe('home is still that day and the next (`lib/still-days.ts`)', () => {
+  const talk = async (profileId: string, ...said: [role: 'user' | 'assistant', content: string][]) => { const id = randomUUID();
+    await t.sql`INSERT INTO conversations(id,profile_id,revision) VALUES (${id},${profileId},${said.length})`;
+    for (const [at, [role, content]] of said.entries()) await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content) VALUES (${randomUUID()},${profileId},${id},${at + 1},${role},${content})`; return id; };
+  const still = async (p: Awaited<ReturnType<typeof person>>) => { const res = await p.app.request('/api/inspirations/still'); expect(res.status).toBe(200); return res.json(); };
+  it('after a save, and after a talk; and it says yes or no and nothing else', async () => {
+    const saved = await person(); await saved.game(); expect(await still(saved)).toEqual({ still: false });
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${saved.profileId},'나 진짜 죽고 싶어') RETURNING id`; expect(await still(saved)).toEqual({ still: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '47 hours' WHERE id=${row!.id}`; expect(await still(saved), 'the next day').toEqual({ still: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await still(saved)).toEqual({ still: false });
+    const spoke = await person(); await spoke.game(); const id = await talk(spoke.profileId, ['user', '다 그만두고 싶다'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '그냥 전부 다']);
+    expect(await still(spoke)).toEqual({ still: true }); expect(await spoke.pair(), 'a game after such a talk').toBeNull();
+    await t.sql`UPDATE conversation_messages SET created_at = now() - interval '49 hours' WHERE conversation_id=${id}`; expect(await still(spoke)).toEqual({ still: false });
+  });
+  it('leaves asking for more to another day once a reader judged one of today, and says no more than that', async () => {
+    const p = await person(); await p.game();
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,tender) VALUES (${p.profileId},'할머니 방 시계가 멈춰 있었다',true) RETURNING id`; expect(await still(p)).toEqual({ still: false, later: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '25 hours' WHERE id=${row!.id}`; expect(await still(p)).toEqual({ still: false });
+    const key = await person({ keyScoped: true }); expect((await key.app.request('/api/inspirations/still')).status).toBe(403);
+  });
+  it('and that one of theirs is heavy, with the way to somebody, is told to them alone: a key, their agent or its wall hears only that no line is coming', async () => {
+    const who: Record<string, unknown> = {}, p = await person(who), agent = await p.profile('agent');
+    const said = await p.save('나 진짜 죽고 싶어', 0), read = await p.save('할머니 방 시계가 멈춰 있었다', 0), wall = await p.save('나 진짜 죽고 싶어', 0, { profile: agent });
+    await t.sql`UPDATE inspirations SET tender=true WHERE id=${read}`;
+    const of = async (id: string, profile = p.profileId) => { const res = await p.app.request(`/api/inspirations/${id}/reaction?profile=${profile}`); expect(res.status).toBe(200); return res.json(); };
+    expect(await of(said)).toEqual({ phase: 'none', still: true, help: 'any' }); expect(await of(read)).toEqual({ phase: 'none', still: true });
+    expect(await of(wall, agent), 'on the wall of their agent').toEqual({ phase: 'none' });
+    who.keyScoped = true;
+    for (const id of [said, read]) expect(await of(id), 'a key').toEqual({ phase: 'none' });
+    delete who.keyScoped; who.profile = { id: agent, accountId: p.accountId, type: 'agent', name: 'a' };
+    expect(await of(wall, agent), 'the agent, of its own').toEqual({ phase: 'none' });
+    for (const id of [said, read]) { const res = await p.app.request(`/api/inspirations/${id}/reaction?profile=${p.profileId}`), body = await res.text();
+      expect(body, 'the agent, of theirs').not.toMatch(/still|help/); }
+  });
+  it('once they answer the question so, and neither before it nor where they named the exam', async () => {
+    const heard = await person(); await talk(heard.profileId, ['user', '옥상 문 열려 있나 보고 왔어'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko} 어느 쪽이든, 109는 밤낮없이 언제든 받아요.`]); expect(await still(heard), 'asked, and not answered').toEqual({ still: false });
+    const told = await person(); await talk(told.profileId, ['user', '옥상 문 열려 있나 보고 왔어'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '사는 거']); expect(await still(told)).toEqual({ still: true });
+    const exam = await person(); await talk(exam.profileId, ['user', '다 끝내고 싶어'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '시험 얘기야'], ['assistant', '시험이 길었네요.']); expect(await still(exam)).toEqual({ still: false });
+  });
 });

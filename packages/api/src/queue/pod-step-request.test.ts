@@ -10,6 +10,7 @@ import { expect, it } from 'vitest';
 
 import { buildPodStepRequest, parsePodStep, POD_STEP_SYSTEM_INSTRUCTION } from './gemini.js';
 import { aboutThePerson } from '../lib/sensitive-inference.js';
+import { leavingTender } from '../lib/tender-words.js';
 import type { PodStepInput } from '../lib/model-provider.js';
 
 const input: PodStepInput = { preferredLocale: 'ko-KR', saves: [
@@ -23,7 +24,7 @@ it('the writer reads the pod\'s saves by member key, with its own instruction', 
   const text = request.contents[0]!.parts.map((p) => ('text' in p ? p.text : '')).join('');
   for (const save of input.saves) expect(text).toContain(`save ${save.id} (member ${save.member})`);
   expect(text).toContain('Korean (ko-KR)');
-  expect(request.systemInstruction?.parts[0]).toEqual({ text: aboutThePerson(POD_STEP_SYSTEM_INSTRUCTION) }); // its own instruction, then the shared sensitive-trait rule (2026-12-27)
+  expect(request.systemInstruction?.parts[0]).toEqual({ text: aboutThePerson(leavingTender(POD_STEP_SYSTEM_INSTRUCTION)) }); // its own instruction, then the shared sensitive-trait rule (2026-12-27)
 });
 
 it('a step must rest on two members\' saves and pass the voice gates', () => {

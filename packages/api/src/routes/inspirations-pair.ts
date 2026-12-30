@@ -15,6 +15,8 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import type { getDb } from "../lib/db.js";
 import { humanSessionsOnly, type AuthEnv } from "../lib/middleware.js";
+import { together } from "../lib/together.js";
+import { homeIsStill, savedSomethingHard } from "../lib/still-days.js";
 import { PAIR_PLAYED_MAX, readPairToFind } from "../lib/save-pair.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
 import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
@@ -37,5 +39,17 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     if (!target.ok) return c.json(target.body, target.status);
     if (target.profileId !== session.profile.id) return c.json({ pair: null }, 200);
     return c.json({ pair: await readPairToFind(db, target.profileId, day, query.data.exclude ?? []) }, 200);
+  });
+  /* Whether home asks for nothing just now (`lib/still-days.ts`). Yes or no, and never why.
+     `later`: it goes on as it is, and only leaves asking for more of theirs to another day. */
+  routes.get("/still", humanSessionsOnly, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const query = profileQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const db = getDatabase(), session = c.get("session"), target = await resolveTargetProfile(db, session, query.data.profile, "read");
+    if (!target.ok) return c.json(target.body, target.status);
+    if (target.profileId !== session.profile.id) return c.json({ still: false }, 200);
+    const [still, later] = await together(() => homeIsStill(db, target.profileId), () => savedSomethingHard(db, target.profileId));
+    return c.json({ still, ...(later ? { later } : {}) }, 200);
   });
 }

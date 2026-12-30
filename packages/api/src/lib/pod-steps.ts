@@ -16,6 +16,7 @@ import { groupInspirations, groupMembers, podSteps, profiles } from '../db/index
 import { shownInCohort, shownMaterial } from './cohort-shown.js';
 import type { getDb } from './db.js';
 import type { ModelProvider, PodStepInput } from './model-provider.js';
+import { noneTenderOfAnyone } from './tender.js';
 import { recordPodStepAnswer, recordPodStepWritten, unansweredStepWrittenAt } from './pod-lasting.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -111,8 +112,11 @@ export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'write
 
 export type PodStepView = { body: string; answer: 'done' | 'not_for_me' | null };
 
+/* One they answered that rests on something WAKA leaves alone since is not shown, and no other is
+   written in its place, on purpose: a pod has one step, they answered it, and their answer is
+   not deleted for a judgement of ours (`tender.ts`). Judged no with its words as they were, it is there again. */
 export async function readPodStep(db: Pick<Db, 'select'>, podGroupId: string): Promise<PodStepView | null> {
-  const [row] = await db.select({ body: podSteps.body, answer: podSteps.answer }).from(podSteps).where(and(eq(podSteps.podGroupId, podGroupId), standing));
+  const [row] = await db.select({ body: podSteps.body, answer: podSteps.answer }).from(podSteps).where(and(eq(podSteps.podGroupId, podGroupId), standing, noneTenderOfAnyone(sql`${podSteps.inspirationIds}`)));
   return row ? { body: row.body, answer: (row.answer as PodStepView['answer']) ?? null } : null;
 }
 

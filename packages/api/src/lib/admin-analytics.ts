@@ -28,7 +28,7 @@ import { getAdminEmailAllowlist } from './admin-auth.js';
 import { countListReach } from './broadcast-lists.js';
 import { spendMonth } from './cohort-spend.js';
 import type { getDb } from './db.js';
-import { COHORT_MODEL_CEILING_USD, MODEL_BUDGET_JOBS_PER_ACCOUNT } from './model-budget.js';
+import { COHORT_MODEL_CEILING_USD, modelBudgetStarts } from './model-budget.js';
 import { allOrNone, heldBack, OUTCOMES_FLOOR, readOutcomesReport, tooFew, type OutcomesReport } from './outcomes-report.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { readBackgroundJobRecoveryState } from './queue.js';
@@ -765,7 +765,8 @@ async function readRunningSection(
       )
       SELECT count(DISTINCT account_id)::int AS people
       FROM bursts
-      WHERE in_hour >= ${MODEL_BUDGET_JOBS_PER_ACCOUNT}
+      -- where work nobody is waiting on starts to be put off
+      WHERE in_hour >= ${modelBudgetStarts(false)}
     `),
   );
   const atHourlyLimit = heldBack(Number(limitRow?.people ?? 0));

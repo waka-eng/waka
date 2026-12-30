@@ -17,6 +17,7 @@
  *   people_links          a group's link, as a hash. A talk of two cannot have one
  *   people_link_tries     how often a source tried links, by the hour
  *   people_reports        what was reported, and a copy until it is dealt with
+ *   people_report_reads   who read which of those, and when
  *   people_devices        where a person may be told something
  *   people_tellings       what waits to be told
  *
@@ -179,6 +180,8 @@ export const peopleMessages = pgTable("people_messages", {
   /** The press it came from, so one sent twice is there once. */
   requestId: uuid("request_id").notNull(),
   body: text("body").notNull(),
+  /** Taken back by whoever wrote it: on nobody's page from then, and held a week for a report alone, as an ended talk's words are. */
+  takenBackAt: at("taken_back_at"),
   createdAt: created(),
 }, (t) => ({
   writer: foreignKey({ name: "people_messages_writer_fk", columns: [t.chatId, t.memberId], foreignColumns: [peopleChatMembers.chatId, peopleChatMembers.id] }).onDelete("cascade"),
@@ -190,7 +193,7 @@ export const peopleMessages = pgTable("people_messages", {
 export const peopleAskKinds = ["first", "names", "times", "meet", "again", "after", "small"] as const;
 export type PeopleAskKind = (typeof peopleAskKinds)[number];
 /** What the ask is about, in keys and dates only. Its words are written in the reader's language. */
-export interface PeopleAskAbout { question?: string; slots?: string[]; because?: "other_day"; chance?: { kind: string; at: string; label?: string } }
+export interface PeopleAskAbout { question?: string; slots?: string[]; because?: "other_day"; chance?: { kind: string; at: string; label?: string; momentId?: string } }
 /** What came of it once enough gave the same: a day and a place, by code. */
 export interface PeopleAskOutcome { slot?: string; day?: string; at?: string; place: string; label?: string }
 export interface PeopleAnswerValue { text?: string; hello?: true; slots?: string[]; later?: true; yes?: boolean }
@@ -264,6 +267,9 @@ export const peopleLinkTries = pgTable("people_link_tries", {
 export const peopleReportReasons = ["unkind", "pushing", "minor", "scam", "other"] as const;
 export type PeopleReportReason = (typeof peopleReportReasons)[number];
 /** What the reader of a report sees. Colours, never a name. */
+export const peopleReportActs = ["nothing", "ended", "stopped"] as const;
+/** What a reader did about a report: nothing was wrong, the talk was ended, or that person may not use people and chats any more. */
+export type PeopleReportAct = (typeof peopleReportActs)[number];
 export interface PeopleReportCopy { line?: string; topic?: string; said?: Array<{ by: "reported" | "reporter"; body: string; at: string }>; answers?: Array<{ by: "reported" | "reporter"; body: string }> }
 
 export const peopleReports = pgTable("people_reports", {
@@ -275,12 +281,34 @@ export const peopleReports = pgTable("people_reports", {
   words: text("words"),
   /** Held until it is dealt with, then gone. */
   copy: jsonb("copy").$type<PeopleReportCopy>(),
+  /** The talk it came from, to end it. Null: a line was reported, or the talk is gone. */
+  chatId: uuid("chat_id").references(() => peopleChats.id, { onDelete: "set null" }),
+  /** Dealt with: when, how, and by whom. Never a word of why. */
   dealtAt: at("dealt_at"),
+  act: text("act").$type<PeopleReportAct>(),
+  dealtBy: uuid("dealt_by").references(() => profiles.id, { onDelete: "set null" }),
   createdAt: created(),
 }, (t) => ({
   shape: check("people_reports_shape", sql`${t.reason} IN ('unkind', 'pushing', 'minor', 'scam', 'other') AND (${t.words} IS NULL OR char_length(${t.words}) BETWEEN 1 AND 500) AND (${t.dealtAt} IS NULL OR ${t.copy} IS NULL)`),
+  acts: check("people_reports_acts", sql`(${t.dealtAt} IS NULL) = (${t.act} IS NULL) AND (${t.act} IS NULL OR ${t.act} IN ('nothing', 'ended', 'stopped')) AND (${t.dealtBy} IS NULL OR ${t.act} IS NOT NULL)`),
   waiting: index("people_reports_waiting_idx").on(t.createdAt).where(sql`${t.dealtAt} IS NULL`),
 }));
+
+/** Who read which report, and on which day: one line each, and none of its words. Written before the answer leaves. It goes with the report, a year after that was dealt with. */
+export const peopleReportReads = pgTable("people_report_reads", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  reportId: uuid("report_id").notNull().references(() => peopleReports.id, { onDelete: "cascade" }),
+  readerId: uuid("reader_id").references(() => profiles.id, { onDelete: "set null" }),
+  day: date("day").notNull().default(sql`CURRENT_DATE`),
+  /** The first time that day. */
+  readAt: at("read_at").notNull().defaultNow(),
+}, (t) => ({ once: uniqueIndex("people_report_reads_once_idx").on(t.reportId, t.readerId, t.day) }));
+
+/** Somebody who may not use people and chats any more. The database refuses them a way back in; everything else of WAKA is theirs as before. */
+export const peopleStopped = pgTable("people_stopped", {
+  profileId: uuid("profile_id").primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
+  createdAt: created(),
+});
 
 export const peopleDevices = pgTable("people_devices", {
   /** One installation of the app: named by the phone, once. */

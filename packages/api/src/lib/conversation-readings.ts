@@ -3,6 +3,7 @@ import {topOfMindEntries,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
 import {hiddenLiveLines} from './hidden-lines.js';
 import {theirWordsFor} from './person-answers.js';
+import {groundNotTender} from './tender.js';
 import {together} from './together.js';
 import {personalEntryReadable,personalEntrySupportCurrent} from './personal-output.js';
 
@@ -26,11 +27,13 @@ export async function readConversationReadings(db:Reader,profileId:string,questi
   const map=(rows:Array<{id:string;text:string;revision:string;locked:boolean;supportCurrent:boolean;recordedAt:Date;artifactVersion:number;historical:boolean}>)=>rows.map(row=>({...row,recordedAt:row.recordedAt.toISOString()}));
   if(ids)return map(await selection().where(and(visible,inArray(topOfMindEntries.id,ids))).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id)).limit(6));
   const comparing=asksAboutThinkingChange(question);
+  /* Nor one written from something WAKA leaves alone, today's or an earlier one's, kept by them or not (`tender.ts`). */
+  const said=and(visible,groundNotTender(profileId,topOfMindEntries.groundSaveIds));
   /* What home no longer says is not offered to a chat. A line named by id is
      still read above: a chat already begun on it keeps the words it began with. */
   /* Nor a line they put right: chat does not begin from a sentence they corrected. */
   const [hiddenLines,{standing,theirs}]=await together(()=>hiddenLiveLines(db,profileId),async()=>{
-    const standing=await selection().where(and(visible,eq(topOfMinds.status,'live'))).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id));
+    const standing=await selection().where(and(said,eq(topOfMinds.status,'live'))).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id));
     return {standing,theirs:await theirWordsFor(db,profileId,standing.filter(row=>!row.locked).map(row=>({body:row.text})))};
   });
   const hidden=new Set(hiddenLines.map(line=>line.id));
@@ -39,7 +42,7 @@ export async function readConversationReadings(db:Reader,profileId:string,questi
   const prior=db.select({id:topOfMinds.id}).from(topOfMinds)
     .where(and(eq(topOfMinds.profileId,profileId),eq(topOfMinds.status,'superseded'),ne(topOfMinds.reason,'no_change')))
     .orderBy(desc(topOfMinds.version)).limit(CONVERSATION_READING_LIMITS.priorArtifacts).as('conversation_prior_readings');
-  const rows=await selection().innerJoin(prior,eq(prior.id,topOfMinds.id)).where(and(visible,
+  const rows=await selection().innerJoin(prior,eq(prior.id,topOfMinds.id)).where(and(said,
     sql`NOT EXISTS(SELECT 1 FROM top_of_mind_entries current_entry JOIN top_of_minds current_reading ON current_reading.id=current_entry.top_of_mind_id
       WHERE current_reading.profile_id=${profileId}::uuid AND current_reading.status='live'
         AND current_entry.dismissed_at IS NULL AND current_entry.body=${topOfMindEntries.body})`))

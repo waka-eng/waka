@@ -300,12 +300,19 @@ export default $config({
       // Owner-approved Chat on production and development, shared by API/worker.
       // An explicit deployment override can pause new replies without dropping data.
       WAKA_CONVERSATION_REPLIES: (isDevelopmentDomain || $app.stage === "production") && process.env.WAKA_CONVERSATION_REPLIES !== "0" ? "1" : "0",
+      // The lines of theirs to pick from for the film of their season (2026-12-29). OFF unless set
+      // to "1": off, its address does not exist. It keeps nothing and calls no model.
+      WAKA_REPORT: process.env.WAKA_REPORT === "1" ? "1" : "0",
       // An old question something they saved since answers (2026-12-29). OFF unless set to "1":
       // the privacy policy must first say WAKA keeps which questions a person was shown.
       WAKA_ASKED_BEFORE: process.env.WAKA_ASKED_BEFORE === "1" ? "1" : "0",
       // Another reading for someone who has read all of theirs and saved nothing (docs/generation.md,
       // "A new thought from old inspirations"). OFF until the founder turns it on: nobody's act pays for it.
       WAKA_NEW_FROM_OLD: process.env.WAKA_NEW_FROM_OLD === "1" ? "1" : "0",
+      // A program for the people who come together (docs/operations/the-week-runbook.md, "The one
+      // switch"). It shows people to each other, so it is the founder's: OFF unless set to "1", and
+      // off it names nobody. Shared, because the worker writes the evening line.
+      ...(process.env.WAKA_COHORTS === "1" ? { WAKA_COHORTS: "1", WAKA_COHORT_ORGANIZERS: process.env.WAKA_COHORT_ORGANIZERS || "" } : {}),
       WAKA_MODEL_CHAT: "deepseek/deepseek-v4.1-flash-1017",
       ...(isModelProfileStage ? modelProfile : {}),
       ...(openAiApiKey ? { OPENAI_API_KEY: openAiApiKey.value } : {}),
@@ -842,9 +849,14 @@ export default $config({
         // the API URL — never any secret — so the SPA can talk to the
         // Function URL without hard-coding a value.
         VITE_API_URL: publicDomain ? "" : api.url,
-        // The page that tries the film on a phone: on dev only. Said as "0" and not left out, because
+        // The film of a season, and the page that tries it on a phone: on dev only. Said as "0" and not left out, because
         // the build also sees the workflow's own variables, and what is said here wins over them.
+        VITE_SEASON_FILM: isDevelopmentDomain ? "1" : "0",
         VITE_FILM_TRY: isDevelopmentDomain ? "1" : "0",
+        // WAKA's secret before a first save, and the address it is tried at (`/secret/try`): on dev only.
+        VITE_WAKA_SECRET: isDevelopmentDomain ? "1" : "0",
+        // Their card, handed to somebody they just met: on dev only.
+        VITE_WAKA_CARD: isDevelopmentDomain ? "1" : "0",
         // Public project token only. Disabled until both approved settings exist.
         ...($app.stage === "production" ? {
           VITE_POSTHOG_PROJECT_TOKEN: process.env.VITE_POSTHOG_PROJECT_TOKEN ?? "",

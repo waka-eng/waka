@@ -19,7 +19,8 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The hello is rendered as
  * shipped; `fetch` is spied on only to show it is never called; the
- * stylesheet, the sources and the two catalogues are read as text.
+ * stylesheet, the sources and the two catalogues are read as text,
+ * and `helpers/whole-words` puts every word of both in, as the app has them.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -32,7 +33,7 @@ import en from "../src/lib/i18n/messages/en-US.json";
 import ko from "../src/lib/i18n/messages/ko-KR.json";
 
 const src = (path: string) => readFileSync(resolve(__dirname, "../src", path), "utf8");
-const FIRST_RUN_KEYS = ["onboardingShownOf", "onboardingShownFirst", "onboardingShownSecond", "onboardingHello", "onboardingBegin", "worldEmptyAsk", "firstSaveLine", "worldImportAsk"] as const;
+const FIRST_RUN_KEYS = ["onboardingShownOf", "onboardingShownFirst", "onboardingShownSecond", "onboardingHello", "onboardingBegin", "worldEmptyAsk", "saidBackHere", "saidBackHeard", "saidBackReading", "worldImportAsk"] as const;
 
 let host: HTMLDivElement;
 let root: Root;
@@ -58,6 +59,7 @@ it.each(["ko-KR", "en-US"] as const)("shows, before any press, two examples whos
 
 it("tells it once a visit, and the other language does not start it again", async () => {
   vi.resetModules();
+  await import("./helpers/whole-words");
   const { OnboardingIntro: Fresh } = await import("../src/components/onboarding/OnboardingIntro");
   const tells = () => host.querySelector(".onb-shown")!.hasAttribute("data-tells");
   const page = (locale: "ko-KR" | "en-US", key = "one") => <Fresh key={key} locale={locale} onDone={() => undefined} welcome={{ onLocale: (next) => root.render(page(next as "en-US", key)), onSignIn: () => undefined }} />;

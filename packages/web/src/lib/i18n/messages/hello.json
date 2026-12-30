@@ -1,0 +1,28 @@
+{
+  "en-US": {
+    "companionLightUp": "Light up {name}",
+    "loading": "Loading",
+    "notReached": "Can’t reach WAKA right now.",
+    "onboardingBegin": "Begin",
+    "onboardingHello": "Talk to just one person,\nand you may shake less.",
+    "onboardingShownFirst": "I get shaky when I [talk to] a room",
+    "onboardingShownOf": "Save things like these in WAKA",
+    "onboardingShownSecond": "Radio hosts [talk to] just one person",
+    "onboardingSignInLine": "Sign in",
+    "profileLanguageLabel": "Language",
+    "worldRetry": "Try again"
+  },
+  "ko-KR": {
+    "companionLightUp": "{name} 밝히기",
+    "loading": "불러오는 중",
+    "notReached": "지금은 WAKA에 연결할 수 없어요.",
+    "onboardingBegin": "시작하기",
+    "onboardingHello": "한 사람만 보고 말하면\n덜 떨릴지도 몰라요.",
+    "onboardingShownFirst": "[사람]들 앞에만 서면 목소리가 떨린다",
+    "onboardingShownOf": "WAKA에 이런 걸 저장해 두면",
+    "onboardingShownSecond": "라디오 DJ는 한 [사람]한테만 말한대",
+    "onboardingSignInLine": "로그인",
+    "profileLanguageLabel": "언어",
+    "worldRetry": "다시 시도"
+  }
+}

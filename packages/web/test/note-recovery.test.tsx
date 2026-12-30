@@ -135,6 +135,8 @@ it('the shell sends what waits, over the words it began from, and never words no
   const row=writeNoteEdit(scope,'agent-note','base','final',null)!;sendNoteEditLater(scope,'agent-note',row.revision);
   writeNoteEdit({accountId:'other',profileId:'x'},'theirs','a','b',null);
   expect(noteEditsWaiting('owner')).toBe(1);
+  /* No home stands here, so none asks again over changed words (`still-days`). */
+  (await import('../src/lib/still-days')).forgetStill();
   const sent=vi.fn(async()=>new Response('{"inspiration":{"id":"agent-note"}}',{status:200,headers:{'content-type':'application/json'}}));
   vi.stubGlobal('fetch',sent);
   try{await flushNoteEdits('owner',new AbortController().signal);}finally{vi.unstubAllGlobals();}
@@ -180,7 +182,7 @@ it.each([[409,'changed_elsewhere'],[400,undefined]] as const)('answered %i while
   if(status===409)S.text='From the other phone.';
   world=await mountWorld(FACTS,{initialEntries:['/'],routerTools:<RouterProbe/>});await settle();
   const said=world.container.querySelector('[data-refused]');expect(said?.querySelector('.jar-char-bubble-reading')?.textContent).toBe('One didn’t save,\nbut it’s all still here.');
-  await act(async()=>said!.querySelector<HTMLButtonElement>('button')!.click());await settle();
+  await act(async()=>world!.container.querySelector<HTMLButtonElement>('.waka-under button')!.click());await settle();
   expect(new URLSearchParams(location.search).get('note')).toBe('agent-note');
   expect(page()?.value).toBe(status===409?'Written with no network.\n\nFrom the other phone.':'Written with no network.');
   await keep();await settle();expect(editToLookAt('owner')).toBeNull();expect(world.container.querySelector('[data-refused]')).toBeNull();
