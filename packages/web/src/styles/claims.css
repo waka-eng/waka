@@ -8412,7 +8412,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 /* MEASURED at 1000 and 1440: the "<" stands outside this page's own column, with the 100px a side the list keeps for it. */
 @media (min-width: 900px) {
-  .waka-over-one[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --back-column: min(var(--wide), var(--beside)); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
+  .waka-over-one[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
 }
 
 /* ONE COLUMN ON A SAVED NOTE TOO (2026-12-27): what a save became stands
@@ -9110,11 +9110,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] .waka-compose-seen:not(:has(.jar-tile ~ .jar-tile)) { position: sticky; top: 0; }
 /* MEASURED (Playwright, 2026-12-29) at 1000x800 and 1440x900, with the opened page over it: the picture, the words and the "<" stand on the same pixels. */
 @media (min-width: 900px) {
-  .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --back-column: min(var(--wide), var(--beside)); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
-  /* the way back goes out with the paper's edge, not ahead of it */
-  .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back { transition: left var(--compose-ease); }
+  .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * (var(--sp-44) + var(--sp-56))); --pic-high: max(calc(100dvh - 13.5rem), 9rem); }
 }
-@media (prefers-reduced-motion: reduce) { .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back { transition: none; } }
 /* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): Photos,
    Camera, Voice and More (4 x 44px with 4px gaps), Later and the Save pebble
    need 340px inside the bar's padding; at 360 the bar holds 324px. Under
@@ -9469,7 +9466,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 /* MEASURED at 1000x700 (390x664 keeps both at the foot): "<" stands at the top there, so its ⋯ stands across from it. */
 @media (min-width: 900px) {
-  .waka-line-more.jar-note-actions { position: fixed; z-index: 66; top: var(--sp-16); right: calc(50% - var(--bar-width) / 2 - var(--sp-44) - var(--sp-16)); }
+  .waka-line-more.jar-note-actions { position: fixed; z-index: 66; top: var(--sp-16); right: var(--back-edge); }
   .waka-line-more > .waka-home-bar-round { width: var(--sp-44); height: var(--sp-44); }
 }
 /* Opened, the light comes to stand between them and their shared words light,
@@ -9668,18 +9665,23 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    MEASURED (Playwright, 2026-12-28, at 1000x700, 1440x900 and 390x844): the
    560 column starts at 220 and 440, so 60px stands clear of both; the wide
    list gives up the 60 itself. It began at 1200, so in the window about 1000
-   wide the founder looks at, none of it had happened. */
+   wide the founder looks at, none of it had happened.
+   ONE PLACE, NOT ONE PER COLUMN (2026-12-30): pages are 560 or 1040 wide, so it
+   jumped 120 to 240px between the list and what was opened from it, and the
+   hand went looking. It stands outside the WIDEST column on all of them, and
+   the ⋯ of a line's page across from it. MEASURED: 40 in at 1000, 140 at 1440. */
 @media (min-width: 900px) {
+  :root { --back-edge: calc(50vw - min(var(--wide), 100vw - 2 * (var(--sp-44) + var(--sp-56))) / 2 - var(--sp-44) - var(--sp-16)); }
   .waka-surface-foot { bottom: auto; top: var(--sp-16); }
   .waka-surface-foot::before { content: none; }
   .waka-surface-foot > .waka-bar-line { height: var(--sp-44); }
   .waka-surface-foot > .waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back),
   .chat-bar.chat-bar:is(.chat-bar, .chat-list-bar) > .chat-back-now:is(.waka-back, #waka-back),
   .waka-home-bar--page .waka-home-bar-back:is(.waka-home-bar-back, #waka-back) {
-    position: fixed; z-index: 66; top: var(--sp-16); left: calc(50% - var(--back-column, var(--bar-width)) / 2 - var(--sp-44) - var(--sp-16)); margin: 0; padding: 0;
+    position: fixed; z-index: 66; top: var(--sp-16); left: var(--back-edge); margin: 0; padding: 0;
     width: var(--sp-44); min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
   }
-  .waka-over.waka-days-card { --back-gutter: calc(var(--sp-44) + var(--sp-56)); --back-column: min(var(--wide), 100vw - 2 * var(--back-gutter)); --days-gutter: max(var(--back-gutter), calc((100% - var(--days-column)) / 2)); }
+  .waka-over.waka-days-card { --back-gutter: calc(var(--sp-44) + var(--sp-56)); --days-gutter: max(var(--back-gutter), calc((100% - var(--days-column)) / 2)); }
   .chat-page .chat-bar.chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); }
   /* With nothing beside it, a writing page's pill is the bar's whole width,
      and the week's Save stands in its middle. The week's bar gives up its
