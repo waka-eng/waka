@@ -5067,6 +5067,11 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 /* THEIR WORDS, ONCE (2026-12-29, `SaidBack`): lit on the night over the bubble, under the
    corner's button. */
 .waka-said-back { white-space: pre-line; text-wrap: balance; }
+/* The room of the sentence that may follow: as wide as it, and no higher. */
+.waka-said-back[data-next]::after { content: attr(data-next); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
+.waka-said-next { animation: waka-said-next 600ms var(--ease-settle) backwards; }
+@keyframes waka-said-next { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .waka-said-next { animation: none; } }
 .jar-char-bubble:has(> .waka-said-whole) { flex-direction: column; align-items: center; justify-content: flex-end; padding-top: calc(var(--waka-corner) + var(--sp-16) + env(safe-area-inset-top)); }
 .jar-char-bubble > .waka-said-whole { flex: none; overflow: hidden; box-sizing: border-box; max-width: var(--bubble-max); margin: 0 0 var(--sp-16); padding: 0 var(--sp-12); color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-text); line-height: var(--bubble-lh); text-align: center; text-wrap: balance; overflow-wrap: anywhere; text-shadow: var(--glow-lit); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
 .jar-char-bubble:has(> .waka-said-whole) > .jar-char-bubble-body { flex: none; }
