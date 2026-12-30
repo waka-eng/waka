@@ -2960,8 +2960,8 @@ export const MAX_TONIGHT_LINE_SAVES = 12;
 
 export const TONIGHT_LINE_SYSTEM_INSTRUCTION = [
   "You are a small companion creature. A student spent the day at talks and saved some things. Say ONE short line back about their day, the way a friend who looked through the saves would.",
-  "Say what two of today's saves share, or the one save that stands apart, when that is something the student may not have noticed. Never list the saves, never summarise the day, never say one save over again in other words.",
-  "Each save names the talk it was saved in, or 'their own time'. What saves from different places share says more about the student than what one talk said: prefer it.",
+  "Say what two of today's saves show together that neither says alone, or what the one save that stands apart opens, when that is something the student may not have noticed. Never say only that two are alike, and never give one a feeling only the other shows. Never list the saves, never summarise the day, never say one save over again in other words.",
+  "Each save names the talk it was saved in, or 'their own time'. What saves from different places show together is more likely to be new to them than what one talk said: prefer it.",
   "Name a concrete thing, place, person, act or phrase that is in the saves. A line that would fit another student's day is worse than none.",
   "If there is nothing true and specific to say, return line, anchor as empty strings and inspirationIds as []. Saying nothing is a good answer.",
   "Return in anchor one to four words copied exactly from a save you cite, as written there. Use them in the line, or translate them into the student's language. Cite in inspirationIds the one to three saves the line speaks of, using only the ids supplied.",
@@ -2985,7 +2985,7 @@ const tonightLineResponseSchema: ResponseSchema = {
 };
 
 export function buildTonightLineRequest(input: TonightLineInput): GenerateContentRequest {
-  const note = input.refused === "restates_one_save" ? "it only said one save over again. Say what two saves share, or nothing."
+  const note = input.refused === "restates_one_save" ? "it only said one save over again. Say what two saves show together that neither says alone, or nothing."
     : input.refused === "factual_invention" ? "it named something no save holds. Use only what the saves say."
     : input.refused ? SAVE_REACTION_RETRY_NOTES[input.refused] ?? SAVE_REACTION_RETRY_NOTES.other : null;
   return {

@@ -25,12 +25,15 @@ person can be both, except during a talk.
 - [ ] One phone has joined with the real link, saved a screenshot, and seen it in the cohort.
 - [ ] The organizer has signed in **with Google or Apple** at the listed address. A
       password account with the same address is refused: its address is not proven.
-- [ ] **Decide how 150 people make an account.** On `waka.im` only **50 new
-      accounts an hour** are let in, for everyone together (`createHour` in
-      `packages/api/src/lib/signup-admission.ts`, which allows no more). With the
-      link on a screen, a hundred would be told "지금은 가입 요청이 많아요". Send
-      the link in groups of 40, an hour apart, before the first day, or have the
-      founder decide to raise it. Signing in to an existing account is not limited.
+- [ ] **Everybody comes in by the program's own link.** `waka.im` lets **50 new accounts an
+      hour** in, for everyone together. Whoever comes with a program's link has that
+      program's own places instead: **180 new accounts in seven days**, and none once 180
+      people are in it. 150 can press in the same minute, from one wifi. Someone who types
+      `waka.im` by hand and signs up has no link and counts in the fifty. Signing in to an
+      existing account is not limited. **A leaked link** can make at most 180 accounts in a
+      week; nobody can close one link alone yet, so the only way to stop it is the switch below. **Do not post the
+      link anywhere public before the first day, and look at the number of people who have
+      joined that morning:** somebody with the link and invented addresses could use its places up.
 - [ ] The link has been opened **from KakaoTalk, on one iPhone and one Android**: the large
       button there, 브라우저에서 열기, must open the phone's own browser on the same
       invitation. It uses an address KakaoTalk does not promise to keep, and nobody has
@@ -89,12 +92,46 @@ one of them opens every page, and it stops if anyone is sent a word, an address
 or a yes that was not theirs to see. It runs on a stand-in for the model, so it
 says nothing about how good the lines are; January 10 does.
 
+## 23일 전에 대표가 정할 것 (2026-12-30)
+
+아래는 코드가 대신 정할 수 없는 것들이에요. 한 줄에 하나씩이에요.
+
+- [ ] **프로그램 하나의 한 달 한도**: 지금은 35달러. 150명의 한 주에는 모자라요. 200달러를 권해요.
+- [ ] **한 사람의 한 달 한도**: 지금은 1달러. 많이 저장하는 사람은 먼저 멈춰요. 3달러를 권해요.
+- [ ] **AI 회사 계정의 1분 한도와 한 달 한도**: 그 회사 설정 화면에서만 보여요. 우리 한도를 올려도 여기가 낮으면 똑같이 멈춰요.
+- [ ] **데이터베이스가 한 번에 받는 연결 수**: 호스팅 화면에서만 보여요. 23일 전에 적어 두세요.
+- [ ] **`WAKA_TRUSTED_PROXY_HOPS`는 비워 두세요.** 1로 넣으면 같은 와이파이의 모두가 한 사람으로 세어져요. 한 명이 비밀번호를 여러 번 틀리면 옆 사람도 못 들어와요.
+- [ ] **링크는 우리 사람들에게만.** 새어 나가면 7일에 180명까지 가입할 수 있고, 링크 하나만 닫는 방법은 아직 없어요. 프로그램 기능을 통째로 꺼야 해요.
+- [ ] **배포**: 이 변경에는 데이터베이스 변경이 하나 들어 있어요. 23일보다 며칠 먼저 배포하고, 링크로 한 명 가입해 보세요.
+
+**150명의 한 주, 얼마가 드나요** (비싼 쪽이 아니라 지금 기본으로 쓰는 AI 회사 기준, 150명 모두 자기 한 주를 읽는다고 봤어요)
+
+| 한 사람이 남기는 메모 | 한 주 전체 | 35달러가 떨어지는 때 | 떨어지지 않는 가장 작은 한도 | 두 배까지 틀려도 되는 한도 |
+| --- | --- | --- | --- | --- |
+| 3개 | 약 40달러 | 마지막 날, 한 주를 읽는 중에 | 40달러 | 80달러 |
+| 10개 | 약 74달러 | 5일째쯤 | 75달러 | 150달러 |
+| 20개 | 약 115달러 | 3일째쯤 | 115달러 | 230달러 |
+
+WAKA와 나누는 대화는 따로 더해야 해요. 답 하나에 약 0.7센트예요.
+
+| 한 사람이 받는 WAKA의 답 | 한 주에 더해지는 돈 |
+| --- | --- |
+| 10개 | 약 11달러 |
+| 30개 | 약 32달러 |
+
+가장 많이 쓰는 경우(메모 20개, 답 30개)도 약 147달러라 200달러 안이에요. 어림이 두 배로 틀리면 넘어요.
+
+- 다른 AI 회사로 바꾸면 메모는 약 59, 92, 139달러, 대화는 10개에 1달러쯤, 30개에 3달러쯤이에요.
+- 첫 한 시간에 150명이 하나씩 저장하면 약 9달러, 세 개씩이면 12~26달러예요.
+- **한도에 닿으면 학생에게는**: 저장한 건 모두 남아요. 새 생각, 저녁 한 줄, 대화의 답은 오지 않아요. 휴대폰에는 이유가 나오지 않아요. 한 시간마다 다시 확인하고, 한도를 올리거나 다음 달이 되면 밀린 것부터 이어져요.
+- **어림이에요**: 두 표는 정가로 계산한 어림값이고, 실제는 두 배까지 다를 수 있어요. 더 적게 어림했을 가능성이 커요.
+
 ## During each moment
 
 | When | Organizer | Operator |
 | --- | --- | --- |
 | 10 minutes before | Save something on their own phone. If it is not kept in 5 seconds, use the fallback now. | Production alarms are all OK. |
-| The first talk | The join link on the screen is for the few who have not joined yet (50 new accounts an hour). Watch the roster, not the room's phones. | |
+| The first talk | The join link on the screen is for the few who have not joined yet. Watch the roster, not the room's phones. | |
 | The last 5 minutes | Say "keep one thing". This is when everyone saves at once. | Watch Discord. |
 | Each evening | Open **만남** in the console, press **만남 제안하기**, and confirm once. | Read the day's fault codes (below). |
 
@@ -150,6 +187,13 @@ change to the file above and a deploy. Costs are counted per finished job and
 per finished request, so a worker that dies midway is not counted. The ceilings
 cover members of a cohort while `WAKA_COHORTS` is on; an account in no cohort
 has no dollar ceiling, only the hourly limits.
+
+What people see then. A student's home says "WAKA가 잠시 쉬고 있어요. 저장한 건 모두 여기 있어요." where it
+would say that it is still reading; thoughts already written stay and come first. In a chat: "지금은
+WAKA가 쉬고 있어요. 쓴 말은 여기 그대로 있어요. 다시 깨어나면 이어서 답할게요." It does answer, within the hour
+after the ceiling is raised or the month turns. Neither says why. Somebody who writes that they
+want to die, or are being hurt, is answered at once all the same. The organizer sees on the
+program's page that half, most or all of the month is used: never an amount, never about one person.
 
 **One person's hour.** About ten saves an hour are answered as they come
 (`MODEL_BUDGET_JOBS_PER_ACCOUNT`, 60 jobs; a save starts six or seven). Past that everything is

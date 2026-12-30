@@ -1,5 +1,5 @@
 {
-  "id": "b3145c9a-96ba-4241-9e04-c838523d97bf",
+  "id": "7f28363c-94bb-420d-9f15-b7abac71fe53",
   "prevId": "3a6fdec0-9200-46de-b279-5c9fb135cb93",
   "version": "7",
   "dialect": "postgresql",
@@ -9999,6 +9999,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "invited_to": {
+          "name": "invited_to",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "oauth_state_hash": {
           "name": "oauth_state_hash",
           "type": "text",
@@ -10066,6 +10072,28 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "signup_admissions_invited_idx": {
+          "name": "signup_admissions_invited_idx",
+          "columns": [
+            {
+              "expression": "invited_to",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "creation_started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"signup_admissions\".\"invited_to\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -15940,14 +15968,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "tonight_lines_profile_id_id_unique": {
-          "name": "tonight_lines_profile_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "profile_id",
-            "id"
-          ]
-        },
         "tonight_lines_member_evening": {
           "name": "tonight_lines_member_evening",
           "nullsNotDistinct": false,
@@ -17253,42 +17273,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "thought_id": {
-          "name": "thought_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "save_id": {
-          "name": "save_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "principle_id": {
-          "name": "principle_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked_entry_id": {
-          "name": "asked_entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "night_id": {
-          "name": "night_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stood": {
-          "name": "stood",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "body_revision": {
           "name": "body_revision",
           "type": "bigint",
@@ -17446,81 +17430,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "line_reactions_thought_fk": {
-          "name": "line_reactions_thought_fk",
-          "tableFrom": "line_reactions",
-          "tableTo": "save_reactions",
-          "columnsFrom": [
-            "profile_id",
-            "thought_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "inspiration_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "line_reactions_save_fk": {
-          "name": "line_reactions_save_fk",
-          "tableFrom": "line_reactions",
-          "tableTo": "inspirations",
-          "columnsFrom": [
-            "profile_id",
-            "save_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "line_reactions_principle_fk": {
-          "name": "line_reactions_principle_fk",
-          "tableFrom": "line_reactions",
-          "tableTo": "principles",
-          "columnsFrom": [
-            "profile_id",
-            "principle_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "line_reactions_asked_fk": {
-          "name": "line_reactions_asked_fk",
-          "tableFrom": "line_reactions",
-          "tableTo": "asked_before",
-          "columnsFrom": [
-            "profile_id",
-            "asked_entry_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "entry_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "line_reactions_night_fk": {
-          "name": "line_reactions_night_fk",
-          "tableFrom": "line_reactions",
-          "tableTo": "tonight_lines",
-          "columnsFrom": [
-            "profile_id",
-            "night_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -17545,52 +17454,13 @@
           "columns": [
             "hunch_id"
           ]
-        },
-        "line_reactions_thought_unique": {
-          "name": "line_reactions_thought_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "thought_id"
-          ]
-        },
-        "line_reactions_save_unique": {
-          "name": "line_reactions_save_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "save_id"
-          ]
-        },
-        "line_reactions_principle_unique": {
-          "name": "line_reactions_principle_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "principle_id"
-          ]
-        },
-        "line_reactions_asked_unique": {
-          "name": "line_reactions_asked_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "asked_entry_id"
-          ]
-        },
-        "line_reactions_night_unique": {
-          "name": "line_reactions_night_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "night_id"
-          ]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "line_reactions_stood_check": {
-          "name": "line_reactions_stood_check",
-          "value": "\"line_reactions\".\"stood\" IS NULL OR (\"line_reactions\".\"stood\" IN ('held', 'aspirational') AND \"line_reactions\".\"principle_id\" IS NOT NULL AND \"line_reactions\".\"kind\" = 'no')"
-        },
         "line_reactions_of_one_check": {
           "name": "line_reactions_of_one_check",
-          "value": "num_nonnulls(\"line_reactions\".\"entry_id\", \"line_reactions\".\"signal_id\", \"line_reactions\".\"hunch_id\", \"line_reactions\".\"thought_id\", \"line_reactions\".\"save_id\", \"line_reactions\".\"principle_id\", \"line_reactions\".\"asked_entry_id\", \"line_reactions\".\"night_id\") = 1 AND (\"line_reactions\".\"entry_id\" IS NULL) = (\"line_reactions\".\"top_of_mind_id\" IS NULL)"
+          "value": "num_nonnulls(\"line_reactions\".\"entry_id\", \"line_reactions\".\"signal_id\", \"line_reactions\".\"hunch_id\") = 1 AND (\"line_reactions\".\"entry_id\" IS NULL) = (\"line_reactions\".\"top_of_mind_id\" IS NULL)"
         },
         "line_reactions_kind_check": {
           "name": "line_reactions_kind_check",

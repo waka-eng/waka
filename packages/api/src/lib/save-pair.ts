@@ -30,6 +30,7 @@ import { createHash } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 
 import { inspirations, saveReactions, signalEvidence } from '../db/index.js';
+import { goneQuiet } from './brought-back.js';
 import { readReactionAsks } from './chat-openings.js';
 import type { getDb } from './db.js';
 import { asShown, firstPhotos, nearest, readSaveLink, type CloseSave, type ShownSaveLink } from './save-close.js';
@@ -78,7 +79,7 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   const before = new Date(midnight - (PAIR_MIN_DAYS + 1) * DAY_MS);
   const rows = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, moment: saveReactions.moment })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), clearOfTender(), reactionSayable(profileId), eq(inspirations.source, 'app'),
+    .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), clearOfTender(), sql`NOT ${goneQuiet(profileId)}`, reactionSayable(profileId), eq(inspirations.source, 'app'),
       /* What they said no to is not the answer to a game either. */
       sql`NOT EXISTS (SELECT 1 FROM line_reactions felt WHERE felt.thought_id = ${saveReactions.inspirationId} AND felt.kind = 'no')`,
       lt(inspirations.createdAt, before), ...(exclude.length ? [notInArray(saveReactions.inspirationId, [...exclude])] : [])))
@@ -100,10 +101,10 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   return other ? { own, pair: { save: link.save, why: link.why }, other, asks: await readReactionAsks(db, profileId, own.id, link.why) } : null;
 }
 
-/** Which of these the person saved: an agent's keep is never part of it. */
+/** Which of these the person saved: an agent's keep is never part of it, nor one they said has gone quiet. */
 async function writtenByThem(db: Db, profileId: string, ids: string[]): Promise<Set<string>> {
   const rows = await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt), clearOfTender()));
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt), clearOfTender(), sql`NOT ${goneQuiet(profileId)}`));
   return new Set(rows.map(row => row.id));
 }
 

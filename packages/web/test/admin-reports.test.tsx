@@ -19,7 +19,18 @@ import type { ApiPeopleReport } from "../src/lib/api/people-reports";
 const mocks = vi.hoisted(() => ({ waiting: vi.fn(), list: vi.fn(), deal: vi.fn(), locale: "en-US" }));
 vi.mock("../src/lib/auth-context", () => ({ useAuth: () => ({ profile: { id: "p", accountId: "a", type: "human", name: "Reader", preferredLocale: mocks.locale }, account: { id: "a", isAdmin: true } }) }));
 vi.mock("../src/lib/api/people-reports", () => ({ fetchReportsWaiting: (...a: unknown[]) => mocks.waiting(...a), fetchPeopleReports: (...a: unknown[]) => mocks.list(...a), dealWithPeopleReport: (...a: unknown[]) => mocks.deal(...a) }));
-vi.mock("../src/lib/api/admin-analytics", () => ({ fetchAdminAnalyticsStatus: async () => ({ asOf: "2027-01-24T03:00:00.000Z", cohorts: true, running: { state: "failed" } }) }));
+vi.mock("../src/lib/api/admin-analytics", () => ({
+  fetchAdminAnalyticsStatus: async () => ({ asOf: "2027-01-24T03:00:00.000Z", cohorts: true, running: { state: "failed" } }),
+  fetchAdminAnalytics: async () => ({
+    asOf: "2027-01-24T03:00:00.000Z",
+    days: { from: "2027-01-17", to: "2027-01-23" },
+    running: { state: "failed" },
+    people: { state: "failed" },
+    memory: { state: "failed" },
+    sharedLists: { state: "failed" },
+    programs: { state: "failed" },
+  }),
+}));
 
 import AdminHub from "../src/pages/AdminHub";
 

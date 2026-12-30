@@ -16,7 +16,7 @@
  * no save holds. A line that fails is asked for once more. Then silence,
  * which is a valid evening.
  */
-import { borrowsFeeling } from './borrowed-feeling.js';
+import { borrowsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
 import { inspirations, profiles, tonightLines, type TonightLineTrace } from '../db/index.js';
@@ -43,7 +43,7 @@ const TONIGHT_SAVE_CHARS = 600;
 /** Later than this and the evening is over: nothing is written. */
 const TONIGHT_STALE_MS = 12 * 3_600_000;
 /** Changes when what the line may say changes; kept on every row. */
-const TONIGHT_RULE = 'tonight-2';
+const TONIGHT_RULE = 'tonight-3';
 
 /** The talk a save came from, by the student's own note and the clock. */
 const OWN_ONLY = { placed: false };
@@ -88,6 +88,9 @@ export function judgeTonightLine(result: TonightLineResult, saves: SaveMaterial[
   if (restatesOneSave(gated.line, words)) return { refused: 'restates_one_save' };
   if (inventedSpecifics(gated.line, words).length) return { refused: 'factual_invention' };
   if (borrowsFeeling(gated.line, own.map(saveGround))) return { refused: 'borrowed_feeling' };
+  /* The same rule as a line over an earlier one (2026-12-30): alike is where a thought begins, not one. */
+  if (onlyAlike(gated.line)) return { refused: 'only_alike' };
+  if (pointsAtText(gated.line)) return { refused: 'points_at_text' };
   /* shown under the line: only a save the line really speaks of */
   const spoken = new Set(saveShares(gated.line, words).filter((row) => row.share > 0).map((row) => row.ref));
   return { line: gated.line, inspirationIds: [home.id, ...others.filter((id) => gated.connectsTo.includes(id) || spoken.has(id))] };

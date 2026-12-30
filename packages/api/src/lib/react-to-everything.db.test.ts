@@ -219,6 +219,23 @@ describe('whose it is', () => {
     const mine = await check(me); expect(mine.entries.map(row => [row.body, row.reaction?.kind])).toEqual([[LINE, 'moved']]); expect(near(mine.felt)).toEqual([`thought ${THOUGHT}`]);
     for (const door of [client(me, { keyScoped: true }), client(me, { guest: true }), client(me, {}, 'agent')]) { const theirs = await check(door); expect(theirs.entries).toHaveLength(1); expect(JSON.stringify(theirs)).not.toMatch(/reaction|"felt"/); }
   });
+  it('at every guess that comes with the one said, and at the ones asked for after them, is told to nobody else', async () => {
+    const me = await person(false), guesses = ['저녁은 짧게 끝내는 편이다.', '의자를 먼저 본다.', '강 옆에서 오래 걷는다.'], ids: string[] = [];
+    for (const [at, body] of guesses.entries()) ids.push((await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids,status,created_at) VALUES (${me.profileId},${body},${[me.memo]}::uuid[],${at ? 'replaced' : 'pending'},${new Date(Date.now() - (at + 1) * 3_600_000).toISOString()}) RETURNING id`)[0]!.id as string);
+    for (const [at, body] of guesses.entries()) expect(await me.give(ids[at]!, body, at ? 'me' : 'moved')).toBe(200);
+    type Heard = { reaction?: { kind: string }; body: string; others: Array<{ body: string; reaction?: { kind: string } }> };
+    const every = (hunch: Heard) => [hunch, ...hunch.others].map(row => `${row.body} ${row.reaction?.kind}`).sort();
+    for (const [path, method] of [['/hunch', 'GET'], ['/hunch/another', 'POST']] as const) {
+      /* Asked for another, WAKA offers what it said of a memo too. */
+      expect(every((await me.ask(path, method)).hunch as Heard), path).toEqual([`${guesses[0]} moved`, `${guesses[1]} me`, `${guesses[2]} me`, ...(method === 'POST' ? [`${THOUGHT} undefined`] : [])].sort());
+      for (const [who, door] of Object.entries({ 'a share key': client(me, { keyScoped: true }), 'a guest': client(me, { guest: true }), 'an agent key': client(me, {}, 'agent') })) {
+        const answer = await door.ask(path, method), hunch = answer.hunch as Heard | undefined;
+        expect(JSON.stringify(answer), `${who} ${path}`).not.toMatch(/reaction|"felt"/);
+        if (method === 'GET') expect(hunch!.others, `${who}: nothing here to take it off`).toHaveLength(2);
+        else expect(hunch ? hunch.others.length : typeof answer.error, `${who} ${path}`).toEqual(hunch ? 3 : 'string');
+      }
+    }
+  });
   it('goes with the person', async () => {
     const me = await person();
     for (const [, id, line] of kindsOf(me)) await me.give(id, line, 'me');

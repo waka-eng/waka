@@ -42,6 +42,7 @@ import { recordOperationalFault } from './lib/operational-fault.js';
 import { adminBackgroundJobsRoutes } from "./routes/admin-background-jobs.js";
 import { createAdminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { createAdminCohortRoutes } from "./routes/admin-cohorts.js";
+import { createAdminUsersRoutes } from "./routes/admin-users.js";
 import { createListRoutes } from "./routes/lists.js";
 import { attachmentsRoutes } from "./routes/attachments.js";
 import { authRoutes } from "./routes/auth.js";
@@ -50,6 +51,7 @@ import { healthRoutes } from "./routes/health.js";
 import { inspirationsRoutes } from "./routes/inspirations.js";
 import { createReviewSessionRoutes } from './routes/review-sessions.js';
 import { createInspirationRelevanceRoutes } from './routes/inspiration-relevance.js';
+import { createBroughtBackRoutes } from './routes/brought-back.js';
 import { createConversationRoutes } from './routes/conversations.js';
 import { profilesRoutes } from "./routes/profiles.js";
 import { principlesMarkdownRoutes, principlesRoutes } from "./routes/principles.js";
@@ -167,6 +169,7 @@ app.route("/api/public/profiles", publicProfileRoutes);
 app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
 app.route("/api/admin/analytics", createAdminAnalyticsRoutes());
 app.route("/api/admin/cohorts", createAdminCohortRoutes());
+app.route("/api/admin/users", createAdminUsersRoutes());
 // What was reported between people, for the two who read it. Nobody else finds an address here.
 app.route("/api/admin/people-reports", createPeopleReportRoutes());
 app.route("/api/lists", createListRoutes());
@@ -183,6 +186,7 @@ app.route("/api/inspirations", inspirationsRoutes);
 app.route('/api/report', createReportRoutes());
 app.route('/api/review-sessions',createReviewSessionRoutes());
 app.route('/api/inspiration-relevance',createInspirationRelevanceRoutes());
+app.route('/api/brought-back', createBroughtBackRoutes());
 app.route('/api/conversations',createConversationRoutes());
 
 // Presigned uploads. The router applies requireAuth at the mount point, so

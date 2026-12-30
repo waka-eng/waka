@@ -14,6 +14,10 @@ export interface ApiHunch { id: string; body: string; inspirationIds: string[]; 
   asks?: string[]; chatId?: string | null;
   /** What they felt at it (`line-reactions`). */
   reaction?: LineReaction | null;
+  /** When these very words were said of one of its saves, right after it was made. */
+  said?: string;
+  /** Of the one the server would say: the newest one written, and the others that still hold; absent on an older server (`guess-turns`). */
+  newest?: string | null; others?: ApiHunch[];
   /** Home's own: the guess they put right, once no other came. `body` is then their words. */
   old?: string }
 
@@ -24,6 +28,11 @@ export async function fetchHunch({ onFelt, ...options }: ProfileScoped & { onFel
   const answer = await getJson<{ hunch: ApiHunch | null; felt?: ApiFelt }>(scoped("/hunch", options), "Failed to load the hunch");
   onFelt?.(answer.felt ?? null);
   return answer.hunch;
+}
+
+/** Every guess here has had its days: the same answer, with what else can be said now. */
+export async function fetchAnotherHunch(options: ProfileScoped = {}): Promise<ApiHunch | null> {
+  return (await postJson<{ hunch: ApiHunch | null }>(scoped("/hunch/another", options), {}, "Failed to ask for another hunch")).hunch;
 }
 
 export async function answerHunch(id: string, answer: { answer: "yes" } | { answer: "not_quite"; correction: string },

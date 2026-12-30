@@ -22,6 +22,7 @@ import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
 import { peopleSay } from "../../lib/people-words";
 import { Companion } from "../Companion";
+import { BubbleActs } from "../UnderWaka";
 import { PeopleOut, type HomeCreature } from "./PeopleOut";
 import { PeoplePair } from "./PeoplePair";
 import "../../styles/people.css";
@@ -70,7 +71,7 @@ export function PeopleDoor({ intro, locale, size, onLook, onTalk, home, onAway }
       <span className="jar-char-bubble-body">
         <span className="jar-char-bubble-reading" role={said || intro.peopleOut ? "status" : undefined}>{text}</span>
         {fine ? <span className="waka-intro-fine">{fine}</span> : null}
-        <span className="jar-char-bubble-acts">{acts}</span>
+        <BubbleActs>{acts}</BubbleActs>
       </span>
     </div>
   );

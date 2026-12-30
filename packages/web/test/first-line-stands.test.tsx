@@ -13,6 +13,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchTopOfMind } from '../src/lib/api/top-of-mind';
 import type { Entry } from '../src/lib/data';
+import { lineMark } from '../src/lib/line-mark';
 import { useHeldReading } from '../src/lib/held-lead';
 import { standingId, useLineRead } from '../src/lib/lines-read';
 
@@ -101,4 +102,30 @@ it('home names it when it reads, and a server from before that is asked as befor
   vi.stubGlobal('fetch', vi.fn(async (url: string) => { asked.push(String(url)); return String(url).includes('stands') ? new Response('{"error":"Invalid top of mind query"}', { status: 400 }) : new Response('{"topOfMind":null}', { status: 200 }); }));
   expect(await fetchTopOfMind({ profile: ME, stands: LIKED.id })).toBeNull();
   expect(asked.map(url => url.split('?')[1])).toEqual([`profile=${ME}&stands=e1`, `profile=${ME}`]);
+});
+/* Found by walking twelve quiet days (2026-12-30): day 3's line on day 12, over a reading of what was saved on day 8. */
+it('a reading of something saved since goes first, whatever days it was opened on, and never on the first day itself', async () => {
+  const on = (day: number, hour = 12) => ({ groundSaves: [{ inspirationId: `s${day}`, preview: '', quote: null, attachments: [], savedAt: new Date(2026, 5, day, hour).toISOString() }] });
+  const liked = { ...LIKED, ...on(1, 9) }, again = { ...was(LIKED), ...on(1, 9) };
+  expect(await open(1, 20, reading(liked, ASK))).toBe(LIKED.body);
+  expect(await open(1, 22, reading({ ...NEXT, ...on(1, 21), also: [again] })), 'switched the same evening').toBe(LIKED.body);
+  expect(await open(9, 8, reading({ ...NEXT, ...on(8), also: [again] })), 'an old line over what they saved since').toBe(NEXT.body);
+  expect(await open(10, 8, reading({ ...NEXT, ...on(8), also: [again] })), 'and it has its own days').toBe(NEXT.body);
+  localStorage.clear(); await open(9, 8, reading(liked));
+  expect(await open(10, 8, reading(liked, { ...NEXT, ...on(8) })), 'two lines of one reading: neither is newer').toBe(LIKED.body);
+});
+/* The same walk: a pattern from day 3 opened day 12 under "top of mind", the reading of the day before behind it; and
+   the sentence "Is this you?" had asked on days 5 and 8 came back as a plain dot. */
+const pattern = (id: string, text: string) => ({ signalId: id, text, groundSaves: [] });
+const TWICE = 'You find the good part in what went wrong.';
+it('a bare pattern does not go first while the reading has lines of its own to say', async () => {
+  const own = reading(LIKED, NEXT, { ...ASK, states: pattern('p1', TWICE) });
+  for (const day of [1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(await open(day, 8, own), `day ${day}`).not.toBe(TWICE);
+});
+it('what "Is this you?" asked is not said again as a plain line, first or behind', async () => {
+  const one = reading(LIKED, { ...ASK, states: pattern('p1', TWICE) });
+  for (const day of [1, 2, 3]) await open(day, 8, one);
+  expect(await open(4, 8, one), 'the one thing left to say').toBe(TWICE);
+  localStorage.clear(); localStorage.setItem(`waka:pattern-asked:${ME}`, JSON.stringify([[lineMark(TWICE), ['2026-05-30']]]));
+  for (const day of [1, 2, 3, 4, 5]) { expect(await open(day, 8, one), `day ${day}`).toBe(LIKED.body); expect(said.behind).not.toContain(TWICE); }
 });

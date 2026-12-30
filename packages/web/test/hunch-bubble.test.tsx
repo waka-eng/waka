@@ -23,7 +23,10 @@ import { useLocation, useNavigate, type NavigateFunction } from 'react-router-do
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { answerHunch, fetchHunch, listClaims } from '../src/lib/api';
+import { answerHunch, fetchAnotherHunch, fetchHunch, listClaims } from '../src/lib/api';
+import { lineMark } from '../src/lib/line-mark';
+import { openingDay } from '../src/lib/opening-day';
+import { heardResting } from '../src/lib/resting';
 import { noteChatOn } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -37,7 +40,8 @@ vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
     visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
-  createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined) }));
+  createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined), fetchAnotherHunch: vi.fn(async () => HUNCH.now),
+  fetchInspiration: vi.fn(async (id: string) => ({ mayRecall: true, id, text: FACTS.inspirations.find(row => row.id === id)?.text ?? '' })) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -287,4 +291,78 @@ it('never holds the first line for good: a read that does not answer gives the l
   expect(world.container.querySelector('.jar-char-bubble')).toBeNull();
   await settle(500);
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent?.trim(), 'home stayed silent').toBeTruthy();
+});
+
+/* Found by walking twelve quiet days (2026-12-30): after 🙅 the same sentence stood on both dots, first bare
+   with Yes and No, then under "Is this you?". */
+const claim = (statement: string) => ({ claims: [{ id: 'c1', statement, statementRevision: '1', status: 'emerging', confidence: 24, evidenceCount: 1, locked: false, unsupported: false, sharedGroupIds: [],
+  lastEvidenceAt: '2026-10-01T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z', from: [] }], more: false }) as unknown as Awaited<ReturnType<typeof listClaims>>;
+const everyDot = async () => { const said = [bubble()];
+  for (let turn = 1; turn < world!.container.querySelectorAll('.jar-char-line-go').length; turn += 1) { await act(async () => world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[turn]!.click()); await settle(); said.push(bubble()); }
+  return said; };
+it('with no guess left, the pattern is asked once, under its own name, and stands on no other dot', async () => {
+  HUNCH.now = null as never; vi.mocked(listClaims).mockResolvedValue(claim('You keep what is about to go quiet.'));
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain('Is this you?');
+  expect((await everyDot()).filter(said => said.includes('You keep what is about to go quiet.'))).toHaveLength(1);
+});
+it('what the guess says is not also asked about behind it', async () => {
+  vi.mocked(listClaims).mockResolvedValue(claim('Two of your saves are about leaving somewhere. Am I close?'));
+  world = await mountWorld(FACTS); await settle();
+  expect((await everyDot()).filter(said => said.includes('about leaving somewhere'))).toHaveLength(1);
+});
+/* The same walk: day one's guess stood first on days 2, 5 and 12, word for word. */
+const dayAgo = (days: number) => openingDay(Date.now() - days * 86_400_000);
+const hadItsDays = (body: string) => localStorage.setItem(`waka:guess-stood:${VIEWER_ID}`, JSON.stringify([[lineMark(body), [dayAgo(6), dayAgo(5), dayAgo(4)]]]));
+it('a guess that has had its days is not said again: home asks once for another, and says that one', async () => {
+  const other = { id: 'h0', body: 'You go the long way when nobody waits.', inspirationIds: ['river'], status: 'pending' as const };
+  HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body); vi.mocked(fetchAnotherHunch).mockClear();
+  vi.mocked(fetchAnotherHunch).mockResolvedValueOnce({ ...HUNCH.now, newest: 'h1', others: [other] } as never);
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(other.body); expect(bubble()).toContain('An early guess');
+  expect(vi.mocked(fetchAnotherHunch)).toHaveBeenCalledTimes(1);
+});
+it('with nothing left it says so lightly, with one easy thing to do, and never the old sentence', async () => {
+  HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
+  localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1');
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).not.toContain('about leaving somewhere'); expect(bubble()).not.toContain('looking at how these connect');
+  expect(world.container.querySelectorAll('.jar-char-bubble-act').length).toBeGreaterThan(0);
+  if (act_('Not now')) { await act(async () => act_('Not now')!.click()); await settle(); }
+  expect(bubble()).toContain('Nothing to say today'); expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Pick my last screenshot']);
+});
+it('says nothing light, and offers nothing, on a day home is not to ask for more', async () => {
+  HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
+  localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1');
+  world = await mountWorld(FACTS, { still: 'later' } as never); await settle();
+  expect(bubble()).not.toBe(''); expect(bubble()).not.toContain('Nothing to say today'); expect(act_('Pick my last screenshot')).toBeFalsy();
+});
+it('with nothing left while WAKA rests, it says that it rests, and not that it floats', async () => {
+  HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
+  localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1'); heardResting(VIEWER_ID, true);
+  try { world = await mountWorld(FACTS); await settle();
+    expect(bubble()).toContain('WAKA is resting'); expect(bubble()).not.toContain('Nothing to say today'); expect(act_('Pick my last screenshot')).toBeFalsy();
+  } finally { heardResting(VIEWER_ID, false); }
+});
+it('a question that has stood first for its three days is not first on a fourth, under any name', async () => {
+  const asks = 'You keep what is about to go quiet.';
+  HUNCH.now = null as never; vi.mocked(listClaims).mockResolvedValue(claim(asks)); hadItsDays(asks);
+  localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1');
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).not.toContain(asks);
+  world.unmount();
+  const next = 'You would rather listen than be heard.', two = claim(asks);
+  vi.mocked(listClaims).mockResolvedValue({ ...two, claims: [...two.claims, { ...two.claims[0]!, id: 'c2', statement: next }] });
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(next); expect(world.container.textContent).toContain('Later');
+});
+it('on the next day their own line goes before the reply WAKA gave it, and WAKA goes on to the reply', async () => {
+  const mine = 'Walked home the long way to hear the river.', reply = 'A river is better company than a bus.';
+  HUNCH.now = { id: 'h1', body: reply, inspirationIds: ['river'], status: 'pending', said: new Date(Date.now() - 86_400_000).toISOString(), newest: 'h1', others: [] } as never;
+  vi.mocked(listClaims).mockResolvedValue(claim('You go the long way for a sound.'));
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(mine); expect(bubble()).not.toContain(reply);
+  /* The question behind it is next, then the reply. */
+  for (let turn = 0; turn < 2; turn += 1) { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(500); }
+  expect(bubble()).toContain(reply);
 });

@@ -225,6 +225,8 @@ export interface ApiCohortRoster {
   people: Array<{ profileId: string; name: string; organizer: boolean; joinedAt: string | null;
     consent: { version: string; locale: string | null; acceptedAt: string | null } | null; podYes: boolean; inPod: boolean }>;
   counts: { students: number; consented: number; podYes: number; inPods: number; cohortSaves: number; studentsWhoPlaced: number };
+  /** How far the program is into what WAKA may do in a month. Left out by an older server. */
+  spent?: 'half' | 'most' | 'all' | null;
 }
 
 export function readCohortRoster(groupId: string, signal?: AbortSignal): Promise<ApiCohortRoster> {
@@ -346,6 +348,12 @@ export interface ApiReadingTotals { eveningsRead: number; eveningsSaid: number; 
 /** The organizer's: outcome 1 counted, nobody named. */
 export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {
   return getJson<Record<keyof ApiReadingTotals, number | null>>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal).then(toldOnly);
+}
+
+/** What stayed of a program, counted once when the question has closed; null: too few to tell. */
+export type ApiProgramMonthOn = { state: "early" | "too_few" } | ({ state: "counted"; countedAt: string } & Record<"asked" | "answered" | "did" | "still" | "quiet" | "neverOpened", number | null>);
+export function readProgramMonthOn(groupId: string, signal?: AbortSignal): Promise<ApiProgramMonthOn> {
+  return getJson<ApiProgramMonthOn>(apiPath(`/groups/${encodeURIComponent(groupId)}/month-on`), "Could not read the totals", signal);
 }
 
 /* ── A principle its owner put in the cohort (goal `principles-find-people`, phase 5) ── */
