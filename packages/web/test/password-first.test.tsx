@@ -56,7 +56,7 @@ it('says there is an account made with a password, and asks for that and nothing
 });
 it('goes on to where they were going once it is right, and keeps what was typed when it is not', async () => {
   await open();
-  answers.push([401, { code: 'incorrect_password' }], [429, {}], [200, { next: 'http://localhost:3010/home-screen' }]);
+  answers.push([401, { code: 'incorrect_password' }], [429, { error: 'Too many sign-in attempts.' }], [200, { next: 'http://localhost:3010/home-screen' }]);
   type('not it'); await press(GO);
   expect(host.querySelector('[role="alert"]')!.textContent).toBe('비밀번호가 맞지 않아요.');
   expect(field('password').value).toBe('not it');

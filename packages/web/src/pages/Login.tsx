@@ -63,6 +63,7 @@ import { GoogleSignInButton, oauthErrorMessageKey } from "../components/GoogleSi
 import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from "../components/AppleSignIn";
 import { DoorWaysBack } from "../components/DoorWaysBack";
 import { ApiError } from "../lib/api";
+import { neverHeard } from "../lib/api/http";
 import type { ApiViewer, LoginFieldErrors, SignupFieldErrors } from "../lib/api";
 import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale, t, writeStoredLocale } from "../lib/locales";
@@ -291,6 +292,12 @@ function PasswordForm({
         if (err.status === 0 || err.status >= 500 && (!err.code?.startsWith("signup_") || err.code === "signup_outcome_unknown")) {
           unanswered.current = email;
           setFormError(t(locale, err.status === 0 && navigator.onLine === false ? "loginNetworkError" : "signupPressAgain"));
+        } else if (neverHeard(err)) {
+          /* THE HOST HAD NO PLACE FOR THE PRESS (2026-12-30). Nothing they typed
+             was looked at, and it was told to be checked. No account was made and
+             a human check they passed is unused: both stay, and one press is all.
+             After a press that was never answered, this one says nothing of that. */
+          setFormError(t(locale, unanswered.current === email ? "signupPressAgain" : "signupNotMade"));
         } else if(err.code === "signup_capacity"||err.code === "signup_busy"){
           if(!admissionOff){setAdmissionReady(false);setAdmissionRevision(v=>v+1);}
           setFormError(t(locale,err.code==="signup_busy"?"signupBusy":"signupCapacity"));
@@ -507,7 +514,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
           setFormError(
             t(locale, "loginUnavailable"),
           );
-        } else if (err.status === 429) {
+        } else if (err.status === 429 && !neverHeard(err)) {
           setFormError(t(locale, "profilePasswordWait"));
         } else {
           const fields: LoginFieldErrors = {};

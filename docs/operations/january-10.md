@@ -32,7 +32,8 @@ this file. It says when; this page says why.
 **In one line each:** ages asked · policy read by a lawyer · providers' privacy
 settings · rulings on sensitive lines and on the notice's "공개" and "기수" ·
 who is called · which site · cohort on, runner's Google address listed **twice** ·
-sign-ups open · the hourly limit · the five paper sheets. The details:
+sign-ups open · the hourly limit · the five paper sheets · how many can be answered at once.
+The details:
 
 **It does not start until all of them are done.** 1 to 5 are the "MUST before
 the five-person test" rows of `privacy-security-compliance.md`.
@@ -69,6 +70,8 @@ the five-person test" rows of `privacy-security-compliance.md`.
        stays at 60. That is why the talk (step 6) is before the ten pictures.
 10. [ ] Make the five paper sheets on the morning of the 11th
        (`pick-of-three.md`): it needs the database, so the runner cannot.
+11. [ ] **Before January 7**, read Service Quotas → Lambda → Concurrent executions, Oregon.
+       Five people need 50. On 10, parts of home come late or not at all (`production-readiness.md`).
 
 ## 2. The week before (runner)
 
