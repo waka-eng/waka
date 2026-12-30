@@ -238,6 +238,7 @@ describe("nothing visible loses its press", () => {
           ![
             ".jar-canvas",
             ".jar-creature", // The creature's own canvas: paint, pressed through.
+            ".waka-until-drawn", // The waiting screen's creature until that one is drawn: the same paint.
             ".jar-glow", // Its glow, and the vignette: paint, pressed through.
             ".jar-vignette",
             ".waka-back-swipe", // Decorative progress only; never a hit target.

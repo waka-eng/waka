@@ -4374,6 +4374,8 @@ input.jar-principle-over::placeholder { color: var(--jar-muted); opacity: 1; }
 
 /* Home's creature, on a canvas of its own (`canvas/creature-layer.ts`): right
    above the world's, placed by a transform the loop writes every frame. */
+/* The waiting screen's WAKA, where it stood, until home's own is drawn (`UntilDrawn`). */
+.waka-until-drawn { position: fixed; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .jar-creature {
   position: absolute;
   top: 0;

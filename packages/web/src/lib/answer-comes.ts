@@ -48,6 +48,14 @@ export function sayer(whole: string): { say(text: string): Piece[]; /** when the
   }) };
 }
 
+/** What has been said on this device since the app opened: a line comes in once, and stands from then on. */
+const heard = new Set<string>();
+/** Whether a line WAKA says outside a chat comes in now. Not one heard before, nor one that must stand at once. It always rests on something of theirs, so it is never the short plain reply. */
+export const comesIn = (line: string, theirs: string, still: boolean): boolean => Boolean(line) && !heard.has(line) && !standsAtOnce({ content: line, citations: [theirs] }, theirs, still);
+export const wasHeard = (line: string): void => { heard.add(line); };
+/** Only for tests: the app opened again. */
+export const forgetHeard = (): void => heard.clear();
+
 /** Somebody to call, in any of the ways the server gives one. */
 const SOMEBODY_TO_CALL = /(?<!\d)(?:109|112|119|911|988|999|1366|1388|1577-?0199|1588-?9191)(?!\d)|\bemergency\b/iu;
 /** So little that it is read in a glance: a goodbye, or a plain "I can't do that here". */

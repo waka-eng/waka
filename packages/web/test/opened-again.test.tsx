@@ -154,7 +154,7 @@ it("shows a picture a moment after the press, however slow its words are, and ne
   vi.useFakeTimers();
   try {
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("blue gate"))!.click());
-    await act(async () => { vi.advanceTimersByTime(1100); });
+    await act(async () => { vi.advanceTimersByTime(600); });
     expect(page()?.hasAttribute("data-has"), "shown before its room was known").toBe(false);
     await act(async () => { vi.advanceTimersByTime(200); });
     expect(page()?.getAttribute("data-has"), "it waits for the words").toBe("late");
