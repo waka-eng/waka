@@ -13,14 +13,15 @@ import { useEffect, useMemo, useState } from "react";
 import { readTonightLine } from "./api/cohorts";
 import type { CohortSeat } from "./cohort-membership";
 import type { ProfileStorageScope } from "./profile-storage";
+import { readerTimeZone, wallTimeIn } from "./words";
 
 export interface LastNight { groupId: string; id: string; body: string; evening: string }
 
 const DAY_MS = 86_400_000;
 /** The date it was a day ago where the program is, as the server writes an evening. */
 export function yesterdayIn(timezone: string, now: number): string {
-  const said = (zone?: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now - DAY_MS));
-  try { return said(timezone); } catch { return said(); }
+  const said = (zone: string) => wallTimeIn(now - DAY_MS, zone).slice(0, 10);
+  try { return said(timezone); } catch { return said(readerTimeZone() ?? "UTC"); }
 }
 
 export function useLastNight(scope: ProfileStorageScope | null, seats: readonly CohortSeat[]): LastNight | null {
