@@ -5561,6 +5561,17 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### Law 4, again: asking friends one thing is the whole of a group's link (2026-12-30)
+
+The founder asked for "a way to share group chat link to let others join". Drawn eight ways, then three. A name for
+the group, an invitation and a first question were three things to read and write. **The class: one act asked for in
+several fields.** One line is now all of them: what the maker asks is what the group is about, what the link says,
+and the way in, since answering it is coming in. WAKA picks one for somebody with nothing to ask. The bubble holds
+its label and words; choosing one and sending the link stand at WAKA's hand, and what is pressed in a talk about a
+question, a plan or a day stands under its bubble too. The link stays behind the `#`, so no log has it; the server
+is asked for it in a body. Built off, behind `WAKA_PEOPLE`. **Held by** `people-link` and `people.db`.
+**Look next** at a preview in a chat app: it cannot show the question, so the question goes in the message.
+
 ### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
 
 Found by walking one line of loss, in words no list knows, through a day with a reader that says yes. It was
@@ -5596,11 +5607,11 @@ of seven marks over the bar read as a second bar. **The rule, for every bubble o
 
 - **In the bubble: what kind of thing it is, and the words. Nothing else.** No line, row or icon. A press on the words
   still goes where the words go.
-- **Under WAKA: everything that is pressed**, in one place that never moves (`UnderWaka`). At one hand, where it came
-  from; at the other, sending it, or answering it when it asks. What they felt is curved under WAKA like a smile. An
-  answer in words is an outline there, since the dark is where it stands.
+- **Under WAKA: everything that is pressed**, in one place that never moves (`UnderWaka`). What they felt is curved
+  under WAKA like a smile. An answer in words is an outline there, since the dark is where it stands. (What stood at
+  WAKA's two hands went the same afternoon: the next entry.)
 - **It is not a second bar** because the bar is a straight row of plates and this is a curve with no plates, in WAKA's
-  light, quieter than the thought. Pressed, a face is lit where it is and the others go quiet: nothing moves.
+  light, quieter than the thought.
 - **The faces are WAKA's own** (`Face`), where they were the phone's emoji. They are named until they have been pressed
   on two different days, and always to a reader.
 - **Every bubble says its kind in one small line**, by what the code knows: 요즘 드는 생각, 또 드는 생각, 생각해 볼 질문,
@@ -5612,8 +5623,7 @@ of seven marks over the bar read as a second bar. **The rule, for every bubble o
 
 **Judged, and left in the bubble:** the two inspirations a person picks between (`PairToFind`) are what is being asked
 about, and the field they correct a sentence in is the sentence. A question has Answer where Share stands: it is to be
-answered and not shown. The picture of home keeps the words and WAKA, and none of this. On a phone the principles' star
-stands beside the gear, since WAKA's hand took its place.
+answered and not shown. The picture of home keeps the words and WAKA, and none of this.
 
 It replaces the row under the hairline (2026-10-15), the mark on the bubble's corner and the five behind a mark on
 small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `home-line-alone`, `picture-of-home`.
@@ -5636,6 +5646,33 @@ is not offered.
 **Judged, and left:** a public page already holds a label and words, with its one door at the foot. Past chats is a list
 and has no bubble. On the program page WAKA stands beside a question in a card: that is a form with a notice in it, and
 nothing there is WAKA's sentence. What only reports ("저장한 게 조금 모이면…", "그 내용을 불러오지 못했어요") has no label, as above.
+
+### Law 5 and Law 7, the same afternoon: a reaction belongs to its thought, and what is seldom pressed is not on show (2026-12-30)
+
+> *"once they have selected one of the reactions, I think the reaction to be like tied to like go to the top right of
+> the speech bubble and be gone. … it's okay that it's like a text appears below after they react, but like it should
+> disappear after a while … the reactions shouldn't stay there after the user reacted."*
+> *"I feel like the text under 공유 and 이 메모에서 is I don't like it that much. Also, I don't like it being so visible at
+> all times, because especially when the star for the principles appeared, like we're gonna have to use that right space
+> … find a more subtle way to provide these two options. Also, I don't like the term 이 메모에서."*
+> *"every time I tap onto character to look at a different message, I do feel like the reaction should kind of animate
+> back in and back out, because then it feels so static and not feel like this reaction is tied to this specific top of
+> mind or thought that the character is having."*
+
+The faces and the two hands stood still while the thought over them changed, so they read as furniture of the page and
+not as something about that thought. **The class: what is about one thing, drawn as if it were about the screen.**
+
+- **WAKA holds the five out for one thought.** They come out of WAKA after its words and go back in before the next's.
+- **Pressed, the face goes to that bubble's corner**, round the words and never over them, and the other four go back
+  in. It stands there whenever that thought does. Pressed there, it is taken back.
+- **WAKA's answer is one short sentence, and it goes by itself.** One that did not arrive stays until it is pressed again.
+- **Where a thought came from is behind its label** ("요즘 드는 생각 ›"), and **sending it is on that page**, headed
+  "이런 영감에서 나왔어요". Seven ways were drawn. A question has no way to be sent: it is to be answered.
+- **WAKA's sides are free**, so the principles' star is back at its right on every screen.
+
+It replaces the lit face among quiet ones and WAKA's two hands, both of that morning. **Held by** `line-reactions`,
+`line-reactions-home`, `picture-of-home`, `reading-bubble-text`. **Look next** at the kinds with no faces yet, and at
+any row whose words would be the same whatever stood above it.
 
 ### Law 12, again: that two are alike is not a thought (2026-12-30)
 
@@ -5703,6 +5740,34 @@ of sentences for something everybody says in their own way.** It is now who, wha
 is done, in one sentence (`HURT_BY`), beside the phrases that were there, in the one list that chats, 메모 and
 people's chats read. A ball, a game, a doctor, a cat and a film are held out by a table as long as the first.
 **Held by** `people-hurt`. **Look next** at who is named to them: 109 is for not wanting to live.
+
+### Law 1, again: WAKA said it was reading, and it was not (2026-12-30)
+
+At a program's ceiling nothing new is written, and home went on saying "저장한 것끼리 이어 보고 있어요" for the rest of
+the month; a chat said that answers were backed up. **The class: a line for "in a moment" shown where
+nothing is under way.** The server now says yes or no, to that person alone and never why, and the page
+says that WAKA rests, that everything is there, and that a chat is answered when it wakes, which a test
+holds. Home does not ask for more either ("가져오면 오늘 바로 읽어 볼게요"). What is written stands and comes first; in the quiet days it says only "여기 있을게요.". The organizer
+sees half, most or all of the month, as words. **Held by** `resting.db`, `cohort-spend.db`,
+`line-reactions-home`, `conversation-panel`, `cohort-console`.
+**Look next** at a saved bubble at the ceiling: it says 저장했어요 and then nothing, which is true and bare.
+
+### Law 2, for a hall that signs up at once: a full doorway is not a locked one (2026-12-30)
+
+150 students are to open one link in one hour. Of 40 who pressed in the same second, on a database 60 ms away, 5 got
+in. The others were told by Google's way back that verification cannot be used, which was not so, and an account that
+failed half way had still used one of the hour's fifty.
+
+- **A turn is as short as the work in it.** The count is taken by one person at a time, and a turn was nine trips to
+  the database. It is one. The same 40, and 50 over ten seconds, all get in.
+- **WAKA tries again before it says no**, once, each person at their own moment within four seconds. Their form, or
+  their way back from Google or Apple, just takes a little longer.
+- **It says which of the two it is.** A crowd: "지금 가입하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요." The hour is full:
+  "한 시간쯤 뒤에 다시". What they typed stays, and the press stays.
+- **What was not made is not counted.**
+
+**Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
+saying how much later.
 
 ## How to use this
 
