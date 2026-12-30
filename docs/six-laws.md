@@ -5222,6 +5222,18 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
 
+### Law 1, for Chat beside a thought: what stands on home can be talked about (2026-12-29)
+
+Home said three thoughts, Chat opened on a small WAKA and an empty field, and the page of the first
+thought had only the way back. **The class: a thought that is not of this reading was drawn as one and
+treated as none.** Whatever stands on home as theirs opens a chat: a line of an earlier reading on
+itself, a pattern on the saves under it. A line with no question written for it has "더 들어보기". One
+talked about already goes on in its chat, also after a reload, or it would be new every day. **Never**
+on words they put right, on a pattern they said no to, or that day and the next after words of not
+going on: WAKA brings nothing then, and is there. **Held by** `any-thought-talks`,
+`chat-on-standing-thought.db`. **Look next** at the page of a thought of before, which does not know
+its chat after a reload.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

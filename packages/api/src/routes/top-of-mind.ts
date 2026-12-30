@@ -27,7 +27,6 @@ import { z } from "zod";
 import { asksOrOffers } from "../../../web/src/lib/line-asks.js";
 import { statedFor } from "../../../web/src/lib/stated-for.js";
 import {
-  feedback,
   topOfMindEntries,
   topOfMinds,
   type TopOfMindEntryType,
@@ -44,13 +43,13 @@ import { readGenerationRevision } from "../lib/generation-revision.js";
 import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js";
 import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
-import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
 import { confirmedPrinciples, earlierStatements, putRight, standingSignal } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { pastThoughts } from "../lib/past-thoughts.js";
 import { keptByReaction, readLineReactions } from "../lib/line-reactions.js";
 import type { LineReaction } from "../../../web/src/lib/line-reactions.js";
+import { refusedSignals } from "../lib/refused-signals.js";
 import { askForNewFromOld, newFromOldAvailable } from "../lib/new-from-old.js";
 import { loadPersonAnswers, theirWordsFor } from "../lib/person-answers.js";
 import { isRefused, saidNo } from "../lib/said-no.js";
@@ -165,12 +164,12 @@ export interface TopOfMindEntryView {
       they said yes to (`earlier-statement.ts`). Null when nothing can be said. */
   states?: { signalId?: string; entryId?: string; principleId?: string; text: string;
     /** `text` is what they said is closer, and this is the pattern or the earlier line they said it of. */
-    old?: string; groundSaves: GroundSave[]; reaction?: LineReaction } | null;
+    old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves: GroundSave[]; reaction?: LineReaction } | null;
   /** What they felt at it (`lib/line-reactions.ts`); on what home reads only. */
   reaction?: LineReaction;
   /** On the first line of what home reads: what else of theirs can be said first, once what the
       reading states was read on an earlier day (`earlier-statement.ts`): what they put right, then newest first. */
-  also?: Array<{ signalId?: string; entryId?: string; principleId?: string; text: string; old?: string; groundSaves: GroundSave[]; reaction?: LineReaction }>;
+  also?: Array<{ signalId?: string; entryId?: string; principleId?: string; text: string; old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves: GroundSave[]; reaction?: LineReaction }>;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -205,15 +204,6 @@ export interface TopOfMindVersionView {
 
 function toIso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
-}
-
-/** The patterns whose words, as they stand, the person last said no or "not quite" to. */
-async function refusedSignals(db: Pick<WakaDb, "selectDistinctOn">, profileId: string, ids: string[]): Promise<ReadonlySet<string>> {
-  if (!ids.length) return new Set();
-  const rows = await db.selectDistinctOn([feedback.targetId], { id: feedback.targetId, value: feedback.value }).from(feedback)
-    .where(and(eq(feedback.profileId, profileId), eq(feedback.targetType, "signal"), inArray(feedback.targetId, ids), feedbackWordingCurrent()))
-    .orderBy(feedback.targetId, desc(feedback.createdAt), desc(feedback.id));
-  return new Set(rows.filter((row) => row.value !== "true").map((row) => row.id));
 }
 
 async function loadEntries(
@@ -338,9 +328,16 @@ async function loadEntries(
      nothing to ask. Two reads for the whole reading. */
   const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
 
+  /* And the chat on what stands in their place, or it would be brought as new every day. Never on
+     words they put there themselves: no chat begins from what they crossed out. */
+  const placed: Array<{ signalId?: string; entryId?: string; text: string }> = [...[...instead.values()].filter((row) => !("old" in row)), ...(signalStands ? [{ signalId: signalStands.id, text: signalStands.statement }] : []), ...earliers.map((row) => ({ entryId: row.id, text: row.body }))];
+  const placedChats = forHome ? await standingChatFor(db, profileId, placed.filter((row) => row.signalId || row.entryId)
+    .map((row) => ({ kind: row.signalId ? "hunch" as const : "top_of_mind_entry" as const, id: (row.signalId ?? row.entryId)!, text: row.text }))) : new Map<string, string>();
+  const chatAt = (id: string | undefined) => { const chat = id && placedChats.get(id); return chat ? { chatId: chat } : {}; };
+
   const also = [...(rightWords && !rightFirst ? [{ ...rightWords, groundSaves: groundSaves.get("right") ?? [] }] : []),
-    ...(signalStands ? [{ signalId: signalStands.id, text: signalStands.statement, groundSaves: groundSaves.get(`also:${signalStands.id}`) ?? [] }] : []),
-    ...earliers.map((row) => ({ entryId: row.id, text: row.body, ...reactionTo(row.body), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
+    ...(signalStands ? [{ signalId: signalStands.id, text: signalStands.statement, ...chatAt(signalStands.id), groundSaves: groundSaves.get(`also:${signalStands.id}`) ?? [] }] : []),
+    ...earliers.map((row) => ({ entryId: row.id, text: row.body, ...reactionTo(row.body), ...chatAt(row.id), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
     ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, groundSaves: [] }))];
   return { supportChanged: projected.supportChanged, entries: visible.map((row, index) => ({
     opening: openingFor(row),
@@ -357,7 +354,7 @@ async function loadEntries(
     sortOrder: row.sortOrder,
     citedSignals: citationsByEntry.get(row.id) ?? [],
     groundSaves: groundSaves.get(row.id) ?? [],
-    ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, groundSaves: groundSaves.get(rightFirst && !index ? "right" : `states:${row.id}`) ?? [] } : null } : {}),
+    ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, ...chatAt(instead.get(row.id)!.signalId ?? instead.get(row.id)!.entryId), groundSaves: groundSaves.get(rightFirst && !index ? "right" : `states:${row.id}`) ?? [] } : null } : {}),
     ...reactionTo(row.body),
     ...(index === 0 && also.length ? { also } : {}),
     createdAt: row.createdAt.toISOString(),

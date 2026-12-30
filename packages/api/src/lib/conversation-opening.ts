@@ -10,6 +10,8 @@ import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
 import {loadSignalEvidence} from './review-evidence.js';
+import {loadProfileSignalEvidence} from './signal-evidence-read.js';
+import {refusedSignals} from './refused-signals.js';
 import {GROUND_SAVES_MIN,loadGroundSaves} from './ground-saves.js';
 import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
@@ -72,9 +74,22 @@ async function storedReaction(db:Reader,profileId:string,inspirationId:string){
    row and its words: answered or replaced later, the chat already begun on it
    still opens; deleted with its save, it does not. */
 const hunchDigest=(body:string)=>conversationHash(['hunch',body]);
-async function storedHunch(db:Reader,profileId:string,id:string){
+async function storedHunch(db:Reader,profileId:string,id:string,bound?:string[]){
   const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id))).limit(1);
-  return row??null;
+  return row??storedPattern(db,profileId,id,bound);
+}
+/* AND SO DOES A PATTERN THAT STANDS AS THEIR FIRST LINE (2026-12-29). It is a sentence over
+   saves as a guess is, so it is bound as one: on the saves home shows under it. More may be
+   saved under it later, so a chat already begun asks only that its own still are. */
+async function storedPattern(db:Reader,profileId:string,id:string,bound?:string[]){
+  const [row]=await db.select({body:signals.statement}).from(signals).where(and(eq(signals.profileId,profileId),eq(signals.id,id),personalSignalReadable(profileId))).limit(1);
+  if(!row)return null;
+  if(bound){
+    const under=new Set(((await loadProfileSignalEvidence(db,{profileId,signalIds:[id]})).get(id)??[]).filter(item=>item.current).map(item=>item.inspirationId));
+    return bound.every(save=>under.has(save))?{body:row.body,inspirationIds:bound}:null;
+  }
+  if((await refusedSignals(db,profileId,[id])).size)return null;
+  return {body:row.body,inspirationIds:((await loadGroundSaves(db,profileId,[{id,signalIds:[id],min:1}])).get(id)??[]).map(save=>save.inspirationId)};
 }
 /** The binding hash: the source proof alone. */
 const sourceHash=(source:unknown,why:boolean,supports:unknown,question:string|null,imageId:string|null)=>
@@ -227,7 +242,7 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     /* The whole proof, asked for at once: what was said, that each source reads as it did, and that the line still rests on them. */
     const prove=()=>together(()=>currentConversationReferences(db,profileId,references),()=>binding.why?whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id)):null);
     const [[sources,witnesses],reactionLine,drawingLine,guess,askedLines]=await together(()=>prove(),()=>binding.reaction?storedReaction(db,profileId,binding.source.id):undefined,
-      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id):undefined,()=>binding.reaction?storedAskedLine(db,profileId,binding.source.id):[]);
+      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id,references.map(row=>row.id)):undefined,()=>binding.reaction?storedAskedLine(db,profileId,binding.source.id):[]);
     const line=[reactionLine,drawingLine,...askedLines].find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
     if(binding.hunch&&(!guess||hunchDigest(guess.body)!==binding.hunch.hash||!same(guess.inspirationIds,[binding.source,...binding.supports].map(row=>row.id))))return missing;
     const ask=guess?.body??line??(binding.question?catalogue(binding.locale)[binding.question]:undefined);
