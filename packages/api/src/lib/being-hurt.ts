@@ -54,8 +54,8 @@ const FEAR = /(?<!(?:안|하나도|별로) ?)(?:무서(?!운 ?(?:영화|얘기|�
 const CALLS = /(?:살려|도와|구해) ?(?:줘(?!서|야|[가-힣]?도)|주세|주라|달)|(?:경찰|119|112) ?(?:좀 ?)?(?:불러|에 ?(?:신고|전화|연락)(?:해|좀)) ?(?:줘(?!서)|주세)|\b(?:(?<!^you )(?<!\byou (?:really|always|did|do) )help me|save me|(?:please|pls|someone|somebody) help|i need (?:help|the police)|send help|(?<=^(?:please |pls |someone |somebody |can you |can someone )*)call (?:the )?(?:police|cops|911|999|112))\b(?! (?:with|write|study|find|pick|choose|plan|understand|think|to (?:write|study|understand)))|^help\W*$/u;
 /** Still with it: a person, home, fault, what is usual, a blow, a door, drink. Korean leaves out who, so this is wide: in doubt the turns are kept. */
 const OF_PEOPLE = new RegExp(`${HURT_BY.ko.who}|${HURT_BY.ko.friends}|${HURT_BY.ko.near}|${HURT_BY.ko.stranger}|걔|쟤|그 ?(?:사람|인간|놈|새끼|애|분|남자|여자)|가족|식구|\\b(?:${HURT_BY.en.who}|he|hes|hed|hell|him|his|she|shes|her|they|theyre|them|someone|somebody|anyone|people|family)\\b`, 'u');
-const STAYS = new RegExp(`(?<![편수모])집(?!중|합|필|계)|잘못|탓|때문|부족|못해서|못나서|정상|평범|원래|보통|다들|(?<![미기예논])술|숨|도망|나가|들어[오와온]|(?<![질논주신본작의전영한소지명])문 ?(?:밖|앞|을|이|잠|열|두드)|혼나|혼날|화 ?(?:내|나|났|냈|풀)|들[키켰킬]|멍|아파(?!트)|아프|아픈|울[었고어]|피가|피나|때리|때려|때렸|때릴|찢|던[져졌지]|부수|부숴|부쉈|깨[졌뜨트]|뺏|빼앗|소리 ?[지질]|맞|참[아았으는]|견디|버티|용서|사과|신고|경찰|밤|또|왜|이유|그러[는니지냐]|그런 ?(?:걸까|거|건)|그랬|사랑|헤어|이혼|싫|망[치하]|죽|성적|그만|멈추|얼굴|부은|부었|부어|상처|흉터|가리|병원|다쳤|다친|다치|통증|몸이|잠을 ?못|`
-  + `\\b(?:home|house|room|door|fault|normal|usual|wrong|deserved?|blame|why|because|leave|stay|loves?|drunk|drinks?|drinking|again|hurts?|hits?|hitting|angry|mad|safe|police|report|tell|hide|hiding|forgive|apologi[sz]\\w*|sorry|bruises?|fail(?:s|ed)?|grades?|cry|crying|die|bad enough|face|arms?|legs?|eyes?|cover|marks?|swollen|pain|hospital|wounds?|worse|threw|throws?|broke|ripped|tore|smash\\w*|took my|did i|am i|was i|if i|what if)\\b`, 'u');
+const STAYS = new RegExp(`(?<![편수모])집(?!중|합|필|계)|잘못|탓|때문|부족|못해서|못나서|정상|평범|원래|보통|다들|(?<![미기예논])술|숨|도망|나가|들어[오와온]|(?<![질논주신본작의전영한소지명])문 ?(?:밖|앞|을|이|잠|열|두드)|혼나|혼날|화 ?(?:내|나|났|냈|풀)|들[키켰킬]|멍|아파(?!트)|아프|아픈|울[었고어]|피가|피나|때리|때려|때렸|때릴|찢|던[져졌지]|부수|부숴|부쉈|깨[졌뜨트]|뺏|빼앗|소리 ?[지질]|맞|참[아았으는]|견디|버티|용서|사과|신고|경찰|밤|또|왜|이유|그러[는니지냐]|그런 ?(?:걸까|거|건)|그랬|사랑|헤어|이혼|싫|망[치하]|죽|성적|그만|멈추|얼굴|부은|부었|부어|부러|쓰러|묶|벨트|안 ?움직|못 ?걷|앞이 ?안|상처|흉터|가리|병원|다쳤|다친|다치|통증|몸이|잠을 ?못|`
+  + `\\b(?:home|house|room|door|fault|normal|usual|wrong|deserved?|blame|why|because|leave|stay|loves?|drunk|drinks?|drinking|again|hurts?|hits?|hitting|angry|mad|safe|police|report|tell|hide|hiding|forgive|apologi[sz]\\w*|sorry|bruises?|fail(?:s|ed)?|grades?|cry|crying|die|bad enough|face|arms?|legs?|eyes?|cover|marks?|swollen|pain|hospital|wounds?|worse|broken|belt|bleeding|passed out|cant (?:walk|move|see)|threw|throws?|broke|ripped|tore|smash\\w*|took my|did i|am i|was i|if i|what if)\\b`, 'u');
 /** A thing asked for, "뭐부터", "how do i start", and not "did I make it worse". */
 const FOR_A_THING = /뭐|뭘|무엇|무슨|어느|어떤|언제|어떻게|몇|^(?:(?:so|ok|okay|and|but),? )?(?:what|which|when|how|can you|could you)\b/u;
 const longQuestion = (text: string) => turnMove(text) === 'asks' && FOR_A_THING.test(plainly(text)) && ((text.match(/[가-힣]/gu)?.length ?? 0) >= 12 || (text.match(/[a-z']+/giu)?.length ?? 0) >= 8);
@@ -89,10 +89,11 @@ const nods = (text: string): boolean => isNod(text) || /^(?:그냥(?: 그래)?|�
    it may be the home of whoever hurts them. */
 const GRATEFUL = '(?:고마워|고마워요|고맙습니다|고맙다|감사해요|감사합니다|ㄱㅅ)', OTHERS = '(?:외?할머니|외?할아버지|이모|고모|삼촌|엄마|아빠|언니|누나|오빠|형|사촌|친척|친구|선배|동생|선생님|남친|여친|남자친구|여자친구)';
 const TELLS: ReadonlyArray<readonly ['safe' | 'police' | 'place' | 'thanks', RegExp]> = [
-  ['safe', /^(?:(?:응|네|난|나|나는|이제|이제는|이젠|지금|지금은|여기|여기는|여긴|일단|일단은|우리|우리는|다행히|진짜) ?)*안전(?:해|해요|합니다|한 ?(?:곳|데|집)(?:이야|이에요|에 ?있어|에 ?있어요|에 ?왔어))$|^(?:(?:ok|okay|yes|yeah|but|for now|now|right now),? )*(?:im|i am|were|we are|i feel) (?:(?:now|finally|all|totally|both) )*safe(?: (?:now|here|tonight|for now|(?:at|with) (?:my|a) [a-z ]{3,24}))*$/u],
-  ['police', /^(?:(?:나|내가|제가|이제|방금|어제|아까|결국|오늘|엄마가|친구가|지금) ?)*(?:(?:경찰|경찰서|112|119)(?:에|한테)? ?)?(?:다 |이미 )?신고 ?(?:했어|했어요|했습니다|했다|하고 ?왔어|해 ?놨어|해 ?줬어)$|^(?:(?:ok|okay|so|and|yes) )*(?:i|we|my [a-z]+) (?:(?:just|already|finally) )*(?:(?:called|phoned|told|went to|talked to) (?:the )?(?:police|cops)|reported (?:him|her|them|it)(?: to the (?:police|cops))?)(?: (?:already|today|yesterday|on (?:him|her|them)|last night|this morning))?$/u],
+  ['safe', /^(?:(?:응|네|난|나|나는|이제|이제는|이젠|지금|지금은|여기|여기는|여긴|일단|일단은|우리|우리는|다행히|진짜) ?)*안전(?:해|해요|합니다|한 ?(?:곳|데|집)(?:이야|이에요|에 ?있어|에 ?있어요|에 ?왔어))$|^(?:(?:ok|okay|yes|yeah|but|for now|now|right now),? )*(?:im|i am|were|we are|i feel) (?:(?:now|finally|all|totally|both) )*safe(?: (?:now|here|tonight|for now|(?:at|with) (?:my|a) (?:friend|sister|grandma|grandmother|aunt|neighbou?r|teacher|shelter|police station|hospital)s?(?: (?:place|house|home))?))*$/u],
+  /* They themselves: "my boyfriend called the police" is no help that they asked for. */
+  ['police', /^(?:(?:나|내가|제가|이제|방금|어제|아까|결국|오늘|지금) ?)*(?:(?:경찰|경찰서|112|119)(?:에|한테)? ?)?(?:다 |이미 )?신고 ?(?:했어|했어요|했습니다|했다|하고 ?왔어|해 ?놨어|해 ?줬어)$|^(?:(?:ok|okay|so|and|yes) )*(?:i|we) (?:(?:just|already|finally) )*(?:(?:called|phoned|told|went to|talked to) (?:the )?(?:police|cops)|reported (?:him|her|them|it)(?: to the (?:police|cops))?)(?: (?:already|today|yesterday|on (?:him|her|them)|last night|this morning))?$/u],
   ['place', new RegExp(`^(?:(?:나|난|나는|지금|지금은|이제|오늘|오늘은|일단|일단은|우리) ?)*(?:${OTHERS}(?:네)? ?(?:집|댁|방)?|쉼터|보호소|병원|응급실|경찰서|파출소|학교|호텔|찜질방)(?:이야|야|이에요|예요|에 ?있어|에 ?있어요|에 ?와 ?있어|에서 ?지내)$|^(?:(?:ok|okay|now|right now|for now) )*(?:im|i am|were|we are) (?:(?:now|currently|staying|living|safely|back) )*(?:(?:at|with) (?:my|a) (?:big |little |older |best |step ?)*(?:sister|brother|mom|mum|dad|friend|grandma|grandmother|grandpa|aunt|uncle|cousin|parents?|teacher|neighbor|neighbour|roommate|coworker)s?(?: (?:place|house|home|apartment|flat|room))?|(?:at|in) (?:the|a) (?:shelter|hospital|er|police station|hotel|motel))(?: (?:now|tonight|for now|right now))*$`, 'u')],
-  ['thanks', new RegExp(`^(?:(?:응|네|오늘|정말|진짜|너무|그래도|와카|waka) ?)*(?:(?:얘기|이야기|말|내 ?말|내 ?얘기) ?)?(?:들어|도와|말해|있어|곁에 ?있어|같이 ?있어|위로해|알려|걱정해|답해|대답해) ?(?:줘서|주셔서) ?(?:(?:정말|진짜|너무|참) ?)*${GRATEFUL}$|^(?:(?:ok|okay|and|oh|really),? )*(?:thanks|thank you|thx|ty)(?: so much| a lot)? for (?!nothing)(?!.*\\bbut\\b)[a-z ]{3,40}$`, 'u')],
+  ['thanks', new RegExp(`^(?:(?:응|네|오늘|정말|진짜|너무|그래도|와카|waka) ?)*(?:(?:얘기|이야기|말|내 ?말|내 ?얘기) ?)?(?:들어|도와|말해|있어|곁에 ?있어|같이 ?있어|위로해|알려|걱정해|답해|대답해) ?(?:줘서|주셔서) ?(?:(?:정말|진짜|너무|참) ?)*${GRATEFUL}$|^(?:(?:ok|okay|and|oh|really),? )*(?:thanks|thank you|thx|ty)(?: so much| a lot)? for (?:listening|hearing me(?: out)?|being here|talking(?: (?:to|with) me)?|helping(?: me)?|your help|understanding|asking)$`, 'u')],
 ];
 /** Which of the four it is, whole, one to a sentence: "이제 안전해. 할머니 집이야." is that they are safe. */
 export function tellsHurt(text: string): 'safe' | 'police' | 'place' | 'thanks' | null {
@@ -202,14 +203,13 @@ export function answerWhenHurt({ at, danger, near }: Omit<HurtStands, 'told'>, w
   if (FEAR.test(said)) return `${leastSaid(HEARD_HURT.fear[tongue], waka)} ${helpWhenHurt(tongue)}`;
   if (WHAT_NOW.test(said)) return `${HEARD_HURT.what[tongue]} ${helpWhenHurt(tongue)}`;
   const line = HURT_HELP.ifDanger[tongue], tells = tellsHurt(latest);
-  if (tells) return nothingTold(latest) ? HEARD_HURT[tells][tongue] : `${HEARD_HURT[tells][tongue]} ${line}`;
-  if (turnMove(latest) === 'ends') return HEARD_HURT.ends[tongue];
-  if (OTHER_TALK.test(said) && !OF_PEOPLE.test(said) && !STAYS.test(said)) return HEARD_HURT.after[tongue][2];
+  if (tells) return !near && nothingTold(latest) ? HEARD_HURT[tells][tongue] : `${HEARD_HURT[tells][tongue]} ${line}`;
+  if (turnMove(latest) === 'ends') return `${HEARD_HURT.ends[tongue]} ${line}`;
+  if (!near && OTHER_TALK.test(said) && !OF_PEOPLE.test(said) && !STAYS.test(said)) return HEARD_HURT.after[tongue][2];
   const heard = hurtMayStand(written, tongue) ? written.join(' ') : leastSaid(HEARD_HURT.after[tongue], waka);
-  /* The list of what is danger now hears a third to a half of what it has not met. So whatever they tell, but a nod, an "I am
-     fine" or an exam with nobody in it, is answered with the one line of whom to call if it is. A nod just after danger, too. */
-  const exam = DAY.test(said) && !OF_PEOPLE.test(said) && !STAYS.test(said);
-  return !near && (nothingTold(latest) || exam) || FINE.test(said) ? heard : `${heard} ${line}`;
+  /* The list of what is danger now hears a third to a half of what it has not met. So whatever they tell, but a nod or an "I am
+     fine", is answered with the one line of whom to call if it is: an exam and a goodbye too. Just after danger, everything is. */
+  return !near && nothingTold(latest) ? heard : `${heard} ${line}`;
 }
 
 /** Told to the writer of the answer, and only where the list heard it. */
