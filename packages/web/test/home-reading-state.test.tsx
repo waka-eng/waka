@@ -251,7 +251,7 @@ it('a tab left open asks for the newest line when it is looked at again, and kee
   const state=vi.spyOn(document,'visibilityState','get'),hidden=vi.spyOn(document,'hidden','get'),clock=vi.spyOn(Date,'now');
   const see=async(now:'hidden'|'visible')=>{state.mockReturnValue(now);hidden.mockReturnValue(now==='hidden');await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});};
   try{
-    const began=performance.timeOrigin+performance.now();clock.mockReturnValue(began);
+    /* the same day: the mounted world has a clock of its own */const began=Date.now();clock.mockReturnValue(began);
     await see('hidden');clock.mockReturnValue(began+31_000);await see('visible');
     expect(reads.requests,'coming back did not ask for the newest reading').toHaveLength(2);
     const next=board('A line written while the tab was open.');
