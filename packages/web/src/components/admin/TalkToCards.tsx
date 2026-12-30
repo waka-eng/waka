@@ -2,6 +2,12 @@
  * `From a talk` extraction panel for `/admin/send` (rendered inside Step 2
  * when `studioMode` is active; `BroadcastComposer` stays unaffected).
  *
+ * When Tiro is connected (`GET /broadcast/sources` returns `{ tiro: true }`),
+ * presents two distinct sources:
+ *   1. `Import from Tiro` (default): automatically fetches and lists available
+ *      Tiro talks ready to import with 1 click.
+ *   2. `Upload file or paste`: upload a local transcript file or paste text.
+ *
  * Raw talk text, uploaded file contents, and Tiro picker selections stay
  * strictly in memory-only React state and are NEVER persisted to `localStorage`
  * or merged into `bulkRaw`.
@@ -64,6 +70,7 @@ export function TalkToCards({
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
 
+  const [sourceMode, setSourceMode] = useState<"file" | "tiro">("file");
   const [sourceText, setSourceText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [selectedTiro, setSelectedTiro] = useState<{ id: string; title: string } | null>(null);
@@ -73,9 +80,8 @@ export function TalkToCards({
   const [errorText, setErrorText] = useState("");
   const [pendingResult, setPendingResult] = useState<ApiBroadcastExtractionResult | null>(null);
 
-  // Optional Tiro API picker state (only shown when GET /broadcast/sources returns { tiro: true })
+  // Optional Tiro API state (only active when GET /broadcast/sources returns { tiro: true })
   const [tiroAvailable, setTiroAvailable] = useState(false);
-  const [tiroOpen, setTiroOpen] = useState(false);
   const [tiroLoading, setTiroLoading] = useState(false);
   const [tiroLoadingMore, setTiroLoadingMore] = useState(false);
   const [tiroError, setTiroError] = useState("");
@@ -91,13 +97,18 @@ export function TalkToCards({
   const tiroAbortRef = useRef<AbortController | null>(null);
   const activeTabRef = useRef(isActiveTab);
   const hasExistingRef = useRef(hasExistingCards);
+  const userTouchedFileRef = useRef(false);
   activeTabRef.current = isActiveTab;
   hasExistingRef.current = hasExistingCards;
 
   useEffect(() => {
     const controller = new AbortController();
     void fetchAdminBroadcastSources(controller.signal).then((sources) => {
-      if (!controller.signal.aborted) setTiroAvailable(sources.tiro);
+      if (controller.signal.aborted) return;
+      setTiroAvailable(sources.tiro);
+      if (sources.tiro && !userTouchedFileRef.current) {
+        setSourceMode("tiro");
+      }
     });
     return () => {
       controller.abort();
@@ -109,14 +120,14 @@ export function TalkToCards({
     tiroAbortRef.current?.abort();
   }, []);
 
-  const mapError = (error: unknown): string => {
+  const mapError = (error: unknown, fromTiro = false): string => {
     if (error instanceof ApiError) {
       if (error.status === 403 || (error.status === 404 && !error.code?.startsWith("tiro_"))) {
         onAuthError?.(error.status);
       }
       switch (error.code) {
         case "source_too_short":
-          return say("adminExtractTooShort");
+          return fromTiro ? say("adminExtractTiroTooShort") : say("adminExtractTooShort");
         case "source_too_long":
           return say("adminExtractTooLong");
         case "source_unreadable":
@@ -145,14 +156,14 @@ export function TalkToCards({
     return say("adminExtractFailed");
   };
 
-  const loadTiroPicker = async (workspaceIdOverride?: string) => {
+  const loadTiroPicker = async (workspaceIdOverride?: string, forceRefresh = false) => {
     tiroAbortRef.current?.abort();
     const controller = new AbortController();
     tiroAbortRef.current = controller;
     setTiroLoading(true);
     setTiroError("");
     try {
-      let workspaces = tiroWorkspaces;
+      let workspaces = forceRefresh ? [] : tiroWorkspaces;
       if (workspaces.length === 0) {
         workspaces = await fetchTiroWorkspaces(controller.signal);
         if (controller.signal.aborted) return;
@@ -182,6 +193,14 @@ export function TalkToCards({
     }
   };
 
+  // Automatically load the list of available Tiro talks as soon as the user opens `From a talk` in Tiro mode
+  useEffect(() => {
+    if (isActiveTab && tiroAvailable && sourceMode === "tiro" && !tiroLoadedOnce && !tiroLoading) {
+      void loadTiroPicker();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on first open
+  }, [isActiveTab, tiroAvailable, sourceMode, tiroLoadedOnce]);
+
   const loadMoreTiro = async () => {
     if (!tiroNextCursor || tiroLoadingMore || tiroLoading) return;
     tiroAbortRef.current?.abort();
@@ -209,17 +228,9 @@ export function TalkToCards({
     }
   };
 
-  const toggleTiroPicker = () => {
-    if (disabled || busy) return;
-    const next = !tiroOpen;
-    setTiroOpen(next);
-    if (next && !tiroLoadedOnce && !tiroLoading) {
-      void loadTiroPicker();
-    }
-  };
-
   const handleFilePicked = async (file: File | null) => {
     if (!file) return;
+    userTouchedFileRef.current = true;
     setErrorText("");
     setPendingResult(null);
     if (file.size > MAX_UPLOAD_BYTES) {
@@ -234,7 +245,7 @@ export function TalkToCards({
         return;
       }
       setSelectedTiro(null);
-      setTiroOpen(false);
+      setSourceMode("file");
       setSourceText(decoded);
       setFileName(file.name);
     } catch {
@@ -272,7 +283,7 @@ export function TalkToCards({
       if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
         return;
       }
-      setErrorText(mapError(error));
+      setErrorText(mapError(error, source.kind === "tiro"));
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -282,7 +293,7 @@ export function TalkToCards({
   };
 
   const runExtraction = () => {
-    if (selectedTiro) {
+    if (sourceMode === "tiro" && selectedTiro) {
       void runExtractionWithSource({ kind: "tiro", id: selectedTiro.id, title: selectedTiro.title });
       return;
     }
@@ -296,9 +307,6 @@ export function TalkToCards({
 
   const pickTiroRecording = (rec: ApiTiroRecording) => {
     setSelectedTiro({ id: rec.id, title: rec.title });
-    setFileName(null);
-    setSourceText("");
-    setTiroOpen(false);
     void runExtractionWithSource({ kind: "tiro", id: rec.id, title: rec.title });
   };
 
@@ -314,97 +322,91 @@ export function TalkToCards({
     return tiroRecordings.filter((rec) => rec.title.toLowerCase().includes(q));
   }, [tiroRecordings, tiroFilter]);
 
+  const activeWorkspaceName = useMemo(
+    () => tiroWorkspaces.find((ws) => ws.id === tiroWorkspaceId)?.name ?? tiroWorkspaces[0]?.name ?? "",
+    [tiroWorkspaces, tiroWorkspaceId],
+  );
+
   const appendExceedsCap = pendingResult
     ? existingCardCount + pendingResult.items.length > MAX_LIST_ITEMS
     : false;
 
-  const canRun = !disabled && !busy && (Boolean(selectedTiro) || Boolean(sourceText.trim()));
+  const isTiroView = tiroAvailable && sourceMode === "tiro";
+  const canRun = !disabled && !busy && (isTiroView ? Boolean(selectedTiro) : Boolean(sourceText.trim()));
 
   return (
     <div className="waka-adm-extract" data-talk-extract>
-      <div className="waka-adm-extract-tools">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={TRANSCRIPT_ACCEPT}
-          hidden
-          data-extract-file-input
-          onChange={(event) => {
-            const picked = event.target.files?.[0] ?? null;
-            event.target.value = "";
-            void handleFilePicked(picked);
-          }}
-        />
-        <button
-          type="button"
-          className="waka-adm-btn waka-adm-btn--sm"
-          data-act="extract-choose-file"
-          disabled={disabled || busy}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {say("adminExtractChooseFile")}
-        </button>
-        {tiroAvailable ? (
+      {tiroAvailable ? (
+        <div className="waka-adm-extract-sources" role="tablist" aria-label={say("adminExtractTab")}>
           <button
             type="button"
-            className="waka-adm-btn waka-adm-btn--sm"
-            data-act="extract-choose-tiro"
-            aria-expanded={tiroOpen}
+            role="tab"
+            aria-selected={isTiroView}
+            data-act="extract-source-tiro"
+            className={
+              isTiroView
+                ? "waka-adm-extract-source-btn waka-adm-extract-source-btn--tiro"
+                : "waka-adm-extract-source-btn"
+            }
             disabled={disabled || busy}
-            onClick={toggleTiroPicker}
+            onClick={() => {
+              setSourceMode("tiro");
+              setErrorText("");
+            }}
           >
-            {tiroOpen ? say("adminExtractTiroClose") : say("adminExtractChooseTiro")}
+            <span>{say("adminExtractSourceTiro")}</span>
           </button>
-        ) : null}
-        {tiroSlot}
-        {selectedTiro ? (
-          <span className="waka-adm-pill waka-adm-pill--violet" data-extract-tiro-selected>
-            <span lang={textLang(selectedTiro.title)}>Tiro · {selectedTiro.title}</span>
-            <button
-              type="button"
-              className="waka-adm-extract-clear"
-              aria-label={say("adminExtractClearFile")}
-              disabled={disabled || busy}
-              onClick={() => {
-                setSelectedTiro(null);
-                setErrorText("");
-                setPendingResult(null);
-              }}
-            >
-              ×
-            </button>
-          </span>
-        ) : null}
-        {fileName ? (
-          <span className="waka-adm-pill waka-adm-pill--blue" data-extract-filename>
-            <span>{fileName}</span>
-            <button
-              type="button"
-              className="waka-adm-extract-clear"
-              aria-label={say("adminExtractClearFile")}
-              disabled={disabled || busy}
-              onClick={() => {
-                setFileName(null);
-                setSourceText("");
-                setErrorText("");
-                setPendingResult(null);
-              }}
-            >
-              ×
-            </button>
-          </span>
-        ) : null}
-      </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isTiroView}
+            data-act="extract-source-file"
+            className={
+              !isTiroView
+                ? "waka-adm-extract-source-btn waka-adm-extract-source-btn--file"
+                : "waka-adm-extract-source-btn"
+            }
+            disabled={disabled || busy}
+            onClick={() => {
+              userTouchedFileRef.current = true;
+              setSourceMode("file");
+              setErrorText("");
+            }}
+          >
+            <span>{say("adminExtractSourceFile")}</span>
+          </button>
+        </div>
+      ) : null}
 
-      {tiroAvailable && tiroOpen ? (
+      {isTiroView ? (
         <div className="waka-adm-tiro-panel" data-tiro-picker>
+          <div className="waka-adm-tiro-top">
+            <p className="waka-adm-card-meta">{say("adminExtractTiroHint")}</p>
+            <div className="waka-adm-tiro-top-right">
+              {tiroWorkspaces.length === 1 && activeWorkspaceName ? (
+                <span className="waka-adm-pill waka-adm-pill--violet" lang={textLang(activeWorkspaceName)}>
+                  {activeWorkspaceName}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="waka-adm-btn waka-adm-btn--sm"
+                data-act="tiro-refresh"
+                disabled={disabled || busy || tiroLoading}
+                onClick={() => void loadTiroPicker(tiroWorkspaceId || undefined, true)}
+              >
+                {say("adminExtractTiroRefresh")}
+              </button>
+            </div>
+          </div>
+
           <div className="waka-adm-tiro-head">
             {tiroWorkspaces.length > 1 ? (
               <select
                 className="waka-adm-input waka-adm-tiro-ws"
                 aria-label={say("adminExtractTiroWorkspace")}
                 data-tiro-workspace-select
-                disabled={tiroLoading}
+                disabled={tiroLoading || busy}
                 value={tiroWorkspaceId}
                 onChange={(event) => void loadTiroPicker(event.target.value)}
               >
@@ -437,15 +439,18 @@ export function TalkToCards({
                 type="button"
                 className="waka-adm-btn waka-adm-btn--sm"
                 data-act="tiro-retry"
-                onClick={() => void loadTiroPicker(tiroWorkspaceId || undefined)}
+                onClick={() => void loadTiroPicker(tiroWorkspaceId || undefined, true)}
               >
                 {say("adminExtractTiroRetry")}
               </button>
             </div>
           ) : filteredRecordings.length === 0 ? (
-            <p className="waka-adm-card-meta" data-tiro-empty>
-              {say("adminExtractTiroEmpty")}
-            </p>
+            <div className="waka-adm-tiro-empty" data-tiro-empty>
+              <p className="waka-adm-card-meta">{say("adminExtractTiroEmpty")}</p>
+              {tiroRecordings.length === 0 ? (
+                <p className="waka-adm-card-meta">{say("adminExtractTiroEmptyHint")}</p>
+              ) : null}
+            </div>
           ) : (
             <ul className="waka-adm-tiro-list" data-tiro-list>
               {filteredRecordings.map((rec) => {
@@ -453,11 +458,12 @@ export function TalkToCards({
                 const mins = rec.seconds && rec.seconds >= 60 ? Math.round(rec.seconds / 60) : null;
                 const durLabel = mins ? formatMessage(locale, "adminExtractTiroDurationMin", { count: mins }) : null;
                 const meta = [dateLabel, durLabel].filter(Boolean).join(" · ");
+                const isSelected = selectedTiro?.id === rec.id;
                 return (
                   <li key={rec.id}>
                     <button
                       type="button"
-                      className="waka-adm-tiro-row"
+                      className={isSelected ? "waka-adm-tiro-row waka-adm-tiro-row--selected" : "waka-adm-tiro-row"}
                       data-tiro-recording={rec.id}
                       disabled={disabled || busy}
                       onClick={() => pickTiroRecording(rec)}
@@ -465,7 +471,10 @@ export function TalkToCards({
                       <span className="waka-adm-tiro-row-title" lang={textLang(rec.title)}>
                         {rec.title}
                       </span>
-                      {meta ? <span className="waka-adm-tiro-row-meta">{meta}</span> : null}
+                      <span className="waka-adm-tiro-row-right">
+                        {meta ? <span className="waka-adm-tiro-row-meta">{meta}</span> : null}
+                        <span className="waka-adm-pill waka-adm-pill--violet">{say("adminExtractTiroImport")}</span>
+                      </span>
                     </button>
                   </li>
                 );
@@ -486,24 +495,92 @@ export function TalkToCards({
               </button>
             </div>
           ) : null}
-        </div>
-      ) : null}
 
-      <textarea
-        className="waka-adm-textarea"
-        rows={6}
-        disabled={disabled || busy}
-        value={sourceText}
-        aria-label={say("adminExtractTab")}
-        placeholder={say("adminExtractPlaceholder")}
-        data-talk-extract-input
-        onChange={(event) => {
-          setSelectedTiro(null);
-          setSourceText(event.target.value);
-          setErrorText("");
-          setPendingResult(null);
-        }}
-      />
+          {selectedTiro ? (
+            <div className="waka-adm-extract-tools">
+              <span className="waka-adm-pill waka-adm-pill--violet" data-extract-tiro-selected>
+                <span lang={textLang(selectedTiro.title)}>Tiro · {selectedTiro.title}</span>
+                <button
+                  type="button"
+                  className="waka-adm-extract-clear"
+                  aria-label={say("adminExtractClearFile")}
+                  disabled={disabled || busy}
+                  onClick={() => {
+                    setSelectedTiro(null);
+                    setErrorText("");
+                    setPendingResult(null);
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <div className="waka-adm-extract-tools">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={TRANSCRIPT_ACCEPT}
+              hidden
+              data-extract-file-input
+              onChange={(event) => {
+                const picked = event.target.files?.[0] ?? null;
+                event.target.value = "";
+                void handleFilePicked(picked);
+              }}
+            />
+            <button
+              type="button"
+              className="waka-adm-btn waka-adm-btn--sm"
+              data-act="extract-choose-file"
+              disabled={disabled || busy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {say("adminExtractChooseFile")}
+            </button>
+            {tiroSlot}
+            {fileName ? (
+              <span className="waka-adm-pill waka-adm-pill--blue" data-extract-filename>
+                <span>{fileName}</span>
+                <button
+                  type="button"
+                  className="waka-adm-extract-clear"
+                  aria-label={say("adminExtractClearFile")}
+                  disabled={disabled || busy}
+                  onClick={() => {
+                    setFileName(null);
+                    setSourceText("");
+                    setErrorText("");
+                    setPendingResult(null);
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ) : null}
+          </div>
+
+          <textarea
+            className="waka-adm-textarea"
+            rows={6}
+            disabled={disabled || busy}
+            value={sourceText}
+            aria-label={say("adminExtractTab")}
+            placeholder={say("adminExtractPlaceholder")}
+            data-talk-extract-input
+            onChange={(event) => {
+              userTouchedFileRef.current = true;
+              setSelectedTiro(null);
+              setSourceText(event.target.value);
+              setErrorText("");
+              setPendingResult(null);
+            }}
+          />
+        </>
+      )}
 
       <div className="waka-adm-extract-opts">
         <div className="waka-adm-field">
@@ -543,32 +620,36 @@ export function TalkToCards({
         </label>
       </div>
 
-      <div className="waka-adm-actions">
-        <button
-          type="button"
-          className="waka-adm-btn waka-adm-btn--primary"
-          data-act="extract-run"
-          disabled={!canRun}
-          onClick={runExtraction}
-        >
-          {say("adminExtractMakeCards")}
-        </button>
-        {busy ? (
-          <>
-            <span className="waka-adm-card-meta" role="status" data-extract-loading>
-              {say("adminExtractWorking")}
-            </span>
+      {!isTiroView || selectedTiro || busy ? (
+        <div className="waka-adm-actions">
+          {!isTiroView || selectedTiro ? (
             <button
               type="button"
-              className="waka-adm-btn waka-adm-btn--sm"
-              data-act="extract-cancel"
-              onClick={cancelExtraction}
+              className="waka-adm-btn waka-adm-btn--primary"
+              data-act="extract-run"
+              disabled={!canRun}
+              onClick={runExtraction}
             >
-              {say("broadcastCancelEdit")}
+              {say("adminExtractMakeCards")}
             </button>
-          </>
-        ) : null}
-      </div>
+          ) : null}
+          {busy ? (
+            <>
+              <span className="waka-adm-card-meta" role="status" data-extract-loading>
+                {say("adminExtractWorking")}
+              </span>
+              <button
+                type="button"
+                className="waka-adm-btn waka-adm-btn--sm"
+                data-act="extract-cancel"
+                onClick={cancelExtraction}
+              >
+                {say("broadcastCancelEdit")}
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {errorText ? (
         <p className="waka-adm-extract-error" role="alert" data-extract-error>

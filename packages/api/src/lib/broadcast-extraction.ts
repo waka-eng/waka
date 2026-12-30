@@ -36,7 +36,7 @@ import { mostlyKorean } from './talk-passage.js';
 
 export type { BroadcastExtractionLanguage, BroadcastExtractionModelInput, BroadcastExtractionModelResult, ExtractionPassage };
 
-export const EXTRACT_MIN_CHARS = 200;
+export const EXTRACT_MIN_CHARS = 50;
 export const EXTRACT_MAX_CHARS = 120_000;
 export const EXTRACT_MAX_FILE_BYTES = 3 * 1024 * 1024;
 export const EXTRACT_MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -198,7 +198,7 @@ function speakerFromSegment(seg: Record<string, unknown>): string | null {
     const val = seg[key];
     if (typeof val === 'string' && val.trim()) return val;
     if (isRecord(val)) {
-      const inner = val.name ?? val.displayName ?? val.label;
+      const inner = val.personName ?? val.name ?? val.displayName ?? val.label;
       if (typeof inner === 'string' && inner.trim()) return inner;
     }
   }
