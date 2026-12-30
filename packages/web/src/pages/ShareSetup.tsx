@@ -10,6 +10,9 @@
  * Shortcut looked connected, and nothing on the page could finish it. A new press
  * ends the unused one first, so nobody runs out of keys by trying again.
  *
+ * SIGNING OUT DOES NOT END IT (2026-12-30): the Shortcut holds the key, on whichever phone. So it is
+ * said beside 연결 끊기, for somebody handing a phone on.
+ *
  * The key can send one thing in and read nothing back (`routes/share-door.ts`).
  */
 import { useCallback, useEffect, useState } from "react";
@@ -92,12 +95,12 @@ export default function ShareSetup() {
     </Door>
   );
   if (live.some((key) => key.lastUsedAt)) return (
-    <Door lang={lang} say={{ key: "share-on", line: say("shareSetupOn"), note: say("shareSetupOnNote"), titleId: "share-title" }} above={above}
+    <Door lang={lang} say={{ key: "share-on", line: say("shareSetupOn"), note: `${say("shareSetupOnNote")} ${say("shareSetupStays")}`, titleId: "share-title" }} above={above}
       act={<Link to="/" className="onb-peb onb-peb--lit" data-act="continue">{say("cohortJoinContinue")}</Link>} quiet={off} />
   );
   /* A Shortcut is added on the phone it is for. */
   if (!onAnIphone()) return (
-    <Door lang={lang} say={{ key: "share-elsewhere", line: say("shareSetupElsewhere"), titleId: "share-title" }} above={above}
+    <Door lang={lang} say={{ key: "share-elsewhere", line: say("shareSetupElsewhere"), note: live.length ? say("shareSetupStays") : undefined, titleId: "share-title" }} above={above}
       act={<Link to="/" className="onb-peb onb-peb--lit" data-act="continue">{say("cohortJoinContinue")}</Link>} quiet={live.length ? off : null} />
   );
   return (

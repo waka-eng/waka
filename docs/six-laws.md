@@ -511,6 +511,23 @@ iPhone, the address filled in. Settings keeps the same row. No date, no count, n
 typing. It can be shown now, on both forms, and both name their fields for a password manager.
 Held by `home-screen`, `kept-bubble` and `browser-locale`.
 
+### Law 2, for the way in as much as the way out: it is where the thumb already is (2026-12-29)
+
+On a phone every page's "<" stands at the foot, and search stood in the far top corner of the two
+lists that have it, 572px over the "<", and opened up there too. It is the round door at the other
+end of the "<"'s own line now, opens where it was pressed, and stands on the keys while they are
+up, with the list ending over them. The month and the title no longer make way for it. An
+always-open field was weighed: it stands where home's 영감 저장 does and looks like it.
+
+The same walk, of what a first visitor meets: **a thing takes the room its words need, and no
+more.** The two to pick between were always 128 tall, so two short ones were half empty, and on a
+320 phone WAKA left the screen to make way for the empty half. On a phone on its side the last step
+to the home screen, and the way back, were past the foot. And **one sentence says one thing**: the
+home screen's offer on Android said two, and its steps read out the names of three browsers.
+
+Found by the lead, rereading the quiet corners. **Held by** `archive-days`, `home-screen`.
+**Look next** at any act that stands alone in a phone's top corner: home's settings, an open save's.
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*
@@ -4332,6 +4349,24 @@ bytes, never a clock: `late-piece`, `asked-ahead`, `pages-ahead`,
 `words-before-light`, `waiting-stays`. **Look next** at both languages' words,
 which still travel together, and at any part home waits to hear back from.
 
+### Law 12, again: the hello waits for nothing but itself (2026-12-29)
+
+Measured as a hall of newcomers on one line (400 kbit/s, 400 ms); no founder
+words. The same class one door earlier: eleven sentences, a creature and a press
+stood behind the whole app, both languages and the typeface, nine seconds. Now
+the document sends a newcomer the hello alone, in rules the build cuts from the
+app's own sheet and letters cut from the typeface, and the app comes in behind
+it unseen. The press is where they change places, and what follows the account
+is fetched while they make it. Two of the fixes would each have broken Law 6:
+the next page came before its letters and its bubble stood a line taller, then
+moved, so those letters now come with it;
+and the small first file renamed most of the app at every release, two seconds
+for everybody who was already here, until what does not change had files of its
+own (`STEADY`). **Held by** `HELLO_BUDGET`, which stops
+the build, and by `first-hello`, `hello-only`, `pages-ahead`. **Look next** at a
+press made before the app is there, which waits, and at both languages' words,
+which still travel together in the app.
+
 ### Law 6, again: WAKA faces what it is attending to (2026-12-29)
 
 Founder: "keep auditing design and exploring broadly to design the most
@@ -5217,6 +5252,10 @@ in one sentence. Nothing of the chat is written on the device or sent back. A ch
 is asked about first, as the import asks. **What it cannot do:** a picture of a chat is not known for one.
 The same day the door stopped reading its address: `?to=cohort` let whoever held the key put something in
 front of the program. What comes from outside is private, always.
+**The next day a reviewer still got two chats in:** one copied line with somebody's name and the hour on it, and two
+messages out of another app. The import takes such a line for a note that quotes a chat, and shows it to the person;
+nobody sees it here. So at this door one dated line in another name is enough. "이름: ..." with no hour is still
+taken: a recipe is written so. And a hundred sent together all came in, each counted before any was saved.
 **Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
 at what an AI tool sends in: neither asks.
 
@@ -5411,6 +5450,15 @@ place behind. What has answers of its own keeps those: "Is this you?", a pattern
 their own words and principles are theirs, not WAKA's to be felt. **Held by** `line-reactions-home`,
 `line-reactions.db`, `tried-today`. **Look next** at what WAKA says of one save when it stands
 as a dot: it goes by itself after its days and has no five yet.
+
+### Law 3, again: what they copied goes in with one press (2026-12-30)
+
+Somebody back from another app with a thing copied had to open More to find 붙여 넣기, or know to press and hold.
+A line on the empty paper was drawn and refused: the paper says 영감 저장 and nothing else. So a press stands in the
+bar **while the paper is empty**, last of the tools, and goes with the first letter; nothing beside it moves. WAKA
+looks at the clipboard only when it is pressed. **The mark is a sheet coming off a board**, as phones draw it: the
+board with two lines read as a page once it stood without its word. More keeps 붙여 넣기 too, where the mark has its
+word. **Look next** at an iPhone, which shows its own 붙여넣기 over it once before it gives the copy.
 
 ## How to use this
 

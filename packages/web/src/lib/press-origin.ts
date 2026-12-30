@@ -39,6 +39,9 @@ export function recentPress(withinMs = 1500): Element | null {
 /** Something was pressed within `withinMs`, whether or not it is still here: a page that is new now was asked for. */
 export const pressedLately = (withinMs = 1500): boolean => Date.now() - lastAt <= withinMs;
 
+/** A press made a while ago is answered only now (`front-door.ts`). */
+export function answeredNow(): void { lastAt = Date.now(); }
+
 /** The last thing pressed, when it is a control that focus can go back to without raising a keyboard. */
 export function pressedControl(withinMs?: number): HTMLElement | null {
   const node = recentPress(withinMs);
