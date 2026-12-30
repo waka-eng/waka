@@ -162,7 +162,7 @@ export function AdminProgram({
     return (
       <AdminShell locale={locale} activeNav="programs" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-hub": true }}>
         <div className="waka-adm-card">
-          <p className="waka-cohort-saver">{say("adminProgramNone")}</p>
+          <p className="waka-cohort-saver">{say("adminMembersMissing")}</p>
         </div>
       </AdminShell>
     );
@@ -205,7 +205,13 @@ export function AdminProgram({
       ) : null}
 
       <div className="waka-adm-card">
-        <JoinLink joinCode={activeCohort.joinCode} locale={locale} />
+        <JoinLink
+          cohortId={activeCohort.id}
+          joinCode={activeCohort.joinCode}
+          joinOpen={activeCohort.joinOpen}
+          locale={locale}
+          onChanged={(joinOpen) => setCohorts((all) => all.map((one) => (one.id === activeCohort.id ? { ...one, joinOpen } : one)))}
+        />
       </div>
 
       {activeCohort.runs ? (

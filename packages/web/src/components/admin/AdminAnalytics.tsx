@@ -37,16 +37,17 @@ import {
   TruthfulnessBar,
   type AdminTone,
 } from "./AdminCharts";
+import { CardQuery, type CardQueries } from "./AdminQuery";
 import { AdminShell } from "./AdminShell";
 
 function formatUsd(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
 
-function dayBeforeIso(isoDay: string): string {
+function daysBefore(isoDay: string, days: number): string {
   const parsed = Date.parse(`${isoDay}T00:00:00.000Z`);
   if (Number.isNaN(parsed)) return isoDay;
-  return new Date(parsed - 86_400_000).toISOString().slice(0, 10);
+  return new Date(parsed - days * 86_400_000).toISOString().slice(0, 10);
 }
 
 export function AdminAnalyticsBody({
@@ -90,6 +91,45 @@ export function AdminAnalyticsBody({
   const running = data.running.state === "ok" ? data.running : null;
   const people = data.people.state === "ok" ? data.people : null;
   const memory = data.memory.state === "ok" ? data.memory : null;
+
+  const lists = data.sharedLists.state === "ok" ? data.sharedLists : null;
+  const programs = data.programs.state === "ok" ? data.programs : null;
+  const ask = {
+    users: { title: "adminKpiTotalUsers", how: "adminHowUsers", from: [people], asks: [["accounts", "adminKpiTotalUsers"], ["guests", "adminGuestsTitle"]] },
+    active: { title: "adminKpiActiveUsers", how: "adminHowActive", from: [people], asks: [["active", "adminKpiActiveUsers"]] },
+    saved: { title: "adminKpiSavedInspirations", how: "adminHowSaved", from: [memory], asks: [["inspirations", "adminKpiSavedInspirations"]] },
+    chats: { title: "adminKpiChatTitle", how: "adminHowChats", from: [memory], asks: [["chats", "adminKpiChatTitle"]] },
+    trend: {
+      title: "adminTrendTitle", how: "adminHowTrend", from: [people],
+      asks: [["dailyActive", "adminTrendActive"], ["active", "adminKpiTookPart"], ["dailySaved", "adminTrendInspirations"], ["dailyAccounts", "adminTrendNewAccounts"], ["weekly", "adminTrendWeeks"]],
+    },
+    layers: { title: "adminLayersTitle", how: "adminHowLayers", from: [memory], asks: [["layers", "adminLayersTitle"], ["mcp", "adminLayerMcp"]] },
+    firstDay: { title: "adminChartFirstDayFunnel", how: "adminHowFirstDay", from: [people], asks: [["accounts", "adminChartFirstDayFunnel"]] },
+    guests: { title: "adminGuestsTitle", how: "adminHowGuests", from: [people], people: false, asks: [["guests", "adminGuestsTitle"]] },
+    ways: {
+      title: "adminChartWaysToSave", how: "adminHowWays", from: [memory],
+      asks: [["waysToSave", "adminChartWaysToSave"], ["ownSaves", "adminAnalyticsMedianPerPerson"], ["inspirations", "adminAnalyticsFromLists"]],
+    },
+    truth: {
+      title: "adminChartTruthfulness", how: "adminHowTruth", from: [memory],
+      asks: [["answers", "adminChartTruthfulness"], ["weekReadings", "adminAnalyticsWeekAnswered"], ["putRight", "adminAnalyticsPutRight"]],
+    },
+    lists: {
+      title: "adminAnalyticsSharedLists", how: "adminHowLists", from: [lists], ran: "adminQueryRanRows",
+      asks: [["listMembers", "adminQueryListMembers"], ["listOpens", "broadcastOpeners"], ["listSaves", "broadcastSavers"], ["listDismissals", "adminQueryListDismissals"], ["afterSaving", "adminQueryAfterSaving"]],
+    },
+    programs: { title: "adminAnalyticsPrograms", how: "adminHowPrograms", from: [programs], ran: "adminQueryRanEach", asks: [["programs", "adminAnalyticsPrograms"]] },
+    running: {
+      title: "adminAnalyticsRunning", how: "adminHowRunning", from: [running], people: false, live: true,
+      asks: [["waiting", "adminAnalyticsWaiting"], ["failed", "adminAnalyticsFailed"], ["hourlyLimit", "adminAnalyticsHourlyLimit"]],
+    },
+    times: {
+      title: "adminAnalyticsLineTime", how: "adminHowTimes", from: [running], live: true,
+      asks: [["lineTime", "adminAnalyticsLineTime"], ["replyTime", "adminAnalyticsReplyTime"]],
+    },
+    signups: { title: "adminAnalyticsSignups", how: "adminHowSignups", from: [running], people: false, live: true, asks: [["signups", "adminAnalyticsSignups"]] },
+    spend: { title: "adminAnalyticsNeedSpend", how: "adminHowSpend", from: [running], people: false, live: true, asks: [["spend", "adminAnalyticsNeedSpend"]] },
+  } satisfies Record<string, CardQueries>;
 
   const waitingParts: string[] = [];
   if (running) {
@@ -144,9 +184,14 @@ export function AdminAnalyticsBody({
   const firstDayTo =
     people?.daily && people.daily.length >= 2
       ? people.daily[people.daily.length - 2]!.day
-      : dayBeforeIso(data.days.to);
+      : daysBefore(data.days.to, 1);
   const totalUsers: AnalyticsCount = people?.totalAccounts ?? null;
-  const activeSharePct = people ? pctOf(people.active.week, totalUsers) : null;
+  /* A week that began before openings were written down says how few days it has, and is no share of anybody. */
+  const since = people?.activeSince;
+  const wholeWeek = since === undefined || (since !== null && since <= data.days.from);
+  const wholeMonth = since === undefined || (since !== null && since <= daysBefore(data.days.to, 27));
+  const activeSharePct = people && wholeWeek ? pctOf(people.active.week, totalUsers) : null;
+  const sinceNote = since ? formatMessage(locale, "adminActiveSince", { day: since }) : say("adminActiveUnrecorded");
   const avgMessagesPerChatter =
     memory?.chats &&
     memory.chats.messagesWeek !== null &&
@@ -209,7 +254,10 @@ export function AdminAnalyticsBody({
                   <i className="waka-adm-dot waka-adm-dot--blue" aria-hidden="true" />
                   {say("adminKpiTotalUsers")}
                 </h3>
-                <span className="waka-adm-card-meta">{say("adminKpiAllTime")}</span>
+                <span className="waka-adm-card-aside">
+                  <span className="waka-adm-card-meta">{say("adminKpiAllTime")}</span>
+                  <CardQuery locale={locale} {...ask.users} />
+                </span>
               </div>
               <div className="waka-adm-kpi-num waka-adm-kpi-num--blue">
                 {!people ? "—" : people.totalAccounts !== undefined ? showCount(people.totalAccounts) : "—"}
@@ -240,7 +288,10 @@ export function AdminAnalyticsBody({
                   <i className="waka-adm-dot waka-adm-dot--emerald" aria-hidden="true" />
                   {say("adminKpiActiveUsers")}
                 </h3>
-                <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+                <span className="waka-adm-card-aside">
+                  <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+                  <CardQuery locale={locale} {...ask.active} />
+                </span>
               </div>
               <div className="waka-adm-kpi-row">
                 <span className="waka-adm-kpi-num waka-adm-kpi-num--emerald">
@@ -270,6 +321,13 @@ export function AdminAnalyticsBody({
                       <span className="waka-adm-kv-val">{showCount(people.returningWeek)}</span>
                     </div>
                   ) : null}
+                  {people.tookPart ? (
+                    <div className="waka-adm-kv" data-took-part>
+                      <span className="waka-adm-kv-label">{say("adminKpiTookPart")}</span>
+                      <span className="waka-adm-kv-val">{showCount(people.tookPart.week)}</span>
+                    </div>
+                  ) : null}
+                  {!wholeMonth ? <p className="waka-adm-card-meta" data-active-since>{sinceNote}</p> : null}
                 </div>
               ) : null}
             </article>
@@ -280,7 +338,10 @@ export function AdminAnalyticsBody({
                   <i className="waka-adm-dot waka-adm-dot--amber" aria-hidden="true" />
                   {say("adminKpiSavedInspirations")}
                 </h3>
-                <span className="waka-adm-card-meta">{say("adminKpiAllTime")}</span>
+                <span className="waka-adm-card-aside">
+                  <span className="waka-adm-card-meta">{say("adminKpiAllTime")}</span>
+                  <CardQuery locale={locale} {...ask.saved} />
+                </span>
               </div>
               <div className="waka-adm-kpi-num waka-adm-kpi-num--amber">
                 {!memory ? "—" : memory.inspirations ? showCount(memory.inspirations.total) : "—"}
@@ -311,7 +372,10 @@ export function AdminAnalyticsBody({
                   <i className="waka-adm-dot waka-adm-dot--violet" aria-hidden="true" />
                   {say("adminKpiChatTitle")}
                 </h3>
-                <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+                <span className="waka-adm-card-aside">
+                  <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+                  <CardQuery locale={locale} {...ask.chats} />
+                </span>
               </div>
               <div className="waka-adm-kpi-row">
                 <span className="waka-adm-kpi-num waka-adm-kpi-num--violet">
@@ -347,11 +411,9 @@ export function AdminAnalyticsBody({
               <article className="waka-adm-card">
                 <div className="waka-adm-card-head">
                   <h3 className="waka-adm-card-title">{say("adminTrendTitle")}</h3>
-                  <span className="waka-adm-card-meta">
-                    {data.days.from} → {data.days.to}
-                  </span>
+                  <CardQuery locale={locale} {...ask.trend} />
                 </div>
-                <DailyTrendChart points={people.daily} locale={locale} />
+                <DailyTrendChart points={people.daily} weekly={people.weekly} sinceNote={since === undefined ? null : sinceNote} since={since ?? null} locale={locale} />
               </article>
             ) : null}
 
@@ -362,6 +424,7 @@ export function AdminAnalyticsBody({
                     <h3 className="waka-adm-card-title">{say("adminLayersTitle")}</h3>
                     <p className="waka-adm-sub">{say("adminLayersSub")}</p>
                   </div>
+                  <CardQuery locale={locale} {...ask.layers} />
                 </div>
                 {(() => {
                   const denom = people?.totalAccounts ?? memory.layers.peopleWithInspirations;
@@ -481,8 +544,11 @@ export function AdminAnalyticsBody({
               <article className="waka-adm-card">
                 <div className="waka-adm-card-head">
                   <h3 className="waka-adm-card-title">{say("adminChartFirstDayFunnel")}</h3>
-                  <span className="waka-adm-card-meta">
-                    {formatMessage(locale, "adminFirstDayRange", { from: data.days.from, to: firstDayTo })}
+                  <span className="waka-adm-card-aside">
+                    <span className="waka-adm-card-meta">
+                      {formatMessage(locale, "adminFirstDayRange", { from: data.days.from, to: firstDayTo })}
+                    </span>
+                    <CardQuery locale={locale} {...ask.firstDay} />
                   </span>
                 </div>
                 <div className="waka-adm-stack-sm">
@@ -519,7 +585,10 @@ export function AdminAnalyticsBody({
                       <i className="waka-adm-dot waka-adm-dot--cyan" aria-hidden="true" />
                       {say("adminGuestsTitle")}
                     </h3>
-                    <span className="waka-adm-card-meta">{say("adminGuestsLiveBadge")}</span>
+                    <span className="waka-adm-card-aside">
+                      <span className="waka-adm-card-meta">{say("adminGuestsLiveBadge")}</span>
+                      <CardQuery locale={locale} {...ask.guests} />
+                    </span>
                   </div>
                   <div className="waka-adm-kpi-row">
                     <span className="waka-adm-kpi-num waka-adm-kpi-num--cyan">{showCount(people.guests.live)}</span>
@@ -570,6 +639,7 @@ export function AdminAnalyticsBody({
                     <span className="waka-adm-pill">
                       {say("adminAnalyticsMedianPerPerson")}: {showCount(memory.medianPerSaver)}
                     </span>
+                    <CardQuery locale={locale} {...ask.ways} />
                   </div>
                 </div>
                 <SaveMixChart
@@ -589,7 +659,10 @@ export function AdminAnalyticsBody({
               <article className="waka-adm-card">
                 <div className="waka-adm-card-head">
                   <h3 className="waka-adm-card-title">{say("adminChartTruthfulness")}</h3>
-                  <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+                  <span className="waka-adm-card-aside">
+                    <span className="waka-adm-card-meta">{say("adminKpiThisWeek")}</span>
+                    <CardQuery locale={locale} {...ask.truth} />
+                  </span>
                 </div>
                 <TruthfulnessBar
                   trueCount={memory.answers.true}
@@ -657,6 +730,7 @@ export function AdminAnalyticsBody({
                       {say("adminAnalyticsAfterOwn")}:{" "}
                       {formatCountPct(data.sharedLists.afterSaving.ownSaveWithin7Days, data.sharedLists.afterSaving.settled)}
                     </span>
+                    <CardQuery locale={locale} {...ask.lists} />
                   </div>
                 ) : null}
               </div>
@@ -720,6 +794,7 @@ export function AdminAnalyticsBody({
                   <h3 className="waka-adm-card-title">{say("adminAnalyticsPrograms")}</h3>
                   <p className="waka-adm-sub">{say("adminProgramsConsentNote")}</p>
                 </div>
+                {programs ? <CardQuery locale={locale} {...ask.programs} /> : null}
               </div>
               {data.programs.state === "failed" ? (
                 <p className="waka-cohort-saver" role="status" data-group-failed="programs">
@@ -767,9 +842,9 @@ export function AdminAnalyticsBody({
                             <strong>{showCount(program.students)}</strong>
                           </td>
                           <td>{progCell(program.figures?.saved ?? null, program.students)}</td>
-                          <td>{progCell(program.figures?.readingTrueOrPartly ?? null, program.students)}</td>
+                          <td>{progCell(program.figures?.readingTrueOrPartly ?? null, program.figures?.answeredReading ?? null)}</td>
                           <td>{progCell(program.figures?.metSomeone ?? null, program.students)}</td>
-                          <td>{progCell(program.figures?.bothKeepTalking ?? null, program.students)}</td>
+                          <td>{progCell(program.figures?.bothKeepTalking ?? null, program.figures?.metSomeone ?? null)}</td>
                           <td>{progCell(program.figures?.inPod ?? null, program.students)}</td>
                           <td>{progCell(program.figures?.podMetTwice ?? null, program.students, true)}</td>
                           <td>{progCell(program.figures?.podMadeSomething ?? null, program.students)}</td>
@@ -824,6 +899,7 @@ export function AdminAnalyticsBody({
               <article className="waka-adm-card">
                 <div className="waka-adm-card-head">
                   <h3 className="waka-adm-card-title">{say("adminAnalyticsRunning")}</h3>
+                  <CardQuery locale={locale} {...ask.running} />
                 </div>
                 <div className="waka-adm-stack-sm">
                   <div className="waka-adm-kv">
@@ -858,7 +934,10 @@ export function AdminAnalyticsBody({
               <article className="waka-adm-card">
                 <div className="waka-adm-card-head">
                   <h3 className="waka-adm-card-title">{say("adminAnalyticsLineTime")}</h3>
-                  <span className="waka-adm-card-meta">{say("adminChartMedianP90")}</span>
+                  <span className="waka-adm-card-aside">
+                    <span className="waka-adm-card-meta">{say("adminChartMedianP90")}</span>
+                    <CardQuery locale={locale} {...ask.times} />
+                  </span>
                 </div>
                 <div className="waka-adm-stack-sm">
                   <LatencyWhisker
@@ -881,12 +960,15 @@ export function AdminAnalyticsBody({
               <article className="waka-adm-card">
                 <div className="waka-adm-card-head">
                   <h3 className="waka-adm-card-title">{say("adminAnalyticsSignups")}</h3>
-                  <span className="waka-adm-card-meta">
-                    {running.signups.limit !== null
-                      ? formatMessage(locale, "adminChartSignupCap", { limit: running.signups.limit })
-                      : running.signups.mode === "unlimited"
-                        ? say("adminSignupsNoCap")
-                        : say("adminAnalyticsSignupsClosed")}
+                  <span className="waka-adm-card-aside">
+                    <span className="waka-adm-card-meta">
+                      {running.signups.limit !== null
+                        ? formatMessage(locale, "adminChartSignupCap", { limit: running.signups.limit })
+                        : running.signups.mode === "unlimited"
+                          ? say("adminSignupsNoCap")
+                          : say("adminAnalyticsSignupsClosed")}
+                    </span>
+                    <CardQuery locale={locale} {...ask.signups} />
                   </span>
                 </div>
                 <div
@@ -908,7 +990,10 @@ export function AdminAnalyticsBody({
               <article className="waka-adm-card">
                 <div className="waka-adm-card-head">
                   <h3 className="waka-adm-card-title">{say("adminAnalyticsNeedSpend")}</h3>
-                  <span className="waka-adm-card-meta">{say("adminChartSpendPace")}</span>
+                  <span className="waka-adm-card-aside">
+                    <span className="waka-adm-card-meta">{say("adminChartSpendPace")}</span>
+                    <CardQuery locale={locale} {...ask.spend} />
+                  </span>
                 </div>
                 {running.spend.length === 0 ? (
                   <p className="waka-adm-card-meta">{say("adminProgramNone")}</p>

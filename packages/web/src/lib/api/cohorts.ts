@@ -49,6 +49,13 @@ export async function joinedCohortId(code: string, signal?: AbortSignal): Promis
   } catch { return null; }
 }
 
+/** For a link that has been closed: my own place behind it, or null when I have none. `consented` is false for one an admin seated who has yet to say yes. */
+export async function seatBehindLink(code: string, locale: string, signal?: AbortSignal): Promise<{ id: string; consented: boolean; preview: ApiCohortJoinPreview } | null> {
+  const found = await getJson<{ cohorts: Array<{ id: string; name: string; consented?: boolean }>; notice?: ApiCohortJoinPreview["notice"] }>(apiPath(`/groups?code=${encodeURIComponent(code)}&locale=${encodeURIComponent(locale)}`), "Could not read cohorts", signal);
+  const mine = found.cohorts[0];
+  return mine && found.notice ? { id: mine.id, consented: mine.consented !== false, preview: { name: mine.name, notice: found.notice } } : null;
+}
+
 /** Classmates who kept the same thing in the cohort (task D2): names and hues, never a count. */
 export async function getWhoElse(inspirationId: string, signal?: AbortSignal): Promise<ApiWhoElsePerson[]> {
   try {
@@ -220,6 +227,8 @@ export function suggestMeetings(groupId: string): Promise<{ /** Null: some, and 
 
 export interface ApiCohortRoster {
   joinCode: string | null;
+  /** Whether the link still lets new people in; left out, it does. */
+  joinOpen?: boolean;
   name: string;
   timezone: string | null;
   people: Array<{ profileId: string; name: string; organizer: boolean; joinedAt: string | null;

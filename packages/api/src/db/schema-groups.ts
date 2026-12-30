@@ -48,6 +48,8 @@ export const groups = pgTable(
     name: text("name").notNull(),
     /** Short code a member types to join. Unique while the group lives. */
     joinCode: text("join_code").notNull(),
+    /** Since when the link lets nobody new in. Null: it is open. Everybody already in stays in. */
+    joinClosedAt: timestamp("join_closed_at", { withTimezone: true }),
 
     /**
      * WHO MADE IT — a historical credit, NOT an ownership link.

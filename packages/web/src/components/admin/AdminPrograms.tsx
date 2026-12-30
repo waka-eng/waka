@@ -13,7 +13,7 @@ import { forgetCohortMembership } from "../../lib/cohort-membership";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 import { momentNow } from "../../lib/week-moment";
-import { shortDateIn } from "../../lib/words";
+import { isTimeZone, shortDateIn } from "../../lib/words";
 import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
 
@@ -44,7 +44,7 @@ export function AdminPrograms({
   const [making, setMaking] = useState(false);
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
   const [makingBusy, setMakingBusy] = useState(false);
-  const [makeFailed, setMakeFailed] = useState(false);
+  const [makeFailed, setMakeFailed] = useState<"" | "again" | "timezone">("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,8 +68,9 @@ export function AdminPrograms({
     const name = made.name.trim();
     const timezone = made.timezone.trim() || "Asia/Seoul";
     if (!name || makingBusy) return;
+    if (!isTimeZone(timezone)) return setMakeFailed("timezone");
     setMakingBusy(true);
-    setMakeFailed(false);
+    setMakeFailed("");
     try {
       const created = await createAdminCohort(name, timezone);
       forgetCohortMembership();
@@ -80,7 +81,7 @@ export function AdminPrograms({
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) setPhase("closed");
       else if (error instanceof ApiError && error.status === 404) setPhase("off");
-      else setMakeFailed(true);
+      else setMakeFailed(error instanceof ApiError && error.status === 400 ? "timezone" : "again");
     } finally {
       setMakingBusy(false);
     }
@@ -147,7 +148,7 @@ export function AdminPrograms({
           className="waka-adm-btn waka-adm-btn--primary"
           data-act="new-program"
           onClick={() => {
-            setMakeFailed(false);
+            setMakeFailed("");
             setMaking((was) => !was);
           }}
         >
@@ -195,7 +196,7 @@ export function AdminPrograms({
               disabled={makingBusy}
               onClick={() => {
                 setMaking(false);
-                setMakeFailed(false);
+                setMakeFailed("");
               }}
             >
               {say("broadcastCancelEdit")}
@@ -203,7 +204,7 @@ export function AdminPrograms({
           </div>
           {makeFailed ? (
             <p className="waka-bc-error" role="alert">
-              {say("worldPressAgain")}
+              {say(makeFailed === "timezone" ? "consoleTimezoneUnknown" : "worldPressAgain")}
             </p>
           ) : null}
         </section>
@@ -237,7 +238,7 @@ export function AdminPrograms({
                 </p>
                 <div className="waka-adm-kv">
                   <span className="waka-adm-kv-label">{cohort.timezone}</span>
-                  <span className="waka-adm-mono">{cohort.joinCode}</span>
+                  {cohort.joinOpen === false ? <span data-link-closed>{say("adminPeopleJoinLinkClosed")}</span> : <span className="waka-adm-mono">{cohort.joinCode}</span>}
                 </div>
                 <div className="waka-adm-actions">
                   <Link to={`/admin/c/${cohort.id}`} className="waka-adm-btn waka-adm-btn--primary">
