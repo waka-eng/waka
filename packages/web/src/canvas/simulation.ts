@@ -4503,11 +4503,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            bloom; this is the body, and a body may act.) */
         const sq = view.reduced
           ? 0
-          : (Math.sin(companion.bobPh + 1.5) *
+          : breath * (Math.sin(companion.bobPh + 1.5) *
               0.022 *
               Math.max(MOOD_BOB_FLOOR, 1 + companion.mood * MOOD_BOB) -
             companion.pitch * PITCH_STRETCH +
-            companion.ant) * settle * breath;
+            companion.ant) * settle;
         const bw = companion.size * (1 + sq) * (move?.sx ?? 1);
         const bh = companion.size * (1 - sq) * (move?.sy ?? 1);
 

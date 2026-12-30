@@ -13,11 +13,11 @@ import { useRef, useState } from "react";
 
 import { Companion, type CompanionHandle } from "../components/Companion";
 import { shapePage } from "../character/shapes";
+import { CREATURE_PRESENT } from "../character/sizes";
 import { SecretAsk } from "../components/SecretAsk";
 import { BreathWords } from "../components/BreathWords";
 import { readStoredLocale } from "../lib/locales";
 
-const SIZE = 124;
 const WORDS = {
   ko: { over: "여기까지예요.\n저장된 건 없어요.", again: "한 번 더" },
   en: { over: "That is all of it.\nNothing was saved.", again: "Again" },
@@ -36,7 +36,7 @@ export default function SecretTry(): JSX.Element {
         </> : <SecretAsk locale={locale} going={step === "going"} alone shape={kind => creature.current?.body((...body) => shapePage(kind, ...body))}
           onSee={() => setStep("going")} onWrite={() => setStep("over")} onLater={() => setStep("over")} />}
       </div>
-      <Companion size={SIZE} handle={creature} fine={3} />
+      <Companion size={CREATURE_PRESENT} handle={creature} fine={3} />
     </main>
   );
 }
