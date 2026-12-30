@@ -123,14 +123,14 @@ it('a reading that lands leaves the first line and the dots as they stood, and t
   await act(async () => { window.dispatchEvent(new Event('focus')); }); await settle(3);
   expect(sentence()!.textContent, 'the one being read went').toBe(SECOND.body);
   expect(dots()).toHaveLength(count);
-  const lines: string[] = [];
-  for (let at = 0; at < count; at += 1) { await click(dots()[at]); await settle(10); lines.push(sentence()!.textContent!); }
-  expect(new Set(lines).size, `two dots say the same: ${lines.join(' / ')}`).toBe(count);
-  expect(lines).not.toContain(LANDED[0]!.body);
-  /* home left and come back to: the new one is there */
-  await go('/?open=saves'); await go('/');
-  await click(dots()[0]); await settle(10);
-  expect(sentence()!.textContent).toBe(LANDED[0]!.body);
+  /* a page opened and closed: the one being read still stands */
+  await go('/?open=saves'); await go('/'); await settle(10);
+  expect(sentence()!.textContent, 'a page closed took it away').toBe(SECOND.body); expect(dots()).toHaveLength(count);
+  /* they press on: what is new is behind, and the first is the first */
+  const lines: string[] = []; await click(dots()[0]); await settle(10);
+  for (let at = 0; at < dots().length; at += 1) { await click(dots()[at]); await settle(10); lines.push(sentence()!.textContent!); }
+  expect(new Set(lines).size, `two dots say the same: ${lines.join(' / ')}`).toBe(lines.length);
+  expect(lines[0]).toBe(FIRST.body); expect(lines.slice(1)).toEqual(expect.arrayContaining([SECOND.body, LANDED[0]!.body]));
 });
 
 it('a line that asks is answered by its row, and its words open the page it can be corrected on', async () => {
