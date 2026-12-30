@@ -58,13 +58,13 @@ function find(words: string, said: string, tight = together(said)): [number, num
   if (together(words).length < LETTERS_ALONE || !tight.includes(together(words))) return null;
   /* any spaces between the letters, but none to make one number of two, and a number at either end is there whole */
   const parts = words.split(' '), whole = (part: string) => /\d/.test(part);
-  let pattern = '', last = '', apart = false;
+  let letters = '', last = '', apart = false;
   for (const one of words) {
     if (one === ' ') { apart = true; continue; }
-    if (last) pattern += /\d/.test(one) && /\d/.test(last) ? (apart ? ' ' : '') : ' ?';
-    pattern += one.replace(/[.*+?^${}()|[\]\\/]/gu, '\\$&'); last = one; apart = false;
+    if (last) letters += /\d/.test(one) && /\d/.test(last) ? (apart ? ' ' : '') : ' ?';
+    letters += one.replace(/[.*+?^${}()|[\]\\/]/gu, '\\$&'); last = one; apart = false;
   }
-  const found = new RegExp(`${whole(parts[0]!) ? '(?<= |^)' : ''}${pattern}${whole(parts.at(-1)!) ? '(?= |$)' : ''}`, 'u').exec(said);
+  const found = new RegExp(`${whole(parts[0]!) ? '(?<= |^)' : ''}${letters}${whole(parts.at(-1)!) ? '(?= |$)' : ''}`, 'u').exec(said);
   return found && [found.index, found.index + found[0].length];
 }
 

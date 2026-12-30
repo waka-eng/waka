@@ -53,7 +53,8 @@ it('a name, a title or a greeting is anybody\'s inside other words, and a whole 
 });
 it('a long talk is read in about the time its size takes', () => {
   const lines = talk(...Array.from({ length: 12_000 }, (_, n) => [`우리는 ${n}번째 배를 저어 호수를 건넜어요. 그다음 날도 저었어요.`, n % 7 !== 0] as [string, boolean]));
-  const before = performance.now(), { heardIn } = hearing(lines);
+  /* The work it takes, not the clock: a busy machine makes the clock long. */
+  const before = process.cpuUsage(), { heardIn } = hearing(lines);
   for (let n = 0; n < 50; n += 1) heardIn(`내가 적은 ${n} 이야기 ${'그리고 또 다른 말을 길게 이어서 적어요 '.repeat(60)}`);
-  expect(performance.now() - before).toBeLessThan(6000);
+  expect(process.cpuUsage(before).user / 1000).toBeLessThan(6000);
 });

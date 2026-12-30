@@ -73,6 +73,7 @@ describe("making a program", () => {
 
   it.each(["/admin/programs", "/cohort-console"])("%s says a time zone it does not know is not one, and sends nothing", async (path) => {
     server.answer("GET /api/groups", { body: { cohorts: [] } });
+    server.answer("GET /api/groups/console", { body: { proven: true, admin: true, organizer: true } });
     await page.open(path);
     if (path === "/admin/programs") await page.press('[data-act="new-program"]');
     const [name, zone] = page.all("[data-admin-new-program] input, [data-make-program] input");
