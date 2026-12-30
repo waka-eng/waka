@@ -219,7 +219,6 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   const opening = said ? said.opening : input.openerWork ? await draftHunchOpening(db, input.profileId, { body: result.hunch, inspirationIds: result.inspirationIds }, { provider, openerWork: input.openerWork }) : null;
   return db.transaction(async (tx) => {
     await lockProfileHunches(tx, input.profileId);
-    await input.beforeCommit?.(tx);
     if (await hasLiveReading(tx, input.profileId)) return 'skipped';
     /* Answered since this run started: a Yes asked for the reading (it is
        coming, so no new guess), a Not quite asked for its own run, which
@@ -233,6 +232,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
       .where(and(eq(hunches.profileId, input.profileId), eq(hunches.status, 'pending')));
     await tx.insert(hunches).values({ profileId: input.profileId, body: result.hunch, inspirationIds: result.inspirationIds, does: result.does ?? null });
     await writeHunchOpening(tx, input.profileId, opening);
+    await input.beforeCommit?.(tx); // last: an edit that holds one of these waits for what this holds (`holdSaves`)
     return 'written';
   });
 }

@@ -115,6 +115,13 @@ export interface TenderJudgement {
 const LISTED = 'list:';
 export const onlyListed = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${sql.identifier(as)}.tender IS TRUE AND starts_with(${sql.identifier(as)}.tender_text_hash, ${LISTED}))`;
 
+/** Asked BEFORE the job's own claim (`assertBackgroundJobOwnership`), which holds this person's revision: an edit, an answer or a delete holds
+ * the save first and then waits for that revision, so claiming first and then waiting for the save is a deadlock, and theirs is the one refused. */
+export async function holdSaves(db: Writer, profileId: string, ids: readonly string[]): Promise<void> {
+  for (const id of [...ids].sort()) await db.execute(sql`SELECT i.id FROM inspirations i JOIN inspiration_revisions r ON r.inspiration_id = i.id AND r.profile_id = i.profile_id
+    WHERE i.profile_id = ${profileId}::uuid AND i.id = ${id}::uuid FOR NO KEY UPDATE OF i FOR SHARE OF r`);
+}
+
 /** Keeps it, one judgement of a save at a time, whoever brings it: two readers at once, or a reader and the daily sweep. Returns whether the save is judged yes now, which an earlier yes for the same words decides too. */
 export async function keepTender(db: Writer, input: TenderJudgement): Promise<{ yes: boolean; turned: boolean }> {
   const no = input.read === false && input.whole;
