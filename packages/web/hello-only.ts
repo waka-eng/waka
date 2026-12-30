@@ -64,13 +64,25 @@ export function couldMean(selector: string, says: (name: string) => boolean): bo
   return [...rest.replace(/\[[^\]]*\]/g, "").matchAll(/\.((?:\\.|[\w-]|[^\x00-\x7F])+)/g)].every(([, name]) => says(name!.replace(/\\/g, "")));
 }
 
-/** The names some code could give an element: whole words, and the beginnings of names it finishes as it runs. */
+/** The names some code could give an element: whole words, and the beginnings of names it finishes as it runs.
+ * Not what follows a dot: that is where it looks for one (`lib/pebble.ts` lists every pebble of the app), or a part of something. */
 export function namesIn(code: string): (name: string) => boolean {
-  const words = new Set(code.match(/[A-Za-z_][\w-]*/g)), begun = [...words].filter((word) => word.length > 3 && word.endsWith("-"));
+  const words = new Set(code.match(/(?<![\w.-])[A-Za-z_][\w-]*/g)), begun = [...words].filter((word) => word.length > 3 && word.endsWith("-"));
   return (name) => words.has(name) || begun.some((word) => name.startsWith(word));
 }
 
 const INSIDE = /^@(?:media|supports|layer|container|starting-style|scope)\b/;
+
+/** Without the values that nothing left here asks for: the app has two hundred names for its colours and sizes. */
+function spoken(css: string, code: string): string {
+  /* A value can be asked for only by one that goes. */
+  for (let now = css; ;) {
+    const was = now;
+    const asked = new Set([...now.matchAll(/var\(\s*(--[\w-]+)/g), ...code.matchAll(/(--[\w-]+)/g)].map(([, name]) => name));
+    now = now.replace(/(?<=[{;])\s*(--[\w-]+)\s*:((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\([^()]*(?:\([^()]*(?:\([^()]*\)[^()]*)*\)[^()]*)*\)|[^;{}()"'])*)(?:;|(?=\}))/g, (whole, name: string) => (asked.has(name) ? whole : ""));
+    if (was === now) return now;
+  }
+}
 
 /** `css` with only what an element named by `code` could meet. */
 export function helloOnly(css: string, code: string): string {
@@ -88,7 +100,7 @@ export function helloOnly(css: string, code: string): string {
     }
     return out;
   };
-  const kept = keep(css);
+  const kept = spoken(keep(css), code);
   /* A movement nothing left here makes. */
   const still = kept.replace(/@(?:-webkit-)?keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
   return kept.replace(/@(?:-webkit-)?keyframes\s+([\w-]+)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, (whole, name: string) => (new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(still) ? whole : ""));
