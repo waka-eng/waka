@@ -6069,10 +6069,10 @@ widening them set off ordinary lines. **Held by** `line-reactions-home`, `opened
 ### Law 6, again: the week was over, and it was asked for more (2026-12-30)
 
 A week after a death, with nothing else saved, home asked for screenshots again and a chat said "아직 꺼낼 말이 없어요. 먼저 말해
-줄래요?". **The class: a quiet that runs out by the clock, with nothing changed on their side.** While that save is the only one
-home does not ask, and a chat opens with "안녕하세요.", no more. And one that said they did not want to live had no mark at all,
+줄래요?". **The class: a quiet that runs out by the clock, with nothing changed on their side.** While everything they saved is
+as hard, one or five, home does not ask, and a chat opens with "안녕하세요.", no more. And one that said they did not want to live had no mark at all,
 since no reader is handed it: whoever asks only for the mark took it for any other. **Held by** `still-days.db`,
-`inspirations-pair.db`, `talk-goes-on`, `tender.db`. **Look next** at two hard saves and nothing else, over a week old.
+`inspirations-pair.db`, `talk-goes-on`, `tender.db`. **Look next** at a hard save among two ordinary ones, a week later.
 
 ### Law 1, again: "중간에 혹시" was a lump (2026-12-30)
 
