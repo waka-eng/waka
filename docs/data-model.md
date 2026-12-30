@@ -229,7 +229,8 @@ sheet reaches `POST /api/share-door` and nothing else. It sends one picture or
 some words in as a private save of its holder, always, whatever the address
 says (2026-12-29; `?to=cohort` could show it to their program). It reads nothing. Anybody with an account can make one
 (2026-12-29); it was possible only while cohorts were on. At most sixty saves an
-hour come in by it, and a chat with somebody else's words is refused.
+hour come in by it, sent together or not, and one dated line of a chat in somebody
+else's name is enough to refuse it. Signing out does not end the key; its page in Settings says so.
 
 A keeper key can identify and verify its own binding through
 `GET /api/auth/me`, `GET /api/profiles` (self only) and

@@ -5217,6 +5217,10 @@ in one sentence. Nothing of the chat is written on the device or sent back. A ch
 is asked about first, as the import asks. **What it cannot do:** a picture of a chat is not known for one.
 The same day the door stopped reading its address: `?to=cohort` let whoever held the key put something in
 front of the program. What comes from outside is private, always.
+**The next day a reviewer still got two chats in:** one copied line with somebody's name and the hour on it, and two
+messages out of another app. The import takes such a line for a note that quotes a chat, and shows it to the person;
+nobody sees it here. So at this door one dated line in another name is enough. "이름: ..." with no hour is still
+taken: a recipe is written so. And a hundred sent together all came in, each counted before any was saved.
 **Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
 at what an AI tool sends in: neither asks.
 
