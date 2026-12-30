@@ -21,10 +21,10 @@ const bare = (p: string) => readFileSync(resolve(here, p), "utf8").replace(/\/\*
 const css = bare("../src/styles/claims.css");
 const slip = bare("../src/components/ClaimSlip.tsx");
 
-it("keeps Later in the foot with the answers, quiet and last, with no line of its own", () => {
+it("keeps Later with the answers under WAKA, quiet and last, with no line of its own", () => {
   expect(css, "the separate Later line came back").not.toMatch(/\.jar-pick-later\s*\{/);
-  const acts = slip.slice(slip.lastIndexOf('className="jar-char-bubble-acts"'));
+  const acts = slip.slice(slip.lastIndexOf('<BubbleActs>'));
   const order = [...acts.matchAll(/data-answer="(yes|no|later)"/g)].map((m) => m[1]);
   expect(order).toEqual(["yes", "no", "later"]);
-  expect(acts).toMatch(/className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-answer="later"/);
+  expect(acts).toMatch(/className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-toward=\{[^}]*\} data-answer="later"/);
 });
