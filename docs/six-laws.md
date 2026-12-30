@@ -5589,6 +5589,13 @@ asking "이어서 할까요?" said 새 얘기. **The class: a name chosen where 
 stands.** 영감 저장 is beginning one, everywhere; what is already there is still a 메모. **Held by** `saves-rows`,
 `talk-goes-on`.
 
+### Law 1, again: a picture is sent or saved, and in those words (2026-12-30)
+
+The picture of home said 다운로드 and 이미지 복사 at a desk and only 공유 on a phone; a principle said 공유 and 이미지
+다운로드. **The class: the same act, drawn by each page from what its device can do.** Every picture has 공유 and
+이미지 저장 now, on every device; where nothing can be sent, 공유 copies it. **Held by** `picture-of-home`,
+`principle-share`, `share-sheet`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

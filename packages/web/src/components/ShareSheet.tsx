@@ -370,7 +370,7 @@ export function ShareSheet({ target, locale, onClose }: {
             act: two bare icons here, a word on the week, a white square
             button on a principle. All three say "Share" as a word in full
             ink under the picture, and the save and the principle put
-            "Download image" beside it as the quiet second word. This
+            "Save image" beside it as the quiet second word. This
             replaces "a save button icon and a share button icon ... just
             put the icon" (founder, 2026-10-16): still no filled button, but
             a bare icon names nothing (Law 1) and is not one of the looks an

@@ -19,7 +19,7 @@
  * It replaces the drawn card for a top of mind (`ShareSheet`, 2026-10-15): two
  * ways to share one thought, one of which did not look like it.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { SimApi } from "../canvas/simulation";
 import { bubbleOn, takeHomePicture, WHOLE_VIEW, type HomePicture as Taken } from "../lib/home-picture";
 import { t, type SupportedLocale } from "../lib/locales";
@@ -169,14 +169,10 @@ export function HomePicture({ root, sim, locale, rows, profile, onClose }: {
   const [choosing, setChoosing] = useState(false), leave = useRef<(() => boolean) | null>(null);
   const back = () => { if (dressing) { if (leave.current?.()) return; setDressing(false); setDressed(null); setChoosing(false); } else onClose(); };
 
-  const { busy, notice, setNotice, canShare, canCopy, canDownload, download, copy, share } = useShareImage(dressing ? dressed : taken?.blob ?? null, NAMES);
-  /* A hand on glass sends it where the phone sends things; a desk keeps a file
-     or pastes it. A phone's browser with no share sheet is given the same two. */
-  const byHand = useMemo(() => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches, []);
-  const [refused, setRefused] = useState(false);
-  useEffect(() => { if (notice === "unavailable") setRefused(true); }, [notice]);
-  /* Refused once, it says to download it, so downloading has to be there. */
-  const sends = !canDownload || byHand && !refused && (canShare || !taken) && typeof navigator.share === "function";
+  const { busy, notice, setNotice, canDownload, download, share } = useShareImage(dressing ? dressed : taken?.blob ?? null, NAMES, { fallback: "copy" });
+  /* The same two on every picture and every device (2026-12-30): it was one press here on
+     a phone and two others at a desk. Where nothing can be sent, Share copies it, as on a
+     principle and on one inspiration. */
   /* While one is being sent the press is only refused (the hook does it): a
      control that goes dead under a finger drops the focus with it. */
   const off = dressing ? !dressed : !taken;
@@ -198,10 +194,9 @@ export function HomePicture({ root, sim, locale, rows, profile, onClose }: {
         </button>
         <div className="waka-home-bar-pill">
           {failed ? <button type="button" className="waka-home-bar-door waka-picture-act" onClick={() => setRound(n => n + 1)}>{say("worldRetry")}</button>
-            : sends ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void share()}><HomeActionIcon kind="share" />{say("worldShare")}</button>
             : <>
-              {canDownload ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={download}>{say("worldHomePictureDownload")}</button> : null}
-              {canCopy ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void copy()}>{say("worldHomePictureCopy")}</button> : null}
+              <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void share()}><HomeActionIcon kind="share" />{say("worldShare")}</button>
+              {canDownload ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={download}>{say("worldShareDownload")}</button> : null}
             </>}
         </div>
       </div>

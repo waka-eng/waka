@@ -107,7 +107,7 @@ describe('pressed', () => {
     expect([view.getAttribute('src'), view.alt, view.style.width, view.style.height]).toEqual(['blob:picture', LINES[0], '390px', '664px']);
     expect(document.querySelector('.waka-share'), 'a card opened over home').toBeNull();
     /* REPLACES "Share" alone: the way to their own words stands over it (2026-12-29). */
-    expect(mode()!.textContent, 'the picture says more than home did').toBe('Decorate with my wordsShare');
+    expect(mode()!.textContent, 'the picture says more than home did').toBe('Decorate with my wordsShareSave image');
   });
 
   it('Escape and the way back both give home its controls again', async () => {
@@ -135,7 +135,7 @@ describe('sending it', () => {
     await home();
     await act(async () => mark()!.click());
     await until(() => vi.mocked(takeHomePicture).mock.calls.length > 0);
-    expect(acts().map(button => [button.textContent, button.disabled])).toEqual([['Share', true]]);
+    expect(acts().map(button => [button.textContent, button.disabled])).toEqual([['Share', true], ['Save image', true]]);
     made({ blob: PICTURE, area: { x: 0, y: 0, w: 390, h: 664 }, scale: 3 });
     await until(() => !acts()[0]!.disabled);
     /* No await between the press and the ask: an iPhone refuses a share that comes later. */
@@ -155,29 +155,30 @@ describe('sending it', () => {
     for (const [, options] of silent.mock.calls as [string, RequestInit | undefined][]) expect([options?.method ?? 'GET', options?.body ?? null]).toEqual(['GET', null]);
     expect(beacon).not.toHaveBeenCalled(); Reflect.deleteProperty(navigator, 'sendBeacon');
     expect(mode()!.querySelector('[role="status"]')).toBeNull();
-    expect(mode()!.textContent).toBe('Decorate with my wordsShare');
+    expect(mode()!.textContent).toBe('Decorate with my wordsShareSave image');
   });
 
-  it('says nothing of a share they called off, and gives the two other ways when a phone refuses', async () => {
+  it('says nothing of a share they called off, and says to save it when a phone refuses', async () => {
     await home(); await take();
     share.mockRejectedValueOnce(new DOMException('', 'AbortError'));
     await act(async () => acts()[0]!.click()); await settle(2);
-    expect(mode()!.textContent).toBe('Decorate with my wordsShare');
+    expect(mode()!.textContent).toBe('Decorate with my wordsShareSave image');
     share.mockRejectedValueOnce(new DOMException('', 'NotAllowedError'));
     await act(async () => acts()[0]!.click()); await settle(2);
-    expect(mode()!.querySelector('[role="status"]')?.textContent).toContain('Download');
-    expect(acts().map(button => button.textContent), 'told to download, with nothing to press for it').toEqual(['Download', 'Copy image']);
+    expect(mode()!.querySelector('[role="status"]')?.textContent).toContain('Save the image instead.');
+    expect(acts().map(button => button.textContent), 'told to save it, with nothing to press for it').toEqual(['Share', 'Save image']);
   });
 
-  it('is a file to keep or to paste at a desk', async () => {
+  /* 2026-12-30. REPLACES "Download" and "Copy image": the same two on every picture and device. */
+  it('is the same two at a desk, where Share puts it on the clipboard', async () => {
     finger = false;
-    await home(); await take();
-    expect(acts().map(button => button.textContent)).toEqual(['Download', 'Copy image']);
+    Reflect.deleteProperty(navigator, 'share'); await home(); await take();
+    expect(acts().map(button => button.textContent)).toEqual(['Share', 'Save image']);
     const saved = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    await act(async () => acts()[0]!.click());
+    await act(async () => acts()[1]!.click());
     expect(saved).toHaveBeenCalledOnce();
     expect((saved.mock.contexts[0] as HTMLAnchorElement).download).toBe('waka.png');
-    await act(async () => acts()[1]!.click()); await settle(2);
+    await act(async () => acts()[0]!.click()); await settle(2);
     expect((write.mock.calls[0]![0] as { items: Record<string, Blob> }[])[0]!.items['image/png']).toBe(PICTURE);
     expect(share).not.toHaveBeenCalled();
   });
@@ -401,7 +402,7 @@ describe('with their own words in it', () => {
       Object.assign(STATE, { away, hard });
       await home(); await take(); await settle(6);
       expect(q('.waka-dress-ask'), `${away} ${hard}`).toBeNull();
-      expect(mode()!.textContent).toBe('Share');
+      expect(mode()!.textContent).toBe('ShareSave image');
       world!.unmount(); world = undefined;
     }
   });
