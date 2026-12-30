@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { Archive } from "./helpers/archive";
 import { dateWords, noteStamp } from "../src/lib/words";
@@ -182,7 +182,9 @@ const helped = () => [...host.querySelectorAll<HTMLElement>(".waka-became :is(.j
 const saveNew = async (text: string) => { await act(async () => words()!.focus()); await type(text); await save(); };
 
 it.each([["en-US", "Saved", "See who you can call"], ["ko-KR", "저장했어요", "사람이 받는 전화 보기"]] as const)("in %s, shows the way to somebody beside WAKA once such words are saved, and nothing else", async (locale, saved, row) => {
-  const somebody = vi.fn();
+  const somebody = vi.fn(), goesTo = vi.fn(function (this: Element) { return this.className; });
+  /* Under a picture it was behind the bar (seen at 390x664 and 320x568). jsdom has no such method. */
+  Element.prototype.scrollIntoView = goesTo; onTestFinished(() => { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; });
   reads.close.mockResolvedValue([{ id: "older", words: "An old bench", photoId: null, savedAt: new Date(at).toISOString(), kind: "note" }]);
   await open("words", { locale, onWaka: { ask: vi.fn(), notQuite: vi.fn(), somebody } });
   reads.reaction.mockResolvedValue({ phase: "none", still: true, help: "now" });
@@ -190,6 +192,7 @@ it.each([["en-US", "Saved", "See who you can call"], ["ko-KR", "저장했어요"
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-note-row button")].find(button => ["Save", "저장"].includes(button.textContent ?? ""))!.click()); await turns();
   expect(helped()).toEqual([saved, row]);
   expect(host.querySelector(".waka-became .waka-companion"), "nobody says it").not.toBeNull();
+  expect(goesTo.mock.results.map(one => one.value), "it may stand behind the bar").toContain("waka-became-says waka-became-helps");
   expect(host.querySelector(".waka-became :is([data-invites], [data-linked-save], .waka-became-near, .jar-char-bubble-of)"), "a talk, or another of theirs, beside it").toBeNull();
   await act(async () => host.querySelector<HTMLButtonElement>(".waka-became .jar-char-bubble-act")!.click());
   expect(somebody).toHaveBeenCalledWith(true);
