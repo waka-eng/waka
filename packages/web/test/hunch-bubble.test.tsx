@@ -21,7 +21,9 @@ import { useLocation, useNavigate, type NavigateFunction } from 'react-router-do
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { answerHunch, fetchHunch, listClaims } from '../src/lib/api';
+import { answerHunch, fetchAnotherHunch, fetchHunch, listClaims } from '../src/lib/api';
+import { lineMark } from '../src/lib/line-mark';
+import { openingDay } from '../src/lib/opening-day';
 import { noteChatOn } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -35,7 +37,7 @@ vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
     visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
-  createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined) }));
+  createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined), fetchAnotherHunch: vi.fn(async () => HUNCH.now) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -305,3 +307,23 @@ it('what the guess says is not also asked about behind it', async () => {
   world = await mountWorld(FACTS); await settle();
   expect((await everyDot()).filter(said => said.includes('about leaving somewhere'))).toHaveLength(1);
 });
+/* The same walk: day one's guess stood first on days 2, 5 and 12, word for word. */
+const dayAgo = (days: number) => openingDay(Date.now() - days * 86_400_000);
+const hadItsDays = (body: string) => localStorage.setItem(`waka:guess-stood:${VIEWER_ID}`, JSON.stringify([[lineMark(body), [dayAgo(6), dayAgo(5), dayAgo(4)]]]));
+it('a guess that has had its days is not said again: home asks once for another, and says that one', async () => {
+  const other = { id: 'h0', body: 'You go the long way when nobody waits.', inspirationIds: ['river'], status: 'pending' as const };
+  HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body); vi.mocked(fetchAnotherHunch).mockClear();
+  vi.mocked(fetchAnotherHunch).mockResolvedValueOnce({ ...HUNCH.now, newest: 'h1', others: [other] } as never);
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(other.body); expect(bubble()).toContain('An early guess');
+  expect(vi.mocked(fetchAnotherHunch)).toHaveBeenCalledTimes(1);
+});
+it('with nothing left it says so lightly, with one easy thing to do, and never the old sentence', async () => {
+  HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).not.toContain('about leaving somewhere'); expect(bubble()).not.toContain('looking at how these connect');
+  expect(world.container.querySelectorAll('.jar-char-bubble-act').length).toBeGreaterThan(0);
+  if (act_('Not now')) { await act(async () => act_('Not now')!.click()); await settle(); }
+  expect(bubble()).toContain('Nothing to say today'); expect([...world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Pick my last screenshot']);
+});
+

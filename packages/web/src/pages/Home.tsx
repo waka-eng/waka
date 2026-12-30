@@ -165,8 +165,8 @@ import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkO
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
 import { useIntroductions } from '../lib/introductions';
-import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
-import { newestGuess, putRight, useGuess } from '../lib/guess-turns';
+import { answerHunch, fetchAnotherHunch, fetchHunch, type ApiHunch } from '../lib/api';
+import { asksForAnother, hadItsDays, newestGuess, putRight, stoodHere, useGuess, useStood } from '../lib/guess-turns';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
@@ -2049,7 +2049,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   }, [ownFieldThere, storageScope]);
   /* WITH NO GUESS TO SAY, WHAT IS ASKED COMES FIRST, UNDER ITS OWN NAME (2026-12-30). The same
      pattern stood on both dots: first bare, with Yes and No, then as "Is this you?". */
-  const asksFirst = !hasLead && !hunch && canOfferReview && hunchAsked && !askedPrinciple && !intro.stage && claimQueue.some(claim => claim.status === 'emerging');
+  const asksFirst = !hasLead && !hunch && canOfferReview && hunchAsked && !askedPrinciple && !intro.stage && claimQueue.some(claim => claim.status === 'emerging')
+    && !(claimQueue[0] && hadItsDays(stoodHere(storageScope?.profileId ?? null, openingDay())(claimQueue[0].statement)));
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     /* What the first line says already is not said again behind it. An early guess
@@ -2540,7 +2541,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       /* "ASKED" IS SAID WITH THE ANSWER, NOT BEFORE IT (2026-12-26): said a
          tick earlier, the day one ask stood in the bubble for that tick and
          the guess then took its place. */
-      void fetchHunch({ profile: hunchProfile }).then(next => {
+      void fetchHunch({ profile: hunchProfile }).then(heard => {
+        /* Every one of them has had its days, or will have today: what else can be said is asked for, once a day. */
+        const more = run === hunchPolls.current && asksForAnother(hunchProfile, heard);
+        return more ? fetchAnotherHunch({ profile: hunchProfile }).then(another => another ?? heard, () => heard) : heard;
+      }).then(next => {
         if (run !== hunchPolls.current) return;
         if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current) nextGuess.current = next; else { nextGuess.current = null; setHunch(next); setHunchStep(null); } return; }
         if (!next && notId === null) setHunch(null);
@@ -5714,6 +5719,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
     : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree, leadSaid?.id);
+  const inFront = !standingAsAgent && !leadAway && atNowView && !mouthOpen && !charSay, asksNow = inFront && companionPrompt === 'review' && !harvestQueue[0] ? claimQueue[0]?.statement ?? null : null;
+  useStood(storageScope?.profileId ?? null, inFront && !lead && readingPlaceFree ? guessSaid?.body ?? null : asksFirst ? asksNow : null);
+  useStood(storageScope?.profileId ?? null, asksNow, 'pattern-asked');
   /* A SITTING'S CARD IS THE CREATURE'S BUBBLE (2026-12-27), and the creature
      has one voice: while a card is up nothing else is said over it
      (`sittingCard` closes the creature's own line), a save made by an answer
@@ -6258,6 +6266,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
        2026-11-27). */
     !claimQueue.some(claim => claim.status === 'emerging');
   askToImportRef.current = askToImport;
+  /* EVERYTHING IT HAD TO SAY HAS HAD ITS DAYS (2026-12-30): that is said, with one easy thing beside it, and never
+     that it is "looking at how these connect", which was so on the first day only. */
+  const restsQuiet = !standingAsAgent && atWall.kind === 'self' && !offline && !lead && !hunch && hunchAsked && !saveUnderway && savedCount !== null && savedCount > 0
+    && (heardHunch !== null || openingDay(inspirations?.[0]?.capturedMs ?? Date.now()) < openingDay());
   noneSavedRef.current = savedCount === 0 && !canOfferReview;
   /* ═══ NOTHING SAVED YET: THE CREATURE ASKS, GLASSES ON ═══ (founder,
      2026-12-15). Onboarding no longer asks its three questions; home asks
@@ -12080,7 +12092,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             onNotNow={() => answerImport('not_now')} />
                         ) : asksForFirst && !offline && storageScope ? (
                           <FirstAsk locale={locale} photos={importPhotosRef} onWrite={startNewInspiration} />
-                        ) : <>
+                        ) : restsQuiet ? <>
+                          <span className="jar-char-bubble-reading"><BreathWords text={say('worldNothingToSayToday')} /></span>
+                          <span className="jar-char-bubble-acts">
+                            <button type="button" className="jar-char-bubble-act" onClick={() => importPhotosRef.current?.click()}>{say('worldFirstLastScreenshot')}</button>
+                          </span>
+                        </> : <>
                           <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
                           {/* NEVER ON THE AGENT. Founder, 2026-10-15: "you
                               cannot add inspiration for the agent mode. only

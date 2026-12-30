@@ -132,7 +132,7 @@ import {EmbeddingProviderUnavailableError,configuredEmbeddingClient} from './emb
  * Splitting the guard from the claim is the one move that must not be made.
  */
 
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 import {
@@ -154,6 +154,7 @@ import {
   generationRevisions,
   signalEvidence,
   attachments,
+  hunches,
   reviewSessions,
 } from "../db/index.js";
 import { getDb } from "./db.js";
@@ -773,7 +774,7 @@ export async function enqueueTopOfMindRefresh(
 
 /** The profile's one hunch job; the per-save shapes are jobs queued before
  * round 4, collapsed when claimed. */
-export type GenerateHunchPayload = { burst: true } | { inspirationId: string } | { afterHunchId: string };
+export type GenerateHunchPayload = { burst: true; another?: true } | { inspirationId: string } | { afterHunchId: string };
 
 /** A burst of saves is read once, this long after its first ask: every ask
  * inside the window joins the same run. Kept inside the half minute the home
@@ -814,9 +815,29 @@ async function askForProfileHunch(profileId: string, db: Pick<ReturnType<typeof 
   return upsertProfileHunch(profileId, db, options);
 }
 
+/** At most one guess is asked for with nothing new saved in this long. */
+export const ANOTHER_HUNCH_DAYS = 7;
+/** No sooner than this after the last one was written: what was written yesterday has not had its days. */
+const HUNCH_STANDS_DAYS = 2;
+
+/**
+ * ANOTHER GUESS, FROM SAVES IT HAS READ BEFORE (2026-12-30): home has said every one it
+ * has, and nothing new was saved. The same job and the same writer, inside the same
+ * limits, and once in `ANOTHER_HUNCH_DAYS`, whether or not it found anything to say.
+ */
+export async function enqueueAnotherHunch(profileId: string, db: Pick<ReturnType<typeof getDb>, "execute" | "select"> = getDb()): Promise<EnqueueResult | null> {
+  const [last] = await db.select({ status: backgroundJobs.status, at: backgroundJobs.updatedAt, payload: backgroundJobs.payload }).from(backgroundJobs).where(eq(backgroundJobs.idempotencyKey, hunchJobKey(profileId))).limit(1);
+  const [written] = await db.select({ at: hunches.createdAt }).from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, "pending"))).orderBy(desc(hunches.createdAt)).limit(1);
+  const within = (at: Date | undefined, days: number) => at !== undefined && Date.now() - at.getTime() < days * 86_400_000;
+  if (last?.status === "pending" || last?.status === "running" || within(written?.at, HUNCH_STANDS_DAYS)) return null;
+  if ((last?.payload as Record<string, unknown> | undefined)?.another === true && within(last!.at, ANOTHER_HUNCH_DAYS)) return null;
+  const [guest, reading] = await together(() => profileIsGuest(db, profileId), () => hasLiveReading(db, profileId));
+  return guest || reading ? null : upsertProfileHunch(profileId, db, { immediate: true, another: true });
+}
+
 function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
-  options: { immediate?: boolean } = {}): Promise<EnqueueResult> {
-  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true }, idempotencyKey: hunchJobKey(profileId),
+  options: { immediate?: boolean; another?: boolean } = {}): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true, ...(options.another ? { another: true as const } : {}) }, idempotencyKey: hunchJobKey(profileId),
     runAfter: new Date(Date.now() + (options.immediate ? 0 : HUNCH_BURST_MS)), rerunAfterMs: HUNCH_BURST_MS,
     ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
 }
@@ -1577,7 +1598,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       if ((job.payload as Record<string, unknown> | null)?.burst !== true) return dropPoisonPayload(job);
       const provider = await getDefaultModelProvider();
       const { openerWork } = await import('./conversation-replies.js');
-      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork,
+      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork, another: (job.payload as Record<string, unknown>).another === true,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }

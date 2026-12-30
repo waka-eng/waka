@@ -10,7 +10,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApiHunch } from '../src/lib/api';
-import { useGuess } from '../src/lib/guess-turns';
+import { asksForAnother, useGuess, useStood } from '../src/lib/guess-turns';
 import type { LineReaction, LineReactionKind } from '../src/lib/line-reactions';
 
 const ME = '00000000-0000-4000-8000-000000000001';
@@ -22,6 +22,7 @@ const felt = (kind: LineReactionKind, day: number): LineReaction => ({ kind, at:
 let host: HTMLDivElement, root: Root, said: string | null;
 function Home({ row, away = false, now = {} }: { row: ApiHunch | null; away?: boolean; now?: Record<string, LineReaction> }) {
   said = useGuess(row, { scope: ME, away, busy: false, refused: [], feltAt: one => now[one.body] ?? one.reaction ?? null })?.body ?? null;
+  useStood(ME, away ? null : said);
   return null;
 }
 const at = (day: number, hour = 8) => vi.setSystemTime(new Date(2026, 5, day, hour));
@@ -40,3 +41,33 @@ it('a guess they are thinking over gives its place when home is come back to, ne
   expect(await open(2, later), 'the next morning').toBeNull();
   expect(await open(9, later), '"a few days", and it never came').toBe(VOICE);
 });
+it('nobody hears one guess on more than three days: they take turns, of other saves than the last where they can, and are not said again', async () => {
+  const row = heard(guess('g3', VOICE, ['a']), guess('g2', 'She kept the message, so the voice stayed.', ['a']), guess('g1', CALL, ['b']), guess('g0', STALL, ['c']));
+  const days: Array<string | null> = [];
+  for (let day = 1; day <= 14; day += 1) days.push(await open(day, row));
+  expect(days.slice(0, 3)).toEqual([VOICE, VOICE, VOICE]);
+  expect(days.slice(3, 6), 'another about the same save').toEqual([CALL, CALL, CALL]);
+  for (const body of new Set(days.filter(Boolean))) expect(days.filter(said => said === body), body!).toHaveLength(3);
+  expect(days.slice(12), 'an old one came round again').toEqual([null, null]);
+});
+it('three days of the calendar end it too, once there is another; alone it has three of being opened', async () => {
+  const both = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b'])), alone = heard(guess('g2', VOICE, ['a']));
+  await open(1, both); expect(await open(3, both)).toBe(VOICE); expect(await open(12, both)).toBe(CALL);
+  localStorage.clear();
+  for (const day of [1, 5, 12]) expect(await open(day, alone)).toBe(VOICE);
+  expect(await open(13, alone), 'the old sentence a fourth time').toBeNull();
+});
+it('a new guess goes first at once, and keeps its own days', async () => {
+  await open(1, heard(guess('g1', CALL, ['b'])));
+  const newer = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b']));
+  for (const day of [2, 3, 4]) expect(await open(day, newer)).toBe(VOICE);
+  expect(await open(5, newer), 'the one that had a single day').toBe(CALL);
+});
+it('asks for something else only when nothing comes after it, and once a day', async () => {
+  const both = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b'])), alone = heard(guess('g2', VOICE, ['a']));
+  await open(1, both); expect(asksForAnother(ME, both)).toBe(false); expect(asksForAnother(ME, alone)).toBe(false);
+  await open(2, alone); at(3); expect(asksForAnother(ME, both), 'there is one').toBe(false);
+  expect(asksForAnother(ME, alone), 'tomorrow would be empty').toBe(true); expect(asksForAnother(ME, alone)).toBe(false);
+  at(4); expect(asksForAnother(ME, { ...alone, others: undefined }), 'a server from before').toBe(false);
+});
+

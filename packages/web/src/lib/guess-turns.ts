@@ -6,6 +6,11 @@
  * (`readCurrentHunch`), and home chooses, as it does among the lines of a reading
  * (`home-lines`): which day it is, and what was in front of them, only the device knows.
  *
+ * NO GUESS IS FIRST ON MORE THAN THREE DAYS, opened ones, or of the calendar once there is
+ * another. The next is of other saves than the last where it can be. When all of them
+ * have had their days home asks for more (`offerWhatWasSaid`), and with nothing more
+ * it says so, lightly, rather than any of them again.
+ *
  * AS THEY FELT AT IT (`line-reactions`). One that moved them stands its days; one they
  * are thinking over gives its place at once and comes back for one day after them.
  */
@@ -13,24 +18,80 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { ApiHunch } from './api';
 import { placeFor, type LineReaction } from './line-reactions';
+import { lineMark } from './line-mark';
+import { LINE_MET_MS, whenInFront } from './line-met';
 import { openingDay } from './opening-day';
 import { isTheSameSentence } from './same-thought';
 
 /** Every guess of an answer, the one the server would say first. */
 export const guessesOf = (heard: ApiHunch): ApiHunch[] => [heard, ...(heard.others ?? [])];
 
-/** The guess to say first on `day`, or none. Their own words over one stand while the page does. */
-export function guessFirst(heard: ApiHunch | null, day: string, refused: readonly string[] = []): ApiHunch | null {
-  if (!heard) return null;
-  if (heard.old) return heard;
-  const can = guessesOf(heard).filter(row => !isTheSameSentence(row.body, refused));
+/** How many days of opening WAKA a guess stands first, and how many days of the calendar once there is another. */
+const STANDS_DAYS = 3;
+const KEPT = 60;
+export interface Stood { /** The days it was first here, before this one. */ days: readonly string[]; today: boolean }
+const NEVER: Stood = { days: [], today: false };
+type Row = [mark: string, days: string[]];
+type Of = 'guess-stood' | 'pattern-asked';
+const stored = (scope: string, of: Of): Row[] => { try { const rows: unknown = JSON.parse(localStorage.getItem(`waka:${of}:${scope}`) ?? '[]'); return Array.isArray(rows) ? rows.filter(row => Array.isArray(row) && typeof row[0] === 'string' && Array.isArray(row[1])) as Row[] : []; } catch { return []; } };
+/** What stood first here (or was asked, `of`), and on which days. A mark of the words and the days, on this device only. */
+export function stoodHere(scope: string | null, day: string, of: Of = 'guess-stood'): (body: string) => Stood {
+  const rows = new Map(scope ? stored(scope, of) : []);
+  return body => { const days = rows.get(lineMark(body)); return days ? { days: days.filter(on => on < day), today: days.includes(day) } : NEVER; };
+}
+/** It was in front of them for a moment: today is one of its days. */
+export function useStood(scope: string | null, body: string | null, of: Of = 'guess-stood'): void {
+  useEffect(() => {
+    if (!scope || !body) return undefined;
+    return whenInFront(LINE_MET_MS, () => {
+      const rows = stored(scope, of), mark = lineMark(body), today = openingDay(), had = rows.find(row => row[0] === mark)?.[1] ?? [];
+      if (had.includes(today)) return;
+      try { localStorage.setItem(`waka:${of}:${scope}`, JSON.stringify([...rows.filter(row => row[0] !== mark), [mark, [...had, today].slice(-STANDS_DAYS - 1)]].slice(-KEPT))); } catch { /* the next day opens as this one did */ }
+    });
+  }, [scope, body, of]);
+}
+const DAY_MS = 86_400_000;
+const between = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+/** It has had every day it may stand first: three it was opened on. */
+export const hadItsDays = ({ days, today }: Stood): boolean => !today && days.length >= STANDS_DAYS;
+/** Or three of the calendar, which end it once there is another. */
+const isOld = (stood: Stood, day: string) => hadItsDays(stood) || !stood.today && stood.days.length > 0 && between(stood.days[0]!, day) >= STANDS_DAYS;
+const shares = (a: ApiHunch, b: ApiHunch) => a.inspirationIds.some(id => b.inspirationIds.includes(id));
+
+/**
+ * The guess to say first on `day`, or none. In this order: what a reaction keeps; the
+ * newest one written, which has not been first yet; the one that stands, for its days; one
+ * not said yet, of other saves than the last where there is one; one that comes back. One
+ * that has had its days is never said again. Their own words over one stand while the page does.
+ * `short`: there is nothing after it, or it is time for something else already.
+ */
+export function guessTurn(heard: ApiHunch | null, day: string, refused: readonly string[] = [], stood: (body: string) => Stood = () => NEVER): { first: ApiHunch | null; short: boolean } {
+  if (!heard) return { first: null, short: false };
+  if (heard.old) return { first: heard, short: false };
+  const can = guessesOf(heard).filter(row => !isTheSameSentence(row.body, refused)), was = new Map(can.map(row => [row, stood(row.body)]));
   const place = new Map(can.map(row => [row, placeFor(row.reaction, day)])), at = (row: ApiHunch) => Date.parse(row.reaction!.at);
-  const kept = can.filter(row => place.get(row) === 'stays').sort((a, b) => at(b) - at(a));
-  const back = can.find(row => place.get(row) === 'back');
-  if (kept[0]) return kept[0];
-  if (back?.reaction!.days.includes(day)) return back;
-  const newest = can.find(row => row.id === heard.newest && !place.get(row));
-  return newest ?? back ?? can.find(row => place.get(row) !== 'rests') ?? null;
+  const kept = can.filter(row => place.get(row) === 'stays').sort((a, b) => at(b) - at(a)), back = can.find(row => place.get(row) === 'back');
+  if (kept[0]) return { first: kept[0], short: false };
+  if (back?.reaction!.days.includes(day)) return { first: back, short: false };
+  /* One they thought over comes back once, and that was it. */
+  const free = can.filter(row => !place.get(row) && row.reaction?.kind !== 'think' && !hadItsDays(was.get(row)!)), young = free.filter(row => !isOld(was.get(row)!, day));
+  const last = [...can].filter(row => was.get(row)!.days.length).sort((a, b) => was.get(b)!.days.at(-1)! < was.get(a)!.days.at(-1)! ? -1 : 1)[0];
+  const fresh = young.filter(row => !was.get(row)!.days.length || was.get(row)!.today);
+  const rank = (row: ApiHunch) => was.get(row)!.today ? 0 : row.id === heard.newest && fresh.includes(row) ? 1 : row === last ? 2 : (fresh.includes(row) ? 3 : 5) + (last && shares(row, last) ? 1 : 0);
+  const turns = [...young].sort((a, b) => rank(a) - rank(b)), next = turns[0];
+  const first = next ?? back ?? free[0] ?? null;
+  const ends = first === null || isOld(was.get(first)!, day) || was.get(first)!.days.length >= STANDS_DAYS - 1;
+  return { first, short: ends && !turns.some(row => row !== first) };
+}
+export const guessFirst = (...asked: Parameters<typeof guessTurn>): ApiHunch | null => guessTurn(...asked).first;
+
+/** Whether home may ask for something else to say, and that it did: once a day, on a server that knows the asking. */
+export function asksForAnother(scope: string | null, heard: ApiHunch | null): boolean {
+  if (!scope || heard?.others === undefined) return false;
+  const day = openingDay(), key = `waka:guess-another:${scope}`;
+  if (!guessTurn(heard, day, [], stoodHere(scope, day)).short) return false;
+  try { if (localStorage.getItem(key) === day) return false; localStorage.setItem(key, day); } catch { return false; }
+  return true;
 }
 
 /** Which one is the newest written: a new one has landed when this changed. */
@@ -59,7 +120,7 @@ export function useGuess(heard: ApiHunch | null, state: { scope: string | null; 
     ? { ...heard, reaction: feltAt(heard), others: heard.others?.map(row => ({ ...row, reaction: feltAt(row) })) } : heard;
   const key = `${scope}:${day}:${newestGuess(heard)}`, was = held.current;
   const stands = was?.key === key && (busy || !away && !left.current) ? felt && guessesOf(felt).find(row => row.id === was.id && !isTheSameSentence(row.body, refused)) : undefined;
-  const now = stands ?? guessFirst(felt, day, refused);
+  const now = stands ?? guessFirst(felt, day, refused, stoodHere(scope, day));
   if (document.visibilityState !== 'hidden') left.current = false;
   held.current = now && { key, id: now.id };
   return now;

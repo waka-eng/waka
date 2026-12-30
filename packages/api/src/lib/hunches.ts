@@ -13,6 +13,8 @@
 import { profileIsGuest } from './guest-profile.js';
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
+import { paraphrasesRefusedLine } from './person-answers.js';
+import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { isRefused, saidNo, saysItAgain } from './said-no.js';
 import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, lineReactions, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
@@ -50,7 +52,7 @@ export const HUNCH_SAVE_CHARS = 500;
  * memory-included saves, the first `HUNCH_SAVES` with anything to read. One
  * definition for the writer and for whether a read landing asks for a run. */
 async function hunchWindow(db: Pick<Db, 'select'>, profileId: string) {
-  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
+  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
   const materials = await loadSaveMaterials(db, profileId, recent.map(row => row.id));
@@ -88,8 +90,9 @@ async function answeredSince(db: Pick<Db, 'execute'>, profileId: string, mark: s
   return Boolean(row?.answered);
 }
 
-/** What a hunch is written from: the newest saves (typed or not), and what was declined. */
-export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string): Promise<HunchInput | null> {
+/** What a hunch is written from: the newest saves (typed or not), and what was declined. `another`: with nothing new
+    saved, so what was guessed already is also told as said. */
+export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string, another = false): Promise<HunchInput | null> {
   const [profile] = await db.select({ preferredLocale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
   if (!profile) return null;
   /* An image, link or recording saved without typed words is a save like any
@@ -111,6 +114,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const said = (await db.select({ line: saveReactions.line, id: saveReactions.inspirationId }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids))))
     .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)).map(row => row.line).slice(0, HUNCH_SAID);
+  if (another) said.unshift(...(await db.select({ body: hunches.body }).from(hunches).where(eq(hunches.profileId, profileId)).orderBy(desc(hunches.createdAt)).limit(HUNCH_GUESSED)).map(row => row.body));
   for (const save of saves) { const why = whys.get(save.id); if (why) Object.assign(save, { why }); }
   const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
     .from(signalEvidence).innerJoin(signals, eq(signals.id, signalEvidence.signalId))
@@ -146,6 +150,8 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
 
 /** How many of its own lines about these saves a guess is told not to say again. */
 const HUNCH_SAID = 3;
+/** And of its guesses, when another is asked for with nothing new saved. */
+const HUNCH_GUESSED = 6;
 
 /**
  * ONE INSPIRATION, ONE THOUGHT (2026-12-28). With a single one there is
@@ -181,6 +187,8 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   profileId: string; beforeCommit?: (tx: Tx) => Promise<void>;
   /** What the guess's next questions are written from (`conversation-replies.ts`); without it the guess stands alone. */
   openerWork?: OpenerWork;
+  /** Home has said all it has, and nothing new was saved (`anotherGuess`): never one it said before. */
+  another?: boolean;
 }): Promise<'written' | 'skipped'> {
   if (!provider.writeHunch) return 'skipped';
   /* the backstop: a job queued for a first visit (by any path) writes nothing */
@@ -188,13 +196,14 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   // Taken first, before anything this run reads: every later answer is after it.
   const mark = await answerMark(db, input.profileId);
   if (await hasLiveReading(db, input.profileId)) return 'skipped';
-  const material = await loadHunchInput(db, input.profileId);
+  const material = await loadHunchInput(db, input.profileId, input.another);
   if (!material) return 'skipped';
-  const said = await theOneThoughtSaid(db, input.profileId, material);
+  const said = input.another ? null : await theOneThoughtSaid(db, input.profileId, material);
   const wrote = said ? { hunch: said.body, inspirationIds: said.inspirationIds } as HunchResult : await provider.writeHunch(material);
   /* What they said no to, or put right, is not guessed again, here or in other
      words (`said-no.ts`): the next thought of the same call, else no guess. */
-  const no = await saidNo(db, input.profileId), result = [wrote, ...(wrote.others ?? [])].find(draft => !saysItAgain(draft.hunch, no));
+  const no = await saidNo(db, input.profileId), before = input.another ? await db.select({ words: hunches.body }).from(hunches).where(eq(hunches.profileId, input.profileId)).orderBy(desc(hunches.createdAt)).limit(GUESSES_READ) : [];
+  const result = [wrote, ...(wrote.others ?? [])].find(draft => !saysItAgain(draft.hunch, no) && !paraphrasesRefusedLine(draft.hunch, before.map(row => row.words)));
   if (!result) return 'skipped';
   /* Several thoughts in one call, the best marked first (`parseHunchDrafts`,
      2026-12-28); when even that one is under the bar there is no guess. */
@@ -266,6 +275,45 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
     return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks: openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? [], chatId: chats.get(one.id) ?? null, ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
   return { ...view(row), newest: newest?.id ?? null, others: offered.slice(1).map(view) };
 }
+
+/**
+ * ═══ HOME HAS SAID ALL THE GUESSES IT HAS (2026-12-30) ═══ Four things saved in one
+ * sitting are no reading (two sittings are, and that rule stays), and home said the one
+ * guess about them on every day after. So first what WAKA already said of each of these
+ * saves, one at a time and never again to anybody, becomes a guess like any other: it can be
+ * felt at, put right and asked about, and no model is asked. Only when every one of those is
+ * a guess already does it say that a new one has to be written (`enqueueAnotherHunch`).
+ * What is being saved now has its own guess coming.
+ */
+export async function offerWhatWasSaid(db: Db, profileId: string): Promise<'offered' | 'none' | 'not_now'> {
+  if (await profileIsGuest(db, profileId) || await hasLiveReading(db, profileId)) return 'not_now';
+  const window = await hunchWindow(db, profileId);
+  if (!window.length || Date.now() - Math.max(...window.map(row => row.createdAt.getTime())) < SAVED_JUST_NOW_MS) return 'not_now';
+  const { standingThought } = await import('./save-close.js');
+  const [replies, no] = await together(() => db.select({ id: saveReactions.inspirationId, line: saveReactions.line, cites: saveReactions.connectsTo, at: saveReactions.createdAt }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, window.map(row => row.id)), isNull(saveReactions.closerAt))).orderBy(desc(saveReactions.createdAt)), () => saidNo(db, profileId));
+  const held: Array<{ body: string; inspirationIds: string[]; at: Date }> = [];
+  for (const row of replies) {
+    const body = asksOrOffers(row.line) ? null : await standingThought(db, profileId, row.id, { line: row.line, no });
+    if (body) held.push({ body, inspirationIds: [row.id, ...row.cites.filter(id => id !== row.id)], at: row.at });
+  }
+  if (!held.length) return 'none';
+  return db.transaction(async tx => {
+    await lockProfileHunches(tx, profileId);
+    if (await hasLiveReading(tx, profileId)) return 'not_now';
+    const known = (await tx.select({ body: hunches.body }).from(hunches).where(eq(hunches.profileId, profileId))).map(row => row.body);
+    let offered = false;
+    for (const row of held) {
+      if (isTheSameSentence(row.body, known)) continue;
+      known.push(row.body); offered = true;
+      /* Never the newest guess: that is the one written across them. */
+      await tx.insert(hunches).values({ profileId, body: row.body, inspirationIds: row.inspirationIds, status: 'replaced', createdAt: row.at });
+    }
+    return offered ? 'offered' : 'none';
+  });
+}
+/** A save this new still has a guess of its own coming. */
+const SAVED_JUST_NOW_MS = 6 * 3_600_000;
 
 /**
  * WITH ONE INSPIRATION THE EARLY GUESS IS ITS THOUGHT (`theOneThoughtSaid`),

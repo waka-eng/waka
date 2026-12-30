@@ -9,8 +9,9 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { loadHunchInput, readCurrentHunch, writeHunchForProfile } from './hunches.js';
+import { loadHunchInput, offerWhatWasSaid, readCurrentHunch, writeHunchForProfile } from './hunches.js';
 import { setLineReaction } from './line-reactions.js';
+import { enqueueAnotherHunch } from './queue.js';
 import { createHunchRoutes } from '../routes/hunches.js';
 import type { AuthEnv } from './middleware.js';
 import type { HunchInput } from './model-provider.js';
@@ -260,5 +261,49 @@ describe('a guess they are thinking over', () => {
     expect(await readCurrentHunch(db, p.profileId), 'it stands there again').toMatchObject({ body: 'A call you ask about twice is one to write down.', newest: said!.id });
     await t.sql`UPDATE line_reactions SET created_at = now() - interval '8 days'`; await t.sql`UPDATE hunches SET created_at = created_at - interval '8 days'`;
     expect(await readCurrentHunch(db, p.profileId)).toMatchObject({ body: 'A voice goes first, so you hurry to keep it.' });
+  });
+});
+
+/* The same walk: four things saved in one sitting are no reading, and one guess stood on every day after it. */
+describe('home has said all its guesses', () => {
+  const LINES = { slot: 'Maybe the radio slot is a reason to pick one song and mean it.', driver: 'Maybe the bus driver is keeping a promise nobody asked for.' };
+  async function fourthDay() {
+    const p = await person(), db = t.db as never, old = new Date(Date.now() - 4 * 86_400_000);
+    const slot = await save(p.profileId, 'Booked the campus radio slot', null, old), driver = await save(p.profileId, 'Bus driver waves at every other bus', null, old);
+    for (const [id, line] of [[slot, LINES.slot], [driver, LINES.driver]]) await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,created_at) VALUES (${p.profileId},${id!},${line!},${old.toISOString()}::timestamptz)`;
+    await writeHunchForProfile(db, writer('The song and the wave are both for whoever is there.', input => input.saves.map(row => row.id)), { profileId: p.profileId });
+    await t.sql`UPDATE hunches SET created_at = ${old.toISOString()}::timestamptz`;
+    return { ...p, db, slot, driver };
+  }
+  it('what WAKA said of each save takes its turn as a guess, once, for no call', async () => {
+    const p = await fourthDay();
+    expect(await offerWhatWasSaid(p.db, p.profileId)).toBe('offered');
+    const heard = (await readCurrentHunch(p.db, p.profileId))!;
+    expect(heard.body, 'the guess across them is not the newest any more').toContain('whoever is there');
+    expect(heard.others.map(row => [row.body, row.inspirationIds]).sort()).toEqual([[LINES.driver, [p.driver]], [LINES.slot, [p.slot]]].sort());
+    expect(await offerWhatWasSaid(p.db, p.profileId), 'the same two again').toBe('none');
+  });
+  it('offers nothing they refused, nothing while a save is new, and nothing over a reading', async () => {
+    const p = await fourthDay();
+    await offerWhatWasSaid(p.db, p.profileId);
+    const slot = (await readCurrentHunch(p.db, p.profileId))!.others.find(row => row.body === LINES.slot)!;
+    await setLineReaction(p.db, { accountId: p.accountId, profileId: p.profileId, entryId: slot.id, line: slot.body, kind: 'no' });
+    expect(JSON.stringify(await readCurrentHunch(p.db, p.profileId))).not.toContain('radio slot');
+    await save(p.profileId, 'A new thing.');
+    expect(await offerWhatWasSaid(p.db, p.profileId)).toBe('not_now');
+  });
+  it('then one more is asked for, once a week and no more, and it is never one it said before', async () => {
+    const p = await fourthDay(), jobs = () => t.sql`SELECT payload, status FROM background_jobs WHERE type='generate_hunch' AND profile_id=${p.profileId}`;
+    await offerWhatWasSaid(p.db, p.profileId);
+    expect(await enqueueAnotherHunch(p.profileId, p.db)).not.toBeNull();
+    expect(await jobs()).toMatchObject([{ payload: { burst: true, another: true }, status: 'pending' }]);
+    expect(await enqueueAnotherHunch(p.profileId, p.db), 'asked twice').toBeNull();
+    const again = writer(LINES.driver);
+    expect(await writeHunchForProfile(p.db, again, { profileId: p.profileId, another: true })).toBe('skipped');
+    expect(again.writeHunch.mock.calls[0]![0].said).toEqual(expect.arrayContaining(['The song and the wave are both for whoever is there.', LINES.slot]));
+    await t.sql`UPDATE background_jobs SET status='succeeded', updated_at = now() - interval '6 days'`;
+    expect(await enqueueAnotherHunch(p.profileId, p.db), 'a second in one week').toBeNull();
+    await t.sql`UPDATE background_jobs SET updated_at = now() - interval '8 days'`;
+    expect(await enqueueAnotherHunch(p.profileId, p.db)).not.toBeNull();
   });
 });

@@ -24,6 +24,11 @@ export async function fetchHunch(options: ProfileScoped = {}): Promise<ApiHunch 
   return (await getJson<{ hunch: ApiHunch | null }>(scoped("/hunch", options), "Failed to load the hunch")).hunch;
 }
 
+/** Every guess here has had its days: the same answer, with what else can be said now. */
+export async function fetchAnotherHunch(options: ProfileScoped = {}): Promise<ApiHunch | null> {
+  return (await postJson<{ hunch: ApiHunch | null }>(scoped("/hunch/another", options), {}, "Failed to ask for another hunch")).hunch;
+}
+
 export async function answerHunch(id: string, answer: { answer: "yes" } | { answer: "not_quite"; correction: string },
   options: ProfileScoped = {}): Promise<void> {
   await postJson(scoped(`/hunch/${encodeURIComponent(id)}/answer`, options), answer, "Failed to answer the hunch");
