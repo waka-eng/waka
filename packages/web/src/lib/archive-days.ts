@@ -7,10 +7,8 @@
  * inspirations."
  *
  * So the archive is grouped by the calendar the person lives in (their own
- * clock, not the server's), newest first, and each month carries a strip of
- * day lights. A light says only that something was kept that day and, in
- * two or three steps of brightness, roughly how much. It never says how many:
- * states render, numerals never.
+ * clock, not the server's), newest first. How much a day holds is seen in the
+ * day itself and never said: states render, numerals never.
  */
 
 /** The rows this reads: anything with a capture moment. */
@@ -73,20 +71,6 @@ export function archiveMonths<T extends Dated>(rows: readonly T[], now = Number.
     day.rows.push(row);
   }
   return months;
-}
-
-/**
- * HOW BRIGHT A DAY BURNS, in three steps and never a number. One save is a
- * light; two is a brighter one; three or more is the brightest the strip
- * draws. Absolute rather than relative to the busiest day: the strip is read
- * a month at a time, and a quiet month should not light up just because it
- * was quiet everywhere.
- */
-export function lightLevel(count: number): 0 | 1 | 2 | 3 {
-  if (count <= 0) return 0;
-  if (count === 1) return 1;
-  if (count === 2) return 2;
-  return 3;
 }
 
 /**

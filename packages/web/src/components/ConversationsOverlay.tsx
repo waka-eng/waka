@@ -400,8 +400,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               Founder: "chat and inspirations should have same look and feel
               and workflow and experience."
 
-              The same thread, drawn by the same `ThreadDay`: the day at the
-              left, its light on the line, each chat one card
+              The same thread, drawn by the same `ThreadDay`: the day
+              over its rows, each chat one card
               (`.waka-thread-row`), an earlier month named where it begins
               (`.waka-days-month-mark`). "Every single text and design
               component must earn its place ... consistent across entire
@@ -422,7 +422,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                 {month.name ? <h3 className="waka-days-month-mark">{month.name}</h3> : null}
                 <div className="waka-days-thread">
                   {month.days.map((day) => (
-                    <ThreadDay key={day.key} label={day.label} count={day.rows.length} today={day.today} level={month.name ? 4 : 3}>
+                    <ThreadDay key={day.key} label={day.label} level={month.name ? 4 : 3}>
                       {day.rows.map((row) => (
                         <ChatRow key={row.id} locale={locale} lead={lead(row)} rest={rest(row)} clock={clock(row, locale)}
                           going={going === row.id} failed={failed === row.id}

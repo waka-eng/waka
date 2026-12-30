@@ -5647,6 +5647,22 @@ A recording keeps its row, because nobody can read a recording. Somebody who can
 **Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
 in one column, and no telling who is speaking.
 
+### Law 5 and Law 6, again: a page of theirs is theirs to look at (2026-12-30)
+
+Founder, of an opened inspiration: "못생겼고 헷갈림". The page it is opened from
+had the same fault. The date, a light and a line took the left third of a phone,
+so every card was squeezed; a picture was a stamp in the corner of a mostly empty
+card, and a screenshot lost its heading. Now the day is a small line over what it
+holds, the cards take the column, one picture fills its card's side, several share
+the width, and one alone has no card round it. A frame's height is set before the
+picture comes; a picture is cut at the foot, never at a heading or a face; an
+upright one alone stands narrower, whole at the top. The past chats wear the same
+days (Law 3). The page says its one name, small, in the middle, and 내 카드 is back
+inside the margin. On a laptop the column is the past chats' own (560): on 1040 one
+line beside a picture left most of its card empty. REPLACES the light and the line of "C · Days" (2026-11-30); its
+days and their order stay. **Prediction:** any other list that spends width on a
+mark beside the thing instead of on the thing.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -117,9 +117,11 @@ it('answers a pointer with light, only where there is one', () => {
 });
 
 it('lets a photo with no words be its own card, side by side, from 641px up', () => {
-  const at = css.indexOf('.waka-days-saves { flex-flow: row wrap; }');
-  expect(css.slice(0, at).trimEnd().endsWith('@media (min-width: 641px) {')).toBe(true);
-  expect(css.slice(at, at + 900)).toMatch(/li:has\(> \.waka-days-save--picture\):not\(:has\(\.waka-days-words\)\) \{ flex: 0 0 auto; \}/);
+  /* 2026-12-30: on every width it is its own card; from 641px up it keeps its own width too. */
+  expect(css).toMatch(/\[data-shape="alone"\] > \.waka-list-row\.waka-thread-row\.waka-days-save \{ padding: 0; background: none; \}/);
+  const at = css.indexOf('.waka-days-saves > li[data-shape="alone"] { flex: 0 0 auto; }');
+  expect(at).toBeGreaterThan(0);
+  expect(css.lastIndexOf('@media', at)).toBe(css.lastIndexOf('@media (min-width: 641px) {', at));
 });
 
 it('gives the small Public word a name no part of the public page has, and the page no rules to undo it', () => {

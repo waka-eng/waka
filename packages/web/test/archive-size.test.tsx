@@ -215,8 +215,8 @@ describe("the size of the archive, said in light", () => {
     expect(await doorText()).toBe("");
     expect(host!.querySelectorAll(".waka-list-row").length).toBeGreaterThan(0);
     /* 2026-12-26: the strip of dots above a month is gone (founder: "Every
-       single text and design component must earn its place"); how much was
-       kept is each day's own light on the thread. */
-    expect(host!.querySelector(".waka-days-knot"), "a day's light is the archive's size").not.toBeNull();
+       single text and design component must earn its place"); 2026-12-30: so are
+       the lights beside the days. How much was kept is the rows themselves. */
+    expect(host!.querySelector(".waka-days-knot, .waka-days-strip"), "a mark for how much came back").toBeNull();
   });
 });
