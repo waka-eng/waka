@@ -24,9 +24,10 @@ import { fetchConversation, fetchConversationReply, fetchLastTalk, listConversat
 import { talkedWhen } from '../src/lib/last-talk';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: '00000000-0000-4000-8000-0000000000a1', profileId: 'viewer', text: 'Whoever leaves last turns off the lights', createdAt: '2026-12-20T00:00:00.000Z' }] as never[], groups: [] as never[] }));
+const GUESS = vi.hoisted(() => ({ now: null as { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks: string[] } | null }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(), fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
-vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []) }));
+vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => GUESS.now) }));
 vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(), fetchLastTalk: vi.fn(), listConversations: vi.fn(), fetchConversation: vi.fn(), fetchConversationReply: vi.fn() }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -105,6 +106,15 @@ it('with something saved, no thought yet and no talk before, says so and hands i
   await chat();
   expect(says()).toBe('I haven’t found anything to say yet. Would you start?');
   expect(ways()).toHaveLength(0);
+});
+
+it('a new chat opens on the guess home says, also with no question under it', async () => {
+  GUESS.now = { id: 'h1', body: 'You notice who stays to the end.', inspirationIds: ['00000000-0000-4000-8000-0000000000a1'], status: 'pending', asks: [] };
+  onTestFinished(() => { GUESS.now = null; });
+  await arrive(null, false);
+  expect(world!.container.querySelector('.jar-char-bubble')?.textContent).toContain('You notice who stays to the end.');
+  await chat();
+  expect(world!.container.querySelector('.waka-over--talk')?.textContent).toContain('You notice who stays to the end.');
 });
 
 it('is today, yesterday or before by the day it is for them, which begins at four', () => {

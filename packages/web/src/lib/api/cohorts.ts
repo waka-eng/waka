@@ -350,6 +350,12 @@ export function readReadingTotals(groupId: string, signal?: AbortSignal): Promis
   return getJson<Record<keyof ApiReadingTotals, number | null>>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal).then(toldOnly);
 }
 
+/** What stayed of a program, counted once when the question has closed; null: too few to tell. */
+export type ApiProgramMonthOn = { state: "early" | "too_few" } | ({ state: "counted"; countedAt: string } & Record<"asked" | "answered" | "did" | "still" | "quiet" | "neverOpened", number | null>);
+export function readProgramMonthOn(groupId: string, signal?: AbortSignal): Promise<ApiProgramMonthOn> {
+  return getJson<ApiProgramMonthOn>(apiPath(`/groups/${encodeURIComponent(groupId)}/month-on`), "Could not read the totals", signal);
+}
+
 /* ── A principle its owner put in the cohort (goal `principles-find-people`, phase 5) ── */
 
 /** The wording of the yes asked at the moment of sharing (`principleCohortAsk`); the server refuses any other. */

@@ -15,6 +15,10 @@ import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/c
 import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
 import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
+import { BroughtBack } from '../components/BroughtBack';
+import { WhatStayed } from '../components/WhatStayed';
+import { WeekBack } from '../components/WeekBack';
+import { useBroughtBack, useBroughtShown } from '../lib/brought-back';
 import { isBroadcastSetAside, notifyBroadcastFeedChanged, setAsideBroadcast, useBroadcastFeed } from '../lib/use-together-door';
 import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
@@ -1223,7 +1227,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
   /** Counts the saves said, so each "Saved" has its own stay. What follows it is `lib/kept-lines`. */
   const [keptSaves, setKeptSaves] = useState(0);
-  type CompanionPrompt = 'reading' | 'broadcast' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'last-night' | 'refused' | `line:${string}`;
+  type CompanionPrompt = 'reading' | 'broadcast' | 'back' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'last-night' | 'refused' | `line:${string}`;
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -2063,6 +2067,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     cohort.seats.length > 0,
   );
   const leadSharedItem = atWall.kind === 'self' && !offline && !stillDays ? broadcastFeed.shared.find((item) => !item.own) ?? null : null;
+  /* ONE OF THEIR OWN, BROUGHT BACK (2026-12-29; `components/BroughtBack`): on the dot
+     behind the first. Opening home is always the first line (founder, 2026-12-29), so it
+     never comes up by itself, and it is not counted as seen until they are at it. It does
+     not wait for a reading: an evening happens once. */
+  const brought = useBroughtBack(atWall.kind === 'self' && !offline && !stillDays ? storageScope?.profileId ?? null : null, atNowView);
+  const bringsBack = Boolean(brought);
   const screenOffer = useHomeScreenOffer(), screenWay = useHomeScreenWay();
   const offersHomeScreen = Boolean(screenOffer) && !stillDays && atWall.kind === 'self' && !offline
     && (hasLead || keptStands.some(row => row.moment?.kind === 'thought' || row.moment?.kind === 'link'));
@@ -2092,11 +2102,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
     const next = says.filter(row => !row.after).map(keptKey);
     if (refused) return ['refused', ...next];
-    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(asksFirst ? ['review' as const] : keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(saysLastNight ? ['last-night' as const] : []), ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
+    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(asksFirst ? ['review' as const] : keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...(bringsBack ? ['back' as const] : []), ...next, ...(saysLastNight ? ['last-night' as const] : []), ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []),
       ...says.filter(row => row.after).map(keptKey), ...(visits ? ['visit' as const] : []), ...(asksPrinciple ? ['asked' as const] : []),
-      ...(canOfferReview && !asksFirst ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : []), ...(offersNotices ? ['notices' as const] : [])];
-  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, asksFirst, offersHomeScreen, offersNotices, offersFilm, saysLastNight, stillDays]);
+      /* One question about something of theirs at a time. */
+      ...(canOfferReview && !asksFirst && !bringsBack ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : []), ...(offersNotices ? ['notices' as const] : [])];
+  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, asksFirst, offersHomeScreen, offersNotices, offersFilm, saysLastNight, stillDays, bringsBack]);
   const defaultPrompt =
     promptLines[0] === 'broadcast' && leadSharedItem && isBroadcastSetAside(promptScope, leadSharedItem.id)
       ? (promptLines.find((kind) => kind !== 'broadcast') ?? promptLines[0]!)
@@ -2104,6 +2115,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? defaultPrompt : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
+  useBroughtShown(brought, companionPrompt === 'back' && atNowView && !mouthOpen && !charSay && !reviewing);
   /* Broadcasted inspirations are Home's resting line until the person moves off
      that exact lead item. Returning from Saves restores it before paint; a new
      lead item from a later broadcast surfaces once without interrupting kept
@@ -2142,7 +2154,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      still opens the sitting. */
   /* Its page is over it, not instead of it: the question is still waiting there. */
   const asksHere = companionPrompt === 'review' && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing;
-  const askingBroadcast = companionPrompt === 'broadcast' && Boolean(leadSharedItem) && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing && !charSay;
+  /* The glasses, for a question that is not the review's card: a broadcast's, and one of their own brought back. */
+  const askingBroadcast = companionPrompt === 'back' && atNowView || companionPrompt === 'broadcast' && Boolean(leadSharedItem) && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing && !charSay;
   const asking = reviewing || asksHere;
   const viewOpen = viewNavigation.view?.open ?? null;
   /* The rules (and the fourth case, offline: the link is dropped) live in
@@ -2787,13 +2800,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   useEffect(() => {
     /* A pair to find is being remembered over, and a question thought about: both wait as long as they do.
        So does a line being taken as a picture: it is what they are looking at. */
-    if (companionPrompt === 'reading' || companionPrompt === 'broadcast' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'notices' || companionPrompt === 'film' || companionPrompt === 'last-night' || companionPrompt === 'refused' || !atNowView || reviewing || picturing) return;
+    if (companionPrompt === 'reading' || companionPrompt === 'broadcast' || companionPrompt === 'back' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'notices' || companionPrompt === 'film' || companionPrompt === 'last-night' || companionPrompt === 'refused' || !atNowView || reviewing || picturing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
         const held = [...document.querySelectorAll('.jar-char-bubble')]
           .some(bubble => bubble.matches(':hover') || bubble.contains(document.activeElement));
-        if (held) { arm(); return; }
+        /* Nor in the middle of a press: another line is on its way, and the first one flashed up before it. */
+        if (held || dissolveTimer.current !== null) { arm(); return; }
         setCharSay('');
         promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
         setPromptChoice(promptChoiceRef.current);
@@ -12270,6 +12284,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 </button>
               </span>
             </div>
+          ) : null}
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'back' && brought ? (
+            brought.back.kind === 'week' ? <WeekBack brought={brought} profileId={storageScope?.profileId ?? ''} locale={locale} onOver={() => creatureSpeaks('reading')} />
+              : brought.back.kind === 'stayed' || brought.back.kind === 'alone' ? <WhatStayed brought={brought} locale={locale} onNew={openMouth} />
+              : <BroughtBack brought={brought} locale={locale} onOver={() => creatureSpeaks('reading')} />
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'refused' && refused ? (
             <div className="jar-char-bubble" data-refused data-jar-chrome="1" data-jar-interactive="1">

@@ -85,6 +85,15 @@
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
 @media (max-height: 610px) { [data-larger] .waka-feel-says { font-size: min(var(--t-body), 15px); } }
 
+/* MEASURED at 320x568: three answers took two rows, and the save bar was over the second, so it could not be
+   pressed. Up to three stand on one row there, and where the text is larger; a long one takes two lines of its own. */
+@media (max-width: 359px) {
+  .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { flex-wrap: nowrap; gap: 0 var(--sp-4); }
+  .waka-under-acts > .jar-char-bubble-acts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .jar-char-bubble-act { padding-inline: var(--sp-8); }
+}
+[data-larger] .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { flex-wrap: nowrap; gap: 0 var(--sp-4); }
+[data-larger] .waka-under-acts > .jar-char-bubble-acts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .jar-char-bubble-act { padding-inline: var(--sp-8); }
+
 /* A page that is not home keeps the same place in its own flow, after WAKA. */
 .waka-under-flow { position: relative; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
 .waka-under-flow:empty { display: none; }

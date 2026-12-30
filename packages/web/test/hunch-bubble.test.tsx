@@ -166,13 +166,6 @@ it('leads on with their next question on its page, and a press opens the chat on
 /* CODE REVIEW, 2026-11-26: the first save asked once, before the job had
    written anything, and the hunch never showed until another save or a
    reload. A save keeps asking while the job writes. */
-it('a new chat opens on the guess home says, also when nothing is asked of it', async () => {
-  HUNCH.now = { ...HUNCH.now!, asks: [] };
-  world = await mountWorld(FACTS); await settle();
-  expect(bubble()).toContain('about leaving somewhere');
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-chat')!.click()); await settle();
-  expect(world.container.querySelector('.waka-over--talk')?.textContent).toContain('about leaving somewhere');
-});
 it('shows the hunch that lands a few seconds after a save', async () => {
   HUNCH.now = null;
   world = await mountWorld(FACTS); await settle();

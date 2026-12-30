@@ -46,11 +46,9 @@ import { createPortal } from "react-dom";
 
 import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, readWeekOffer, readWeekReading, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
-import { textLang } from "../lib/text-lang";
-import { BreathWords } from "./BreathWords";
 import { Companion } from "./Companion";
 import { LinePage } from "./LinePage";
-import { BubbleOf, fromRow, wordsOpen } from "./ReadingBubbleText";
+import { WeekLine } from "./WeekLine";
 import { CREATURE_PRESENT } from "../character/sizes";
 
 type Ask = "idle" | "reading" | "too_few" | "unavailable";
@@ -187,9 +185,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
             )}
           </span>
         ) : line === "tonight" && tonight ? (
-          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} trouble={answered.said("tonight")} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
+          <WeekLine key={tonight.id} kind="tonight" said={tonight} locale={locale} trouble={answered.said("tonight")} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
         ) : reading ? (
-          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} trouble={answered.said("week")} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
+          <WeekLine key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} trouble={answered.said("week")} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
         ) : null}
       </div> : null}
       <span className="waka-ground-being"><Companion size={CREATURE_PRESENT} glasses={waiting} thinking={waiting} flareKey={arrived?.nth ?? 0} /></span>
@@ -209,35 +207,5 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
     {from && onBack && (opened || !known) ? createPortal(<LinePage key={line} arrives content={opened && { id: opened.id, line: opened.body, saves: opened.saves.map((save) => ({ id: save.id, words: save.text })) }}
       locale={locale} onOpen={(id) => onOpenSave?.(id, line)} gesture={line} onBack={onBack} />, document.body) : null}
     </>
-  );
-}
-
-/** One line about the student, the saves it rests on, and their answer to it, in the bubble's form. */
-function Said({ kind, said, arriving = false, locale, trouble, onAnswer, onFrom }: { trouble: Parameters<typeof t>[1] | null; onFrom?: () => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
-  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const { verdict, novelty } = said;
-  const act = "jar-char-bubble-act", quiet = `${act} ${act}--quiet`;
-  /* Nothing answered: the yes leads. Answered: the one they gave is in ink. */
-  const ink = (mine: ApiWeekVerdict) => (verdict ? verdict === mine : mine === "true") ? act : quiet;
-  const second = (verdict === "true" || verdict === "partly") && !novelty;
-  const answers = second ? (
-    <BubbleActs>
-      <button type="button" className={quiet} data-act="knew" aria-pressed={false} onClick={() => onAnswer(verdict!, "knew")}>{say("backKnew")}</button>
-      <button type="button" className={quiet} data-act="new" aria-pressed={false} onClick={() => onAnswer(verdict!, "new")}>{say("backNew")}</button>
-    </BubbleActs>
-  ) : (
-    <BubbleActs>
-      <button type="button" className={ink("true")} data-act="yes" aria-pressed={verdict === "true"} onClick={() => onAnswer("true", null)}>{say("worldClaimTrue")}</button>
-      <button type="button" className={ink("partly")} data-act="partly" aria-pressed={verdict === "partly"} onClick={() => onAnswer("partly", null)}>{say("backPartly")}</button>
-      <button type="button" className={ink("not_true")} data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => onAnswer("not_true", null)}>{say("backNotMe")}</button>
-    </BubbleActs>
-  );
-  return (
-    <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>
-      <BubbleOf open={fromRow(locale, said.saves.length ? onFrom : undefined)}>{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</BubbleOf>
-      <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)} {...wordsOpen(said.saves.length ? onFrom : undefined)}><BreathWords text={said.body} /></span>
-      {answers}
-      {trouble ? <span className="jar-char-bubble-reading" role="status" data-answer-waits>{say(trouble)}</span> : null}
-    </span>
   );
 }
