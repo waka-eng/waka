@@ -335,7 +335,7 @@ export async function openWritingPage(container: HTMLElement): Promise<void> {
   await act(async () => door.click());
 }
 
-export async function mountWorld(facts: WorldFacts, options: { still?: boolean; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
+export async function mountWorld(facts: WorldFacts, options: { still?: boolean | null; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
   const { default: HomePage } = await import("../../src/pages/Home");
   const { AuthProvider } = await import("../../src/lib/auth-context");
   /* Every page home opens is in hand before anyone presses, as it is for a
@@ -343,7 +343,7 @@ export async function mountWorld(facts: WorldFacts, options: { still?: boolean; 
   await (await import("../../src/components/home-pieces")).fetchLatePieces();
 
   /* Nobody here waits to hear whether home may ask (`still-days`), unless a test says so. */
-  (await import("../../src/lib/still-days")).heardStill(VIEWER_ID, options.still ?? false);
+  if (options.still !== null) (await import("../../src/lib/still-days")).heardStill(VIEWER_ID, options.still ?? false);
 
   installRandom();
   const step = installClock();

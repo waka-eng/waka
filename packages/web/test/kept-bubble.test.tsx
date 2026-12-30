@@ -49,6 +49,9 @@ import { IDBFactory } from 'fake-indexeddb';
    back while WAKA thinks, which `last-words-home.test.tsx` holds. */
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }, ...[2, 3, 4].map(daysAgo => ({ id: `before-${daysAgo}`, text: `One from before, ${daysAgo}`, daysAgo }))] }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
+/* Whether home may ask: no, unless the save said that they do not want to live. */
+const STILL = vi.hoisted(() => ({ is: false }));
+vi.mock('../src/lib/api/still', () => ({ fetchStill: vi.fn(async () => STILL.is) }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   /* "SCREENSHOT" stands in for a picture saved with no words of its own:
@@ -420,9 +423,9 @@ it('says it is thinking while a thought is still being written, for a minute at 
 describe('the way to somebody who answers', () => {
   const calls = () => [...page()!.querySelectorAll<HTMLElement>('.waka-there li')].map(one => one.querySelector('a, strong')!.textContent);
   const shown = async (help: 'any' | 'now', locale?: string) => {
-    OWNER.preferredLocale = locale; onTestFinished(() => { OWNER.preferredLocale = undefined; forgetStill(); });
+    OWNER.preferredLocale = locale; onTestFinished(() => { OWNER.preferredLocale = undefined; STILL.is = false; forgetStill(); });
     vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', help, still: true });
-    world = await mountWorld(FACTS); await settle(); await saveWords('I wish I would not wake up.', locale ? '영감 저장' : undefined); await settle(50, 6);
+    world = await mountWorld(FACTS); await settle(); STILL.is = true; await saveWords('I wish I would not wake up.', locale ? '영감 저장' : undefined); await settle(50, 6);
   };
   it('is one quiet row under "Saved", which does not go while it is read; nothing opens by itself and nothing is recorded', async () => {
     await shown('any');

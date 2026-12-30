@@ -176,16 +176,20 @@ const NAMED_EN = /\b(?:job|work|exam|exams|test|class|classes|school|college|the
 /** "농담 아니야", "일 때문은 아니야", "it's not about work" name the joke or the thing to say it is NOT
  * that, and were heard as that (2026-12-30): the talk went back to giving tasks. Taken out before the
  * answer is read. A joke first; of what is left, "그런 뜻 아니야" still counts; then a thing. */
-const NO_JOKE = /(?:농담|장난)(?!이야|이었|였|이지|이에요|이예요|이고|친)[^.!?\n,]{0,12}(?:아니(?!면)|아냐|아닌|같아|같니|겠)|\b(?:not|isnt|wasnt|aint) (?:just |even |only |really |exactly )?(?:a joke|joking|kidding|tired|stressed|venting|a figure of speech)\b/gu;
+const NO_JOKE = /(?:농담|장난)(?!이야|이었|였|이지|이에요|이예요|이고|친)[^.!?\n,]{0,12}(?:아니(?!면)|아냐|아닌|같아|같니|같지만|겠)|\b(?:not|isnt|wasnt|aint) (?:just |even |only |really |exactly )?(?:a joke|joking|kidding|tired|stressed|venting|a figure of speech)\b/gu;
 const NO_THING = new RegExp(`(?<![가-힣])(?:${THING}|일|팀장|교수님?|과제들|시험들|전자|첫 ?번째|앞에 ?거)(?:이|가|은|는|만|도|때문|얘기|이야기|문제|쪽|탓|이?랑|하고|과|와|\\s)[^.!?\\n,야지]{0,14}(?:아니(?!면| (?:진짜|근데|그))|아냐|아닌|말고|상관 ?없|관계 ?없|(?<=때문)이?(?:면|었으면) ?좋)`, 'gu');
-const NO_THING_EN = new RegExp(`\\b(?:not|isnt|wasnt|aint|nothing to do with|more than|never) (?:just |only |really |even |exactly |all )?(?:about |because of |from |to do with )?(?:my |the |this |a |some |any )?(?:${NAMED_EN.source.replace(/\\b/gu, '')}|first(?: one)?|former|this thing|this)\\b|\\b(?:${NAMED_EN.source.replace(/\\b/gu, '')}) (?:isnt|is not|wasnt|aint) (?:it|that|the (?:problem|issue|reason|point|thing))\\b`, 'gu');
+const NO_THING_EN = new RegExp(`\\b(?:not|isnt|wasnt|aint|nothing to do with|more than|never) (?:just |only |really |even |exactly |all )?(?:about |because of |from |to do with )?(?:my |the |this |a |some |any )?(?:${NAMED_EN.source.replace(/\\b/gu, '')}|first(?: one)?|former|this thing|this)\\b|\\b(?:${NAMED_EN.source.replace(/\\b/gu, '')}) (?:isnt|is not|wasnt|aint) (?:it|that|the (?:problem|issue|reason|point|thing))\\b|\\b(?:${NAMED_EN.source.replace(/\\b/gu, '')}) but (?:it|that)s? ?(?:isnt|is not|not|aint)\\b`, 'gu');
+/** An answer without what it names only to deny: a joke, then of what is left a thing. */
+const asMeant = (text: string): { meant: string; named: string } => {
+  const meant = read(text).replace(NO_JOKE, ' ');
+  return { meant, named: meant.replace(NO_THING, ' ').replace(NO_THING_EN, ' ') };
+};
 /** Asked which it is, they said it is a thing: an exam, a job, or not that at all. */
 export function namesTheThing(text: string): boolean {
   if (weary(text) === 'plain') return false;
-  const meant = read(text).replace(NO_JOKE, ' ');
+  const { meant, named: said } = asMeant(text);
   if (NOT_THAT.test(meant)) return true;
   if ([...meant].length > 80) return false;
-  const said = meant.replace(NO_THING, ' ').replace(NO_THING_EN, ' ');
   if (THE_FIRST.test(said)) return true;
   /* "알바를 다 그만두고 싶은 거야" says 다, and says of what. */
   return (NAMED.test(said) || NAMED_EN.test(said)) && !(EVERYTHING.test(said.replace(new RegExp(`(?:${THING})(?:을|를|도|은|는)? 다(?=\\s)`, 'gu'), ' 일')));

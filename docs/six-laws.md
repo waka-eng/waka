@@ -5288,13 +5288,16 @@ does not ask. An organizer who tries to seat two such people reads the reason an
 
 **And after it, home went on (2026-12-29).** Somebody wrote of not wanting to go on, to WAKA or in
 a save, and home asked for screenshots, offered "오늘 할 것 하나 고르기" and played "내 얘기 같아요?". That day
-and the next it asks for nothing: a thought may stand with nothing under it, or WAKA is simply there.
-The server says only that it is so, never why, and stores nothing (`still-days`). In that talk no
+and the next it asks for nothing: a thought may stand with nothing under it, and WAKA says that it is here.
+Only the server says that it is so, never why, and it stores nothing (`still-days`). **And only where it
+was said plainly, by them, here**: a novel about why people live and a job somebody is tired of had
+quieted home too, and so had an old talk opened again. **Look next** wherever one word of theirs, read by
+a list, changes what a whole surface does: whose word, how sure, how long ago, and how they get out. In that talk no
 "저장" stands beside their words. And the other way round, dough is not a death: "반죽은", "호박죽은",
 "폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain.
 Whatever a talk is opened from (a thought, shown alone or not, a principle, a guess, a sentence about a
 save) is asked whether such a save is behind it, also one nobody who writes is handed, and then the talk
-starts by hearing it (`wearyBehind`). A new chat brings no thought those two days: it is empty, WAKA is there.
+starts by hearing it (`wearyBehind`); behind a thing they count as they do for home, theirs and of these two days. A new chat brings no thought those two days: it is empty, WAKA is there.
 
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 

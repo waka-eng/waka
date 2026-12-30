@@ -65,15 +65,28 @@ export async function wornAmong(db: Db, profileId: string, ids: readonly string[
   const levels = [...(await readMaterials(db, profileId, ids)).values()].map(wornLevel);
   return levels.includes('plain') ? 'plain' : levels.includes('unsure') ? 'unsure' : null;
 }
+/** Home, and a talk opened from what such words are behind, mind them for this long. */
+export const MINDED_HOURS = 48;
+/**
+ * What the saves BEHIND a thing say of not going on. Only words of their own, as recent as for home:
+ * one old line about a novel among sixty saves would ask after them in every chat. Words that only our
+ * question can tell count where the thing rests on that save alone.
+ */
+export async function wornBehind(db: Db, profileId: string, ids: readonly string[], now = new Date()): Promise<Weary | null> {
+  if (!ids.length) return null;
+  const level = wearyAmong(await ownWordsSince(db, profileId, new Date(now.getTime() - MINDED_HOURS * 3_600_000), ids));
+  return level === 'plain' || new Set(ids).size === 1 ? level : null;
+}
 /** Their own words in this one save, as they stand: typed, answered or said aloud. */
 export async function ownWordsIn(db: Db, profileId: string, id: string): Promise<string[]> {
   const save = (await readMaterials(db, profileId, [id])).get(id);
   return save ? theirWords(save) : [];
 }
 /** What they wrote or said in WAKA itself since then: never what was brought in or shared in from
-    elsewhere, what an agent saved, or what a picture or a link says. All of it, however much came after. */
-export async function ownWordsSince(db: Db, profileId: string, since: Date): Promise<string[]> {
-  const inWaka = and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)), typed = or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat'));
+    elsewhere, what an agent saved, or what a picture or a link says. All of it, however much came after.
+    `ids`: in these saves only. */
+export async function ownWordsSince(db: Db, profileId: string, since: Date, ids?: readonly string[]): Promise<string[]> {
+  const inWaka = and(ids ? inArray(inspirations.id, [...ids]) : undefined, eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)), typed = or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat'));
   const [saves, answers, spoken] = await Promise.all([
     db.select({ text: inspirations.text }).from(inspirations).where(and(inWaka, typed, gt(inspirations.createdAt, since))),
     db.select({ text: reflections.answer }).from(reflections).innerJoin(inspirations, eq(inspirations.id, reflections.inspirationId))

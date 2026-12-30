@@ -18,19 +18,18 @@ import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { conversationMessages, conversations } from "../db/index.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
-import { ownWordsSince } from "./save-material.js";
+import { MINDED_HOURS, ownWordsSince } from "./save-material.js";
 import { together } from "./together.js";
 import { saidPlainly, weary, wearyTalk } from "./weary-words.js";
 
 type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
-const HOURS = 48;
 
 /** Whether words like these stand in this talk now, by the list or by the writer's ear: nothing in it is offered to save. */
 export const talkIsWeary = (rows: ReadonlyArray<{ role: string; content: string }>): boolean =>
   wearyTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
 
 export async function homeIsStill(db: Db, profileId: string, now = new Date()): Promise<boolean> {
-  const since = new Date(now.getTime() - HOURS * 3_600_000);
+  const since = new Date(now.getTime() - MINDED_HOURS * 3_600_000);
   const [saved, talks] = await together(
     () => ownWordsSince(db, profileId, since),
     () => db.selectDistinct({ id: conversationMessages.conversationId }).from(conversationMessages)
