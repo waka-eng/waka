@@ -16,6 +16,7 @@
  * no save holds. A line that fails is asked for once more. Then silence,
  * which is a valid evening.
  */
+import { borrowsFeeling } from './borrowed-feeling.js';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
 import { inspirations, profiles, tonightLines, type TonightLineTrace } from '../db/index.js';
@@ -85,6 +86,7 @@ export function judgeTonightLine(result: TonightLineResult, saves: SaveMaterial[
   const words = own.map((save) => ({ ref: save.id, words: saveGround(save) }));
   if (restatesOneSave(gated.line, words)) return { refused: 'restates_one_save' };
   if (inventedSpecifics(gated.line, words).length) return { refused: 'factual_invention' };
+  if (borrowsFeeling(gated.line, own.map(saveGround))) return { refused: 'borrowed_feeling' };
   /* shown under the line: only a save the line really speaks of */
   const spoken = new Set(saveShares(gated.line, words).filter((row) => row.share > 0).map((row) => row.ref));
   return { line: gated.line, inspirationIds: [home.id, ...others.filter((id) => gated.connectsTo.includes(id) || spoken.has(id))] };
