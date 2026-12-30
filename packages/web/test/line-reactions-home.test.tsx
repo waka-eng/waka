@@ -18,6 +18,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { forgetChatSubjects } from '../src/lib/chat-subjects';
 import { noteTried } from '../src/lib/note-tried';
 import { forgetStill, wordsChanged } from '../src/lib/still-days';
+import { heardResting } from '../src/lib/resting';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 
@@ -155,6 +156,25 @@ it('the early guess is felt by the same five, and one they said no to is not sai
   await feel('no'); expect(line()).toBe(STATE.hunch.body);
   await press(row()); await settle(2); await act(async () => { document.querySelector('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3);
   expect(line()).not.toBe(STATE.hunch.body);
+});
+/* A PROGRAM'S MONTH IS USED UP (2026-12-30, `lib/resting`): home said that it was still reading. */
+describe('while WAKA rests', () => {
+  const RESTS = 'WAKA is resting for a while.\nEverything you saved is here.';
+  afterEach(() => { heardResting(VIEWER_ID, false); });
+  it('home says so where it would otherwise say that it is reading, and not before', async () => {
+    STATE.reading = false; world = await mountWorld(FACTS); await settle();
+    const before = all('.jar-char-bubble')[0]?.textContent; expect(before).toBeTruthy(); expect(before).not.toBe(RESTS);
+    await act(async () => { heardResting(VIEWER_ID, true); }); await settle();
+    expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([RESTS]);
+  });
+  it('a thought already written still stands, and comes first', async () => {
+    heardResting(VIEWER_ID, true); world = await mountWorld(FACTS); await settle();
+    expect(line()).toBe(LINE); expect(document.body.textContent).not.toContain('WAKA is resting');
+  });
+  it('and in the quiet days it says that it is here, and nothing else', async () => {
+    STATE.reading = false; heardResting(VIEWER_ID, true); API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: true }); await settle();
+    expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]);
+  });
 });
 /* THEY SAID THAT THEY DO NOT WANT TO LIVE (`lib/still-days`): only the server says so, and never why. */
 describe('that day and the next', () => {

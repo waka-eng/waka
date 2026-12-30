@@ -3,7 +3,7 @@ import {hasCurrentConversationIndex} from './conversation-retrieval.js';
 import {lineWitnesses,principleWitnesses,resolveConversationOpening,wearyBehind} from './conversation-opening.js';
 import {chargeChatRequest} from './chat-rate-limit.js';
 import {randomUUID} from 'node:crypto';
-import {and,asc,desc,eq,gte,inArray,sql} from 'drizzle-orm';
+import {and,asc,desc,eq,gte,inArray,isNotNull,sql} from 'drizzle-orm';
 import {alias} from 'drizzle-orm/pg-core';
 import {backgroundJobs,conversationMessages,conversationReplyRequests,conversations,generationRevisions,inspirationRevisions,profiles,type BackgroundJob,type ConversationReference} from '../db/index.js';
 import type {getDb} from './db.js';
@@ -12,6 +12,9 @@ import {getDefaultModelProvider,type ConversationReplyInput} from './model-provi
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply} from './conversation-reply-gates.js';
 import {weary} from './weary-words.js';
+import {readWords} from './people-held.js';
+import {helpText} from './people-words.js';
+import {cohortSpendHold} from './cohort-spend.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {onlyAnAnswer} from './only-an-answer.js';
 import {gateNextAsks} from './chat-opening-gates.js';
@@ -267,7 +270,7 @@ async function replyState(db:Reader,profileId:string,id:string){
     .orderBy(desc(conversationReplyRequests.createdAt),desc(conversationReplyRequests.id)).limit(1).as('latest_reply');
   const accountBudget=db.select({count:sql<number>`coalesce(sum(1 + CASE WHEN ${conversationReplyRequests.retrievalDispatchedAt} IS NOT NULL THEN 1 ELSE 0 END),0)::int`.as('call_count'),oldest:sql<string|null>`min(${conversationReplyRequests.dispatchedAt})::text`.as('oldest_dispatch')}).from(conversationReplyRequests)
     .innerJoin(profiles,eq(profiles.id,conversationReplyRequests.profileId)).where(and(eq(profiles.accountId,owner.accountId),gte(conversationReplyRequests.dispatchedAt,boundary))).as('account_budget');
-  const [state]=await db.select({conversation:{id:conversations.id,revision:conversations.revision,deletedAt:conversations.deletedAt},messageId:message.id,
+  const [state]=await db.select({conversation:{id:conversations.id,revision:conversations.revision,deletedAt:conversations.deletedAt},accountId:owner.accountId,messageId:message.id,
     request:{id:latest.id,status:latest.status,failureCode:latest.failureCode,recentCount:latest.recentCount,tries:latest.tries},
     budget:{count:accountBudget.count,oldest:accountBudget.oldest},
     job:{id:backgroundJobs.id,status:backgroundJobs.status,runAfter:backgroundJobs.runAfter,lockedAt:backgroundJobs.lockedAt,attempts:backgroundJobs.attempts,maxAttempts:backgroundJobs.maxAttempts}})
@@ -287,10 +290,13 @@ async function replyState(db:Reader,profileId:string,id:string){
   /* AN OPENING QUESTION THAT DID NOT COME IS NOT A FAILED REPLY: nothing is
      said about it and nothing is offered; the person speaks first. */
   const opener=Boolean(row)&&!messageId,phase=opener&&['failed','stopped','stale'].includes(judged)?'idle' as const:judged;
+  const held=phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()-now.getTime()>HELD_MS;
   return {profileId,conversationId:id,messageId,requestId:row?.id??null,phase,revision:conversation.revision,
     /* Put off, not under way: the account or its cohort is at a ceiling, and
        the queue looks again within the hour. Lights alone said "in a moment". */
-    held:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()-now.getTime()>HELD_MS,
+    held,
+    /* And whether it is the month that is spent: a yes for this person alone, and never why or how much. */
+    ...(held&&state.accountId&&await cohortSpendHold(db as Db,state.accountId,now)?{resting:true as const}:{}),
     runAfter:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()>now.getTime()?job.runAfter.toISOString():null,
     failureCode:opener?null:row?.failureCode??null,/* How often a reply to this message has been asked for, a full hour aside: once more by itself, then a press. */tries:opener?0:row?.tries??0,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&!spent&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
 }
@@ -366,6 +372,43 @@ export async function readConversationReference(db:Db,profileId:string,id:string
   },{isolationLevel:'repeatable read',accessMode:'read only'});
 }
 
+/* ═══ THE ONE ANSWER THAT NEVER WAITS FOR MONEY (2026-12-30) ════════════════
+   Every reply is work for a model, so at a ceiling (the hour's count, or a
+   program's month) it waited with everything else: up to an hour, or until the
+   month ended. Somebody who writes that they want to die, or that somebody is
+   hurting them, is told at once that they were heard and who answers day and
+   night. The words are WAKA's own (`weary-words.ts`, `people-words.ts`), the ones
+   it says when the writer does not answer. Null: this talk may wait. */
+function careFor(input:ConversationReplyInput):string|null{
+  const aside=setAside(null,input);if(aside)return aside.answer;
+  const said=input.history.filter(row=>row.role==='user').at(-1)?.content??'';
+  return readWords(said,false).help?helpText(said,/[가-힣]/u.test(said)?'ko-KR':'en-US'):null;
+}
+async function sayCare(tx:Tx,conversation:typeof conversations.$inferSelect,requestId:string,answer:string){
+  const assistantId=randomUUID(),{id,profileId}=conversation;
+  await tx.insert(conversationMessages).values({id:assistantId,profileId,conversationId:id,position:conversation.revision+1,role:'assistant',content:answer});
+  await tx.update(conversations).set({revision:conversation.revision+1,updatedAt:new Date()}).where(eq(conversations.id,id));
+  await tx.update(conversationReplyRequests).set({status:'ready',assistantMessageId:assistantId,references:[],followUpQuestion:null,nextAsks:null,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));
+}
+/** Before the waiting work of these accounts is put off: whoever wrote such words is answered here, with no model. */
+export async function answerCareNow(db:Db,accountIds:readonly string[]):Promise<number>{
+  if(!accountIds.length||!conversationRepliesEnabled())return 0;
+  const waiting=await db.select({requestId:conversationReplyRequests.id,conversationId:conversationReplyRequests.conversationId,profileId:conversationReplyRequests.profileId,messageId:conversationReplyRequests.userMessageId})
+    .from(conversationReplyRequests).innerJoin(profiles,eq(profiles.id,conversationReplyRequests.profileId))
+    .where(and(inArray(profiles.accountId,[...accountIds]),eq(conversationReplyRequests.status,'pending'),isNotNull(conversationReplyRequests.userMessageId)));
+  let said=0;
+  for(const row of waiting)said+=await db.transaction(async tx=>{
+    const [conversation]=await tx.select().from(conversations).where(and(eq(conversations.profileId,row.profileId),eq(conversations.id,row.conversationId))).for('update');
+    if(!conversation||conversation.deletedAt)return 0;
+    const [request]=await tx.select().from(conversationReplyRequests).where(eq(conversationReplyRequests.id,row.requestId)).for('update');
+    if(request?.status!=='pending'||request.conversationRevision!==conversation.revision)return 0;
+    const work=await inputFor(tx,row.profileId,row.conversationId,row.messageId!,conversation.revision),answer=work&&careFor(work.input);
+    if(!answer)return 0;
+    await sayCare(tx,conversation,row.requestId,answer);return 1;
+  });
+  return said;
+}
+
 /** At most one query embedding and one answer per attempt, with both slots
  * accounted before transport. Uncertain attempts are not automatically replayed. */
 export async function processConversationReply(db:Db,job:BackgroundJob,id:string,requestId:string,beforeCommit:(tx:Tx)=>Promise<void>,deps:{embeddingClient?:GeminiEmbeddingClient|null}={}){
@@ -412,7 +455,11 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
       ()=>tx.execute<{count:number}>(sql`SELECT coalesce(sum(1 + CASE WHEN r.retrieval_dispatched_at IS NOT NULL THEN 1 ELSE 0 END),0)::int AS count FROM conversation_reply_requests r JOIN profiles p ON p.id=r.profile_id
       WHERE p.account_id=${owner.accountId}::uuid AND r.dispatched_at>=now()-interval '1 hour'`),
       ()=>together(...(searchable?owners.map(owner=>()=>hasCurrentConversationIndex(tx,owner,selected.find(p=>p.profileId===owner))):[])));
-    if(usage.count>=CONVERSATION_LIMITS.modelCalls)return refuse('failed','budget');
+    if(usage.count>=CONVERSATION_LIMITS.modelCalls){
+      const work=await inputFor(tx,job.profileId,id,request.userMessageId,conversation.revision,undefined,held),care=work&&careFor(work.input);
+      if(care){await sayCare(tx,conversation,requestId,care);return null;}
+      return refuse('failed','budget');
+    }
     const indexed=usage.count+2<=CONVERSATION_LIMITS.modelCalls&&indexes.some(Boolean);
     const semantic=indexed&&turnMove(said.at(-1)?.content??'')!=='ends';
     const pressed=(job.payload as {memoryHash?:unknown}).memoryHash;

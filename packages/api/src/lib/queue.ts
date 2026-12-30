@@ -356,6 +356,8 @@ export interface BackgroundJobStore {
   /** Settle a retired room-work head without claiming it. Optional so
    * in-memory stores need not model room work. */
   settleRetiredGroupWork?(jobId: string, now: Date): Promise<boolean>;
+  /** Before waiting work is put off: words of not living, or of being hurt, are answered without a model. */
+  answerCareNow?(accountIds: readonly string[]): Promise<number>;
   markSucceeded(job: BackgroundJob, result: BackgroundJobResult | null): Promise<boolean>;
   markFailedOrPending(
     job: BackgroundJob,
@@ -1283,6 +1285,10 @@ export async function drainBackgroundJobs(
         () => store.cohortSpendHold?.(head.accountId, now));
       const verdict = assessModelBudget(usage, now, head.waited === true);
       startsLeft = verdict.withinBudget ? verdict.remaining : 0;
+      if (!verdict.withinBudget || hold) {
+        /* never held back by a ceiling, and never a reason for the queue to stop */
+        try { await store.answerCareNow?.(!verdict.withinBudget ? [head.accountId] : hold!.accountIds); } catch { recordOperationalFault('maintenance'); }
+      }
       if (!verdict.withinBudget) {
         if (deferrals >= MAX_BUDGET_DEFERRALS_PER_DRAIN) break;
         deferrals += 1;
@@ -2802,6 +2808,7 @@ export const postgresBackgroundJobStore: BackgroundJobStore = {
   claimNext: claimNextBackgroundJob,
   usageForAccount: readAccountModelUsage,
   cohortSpendHold: (accountId, now) => cohortSpendHold(getDb(), accountId, now),
+  answerCareNow: async (accountIds) => (await import('./conversation-replies.js')).answerCareNow(getDb(), accountIds),
   chargeCohortSpend: (profileId, micros, now) => chargeCohortSpend(getDb(), profileId, micros, now),
   deferAccountBacklog: deferAccountBacklogForBudget,
   settleRetiredGroupWork: settleRetiredGroupWorkInPlace,

@@ -152,7 +152,7 @@ it('says once when the cohort passes half, and once at four fifths; charges at t
 
 it('tells the organizer how far the month is, as a step: nothing under half, and nobody else\'s program', async () => {
   const jimin = await person('지민'), other = await person('Outside');
-  const group = await cohort(jimin), another = await cohort(other), now = new Date();
+  const group = await cohort(jimin); seq += 1; const another = await cohort(other), now = new Date();
   const steps: unknown[] = [];
   for (const share of [0.49, 0.02, 0.3, 0.2]) {
     await chargeCohortSpend(t.db as never, jimin.profileId, Math.round(micros(COHORT_MODEL_CEILING_USD.cohort) * share), now);
