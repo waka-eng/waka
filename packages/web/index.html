@@ -41,7 +41,18 @@
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.88.woff2" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- A slow line is not a black page (walk of 2026-12-30, 400 kbit/s: ten
+         seconds of nothing behind the link). The app's three lights, where the
+         waiting screen has them (`LoadingHome`), until the app draws in their
+         place. On a line that is quick they never show. -->
+    <div id="root"><style>
+      .on-its-way { position: fixed; left: 0; right: 0; top: calc(50% + 103px); display: flex; justify-content: center; gap: 6px; opacity: 0; animation: on-its-way .4s 1s forwards }
+      .on-its-way i { width: 6px; height: 6px; border-radius: 50%; background: rgba(242,236,225,.62); animation: on-its-way-breath 1.2s ease-in-out infinite alternate }
+      .on-its-way i:nth-child(2) { animation-delay: .16s } .on-its-way i:nth-child(3) { animation-delay: .32s }
+      @keyframes on-its-way { from { opacity: 0 } to { opacity: 1 } }
+      @keyframes on-its-way-breath { from { opacity: .3 } to { opacity: 1 } }
+      @media (prefers-reduced-motion: reduce) { .on-its-way i { animation: none } }
+    </style><div class="on-its-way" aria-hidden="true"><i></i><i></i><i></i></div></div>
     <script type="module" src="/src/start.ts"></script>
   </body>
 </html>

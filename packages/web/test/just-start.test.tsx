@@ -101,6 +101,7 @@ it('begins nothing on "/", Space, Enter or Tab', async () => {
 it('leaves the keyboard to somebody who moves by it, and to selected words', async () => {
   await home();
   expect(document.activeElement, 'it took the caret before a mouse was used').toBe(document.body);
+  expect(waiting()!.getAttribute('aria-label'), 'to a screen reader it is a field about nothing').toBeTruthy();
   await mouse();
   await act(async () => { key('keydown', { key: 'Tab' }); waiting()!.blur(); });
   await wait(12);

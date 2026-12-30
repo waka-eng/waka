@@ -13,12 +13,16 @@ const OFFER = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?$|(?:을
    "영화 봐요" and "거기에서 봐요" say what someone does. */
 /* "…을 (먼저) 보세요" says what someone looks at; "해 보세요" offers. "Try as you might" tries nothing. */
 const LOOKS = /[을를] (?:(?:먼저|늘|항상|자주|오래|더|꼭) )*보세요$/u;
+/* "…라서인가 봐요", "…쪽이 궁금한가 봐요" wonder: a word that ends in ㄴ, and "가" on it. "언젠가 봐요" does not. It had only four of
+   those endings, so a Korean guess that ended in "맞나요?" was answered in the chat and the same one in English was not (2026-12-30). */
+const WONDER = /(?<!언젠|어딘|누군)(?<=([가-힣]))가 봐요$/u;
+const wonders = (bare: string) => { const on = WONDER.exec(bare)?.[1]; return on !== undefined && (on.codePointAt(0)! - 0xac00) % 28 === 4; };
 const OFFER_EN = /^(?:what if|how about|why not|try(?! as (?:i|you|we|he|she|they)\b)|could you|want to|let'?s)\b/iu;
 export function asksOrOffers(line: string): boolean {
   const last = line.normalize('NFC').replace(/["”’'」』)\s]+$/gu, '').split(/(?<=[.!?？。…])\s+/u).at(-1)?.trim() ?? '';
   if (/[?？]$/u.test(last)) return true;
   const bare = last.replace(/[.!…。]+$/u, '');
-  return (OFFER.test(bare) && !LOOKS.test(bare)) || OFFER_EN.test(bare);
+  return (OFFER.test(bare) && !LOOKS.test(bare) && !wonders(bare)) || OFFER_EN.test(bare);
 }
 
 /** AN EARLY GUESS MAY END IN A CHECK ("…. Am I close?", "…, 맞아요?"). What it
@@ -32,8 +36,14 @@ export function guessAsks(line: string): boolean {
 
 /** What a line behind the first is called: only what its own ending proves. "해 보세요" offers; what ends in a question asks. */
 const ASKS = /[?？]$|(?:까|나|가|어때)요?$/u;
-export const lineKind = (line: string): 'says' | 'asks' | 'offers' => {
+/** "그 노래를 먼저 들려주면 어때요?" holds something out to do; there is nothing in it to answer. */
+const HELD_OUT = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?\s*[?？]?$|^(?:how about|why not|want to|let['’]?s)\b/iu;
+/* A claim that ends in a check is a claim (2026-12-30): "That is me" and "No" answer "Am I close?". Called a question, it had
+   no faces, and as a claim no Answer: nothing to say back to it at all. */
+export const lineKind = (said: string): 'says' | 'asks' | 'offers' => {
+  const line = said.replace(CHECK, '').trim() || said;
   if (!asksOrOffers(line)) return 'says';
+  if (HELD_OUT.test(line.normalize('NFC').replace(/["”’'」』)\s.!…。]+$/gu, '').split(/(?<=[.!?？。…])\s+/u).at(-1) ?? '')) return 'offers';
   return ASKS.test(line.normalize('NFC').replace(/["”’'」』)\s.!…。]+$/gu, '')) ? 'asks' : 'offers';
 };
 /** WHETHER A LINE GIVES THEM SOMETHING TO DO ("오늘 저녁 8시에 알람 하나만 맞춰요."). Korean says it as it says what
@@ -47,4 +57,18 @@ const TOLD_EN = /^(?:(?:please|just|now|then|today|tonight|tomorrow|first|this (
 export function tellsToDo(line: string): boolean {
   const parts = line.normalize('NFC').replace(/["”’'」』)]+/gu, '').split(/(?<=[.!?？。…])\s+/u).map(part => part.replace(/[\s.!…。]+$/u, '').trim()).filter(Boolean);
   return parts.some(part => TOLD_EN.test(part) || TOLD_KO.test(part) || /요$/u.test(part) && !HABIT.test(part) && SMALL_OR_SOON.test(part) && !STATES_KO.test(part));
+}
+
+/**
+ * WHETHER SOMETHING THEY SAVED IS A THING TO DO, so that "해 봤어요?" can be asked of it (founder, 2026-12-30: "the reactions
+ * should change depending on the thing"). Only where the words themselves say so, at the end of a sentence: a wish to
+ * do it, or that they will. A thing they saw, a line of somebody else's, a hope that something were so
+ * ("…있으면 좋겠다") and "보고 싶다" (to see, or to miss) are not.
+ * Unsure is no: a memo has answers of its own.
+ */
+const MEANT_KO = /(?:^|\s)(?:가|와|해|[가-힣]*[어여려아해]) 보고 ?싶(?:다|어|어요|네|네요|습니다)$|(?:^|\s)(?!(?:보고|울고|죽고|잊고|되고|알고|살고|있고|남고|닮고|사라지고|없어지고|끝내고) ?싶)[가-힣]+고 ?싶(?:다|어|어요|네|네요|습니다)$|(?:해|가|써|먹어|만들어|찾아|배워|읽어) ?(?:볼까|봐야지|봐야겠다|보자)$|(?:하자|해야지|해야겠다|가야지|가야겠다)$|\S\s+(?:[가-힣]*하|해 ?보|가 ?보|찾아가|쓰|읽|만들|배우|가)기$/u;
+const MEANT_EN = /^(?:(?:someday|one day|maybe|today|tomorrow|this week)[, ]+)?(?:i (?:really )?(?:want|would (?:like|love)|need|plan|have) to|i['’]d (?:like|love) to|i['’]m going to|i (?:will|should)|let['’]?s|we (?:could|should)) (?!(?:be|know|remember|forget|cry|die|disappear|miss)\b)/iu;
+export function meansToDo(saved: string): boolean {
+  const parts = saved.normalize('NFC').split(/\n+|(?<=[.!?？。…])\s+/u).map(part => part.replace(/[\s.!?？。…"”’'」』)]+$/u, '').trim()).filter(Boolean);
+  return parts.some(part => MEANT_KO.test(part) || MEANT_EN.test(part));
 }

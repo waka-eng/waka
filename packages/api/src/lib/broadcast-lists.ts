@@ -40,6 +40,7 @@ import {
 import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
+import { together } from './together.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -152,7 +153,7 @@ export const revisionActionSchema = z
   })
   .strict();
 
-const broadcastNewItemSchema = z
+export const broadcastNewItemSchema = z
   .object({
     kind: z.enum(['text', 'link']).default('text'),
     body: z.string().trim().min(1).max(2000),
@@ -324,6 +325,10 @@ export interface AuthorTarget {
   groupId: string;
 }
 
+/** The cohorts they sit in, as part of another question: asked beside the seats, not after them. */
+const seatedIn = (db: Db, profileId: string) => db.select({ id: groupMembers.groupId }).from(groupMembers)
+  .innerJoin(groups, eq(groups.id, groupMembers.groupId)).where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort')));
+
 async function listSeatedCohorts(db: Db, profileId: string) {
   const seats = await db
     .select({
@@ -368,11 +373,7 @@ export async function readListsForProfile(
   input: { profileId: string; cohortsOn: boolean },
 ): Promise<ReaderBroadcastListSummary[]> {
   if (!input.cohortsOn) return [];
-  const seatByGroup = await listSeatedCohorts(db, input.profileId);
-  const cohortIds = [...seatByGroup.keys()];
-  if (!cohortIds.length) return [];
-
-  const rows = await db
+  const [seatByGroup, rows] = await together(() => listSeatedCohorts(db, input.profileId), () => db
     .select({
       id: broadcastLists.id,
       audience: broadcastLists.audience,
@@ -399,11 +400,11 @@ export async function readListsForProfile(
         eq(broadcastLists.status, 'published'),
         isNotNull(broadcastLists.publishedAt),
         eq(broadcastLists.audience, 'cohort'),
-        inArray(broadcastLists.groupId, cohortIds),
+        inArray(broadcastLists.groupId, seatedIn(db, input.profileId)),
       ),
     )
     .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id))
-    .limit(BROADCAST_LIST_LIMIT);
+    .limit(BROADCAST_LIST_LIMIT));
 
   if (!rows.length) return [];
 
@@ -466,9 +467,7 @@ export async function readListDetailForProfile(
   input: { profileId: string; listId: string; cohortsOn: boolean },
 ): Promise<ReaderBroadcastListDetail | null> {
   if (!input.cohortsOn) return null;
-  const seatByGroup = await listSeatedCohorts(db, input.profileId);
-
-  const [row] = await db
+  const [seatByGroup, [row], itemRows] = await together(() => listSeatedCohorts(db, input.profileId), () => db
     .select({
       id: broadcastLists.id,
       audience: broadcastLists.audience,
@@ -498,11 +497,7 @@ export async function readListDetailForProfile(
         isNotNull(broadcastLists.publishedAt),
       ),
     )
-    .limit(1);
-
-  if (!row || !row.groupId || !seatByGroup.has(row.groupId)) return null;
-
-  const itemRows = await db
+    .limit(1), () => db
     .select({
       id: broadcastItems.id,
       position: broadcastItems.position,
@@ -527,8 +522,11 @@ export async function readListDetailForProfile(
       broadcastItemDismissals,
       and(eq(broadcastItemDismissals.itemId, broadcastItems.id), eq(broadcastItemDismissals.profileId, input.profileId)),
     )
-    .where(and(eq(broadcastItems.listId, row.id), isNull(broadcastItems.removedAt)))
-    .orderBy(asc(broadcastItems.position), asc(broadcastItems.id));
+    .where(and(eq(broadcastItems.listId, input.listId), isNull(broadcastItems.removedAt)))
+    .orderBy(asc(broadcastItems.position), asc(broadcastItems.id)));
+
+  /* What is in it is looked at only for somebody who may read it. */
+  if (!row || !row.groupId || !seatByGroup.has(row.groupId)) return null;
 
   const savedInspirationIds = itemRows
     .map((item) => item.inspirationId)
@@ -669,11 +667,7 @@ export async function readBroadcastFeedForProfile(
   input: { profileId: string; cohortsOn: boolean },
 ): Promise<ReaderBroadcastFeed> {
   if (!input.cohortsOn) return { shared: [], archived: [] };
-  const seatByGroup = await listSeatedCohorts(db, input.profileId);
-  const cohortIds = [...seatByGroup.keys()];
-  if (!cohortIds.length) return { shared: [], archived: [] };
-
-  const rows = await db
+  const [seatByGroup, rows] = await together(() => listSeatedCohorts(db, input.profileId), () => db
     .select({
       id: broadcastItems.id,
       listId: broadcastLists.id,
@@ -708,11 +702,11 @@ export async function readBroadcastFeedForProfile(
         eq(broadcastLists.status, 'published'),
         isNotNull(broadcastLists.publishedAt),
         eq(broadcastLists.audience, 'cohort'),
-        inArray(broadcastLists.groupId, cohortIds),
+        inArray(broadcastLists.groupId, seatedIn(db, input.profileId)),
         isNull(broadcastItems.removedAt),
       ),
     )
-    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
+    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id)));
 
   type FeedRow = (typeof rows)[number];
   const groupsOrdered = twinsOf(rows.filter((row) => row.groupId && row.publishedAt && seatByGroup.has(row.groupId)));
@@ -1064,7 +1058,7 @@ export interface ListReach {
 export async function countListReach(
   db: Pick<Db, 'select'>,
   listIds: readonly string[],
-  opts?: { before?: Date; floor?: number },
+  opts?: { before?: Date; floor?: number; note?: (id: 'listMembers' | 'listOpens' | 'listSaves' | 'listDismissals', query: { toSQL: () => { sql: string; params: unknown[] } }) => void },
 ): Promise<Map<string, ListReach>> {
   const unfloored = opts?.floor !== undefined && opts.floor <= 0;
   const uniqueIds = [...new Set(listIds)];
@@ -1085,7 +1079,7 @@ export async function countListReach(
 
   const adminEmails = getAdminEmailAllowlist();
 
-  const memberRows = await db
+  const memberRowsAsked = db
     .select({
       groupId: groupMembers.groupId,
       profileId: groupMembers.profileId,
@@ -1102,6 +1096,8 @@ export async function countListReach(
         ? and(inArray(groupMembers.groupId, groupIds), lt(groupMembers.createdAt, opts.before))
         : inArray(groupMembers.groupId, groupIds),
     );
+  opts?.note?.('listMembers', memberRowsAsked);
+  const memberRows = await memberRowsAsked;
 
   const studentsByGroup = new Map<string, Set<string>>();
   for (const row of memberRows) {
@@ -1124,7 +1120,7 @@ export async function countListReach(
     eligibleByList.set(row.id, eligible);
   }
 
-  const readRows = await db
+  const readRowsAsked = db
     .select({ listId: broadcastListReads.listId, profileId: broadcastListReads.profileId })
     .from(broadcastListReads)
     .where(
@@ -1136,6 +1132,8 @@ export async function countListReach(
           )
         : and(inArray(broadcastListReads.listId, uniqueIds), isNotNull(broadcastListReads.firstOpenedAt)),
     );
+  opts?.note?.('listOpens', readRowsAsked);
+  const readRows = await readRowsAsked;
 
   const openedByList = new Map<string, Set<string>>();
   for (const row of readRows) {
@@ -1146,7 +1144,7 @@ export async function countListReach(
     openedByList.set(row.listId, set);
   }
 
-  const saveRows = await db
+  const saveRowsAsked = db
     .select({
       listId: broadcastItems.listId,
       itemId: broadcastItemSaves.itemId,
@@ -1159,6 +1157,8 @@ export async function countListReach(
         ? and(inArray(broadcastItems.listId, uniqueIds), lt(broadcastItemSaves.savedAt, opts.before))
         : inArray(broadcastItems.listId, uniqueIds),
     );
+  opts?.note?.('listSaves', saveRowsAsked);
+  const saveRows = await saveRowsAsked;
 
   const savedByList = new Map<string, Set<string>>();
   const savedByListItem = new Map<string, Map<string, Set<string>>>();
@@ -1180,7 +1180,7 @@ export async function countListReach(
     savedByListItem.set(row.listId, listItemMap);
   }
 
-  const dismissalRows = await db
+  const dismissalRowsAsked = db
     .select({
       listId: broadcastItems.listId,
       profileId: broadcastItemDismissals.profileId,
@@ -1192,6 +1192,8 @@ export async function countListReach(
         ? and(inArray(broadcastItems.listId, uniqueIds), lt(broadcastItemDismissals.dismissedAt, opts.before))
         : inArray(broadcastItems.listId, uniqueIds),
     );
+  opts?.note?.('listDismissals', dismissalRowsAsked);
+  const dismissalRows = await dismissalRowsAsked;
 
   for (const row of dismissalRows) {
     const eligible = eligibleByList.get(row.listId);

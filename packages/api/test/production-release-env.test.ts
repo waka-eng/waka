@@ -39,7 +39,7 @@ it('gates EVERY production mutation under successful reusable CI and the same SH
   const guard=job.steps.findIndex((s:any)=>s.run==='node scripts/verify-release-commit.mjs');expect(guard).toBeGreaterThan(0);
   expect(job.steps[guard].env.RELEASE_CHECK_RESULT).toBe('${{ needs.check.result }}');
   const mutations=job.steps.map((s:any,i:number)=>({s,i})).filter(({s}:any)=>/secret set|set-(?:openai|generation)-secret\.mjs|db:migrate|sst deploy|update-distribution|change-resource-record-sets/.test(s.run??''));
-  expect(mutations).toHaveLength(7);
+  expect(mutations).toHaveLength(8);
   for(const {s,i} of mutations){expect(i).toBeGreaterThan(guard);expect(s.if??'').not.toMatch(/always|failure|cancelled/);expect(s.if).toContain('!inputs.preview_only');}
   for(const j of Object.values(ci.jobs) as any[])for(const step of j.steps??[])if(step.uses?.startsWith('actions/checkout@'))expect(step.with.ref).toBe('${{ inputs.checkout_sha || github.sha }}');
 });
@@ -60,6 +60,7 @@ it('passes deployment secrets only to named runner steps, outside setup and arti
     for(const job of Object.values(workflow.jobs) as any[]){
       expect(JSON.stringify(job.env??{})).not.toContain('secrets.');
       for(const step of job.steps??[]){
+        expect(String(step.if??'')).not.toContain('secrets.');
         if(step.uses||step.run?.includes('pnpm install')){
           expect(JSON.stringify(step)).not.toContain('secrets.');
         }
@@ -90,9 +91,13 @@ it('reconciles only source-established values and same-stage credentials, preser
 it('rejects invalid privacy/destination settings without manufacturing missing choices',async()=>{
   const {validateStageOptions}=await load('stage-env-policy.mjs');
   expect(()=>validateStageOptions({})).not.toThrow();
-  for(const x of [{WAKA_OPENROUTER_DATA_COLLECTION:'allow'},{WAKA_OPENROUTER_REQUIRE_ZDR:'yes'},{WAKA_OPERATIONS_ALERT_TOPIC_ARN:'https://example.test'},{WAKA_TRUSTED_PROXY_HOPS:'guess'},{WAKA_TRUSTED_PROXY_HOPS:'1'},{WAKA_TRUSTED_PROXY_HOPS:'0'}])expect(()=>validateStageOptions(x)).toThrow();
-  /* empty is unset: the reconciled default */
-  expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:''})).not.toThrow();
+  for(const x of [{WAKA_OPENROUTER_DATA_COLLECTION:'allow'},{WAKA_OPENROUTER_REQUIRE_ZDR:'yes'},{WAKA_OPERATIONS_ALERT_TOPIC_ARN:'https://example.test'},{WAKA_TRUSTED_PROXY_HOPS:'guess'},{WAKA_TRUSTED_PROXY_HOPS:'1'},{WAKA_TRUSTED_PROXY_HOPS:'0'},{WAKA_TIRO:'true'},{WAKA_TIRO:'on'},{WAKA_TIRO:'on',TIRO_API_KEY:'badformat'}])expect(()=>validateStageOptions(x)).toThrow();
+  /* empty is unset: the reconciled default; valid WAKA_TIRO=on requires id.secret shape */
+  expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:'',WAKA_TIRO:''})).not.toThrow();
+  expect(()=>validateStageOptions({WAKA_TIRO:'on',TIRO_API_KEY:'ws_1.secret_token_123456'})).not.toThrow();
+  const {setTiroSecret}=await load('set-openai-secret.mjs');
+  expect(await setTiroSecret({key:'',stage:'development'})).toMatchObject({secret:'TiroApiKey',skipped:true});
+  await expect(setTiroSecret({key:'badformat',stage:'development'})).rejects.toThrow('Tiro key');
 });
 
 /* docs/operations/the-week-runbook.md: three settings and a deploy. No default anywhere is on. */
@@ -122,6 +127,8 @@ it('preview has no route into any production mutation and supplies only the miss
  expect(preview.env.SST_SECRET_OpenRouterApiKey).toBe('${{ secrets.OPENROUTER_API_KEY }}');
  expect(preview.env.SST_SECRET_OpenAiApiKey).toBe("${{ env.WAKA_GENERATION_PROVIDER == 'openai' && secrets.OPENAI_API_KEY_DEVELOPMENT || '' }}");
  expect(preview.env.SST_SECRET_TurnstileSecret).toBe("${{ vars.WAKA_SIGNUP_ADMISSION_PRODUCTION == 'turnstile' && secrets.TURNSTILE_SECRET_PRODUCTION || '' }}");
+ expect(preview.env.SST_SECRET_TiroApiKey).toBe('${{ secrets.TIRO_API_KEY_PRODUCTION }}');
+ expect(preview.env.WAKA_TIRO).toBe("${{ secrets.TIRO_API_KEY_PRODUCTION != '' && 'on' || '' }}");
  expect(readFileSync(resolve(root,'scripts/preview-production.mjs'),'utf8')).not.toMatch(/secret set|set-(?:openai|generation)-secret\.mjs|db:migrate|sst deploy|change-resource-record-sets/);
 });
 

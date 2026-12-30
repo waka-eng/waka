@@ -41,6 +41,7 @@ import { forgetStoresOf } from "./device-stores";
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
 import { inspirationInputMedia } from "./inspiration-input";
+import { talkOwed } from "./talk-owed";
 import { anotherAccountHere } from "./whose-session";
 import { forgetDevice, profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
@@ -53,7 +54,7 @@ export interface WaitingThought {
 }
 
 export interface WaitingSave {
-  text: string; media: InspirationDraftMedia[]; arrivedVia?: Door;
+  text: string; media: InspirationDraftMedia[]; arrivedVia?: Door; /** the talk whose page it was taken from */ fromMoment?: string;
   /** A save that was already being sent goes on under its own id, with the
       exact words it was sent with: it may have reached the server. */
   sent?: { requestId: string; input: CreateInspirationRequest };
@@ -71,7 +72,7 @@ interface OutboxEntry {
   /** The draft row holding its files (and its words, from an older build). */
   draftId?: string;
   /** The exact body, once it is known; never changed after it was sent. */
-  input?: CreateInspirationRequest; arrivedVia?: Door;
+  input?: CreateInspirationRequest; arrivedVia?: Door; fromMoment?: string;
   sent?: true; tries?: number; among?: WaitingSave["among"]; refused?: true; inspirationId?: string;
   thought?: WaitingThought;
 }
@@ -153,7 +154,7 @@ export function refusedSave(scope: ProfileStorageScope): string | null {
  * 'file' kind on the server, and a PDF with words is still a note, so files
  * are left out of the count and a file beside a photo is 'mixed'.
  */
-export function inspirationBody(text: string, media: InspirationDraftMedia[], arrivedVia?: Door): CreateInspirationRequest {
+export function inspirationBody(text: string, media: InspirationDraftMedia[], arrivedVia?: Door, fromMoment?: string): CreateInspirationRequest {
   const words = text.trim();
   const attachments = inspirationInputMedia(words, media).map((item): NonNullable<CreateInspirationRequest["attachments"]>[number] => {
     // An unnamed upload is sent unnamed; its label is the reader's to say.
@@ -165,7 +166,7 @@ export function inspirationBody(text: string, media: InspirationDraftMedia[], ar
   const kinded = attachments.filter((item) => item.type !== "file");
   const only = attachments.length === 1 && !words ? attachments[0]!.type : null;
   return { text: words, kind: only && only !== "file" ? only : kinded.length ? "mixed" : "note", source: "app",
-    ...(arrivedVia ? { arrivedVia } : {}), ...(attachments.length ? { attachments } : {}) };
+    ...(arrivedVia ? { arrivedVia } : {}), ...(fromMoment ? { fromMoment } : {}), ...(attachments.length ? { attachments } : {}) };
 }
 
 /**
@@ -177,14 +178,14 @@ export async function enqueueWeekSaves(scope: ProfileStorageScope, pieces: Waiti
   const entries: OutboxEntry[] = [];
   for (const piece of pieces) {
     const entry: OutboxEntry = { requestId: piece.sent?.requestId ?? crypto.randomUUID(), placement, createdAt: Date.now(),
-      ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.inspirationId ? { inspirationId: piece.inspirationId } : {}), ...(piece.thought ? { thought: piece.thought } : {}), ...(piece.refused ? { refused: true as const } : {}), ...(piece.among ? { among: piece.among } : {}) };
+      ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.fromMoment ? { fromMoment: piece.fromMoment } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.inspirationId ? { inspirationId: piece.inspirationId } : {}), ...(piece.thought ? { thought: piece.thought } : {}), ...(piece.refused ? { refused: true as const } : {}), ...(piece.among ? { among: piece.among } : {}) };
     if (piece.media.some((item) => item.blob)) {
       const draft = { ...newInspirationDraft(piece.text), media: piece.media.map(({ uploadError: _, ...item }) => item), revision: 1, queued: true as const };
       try { await writeInspirationDraft(scope, draft, 0); entry.draftId = draft.id; }
       /* Its files are already with the server and the device has no space for
          a second copy: the save can still go. */
       catch (error) { if (!entry.input) throw error; }
-    } else entry.input ??= { ...inspirationBody(piece.text, piece.media, piece.arrivedVia), ...(piece.among === "behind" ? { oneOfMany: true as const } : {}) };
+    } else entry.input ??= { ...inspirationBody(piece.text, piece.media, piece.arrivedVia, piece.fromMoment), ...(piece.among === "behind" ? { oneOfMany: true as const } : {}) };
     entries.push(entry);
   }
   await change(scope, (rows) => [...rows.filter((row) => !entries.some((one) => one.requestId === row.requestId)), ...entries]);
@@ -307,6 +308,8 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
     try { id = (await within(signal, (own) => fetchInspirationSaveRequest(entry.requestId, owner, own))).inspirationId; }
     catch (error) { if (!(error instanceof ApiError && error.status === 404 && error.code === "save_not_found")) throw error; }
     if (id) {
+      /* Its answer was lost, and with it whether that server knew of the talk. */
+      if (entry.input?.fromMoment) talkOwed(scope.profileId, entry.requestId, entry.input);
       try { made = await within(signal, (own) => fetchInspiration(id!, owner, own)); }
       catch (error) { throw error instanceof ApiError && error.status === 404 && !(await anotherAccountHere(scope.accountId)) ? new ApiError({ status: 410, code: "saved_item_removed", message: "That saved item was removed.", unsaid: true }) : error; }
     }
@@ -325,7 +328,7 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
           if (row) await writeInspirationDraft(scope, { ...row, media: row.media.map((item) => (item.id === mediaId ? { ...item, ...now } : item)), revision: row.revision + 1, queued: true }, row.revision);
         },
       });
-      input = inspirationBody(draft.text, media, entry.arrivedVia);
+      input = inspirationBody(draft.text, media, entry.arrivedVia, entry.fromMoment);
     }
     const body = input;
     await mark({ input: body, sent: true });

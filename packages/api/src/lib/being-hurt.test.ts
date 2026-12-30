@@ -15,6 +15,7 @@ import { talkIsWeary } from './still-days.js';
 import { AFTER_HURT, type AfterHurt } from '../../test/fixtures/after-hurt.js';
 import { GRAVE_REVIEW } from '../../test/fixtures/grave-review.js';
 import { HURT_REVIEW } from '../../test/fixtures/hurt-review.js';
+import LINES from '../../test/fixtures/ordinary-student-lines.json' with { type: 'json' };
 import { NO_CURFEW_THIS, NOT_HEARD_YET, SAVES_OF_A_WORK, SAVES_OF_THEIRS } from '../../test/fixtures/save-review.js';
 import { FIRST_119, FIRST_EMERGENCY, WHICH_IS_IT } from './weary-words.js';
 import type { ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
@@ -181,6 +182,7 @@ describe('what they may write next', () => {
 describe('the words of a save', () => {
   it('are often of a film, a song, a recipe or a book, and those are nobody\'s home', () => {
     for (const said of SAVES_OF_A_WORK) expect.soft(saveSaysHurt(said), said).toBe(false);
+    for (const said of LINES.ordinary) expect.soft(saveSaysHurt(said), said).toBe(false);
     for (const [before, kind, all] of [...HURT_REVIEW, ...GRAVE_REVIEW]) if (!before.length && kind === 'ordinary') for (const said of all) expect.soft(saveSaysHurt(said), said).toBe(false);
   });
   it('and theirs are heard, whatever work is named beside it', () => { for (const said of SAVES_OF_THEIRS) expect.soft(saveSaysHurt(said), said).toBe(true); });

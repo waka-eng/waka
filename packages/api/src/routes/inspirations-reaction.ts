@@ -74,6 +74,8 @@ import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, sta
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
 import { saveSaysHurt } from "../lib/being-hurt.js";
+import { lastToSayHelp } from "../lib/still-days.js";
+import { saysTender } from "../lib/tender-words.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { onTheirOwn, resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -98,7 +100,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
       if (!link && !ask && !thought) continue;
       const asks = (thought ?? link?.why) === row.line ? await readReactionAsks(db, target.profileId, row.inspirationId, row.line) : null;
-      return c.json({ reaction: { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(held ? { own: held.own } : {}), ...(row.before ? { before: true } : {}) } }, 200);
+      return c.json({ reaction: { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(row.does && (thought ?? link?.why) === row.line ? { does: row.does } : {}), ...(held ? { own: held.own } : {}), ...(row.before ? { before: true } : {}) } }, 200);
     }
     return c.json({ reaction: null }, 200);
   });
@@ -230,8 +232,13 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
        quiet, and the way to somebody, are for the person on their own page; anyone else hears only that no line is coming. */
     /* Or somebody is hurting them: the way to somebody who answers is there at once, with no reader asked. */
     const hurt = own.some(saveSaysHurt);
-    if (tired || hurt || save.tender === true) return c.json({ phase: "none" as const, ...(onTheirOwn(c.get("session"), target.profileId)
-      ? { still: true as const, ...(tired === "plain" || hurt ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) } : {}) }, 200);
+    /* The reader may have answered no, or read it before our lists knew the word: they are asked here too. */
+    if (tired || hurt || save.tender === true || own.some(saysTender)) {
+      if (!onTheirOwn(c.get("session"), target.profileId)) return c.json({ phase: "none" as const }, 200);
+      const help = tired === "plain" || hurt;
+      return c.json({ phase: "none" as const, still: true as const, ...(help ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const,
+        ...(await lastToSayHelp(db, target.profileId, id) ? { last: true as const } : {}) } : {}) }, 200);
+    }
     if (reaction) {
       const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
         () => standingThought(db, target.profileId, id, reaction), () => readReactionAsks(db, target.profileId, id, reaction.line));
@@ -244,7 +251,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       /* THEY PUT IT RIGHT: their words are what is said of it now, and `old` is the sentence they answered. */
       if (reaction.closer) return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link?.why ? { ...moment.link, why: reaction.closer } : moment.link,
         ...(moment.link?.why ? {} : { thought: reaction.closer }), old: reaction.closerTo, ask: null, ...(moment.own ? { own: moment.own } : {}) }, 200);
-      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
+      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(reaction.does && (thought ?? moment.link?.why) === reaction.line ? { does: reaction.does } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
     /* The save decided at save time whether it gets a line: no job means
        none is coming. A job waiting for its read is still pending. */

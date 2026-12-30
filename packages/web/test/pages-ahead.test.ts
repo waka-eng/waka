@@ -11,6 +11,8 @@ import { runInNewContext } from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { REST_BLEED } from '../src/character/raster';
+import { CREATURE_PRESENT } from '../src/character/sizes';
 import { FIRST_READS, HELLO_BUDGET, LOCALE_KEY, pagesAhead, POPUP_KEY, SEEN_KEY, STEADY, VIEWER_KEY } from '../pages-ahead';
 
 const chunk = (fileName: string, facadeModuleId: string | null, imports: string[] = [], css: string[] = [], isEntry = false) =>
@@ -30,6 +32,7 @@ const bundle = Object.fromEntries([
   chunk('assets/Home.js', '/x/src/pages/Home.tsx', ['assets/main.js', 'assets/shared.js', 'assets/both.js'], ['assets/Home.css']),
   chunk('assets/Week.js', '/x/src/pages/Week.tsx', ['assets/both.js']),
   chunk('assets/Welcome.js', '/x/src/components/onboarding/Welcome.tsx', ['assets/main.js']),
+  chunk('assets/JoinCohort.js', '/x/src/pages/JoinCohort.tsx', ['assets/main.js']),
   chunk('assets/both.js', null),
   { type: 'asset', fileName: 'assets/font-files.css', names: ['font-files.css'] },
 ].map((one) => [one.fileName, one]));
@@ -45,13 +48,13 @@ const ALL = 10;
 type Link = { rel: string; href: string; onload?: () => void; onerror?: () => void };
 /** What the script asks for: the links it writes, and the reads it sends. `arrive`: how many of those links' files came, in order. */
 const run = (pathname: string, viewer: string | null, landed = ALL, arrive = 0, { url = {}, held = {}, languages = ['en-US'] }: { url?: { search?: string; hash?: string }; held?: Record<string, string>; languages?: string[] } = {}) => {
-  const script = /<script>([\s\S]*?)<\/script>/.exec(build())![1]!, links: Link[] = [], sent: Array<[string, RequestInit]> = [], heard = new Set<(event: object) => void>(), view: { __wakaAsked?: { sent: Record<string, unknown> }; __wakaHello?: { dressed: Promise<boolean>; faces: () => void } } = {};
+  const script = /<script>([\s\S]*?)<\/script>/.exec(build())![1]!, links: Link[] = [], sent: Array<[string, RequestInit]> = [], heard = new Set<(event: object) => void>(), view: { __wakaInvited?: { sheets: string[]; door: string; faces: () => void }; __wakaAsked?: { sent: Record<string, unknown> }; __wakaHello?: { dressed: Promise<boolean>; faces: () => void } } = {};
   runInNewContext(script, { window: view, navigator: { languages, language: languages[0] }, performance: { now: () => 7 }, fetch: (url: string, init: RequestInit) => { sent.push([url, init]); return Promise.reject(new Error('offline')); }, location: { pathname, search: '', hash: '', ...url }, localStorage: { getItem: (key: string) => (key === VIEWER_KEY ? viewer : held[key] ?? null) }, sessionStorage: { getItem: (key: string) => held[key] ?? null },
     document: { addEventListener: (_name: string, hear: () => void) => heard.add(hear), removeEventListener: (_name: string, hear: () => void) => heard.delete(hear), createElement: () => ({}), head: { appendChild: (link: never) => links.push(link) } }, JSON });
   for (let at = 0; at < landed; at++) for (const hear of [...heard]) hear({ target: { tagName: 'LINK' } });
   const app = view.__wakaHello ? 0 : APP.length + 1;
   for (let at = 0; at < arrive; at++) (at % 2 ? links[app + at]!.onerror : links[app + at]!.onload)!();
-  if (!view.__wakaHello) expect(links.slice(0, app - 1).map((link) => `${link.rel} ${link.href}`)).toEqual(APP);
+  if (!view.__wakaHello && !view.__wakaInvited) expect(links.slice(0, app - 1).map((link) => `${link.rel} ${link.href}`)).toEqual(APP);
   return { view, all: links, words: view.__wakaHello ? null : `${links[app - 1]!.rel} ${links[app - 1]!.href}`, links: links.slice(app).map((link) => `${link.rel} ${link.href}`), sent, kept: Object.keys(view.__wakaAsked?.sent ?? {}) };
 };
 const asked = (pathname: string, viewer: string | null, landed = ALL) => run(pathname, viewer, landed).links;
@@ -65,6 +68,36 @@ it('names only the page being opened', () => {
   expect(asked('/week', known)).toEqual(['modulepreload /assets/Week.js', 'modulepreload /assets/both.js']);
   expect(signedOut('/')).toEqual(['modulepreload /assets/Welcome.js']);
   for (const [path, viewer] of [['/login', null], ['/login', known], ['/week', null], ['/principles', null]] as const) expect(asked(path, viewer), path).toEqual(FACES);
+});
+it('an invitation’s page and words leave with the document, whoever opens it', () => {
+  for (const viewer of [null, known]) {
+    const { links, sent, view } = run('/join/AB12', viewer, ALL, 0, { languages: ['ko-KR'] });
+    expect(links).toEqual(['modulepreload /assets/JoinCohort.js']);
+    expect(sent.map(([url]) => url)).toEqual(['/api/auth/me', '/api/groups/join/AB12?locale=ko-KR']);
+    expect(view.__wakaHello).toBeUndefined();
+  }
+  /* Nobody known here: the rules it can meet, and the whole sheet named for later. Known: the app as it always comes. */
+  const newcomer = run('/join/AB12', null, 0), door = newcomer.view.__wakaInvited!.door;
+  expect(door).toMatch(/^\/assets\/door-[0-9a-f]{8}\.css$/);
+  expect(newcomer.view.__wakaInvited!.sheets).toEqual(['/assets/main.css']);
+  const asks = newcomer.all.map((link) => link.href);
+  expect(asks).toContain(door); expect(asks).not.toContain('/assets/main.css');
+  /* The typeface waits until the invitation can be pressed, and then comes at once. */
+  const all = run('/join/AB12', null, ALL, 1);
+  expect(all.links).toEqual(['modulepreload /assets/JoinCohort.js']);
+  all.view.__wakaInvited!.faces();
+  expect(all.all.slice(-FACES.length).map((link) => `${link.rel} ${link.href}`)).toEqual(FACES);
+  expect(run('/join/AB12', known).view.__wakaInvited).toBeUndefined();
+  /* The same address with a slash after it is the same invitation. */
+  const slashed = run('/join/AB12/', null);
+  expect(slashed.view.__wakaInvited!.door).toBe(door);
+  expect(slashed.sent.map(([url]) => url)).toEqual(['/api/auth/me', '/api/groups/join/AB12?locale=en-US']);
+  expect(run('/join/', null).sent.map(([url]) => url)).toEqual(['/api/auth/me']);
+});
+it('a slow line has the three lights until the app is drawn, where the waiting screen has them', () => {
+  const html = readFileSync(resolve(__dirname, '../index.html'), 'utf8'), body = CREATURE_PRESENT + Math.ceil(CREATURE_PRESENT * REST_BLEED) * 2;
+  expect(html).toMatch(/<div id="root"><style>[\s\S]*class="on-its-way" aria-hidden="true"><i><\/i><i><\/i><i><\/i><\/div><\/div>/);
+  expect(html).toContain(`top: calc(50% + ${body / 2 + 40}px)`);
 });
 it('asks for nothing when what the device holds cannot be read, or nobody finished signing up', () => {
   expect(asked('/', '{')).toEqual(FACES);
@@ -137,6 +170,7 @@ it('the build stops when the hello has grown, and says what is heaviest', () => 
 it('what a release does not change is in files of its own, and the hello’s few words are not among them', () => {
   const at = (id: string) => STEADY.filter((one) => one.test.test(id)).sort((a, b) => b.priority - a.priority)[0]?.name;
   expect(at('\0vite/preload-helper.js')).toBe('loads');
+  expect(at('/x/src/lib/dress.ts')).toBe('loads');
   expect(at('/x/node_modules/.pnpm/react-dom@18/node_modules/react-dom/client.js')).toBe('react');
   expect(at('/x/node_modules/react-router-dom/index.js')).toBe('router');
   expect(at('/x/src/lib/i18n/messages/ko-KR.json')).toBe('words-ko');
@@ -149,7 +183,7 @@ it('the build stops if one of these pages stops being a file of its own', () => 
   expect(() => build(rest)).toThrow(/Home\.tsx/);
   const { 'assets/font-files.css': _faces, ...faceless } = bundle;
   expect(() => build(faceless)).toThrow(/font-files\.css/);
-  for (const file of ['src/pages/Home.tsx', 'src/pages/Week.tsx', 'src/components/onboarding/Welcome.tsx', 'src/first-hello.tsx', 'src/main.tsx']) expect(existsSync(resolve(__dirname, '..', file))).toBe(true);
+  for (const file of ['src/pages/Home.tsx', 'src/pages/Week.tsx', 'src/components/onboarding/Welcome.tsx', 'src/pages/JoinCohort.tsx', 'src/first-hello.tsx', 'src/main.tsx']) expect(existsSync(resolve(__dirname, '..', file))).toBe(true);
   expect(readFileSync(resolve(__dirname, '../vite.config.ts'), 'utf8')).toMatch(/pagesAhead\(\)/);
   expect(readFileSync(resolve(__dirname, '../src/lib/auth-context.tsx'), 'utf8')).toContain(`"${VIEWER_KEY}"`);
 });

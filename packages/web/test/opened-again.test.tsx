@@ -147,6 +147,20 @@ it("shows a picture whose words could not be read, with nothing written under it
   expect(words(), "a word nobody wrote").toBeNull();
 });
 
+it("makes a picture as small as it goes when there is no room left for it", async () => {
+  /* jsdom lays nothing out: every height is 0, which is a phone with no room. */
+  await open("seen");
+  expect(page()?.style.getPropertyValue("--held"), "as large as with nothing under it").toBe("0px");
+});
+
+/* Seen in a browser at 390x664, 320x568, 844x390 and 1000x575; held here by the rule that did it. */
+it("never shows half of what is pressed under WAKA: it waits, whole, in the foot, and only while the page is read", () => {
+  const sheet = readFileSync("src/styles/opened.css", "utf8");
+  expect(sheet).toMatch(/:has\(> \.waka-note-row > \.waka-note-bar--looking\) \.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{ position: sticky; z-index: 4;/);
+  /* At 320x568 with the text at 200% what held it began under the window, and it stood half out of it (2026-12-30). */
+  expect(sheet, "what holds it is no taller than WAKA's words").toMatch(/\.waka-became-says:not\(\.waka-became-helps\) \{ display: contents; \}/);
+});
+
 it("shows a picture a moment after the press, however slow its words are, and never takes it away again", async () => {
   let arrive!: () => void;
   reads.whole.mockReturnValue(new Promise<void>(resolve => { arrive = resolve; }));
@@ -154,7 +168,7 @@ it("shows a picture a moment after the press, however slow its words are, and ne
   vi.useFakeTimers();
   try {
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("blue gate"))!.click());
-    await act(async () => { vi.advanceTimersByTime(1100); });
+    await act(async () => { vi.advanceTimersByTime(600); });
     expect(page()?.hasAttribute("data-has"), "shown before its room was known").toBe(false);
     await act(async () => { vi.advanceTimersByTime(200); });
     expect(page()?.getAttribute("data-has"), "it waits for the words").toBe("late");
@@ -219,6 +233,17 @@ it("does not show it each time the inspiration is opened, nor under another one 
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("wake up"))!.click()); await turns();
   expect(words()).not.toBeNull();
   expect(helped(), "it comes back by itself").toEqual([]);
+});
+
+it("opened again, the last of theirs that says so has the row by itself: no \"Saved\", and nothing beside it", async () => {
+  const somebody = vi.fn();
+  reads.close.mockResolvedValue([{ id: "older", words: "An old bench", photoId: null, savedAt: new Date(at).toISOString(), kind: "note" }]);
+  reads.reaction.mockResolvedValue({ phase: "none", still: true, help: "any", last: true });
+  await open("words", { onWaka: { notQuite: vi.fn(), somebody } });
+  expect(helped()).toEqual(["See who you can call"]);
+  expect(host.querySelector(".waka-became :is(.waka-companion, [data-linked-save], .waka-became-near)")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became .jar-char-bubble-act")!.click());
+  expect(somebody).toHaveBeenCalledWith(false);
 });
 
 it("shows it when the answer is slow, and when the first two asks do not arrive; after three it is quiet, as home is", async () => {

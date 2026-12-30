@@ -19,10 +19,11 @@ const guess = (id: string, body: string, saves: string[], more: Partial<ApiHunch
 const heard = (first: ApiHunch, ...others: ApiHunch[]): ApiHunch => ({ ...first, newest: first.id, others });
 const felt = (kind: LineReactionKind, day: number): LineReaction => ({ kind, at: new Date(2026, 5, day, 9).toISOString(), days: [] });
 
-let host: HTMLDivElement, root: Root, said: string | null;
-function Home({ row, away = false, now = {} }: { row: ApiHunch | null; away?: boolean; now?: Record<string, LineReaction> }) {
-  said = useGuess(row, { scope: ME, away, busy: false, refused: [], feltAt: one => now[one.body] ?? one.reaction ?? null })?.body ?? null;
-  useStood(ME, away ? null : said);
+let host: HTMLDivElement, root: Root, said: string | null, drawn: ApiHunch | null;
+function Home({ row, presses = 0, now = {} }: { row: ApiHunch | null; presses?: number; now?: Record<string, LineReaction> }) {
+  drawn = useGuess(row, { scope: ME, presses, busy: false, refused: [], feltAt: one => now[one.body] ?? one.reaction ?? null });
+  said = drawn?.body ?? null;
+  useStood(ME, said);
   return null;
 }
 const at = (day: number, hour = 8) => vi.setSystemTime(new Date(2026, 5, day, hour));
@@ -31,15 +32,40 @@ const open = async (day: number, row: ApiHunch | null) => { at(day); await act(a
 beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; localStorage.clear(); vi.useFakeTimers(); host = document.createElement('div'); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); vi.useRealTimers(); });
 
-it('a guess they are thinking over gives its place when home is come back to, never under the press, and comes back after its days', async () => {
+it('a guess they are thinking over gives its place when home is opened anew, never while it is read, and comes back after its days', async () => {
   const row = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b'])), now = { [VOICE]: felt('think', 1) };
   at(1); expect(await draw({ row })).toBe(VOICE);
   expect(await draw({ row, now }), 'the sentence went under the press').toBe(VOICE);
-  await draw({ row, now, away: true });
+  expect(await draw({ row, now, presses: 1 }), 'a press on the dots took it').toBe(VOICE);
+  await act(async () => root.render(null));
   expect(await draw({ row, now }), 'it stands there again').toBe(CALL);
   const later = heard(guess('g2', VOICE, ['a'], { reaction: felt('think', 1) }));
   expect(await open(2, later), 'the next morning').toBeNull();
   expect(await open(9, later), '"a few days", and it never came').toBe(VOICE);
+});
+it('another day changes it when they come back to it or press on, and never while it is read', async () => {
+  const row = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b']));
+  for (const day of [1, 2, 3]) expect(await open(day, row)).toBe(VOICE);
+  at(4); expect(await draw({ row }), 'the day turned under them').toBe(VOICE);
+  expect(await draw({ row, presses: 1 })).toBe(CALL);
+  localStorage.clear(); for (const day of [1, 2, 3]) await open(day, row);
+  at(4); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); expect(await draw({ row })).toBe(CALL);
+});
+it('a glance at another window changes nothing; coming back on another day does', async () => {
+  const row = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b'])), now = { [VOICE]: felt('think', 1) }; let seen: DocumentVisibilityState = 'visible';
+  const look = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => seen), turn = async (to: typeof seen) => { seen = to; await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
+  at(1); await draw({ row }); await draw({ row, now });
+  await turn('hidden'); await turn('visible'); expect(await draw({ row, now })).toBe(VOICE);
+  at(2); expect(await draw({ row, now }), 'midnight, under their eyes').toBe(VOICE);
+  await turn('hidden'); await turn('visible'); expect(await draw({ row, now })).toBe(CALL); look.mockRestore();
+});
+/* January 10 walked again (2026-12-30): one face pressed on a guess, and no dot under WAKA did anything after it. */
+it('a guess with a face on it is the same one from one drawing to the next, until the face changes', async () => {
+  const row = heard(guess('g2', VOICE, ['a']), guess('g1', CALL, ['b']));
+  at(1); await draw({ row, now: { [VOICE]: felt('me', 1) } }); const first = drawn;
+  expect(first?.reaction?.kind).toBe('me');
+  await draw({ row, now: { [VOICE]: felt('me', 1) } }); expect(drawn).toBe(first);
+  await draw({ row }); expect(drawn).not.toBe(first); expect(drawn?.reaction ?? null).toBeNull();
 });
 it('nobody hears one guess on more than three days: they take turns, of other saves than the last where they can, and are not said again', async () => {
   const row = heard(guess('g3', VOICE, ['a']), guess('g2', 'She kept the message, so the voice stayed.', ['a']), guess('g1', CALL, ['b']), guess('g0', STALL, ['c']));

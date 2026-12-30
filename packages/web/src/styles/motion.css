@@ -66,6 +66,16 @@
 /* The fade a surface opts into under reduced motion: opacity alone. */
 @keyframes waka-soft-in { from { opacity: 0; } }
 @keyframes waka-soft-out { to { opacity: 0; } }
+@layer chrome {
+/* WHAT WAKA SAYS BY ITSELF COMES AS IT IS READ, and no line of it moves (`BreathWords`, `lib/answer-comes`; the chat's
+   own pieces are in `chat.css`). `--says`: how long WAKA and its bubble are there first. */
+.waka-comes > .chat-piece.chat-piece { animation: waka-soft-in 360ms var(--ease-settle) calc(var(--says, 240ms) + var(--at)) backwards; }
+/* The waiting screen's WAKA, where it stood, until home's own is drawn (`UntilDrawn`). */
+.waka-until-drawn { position: fixed; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+/* Not a word is said behind the waiting screen. */
+.jar[data-covered] .waka-comes > .chat-piece.chat-piece { animation-play-state: paused; }
+.jar-char-bubble-reaction:has(> .waka-comes) { animation: none; }
+}
 
 /* ═══ THE THING PRESSED BECOMES THE PLACE IT OPENS (`lib/carry.ts`) ═══════
    The two places cross in one breath, and what was pressed (a save's words or

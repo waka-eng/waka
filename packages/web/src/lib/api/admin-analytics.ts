@@ -5,7 +5,10 @@
 import { apiPath, getJson } from "./http";
 
 export type AnalyticsCount = number | null;
-type AnalyticsSection<T> = ({ state: "ok" } & T) | { state: "failed" };
+export interface ApiAnalyticsQuery { id: string; sql: string }
+/** `countedAt` and `queries`: when the numbers were read, and the SQL that read them. */
+export interface ApiAnalyticsAsked { countedAt?: string; queries?: ApiAnalyticsQuery[] }
+type AnalyticsSection<T> = ({ state: "ok" } & ApiAnalyticsAsked & T) | { state: "failed" };
 type AnalyticsCohortSection<T> = AnalyticsSection<T> | { state: "off" };
 
 export type FailedJobKind = "reading" | "replies" | "lines" | "pictures" | "other";
@@ -23,16 +26,23 @@ interface ApiAdminRunningSection {
 
 export interface ApiAdminDailyPoint {
   day: string;
+  /** Null for a day before openings were written down. */
   activeUsers: AnalyticsCount;
+  tookPart?: AnalyticsCount;
   newAccounts: AnalyticsCount;
   savedInspirations: AnalyticsCount;
 }
+
+export interface ApiAdminWeeklyPoint extends Omit<ApiAdminDailyPoint, "day"> { from: string; to: string }
 
 interface ApiAdminPeopleSection {
   totalAccounts?: AnalyticsCount;
   newAccounts: { yesterday: AnalyticsCount; earlier: AnalyticsCount; week: AnalyticsCount };
   firstDay: { saved: AnalyticsCount; gotLine: AnalyticsCount };
   active: { yesterday: AnalyticsCount; week: AnalyticsCount; month?: AnalyticsCount };
+  /** The first day an opening was written down. */
+  activeSince?: string | null;
+  tookPart?: { yesterday: AnalyticsCount; week: AnalyticsCount; month: AnalyticsCount };
   returningWeek?: AnalyticsCount;
   guests?: {
     live: AnalyticsCount;
@@ -41,6 +51,8 @@ interface ApiAdminPeopleSection {
     startedYesterday: AnalyticsCount;
   };
   daily?: ApiAdminDailyPoint[];
+  /** Twelve whole weeks, the last one the week the cards show. */
+  weekly?: ApiAdminWeeklyPoint[];
 }
 
 interface ApiAdminMemorySection {

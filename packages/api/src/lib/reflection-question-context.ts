@@ -6,6 +6,7 @@ import { isSupportedLocale } from './locales.js';
 import { effectiveAttachmentKind, effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 import { hashEmbeddingInput } from './inspiration-embeddings.js';
 import type { ReflectionQuestionInput } from './model-provider.js';
+import { saysBeingHurt } from './being-hurt.js';
 import { saysTender } from './tender-words.js';
 
 /** Only this source and its answers/attachments, never another profile's memory. */
@@ -21,7 +22,7 @@ export async function loadReflectionQuestionContext(db: Pick<ReturnType<typeof g
   ]);
   if (!parent[0] || !profile[0]) return null;
   /* No question over something WAKA leaves alone (`tender.ts`). */
-  if (parent[0].tender ?? [parent[0].text, ...recent.map(row => row.answer ?? '')].some(saysTender)) return null;
+  if (parent[0].tender || [parent[0].text, ...recent.map(row => row.answer ?? '')].some(said => saysTender(said) || saysBeingHurt(said))) return null;
   /* Nothing clever is asked of words like these (`weary-words.ts`). */
   if (wearyAmong([parent[0].text, ...recent.map(row => row.answer), ...media.map(row => row.type === 'audio' ? row.text : null)])) return null;
   const input: ReflectionQuestionInput = {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { answerBroughtBack, fetchBroughtBack, reportBroughtShown, type BroughtAnswer, type BroughtBack, type BroughtItem } from './api/brought-back';
 import { dayKey } from './archive-days';
+import { meansToDo } from './line-asks';
 import { LINE_MET_MS, whenInFront } from './line-met';
 
 /**
@@ -61,13 +62,19 @@ export function useBroughtBack(profileId: string | null, home: boolean): Brought
   return { back, item, last, lost: here.lost, press: say, takeBack: () => { if (last) say(last, null); }, read, close };
 }
 
+/** ONE OF THEIRS THAT NEVER GAVE THEM ANYTHING TO DO (2026-12-30): "해 봤어요?" is no question to ask of it. It stands as
+    any memo of theirs that comes back, with a memo's own faces. */
+export const plainlyBack = (brought: Brought | null): BroughtItem | null =>
+  brought && (brought.back.kind === 'stayed' || brought.back.kind === 'alone') && brought.item && !meansToDo(brought.item.words) ? brought.item : null;
+
 /** It counts as shown once it has been in front of them for a moment. */
 export function useBroughtShown(brought: Brought | null, looking: boolean): void {
   /* The evening's are looked through at their own press, and each press is kept itself. */
-  const kind = brought?.back.kind === 'evening' ? undefined : brought?.back.kind, id = brought?.item?.id ?? null;
+  const kind = brought?.back.kind === 'evening' ? undefined : brought?.back.kind, id = brought?.item?.id ?? null, plain = Boolean(plainlyBack(brought));
   const told = useRef('');
   useEffect(() => {
-    if (!kind || !id && kind !== 'week' || !looking || told.current === `${kind}:${id}`) return undefined;
+    /* What was not asked is no question that went unanswered. */
+    if (!kind || plain || !id && kind !== 'week' || !looking || told.current === `${kind}:${id}`) return undefined;
     return whenInFront(LINE_MET_MS, () => { told.current = `${kind}:${id}`; void reportBroughtShown(kind, id).catch(() => { told.current = ''; }); });
-  }, [kind, id, looking]);
+  }, [kind, id, plain, looking]);
 }

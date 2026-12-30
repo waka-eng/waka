@@ -31,6 +31,7 @@ const READ_BY: Record<string, 'its owner' | 'nobody' | 'their pod'> = {
   relateTwin: 'nobody', askReviewQuestion: 'its owner', deriveReviewAnswer: 'its owner', extractSignalCandidates: 'its owner', assessSignalSupport: 'nobody',
   judgeSignalMatch: 'nobody', distillPrinciples: 'its owner', assessPrincipleGrounding: 'nobody', judgePrincipleRelation: 'nobody', routeDeclaration: 'nobody',
   synthesizeTopOfMind: 'its owner', reviewTopOfMind: 'nobody', judgeTopOfMindCandidates: 'nobody',
+  extractBroadcastCards: 'its owner', // reads only the admin's own supplied talk text/recording into an unsent draft; never reads any person's saves
   writePodStep: 'their pod',
 };
 
@@ -55,6 +56,7 @@ const WHOLE_MATERIAL: Record<string, string> = {
   'lib/save-reactions.ts': 'the line after their own save',
   'lib/save-twins.ts': 'two saves of their own, said to nobody',
   'lib/signal-derivation.ts': 'whether WAKA leaves their own save alone, said to nobody',
+  'lib/still-days.ts': 'whether their own home asks for anything today, said to nobody',
   'lib/tender-in-reading.ts': 'the same, for what was saved before',
   'lib/tender.ts': 'the same, and the saves WAKA may bring up, for the files here',
   'lib/tonight-line.ts': 'their own evening',
@@ -78,6 +80,6 @@ it('a file that writes for others never loads a save whole, and reads it from th
 });
 
 it('every file that loads or renders a save whole is listed', () => {
-  const found = files(SRC).filter((file) => /\b(loadSaveMaterials|loadLiftable|renderSaveMaterial)\b/.test(readFileSync(file, 'utf8'))).map((file) => relative(SRC, file)).sort();
+  const found = files(SRC).filter((file) => /\b(loadSaveMaterials|materialsForLists|loadLiftable|renderSaveMaterial)\b/.test(readFileSync(file, 'utf8'))).map((file) => relative(SRC, file)).sort();
   expect(found).toEqual(Object.keys(WHOLE_MATERIAL).sort());
 });

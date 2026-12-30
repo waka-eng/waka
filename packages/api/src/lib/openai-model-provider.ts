@@ -4,5 +4,5 @@ import {nativeGptTask} from './model-routing.js';
 
 export function createOpenAiModelProvider() {
   return createDirectModelProvider('openai', nativeGptTask,
-    (task, request, schema, label) => callOpenAi(openAiTextRequest(task, request, schema), label));
+    (task, request, schema, label, signal) => callOpenAi(openAiTextRequest(task, request, schema), label, {signal}));
 }

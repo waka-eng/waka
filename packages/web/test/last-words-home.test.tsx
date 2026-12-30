@@ -2,8 +2,7 @@
 /**
  * A PERSON'S FIRST MINUTES ON HOME (2026-12-29): their own words lit
  * at once on the first three, a thought still taking the bubble when it comes,
- * the list named once as the first one goes in, and their line of the day before
- * on the day they come back.
+ * and their line of the day before on the day they come back.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` (the layers, the seam
  * `helpers/render-home` names), `lib/api`'s save, the read of one, the question
@@ -67,7 +66,6 @@ async function save(words: string) {
 const $ = (selector: string) => world!.container.querySelector<HTMLElement>(selector);
 const said = () => [...world!.container.querySelectorAll('.jar-char-bubble :is(.jar-char-bubble-of, .jar-char-bubble-reading)')].map(one => one.textContent?.trim());
 const HEARD = 'I heard that.\nI’ll put it in here.';
-const name = () => $('.waka-home-bar-name')?.textContent ?? null;
 const LONG = '비가 오는 저녁이면 할머니가 물려준 의자에 앉아서 라디오를 켜 놓고 아무 생각 없이 창밖을 오래 본다';
 
 it('lights a first line over WAKA once, says only that it heard, and a thought still takes the bubble', async () => {
@@ -138,15 +136,6 @@ it('says of a link that it goes to read it only while it does, with nothing over
   await start(); await save('https://example.test/a');
   await settle(500, 6);
   expect(said(), 'nothing is reading it').toEqual(['I’ll put the link in here.']); expect($('.waka-said-whole')).toBeNull();
-});
-
-it('names the list as the first line goes in, until they do the next thing, once', async () => {
-  await start(); expect(name()).toBeNull();
-  await save('The chair is mended'); await settle(500, 6);
-  expect(name()).toBe('Inspirations'); expect($('.waka-home-bar-name')!.getAttribute('aria-hidden'), 'said twice: the button has its name').toBe('true');
-  await settle(500, 40); expect(name(), 'a clock took it').toBe('Inspirations');
-  await save('And the table too, then'); await settle(500, 6);
-  expect(name(), 'named again').toBeNull();
 });
 
 it('says their line of the day before when nothing better is written, once, with the way to it', async () => {

@@ -16,7 +16,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FeelFive } from '../src/components/LineReactions';
+import { FeelFaces } from '../src/components/LineReactions';
+import { ANSWERS, answeredBy, saidAs } from '../src/lib/line-answers';
+import { meansToDo } from '../src/lib/line-asks';
+import { ANSWERED, HELD_OUT_FOR } from '../src/lib/line-does';
 import { bodyAnswers } from '../src/lib/body-answer';
 import { onWakaFeels } from '../src/lib/waka-feels';
 import type { Entry } from '../src/lib/data';
@@ -39,9 +42,12 @@ const felt = (kind: LineReactionKind, at: Date, days: string[] = []): LineReacti
 const was = (row: Row, reaction?: LineReaction) => ({ entryId: row.id, text: row.body, groundSaves: [], reaction });
 
 let host: HTMLDivElement, root: Root, said: { first: string; behind: string[]; felt: LineReactionKind | null }, press: (kind: LineReactionKind | null) => void, lost: string[];
-function Home({ entries, away = false }: { entries: Entry[]; away?: boolean }) {
+function Home({ entries, away = false }: { entries: Entry[]; /** WAKA is closed: what comes after is opened anew. */ away?: boolean }) {
+  return away ? null : <Opened entries={entries} />;
+}
+function Opened({ entries }: { entries: Entry[] }) {
   const here = useFeltHere(ME, entries, body => lost.push(body));
-  const { first, behind } = useHeldReading(here.entries(entries), { away, moving: false, scope: ME });
+  const { first, behind } = useHeldReading(here.entries(entries), { moving: false, scope: ME });
   const now = first && here.of(first.body, first.reaction);
   useLineRead(ME, first?.body ?? null, true, first?.id);
   useReactionDay(first?.id ?? null, now ?? null);
@@ -69,7 +75,7 @@ describe('the press', () => {
     await open(1, reading(A, B));
     await feel('think');
     expect(said).toMatchObject({ first: A.body, felt: 'think' });
-    expect(API.react).toHaveBeenCalledWith(A.id, A.body, 'think', []);
+    expect(API.react).toHaveBeenCalledWith(A.id, A.body, 'think', [], undefined);
     await act(async () => answer(felt('think', new Date())));
     expect(said).toMatchObject({ first: A.body, felt: 'think' });
   });
@@ -126,10 +132,9 @@ describe('💓 stays longer', () => {
 
 describe('🤔 comes back once', () => {
   const given = new Date(2026, 5, 1, 9), rests = (days: string[] = []) => ({ ...A, reaction: felt('think', given, days) });
-  it('gives its place once home is left, and is not a dot behind either', async () => {
+  it('gives its place once WAKA is opened anew, and is not a dot behind either', async () => {
     await open(1, reading(A, B)); await feel('think');
-    await show(reading(A, B), true); await show(reading(A, B));
-    expect(said).toMatchObject({ first: B.body, behind: [] });
+    await show(reading(rests(), B)); expect(said.first, 'it went under a reader').toBe(A.body);
     await open(1, reading(rests(), B)); expect(said).toMatchObject({ first: B.body, behind: [] });
   });
   it('taken back, it stands where it stood', async () => {
@@ -157,35 +162,35 @@ it('a line they pinned gives its place to no reaction', () => {
 describe('what is pressed', () => {
   /** The next thought is there: until then no face takes a press. */
   const comeIn = () => act(async () => { await vi.advanceTimersByTimeAsync(620); });
-  it('five buttons in one group, each named, and one press gives which', async () => {
-    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive locale="ko-KR" words onFeel={onFeel} />)); await comeIn();
-    const five = [...host.querySelectorAll('button')];
+  it('the ones that answer this sentence, in one group, each named, and one press gives which', async () => {
+    const onFeel = vi.fn(); await act(async () => root.render(<FeelFaces of="A." to="idea" locale="ko-KR" onFeel={onFeel} />)); await comeIn();
+    const held = [...host.querySelectorAll('button')];
     expect(host.querySelector('[role=group]')!.getAttribute('aria-label')).toBe('이 생각에 반응하기');
-    expect(five.map(node => node.getAttribute('aria-label'))).toEqual(['설레', '나잖아', '해볼래', '글쎄', '아니야']);
-    expect(five.map(node => node.querySelector('.waka-face')!.getAttribute('data-face')), 'WAKA\'s own faces, and no emoji').toEqual([...LINE_REACTIONS]);
-    expect(host.textContent).toBe('설레나잖아해볼래글쎄아니야');
-    five[2]!.click(); expect(onFeel).toHaveBeenCalledWith('try');
+    expect(held.map(node => node.getAttribute('aria-label'))).toEqual(['오 그러네', '글쎄', '아닌데']);
+    expect(held.map(node => node.querySelector('.waka-face')!.getAttribute('data-face')), 'WAKA\'s own faces, and no emoji').toEqual(['oh', 'think', 'no']);
+    expect(host.textContent).toBe('오 그러네글쎄아닌데');
+    held[0]!.click(); expect(onFeel, 'agreeing with an idea was given as "that is me"').toHaveBeenCalledWith('moved');
   });
-  it('one felt before today stands at the corner with no five; pressed there it is taken back; offline neither can be pressed', async () => {
-    const onFeel = vi.fn(); const draw = (felt: 'moved' | null, unheard = false) => act(async () => root.render(<><div><span className="jar-char-bubble-body">A.</span></div><div className="waka-under"><FeelFive of="A." felt={felt} locale="en-US" words unheard={unheard} onFeel={onFeel} /></div></>));
+  it('one felt before today stands at the corner with no others; pressed there it is taken back; offline neither can be pressed', async () => {
+    const onFeel = vi.fn(); const draw = (felt: 'moved' | null, unheard = false) => act(async () => root.render(<><div><span className="jar-char-bubble-body">A.</span></div><div className="waka-under"><FeelFaces of="A." to="any" felt={felt} locale="en-US" unheard={unheard} onFeel={onFeel} /></div></>));
     const buttons = () => [...host.querySelectorAll('button')];
     await draw('moved'); await comeIn();
     expect(buttons().map(node => [node.className, node.closest('.jar-char-bubble-body') !== null, node.getAttribute('aria-label')])).toEqual([['waka-felt', true, expect.stringContaining('Love it')]]);
     buttons()[0]!.click(); expect(onFeel).toHaveBeenLastCalledWith(null);
     await draw('moved', true); expect(buttons().every(node => node.disabled)).toBe(true);
-    await draw(null); expect(buttons()).toHaveLength(5);
+    await draw(null); expect(buttons()).toHaveLength(3);
     await draw(null, true); expect(buttons().every(node => node.disabled)).toBe(true);
   });
   /* "it feels so static and not feel like this reaction is tied to this specific … thought" (founder, 2026-12-30) */
-  it('the five go back in before the next thought’s come out, and go when nothing said can be felt', async () => {
+  it('they go back in before the next thought’s come out, and go when nothing said can be felt', async () => {
     vi.useFakeTimers();
     try {
-      const draw = (of: string | null) => act(async () => root.render(<FeelFive of={of} locale="en-US" onFeel={() => undefined} />));
-      const five = () => [...host.querySelectorAll<HTMLButtonElement>('.waka-feel-one')], leaving = () => host.querySelector<HTMLElement>('.waka-feel')?.dataset.in !== undefined;
-      await draw('A.'); const first = five()[0]; expect(first).toBeDefined(); expect(leaving()).toBe(false);
-      await draw('B.'); expect(five()[0], 'swapped without going in').toBe(first); expect(leaving()).toBe(true); expect(first!.disabled, 'a press would be of the thought that left').toBe(true);
-      await act(async () => vi.advanceTimersByTime(300)); expect(five()).toHaveLength(5); expect(five()[0]).not.toBe(first); expect(leaving()).toBe(false);
-      await draw(null); expect(leaving()).toBe(true); await act(async () => vi.advanceTimersByTime(300)); expect(five()).toHaveLength(0);
+      const draw = (of: string | null) => act(async () => root.render(<FeelFaces of={of} to="me" locale="en-US" onFeel={() => undefined} />));
+      const faces = () => [...host.querySelectorAll<HTMLButtonElement>('.waka-feel-one')], leaving = () => host.querySelector<HTMLElement>('.waka-feel')?.dataset.in !== undefined;
+      await draw('A.'); const first = faces()[0]; expect(first).toBeDefined(); expect(leaving()).toBe(false);
+      await draw('B.'); expect(faces()[0], 'swapped without going in').toBe(first); expect(leaving()).toBe(true); expect(first!.disabled, 'a press would be of the thought that left').toBe(true);
+      await act(async () => vi.advanceTimersByTime(300)); expect(faces()).toHaveLength(3); expect(faces()[0]).not.toBe(first); expect(leaving()).toBe(false);
+      await draw(null); expect(leaving()).toBe(true); await act(async () => vi.advanceTimersByTime(300)); expect(faces()).toHaveLength(0);
     } finally { vi.useRealTimers(); }
   });
   it('the body answers each at the press, as it answers the yes, the later or the no it equals', () => {
@@ -195,5 +200,38 @@ describe('what is pressed', () => {
   });
   it('the plain picture of home holds none of them', () => {
     expect(readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8')).toContain('.jar[data-picture] :is(.waka-under, .waka-felt) { opacity: 0; visibility: hidden;');
+  });
+});
+
+/* "i think the reactions should change depending on the thing though" (founder, 2026-12-30) */
+describe('what is held out is what somebody would say back', () => {
+  const words = (to: keyof typeof ANSWERS) => ANSWERS[to].map(one => one.kind);
+  it('each kind of sentence has its own, two or three, and a question has its answer and no faces', () => {
+    for (const to of ANSWERED) expect(words(to), to).toEqual([...HELD_OUT_FOR[to]]);
+    expect(ANSWERS.ask).toEqual([]);
+    for (const to of ANSWERED.filter(one => one !== 'ask')) { expect(words(to).length).toBeGreaterThan(1); expect(words(to).length).toBeLessThan(4); expect(words(to), 'no way to say no').toContain('no'); }
+  });
+  it('agreeing with a thought is never a yes about the person', () => {
+    for (const to of ['idea', 'any', 'todo', 'memory'] as const) expect(words(to), to).not.toContain('me');
+    expect(saidAs('moved', 'idea')).toMatchObject({ face: 'oh', word: 'feelOhTrue' });
+  });
+  it('one pressed before there were kinds keeps its word and its face', () => {
+    expect(LINE_REACTIONS.map(kind => [saidAs(kind).face, saidAs(kind).word])).toEqual([['moved', 'feelMoved'], ['me', 'feelMe'], ['try', 'feelTry'], ['think', 'feelThink'], ['no', 'feelNo']]);
+    expect(saidAs('moved', null).word).toBe('feelMoved');
+  });
+  it('a statement nobody named, or named oddly, is never guessed', () => {
+    const lines = ['고친 자리가 보이는 물건을 고르는 편이에요.', '작은 서점은 책보다 의자를 먼저 들이는 게 나을지도 몰라요. 오래 앉은 사람이 책을 고르니까요.', '잘 만든 사과는 이유보다 먼저 도착해요.', 'You keep the ones that were mended.', 'A small sign is for the people who already came.'];
+    for (const line of lines) for (const does of [undefined, null, '', 'ME', 'love', 'ask']) expect(answeredBy(line, 'line', does), `${line} ${does}`).toBe('any');
+    expect(answeredBy(lines[0]!, 'line', 'me')).toBe('me'); expect(answeredBy(lines[1]!, 'thought', 'idea')).toBe('idea');
+  });
+  it('how it ends is stronger than what it was called', () => {
+    for (const does of ['me', 'idea', undefined]) { expect(answeredBy('마지막까지 남은 사람은 뭘 보고 있었어요?', 'line', does)).toBe('ask'); expect(answeredBy('그 노래를 한 명한테만 먼저 들려주면 어때요?', 'line', does)).toBe('todo'); expect(answeredBy('오늘 한 정거장만 먼저 내려 봐요.', 'line', does)).toBe('todo'); }
+  });
+  it('"did you try it?" is asked only of what they meant to do; unsure is no', () => {
+    for (const saved of ['언젠가 동네 극장에서 혼자 영화를 보고 와야지. 내일 가 봐야지', '작은 전시를 열어 보고 싶다', '할머니한테 요리 배우고 싶어', '이번엔 손으로 써 볼까?', '친구들이랑 새벽 시장 가기', 'I want to learn to bind a book.', 'Let’s cook for the whole floor.']) expect(meansToDo(saved), saved).toBe(true);
+    for (const saved of ['빈 의자', '글쓰기', '비 오는 날 이야기', '엄마가 보고 싶다', '우리 동네에도 이런 저녁이 있으면 좋겠다', '밤새 종이로 앱 화면을 그렸다', '사과를 먹는 남자', '사라지고 싶다', 'Stay close to the work.', 'I want to be alone.', 'The bench was still warm.', '']) expect(meansToDo(saved), saved).toBe(false);
+  });
+  it('what the thing is settles a memo, a principle, a pattern and an evening', () => {
+    expect([answeredBy('save:1', 'save'), answeredBy('먼저 해 보고 권한다.', 'principle'), answeredBy('작은 방을 선호한다.', 'pattern'), answeredBy('어제는 전부 먹는 얘기였네요.', 'night')]).toEqual(['memory', 'me', 'me', 'today']);
   });
 });

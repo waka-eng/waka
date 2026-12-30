@@ -4,27 +4,29 @@ import type { MakeWay } from './clear-below';
 /** The browser's own text size is 16. Up to it nothing here runs, and WAKA stands where it always does. */
 const wordsAreLarger = () => (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) > 16.5;
 
+const UNDER = 8;
 /** How far down from the top of the page a bubble reaches with all it says shown. */
 export function spaceForWords(slot: HTMLElement): number | null {
   const body = slot.querySelector<HTMLElement>(':scope > .jar-char-bubble-body, :scope > * > .jar-char-bubble-body');
   if (!body || slot.hasAttribute('data-opened') || slot.querySelector('.waka-pair-pick')) return null;
   let tall = body.offsetHeight;
-  for (const part of body.querySelectorAll<HTMLElement>('.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all, .waka-pair-own')) {
+  for (const part of body.querySelectorAll<HTMLElement>('.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all, .waka-pair-own, .jar-pick-said, .waka-ask-edit')) {
     const most = parseFloat(getComputedStyle(part).maxHeight) || Infinity;
     tall += Math.max(0, Math.min(part.scrollHeight, most) - part.clientHeight);
   }
-  return Math.ceil((parseFloat(getComputedStyle(slot).paddingTop) || 0) + tall);
+  /* And the 8px every bubble keeps from its own height (`max-height`, claims.css): without them the last line of three was cut. */
+  return Math.ceil((parseFloat(getComputedStyle(slot).paddingTop) || 0) + tall + UNDER);
 }
 
 /** From WAKA's middle to the end of the lowest thing under it: the faces with their words, or the answers, on as many
     rows as they take (`styles/under-waka.css`). Where they are laid, and never where they are on their way to. */
 export function underWaka(within: ParentNode): number {
   let end = 0;
-  for (const one of within.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-under-acts > .jar-char-bubble-acts')) end = Math.max(end, one.offsetTop + one.offsetHeight);
+  for (const one of within.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-under-acts > .jar-char-bubble-acts')) if (getComputedStyle(one).visibility !== 'hidden') end = Math.max(end, one.offsetTop + one.offsetHeight);
   return end;
 }
 /** A bubble's foot stands over WAKA's middle by half of it and 12px, and 8px of night over the bar. */
-const FOOT = 12, OVER_BAR = 8;
+const FOOT = 12, OVER_BAR = 8, REST_MS = 900;
 /** The lowest a bubble's foot may stand, so that what is under WAKA is clear of the bar. */
 const lowest = (within: HTMLElement, end: number) => {
   const bar = end ? document.querySelector('.waka-home-bar')?.getBoundingClientRect() : null;
@@ -35,7 +37,7 @@ const lowest = (within: HTMLElement, end: number) => {
 /** What a bubble holds back says so: its foot fades until it has been read to the end. A line of `ReadingBubbleText`
     says it itself, since a press on it then opens the whole. */
 const marksMore = (within: HTMLElement) => {
-  for (const part of within.querySelectorAll<HTMLElement>('.jar-char-bubble-body > :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all), .waka-broadcast-bubble-btn > .jar-char-bubble-reading'))
+  for (const part of within.querySelectorAll<HTMLElement>('.jar-char-bubble-body > :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all), :is(.waka-broadcast-bubble-btn, .waka-ask--bubble) > .jar-char-bubble-reading, .jar-pick-said'))
     part.toggleAttribute('data-more', part.scrollHeight - part.scrollTop - part.clientHeight > 2);
 };
 
@@ -52,7 +54,7 @@ export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boo
   useEffect(() => {
     const within = place.current;
     if (!here || !within || typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
-    let asked = false, seen: Element | null = null, frame = 0;
+    let asked = false, seen: Element | null = null, frame = 0, rest = 0;
     const fit = () => {
       const slot = [...within.querySelectorAll<HTMLElement>('.jar-char-bubble')].at(-1);
       const larger = wordsAreLarger();
@@ -66,13 +68,14 @@ export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boo
       most.current = Math.max(most.current, need); end.current = Math.max(end.current, underWaka(within)); asked = true;
       way(Math.min(most.current, lowest(within, end.current)), true);
     };
-    const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
+    /* And once more when WAKA has come to rest: where it stands is where the way on is. */
+    const soon = () => { cancelAnimationFrame(frame); window.clearTimeout(rest); frame = requestAnimationFrame(fit); rest = window.setTimeout(fit, REST_MS); };
     const sizes = new ResizeObserver(soon), drawn = new MutationObserver(soon);
     const again = () => { most.current = end.current = 0; soon(); };
     drawn.observe(within, { childList: true, subtree: true });
     const read = () => marksMore(within);
     window.addEventListener('resize', again); within.addEventListener('scroll', read, true);
-    fit();
-    return () => { cancelAnimationFrame(frame); sizes.disconnect(); drawn.disconnect(); window.removeEventListener('resize', again); within.removeEventListener('scroll', read, true); };
+    fit(); rest = window.setTimeout(fit, REST_MS);
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(rest); sizes.disconnect(); drawn.disconnect(); window.removeEventListener('resize', again); within.removeEventListener('scroll', read, true); };
   }, [here, place, way]);
 }

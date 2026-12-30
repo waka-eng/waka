@@ -6,7 +6,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api/brought-back` is the server's word, kept in
  * memory so a press and its failure can be played (which one, when and for whom is the
  * server's: `brought-back.db.test.ts`), and so are the three calls of the week's reading
- * in `lib/api/cohorts`. `lib/api`, `lib/data` and `lib/auth-context` give
+ * in `lib/api/cohorts`. The two requests a face makes in `lib/api/top-of-mind` are kept to be
+ * read (what they do is `line-reactions.db.test.ts`). `lib/api`, `lib/data` and `lib/auth-context` give
  * the synthetic person of `helpers/render-home`, and `helpers/canvas-stub` stands in for
  * drawing. `navigator.share` and the clipboard are the phone's. Home, the bubble and the
  * rules are the shipped ones.
@@ -17,15 +18,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 
-const WISH = '우리 동네에도 이런 저녁이 있으면 좋겠다', PAPER = '밤새 종이로 앱 화면을 그렸다', FIRST = '못 만든 첫 작품을 보여 주는 쪽이 부러웠네요.';
+const WISH = '우리 동네에서도 이런 저녁을 열어 보고 싶다', PAPER = '밤새 종이로 앱 화면을 그렸다', FIRST = '못 만든 첫 작품을 보여 주는 쪽이 부러웠네요.';
 const item = (id: string, words: string) => ({ id, words, savedAt: '2027-01-28T12:00:00.000Z', answer: null });
-const SERVER = vi.hoisted(() => ({ week: null as unknown, asks: 0, back: null as unknown, said: [] as unknown[], shown: [] as unknown[], fails: false }));
+const SERVER = vi.hoisted(() => ({ week: null as unknown, asks: 0, writing: true, back: null as unknown, said: [] as unknown[], shown: [] as unknown[], fails: false }));
 vi.mock('../src/lib/api/brought-back', async original => ({ ...await original<typeof import('../src/lib/api/brought-back')>(),
   fetchBroughtBack: async () => SERVER.back,
   reportBroughtShown: async (kind: string, id: string) => { SERVER.shown.push([kind, id]); },
   answerBroughtBack: async (kind: string, id: string, answer: string | null) => { if (SERVER.fails) throw new Error('offline'); SERVER.said.push([kind, id, answer]); } }));
 vi.mock('../src/lib/api/cohorts', async original => ({ ...await original<typeof import('../src/lib/api/cohorts')>(),
-  askWeekReading: async () => { SERVER.asks += 1; return { outcome: 'asked', reading: null }; }, readWeekReading: async () => SERVER.week,
+  askWeekReading: async () => { SERVER.asks += 1; return { outcome: 'asked', reading: null }; }, readAskedWeek: async () => ({ reading: SERVER.week, writing: SERVER.writing }),
   answerWeekReading: async (_: string, id: string, verdict: string, novelty: string | null) => { SERVER.said.push(['week', id, verdict, novelty]); return { ...SERVER.week as object, verdict, novelty }; } }));
 const facts = { inspirations: Array.from({ length: 4 }, (_, i) => ({ id: `source-${i}`, text: `Synthetic source ${i}`, daysAgo: i })) };
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(facts) }));
@@ -33,6 +34,9 @@ vi.mock('../src/lib/auth-context', async original => ({ ...await original<typeof
   useOptionalAuth: () => ({ status: 'authenticated', account: { id: 'owner', email: 'owner@example.test' }, profile: { id: VIEWER_ID, type: 'human', name: 'Owner', preferredLocale: 'ko-KR' } }) }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(facts),
   loadTopOfMind: async () => ({ id: 'reading-1', version: 1, entries: [{ id: 'entry-1', body: FIRST, type: 'pattern', sortOrder: 0, belief: null, prompt: null, pinned: false, locked: false, citedSignals: [], asks: [], chatId: null, groundSaves: [] }] }) }));
+
+const FELT = vi.hoisted(() => ({ react: vi.fn() }));
+vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: FELT.react, reportReactionDay: async () => undefined }));
 
 let world: MountedWorld;
 const wait = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -125,6 +129,14 @@ describe('the week, the first day back', () => {
     await press('read'); expect(SERVER.asks).toBe(1); expect(under().querySelector('.jar-pick-wait')).not.toBeNull();
     SERVER.week = READ; await wait(3_100); expect(bubble()?.textContent).toContain(READ.body);
   });
+  it('one that ended with nothing to say is said at once; one still being written is not refused, and comes', async () => {
+    await open({ kind: 'week', groupId: 'g', items: [], reading: null });
+    await press('read'); await wait(63_000);
+    expect(bubble()?.textContent).toBe('아직 정리하고 있어요. 다 되면 여기에 보여 줄게요.');
+    SERVER.writing = false; await wait(5_000);
+    expect(bubble()?.textContent).toBe('이번에는 딱 맞는 한 문장을 못 찾았어요.');
+    expect(under().querySelector('.jar-pick-wait')).toBeNull();
+  });
   it('no thanks: it goes and asks nothing', async () => {
     await open({ kind: 'week', groupId: 'g', items: [], reading: null });
     await press('passed'); await wait(1_500); expect(bubble()).toBeNull(); expect(SERVER.asks).toBe(0);
@@ -157,6 +169,15 @@ describe('which wants stayed', () => {
     await act(async () => { under().querySelector<HTMLButtonElement>('[data-answer="did"]')!.click(); });
     await act(async () => { under().querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click(); }); await wait(700);
     expect(SERVER.said).toEqual([['stayed', 'a', 'did']]); expect(share).not.toHaveBeenCalled();
+  });
+  it('one that never gave them anything to do is not asked about: it stands as a memo of theirs, with a memo’s faces', async () => {
+    FELT.react.mockImplementation(async (_id: string, _line: string, kind: string) => ({ kind, at: new Date(Date.now()).toISOString(), days: [], to: 'memory' }));
+    await open({ kind: 'stayed', groupId: 'g', items: [item('a', PAPER)] });
+    expect(bubble()!.textContent).toContain(PAPER); expect(bubble()!.textContent).toContain('떠오른 지난 메모'); expect(bubble()!.textContent).not.toContain('어떻게 됐어요');
+    expect(under().querySelectorAll('button')).toHaveLength(0); expect(SERVER.shown, 'counted as asked').toEqual([]);
+    const faces = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-feel-one')]; expect(faces.map(face => face.getAttribute('aria-label'))).toEqual(['아 이거', '됐어']);
+    await wait(1_000); await world.step(40); await act(async () => faces[0]!.click()); await wait(700);
+    expect(FELT.react).toHaveBeenLastCalledWith('a', 'save:a', 'moved', expect.anything(), 'memory'); expect(world.container.querySelector('.waka-feel-says')!.textContent).toBe('며칠 더 곁에 둘게요.'); expect(SERVER.said).toEqual([]);
   });
   it('is the only thing WAKA is saying, whatever else is waiting to be asked', async () => {
     await open(one); expect(world.container.querySelectorAll('.jar-char-bubble')).toHaveLength(1);

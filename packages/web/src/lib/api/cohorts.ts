@@ -49,6 +49,13 @@ export async function joinedCohortId(code: string, signal?: AbortSignal): Promis
   } catch { return null; }
 }
 
+/** For a link that has been closed: my own place behind it, or null when I have none. `consented` is false for one an admin seated who has yet to say yes. */
+export async function seatBehindLink(code: string, locale: string, signal?: AbortSignal): Promise<{ id: string; consented: boolean; preview: ApiCohortJoinPreview } | null> {
+  const found = await getJson<{ cohorts: Array<{ id: string; name: string; consented?: boolean }>; notice?: ApiCohortJoinPreview["notice"] }>(apiPath(`/groups?code=${encodeURIComponent(code)}&locale=${encodeURIComponent(locale)}`), "Could not read cohorts", signal);
+  const mine = found.cohorts[0];
+  return mine && found.notice ? { id: mine.id, consented: mine.consented !== false, preview: { name: mine.name, notice: found.notice } } : null;
+}
+
 /** Classmates who kept the same thing in the cohort (task D2): names and hues, never a count. */
 export async function getWhoElse(inspirationId: string, signal?: AbortSignal): Promise<ApiWhoElsePerson[]> {
   try {
@@ -94,9 +101,9 @@ export async function listCohortSaves(groupId: string, momentId: string, signal?
   return (await getJson<{ saves: ApiCohortSave[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/field?moment=${encodeURIComponent(momentId)}`), "Could not read the cohort", signal)).saves;
 }
 
-export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
+export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; /** what it is, when it is not only words */ kind?: ApiCohortSave["kind"]; photoId?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
 
-/** After a talk: my marks with who else kept the same, and the classmates' saves under it. */
+/** During a talk, what I took from its page that is no line of my note; after it, my marks with who else kept the same, and the classmates' saves under it. */
 export async function readCohortAfter(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortAfter> {
   return getJson<ApiCohortAfter>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/after`), "Could not read the talk", signal);
 }
@@ -220,6 +227,8 @@ export function suggestMeetings(groupId: string): Promise<{ /** Null: some, and 
 
 export interface ApiCohortRoster {
   joinCode: string | null;
+  /** Whether the link still lets new people in; left out, it does. */
+  joinOpen?: boolean;
   name: string;
   timezone: string | null;
   people: Array<{ profileId: string; name: string; organizer: boolean; joinedAt: string | null;
@@ -310,6 +319,11 @@ export type ApiWeekOutcome = "asked" | "current" | "too_few" | "unavailable";
 
 export function readWeekReading(groupId: string, signal?: AbortSignal): Promise<ApiWeekReading | null> {
   return getJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal).then((r) => r.reading);
+}
+
+/** The same, looked for after asking: `writing` is whether the one asked for is still being written. */
+export function readAskedWeek(groupId: string, signal?: AbortSignal): Promise<{ reading: ApiWeekReading | null; writing?: boolean }> {
+  return getJson(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal);
 }
 
 /** Whether there are saves enough to read a week from: asked before the page offers to. */

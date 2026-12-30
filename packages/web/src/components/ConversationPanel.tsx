@@ -495,13 +495,14 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* THEIR PRESS MAKES THE ROOM. From here to the next press nothing that arrives
      moves what they said. A new chat is drawn again when it gets its address, and
      goes on from the same place (`resumes`). */
-  const pressedWords=saying??(busy?sending?.content:undefined)??null,wasPressed=useRef<string|null>(null),heldFor=useRef<string|null>(null);
+  const pressedWords=saying??(busy?sending?.content:undefined)??null,wasPressed=useRef<string|null>(null),heldFor=useRef<{in:string;message:string}|null>(null);
   useLayoutEffect(()=>{const node=body.current;if(!node)return;const held=stands.current??=new TheirWordsStay(node);
     if(pressedWords!==null){if(wasPressed.current===null){sayRest();nearBottom.current=true;held.pressed(pressedWords);lastTop.current=node.scrollTop;}}
     else if(!held.holds&&latestMessage?.role==='user'&&held.resumes(latestMessage.content)){nearBottom.current=true;restoredScroll.current=null;lastTop.current=node.scrollTop;}
-    /* said from somewhere else, while they were at the end of the thread */
-    else if(held.holds&&wasPressed.current===null&&latestMessage?.role==='user'&&latestMessage.id!==heldFor.current&&nearBottom.current){held.let();node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;}
-    if(latestMessage?.role==='user')heldFor.current=latestMessage.id;
+    /* SAID FROM ANOTHER OF THEIR DEVICES, while they were at the end of the thread: it takes the place words sent here take,
+       and its answer comes under it. Put at the end again, it went up 432px as the answer came (MEASURED at 390x664). */
+    else if(wasPressed.current===null&&latestMessage?.role==='user'&&heldFor.current?.in===conversation?.id&&latestMessage.id!==heldFor.current?.message&&nearBottom.current){sayRest();node.scrollTop=node.scrollHeight;held.pressed(latestMessage.content);lastTop.current=node.scrollTop;}
+    if(conversation&&latestMessage)heldFor.current={in:conversation.id,message:latestMessage.role==='user'?latestMessage.id:heldFor.current?.in===conversation.id?heldFor.current.message:''};
     wasPressed.current=pressedWords;
   },[pressedWords,latestMessage?.id]);
   useEffect(()=>{stands.current?.stays();return()=>stands.current?.leave();},[]);

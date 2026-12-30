@@ -78,8 +78,8 @@ import {
   type SignalCandidateExtractionResult,
 } from "./model-provider.js";
 import { quoteForEvidence } from "./salience.js";
-import { loadSaveMaterials } from "./save-material.js";
-import { keepTender, listsSayTender, notTender } from "./tender.js";
+import { materialsForLists } from "./save-material.js";
+import { keepTender, listsHear, notTender } from "./tender.js";
 import { withdrawFromSignals } from "./withdraw-from-signals.js";
 import {
   MATCH_CANDIDATE_SCAN_LIMIT,
@@ -399,13 +399,14 @@ export async function deriveSignalsForInspiration(
 
   /* WHETHER IT SPEAKS OF SOMETHING WAKA LEAVES ALONE (`tender.ts`): kept here
      for every save, the ones no line was written for too. When it does, WAKA
-     draws no pattern from it, and what it drew before is let go. */
+     draws no pattern from it, and what it drew before is let go. One that says they do not want to live is handed to
+     no reader (`save-material.ts`), so it had no mark at all, and whoever asks only for the mark took it for any other. */
   const leftAlone = await db.transaction(async (tx) => {
     await acquireSignalDerivationLock(tx, profileId);
     await deps.beforeCommit?.(tx);
-    const own = (await loadSaveMaterials(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
+    const own = (await materialsForLists(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
     const kept = await keepTender(tx, { profileId: inspiration.profileId, inspirationId: inspiration.id, read: extraction.tender ?? null,
-      listed: Boolean(own && listsSayTender(own)), revision: material.identity.revision,
+      listed: Boolean(own && listsHear(own)), revision: material.identity.revision,
       whole: material.attachmentRows.every((row) => row.status === "ready" || row.status === "unavailable") });
     if (kept.yes) await withdrawFromSignals(tx, inspiration.profileId, inspiration.id, 'if_it_stood');
     return kept.yes;

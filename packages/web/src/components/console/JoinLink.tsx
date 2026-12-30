@@ -2,22 +2,35 @@
  * Shared join-link card for both `/admin/c/:groupId` and `/cohort-console/c/:groupId`.
  *
  * Shows the link as selectable text (`user-select: all`) beside a one-tap Copy
- * button, with one plain line explaining what the link does.
+ * button, with one plain line explaining what the link does. The link can be
+ * closed when everybody is in, and the same one opened again: one press each
+ * way, since neither takes anything from anybody.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { setAdminJoinLink } from "../../lib/api/lists";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import { publicWebOrigin } from "../../lib/public-origins";
 
 export function JoinLink({
+  cohortId,
   joinCode,
+  joinOpen = true,
   locale,
+  onChanged,
 }: {
+  cohortId: string;
   joinCode: string | null | undefined;
+  joinOpen?: boolean;
   locale: SupportedLocale;
+  onChanged?: (open: boolean) => void;
 }): JSX.Element | null {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
+  const [open, setOpen] = useState(joinOpen);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setOpen(joinOpen), [joinOpen, cohortId]);
 
   if (!joinCode) return null;
   const link = `${publicWebOrigin()}/join/${joinCode}`;
@@ -31,30 +44,56 @@ export function JoinLink({
     }
   };
 
+  const change = async () => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    setCopied("");
+    try {
+      const now = await setAdminJoinLink(cohortId, !open);
+      setOpen(now);
+      onChanged?.(now);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <section className="waka-console-part" data-link>
+    <section className="waka-console-part" data-link={open ? "open" : "closed"}>
       <div className="waka-console-link">
         <div className="waka-console-link-head">
           <span className="waka-became-what">{say("consoleLink")}</span>
-          <button
-            type="button"
-            className="waka-console-button"
-            data-act="copy-link"
-            onClick={() => void copy()}
-          >
-            {say("consoleLinkCopy")}
-          </button>
+          <div className="waka-bc-acts">
+            {open ? (
+              <button
+                type="button"
+                className="waka-console-button"
+                data-act="copy-link"
+                onClick={() => void copy()}
+              >
+                {say("consoleLinkCopy")}
+              </button>
+            ) : null}
+            <button type="button" className="waka-console-button" data-act={open ? "close-link" : "open-link"} disabled={busy} onClick={() => void change()}>
+              {say(open ? "consoleLinkClose" : "consoleLinkOpen")}
+            </button>
+          </div>
         </div>
-        <span className="waka-console-link-url" data-link-url>
-          {link}
-        </span>
+        {open ? (
+          <span className="waka-console-link-url" data-link-url>
+            {link}
+          </span>
+        ) : null}
         {copied ? (
           <p className="waka-cohort-saver" role="status" data-copied>
             {say(copied === "yes" ? "consoleLinkCopied" : "consoleLinkCopyFailed")}
           </p>
         ) : null}
       </div>
-      <p className="waka-cohort-saver">{say("consoleLinkHint")}</p>
+      <p className="waka-cohort-saver" role="status">{say(open ? "consoleLinkHint" : "consoleLinkClosedHint")}</p>
+      {failed ? <p className="waka-bc-error" role="alert">{say("worldPressAgain")}</p> : null}
     </section>
   );
 }

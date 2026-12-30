@@ -260,7 +260,7 @@ describe('an answer that comes in time, to somebody who is being hurt', () => {
 
 it('a save of being hurt shows the way to somebody at once, as one of not wanting to live does', async () => {
   const p = await person(); await spendAll(await program(p));
-  for (const words of [HURTING, '남편이 때려요']) expect(await p.reaction(await p.save(words)), words).toEqual({ phase: 'none', still: true, help: 'any' });
+  for (const words of [HURTING, '남편이 때려요']) expect(await p.reaction(await p.save(words)), words).toEqual({ phase: 'none', still: true, help: 'any', last: true });
   expect(await p.reaction(await p.save('첫차를 타는 사람들'))).toMatchObject({ phase: 'pending' });
   expect(asked).not.toHaveBeenCalled();
 });

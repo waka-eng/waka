@@ -80,9 +80,14 @@ export function ConsoleTalks({
     >
       <div className="waka-bc-head">
         <h1 className="waka-console-title">{say("consoleHubTalks")}</h1>
-        <Link to={`${base}/talks/new`} className="waka-bc-link-button" data-act="add-talk">
-          {say("consoleAddTalk")}
-        </Link>
+        <div className="waka-bc-acts">
+          <Link to={`${base}/talks/new?paste`} className="waka-bc-link-button" data-act="paste-schedule">
+            {say("consolePasteTitle")}
+          </Link>
+          <Link to={`${base}/talks/new`} className="waka-bc-link-button" data-act="add-talk">
+            {say("consoleAddTalk")}
+          </Link>
+        </div>
       </div>
       <p className="waka-cohort-saver">{formatMessage(locale, "consoleTalksZone", { timezone })}</p>
 

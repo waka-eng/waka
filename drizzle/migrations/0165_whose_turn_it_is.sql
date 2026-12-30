@@ -1,5 +1,5 @@
 -- EVERY LOCK TOGETHER, OR NONE. The migrator runs what is new in one transaction, so a lock taken here is
--- held until the last of them is done: this index, then 0165 to 0167. Taken one after another they met a
+-- held until the last of them is done: this index, then 0166 to 0168. Taken one after another they met a
 -- save that had its inspiration and wanted its job, and the save failed; and whoever waits long for a lock
 -- stops everybody behind it. So all that the four touch is asked for here. If any of it cannot be had in
 -- a fifth of a second, all is let go, whoever was waiting goes first, and it is asked for again, for

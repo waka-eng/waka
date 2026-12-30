@@ -202,7 +202,7 @@ import { hearPassage, sayInKorean } from './talk-passage.js';
 import { quoteMarks, talkStore, TalkSoundUnavailableError } from './talk-recordings.js';
 import { koreanForQuotes } from './talk-transcript.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
-import { writeWeekReading } from './week-reading.js';
+import { weekReadingJobKey, writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
@@ -865,7 +865,7 @@ function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typ
 export async function enqueueWeekReading(profileId: string, groupId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   return enqueueKeyedJob({ profileId, type: "write_week_reading", payload: { groupId },
-    idempotencyKey: `write_week_reading:${profileId}:${groupId}`, maxAttempts: 1 }, transaction);
+    idempotencyKey: weekReadingJobKey(profileId, groupId), maxAttempts: 1 }, transaction);
 }
 
 /** The pods' steps (plan F5), asked by the organizer: one job per cohort;
@@ -2259,21 +2259,14 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
         candidate.profile_id,
         candidate.type,
         (candidate.status = 'running'::background_job_status) AS reclaimed,
-        -- 3: a chat reply someone is waiting on; 2: a save's reaction someone is watching for;
-        -- 1: a new account's first read; 0: everything else.
-        (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
-        WHEN candidate.type = 'react_to_save'::background_job_type
-          AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
-          THEN 2
-        WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
-          AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
-          -- The new accounts are found once, not once for each job.
-          AND candidate.profile_id IN (
-            SELECT owner.id FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
-            WHERE account.created_at <= ${nowIso}::timestamptz
-              AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
-              AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
-                OFFSET ${FIRST_READ_MAX_SAVES} LIMIT 1))) THEN 1
+        -- 5: a chat reply someone is waiting on; 4: a save's answer, then 3: a new account's first read, while they may be
+        -- looking; 2: the evening's line, and that answer for as long as it would be written; 1: that first read a
+        -- while longer; 0: everything else.
+        (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 5
+        WHEN ${answersSave(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 4
+        WHEN ${firstRead(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 3
+        WHEN candidate.type = 'write_tonight_line'::background_job_type OR ${answersSave(sql`candidate`, nowIso)} THEN 2
+        WHEN ${firstRead(sql`candidate`, nowIso)} THEN 1
         ELSE 0 END) AS waited_on,
         candidate.run_after,
         candidate.created_at,
@@ -2295,26 +2288,35 @@ const WAITED_REPLY_CLAIMS = 2;
 const waitedReply = (job: SQL, nowIso: string) => sql`(${job}.type = 'generate_conversation_reply'::background_job_type
   AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${WAITED_REPLY_FRESH_SECONDS} || ' seconds')::interval)`;
 
+/** Past this, a reaction job is settled without a call: nobody is waiting. */
+export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
+/** The answer to a save, for as long as it would still be written. It had its place for one
+    minute only, and ten pictures take longer than that to be read (2026-12-30). */
+const answersSave = (job: SQL, nowIso: string, seconds = SAVE_REACTION_STALE_MS / 1000) => sql`(${job}.type = 'react_to_save'::background_job_type
+  AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${seconds} || ' seconds')::interval)`;
+/** While they may still be looking, this and a new account's first read go before the evening's lines: a hundred
+    and fifty are due at nine at once, and a line some minutes later is still that evening's. */
+const WATCHED_SECONDS = 60;
+
 /**
  * WHO THE STARTS HELD BACK ARE FOR (`MODEL_BUDGET_STARTS_HELD_BACK`): work a person is
  * looking at the screen for. A chat reply, however long it has waited; their week in one
- * sentence, which they pressed for; and the thought about the NEWEST inspiration, while it is
- * fresh. The newest alone: ten pictures at once would otherwise ask for ten of these and leave
- * nothing for what is said next. Reading a picture, patterns, the reading, search and the
- * night's work are everything else.
+ * sentence, which they pressed for; the evening's line, which is due at nine and is one an
+ * evening (ten pictures at ten to nine moved it to ten, January 10 walked); and the thought
+ * about the NEWEST inspiration, while it would still be written. The newest alone: ten pictures
+ * at once would otherwise ask for ten of these and leave nothing for what is said next.
+ * Reading a picture, patterns, the reading, search and the rest of the night's work are
+ * everything else.
  */
 const someoneIsWaiting = (job: SQL, nowIso: string) => sql`COALESCE(CASE ${job}.type
   WHEN 'generate_conversation_reply'::background_job_type THEN true
   WHEN 'write_week_reading'::background_job_type THEN true
-  WHEN 'react_to_save'::background_job_type THEN
-    GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
+  WHEN 'write_tonight_line'::background_job_type THEN true
+  WHEN 'react_to_save'::background_job_type THEN ${answersSave(job, nowIso)}
     AND ${job}.payload->>'inspirationId' = (SELECT newest.id::text FROM inspirations newest
       WHERE newest.profile_id = ${job}.profile_id ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1)
   ELSE false END, false)`;
 
-/** A save's reaction jumps the queue only while someone may be watching for
-    it; after that it takes its turn like any other job. */
-const SAVE_REACTION_FRESH_SECONDS = 60;
 /** THE FIRST READ IS WATCHED FOR TOO (journeys audit M4, 2026-12-06). An
     account still in onboarding is on a screen that waits about twenty
     seconds for its first read, and that read waits on each answer's
@@ -2333,11 +2335,17 @@ const FIRST_READ_NEW_ACCOUNT_MINUTES = 30;
     hour and keep every one of their jobs ahead of everyone else's. Onboarding makes about three saves and the day-one
     import waits for the first read, so past this many saves nothing jumps. */
 const FIRST_READ_MAX_SAVES = 6;
-/** Past this, a reaction job is settled without a call: nobody is waiting. */
-export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
-
+const firstRead = (job: SQL, nowIso: string, seconds = FIRST_READ_FRESH_SECONDS) => sql`(${job}.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
+  AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${seconds} || ' seconds')::interval
+  -- The new accounts are found once, not once for each job.
+  AND ${job}.profile_id IN (
+    SELECT owner.id FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
+    WHERE account.created_at <= ${nowIso}::timestamptz
+      AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
+      AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
+        OFFSET ${FIRST_READ_MAX_SAVES} LIMIT 1)))`;
 /** The same order the claim takes rows in: a fresh job someone is watching for
-    first (a chat's reply, a save's reaction, or a new account's first read), then longest-unserved kind (never-served first of all), then
+    first (a chat's reply, a save's reaction and a new account's first read, the evening's line), then longest-unserved kind (never-served first of all), then
     oldest due, then oldest made.
 
     WATCHED FOR: a save's reaction (founder, 2026-11-28). The bubble looks
@@ -2571,7 +2579,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       job.profile_id AS "profileId",
       job.type,
       CASE WHEN jsonb_typeof(job.payload) = 'object'
-        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion','broughtBack']
+        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion','sweptAgain']
            ELSE job.payload END AS payload,
       job.payload->'lockDeferral' AS "lockDeferral",
       job.payload->>'terminalRecoveryVersion' AS "terminalRecoveryVersion",

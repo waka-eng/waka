@@ -282,6 +282,11 @@ export function wallTimeIn(ms: number, timeZone: string): string {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour === "24" ? "00" : parts.hour}:${parts.minute}`;
 }
 
+/** Whether a typed time zone is one: the API refuses a program with any other (`admin-cohorts.ts`). */
+export function isTimeZone(zone: string): boolean {
+  try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return true; } catch { return false; }
+}
+
 /** The instant a `datetime-local` value names on the cohort's clock, or NaN. */
 export function instantOfWallTime(wall: string, timeZone: string): number {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(wall);

@@ -37,6 +37,7 @@
  */
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
+import type { Answered } from '../../../web/src/lib/line-does.js';
 import { feltSave, type LineReaction, type LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { askedBefore, feedback, hunches, inspirations, lineReactions, principles, saveReactions, signals, tonightLines, topOfMindEntries, topOfMinds } from '../db/index.js';
 import { chargeReaction } from './chat-rate-limit.js';
@@ -62,6 +63,8 @@ export type ReactionResult = { status: 'kept'; reaction: LineReaction | null } |
 export async function setLineReaction(db: Db, input: { accountId: string; profileId: string; entryId: string;
   /** The words that were in front of them. */
   line: string; kind: LineReactionKind | null;
+  /** What the sentence did, and so which word they pressed (`line-answers.ts`). It changes nothing a face does. */
+  to?: Answered;
   /** The days it already stood first on the device that asks. */
   days?: readonly string[] }): Promise<ReactionResult> {
   const { profileId, kind } = input;
@@ -75,7 +78,7 @@ export async function setLineReaction(db: Db, input: { accountId: string; profil
     if (!line && (kind || !before.length)) return { status: 'missing' };
     if (line && line.body !== input.line) return { status: 'changed' };
     /* Pressed twice on a slow line, or here and there: it is given once. */
-    if (before[0]?.kind === kind && before.length === 1) return { status: 'kept', reaction: { kind: before[0].kind, at: before[0].at.toISOString(), days: before[0].days } };
+    if (before[0]?.kind === kind && before.length === 1) return { status: 'kept', reaction: { kind: before[0].kind, at: before[0].at.toISOString(), days: before[0].days, ...(before[0].saidTo ? { to: before[0].saidTo } : {}) } };
     if (!before.length && !kind) return { status: 'kept', reaction: null };
     await chargeReaction(tx, input.accountId);
     const answers = before.flatMap(row => row.feedbackId ?? []);
@@ -95,9 +98,9 @@ export async function setLineReaction(db: Db, input: { accountId: string; profil
     if (another) await enqueueHunchAfterCorrection(profileId, tx);
     const woke = Boolean(answer || answers.length || another);
     if (!kind || !line) return { status: 'kept', reaction: null, woke };
-    const [row] = await tx.insert(lineReactions).values({ profileId, ...columnFor(line), bodyRevision: line.revision, kind, feedbackId: answer?.id ?? null,
+    const [row] = await tx.insert(lineReactions).values({ profileId, ...columnFor(line), bodyRevision: line.revision, kind, saidTo: input.to ?? null, feedbackId: answer?.id ?? null,
       days: kind === 'moved' ? [...new Set(input.days ?? [])].sort().slice(-DAYS_KEPT) : [] }).returning();
-    return { status: 'kept', reaction: { kind, at: row!.createdAt.toISOString(), days: row!.days }, woke };
+    return { status: 'kept', reaction: { kind, at: row!.createdAt.toISOString(), days: row!.days, ...(row!.saidTo ? { to: row!.saidTo } : {}) }, woke };
   });
   if ('woke' in result && result.woke) await wakeCommittedBackgroundJobs();
   return result.status === 'kept' ? { status: 'kept', reaction: result.reaction } : result;
@@ -149,7 +152,7 @@ async function lineOrGuess(tx: Tx, profileId: string, id: string): Promise<Felt 
 }
 
 /** What stands on these words now, in whichever reading it was given. */
-const standing = (tx: Tx, profileId: string, body: string) => withWhatWasFelt(tx.select({ id: lineReactions.id, kind: lineReactions.kind, feedbackId: lineReactions.feedbackId, principleId: lineReactions.principleId, stood: lineReactions.stood, at: lineReactions.createdAt, days: lineReactions.days })
+const standing = (tx: Tx, profileId: string, body: string) => withWhatWasFelt(tx.select({ id: lineReactions.id, kind: lineReactions.kind, saidTo: lineReactions.saidTo, feedbackId: lineReactions.feedbackId, principleId: lineReactions.principleId, stood: lineReactions.stood, at: lineReactions.createdAt, days: lineReactions.days })
   .from(lineReactions).$dynamic())
   .where(and(eq(lineReactions.profileId, profileId), eq(feltWords(), body))).orderBy(desc(lineReactions.createdAt), desc(lineReactions.id));
 

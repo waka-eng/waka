@@ -51,7 +51,7 @@ import { openTheNotepad, saveAnInspiration } from "./keep";
 
 async function main() {
   const out = process.argv[2] ?? "snap.json";
-  const base = "http://127.0.0.1:3010";
+  const base = "http://localhost:3010";
   const b = await launchChromium();
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   const p = await ctx.newPage();

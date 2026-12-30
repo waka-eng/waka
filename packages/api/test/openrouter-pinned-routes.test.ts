@@ -44,7 +44,7 @@ const CALL_SITES: Record<string, { kind: Kind; calls: number }> = {
   /* half a minute put into Korean; the hearing goes through audio-transcription */
   'lib/talk-passage.ts': { kind: 'pinned', calls: 1 },
   'queue/gemini.ts': { kind: 'pinned', calls: 1 },
-  'lib/openrouter-model-provider.ts': { kind: 'not hosted', calls: 10 },
+  'lib/openrouter-model-provider.ts': { kind: 'not hosted', calls: 11 },
   'lib/wow-judge.ts': { kind: 'operator', calls: 1 },
 };
 /** The helper's own file: it defines the call and the pin, and sends for others. */

@@ -32,7 +32,7 @@ export const withWhatWasFelt = <T extends PgSelect>(query: T) => query.leftJoin(
 
 /** Each of theirs by the words it was given to, the newest first. */
 export async function readLineReactions(db: Reader, profileId: string): Promise<ReadonlyMap<string, GivenReaction>> {
-  const rows = await withWhatWasFelt(db.select({ body: feltWords(), thoughtId: lineReactions.thoughtId, saveId: lineReactions.saveId, principleId: lineReactions.principleId, askedEntryId: lineReactions.askedEntryId, nightId: lineReactions.nightId, entryId: lineReactions.entryId, signalId: lineReactions.signalId, hunchId: lineReactions.hunchId, kind: lineReactions.kind, at: lineReactions.createdAt, days: lineReactions.days,
+  const rows = await withWhatWasFelt(db.select({ body: feltWords(), saidTo: lineReactions.saidTo, thoughtId: lineReactions.thoughtId, saveId: lineReactions.saveId, principleId: lineReactions.principleId, askedEntryId: lineReactions.askedEntryId, nightId: lineReactions.nightId, entryId: lineReactions.entryId, signalId: lineReactions.signalId, hunchId: lineReactions.hunchId, kind: lineReactions.kind, at: lineReactions.createdAt, days: lineReactions.days,
     on: sql<string | null>`coalesce(${lineReactions.thoughtId}::text, ${lineReactions.saveId}::text, ${lineReactions.principleId}::text, ${answeredBy('inspiration_id')}, ${tonightLines.inspirationIds}[1]::text)` })
     .from(lineReactions).$dynamic())
     /* A yes or a no they have answered over since, by any other way, is not how they feel now. */
@@ -46,7 +46,7 @@ export async function readLineReactions(db: Reader, profileId: string): Promise<
   for (const row of rows) if (row.body !== null && !latest.has(row.body)) latest.set(row.body, row);
   const tried = await triedToday(db, profileId, [...latest.values()].filter(row => row.kind === 'try'));
   return new Map([...latest].map(([body, row]) => [body, { ...whatOf(row),
-    kind: row.kind, at: row.at.toISOString(), days: row.days, ...(tried.has(body) ? { tried: tried.get(body)! } : {}) }]));
+    kind: row.kind, at: row.at.toISOString(), days: row.days, ...(row.saidTo ? { to: row.saidTo } : {}), ...(tried.has(body) ? { tried: tried.get(body)! } : {}) }]));
 }
 const whatOf = (row: Record<'entryId' | 'signalId' | 'hunchId' | 'thoughtId' | 'saveId' | 'principleId' | 'askedEntryId' | 'nightId', string | null>): { of: FeltKind; id: string } => {
   const all: Array<[FeltKind, string | null]> = [['line', row.entryId], ['pattern', row.signalId], ['guess', row.hunchId], ['thought', row.thoughtId], ['save', row.saveId], ['principle', row.principleId], ['asked', row.askedEntryId], ['night', row.nightId]];
@@ -54,7 +54,7 @@ const whatOf = (row: Record<'entryId' | 'signalId' | 'hunchId' | 'thoughtId' | '
   return { of, id: id! };
 };
 /** What home and any page is told of it. */
-export const asFelt = ({ kind, at, days, tried }: LineReaction): LineReaction => ({ kind, at, days, ...(tried ? { tried } : {}) });
+export const asFelt = ({ kind, at, days, to, tried }: LineReaction): LineReaction => ({ kind, at, days, ...(to ? { to } : {}), ...(tried ? { tried } : {}) });
 
 /** The thoughts a reaction may put first on some day now beginning or ending somewhere, though the
     reading no longer holds them. Which day it is only their device knows, so home decides. */

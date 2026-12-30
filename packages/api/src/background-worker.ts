@@ -36,6 +36,7 @@ import {getDb} from './lib/db.js';
 import {peopleSettingsProblem} from './lib/people-base.js';
 import {sql} from 'drizzle-orm';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
+import {letGoOfListed} from './lib/tender.js';
 import {bringBackUnread} from './lib/unread-sweep.js';
 import {deliverModelGoneNotice,deliverTerminalJobNotices} from './lib/job-failure-notices.js';
 import {recordOperationalFault,recordDailySweep} from './lib/operational-fault.js';
@@ -91,6 +92,9 @@ async function runScheduledSweeps(now=new Date()){
   await reconcileJobFailures(now);
   try{await deliverModelGoneNotice(getDb(),now);}
   catch(error){recordOperationalFault('maintenance');console.warn('[model-gone] notice deferred',safeErrorDiagnostic(error));}
+  /* A yes that was only our own list's goes when the list no longer hears it (`tender.ts`); no model is asked. */
+  try{const freed=await letGoOfListed(getDb());if(freed)console.info('[listed-marks]',JSON.stringify({freed}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[listed-marks] failed',safeErrorDiagnostic(error));}
   /* A save whose reading ended without anybody knowing how is read again. */
   try{const back=await bringBackUnread(getDb(),now);if(back)console.info('[unread-sweep]',JSON.stringify({back}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[unread-sweep] failed',safeErrorDiagnostic(error));}

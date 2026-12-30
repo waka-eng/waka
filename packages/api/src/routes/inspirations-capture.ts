@@ -30,6 +30,7 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
+import { tieToTalk } from "../lib/moment-notes.js";
 import { listSaveRequestId, recordBroadcastItemSaveInTx } from "../lib/broadcast-lists.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
@@ -192,6 +193,10 @@ export function registerCaptureRoutes(
 
     const arrivedVia = parsed.data.fromList ? "list" : parsed.data.arrivedVia;
 
+    /* The talk whose page it was taken from, theirs alone. Asked for again under the same id it is
+       tied then, if a server from before knew nothing of it (`talk-owed.ts` on the page). */
+    const talk = cohortsAvailable() && !standingKey(session) && session.profile.type === 'human' && target.profileId === session.profile.id ? parsed.data.fromMoment : undefined;
+
     const persistInspiration = () =>
       runInspirationSave(db, {
         profileId: target.profileId, requestId: parseInspirationSaveRequestId(c.req.header('Idempotency-Key')), operation: 'inspiration',
@@ -199,6 +204,7 @@ export function registerCaptureRoutes(
         material: { text: parsed.data.text, kind: parsed.data.kind ?? null, source, visibility: visibility ?? 'private',
           ...(parsed.data.fromConversation?{fromConversation:parsed.data.fromConversation}:{}),
           ...(parsed.data.fromList ? { fromList: parsed.data.fromList } : {}),
+          /* Not `fromMoment`: the page may send the same save without it (`older-server.ts`), and it is the same save. */
           ...(parsed.data.attachments ? { attachments: parsed.data.attachments } : {}),
           experience: parsed.data.experience ?? null, citedPrincipleIds,
           ...(arrivedVia ? { arrivedVia } : {}),
@@ -253,6 +259,7 @@ export function registerCaptureRoutes(
 
       if (!inserted) throw new Error("Failed to create inspiration");
       if(origin)await tx.insert(inspirationConversationOrigins).values({...origin,inspirationId:inserted.id});
+      if (talk) await tieToTalk(tx, { profileId: target.profileId, inspirationId: inserted.id, momentId: talk, at: now });
       if (parsed.data.fromList) {
         await recordBroadcastItemSaveInTx(tx, {
           profileId: target.profileId,
@@ -341,7 +348,11 @@ export function registerCaptureRoutes(
         if (parsed.data.oneOfMany) await readInItsTurn(tx, target.profileId, inserted.id);
         const saved={inspirationId:inserted.id,reflectionId:null,processing:processing.receipt};
         return {...saved,response:origin?await readSavedInspiration(tx,target.profileId,saved):{inspiration:{...serializeInspirationDetail(inserted,{attachments:insertedAttachments.map(serializeAttachment),reflections:insertedReflections}),conversationOrigin:null},processing:processing.receipt}};
-      }, (tx, saved) => readSavedInspiration(tx, target.profileId, saved));
+      }, async (tx, saved) => {
+        const kept = await readSavedInspiration(tx, target.profileId, saved);
+        if (talk) await tieToTalk(tx, { profileId: target.profileId, inspirationId: saved.inspirationId, momentId: talk, at: new Date(kept.inspiration.createdAt) });
+        return kept;
+      });
 
     let persisted: Awaited<ReturnType<typeof persistInspiration>>;
     try {
@@ -372,6 +383,7 @@ export function registerCaptureRoutes(
     await Promise.all([wakeCommittedBackgroundJobs(), cohortsAvailable()
       ? enqueueTonightLine(target.profileId).catch(() => { recordOperationalFault('maintenance'); }) : null]);
 
-    return c.json({ ...persisted.response, ...(persisted.saveRequest ? { saveRequest: persisted.saveRequest } : {}) }, persisted.replayed ? 200 : 201);
+    /* `knowsTalks`: so the page can tell this server from the one before it. */
+    return c.json({ ...persisted.response, ...(parsed.data.fromMoment ? { knowsTalks: true } : {}), ...(persisted.saveRequest ? { saveRequest: persisted.saveRequest } : {}) }, persisted.replayed ? 200 : 201);
   });
 }

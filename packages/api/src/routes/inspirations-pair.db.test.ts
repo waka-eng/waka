@@ -254,15 +254,18 @@ describe('home is still that day and the next (`lib/still-days.ts`)', () => {
     const saved = await person(); await saved.game(); expect(await still(saved)).toEqual({ still: false });
     const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${saved.profileId},'나 진짜 죽고 싶어') RETURNING id`; expect(await still(saved)).toEqual({ still: true });
     await t.sql`UPDATE inspirations SET created_at = now() - interval '47 hours' WHERE id=${row!.id}`; expect(await still(saved), 'the next day').toEqual({ still: true });
-    await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await still(saved)).toEqual({ still: false });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await still(saved), 'home goes on, and asks for no more of theirs while it is the last they saved').toEqual({ still: false, later: true });
     const spoke = await person(); await spoke.game(); const id = await talk(spoke.profileId, ['user', '다 그만두고 싶다'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '그냥 전부 다']);
     expect(await still(spoke)).toEqual({ still: true }); expect(await spoke.pair(), 'a game after such a talk').toBeNull();
     await t.sql`UPDATE conversation_messages SET created_at = now() - interval '49 hours' WHERE conversation_id=${id}`; expect(await still(spoke)).toEqual({ still: false });
   });
-  it('leaves asking for more to another day once a reader judged one of today, and says no more than that', async () => {
+  it('leaves asking for more to another day once a reader judged one of these days, and says no more than that', async () => {
     const p = await person(); await p.game();
     const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,tender) VALUES (${p.profileId},'할머니 방 시계가 멈춰 있었다',true) RETURNING id`; expect(await still(p)).toEqual({ still: false, later: true });
-    await t.sql`UPDATE inspirations SET created_at = now() - interval '25 hours' WHERE id=${row!.id}`; expect(await still(p)).toEqual({ still: false });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '3 days' WHERE id=${row!.id}`; expect(await still(p), 'the last thing they saved').toEqual({ still: false, later: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '8 days' WHERE id=${row!.id}`; expect(await still(p), 'a week over, among others of theirs').toEqual({ still: false });
+    const one = await person(); await t.sql`INSERT INTO inspirations(profile_id,text,tender,created_at) VALUES (${one.profileId},'할머니 방 시계가 멈춰 있었다',true,now() - interval '8 days')`;
+    expect(await still(one), 'a week over, and the only one: a chat greets, and nothing more').toEqual({ still: false, later: true, hello: true });
     const key = await person({ keyScoped: true }); expect((await key.app.request('/api/inspirations/still')).status).toBe(403);
   });
   it('and that one of theirs is heavy, with the way to somebody, is told to them alone: a key, their agent or its wall hears only that no line is coming', async () => {
@@ -270,7 +273,7 @@ describe('home is still that day and the next (`lib/still-days.ts`)', () => {
     const said = await p.save('나 진짜 죽고 싶어', 0), read = await p.save('할머니 방 시계가 멈춰 있었다', 0), wall = await p.save('나 진짜 죽고 싶어', 0, { profile: agent });
     await t.sql`UPDATE inspirations SET tender=true WHERE id=${read}`;
     const of = async (id: string, profile = p.profileId) => { const res = await p.app.request(`/api/inspirations/${id}/reaction?profile=${profile}`); expect(res.status).toBe(200); return res.json(); };
-    expect(await of(said)).toEqual({ phase: 'none', still: true, help: 'any' }); expect(await of(read)).toEqual({ phase: 'none', still: true });
+    expect(await of(said)).toEqual({ phase: 'none', still: true, help: 'any', last: true }); expect(await of(read)).toEqual({ phase: 'none', still: true });
     expect(await of(wall, agent), 'on the wall of their agent').toEqual({ phase: 'none' });
     who.keyScoped = true;
     for (const id of [said, read]) expect(await of(id), 'a key').toEqual({ phase: 'none' });

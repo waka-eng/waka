@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import type { AnalyticsCount, ApiAdminDailyPoint } from "../../lib/api/admin-analytics";
+import type { AnalyticsCount, ApiAdminDailyPoint, ApiAdminWeeklyPoint } from "../../lib/api/admin-analytics";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 
 export type AdminTone = "blue" | "emerald" | "amber" | "violet" | "cyan" | "rose" | "silver";
@@ -45,6 +45,7 @@ const ADM_PILL_CLASS: Record<AdminTone, string> = {
 
 const ADM_CHIP_CLASS: Record<DailySeriesKey, string> = {
   activeUsers: "waka-adm-chip--active waka-adm-chip--emerald",
+  tookPart: "waka-adm-chip--active waka-adm-chip--violet",
   savedInspirations: "waka-adm-chip--active waka-adm-chip--amber",
   newAccounts: "waka-adm-chip--active waka-adm-chip--blue",
 };
@@ -285,16 +286,18 @@ export function LineResonanceChart({
   );
 }
 
-type DailySeriesKey = "activeUsers" | "savedInspirations" | "newAccounts";
+type DailySeriesKey = "activeUsers" | "tookPart" | "savedInspirations" | "newAccounts";
 
 const SERIES_COLOR: Record<DailySeriesKey, string> = {
   activeUsers: "#34d399",
+  tookPart: "#a78bfa",
   savedInspirations: "#fbbf24",
   newAccounts: "#60a5fa",
 };
 
 const SERIES_TONE: Record<DailySeriesKey, AdminTone> = {
   activeUsers: "emerald",
+  tookPart: "violet",
   savedInspirations: "amber",
   newAccounts: "blue",
 };
@@ -304,12 +307,23 @@ function shortDayLabel(isoDay: string): string {
 }
 
 export function DailyTrendChart({
-  points,
+  points: daily,
+  weekly = [],
+  since = null,
+  sinceNote = null,
   locale,
 }: {
   points: readonly ApiAdminDailyPoint[];
+  /** Whole weeks, for a longer look at the same four counts. */
+  weekly?: readonly ApiAdminWeeklyPoint[];
+  /** The first day openings were written down, and the words that say so. */
+  since?: string | null;
+  sinceNote?: string | null;
   locale: SupportedLocale;
 }): JSX.Element {
+  const [span, setSpan] = useState<"days" | "weeks">("days");
+  const points: ReadonlyArray<ApiAdminDailyPoint & { to?: string }> =
+    span === "weeks" ? weekly.map(({ from, ...week }) => ({ ...week, day: from })) : daily;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [series, setSeries] = useState<DailySeriesKey>("activeUsers");
 
@@ -318,30 +332,36 @@ export function DailyTrendChart({
   const metricLabel =
     series === "activeUsers"
       ? say("adminTrendActive")
+      : series === "tookPart"
+        ? say("adminKpiTookPart")
       : series === "savedInspirations"
         ? say("adminTrendInspirations")
         : say("adminTrendNewAccounts");
 
   const rows = points.map((pt) => ({
-    day: pt.day,
+    day: pt.to ? `${pt.day} → ${pt.to}` : pt.day,
     label: shortDayLabel(pt.day),
-    val: pt[series] ?? 0,
+    /* A day nothing was written down on has no bar: a 0 would say nobody came. */
+    val: pt[series] ?? null,
   }));
 
   const tabs: Array<{ id: DailySeriesKey; label: string }> = [
     { id: "activeUsers", label: say("adminTrendActive") },
+    ...(points.some((pt) => pt.tookPart !== undefined) ? [{ id: "tookPart" as const, label: say("adminKpiTookPart") }] : []),
     { id: "savedInspirations", label: say("adminTrendInspirations") },
     { id: "newAccounts", label: say("adminTrendNewAccounts") },
   ];
 
-  const nums = rows.map((r) => r.val);
-  const peakVal = Math.max(...nums);
+  const nums = rows.flatMap((r) => (r.val === null ? [] : [r.val]));
+  const peakVal = Math.max(0, ...nums);
   const sumVal = nums.reduce((acc, v) => acc + v, 0);
-  const lastVal = nums[nums.length - 1] ?? 0;
+  const lastVal = rows[rows.length - 1]?.val ?? "—";
   const summaryText =
-    series === "activeUsers"
-      ? formatMessage(locale, "adminTrendActiveSummary", { peak: peakVal, yesterday: lastVal })
-      : formatMessage(locale, "adminTrendSummary", { total: sumVal, peak: peakVal });
+    nums.length === 0
+      ? say("adminNoDataYet")
+      : series === "activeUsers" || series === "tookPart"
+        ? formatMessage(locale, span === "weeks" ? "adminTrendWeeksPeople" : "adminTrendActiveSummary", { peak: peakVal, yesterday: lastVal })
+        : formatMessage(locale, span === "weeks" ? "adminTrendWeeksSummary" : "adminTrendSummary", { total: sumVal, peak: peakVal });
 
   const activeColor = SERIES_COLOR[series];
   const activeTone = SERIES_TONE[series];
@@ -366,6 +386,16 @@ export function DailyTrendChart({
           ))}
         </div>
         <span className={`waka-adm-pill ${ADM_PILL_CLASS[activeTone]}`}>{summaryText}</span>
+        {weekly.length > 0 ? (
+          <div className="waka-adm-chips" role="radiogroup" aria-label={say("adminTrendTitle")}>
+            {(["days", "weeks"] as const).map((one) => (
+              <button key={one} type="button" role="radio" aria-checked={span === one} data-trend-span={one}
+                className={`waka-adm-chip${span === one ? " waka-adm-chip--active waka-adm-chip--blue" : ""}`} onClick={() => setSpan(one)}>
+                {say(one === "days" ? "adminTrendDays" : "adminTrendWeeks")}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div className="waka-adm-trend-box">
@@ -413,6 +443,8 @@ export function DailyTrendChart({
           </BarChart>
         </ResponsiveContainer>
       </div>
+      {/* Only of the count it is true of: what people saved has always been written down. */}
+      {series === "activeUsers" && sinceNote && (!since || since > points[0]!.day) ? <p className="waka-adm-card-meta" data-trend-since>{sinceNote}</p> : null}
     </div>
   );
 }

@@ -2407,7 +2407,10 @@ bubble says it is saved and is quiet. An answer without the field is not judged,
 **Kept with the inspiration**, `inspirations.tender` (null: not judged), with the state and the
 words it was read of. **A no belongs to the words it was given for:** when they change (its text, an
 answer, a recording's words, what was read off a picture or a page) it is not judged again, in the
-same write, and our own list speaks until it is read. A yes stands until the new ones are read. It is in no answer of any route, no view of a cohort and nothing sent
+same write, and our own list speaks until it is read. A yes stands until the new ones are read. **A yes that is
+only our list's is not for good:** it counts as a yes everywhere, and `tender_text_hash` says `list:` with what the
+reader had answered. When the list is put right the reader's answer stands again, at the next read or in the daily
+run (`letGoOfListed`, no model). What was deleted under it does not come back. It is in no answer of any route, no view of a cohort and nothing sent
 out. Their export says in plain words that WAKA does not bring it up by itself. It goes with its row.
 
 **Where WAKA lifts something by itself** a yes is not used: a reading and its pairs, the early
@@ -3520,8 +3523,14 @@ the moment the window frees a slot, and serves somebody else instead.
 spent the whole hour before a word was said, and a reply waited for the next
 one. So work nobody is looking at stops at 50 starts, of any kind, and only
 these may take the last ten: a chat reply, the week in one sentence somebody
-pressed for, and the thought about the newest inspiration while it is fresh
-(`someoneIsWaiting`, `queue.ts`). The ceiling is still 60. A picture saved past
+pressed for, the evening's line at nine, and the thought about the newest
+inspiration while it would still be written (ten minutes)
+(`someoneIsWaiting`, `queue.ts`). The evening's line and the answer to a save
+also stand ahead of pictures and backlog in the queue itself, so ten pictures
+at ten to nine move the pictures and not the line. For the first minute the
+answer to a save, and a new account's first read, stand ahead of the line too: a
+hundred and fifty lines are due at nine at once, and whoever just saved, or just
+joined, is looking at the page (`rankedRunnableJobs`). The ceiling is still 60. A picture saved past
 50 is read when the hour frees, and what WAKA says of it comes then too. Chat's
 own limit is twenty replies an hour, so talk alone leaves the rest at least
 thirty starts in every hour.

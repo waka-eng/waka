@@ -6,7 +6,10 @@
  * `authMiddleware` (a fixture owner). The columns, the triggers, the queue, the
  * gates, the routes and the stored lines run on real disposable SQL. */
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import { Hono, type MiddlewareHandler } from 'hono';
+import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
@@ -16,7 +19,7 @@ import { drainBackgroundJobs } from './queue.js';
 import { recordSaveMoment } from './save-moment.js';
 import { readSaveReaction, writeSaveReaction } from './save-reactions.js';
 import { deriveSignalsForInspiration } from './signal-derivation.js';
-import { keepTender, tenderAmong } from './tender.js';
+import { keepTender, tenderAmong, letGoOfListed } from './tender.js';
 
 let t: TestDatabase, originalUrl: string, sequence = 0;
 const react = vi.fn<(input: SaveReactionInput) => Promise<SaveReactionResult>>();
@@ -129,11 +132,32 @@ describe('what is kept', () => {
 
   it('is yes when either says yes, and a yes for the same words is not taken back', async () => {
     const { profileId } = await person(), id = await save(profileId, 'the room is still as it was');
-    expect(await judge(profileId, id, false, { listed: true })).toEqual({ yes: true, turned: true });
+    expect(await judge(profileId, id, true)).toEqual({ yes: true, turned: true });
     expect(await judge(profileId, id, false)).toEqual({ yes: true, turned: false });
+    expect(await judge(profileId, id, false, { listed: true })).toEqual({ yes: true, turned: false });
+    expect(await judge(profileId, id, false), 'a list that heard it too makes it no less the reader\'s').toEqual({ yes: true, turned: false });
     expect((await kept(id)).tender).toBe(true);
     expect(await tenderAmong(t.db as never, profileId, [id])).toEqual(new Set([id]));
     expect(await tenderAmong(t.db as never, randomUUID(), [id])).toEqual(new Set());
+  });
+
+  it('is a yes to everybody while only the list says so, and the reader\'s answer again once the list is put right', async () => {
+    const { profileId } = await person(), words = '회의 중간에 좋은 생각이 나면 바로 적어 두자';
+    const said = await save(profileId, words), unread = await save(profileId, words), ill = await save(profileId, 'My mom has cancer'), dying = await save(profileId, '나 진짜 죽고 싶어'), reader = await save(profileId, words);
+    await judge(profileId, said, false, { listed: true }); await judge(profileId, said, null, { listed: true });
+    for (const id of [unread, ill, dying]) await judge(profileId, id, null, { listed: true });
+    await judge(profileId, reader, true, { listed: true });
+    expect(await tenderAmong(t.db as never, profileId, [said, unread, ill, dying, reader])).toEqual(new Set([said, unread, ill, dying, reader]));
+    expect(await letGoOfListed(t.db as never)).toBe(2); expect(react).not.toHaveBeenCalled();
+    expect([(await kept(said)).tender, (await kept(unread)).tender], 'what the reader had answered, and not judged').toEqual([false, null]);
+    expect(await tenderAmong(t.db as never, profileId, [said, unread, ill, dying, reader]), 'still heard, or the reader\'s own').toEqual(new Set([ill, dying, reader]));
+    expect(await letGoOfListed(t.db as never)).toBe(0);
+    /* And at its next read, whichever comes first. */
+    const again = await save(profileId, words); await judge(profileId, again, false, { listed: true });
+    expect(await judge(profileId, again, false)).toEqual({ yes: false, turned: false }); expect((await kept(again)).tender).toBe(false);
+    /* An answer given for other words is not brought back. */
+    const other = await save(profileId, words); await judge(profileId, other, false, { listed: true });
+    await t.sql`UPDATE inspirations SET text='다른 말' WHERE id=${other}`; await letGoOfListed(t.db as never); expect((await kept(other)).tender).toBeNull();
   });
 
   it('is judged again when the words change: a yes stands until then, and then goes', async () => {
@@ -175,6 +199,14 @@ describe('reading a save for patterns', () => {
     expect(await t.sql`SELECT 1 FROM signals WHERE profile_id=${profileId}`).toHaveLength(0);
   });
 
+  it('marks one that our own lists hear, whatever the reader said, and one that says they do not want to live, which no reader is handed', async () => {
+    const { profileId } = await person();
+    for (const words of ['My mom has cancer', '아빠가 술만 마시면 때려', '나 진짜 죽고 싶어']) {
+      const id = await save(profileId, words); await derive(profileId, id, extracting(false)); expect((await kept(id)).tender, words).toBe(true);
+    }
+    const exam = await save(profileId, '이 시험 때문에 죽겠다'); await derive(profileId, exam, extracting(false, [])); expect((await kept(exam)).tender).toBe(false);
+  });
+
   it('keeps a no, and an answer without the field leaves it not judged', async () => {
     const { profileId } = await person(), one = await save(profileId, 'a chair by the window'), two = await save(profileId, 'another chair by the window');
     await derive(profileId, one, extracting(false));
@@ -201,4 +233,46 @@ it('the whole way, from the door to the bubble', async () => {
   expect(react).toHaveBeenCalledTimes(1);
   expect(await (await app.request(`/api/inspirations/${id}/reaction`)).json()).toEqual({ phase: 'none', still: true });
   expect((await kept(id)).tender).toBe(true);
+});
+
+/* The second connection begins while the first has written and not yet let go, and has to wait for it. */
+describe('two at the same moment', () => {
+  async function together(first: (tx: never) => Promise<unknown>, second: (db: never) => Promise<unknown>) {
+    const name = `tender-${t.schemaName}`, other = postgres(process.env.DB_CONNECTION_URL!, { max: 1, prepare: false, connection: { search_path: t.schemaName, application_name: name } });
+    let later: Promise<unknown> | undefined;
+    try {
+      await t.db.transaction(async tx => {
+        await first(tx as never); later = second(drizzle(other) as never); later.catch(() => undefined);
+        await vi.waitFor(async () => {
+          await tx.execute(sql`SELECT pg_stat_clear_snapshot()`);
+          expect((await tx.execute(sql`SELECT wait_event_type AS at FROM pg_stat_activity WHERE application_name=${name}`))[0]?.at).toBe('Lock');
+        }, { timeout: 5_000, interval: 20 });
+      });
+      return await later;
+    } finally { await other.end(); }
+  }
+  const words = async (id: string) => (await t.sql`SELECT tender_text_hash = evidence_text_hash AS own FROM inspirations WHERE id=${id}`)[0]!.own as boolean | null;
+  const setUp = async (text: string) => { const { profileId } = await person(), id = await save(profileId, text); return { id, of: { profileId, inspirationId: id, revision: await revision(id), whole: true } }; };
+
+  it("a reader's yes is not written over by the daily sweep", async () => {
+    const { id, of } = await setUp('회의 중간에 혹시 좋은 생각이 나면');
+    await keepTender(t.db as never, { ...of, read: false, listed: true });
+    expect(await together(tx => keepTender(tx, { ...of, read: true, listed: false }), db => letGoOfListed(db))).toBe(0);
+    expect((await kept(id)).tender).toBe(true); expect(await words(id), "the reader's, not the list's").toBe(true);
+  });
+  it.each([['no', false, false], ['no, and the list', false, true], ['nothing, and the list', null, true]] as const)("nor by another reader who says %s", async (_name, read, listed) => {
+    const { id, of } = await setUp('a chair nobody moves');
+    expect(await together(tx => keepTender(tx, { ...of, read: true, listed: false }), db => keepTender(db, { ...of, read, listed }))).toEqual({ yes: true, turned: false });
+    expect((await kept(id)).tender).toBe(true); expect(await words(id), "the reader's, not the list's").toBe(true);
+  });
+  it('and a yes that comes while a no is being kept still wins', async () => {
+    const { id, of } = await setUp('a chair nobody moves');
+    expect(await together(tx => keepTender(tx, { ...of, read: false, listed: false }), db => keepTender(db, { ...of, read: true, listed: false }))).toEqual({ yes: true, turned: true });
+    expect((await kept(id)).tender).toBe(true);
+  });
+  it.each([true, false])('an answer (%s) about words being changed at that moment is not kept for the new ones', async read => {
+    const { id, of } = await setUp('a chair nobody moves');
+    await together(async tx => { await (tx as typeof t.db).execute(sql`UPDATE inspirations SET text='a new lamp' WHERE id=${id}::uuid`); }, db => keepTender(db, { ...of, read, listed: false }));
+    expect((await kept(id)).tender).toBeNull();
+  });
 });
