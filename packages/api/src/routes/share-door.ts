@@ -26,7 +26,9 @@ import { requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { pictureWithoutMetadata } from '../lib/picture-metadata.js';
 import { readBrought } from '../../../web/src/lib/many-notes.js';
-import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, SHARES_AN_HOUR, sharedThisHour, type PutPicture } from '../lib/share-door.js';
+import { InspirationSaveError } from '../lib/inspiration-save-requests.js';
+import { linksIn, oneShareAtATime, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, SHARES_AN_HOUR, sharedThisHour, somebodyElsesLine, type PutPicture } from '../lib/share-door.js';
+import type { MayEnter } from './inspirations-capture.js';
 import { createInspirationsRoutes } from './inspirations.js';
 
 const SAID = {
@@ -68,9 +70,9 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
 
   /* The save, by the ordinary route, as the person: a share from their own
      phone is theirs, so the creature answers it like any other. */
-  const save = async (session: AuthenticatedSession, body: object): Promise<string | null> => {
+  const save = async (session: AuthenticatedSession, body: object, mayEnter: MayEnter): Promise<string | null> => {
     const person: AuthenticatedSession = { sessionId: session.sessionId, account: session.account, profile: session.profile };
-    const response = await createInspirationsRoutes({ getDatabase, attachmentHead: deps.attachmentHead,
+    const response = await createInspirationsRoutes({ getDatabase, attachmentHead: deps.attachmentHead, mayEnter,
       authMiddleware: async (c, next) => { c.set('session', person); await next(); } })
       .request('/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, arrivedVia: 'share' }) });
     if (!response.ok) return null;
@@ -99,11 +101,21 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
     if (chat?.kind === 'others') return say(c, 'others', 422);
     if (chat?.kind === 'many' && chat.chat && !chat.notes.length) return say(c, 'unreadable', 415);
     if (chat?.kind === 'many' && chat.chat && !chat.sure) return say(c, 'unsure', 422);
+    if (words && somebodyElsesLine(words.slice(0, SHARED_WORDS_MAX * 2), session.profile.name, chat?.kind === 'many' && Boolean(chat.chat))) return say(c, 'unsure', 422);
     /* They were words, and it said only words can be sent (2026-12-29). */
     if (words && words.length > SHARED_WORDS_MAX) return say(c, 'tooLong', 413);
 
-    let id = await sameShareAlready(db, profileId, picture ? { bytes } : { text: words! }, now);
-    const again = Boolean(id);
+    const shared = picture ? { bytes } : { text: words! };
+    let id = await sameShareAlready(db, profileId, shared, now);
+    let again = Boolean(id), over = false;
+    /* AND BOTH ASKED AGAIN IN THE SAVE'S OWN COMMIT, one share at a time: those sent together each
+       saw room for one before any was saved (2026-12-30). Never a second connection while this holds the row: the server has one. */
+    const mayEnter: MayEnter = async (tx) => {
+      await oneShareAtATime(tx, profileId);
+      const before = await sameShareAlready(tx, profileId, shared, now);
+      if (before) { id = before; again = true; throw new InspirationSaveError(409, 'already_shared', 'Shared already.'); }
+      if (await sharedThisHour(tx, profileId, now) >= SHARES_AN_HOUR) { over = true; throw new InspirationSaveError(409, 'shares_an_hour', 'Too many this hour.'); }
+    };
     if (!again && await sharedThisHour(db, profileId, now) >= SHARES_AN_HOUR) return say(c, 'often', 429);
     if (!id && picture) {
       const key = sharedPictureKey(profileId, bytes, picture);
@@ -114,11 +126,14 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
       } catch (error) {
         return error instanceof AttachmentUploadCapacityError ? say(c, 'busy', 429) : say(c, 'notSaved', 502);
       }
-      id = await save(session, { text: '', kind: 'image', attachments: [{ type: 'image', key, contentType: picture.contentType, size: bytes.byteLength }] });
+      const saved = await save(session, { text: '', kind: 'image', attachments: [{ type: 'image', key, contentType: picture.contentType, size: bytes.byteLength }] }, mayEnter);
+      id ??= saved;
     } else if (!id) {
       const links = linksIn(words!);
-      id = await save(session, { text: words, ...(links.length ? { kind: 'link', attachments: links.map((url) => ({ type: 'link', url })) } : {}) });
+      const saved = await save(session, { text: words, ...(links.length ? { kind: 'link', attachments: links.map((url) => ({ type: 'link', url })) } : {}) }, mayEnter);
+      id ??= saved;
     }
+    if (over) return say(c, 'often', 429);
     if (!id) return say(c, 'notSaved', 502);
 
     /* Sent before, and shown to their program in WAKA since: "only you can see it" would be untrue. */

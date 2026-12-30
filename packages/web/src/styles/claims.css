@@ -9243,6 +9243,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
 
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools { gap: 0; }
+  /* five tools and Save: at 375 "Save" stood 2px over its place, and moved back when Paste went (2026-12-30) */
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-row:has(.waka-compose-paste) { column-gap: 0; }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-16); }
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
@@ -9276,10 +9278,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    Save, and every target stays 44px with the pebble inside. */
 @media (max-width: 374px) {
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; }
+  /* MEASURED (2026-12-30) at 320, beside Paste on an empty paper: "Save" was 9px too wide and "저장" 2. Its sides are
+     narrow always, so nothing moves when Paste goes; the recording clock had 30 of its 31 for the same reason. */
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); }
   /* MEASURED (2026-12-29) at 320x318, the keyboard up: More's five rows are 236 and there are 246 over the bar. */
   .jar-seek.jar-inspiration-composer .waka-compose-more-menu { padding: var(--sp-4); }
-  /* and at 320 the clock had 30 of the 31 it needs, so a recording read "0:…": Save, which waits for it, lends its sides. */
-  .jar-seek.jar-inspiration-composer .waka-note-bar:has(.waka-dock-cancel) .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); }
 }
 /* A PHONE ON ITS SIDE, THE KEYBOARD UP: MEASURED (Playwright, 2026-12-29, 844x390 with 190 left) 118 stand over the bar.
    More was 192 tall, so Paste and Link were off the top of the glass, and "/" had room for two of its five. Side by

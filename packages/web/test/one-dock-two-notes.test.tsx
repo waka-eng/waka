@@ -406,7 +406,9 @@ it("offers no pressable Save on either page when there is nothing to keep: dim w
      above and for the same reason — it is a press one page does not have,
      not a press the two pages disagree about. */
   /* Save set aside too: with nothing to keep it stands, dim, on one page only. */
-  const rest = comparable(fresh).filter((press) => press.label !== "Save");
+  /* And Paste (2026-12-30): it stands only on a new paper with nothing on it. */
+  expect(kept.some((press) => press.label === "Paste"), "a saved note offers Paste").toBe(false);
+  const rest = comparable(fresh).filter((press) => press.label !== "Save" && press.label !== "Paste");
   expect(comparable(kept).map((press) => press.disabled)).toEqual(rest.map((press) => press.disabled));
   expect(differences(rest, comparable(kept))).toEqual(KNOWN_DIFFERENCES);
 });
