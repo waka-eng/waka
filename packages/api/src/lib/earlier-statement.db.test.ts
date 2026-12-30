@@ -251,7 +251,7 @@ describe('a principle they said yes to', () => {
     const [held] = await principle(who.profileId, '밥은 같이 먹어요.');
     expect(await says(who.profileId)).toBe(OLD);
     await t.sql`UPDATE top_of_mind_entries SET dismissed_at=now() WHERE id=${who.lines[OLD]!}`;
-    expect(await first(who.profileId)).toEqual({ principleId: held!.id, text: '밥은 같이 먹어요.', groundSaves: [] });
+    expect(await first(who.profileId)).toEqual({ principleId: held!.id, text: '밥은 같이 먹어요.', inCommon: null, groundSaves: [] });
   });
   it('is never one that is only proposed, in doubt, from before WAKA asked, or in another language', async () => {
     const who = await person([]);

@@ -375,7 +375,7 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     `link.save.ownLit` and each candidate's `ownLit` index. */
 export type SaveReaction = { phase: "pending"; /** No line came. It is saved, and waits only to hear whether WAKA leaves it alone. */ saved?: true; /** Not within the time anyone waits: it is said another time they are home (2026-12-29). */ later?: true; /** One of their first few: it is being looked at with the ones before (2026-12-29). Never which. */ comparing?: true; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
   | { phase: "none"; /** Words of not wanting to live, said plainly: the way to somebody who answers, and nothing else. `now`: something was just done. */ help?: "any" | "now"; /** Nothing they saved after it says so: its page shows the way too. */ last?: true; /** Nothing of theirs is said back over it, and it never says why; home may have to be asked about (`lib/still-days`). */ still?: true; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
-  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
+  | { phase: "ready"; /** What the line does, in its writer's own word (`line-answers`). */ does?: string; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
       /** The sentence they put right: `thought` or the link's `why` is then their own words. */ old?: string };
 /** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
     of a save genuinely diverge, answered with one press. Null: nothing open. */
@@ -432,7 +432,7 @@ export async function fetchBeside(id: string, options: ProfileScoped = {}, signa
 }
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
+export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; /** What the line does, in its writer's own word. */ does?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
   /** One written before today that nobody saw: what a later day may open on. */ before?: true };
 /** `today`: the start of their own day. */
 export async function fetchUnsaidReaction(options: ProfileScoped & { today?: string } = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {

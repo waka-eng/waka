@@ -14,6 +14,7 @@ export interface ApiHunch { id: string; body: string; inspirationIds: string[]; 
   asks?: string[]; chatId?: string | null;
   /** What they felt at it (`line-reactions`). */
   reaction?: LineReaction | null;
+  /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null;
   /** When these very words were said of one of its saves, right after it was made. */
   said?: string;
   /** Of the one the server would say: the newest one written, and the others that still hold; absent on an older server (`guess-turns`). */

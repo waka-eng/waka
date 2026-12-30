@@ -47,7 +47,10 @@ import {
 import { cohortSpendStep } from '../lib/cohort-spend.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import type { ModelProvider } from '../lib/model-provider.js';
 import { ADMIN_READ_DOORS, readLedger } from '../lib/read-ledger.js';
+import type { TiroClientDeps } from '../lib/tiro-client.js';
+import { createAdminBroadcastExtractRoutes } from './admin-broadcast-extract.js';
 
 const uuid = z.string().uuid();
 const isTimezone = (zone: string) => {
@@ -84,6 +87,9 @@ export interface AdminCohortRouteDependencies {
   hubAvailable?: () => boolean;
   cohortsOn?: () => boolean;
   adminAuthorization?: MiddlewareHandler<AuthEnv>;
+  extractProvider?: ModelProvider;
+  extractTimeoutMs?: number;
+  extractTiro?: TiroClientDeps;
 }
 
 async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
@@ -183,6 +189,15 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     }
     return c.json(result.data, result.data.replayed ? 200 : 201);
   });
+
+  routes.route(
+    '/broadcast',
+    createAdminBroadcastExtractRoutes({
+      provider: deps.extractProvider,
+      timeoutMs: deps.extractTimeoutMs,
+      tiro: deps.extractTiro,
+    }),
+  );
 
   /* Temporary SNU one-time manual & bulk member placement (existing accounts only).
      Requires the calling admin to hold a seat in the cohort so every read of named

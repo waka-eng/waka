@@ -120,7 +120,7 @@ it('has no dot when there is no pair, or when the asking fails', async () => {
 it('is asked and shown on the person\'s own wall only', () => {
   const home = readFileSync(resolve(process.cwd(), 'src/pages/Home.tsx'), 'utf8');
   expect(home).toMatch(/usePairToFind\(storageScope,\s*phase === 'ready' && atWall\.kind === 'self' && /);
-  expect(home).toMatch(/const pairAsks = Boolean\(pairGame\) && !stillDays && atWall\.kind === 'self' && !charSay;/);
+  expect(home).toMatch(/const pairGame = stays\.one\('pair', stillDays \|\| atWall\.kind !== 'self' \? null : pairNow,/);
 });
 
 /* 2026-12-28, REPLACES "stands down when one is": the line about a save is a dot
@@ -180,12 +180,12 @@ it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.p
   expect($('.jar-char-bubble [data-ground-save], .waka-pair-own'), 'a card stood in or under what was said').toBeNull();
   expect([...world.container.querySelectorAll<HTMLElement>('.jar-char-bubble-door, .waka-under .jar-char-bubble-act')].map(one => one.title)).toEqual([en.worldLineTogether]);
   /* What was said of the two can be felt, as anything WAKA says can (2026-12-30). */
-  expect(world.container.querySelectorAll('.waka-feel-one')).toHaveLength(5);
+  expect(world.container.querySelectorAll('.waka-feel-one')).toHaveLength(3);
   expect(document.activeElement, 'the keyboard was left nowhere').toBe(row());
   await openPage();
   expect(together()).toEqual([id(2), id(1)]);
   expect([...page()!.querySelectorAll('.waka-lit')].map(one => one.textContent)).toEqual(['alone', 'alone']);
-  expect(page()!.querySelectorAll('.waka-line-light')).toHaveLength(1);
+  expect(page()!.querySelectorAll('.waka-line-from')).toHaveLength(2);
   expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(WHY);
 });
 

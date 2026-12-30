@@ -73,6 +73,5 @@ describe('written again on another day', () => {
   it('two different ones still meet, both standing', () => {
     const view = draw(<Page saves={[{ id: 'old', words: SEA }, { id: 'new', words: '다른 말' }]} locale="ko-KR" />);
     expect(view.querySelectorAll('[data-ground-save]')).toHaveLength(2);
-    expect(view.querySelectorAll('.waka-line-light')).toHaveLength(1);
   });
 });

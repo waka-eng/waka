@@ -9,7 +9,6 @@ import {act} from 'react';
 import {afterEach,beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {installCanvasStub,setViewport} from './helpers/canvas-stub';
 import {apiMockFrom,closeOverlay,dataMockFrom,mountWorld,VIEWER_ID,type MountedWorld, keepBox} from './helpers/render-home';
-import {LEAD_GLOW_MS} from '../src/lib/held-lead';
 import type {TopOfMind} from '../src/lib/data';
 import {profileStorageKey} from '../src/lib/profile-storage';
 import {t} from '../src/lib/i18n';
@@ -173,14 +172,13 @@ it('silently adopts a confirmed completed reading on idle Home without buying mo
    moved it). The reading above is adopted as before; the BUBBLE keeps the
    sentence the person is looking at until home is left and come back to,
    and then lights the new one once. */
-it('holds the bubble\'s line while home is being looked at, then shows the new one with one glow after coming back',async()=>{
+it('holds the bubble\'s line while home is being looked at, through a page opened and closed, and has the new one behind once they press on',async()=>{
   sessionStorage.setItem(profileStorageKey({accountId:'owner',profileId:VIEWER_ID},'sourceProcessing')!,JSON.stringify({profileId:VIEWER_ID,inspirationId:'source-one'}));
   vi.mocked(fetchInspirationProcessing).mockResolvedValue({profileId:VIEWER_ID,inspirationId:'source-one',receipt:null,
     currentMaterialRevision:'1',requestedMaterialRevision:'1',latestDerivedRevision:'1',latestCompletedRevision:'1',superseded:false,
     phase:'ready',stage:null,runAfter:null,result:{kind:'top_of_mind',topOfMindId:'reading-next',version:2,outcome:'changed'},unavailableAttachments:0,canRetry:false});
   world=await mountWorld(facts);
   const said=()=>world!.container.querySelector('.jar-char-bubble--reading .jar-char-bubble-reading')?.textContent;
-  const bubble=()=>world!.container.querySelector('.jar-char-bubble--reading');
   await act(async()=>reads.requests[0]!.resolve(board()));await world.step(4);
   expect(said()).toBe('Leave room for a small experiment.');
   const next={...board('The completed reading arrives quietly.'),id:'reading-next',version:2};
@@ -191,11 +189,11 @@ it('holds the bubble\'s line while home is being looked at, then shows the new o
   /* the saves page opens over home and closes again */
   await act(async()=>world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!.click());await world.step(4);
   await closeOverlay(world.container);await world.step(4);
-  expect(said()).toBe('The completed reading arrives quietly.');
-  expect(bubble()?.hasAttribute('data-new-line'),'the new line did not glow').toBe(true);
-  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,LEAD_GLOW_MS+100));});
-  expect(bubble()?.hasAttribute('data-new-line'),'the glow did not settle').toBe(false);
-  expect(said()).toBe('The completed reading arrives quietly.');
+  expect(said(),'a page closed changed it').toBe('Leave room for a small experiment.');
+  await act(async()=>world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());await world.step(4);
+  expect(said()).toBe('Leave room for a small experiment.');
+  await act(async()=>[...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')].at(-1)!.click());await world.step(40);
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain('The completed reading arrives quietly.');
 });
 it('retains a completed reading for later when a capture is edited during the final read',async()=>{
   sessionStorage.setItem(profileStorageKey({accountId:'owner',profileId:VIEWER_ID},'sourceProcessing')!,JSON.stringify({profileId:VIEWER_ID,inspirationId:'source-one'}));
@@ -246,18 +244,20 @@ it('shows the paused-reading notice with Retry on the board even when principles
   expect(world.container.textContent).toContain('WAKA is paused for now. Everything you saved is safe.');
   expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-board-acts button')].some(row=>row.textContent?.trim()==='Try again')).toBe(true);
 });
-it('a tab left open asks for the newest line when it is looked at again, and shows it',async()=>{
+it('a tab left open asks for the newest line when it is looked at again, and keeps what is read until they press on',async()=>{
   world=await mountWorld(facts);await act(async()=>reads.requests[0]!.resolve(board()));await world.step(2);
   const said=()=>world!.container.querySelector('.jar-char-bubble')?.textContent??'';
   expect(said()).toContain('Leave room for a small experiment.');
   const state=vi.spyOn(document,'visibilityState','get'),hidden=vi.spyOn(document,'hidden','get'),clock=vi.spyOn(Date,'now');
   const see=async(now:'hidden'|'visible')=>{state.mockReturnValue(now);hidden.mockReturnValue(now==='hidden');await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});};
   try{
-    const began=performance.timeOrigin+performance.now();clock.mockReturnValue(began);
+    /* the same day: the mounted world has a clock of its own */const began=Date.now();clock.mockReturnValue(began);
     await see('hidden');clock.mockReturnValue(began+31_000);await see('visible');
     expect(reads.requests,'coming back did not ask for the newest reading').toHaveLength(2);
     const next=board('A line written while the tab was open.');
     await act(async()=>reads.requests[1]!.resolve({...next,id:'reading-next',version:2,entries:[{...next.entries[0]!,id:'entry-two'}]}));await world.step(2);
-    expect(said()).toContain('A line written while the tab was open.');
+    expect(said()).toContain('Leave room for a small experiment.');
+    await act(async()=>world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());await world.step(4);
+    expect(world.container.querySelectorAll('.jar-char-line-go')).toHaveLength(2);
   }finally{state.mockRestore();hidden.mockRestore();clock.mockRestore();}
 });

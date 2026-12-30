@@ -4,8 +4,8 @@
  * to it with the emojis"). The page's half of `packages/api/src/lib/felt-near.ts`: what the
  * server says stands near, and every face given outside a reading, by its words.
  *
- * It changes only while home is not being looked at, as the lines of a reading do
- * (`held-lead`): a press never moves what it was pressed on.
+ * What stands here stands until they press on, as the lines of a reading do (`held-lead`;
+ * founder, 2026-12-30): a press never moves what it was pressed on.
  */
 import { useMemo, useRef } from 'react';
 
@@ -15,28 +15,31 @@ import type { MessageKey } from './locales';
 import { openingDay } from './opening-day';
 
 /** What was said: a line of a reading, a pattern or a guess (`line`), or one of the other kinds. */
-export type FeltOf = 'line' | 'thought' | 'save' | 'principle' | 'asked' | 'night';
-export interface Feelable { id: string; body: string; reaction?: LineReaction | null; of?: FeltOf }
+export type FeltOf = 'line' | 'pattern' | 'thought' | 'save' | 'principle' | 'asked' | 'night';
+export interface Feelable { id: string; body: string; reaction?: LineReaction | null; of?: FeltOf; /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null }
 export interface ApiNear { near: 'thought' | 'save' | 'asked' | 'night'; id: string; text: string; reaction: LineReaction; saves: CloseSave[]; from?: string }
 export interface ApiFelt { told: Array<{ text: string; reaction: LineReaction }>; near: ApiNear[] }
 
-/** WAKA says after a press only what is so of that kind; every other pairing is what `FELT` says. */
+/** WAKA says after a press only what is so of that kind; every other pairing is what `saidAs` says. */
 const SAYS: Partial<Record<FeltOf, Partial<Record<LineReactionKind, MessageKey>>>> = {
-  save: { me: 'feelMeSaveSays', no: 'feelNoSaveSays' },
+  save: { no: 'feelNoSaveSays' },
   principle: { me: 'feelMePrincipleSays', no: 'feelNoPrincipleSays' },
-  night: { try: 'feelTryNightSays' },
 };
 export const feltSays = (kind: LineReactionKind, of: FeltOf = 'line'): MessageKey | undefined => SAYS[of]?.[kind];
 
 /** What is said of a memo that was brought up is itself; of anything else, its words. */
-export const feltKept = (thought: { id: string; line: string | null; save?: { id: string } }): Feelable | null =>
-  thought.line ? { id: thought.id, body: thought.line, of: 'thought' } : thought.save ? { id: thought.save.id, body: feltSave(thought.save.id), of: 'save' } : null;
+export const feltKept = (thought: { id: string; line: string | null; does?: string; save?: { id: string } }): Feelable | null =>
+  thought.line ? { id: thought.id, body: thought.line, of: 'thought', does: thought.does } : thought.save ? { id: thought.save.id, body: feltSave(thought.save.id), of: 'save' } : null;
 
 const NOTHING: ApiFelt = { told: [], near: [] };
-/** As it stood when home was last not looked at. */
-export function useHeldFelt(felt: ApiFelt | null | undefined, scope: string | null, away: boolean): ApiFelt {
-  const held = useRef<{ scope: string | null; felt: ApiFelt | null }>({ scope: null, felt: null });
-  if (held.current.scope !== scope || away || !held.current.felt) held.current = { scope, felt: felt ?? null };
+/** As it stood when they last pressed on, or saved. `at`: the dot they pressed, which stands whatever else goes. */
+export function useHeldFelt(felt: ApiFelt | null | undefined, scope: string | null, state: { presses: number; saves: number; at: string }): ApiFelt {
+  const { presses, saves, at } = state, held = useRef<{ scope: string | null; presses: number; saves: number; felt: ApiFelt | null }>({ scope: null, presses, saves, felt: null }), was = held.current;
+  if (was.scope !== scope || was.saves !== saves || !was.felt) held.current = { scope, presses, saves, felt: felt ?? null };
+  else if (was.presses !== presses) {
+    const now = felt ?? NOTHING, stays = was.felt.near.find(row => at === `near:${row.near}:${row.id}` && !now.near.some(one => one.near === row.near && one.id === row.id));
+    held.current = { scope, presses, saves, felt: stays ? { ...now, near: [stays, ...now.near] } : now };
+  }
   return held.current.felt ?? NOTHING;
 }
 

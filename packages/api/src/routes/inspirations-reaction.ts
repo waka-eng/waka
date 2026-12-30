@@ -100,7 +100,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
       if (!link && !ask && !thought) continue;
       const asks = (thought ?? link?.why) === row.line ? await readReactionAsks(db, target.profileId, row.inspirationId, row.line) : null;
-      return c.json({ reaction: { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(held ? { own: held.own } : {}), ...(row.before ? { before: true } : {}) } }, 200);
+      return c.json({ reaction: { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(row.does && (thought ?? link?.why) === row.line ? { does: row.does } : {}), ...(held ? { own: held.own } : {}), ...(row.before ? { before: true } : {}) } }, 200);
     }
     return c.json({ reaction: null }, 200);
   });
@@ -251,7 +251,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       /* THEY PUT IT RIGHT: their words are what is said of it now, and `old` is the sentence they answered. */
       if (reaction.closer) return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link?.why ? { ...moment.link, why: reaction.closer } : moment.link,
         ...(moment.link?.why ? {} : { thought: reaction.closer }), old: reaction.closerTo, ask: null, ...(moment.own ? { own: moment.own } : {}) }, 200);
-      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
+      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(reaction.does && (thought ?? moment.link?.why) === reaction.line ? { does: reaction.does } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
     /* The save decided at save time whether it gets a line: no job means
        none is coming. A job waiting for its read is still pending. */
