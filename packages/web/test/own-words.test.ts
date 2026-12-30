@@ -56,9 +56,12 @@ describe('the line of the day before', () => {
     expect(fromTheDayBefore([], now)).toEqual([]);
   });
   it('says the newest line that can be said, and nothing of a day with pain in it', () => {
-    const texts = [{ id: 'link', text: 'https://example.test', capturedMs: at(9) }, { id: 'line', text: LINE, capturedMs: at(9, 9) }];
+    const texts = [{ id: 'link', text: 'https://example.test', capturedMs: at(9), mayRecall: true }, { id: 'line', text: LINE, capturedMs: at(9, 9), mayRecall: true }];
     expect(lineOf(texts)).toMatchObject({ id: 'line', at: at(9, 9) });
-    expect(lineOf([...texts, { id: 'hard', text: '오늘 헤어졌다', capturedMs: at(9, 7) }])).toBeNull();
+    expect(lineOf([...texts, { id: 'hard', text: '오늘 헤어졌다', capturedMs: at(9, 7), mayRecall: true }])).toBeNull();
+    /* A pain that no list knows (2026-12-30): one of the day not judged, or judged to be left alone, and nothing is said of it. */
+    expect(lineOf([...texts, { id: 'clock', text: '할머니 방 시계가 멈춰 있었다', capturedMs: at(9, 7), mayRecall: false }])).toBeNull();
+    expect(lineOf(texts.map(one => ({ ...one, mayRecall: false })))).toBeNull();
     expect(lineOf([texts[0]!])).toBeNull();
   });
 });

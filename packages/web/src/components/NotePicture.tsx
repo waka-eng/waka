@@ -9,7 +9,7 @@
  *   THE PICTURE FILLS THE COLUMN, trimmed of the other phone's status bar,
  *   header and tab bar (`lib/picture-trim.ts`) so the words it was saved for
  *   are what shows. On a desk a tall screenshot is held to the window's
- *   height, so its words, quoted under it, show without scrolling.
+ *   height.
  *
  *   A TAP OPENS IT WHOLE: full screen, untrimmed, pinch to zoom (or a
  *   trackpad pinch, or a double tap), and the same "<" every page has goes
@@ -17,7 +17,8 @@
  *   other corner downloads this picture's original.
  *
  *   NOTHING IS SAID ABOUT IT. No link, no caption, no scene description. The
- *   words read from it are `SavedImageWords`, drawn under it by the page;
+ *   words WAKA read from it (`says`) are for a screen reader alone (founder,
+ *   2026-12-30: they are "for waka to read");
  *   a one-picture inspiration's ⋯ downloads the original too (`NoteTools`).
  */
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
@@ -36,7 +37,8 @@ const UNKNOWN_SIZE = { width: 1, height: 2 };
 
 /** The narrowest a phone's own screen is, its bars trimmed or not. */
 export const TALLEST = 0.42;
-export function NotePicture({ id, label, locale, size }: { id: string; label: string; locale: SupportedLocale;
+export function NotePicture({ id, label, says, locale, size }: { id: string; label: string; locale: SupportedLocale;
+  /** The words in it, for somebody who cannot see them. */ says?: string | null;
   /** Its stored size, so its place is held before it lands and nothing under it jumps. */
   size?: { width: number; height: number } }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -81,6 +83,7 @@ export function NotePicture({ id, label, locale, size }: { id: string; label: st
         }}
         onError={() => { if (cors) setCors(false); else setFailed('opening'); }} /> : null}
     </button>
+    {says?.trim() ? <figcaption className="sr-only">{says}</figcaption> : null}
     {whole && url ? <PictureWhole id={id} url={url} cors={cors} label={label} locale={locale} long={held.width / held.height < TALLEST}
       onClose={() => { setWhole(false); opener.current?.focus({ preventScroll: true }); }} /> : null}
   </figure>;
