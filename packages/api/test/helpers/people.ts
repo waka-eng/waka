@@ -51,6 +51,8 @@ export function peopleOf(t: () => TestDatabase) {
     }
     const entry = (await sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,ground_save_ids) VALUES (${tom},'pattern',${thought},${JSON.stringify([saves[0], saves[3]])}::jsonb) RETURNING id`)[0]!.id as string;
     for (const s of signals) await sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,owner_profile_id) VALUES (${entry},${s},${p.profileId})`;
+    /* Read, and nothing WAKA leaves alone (`tender.ts`). */
+    await sql`UPDATE inspirations i SET tender = false, tender_revision = r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id = i.id AND i.id = ANY(${saves}::uuid[])`;
     return { tom, entry, signals, saves, thought };
   }
   function as(p: Person, options: { available?: boolean; type?: string; keyScoped?: boolean; now?: () => Date; db?: unknown; chanceFor?: ChanceFor; signedOut?: boolean } = {}) {
