@@ -35,8 +35,9 @@ const theirs = (profileId: string) => and(eq(inspirations.profileId, profileId),
   sql`NOT EXISTS (SELECT 1 FROM ${groupInspirations} g WHERE g.profile_id = ${profileId}::uuid AND g.inspiration_id = ${inspirations.id} AND g.group_moment_id IS NOT NULL)`,
   sql`NOT EXISTS (SELECT 1 FROM ${broadcastItemSaves} b WHERE b.profile_id = ${profileId}::uuid AND b.inspiration_id = ${inspirations.id})`);
 
-async function savesOf(db: Db, profileId: string): Promise<ReportSave[]> {
-  const rows = await db.select({ id: inspirations.id, savedAt: inspirations.createdAt, text: asRead(inspirations.text) }).from(inspirations)
+type Read = ReportSave & { /** `inspirations.tender`: null is not judged. */ tender: boolean | null };
+async function savesOf(db: Db, profileId: string): Promise<Read[]> {
+  const rows = await db.select({ id: inspirations.id, savedAt: inspirations.createdAt, text: asRead(inspirations.text), tender: inspirations.tender }).from(inspirations)
     .where(theirs(profileId)).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(REPORT_SAVES_READ);
   const ids = rows.map(row => row.id);
   if (!ids.length) return [];
@@ -53,6 +54,7 @@ async function savesOf(db: Db, profileId: string): Promise<ReportSave[]> {
 export async function readLinesToPick(db: Db, profileId: string, now = new Date()): Promise<FilmLines> {
   const [[person], saves] = await Promise.all([db.select({ zone: profiles.seasonZone }).from(profiles).where(eq(profiles.id, profileId)).limit(1), savesOf(db, profileId)]);
   const zone = person?.zone;
-  /* THE ONE PLACE to leave out an inspiration known to be tender: take it from `saves` here, and none of its lines or its photo is offered. */
-  return { season: zone === 'north' || zone === 'south' ? seasonOf(now, zone) : 'lately', quiet: hardStretch(saves, now), lines: linesToPick(saves) };
+  /* They pick every line, so what nobody has judged goes by the lists; one judged to speak of what WAKA leaves alone
+     gives no line and no photo (`tender.ts`). It still counts to whether it has been hard of late. */
+  return { season: zone === 'north' || zone === 'south' ? seasonOf(now, zone) : 'lately', quiet: hardStretch(saves, now), lines: linesToPick(saves.filter(save => save.tender !== true)) };
 }

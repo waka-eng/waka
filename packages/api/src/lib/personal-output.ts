@@ -33,10 +33,10 @@ export function personalSignalReadable(profileId: string) {
         -- Keep explicit exclusions in force, including context in a review.
         NOT EXISTS (SELECT 1 FROM signal_evidence pe JOIN inspirations excluded
           ON excluded.id = pe.inspiration_id AND excluded.profile_id = pe.owner_profile_id
-          WHERE pe.signal_id = ${signals.id} AND excluded.memory_excluded_at IS NOT NULL)
+          WHERE pe.signal_id = ${signals.id} AND (excluded.memory_excluded_at IS NOT NULL OR excluded.tender IS TRUE))
         AND NOT EXISTS (SELECT 1 FROM signal_review_evidence_sources re JOIN inspirations excluded
           ON excluded.id = re.inspiration_id AND excluded.profile_id = re.profile_id
-          WHERE re.signal_id = ${signals.id} AND excluded.memory_excluded_at IS NOT NULL)
+          WHERE re.signal_id = ${signals.id} AND (excluded.memory_excluded_at IS NOT NULL OR excluded.tender IS TRUE))
         -- Reuse the promotion counter on current, owned witnesses when some
         -- links still need checking. The ordinary read avoids this count.
         AND (SELECT independent_evidence_count(jsonb_agg(jsonb_build_object(

@@ -4,6 +4,7 @@ import type {getDb} from './db.js';
 import {loadInspirationMaterial} from './inspiration-material.js';
 import {hashEmbeddingInput} from './inspiration-embeddings.js';
 import {normalizeSupportedLocale} from './locales.js';
+import {tenderAmong} from './tender.js';
 
 type Reader=Pick<ReturnType<typeof getDb>,'select'>;
 /** Review answers are their own material, never appended to each inspiration. */
@@ -24,6 +25,8 @@ export async function loadReviewAnswerMaterial(db:Reader,profileId:string,answer
       if(excluded?.excluded){excludedOrigin=true;continue;}
       throw new Error('Review origin changed while loading');
     }
+    /* Nor one judged to speak of something WAKA leaves alone (`tender.ts`): the answer is theirs and stays. */
+    if((await tenderAmong(db,profileId,[ref.inspirationId])).size){excludedOrigin=true;continue;}
     sources.push({material,referenced:ref.referenced});
   }
   // A cross-source answer can repeat excluded material even when that source

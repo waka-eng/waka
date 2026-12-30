@@ -1077,13 +1077,13 @@ them on purpose, deterministically and with no model call:
   question, a link's title or page, or a model's description of an image.
 - **Hooks.** What two saves concretely share: a phrase of two to four words
   with at least two content words at both ends ("watch what happens", "밥
-  먹었어"; never "in the morning", never numbers alone), the same person (a
-  kinship or role word) or name (a word both saves capitalise mid-sentence,
-  never a day, month, language, common place or brand, and never a word the
-  pool also writes in lower case), a rare word or a clock
+  먹었어"; never "in the morning", never numbers alone), a rare word or a clock
   time ("6:40"), a mirrored act from a small lexicon (hold, write, show,
   feed, 먹, 말, 보여주…), or the same register (both questions, both someone's
-  words quoted; only when far apart in both context and time). Words are
+  words quoted; only when far apart in both context and time). **Somebody in
+  both is not one (2026-12-29):** a kinship or role word, a name (a capital
+  mid-sentence, or 한테, 에게, 께, 랑 after it) or a phrase that says no more
+  than who joins nothing by itself. Words are
   stemmed: English suffixes, and Korean particles and stacked endings only
   when the stem keeps two syllables (바다, 바지, 사과, 사고 stay whole; 아이가 and
   고양이를 become 아이 and 고양이) or is a common one-syllable noun or verb
@@ -2356,6 +2356,81 @@ Implementation: `packages/api/src/lib/conversation-replies.ts`,
 `packages/web/src/components/ConversationPanel.tsx` and
 `packages/web/src/lib/use-conversation-reply.ts`.
 
+## What WAKA leaves alone (2026-12-29)
+
+A review ran 184 invented lines through everything live: a wake, a lump, a bruise that turned
+yellow. A list of words knew none of the quiet ones, so WAKA put a clever thought to argue with
+over them and made cards of them. A reader knows, and one already reads every inspiration.
+
+**One more field in two calls already made.** `reactToSave` and `extractSignalCandidates` each
+answer `tender` first: whether this speaks of a death, an illness, harm done to somebody or to
+themselves, wanting to die, or a wound that is still open; in doubt, true. Both, because the first
+is not made for something brought in, edited or read late, and the second is. Yes from either is
+yes, and so is yes from our own list (`tender-words.ts`), which stands in front and then costs no
+call. In the answer that says yes nothing else is written: no line, no question, no statement. The
+bubble says it is saved and is quiet. An answer without the field is not judged, not a no.
+
+**Kept with the inspiration**, `inspirations.tender` (null: not judged), with the state and the
+words it was read of. **A no belongs to the words it was given for:** when they change (its text, an
+answer, a recording's words, what was read off a picture or a page) it is not judged again, in the
+same write, and our own list speaks until it is read. A yes stands until the new ones are read. It is in no answer of any route, no view of a cohort and nothing sent
+out. Their export says in plain words that WAKA does not bring it up by itself. It goes with its row.
+
+**Where WAKA lifts something by itself** a yes is not used: a reading and its pairs, the early
+thought, the week, the evening, principles, what a chat opens with or is offered, a question
+brought back, a cohort's suggestions, somebody else's view of a line. Not
+judged is used there as before, under one rule every writer and reviewer has in the same words
+(`TENDER_RULE`): do not write about it at all. **A game needs a no**: find
+the pair lays its cards by itself, so it takes only what was judged clear in the words it has now
+(`clearOfTender`). **A picture for others does not**: they press the row themselves, so what nobody
+has judged is offered by the lists (`fit-to-show.ts`) and only a yes is left out. So it is with the
+lines of a film, which they pick too (`lib/reports.ts`).
+
+**Where they go by choice nothing changes:** its own page, 비슷한 메모, search, a chat on it. That
+chat begins with their words and WAKA waits: no opener is asked for. A reply does not
+bring one into a talk of something else: "아빠한테 맞았다" stays out while they ask what to give
+아빠 for his birthday. It comes when what they wrote is about that very thing: a word in both that
+says more than who, or one of these things said outright about the same person
+(`sharesMoreThanWho`). By meaning alone it never comes. What nobody has judged goes by the lists.
+
+**When a yes comes late**, every stored thought, starter, pair and line WAKA wrote from it and nobody
+answered goes in the same statement (migration `tender_is_known`). A line of the reading, today's or
+an earlier one's, is in no reader from then on, a chat asked how their thinking changed included, and
+the reading is asked for again (`withdraw-from-signals.ts`). No pattern rests on it while it is a yes:
+each writer of evidence leaves it out, the table refuses it behind them all, and every yes withdraws,
+not only one that turned. The writers are named in `tender-yes-and-no.db.test.ts`; a new one fails it.
+
+**It deletes nothing they typed or pressed.** A guess they answered, what they said is closer, a verdict
+on a week, an evening or a step, a principle they said yes or no to: all stay, every refusal keeps
+working (`said-no.ts`), and no reader brings one up or hands it to a writer while the judgement is yes.
+A chat already begun on a line, a guess or a pattern keeps the words it began with and opens on them,
+yes or no: they chose that talk. A guess is kept for it even if they never answered it (migration
+`their_talk_stays`), and said nowhere else while it is a yes. A run already writing finds its material changed and does not publish.
+
+**In a cohort** it stays placed and is seen as its owner chose, and brings nobody together: it is no
+reason in who else kept this, in a suggested meeting or in a pod, and no "why" an organizer reads. A
+list of what was placed is always whole (`listPodProposals`): left out of one list and not of another
+the same person reads, it would be told apart as the one judged. Accepted (2026-12-30): a careful
+student who kept the same rare link might suspect something from a name that is not there. It does not
+say whose it is, or that anything was judged.
+
+**What a no brings back.** With words of its own, a yes is taken back only after they are edited, and
+then little returns at once: a guess and a line after a save were about the old words and went with
+them, a line of an earlier reading was written from words that are gone, and a pattern that stood on
+it alone is said again only once a reading has put it under the pattern. An inspiration of a photo or
+a recording alone is judged again when an answer is added or it is read again: then what they answered
+or felt something at is there at once, and a pattern waits for the reading all the same.
+
+**What was saved before is null**, and nothing is backfilled. The reading reads up to 24 of a
+person's inspirations anyway, so its first draft also gives the numbers of the ones nobody has
+judged that are to be left alone (`toJudge`, `lib/tender-in-reading.ts`): no call is made for it, and
+with none to judge the call is word for word what it was. Only one shown in full is asked about. A
+line that rests on one it named is not published, and the answer is kept after the reading is
+written: kept first, a yes would throw away the reading that was paid for. Words changed since:
+not kept. **Only a yes is kept.** One missed among two dozen would count as a no and could become a
+card in the game, so until a paid try has shown how careful such a reading is, the rest stay null and
+are asked about again. No answer, or a number that was never shown: nothing is judged.
+
 ## Deletion, restoration and erasure
 
 Once dispatched, deletion removes an inspiration from live memory transactionally. Browser Undo
@@ -3255,7 +3330,8 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 **A pair to find (2026-12-28).** `GET /api/inspirations/pair-to-find`
 (`lib/save-pair.ts`) reads one link that stands (`readSaveLink`) and one other
 earlier save that nothing joins to it: no line, no shared signal, no nearness
-of meaning, no word in common. Home asks which of the two goes with the save,
+of meaning, no word in common. Each of the three was judged clear of what WAKA
+leaves alone, in the words it has now. Home asks which of the two goes with the save,
 then says the stored line. It reads only: no model, no write, one a day.
 
 **Right after a save (2026-12-26).** What follows "Saved" is one of the

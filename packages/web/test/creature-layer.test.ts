@@ -86,3 +86,17 @@ it('is what the home loop draws the body, eyes and glasses on, and the loop asks
   expect(loop).toMatch(/if \(renderScale\(view\.w, view\.h\) !== view\.dpr\) measure\(\);/);
   expect(loop).toMatch(/if \(!drewBody\) creatureLayer\.idle\(\);/);
 });
+
+it('is as large as the body is stretched, a whole body at a time', () => {
+  const layer = creatureLayer(home());
+  const node = document.querySelector('.jar-creature') as HTMLCanvasElement;
+  layer.begin(200, 400, 100, 0, 0, 1.15); expect(node.width).toBe(240);
+  layer.begin(200, 400, 100, 0, 0, 4.2); expect(node.width).toBe(600);
+  layer.begin(200, 400, 100, 0, 0, 4.4); expect(node.width, 'a new backing store on every frame of the way').toBe(600);
+  layer.begin(200, 400, 100, 0, 0); expect(node.width).toBe(240);
+  /* on a phone's screen: coarse on the way, sharp once it is there */
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
+  layer.begin(200, 400, 100, 0, 0, 4.2, true); expect(node.width).toBe(750);
+  layer.begin(200, 400, 100, 0, 0, 4.2); expect(node.width).toBe(1800);
+  layer.begin(200, 400, 100, 0, 0, 1.2, true); expect(node.width, 'an ordinary move is as sharp as it was').toBe(720);
+});

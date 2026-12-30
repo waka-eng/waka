@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 import { focusQuietly, pressedControl } from './press-origin';
 
 /** A mouse or a trackpad: putting the caret in a field raises no keyboard over the page. */
-const atADesk = (): boolean =>
+export const atADesk = (): boolean =>
   typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /** The caret goes to the first field asked for, only where no keyboard would rise. */
