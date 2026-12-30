@@ -106,7 +106,7 @@ describe('the thought, what it came from, then one question', () => {
     window.matchMedia = ((query: string) => ({ matches: query.includes('min-width: 900px'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
     try { await draw({ ask: { label: 'What would I keep?', run: vi.fn() } }); } finally { window.matchMedia = was; }
     expect($('.waka-line-says > .waka-line-asks')).not.toBeNull(); expect(all('.waka-line-ask')).toHaveLength(1);
-    expect(source('styles/claims.css')).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 480px\);[^}]*align-items: center/);
+    expect(source('styles/claims.css')).toMatch(/grid-template-columns: minmax\(0, 360px\) minmax\(0, 480px\);[^}]*align-items: center/);
   });
 
   /* It went out on home and came in somewhere else: now it is the same bubble (`bubble-comes-along.ts`). */
