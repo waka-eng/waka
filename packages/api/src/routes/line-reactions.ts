@@ -15,6 +15,7 @@ import { ChatRateLimitError } from '../lib/chat-rate-limit.js';
 import type { getDb } from '../lib/db.js';
 import { keepReactionDay, leavePrinciple, setLineReaction } from '../lib/line-reactions.js';
 import type { AuthEnv } from '../lib/middleware.js';
+import { validationDetails } from '../lib/validation.js';
 
 const id = z.string().uuid(), day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(value)));
 const line = z.string().min(1).max(4_000);
@@ -47,11 +48,11 @@ export function createLineReactionRoutes(getDatabase: typeof getDb): Hono<AuthEn
   };
   routes.put('/', async (c) => {
     const body = giveSchema.safeParse(await c.req.json().catch(() => null));
-    return body.success ? answer(c, body.data) : c.json({ error: 'Invalid reaction' }, 400);
+    return body.success ? answer(c, body.data) : c.json({ error: 'Invalid reaction', details: validationDetails(body.error) }, 400);
   });
   routes.delete('/', async (c) => {
     const body = takeSchema.safeParse(await c.req.json().catch(() => null));
-    return body.success ? answer(c, { ...body.data, kind: null }) : c.json({ error: 'Invalid reaction' }, 400);
+    return body.success ? answer(c, { ...body.data, kind: null }) : c.json({ error: 'Invalid reaction', details: validationDetails(body.error) }, 400);
   });
   routes.post('/day', async (c) => {
     const body = daySchema.safeParse(await c.req.json().catch(() => null));

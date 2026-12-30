@@ -15,6 +15,19 @@ The `verify_only` lane remains separate (`verify-dev`) and supersedable. Its
 existing default read-only checks and explicit actionless-alarm exercise controls
 are unchanged. It cannot enter the deployment job or clear a stage lock.
 
+## A new page and the API of the release before
+
+Migrations go first. Then `sst deploy` puts up the API and the page side by side:
+on our own domain the page does not depend on the API (`VITE_API_URL` is empty
+there), so either can be up first, for a few minutes.
+
+- **New page, old API.** The API refuses a field it does not know. A new optional
+  field goes in the one list of `packages/web/src/lib/api/older-server.ts`, and the
+  request is sent once more without it. A field with the person's own words never
+  goes in that list. A new address answers 404, and its caller must do without it.
+- **Old page, new API.** A page stays open for days. A field or an address it uses
+  is not taken away, and a new field is never required.
+
 ## If a deployment stops or reports a lock
 
 1. Keep the failed/cancelled run and its exact SHA, step and timestamps. Do not
