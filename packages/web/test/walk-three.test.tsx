@@ -147,9 +147,8 @@ it("the creature stands where home stands it for a review sitting, and the glass
 
 it("with nothing saved the creature has one line, and one line draws no dots", () => {
   const home = bare(read("pages/Home.tsx"));
-  /* 2026-12-29: the reading's own place is first and nothing is before it; with nothing saved no moment stands
-     (`keptStands` empty), and every part of the list but the reading is empty. */
-  expect(home).toMatch(/promptLines = useMemo<CompanionPrompt\[\]>\(\(\) => \{\s*if \(correcting\) return \['reading'\];\s*if \(stillDays\) return \['reading', \.\.\.keptStands\.filter\(row => !row\.after\)\.map\(keptKey\)\];\s*const says = keptStands\.filter\([^;]*;\s*const next = says\.filter\(row => !row\.after\)\.map\(keptKey\);\s*if \(refused\) return \['refused', \.\.\.next\];\s*return \[\.\.\.\(leadSharedItem \? \['broadcast' as const\] : \[\]\), \.\.\.\(keptIsFirstLine && !hasLead \? \[\] : \['reading' as const\]\), \.\.\.next,/);
+  /* The rule itself is held on a mounted home with nothing saved (`stay-on-this-one.test`:
+     "with nothing saved there is one line, and no dots"). Here: the two places it rests on. */
   expect(home, "the reading can go with no moment standing").toMatch(/keptIsFirstLine = Boolean\(firstSaid && keptWordsSaid\.some\(/);
   expect(home).toMatch(/keptWordsSaid = useMemo\(\(\) => keptStands\.map\(/);
   expect(home).toMatch(/homeChromeShown && promptLines\.length > 1 \?/);

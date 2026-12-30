@@ -19,6 +19,7 @@ import { textLang } from "../../lib/text-lang";
 import { keepTyped, readTyped } from "../../lib/typed-answers";
 import { instantOfWallTime, wallTimeIn } from "../../lib/words";
 import { TalkRecording } from "../TalkRecording";
+import { useConsoleBase } from "./console-base";
 import { ConsoleFrame } from "./ConsoleFrame";
 
 interface TalkFields {
@@ -69,6 +70,7 @@ export function ConsoleTalk({
   onDone: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { base } = useConsoleBase(cohortId);
   const isNew = !momentId;
   const draftKey = `talk:${cohortId}:${momentId ?? "new"}`;
 
@@ -258,9 +260,7 @@ export function ConsoleTalk({
     }
   };
 
-  const gesture = isNew
-    ? `/cohort-console/c/${cohortId}/talks/new`
-    : `/cohort-console/c/${cohortId}/talks/${momentId}`;
+  const gesture = `${base}/talks/${isNew ? "new" : momentId}`;
 
   return (
     <ConsoleFrame

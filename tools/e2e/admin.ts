@@ -18,6 +18,8 @@
  *      without user confirmation, reports added / already in / unmatched, lets
  *      newly added accounts immediately read broadcasts, and removes non-owners
  *      with a 2-tap confirm.
+ *   7. /admin/c/:groupId opens the program's talks inside the admin menu and
+ *      Back returns to the program.
  *
  * Usage:
  *   WAKA_ADMIN_HUB=1 WAKA_ADMIN_EMAILS=admin-console@e2e.waka.test \
@@ -209,6 +211,10 @@ async function main() {
         await page.locator("[data-bulk-paste] textarea").fill("Keep small sharp tools.\n\nWrite down what stayed.");
         const previewText = await page.locator("[data-send-live-preview]").innerText();
         assert.ok(previewText.includes("Keep small sharp tools."), "Broadcast Studio live preview must show first item");
+        await page.locator('[data-act="preview-next"]').click();
+        const previewStep2 = await page.locator("[data-send-live-preview]").innerText();
+        assert.ok(previewStep2.includes("Write down what stayed."), "Interactive preview Next must step to second item");
+        await page.locator('[data-act="preview-prev"]').click();
         await page.locator(`[data-send-program="${p1.id}"] input[type="checkbox"]`).check();
         await page.locator(`[data-send-program="${p2.id}"] input[type="checkbox"]`).check();
         await snap(page, "05-admin-send-filled-1440-en");
@@ -216,6 +222,7 @@ async function main() {
         await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
         const confirmText = await page.locator("[data-send-confirm]").innerText();
         assert.ok(confirmText.includes("E2E Alpha") && confirmText.includes("E2E Beta"), "Confirm must name both programs");
+        await snap(page, "05b-admin-send-confirm-1440-en");
         await page.locator('[data-act="confirm-send"]').click();
         await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
         await snap(page, "06-admin-send-result-1440-en");
@@ -326,6 +333,20 @@ async function main() {
         assert.equal(alphaAfter.json.list.title, "Opening Notes Revised");
         assert.equal(betaAfter.status, 404);
 
+        // 3c. The rest of a program is run from the same page, without leaving the admin menu
+        step("3c. /admin/c/:id opens talks inside the admin menu, saves one, and Back returns to the program");
+        await page.goto(`${baseUrl}/admin/c/${p1.id}`, { waitUntil: "networkidle" });
+        await page.locator('[data-console-hub] [data-door="talks"]').click();
+        await page.locator('[data-act="add-talk"]').click();
+        await page.locator("[data-talk-form] input").first().fill("Opening talk");
+        await page.locator('[data-act="save-talk"]').click();
+        await page.locator("[data-schedule]").filter({ hasText: "Opening talk" }).waitFor({ timeout: 8_000 });
+        assert.equal(new URL(page.url()).pathname, `/admin/c/${p1.id}/talks`);
+        assert.equal(await page.locator("[data-admin-doors]").count(), 1, "the admin menu must stay beside a program's talks");
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/talks 1440 EN");
+        await page.locator('[data-act="console-back"]').click();
+        await page.locator(`[data-admin-cohort="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
+
         // 4. Drop response AFTER server commits -> Try again replays identically with 1 list per program
         step("4. drop response after server commit -> Try again replays idempotently");
         await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
@@ -360,6 +381,205 @@ async function main() {
 
         const retryRows = await sql`SELECT id, group_id FROM broadcast_lists WHERE title = 'Retry Proof'`;
         assert.equal(retryRows.length, 2, "Exactly 1 list per targeted program after retry");
+
+        // 4b. From a talk extraction flow: upload .srt -> en_ko bilingual preview -> reload -> append -> publish with source_kind = 'external'
+        step("4b. /admin/send From a talk: .srt upload, bilingual preview, memory-only transcript, append, and DB source_kind");
+        await page.route("**/api/admin/cohorts/broadcast/sources", (route) =>
+          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tiro: false }) }),
+        );
+        await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
+        await page.locator("[data-send-program-list]").waitFor({ state: "visible", timeout: 8_000 });
+
+        let extractCalls = 0;
+        const rawSentinel = "RAW_TALK_TRANSCRIPT_SENTINEL_NEVER_IN_LOCALSTORAGE";
+        await page.route("**/api/admin/cohorts/broadcast/extract", async (route) => {
+          extractCalls += 1;
+          const reqBody = route.request().postDataJSON() as {
+            source: { kind: string; text?: string; fileName?: string };
+            language: string;
+            speaker?: string;
+          };
+          if (extractCalls === 1) {
+            assert.equal(reqBody.source.kind, "text");
+            assert.equal(reqBody.source.fileName, "opening-talk.srt");
+            assert.equal(reqBody.language, "en_ko");
+            assert.equal(reqBody.speaker, "Jiyeon Park");
+            await route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({
+                title: "Small sharp tools",
+                intro: "Key lines from the opening session.",
+                sourceKind: "external",
+                items: [
+                  {
+                    kind: "text",
+                    body: "Ship the smallest version that solves one real annoyance.",
+                    secondaryText: "실제 불편 하나를 푸는 가장 작은 버전을 먼저 내놓으세요.",
+                    attribution: "Jiyeon Park",
+                  },
+                  {
+                    kind: "text",
+                    body: "Good tools stay quiet until you reach for them.",
+                    secondaryText: "좋은 도구는 손이 갈 때까지 조용히 기다립니다.",
+                    attribution: "Jiyeon Park",
+                  },
+                ],
+                meta: { format: "srt", truncated: false, candidateCount: 2, droppedCount: 0 },
+              }),
+            });
+            return;
+          }
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              title: "Follow-up Q&A",
+              intro: null,
+              sourceKind: "external",
+              items: [
+                {
+                  kind: "link",
+                  body: "Read the field guide on writing sharp checklists.",
+                  secondaryText: "날카로운 체크리스트 작성 가이드.",
+                  attribution: "Jiyeon Park",
+                  url: "https://example.com/sharp-checklists",
+                },
+              ],
+              meta: { format: "plain", truncated: false, candidateCount: 1, droppedCount: 0 },
+            }),
+          });
+        });
+
+        await page.locator('[data-act="toggle-extract"]').click();
+        await page.locator("[data-talk-extract]").waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator("[data-extract-file-input]").setInputFiles({
+          name: "opening-talk.srt",
+          mimeType: "text/plain",
+          buffer: Buffer.from(`1\n00:00:01,000 --> 00:00:04,000\n${rawSentinel}\n`),
+        });
+        await page.locator("[data-extract-filename]").filter({ hasText: "opening-talk.srt" }).waitFor({ timeout: 5_000 });
+        await page.locator('[data-extract-lang="en_ko"]').click();
+        await page.locator('input[aria-label="Speaker (optional)"]').fill("Jiyeon Park");
+        await snap(page, "05c-admin-send-extract-1440-en");
+        await page.locator('[data-act="extract-run"]').click();
+
+        // Empty editor auto-loads straight into Edit cards and shows bilingual preview
+        await page.locator("[data-item-details]").waitFor({ state: "visible", timeout: 8_000 });
+        const bilingualPreview = await page.locator("[data-send-live-preview]").innerText();
+        assert.ok(bilingualPreview.includes("Ship the smallest version"), "Student preview must show English line");
+        assert.ok(bilingualPreview.includes("가장 작은 버전을 먼저 내놓으세요"), "Student preview must show Korean line");
+
+        // Raw transcript sentinel MUST NOT exist anywhere in localStorage
+        const dumpAfterExtract = await page.evaluate(() => JSON.stringify(localStorage));
+        assert.ok(!dumpAfterExtract.includes(rawSentinel), "Raw talk transcript must NEVER be saved to localStorage");
+        assert.ok(dumpAfterExtract.includes("Small sharp tools"), "Extracted cards draft must persist in localStorage");
+
+        // Reload preserves extracted cards and still never holds raw transcript
+        await page.reload({ waitUntil: "networkidle" });
+        await page.locator("[data-item-details]").waitFor({ state: "visible", timeout: 8_000 });
+        assert.equal(await page.locator('input[aria-label="Title"]').inputValue(), "Small sharp tools");
+
+        // Switch back to From a talk, run a 2nd extraction, and Append after existing cards
+        await page.locator('[data-act="toggle-extract"]').click();
+        await page.locator("[data-talk-extract-input]").fill("A short Q&A follow-up note about checklists.");
+        await page.locator('[data-act="extract-run"]').click();
+        await page.locator("[data-extract-ready]").waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-act="extract-append"]').click();
+        await page.locator("[data-item-details]").waitFor({ state: "visible", timeout: 5_000 });
+        assert.equal(await page.locator("[data-draft-item]").count(), 3, "Append must add the 3rd card without dropping the first 2");
+        await snap(page, "05d-admin-send-extracted-cards-1440-en");
+
+        // Publish to E2E Gamma and verify DB records source_kind = 'external' with 3 items
+        await page.locator(`[data-send-program="${p3.id}"] input[type="checkbox"]`).check();
+        await page.locator('[data-act="send-publish"]').click();
+        await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-act="confirm-send"]').click();
+        await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
+        await page.unroute("**/api/admin/cohorts/broadcast/sources");
+        await page.unroute("**/api/admin/cohorts/broadcast/extract");
+
+        const extractedRows = await sql`
+          SELECT bl.id, bl.source_kind, count(bi.id)::int AS item_count
+          FROM broadcast_lists bl
+          LEFT JOIN broadcast_items bi ON bi.list_id = bl.id
+          WHERE bl.title = 'Small sharp tools' AND bl.group_id = ${p3.id}
+          GROUP BY bl.id, bl.source_kind
+        `;
+        assert.equal(extractedRows.length, 1, "Extracted list must land in E2E Gamma");
+        assert.equal(extractedRows[0]!.source_kind, "external", "DB source_kind must record external");
+        assert.equal(extractedRows[0]!.item_count, 3, "DB must persist all 3 extracted + appended items");
+
+        // 4c. Tiro picker flow when /broadcast/sources reports { tiro: true }
+        step("4c. /admin/send Tiro picker: browse recordings, extract directly, verify source_kind = 'tiro'");
+        await page.route("**/api/admin/cohorts/broadcast/sources", (route) =>
+          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tiro: true }) }),
+        );
+        await page.route("**/api/admin/cohorts/broadcast/tiro/workspaces", (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ workspaces: [{ id: "ws_snu", name: "SNUTI 2027" }] }),
+          }),
+        );
+        await page.route("**/api/admin/cohorts/broadcast/tiro/recordings*", (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              workspaceId: "ws_snu",
+              recordings: [
+                {
+                  id: "tiro_note_01",
+                  title: "SNUTI Opening Talk",
+                  recordedAt: "2027-01-10T01:00:00Z",
+                  seconds: 2400,
+                },
+              ],
+              nextCursor: null,
+            }),
+          }),
+        );
+        await page.route("**/api/admin/cohorts/broadcast/extract", async (route) => {
+          const reqBody = route.request().postDataJSON() as { source: { kind: string; id?: string } };
+          assert.equal(reqBody.source.kind, "tiro");
+          assert.equal(reqBody.source.id, "tiro_note_01");
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              title: "SNUTI Opening Talk",
+              intro: "Imported directly from Tiro.",
+              sourceKind: "tiro",
+              items: [{ kind: "text", body: "Find the people who raise what you dare to attempt.", attribution: "Kim" }],
+            }),
+          });
+        });
+
+        await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
+        await page.locator('[data-act="toggle-extract"]').click();
+        await page.locator('[data-act="extract-source-tiro"]').waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-tiro-recording="tiro_note_01"]').waitFor({ state: "visible", timeout: 5_000 });
+        await snap(page, "05e-admin-send-tiro-picker-1440-en");
+        await page.locator('[data-tiro-recording="tiro_note_01"]').click();
+        await page.locator("[data-item-details]").waitFor({ state: "visible", timeout: 8_000 });
+        await page.locator(`[data-send-program="${p3.id}"] input[type="checkbox"]`).check();
+        await page.locator('[data-act="send-publish"]').click();
+        await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-act="confirm-send"]').click();
+        await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
+
+        await page.unroute("**/api/admin/cohorts/broadcast/sources");
+        await page.unroute("**/api/admin/cohorts/broadcast/tiro/workspaces");
+        await page.unroute("**/api/admin/cohorts/broadcast/tiro/recordings*");
+        await page.unroute("**/api/admin/cohorts/broadcast/extract");
+
+        const tiroRows = await sql`
+          SELECT bl.source_kind FROM broadcast_lists bl
+          WHERE bl.title = 'SNUTI Opening Talk' AND bl.group_id = ${p3.id}
+        `;
+        assert.equal(tiroRows.length, 1);
+        assert.equal(tiroRows[0]!.source_kind, "tiro", "DB source_kind must record tiro");
       } finally {
         await ctx.close();
       }

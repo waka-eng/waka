@@ -41,7 +41,7 @@ export class OpenAiHttpError extends Error {
 const object=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 /** One stateless attempt. No stored response/history/tools, provider fallback or
  * internal retry. Only known numeric usage and closed outcomes reach logs. */
-export async function callOpenAi(request:OpenAiRequest,label:string,options:{apiKey?:string;fetchFn?:typeof fetch}={}) {
+export async function callOpenAi(request:OpenAiRequest,label:string,options:{apiKey?:string;fetchFn?:typeof fetch;signal?:AbortSignal}={}) {
   const allowed=new Set(['model','store','stream','input','reasoning','max_output_tokens','text']);
   if(!['gpt-6.1-terra','gpt-6.1-sol'].includes(request.model)||Object.keys(request).some(k=>!allowed.has(k))||
     request.store!==false||request.stream!==false||!['low','medium'].includes(request.reasoning?.effort)||
@@ -57,7 +57,7 @@ export async function callOpenAi(request:OpenAiRequest,label:string,options:{api
   };
   try{
     const response=await fetchModelWithTimeout(options.fetchFn??fetch,OPENAI_RESPONSES_URL,{
-      method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},body:JSON.stringify(request),
+      method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},body:JSON.stringify(request),signal:options.signal,
     },getUnstreamedModelTimeoutMs()); // stream is always false here: headers arrive with the whole answer
     if(!response.ok){usage('http_error','http_error');throw new OpenAiHttpError(response.status);}
     try{raw=await response.json();}catch{usage('unknown','invalid_envelope');throw new Error('OpenAI response JSON could not be decoded');}

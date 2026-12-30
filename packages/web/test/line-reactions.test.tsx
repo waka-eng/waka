@@ -39,9 +39,12 @@ const felt = (kind: LineReactionKind, at: Date, days: string[] = []): LineReacti
 const was = (row: Row, reaction?: LineReaction) => ({ entryId: row.id, text: row.body, groundSaves: [], reaction });
 
 let host: HTMLDivElement, root: Root, said: { first: string; behind: string[]; felt: LineReactionKind | null }, press: (kind: LineReactionKind | null) => void, lost: string[];
-function Home({ entries, away = false }: { entries: Entry[]; away?: boolean }) {
+function Home({ entries, away = false }: { entries: Entry[]; /** WAKA is closed: what comes after is opened anew. */ away?: boolean }) {
+  return away ? null : <Opened entries={entries} />;
+}
+function Opened({ entries }: { entries: Entry[] }) {
   const here = useFeltHere(ME, entries, body => lost.push(body));
-  const { first, behind } = useHeldReading(here.entries(entries), { away, moving: false, scope: ME });
+  const { first, behind } = useHeldReading(here.entries(entries), { moving: false, scope: ME });
   const now = first && here.of(first.body, first.reaction);
   useLineRead(ME, first?.body ?? null, true, first?.id);
   useReactionDay(first?.id ?? null, now ?? null);
@@ -126,10 +129,9 @@ describe('💓 stays longer', () => {
 
 describe('🤔 comes back once', () => {
   const given = new Date(2026, 5, 1, 9), rests = (days: string[] = []) => ({ ...A, reaction: felt('think', given, days) });
-  it('gives its place once home is left, and is not a dot behind either', async () => {
+  it('gives its place once WAKA is opened anew, and is not a dot behind either', async () => {
     await open(1, reading(A, B)); await feel('think');
-    await show(reading(A, B), true); await show(reading(A, B));
-    expect(said).toMatchObject({ first: B.body, behind: [] });
+    await show(reading(rests(), B)); expect(said.first, 'it went under a reader').toBe(A.body);
     await open(1, reading(rests(), B)); expect(said).toMatchObject({ first: B.body, behind: [] });
   });
   it('taken back, it stands where it stood', async () => {
@@ -156,7 +158,7 @@ it('a line they pinned gives its place to no reaction', () => {
 
 describe('what is pressed', () => {
   it('five buttons in one group, each named, and one press gives which', async () => {
-    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive locale="ko-KR" words onFeel={onFeel} />));
+    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive locale="ko-KR" onFeel={onFeel} />));
     const five = [...host.querySelectorAll('button')];
     expect(host.querySelector('[role=group]')!.getAttribute('aria-label')).toBe('이 생각에 반응하기');
     expect(five.map(node => node.getAttribute('aria-label'))).toEqual(['설레', '나잖아', '해볼래', '글쎄', '아니야']);
@@ -165,7 +167,7 @@ describe('what is pressed', () => {
     five[2]!.click(); expect(onFeel).toHaveBeenCalledWith('try');
   });
   it('one felt before today stands at the corner with no five; pressed there it is taken back; offline neither can be pressed', async () => {
-    const onFeel = vi.fn(); const draw = (felt: 'moved' | null, unheard = false) => act(async () => root.render(<><div><span className="jar-char-bubble-body">A.</span></div><div className="waka-under"><FeelFive of="A." felt={felt} locale="en-US" words unheard={unheard} onFeel={onFeel} /></div></>));
+    const onFeel = vi.fn(); const draw = (felt: 'moved' | null, unheard = false) => act(async () => root.render(<><div><span className="jar-char-bubble-body">A.</span></div><div className="waka-under"><FeelFive of="A." felt={felt} locale="en-US" unheard={unheard} onFeel={onFeel} /></div></>));
     const buttons = () => [...host.querySelectorAll('button')];
     await draw('moved');
     expect(buttons().map(node => [node.className, node.closest('.jar-char-bubble-body') !== null, node.getAttribute('aria-label')])).toEqual([['waka-felt', true, expect.stringContaining('Love it')]]);

@@ -9,8 +9,7 @@
  * signed-in owner), the canvas (`helpers/canvas-stub`), `components/ConversationPanel` (a
  * stand-in that records what home hands the chat), and `lib/api/top-of-mind`, for the one
  * request a press makes, so that one that fails can be held here, and `lib/api/still` (whether home may ask), and `useBroadcastFeed` of
- * `lib/use-together-door` (what somebody shared, which stands over the line; what is set
- * aside is the real one). The rules of a press are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
+ * `lib/use-together-door` (what somebody shared). The rules of a press are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
  * the five stand in is in the pictures.
  */
 import { act } from 'react';
@@ -77,7 +76,7 @@ const feel = (kind: string) => press(five().find(node => node.dataset.feel === k
 
 it('one press: its face stands at the bubble’s corner, the five are gone and WAKA says what it will do, for a while; pressed there, the five are back', async () => {
   world = await mountWorld(FACTS); await settle();
-  expect(five()).toHaveLength(5); expect(five()[0]!.textContent, 'not named the first time').toContain('Love it');
+  expect(five()).toHaveLength(5); expect(five()[0]!.textContent, 'a face alone').toContain('Love it');
   await feel('moved');
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, 'moved', expect.anything());
   expect(five(), 'the faces stayed after the press').toHaveLength(0); expect(mark()!.dataset.felt).toBe('moved'); expect(document.activeElement, 'the keyboard lost its place').toBe(mark());
@@ -86,9 +85,9 @@ it('one press: its face stands at the bubble’s corner, the five are gone and W
   await press(mark()!);
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, null, []);
   expect(mark()).toBeUndefined(); expect(five()).toHaveLength(5); expect(says()).toBe('');
-  expect(five()[0]!.textContent, 'one day is not knowing them').toContain('Love it');
+  expect(five()[0]!.textContent, 'its word went after a press').toContain('Love it');
   const today = Date.now(), later = vi.spyOn(Date, 'now').mockReturnValue(today + 86_400_000); await feel('moved'); await press(mark()!); later.mockRestore();
-  expect(five()[0]!.textContent, 'named after two different days').toBe(''); expect(five()[0]!.getAttribute('aria-label')).toBe('Love it');
+  expect(five().map(node => node.textContent), 'a face alone after two different days').toEqual(five().map(node => node.getAttribute('aria-label'))); expect(five()[0]!.getAttribute('aria-label')).toBe('Love it');
 });
 it('🔥: the row is one small thing to do, and only a press of it begins a chat', async () => {
   world = await mountWorld(FACTS); await settle();
@@ -236,11 +235,13 @@ it('offline there is nothing to press, and before there is a thought there is no
 });
 it('while something shared is asked about there are no faces anywhere; past it, on the line, they are back', async () => {
   STATE.shared = [{ id: 'shared-1', listId: 'list-1', listTitle: 'Shared', groupId: 'group-1', groupName: 'Tuesday group', position: 0, kind: 'text', body: 'A quiet hour before the day begins', secondaryText: null, attribution: null, url: null, revision: 1, saveTimes: 0, publishedAt: new Date().toISOString(), dismissedAt: null }];
+  /* 2026-12-30: it waits behind a dot, and is not over the line as home opens. */
   world = await mountWorld(FACTS); await settle();
+  expect(all('[data-broadcast-bubble]')).toHaveLength(0); expect(line()).toBe(LINE);
+  await press(all('.jar-char-line-go')[1]!); await settle(4);
   expect(all('[data-broadcast-bubble]')).toHaveLength(1);
   expect(all('.waka-feel-one')).toHaveLength(0);
-  const dots = all('.jar-char-line-go'), now = dots.findIndex(dot => dot.getAttribute('aria-current') === 'true');
-  await press(dots[now + 1]!); await settle(4);
+  await press(all('.jar-char-line-go')[0]!); await settle(4);
   expect(all('[data-broadcast-bubble]')).toHaveLength(0);
   expect(line()).toBe(LINE); expect(five()).toHaveLength(5);
 });

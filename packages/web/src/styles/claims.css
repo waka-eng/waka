@@ -10158,6 +10158,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-bc-item-bar > .field-input {
   min-height: var(--sp-44); padding: 0 var(--sp-12); border: 0; border-radius: var(--r-pill); background: var(--save-card-fill);
 }
+.waka-bc-item-meta-fields { display: grid; gap: var(--sp-8); }
+.waka-bc-item-meta-fields > .field-input {
+  min-height: var(--sp-48); padding: 0 var(--sp-14); border: 0; border-radius: var(--list-group-r); background: var(--save-card-fill);
+}
 .waka-bc-confirm, .waka-bc-conflict {
   display: grid; gap: var(--sp-10); padding: var(--sp-14); border-radius: var(--save-card-r);
   background: color-mix(in srgb, var(--moon-warm) 10%, var(--list-group-fill));
@@ -10405,6 +10409,26 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   box-sizing: border-box;
   overflow-x: clip;
 }
+/* A program's own pages inside the menu: the page's column, at its start, not the console's own page. */
+.waka-adm-console { display: grid; align-content: start; gap: var(--sp-24); width: 100%; max-width: 720px; }
+.waka-adm-crumb { display: flex; align-items: center; gap: var(--sp-12); min-width: 0; color: var(--adm-muted); font-size: var(--t-ui); }
+.waka-adm-crumb > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* MEASURED at 390x844 (2026-12-30): the menu, stacked, was 526px of the 844 before a page said its name.
+   Folded: one line for WAKA and the way back, one line of pages that slides sideways. The status line
+   stands only when something needs a look, and the programs are on the Programs page. */
+@media (max-width: 1024px) {
+  .waka-adm-shell { grid-template-rows: auto minmax(0, 1fr); }
+  .waka-adm-rail { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8) var(--sp-12); padding: calc(var(--sp-10) + env(safe-area-inset-top)) var(--sp-16) var(--sp-8); overflow: visible; }
+  .waka-adm-brand { justify-content: flex-start; padding: 0; }
+  .waka-adm-rail-foot { grid-area: 1 / 2; margin: 0; padding: 0; border: 0; }
+  .waka-adm-back { min-height: var(--sp-44); padding-block: 0; box-sizing: border-box; }
+  .waka-adm-pulse, .waka-adm-rail-group { grid-column: 1 / -1; min-width: 0; }
+  .waka-adm-pulse:not(.waka-adm-pulse--look), .waka-adm-rail-label, .waka-adm-rail-group ~ .waka-adm-rail-group { display: none; }
+  .waka-adm-rail-group > .waka-adm-nav { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .waka-adm-rail-group > .waka-adm-nav > .waka-adm-nav-link { width: auto; flex: none; min-height: var(--sp-44); }
+}
+/* MEASURED at 390x844 (2026-12-30): the desktop's 36px sides left a page 318 of the 390. */
+@media (max-width: 640px) { .waka-adm-main { padding: var(--sp-20) var(--sp-16) var(--sp-48); } }
 .waka-adm-topbar {
   display: flex;
   flex-wrap: wrap;
@@ -10479,6 +10503,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border-color: transparent;
   background: transparent;
   color: var(--adm-muted);
+}
+.waka-adm-btn--sm {
+  min-height: var(--sp-32);
+  padding: 0 var(--sp-12);
+  font-size: var(--t-meta);
 }
 
 /* Bento Grid & Semantic Cards */
@@ -10935,6 +10964,27 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   box-sizing: border-box;
 }
 .waka-adm-input:focus { border-color: var(--adm-blue); outline: none; }
+.waka-adm-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: var(--sp-12) var(--sp-14);
+  border-radius: var(--sp-10);
+  border: 1px solid var(--adm-border-strong);
+  background: var(--adm-bg);
+  color: var(--adm-ink);
+  font: inherit;
+  font-size: var(--t-ui);
+  line-height: 1.55;
+  resize: vertical;
+}
+.waka-adm-textarea:focus { border-color: var(--adm-blue); outline: none; }
+.waka-adm-field { display: grid; gap: var(--sp-6); }
+.waka-adm-field-label {
+  color: var(--adm-ink-soft);
+  font-size: var(--t-meta);
+  font-weight: 500;
+}
 .waka-adm-chips { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
 .waka-adm-chip {
   display: inline-flex;
@@ -10968,6 +11018,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
   background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
   color: var(--adm-blue);
+}
+.waka-adm-chip--violet {
+  border-color: color-mix(in srgb, var(--adm-violet) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 14%, transparent);
+  color: var(--adm-violet);
 }
 .waka-adm-toolbar {
   display: flex;
@@ -11119,62 +11174,525 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-size: var(--t-ui);
 }
 
-/* Broadcast Studio Split-Pane Preview */
+/* Broadcast Studio Split-Pane & Guided 3-Step Flow */
 .waka-adm-bc-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) 360px;
+  grid-template-columns: minmax(0, 1.35fr) 368px;
   gap: var(--sp-24);
   align-items: start;
 }
-.waka-adm-phone {
-  position: sticky;
-  top: var(--sp-24);
-  padding: var(--sp-24) var(--sp-20);
-  border-radius: var(--sp-28);
-  border: 1px solid color-mix(in srgb, var(--moon-warm) 14%, transparent);
-  background: radial-gradient(120% 85% at 50% 30%, color-mix(in srgb, var(--moon-warm) 7%, var(--bg)) 0%, var(--bg) 72%);
+.waka-adm-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-12);
+}
+.waka-adm-step-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-12);
+  min-width: 0;
+}
+.waka-adm-step-badge {
+  flex: none;
+  width: var(--sp-24);
+  height: var(--sp-24);
+  border-radius: var(--r-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--t-meta);
+  font-weight: 500;
+  color: var(--adm-blue-light);
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--adm-blue) 36%, transparent);
+}
+.waka-adm-step-badge--done {
+  color: var(--adm-emerald);
+  background: color-mix(in srgb, var(--adm-emerald) 14%, transparent);
+  border-color: color-mix(in srgb, var(--adm-emerald) 38%, transparent);
+}
+.waka-adm-step-title {
+  margin: 0;
+  color: var(--adm-ink);
+  font-size: var(--t-lead);
+  font-weight: 500;
+  line-height: 1.3;
+}
+.waka-adm-send-quick-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.waka-adm-send-empty-programs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+}
+.waka-adm-send-cohorts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-10);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.waka-adm-send-cohort {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  min-height: var(--sp-48);
+  padding: var(--sp-10) var(--sp-12);
+  border-radius: var(--sp-12);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+  color: var(--adm-ink);
+  font-size: var(--t-ui);
+  cursor: pointer;
+}
+.waka-adm-send-cohort > input[type="checkbox"] {
+  flex: none;
+  width: var(--sp-18);
+  height: var(--sp-18);
+  accent-color: var(--adm-blue);
+}
+.waka-adm-send-cohort--on {
+  border-color: color-mix(in srgb, var(--adm-blue) 52%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 12%, var(--adm-card-elev));
+}
+.waka-adm-send-talk-row {
+  padding-top: var(--sp-12);
+  border-top: 1px solid var(--adm-border);
+}
+.waka-adm-send-fields {
   display: grid;
   gap: var(--sp-16);
-  min-height: 520px;
-  align-content: start;
 }
-.waka-adm-phone-kicker {
-  text-align: center;
+.waka-adm-send-items-block {
+  display: grid;
+  gap: var(--sp-10);
+}
+.waka-adm-send-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.waka-adm-send-paste-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+}
+.waka-adm-send-detected {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  color: var(--adm-emerald);
   font-size: var(--t-meta);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--moon-warm);
+  font-weight: 500;
 }
-.waka-adm-phone-bubble {
-  padding: var(--sp-16) var(--sp-18);
-  border-radius: var(--sp-20);
-  background: color-mix(in srgb, var(--moon-warm) 92%, var(--bg));
-  color: var(--bg);
+.waka-adm-extract {
+  display: grid;
+  gap: var(--sp-12);
+}
+.waka-adm-extract-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-extract-clear {
+  all: unset;
+  cursor: pointer;
+  margin-inline-start: var(--sp-4);
+  padding: 0 var(--sp-4);
+  color: inherit;
+  font-size: var(--t-ui);
+  line-height: 1;
+}
+.waka-adm-extract-opts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  gap: var(--sp-12);
+  align-items: end;
+}
+.waka-adm-extract-error {
+  margin: 0;
+  color: var(--adm-rose);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+}
+.waka-adm-extract-ready {
+  display: grid;
+  gap: var(--sp-10);
+  padding: var(--sp-14) var(--sp-16);
+  border-radius: var(--sp-12);
+  border: 1px solid color-mix(in srgb, var(--adm-violet) 38%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 10%, var(--adm-card-elev));
+}
+.waka-adm-extract-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-14);
+  border-radius: var(--sp-12);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+}
+.waka-adm-tiro-panel {
+  display: grid;
+  gap: var(--sp-10);
+  padding: var(--sp-12);
+  border-radius: var(--sp-12);
+  border: 1px solid color-mix(in srgb, var(--adm-violet) 32%, var(--adm-border));
+  background: var(--adm-card-elev);
+}
+.waka-adm-extract-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-8);
+}
+.waka-adm-extract-source-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-8);
+  padding: var(--sp-10) var(--sp-14);
+  border-radius: var(--sp-10);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  color: var(--adm-ink-soft);
+  font: inherit;
+  font-size: var(--t-ui);
+  font-weight: 500;
+  cursor: pointer;
+}
+.waka-adm-extract-source-btn--tiro {
+  border-color: color-mix(in srgb, var(--adm-violet) 50%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 14%, var(--adm-card));
+  color: var(--adm-ink);
+}
+.waka-adm-extract-source-btn--file {
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 12%, var(--adm-card));
+  color: var(--adm-ink);
+}
+.waka-adm-tiro-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-top-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-ws {
+  width: auto;
+  min-width: 160px;
+}
+.waka-adm-tiro-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: grid;
   gap: var(--sp-6);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.waka-adm-tiro-row {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--sp-10);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  color: var(--adm-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.waka-adm-tiro-row--selected {
+  border-color: color-mix(in srgb, var(--adm-violet) 50%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 12%, var(--adm-card));
+}
+.waka-adm-tiro-row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-ui);
+}
+.waka-adm-tiro-row-right {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-row-meta {
+  flex: none;
+  font-size: var(--t-meta);
+  color: var(--adm-muted);
+  white-space: nowrap;
+}
+.waka-adm-tiro-empty {
+  display: grid;
+  gap: var(--sp-6);
+  padding: var(--sp-12);
+  border-radius: var(--sp-10);
+  border: 1px dashed var(--adm-border);
+}
+.waka-adm-tiro-err {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.waka-adm-send-card-row {
+  display: grid;
+  gap: var(--sp-10);
+  padding: var(--sp-14);
+  border-radius: var(--sp-12);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+}
+.waka-adm-send-card-num {
+  color: var(--adm-muted);
+  font-size: var(--t-meta);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-send-kind-select {
+  width: auto;
+  min-height: var(--sp-32);
+  padding: 0 var(--sp-10);
+  font-size: var(--t-meta);
+}
+.waka-adm-send-row-acts {
+  margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-6);
+}
+.waka-adm-send-footer {
+  display: grid;
+  gap: var(--sp-12);
+}
+.waka-adm-send-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+.waka-adm-send-confirm {
+  display: grid;
+  gap: var(--sp-12);
+  padding: var(--sp-18) var(--sp-20);
+  border-radius: var(--sp-16);
+  border: 1px solid color-mix(in srgb, var(--adm-blue) 42%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 10%, var(--adm-card));
+}
+.waka-adm-send-unknown {
+  display: grid;
+  gap: var(--sp-12);
+  padding: var(--sp-18) var(--sp-20);
+  border-radius: var(--sp-16);
+  border: 1px solid color-mix(in srgb, var(--adm-amber) 42%, transparent);
+  background: color-mix(in srgb, var(--adm-amber) 10%, var(--adm-card));
+}
+.waka-adm-send-confirm-title {
+  margin: 0;
+  color: var(--adm-ink);
   font-size: var(--t-body);
-  line-height: 1.5;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.waka-adm-send-confirm-pills {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+.waka-adm-send-done {
+  gap: var(--sp-16);
+}
+.waka-adm-send-done-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+}
+.waka-adm-send-done-title {
+  margin: 0;
+  color: var(--adm-emerald);
+  font-size: var(--t-lead);
+  font-weight: 500;
+}
+.waka-adm-send-result-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-10);
+}
+.waka-adm-send-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-14);
+  border-radius: var(--sp-12);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+}
+.waka-adm-send-result-info {
+  display: grid;
+  gap: var(--sp-6);
+}
+.waka-adm-send-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-phone-wrap {
+  position: sticky;
+  top: var(--sp-24);
+  display: grid;
+  gap: var(--sp-12);
+}
+.waka-adm-phone-head {
+  display: grid;
+  gap: var(--sp-4);
+}
+.waka-adm-phone {
+  padding: var(--sp-20) var(--sp-18);
+  border-radius: var(--sp-24);
+  border: 1px solid var(--adm-border);
+  background: radial-gradient(120% 85% at 50% 20%, color-mix(in srgb, var(--adm-blue) 9%, var(--adm-card)) 0%, var(--adm-bg) 80%);
+  display: grid;
+  gap: var(--sp-14);
+  align-content: start;
+}
+.waka-adm-phone-target {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-6);
+}
+.waka-adm-phone-intro {
+  display: grid;
+  gap: var(--sp-4);
+  text-align: center;
+}
+.waka-adm-phone-list-title {
+  color: var(--adm-ink);
+  font-size: var(--t-ui);
+  font-weight: 500;
+}
+.waka-adm-phone-bubble {
+  padding: var(--sp-18);
+  border-radius: var(--sp-18);
+  border: 1px solid color-mix(in srgb, var(--adm-amber) 32%, transparent);
+  background: var(--adm-card-elev);
+  color: var(--adm-ink);
+  display: grid;
+  gap: var(--sp-8);
+  font-size: var(--t-body);
+  line-height: 1.55;
+  min-height: 136px;
+  align-content: space-between;
+}
+.waka-adm-phone-quote {
+  color: var(--adm-ink);
+  font-weight: 500;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.waka-adm-phone-sub {
+  color: var(--adm-ink-soft);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+  white-space: pre-wrap;
 }
 .waka-adm-phone-meta {
   font-size: var(--t-meta);
-  color: color-mix(in srgb, var(--bg) 62%, transparent);
-}
-.waka-adm-phone-card {
-  padding: var(--sp-12) var(--sp-14);
-  border-radius: var(--sp-14);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--moon-warm) 4%, transparent);
-  display: grid;
-  gap: var(--sp-4);
-  font-size: var(--t-ui);
-  color: var(--ink-soft);
+  color: var(--adm-muted);
 }
 .waka-adm-phone-foot {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--sp-8);
-  padding-top: var(--sp-8);
+  padding-top: var(--sp-4);
+}
+.waka-adm-phone-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding-top: var(--sp-10);
+  border-top: 1px solid var(--adm-border);
+}
+.waka-adm-phone-outline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-6);
+  max-height: 220px;
+  overflow-y: auto;
+}
+.waka-adm-phone-outline-btn {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--sp-10);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  color: var(--adm-ink-soft);
+  font: inherit;
+  font-size: var(--t-meta);
+  text-align: left;
+  cursor: pointer;
+}
+.waka-adm-phone-outline-btn--on {
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 12%, var(--adm-card));
+  color: var(--adm-ink);
+}
+.waka-adm-phone-outline-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @media (hover: hover) {
   .waka-adm-nav-link:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); color: var(--adm-ink); }
@@ -11185,12 +11703,17 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   .waka-adm-roster-row:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); }
   .waka-adm-bucket:hover { border-color: color-mix(in srgb, var(--adm-blue) 36%, transparent); }
   .waka-adm-chip:hover { color: var(--adm-ink); border-color: var(--adm-border-strong); }
+  .waka-adm-send-cohort:hover { border-color: var(--adm-border-strong); }
+  .waka-adm-tiro-row:hover { border-color: color-mix(in srgb, var(--adm-violet) 45%, transparent); background: color-mix(in srgb, var(--adm-violet) 10%, var(--adm-card)); }
+  .waka-adm-extract-source-btn:hover { border-color: var(--adm-border-strong); color: var(--adm-ink); }
+  .waka-adm-phone-outline-btn:hover { border-color: var(--adm-border-strong); color: var(--adm-ink); }
 }
 /* MEASURED at 960x800: the 248px admin left rail and two-column split stack cleanly below 1024px. */
 @media (max-width: 1024px) {
   .waka-adm-shell { grid-template-columns: minmax(0, 1fr); }
   .waka-adm-rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
-  .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split { grid-template-columns: minmax(0, 1fr); }
+  .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split, .waka-adm-send-cohorts, .waka-adm-extract-opts { grid-template-columns: minmax(0, 1fr); }
+  .waka-adm-phone-wrap { position: static; }
 }
 
 /* WAKA'S SECRET (`SecretStage`): while it is a shape its bubble is out of the way, and the one act stands over the bar. */

@@ -277,7 +277,7 @@ it('on a phone, the way to keep WAKA on the home screen is the dot behind it, an
   expect(dots(), 'asked again after a no').toHaveLength(2);
 });
 
-it('comes back from the page it leads to, and is gone once they leave home another way', async () => {
+it('comes back from the page it leads to, and from any other (founder, 2026-12-30)', async () => {
   world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
   await saveWords('Sat by the water.');
   await settle(400, 6);
@@ -288,7 +288,7 @@ it('comes back from the page it leads to, and is gone once they leave home anoth
   expect(new URLSearchParams(address).get('open')).toBe('saves');
   await closeOverlay(world.container); await settle();
   expect(new URLSearchParams(address).get('open')).toBeNull();
-  expect(bubble()).not.toBe(REACTION);
+  expect(bubble(), 'another page closed threw them to the first line').toBe(REACTION);
 });
 
 /* From its own page either of the two can be opened and deleted: a line about a save that is gone is not said. */
