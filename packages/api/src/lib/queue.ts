@@ -2259,11 +2259,12 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
         candidate.profile_id,
         candidate.type,
         (candidate.status = 'running'::background_job_status) AS reclaimed,
-        -- 4: a chat reply someone is waiting on; 3: a save's answer, or a new account's first read, while they may be
+        -- 5: a chat reply someone is waiting on; 4: a save's answer, then 3: a new account's first read, while they may be
         -- looking; 2: the evening's line, and that answer for as long as it would be written; 1: that first read a
         -- while longer; 0: everything else.
-        (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 4
-        WHEN ${answersSave(sql`candidate`, nowIso, WATCHED_SECONDS)} OR ${firstRead(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 3
+        (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 5
+        WHEN ${answersSave(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 4
+        WHEN ${firstRead(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 3
         WHEN candidate.type = 'write_tonight_line'::background_job_type OR ${answersSave(sql`candidate`, nowIso)} THEN 2
         WHEN ${firstRead(sql`candidate`, nowIso)} THEN 1
         ELSE 0 END) AS waited_on,

@@ -5,14 +5,15 @@
  * WHAT THIS MOCKS, AND WHY (gate G6). The app's own file (`main`), as one that cannot be had:
  * the build's loader rejects the same way when its sheet fails. Everything else is real. */
 import { beforeEach, expect, it, vi } from 'vitest';
+import { writeStoredLocale } from '../src/lib/i18n';
 
 let lands: () => void;
 vi.mock('../src/main', () => { lands(); throw new Error('Unable to preload CSS for /assets/main.css'); });
 beforeEach(() => { vi.resetModules(); localStorage.clear(); lands = () => undefined; delete window.__wakaInvited; delete window.__wakaHello; document.body.innerHTML = '<div id="root"><style></style><div class="on-its-way"><i></i></div></div>'; });
 const root = () => document.getElementById('root')!;
 
-it.each(['ko-KR', 'en-US'])('says it in both languages, theirs first (%s), with a press that opens it again', async (mine) => {
-  const { LOCALE_KEY } = await import('../pages-ahead'); localStorage.setItem(LOCALE_KEY, mine);
+it.each(['ko-KR', 'en-US'] as const)('says it in both languages, theirs first (%s), with a press that opens it again', async (mine) => {
+  writeStoredLocale(mine);
   await import('../src/start');
   await vi.waitFor(() => expect(root().querySelector('[role="alert"]')).not.toBeNull());
   expect(document.querySelector('.on-its-way')).toBeNull();

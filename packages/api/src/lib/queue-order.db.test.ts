@@ -5,8 +5,8 @@
  * one at a time, so everybody together got about one job a second. The question is
  * asked another way now (`rankedRunnableJobs`). `asBefore` below is the question as
  * it stood until then, word for word but for its constants (and for the two places given on
- * purpose that same night: the evening's line, and ten minutes to a save's answer; and for a minute that answer and a new
- * account's first read before the line), and on many made-up
+ * purpose that same night: the evening's line, and ten minutes to a save's answer; and for a minute that answer, then a new
+ * account's first read, before the line), and on many made-up
  * queues the look at the head and the claim must each choose what it chooses: with
  * jobs alike in every way but their id, with new accounts, stale leases, waits, and
  * a place for one derivation at a time.
@@ -33,8 +33,8 @@ async function asBefore(hosted: boolean, overdue: string | null): Promise<string
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running') AS reclaimed,
-      (CASE WHEN (candidate.type = 'generate_conversation_reply' AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '120 seconds') THEN 4
-      WHEN candidate.type = 'react_to_save' AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '60 seconds' THEN 3
+      (CASE WHEN (candidate.type = 'generate_conversation_reply' AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '120 seconds') THEN 5
+      WHEN candidate.type = 'react_to_save' AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '60 seconds' THEN 4
       WHEN (candidate.type IN ('enrich_attachment', 'derive_signals', 'generate_hunch', 'refresh_top_of_mind')
         AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '60 seconds'
         AND EXISTS (
