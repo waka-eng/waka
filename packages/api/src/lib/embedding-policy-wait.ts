@@ -18,9 +18,14 @@ export function requireDerivationEmbedding(policy?: EmbeddingIndexPolicy, retain
 
 /** This is a queue-owned payload field. A newer source request may need
  * cleanup without enrollment. A committed policy change makes it runnable
- * on the next normal worker event without rewriting the queue row. */
-export function embeddingPolicyWaitBlocked(alias: string) {
+ * on the next normal worker event without rewriting the queue row.
+ * `many`: asked of every due job at once, so who is enrolled is read once and
+ * not priced again for each (`rankedRunnableJobs`). The answer is the same. */
+export function embeddingPolicyWaitBlocked(alias: string, many = false) {
   const row = sql.identifier(alias);
+  if (many) return sql<boolean>`(${row}.payload->>'embeddingPolicyWaitVersion' IS NOT DISTINCT FROM ${row}.request_version::text
+    AND ${row}.profile_id NOT IN (SELECT enrolled.profile_id FROM profile_embedding_indexes enrolled
+      WHERE ${activeEmbeddingSpaceSql(sql`enrolled.profile_id`)} IS NOT NULL))`;
   return sql<boolean>`(${row}.payload->>'embeddingPolicyWaitVersion' IS NOT DISTINCT FROM ${row}.request_version::text
     AND ${activeEmbeddingSpaceSql(sql`${row}.profile_id`)} IS NULL)`;
 }

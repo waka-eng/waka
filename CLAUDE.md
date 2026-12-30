@@ -57,8 +57,9 @@ pull the next item — do not surface the choice.
   A breaking change has `!` before the colon and a `BREAKING CHANGE:` footer.
 - **One PR holds a batch of related, finished work**, not one PR for every small
   change. Collect finished branches on one branch and open one PR to `dev`.
-- **A release is one merge of `dev` into `main`, with no PR of its own**, after
-  `dev` is deployed and well. Batch it; do not release after every change.
+- **A release is one merge of `dev` into `main`**, after `dev` is deployed and
+  well. It needs no PR; where a direct merge is not permitted, open one PR from
+  `dev`. Batch it; do not release after every change.
 
 ## Reference
 

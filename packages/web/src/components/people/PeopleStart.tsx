@@ -63,10 +63,10 @@ export function PeopleStart({ locale, made: given = null, onClose, onMade }: { l
       {made ? <>
         <SurfaceHeader locale={locale} back={{ kind: "back", onBack: leave }} srTitle={say("start")} />
         <PeopleAround label={say("myQuestion")} words={made.topic} guest={made.colour} fine={say("linkFine")}
-          hand={<button type="button" className="waka-people-hand" data-people-act="send-link" onClick={send}><HomeActionIcon kind="share" /><span>{say("sendLink")}</span></button>}>{near}</PeopleAround>
+          hand={<button type="button" className="waka-people-hand" data-people-act="send-link" onClick={send}><span>{say("sendLink")}</span></button>}>{near}</PeopleAround>
       </> : <>
         <PeopleAround words={say("startAsk")} fine={say("startFine")}
-          hand={<button type="button" className="waka-people-hand" data-people-act="pick-one" onClick={pick}><HomeActionIcon kind="chat" /><span>{say("pickOne")}</span></button>}>{near}</PeopleAround>
+          hand={<button type="button" className="waka-people-hand" data-people-act="pick-one" onClick={pick}><span>{say("pickOne")}</span></button>}>{near}</PeopleAround>
         <footer className="waka-people-foot">
           <PeopleSeenAs as={as} colour={null} locale={locale} onChange={setAs} />
           <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="begin" aria-label={say("send")} title={say("send")} disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => void begin()}><HomeActionIcon kind="send" /></button>}>
