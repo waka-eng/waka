@@ -87,7 +87,7 @@ import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming }
  * left; a reply that fails, stops or is rate-limited still prints a sentence
  * saying which. A quiet surface is not the same as a quiet failure.
  */
-import {useEffect,useLayoutEffect,useRef,useState,type SyntheticEvent} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type SyntheticEvent} from 'react';
 import {prepareConversationOpening,createConversation,openConversationWithQuestion,fetchConversation,listConversations,saveConversationMessage,type ApiConversation} from '../lib/api/conversations';
 import {profileStorageKey,type ProfileStorageScope} from '../lib/profile-storage';
 import {useConversationReply} from '../lib/use-conversation-reply';
@@ -386,6 +386,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   useAgainByItself(reply.unheard,reply.glance);
   const replyPending=reply.state?.phase==='pending'||reply.state?.phase==='running';
   const latestMessage=conversation?.messages.at(-1);
+  /* WAKA STANDS BY ITS NEWEST WORDS (2026-12-30): after an answer it had gone back up to its
+     first line and out of sight. The first message of its newest run; none yet, its opening. */
+  const standsBy=useMemo(()=>{const all=conversation?.messages??[];let at=all.map(row=>row.role).lastIndexOf('assistant');while(at>0&&all[at-1]!.role==='assistant')at--;return at<0?null:all[at]!.id;},[conversation?.messages]);
   /* ═══ THE MESSAGE STILL IN FLIGHT IS PART OF THE TRANSCRIPT ══════════
      Named here, beside `latestMessage`, because the two are read together:
      the run arithmetic below asks what the last confirmed turn was AND
@@ -1265,11 +1268,11 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 the first word and the title over the talk after it. */}
             {/* AND IN A CHAT THAT BEGAN EMPTY IT STAYS (2026-12-29): it stood in the middle and
                 was gone the moment something was sent, while a chat opened from home kept it. */}
-            {!subjectText&&!hasOpeningQuote&&!opener?.ask&&!opener?.sources?.length&&(conversation?.messageWindowStart??1)===1&&(conversation?.messages.length||sending||saying)?
+            {!subjectText&&!hasOpeningQuote&&!opener?.ask&&!opener?.sources?.length&&(conversation?.messageWindowStart??1)===1&&(conversation?.messages.length||sending||saying)&&!standsBy?
               <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>:null}
             {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>
+              {standsBy?null:<span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>}
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
                 {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
@@ -1329,6 +1332,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               const run=`${before?.role===message.role?'m':'f'}${after?.role===message.role?'m':'l'}`;
               return <article key={message.id} className="chat-message" data-role={message.role} data-run={run}>
                 <p className="chat-said">{say(message.role==='user'?'worldConversationYou':'worldConversationWaka')}</p>
+                {message.id===standsBy?<span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>:null}
                 {/* WHAT WAS SENT WITH IT IS ON THE SAME PAPER (2026-11-30): your
                     message is one sheet, its words and then its pictures, as
                     on the save page. A photo-only turn is a sheet of pictures;

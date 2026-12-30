@@ -230,6 +230,13 @@ describe('thirty pairs, none lit falsely (2026-12-29)', () => {
 });
 
 describe('the saves a statement stands on', () => {
+  it('a quote never stops inside a word: it goes on to the word\'s end, a particle stays unlit, and one that begins inside a word lights nothing', () => {
+    const lit = (displayed: string, quote: string) => litGroup([{ displayed, quote }])[0]!.lit.map(one => displayed.slice(one.start, one.end));
+    expect(lit('생각을 꺼내 보여 주는 자리가 좋다', '꺼내 보')).toEqual(['꺼내 보여']);
+    expect(lit('밤새 고친 사람의 말', '밤새 고친 사람')).toEqual(['밤새 고친 사람']);
+    expect(lit('We were starting over', 'were start')).toEqual(['were starting']);
+    expect(lit('다시 시작하는 마음', '작하는 마음')).toEqual([]);
+  });
   it('each save\'s own quote when it is there verbatim; a quote that is not, nothing', () => {
     const lit = litGroup([
       { displayed: '새벽 두 시에 답장하던 창업자들을 나는 제일 믿었다', quote: '답장하던 창업자들' },
