@@ -6447,3 +6447,22 @@ seat; closing a link asks for the admin menu and a listed, proven address. The s
 would let in an organizer who was taken off the list. The server now says whether this person may close it, by the
 door's own check, and without a yes there is no button. **Held by** `cohort-console`, `admin-cohort-members`. **Look
 next** at whatever else the console sends to `/api/admin`.
+
+### Law 5, Law 1 and Law 6, again: the small ugly ones, seen by looking at every page (2026-12-30)
+
+Every page was photographed at 390x664 and 1728x993 and looked at, one by one. No test had failed on any of these.
+
+- **Law 5, one material.** The faces stood at different heights under WAKA: they are level. The title of the card's
+  list was in the middle over a list on the left: it is on the left, as the film's is. A talk of two had a bar of its
+  own width: it has the bar of every other chat. In the last shot of the film a hand hung between two words and was read
+  as a letter: both hands are level and stand on the words.
+- **Law 1, one name for one thing.** Home said "a memo that came to mind" and the page it opened said "two memos that
+  connect", with nothing to say but that they do. Where there is no why, the bubble opens the memo itself, and a photo
+  with no words is called a photo that came to mind. The lines to pick from, for the film and for the card, had no mark
+  that they can be picked: both have the same circle. In the thoughts of before, one that home came back to was called
+  "now" in the middle of the list: it keeps its old day there, and stands once more at the foot as now.
+- **Law 6, nothing moves unless they moved it.** What WAKA said under a face faded and left a hole over its button: over
+  a button it stays, except where there is room for one of the two only. A chat they had emptied came back with the
+  thought at the next press: it stays empty for as long as they are here.
+
+`packages/web/test/side-by-side.test.ts` holds the ones that are only style.
