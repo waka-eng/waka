@@ -1,6 +1,6 @@
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingPolicyContextIdentity,embeddingCandidateRules} from './embedding-policy.js';
 import {hasCurrentConversationIndex} from './conversation-retrieval.js';
-import {lineWitnesses,principleWitnesses,resolveConversationOpening} from './conversation-opening.js';
+import {lineWitnesses,principleWitnesses,resolveConversationOpening,wearyBehind} from './conversation-opening.js';
 import {chargeChatRequest} from './chat-rate-limit.js';
 import {randomUUID} from 'node:crypto';
 import {and,asc,desc,eq,gte,inArray,sql} from 'drizzle-orm';
@@ -11,7 +11,7 @@ import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepl
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply} from './conversation-reply-gates.js';
-import {weary,wearyAmong} from './weary-words.js';
+import {weary} from './weary-words.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {onlyAnAnswer} from './only-an-answer.js';
 import {gateNextAsks} from './chat-opening-gates.js';
@@ -29,6 +29,7 @@ import {attachmentNote,readMessageAttachments} from './conversation-attachments.
 import {once,together,type AlreadyRead} from './together.js';
 import {createConversationTiming,createConversationApiTiming,type ConversationAdmissionObserver} from './conversation-timing.js';
 import {measurePerformanceStage} from './performance-stages.js';
+import {loadLiftable} from './tender.js';
 type Db=ReturnType<typeof getDb>;
 type Tx=Parameters<Parameters<Db['transaction']>[0]>[0];
 type Reader=Pick<Db,'select'|'execute'>;
@@ -166,9 +167,10 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
   const useSavedSources=conversationUsesSavedSources(history);
   // New chats belong to their selected profile. `mine` means that profile's
   // memory; when it is an agent, its work must not become the human's biography.
-  const [context,opening]=await together(
+  const [context,opening,behind]=await together(
     ()=>useSavedSources?readPerspectiveContext(db,memory,searchQuery,conversation.initialPrincipleId,conversation.initialInspirationId,queryVector,trace=>{retrievalTrace=trace;},echoCutoff(anchor.createdAt),held):{close:false,principles:[],reading:[],inspirations:[]},
-    ()=>memory.perspective==='mine'&&(useSavedSources||conversation.opening?.kind==='prompt')?once(held,'opening',()=>resolveConversationOpening(db,profileId,conversation.opening,{display:false})):null);
+    ()=>memory.perspective==='mine'&&(useSavedSources||conversation.opening?.kind==='prompt')?once(held,'opening',()=>resolveConversationOpening(db,profileId,conversation.opening,{display:false})):null,
+    ()=>owner.profileType==='agent'?null:once(held,'behind',()=>wearyBehind(db,profileId,{opening:conversation.opening,principleId:conversation.initialPrincipleId,inspirationId:conversation.initialInspirationId})));
   const openingSources=opening?.available?opening.context:[];
   /* WHAT HAS ALREADY BEEN SAID, AND WHAT HAS NOT (goal item 4, 2026-12-28).
      A source an earlier reply stood on is marked `used`. A nod, a no or words
@@ -198,7 +200,8 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
   /* A save that says they may not want to live is thought about in no chat but the one opened on it (`weary-words.ts`). */
   const stands=(row:ConversationSource)=>row.kind==='inspiration'&&(row.id===conversation.initialInspirationId||openingSources.some(source=>source.kind===row.kind&&source.id===row.id));
   context.inspirations=context.inspirations.filter(row=>stands(row)||!weary(row.text));
-  const opened=owner.profileType==='agent'?null:wearyAmong([...openingSources,...context.inspirations].filter(stands).map(row=>row.text));
+  /* The dropped ones still count: a talk opened from what they are behind is heard first. */
+  const opened=behind;
   const selected=opening?.available?[...openingSources,...context.principles,...context.reading,...context.inspirations].flatMap(source=>{
     const key=source.kind+':'+source.id,cap={principle:10,top_of_mind_entry:5,inspiration:6}[source.kind];
     if(seen.has(key)||kindCounts[source.kind]>=cap||remaining<=0||kindRemaining[source.kind]<=0)return [];
@@ -327,7 +330,7 @@ export async function requestConversationReplyInTransaction(tx:Tx,profileId:stri
        was written with it: said here, in the press's own write, with no job
        and no model call, while every save it was written from still reads the
        same. Anything else goes to the writer below. */
-    const ready=latest?null:await readyAnswerFor(standing[0],work.input.history,references=>currentConversationReferences(tx,work.memory,references));
+    const ready=latest||work.input.opened?null:await readyAnswerFor(standing[0],work.input.history,references=>currentConversationReferences(tx,work.memory,references));
     if(ready){
       /* One trip, in the order written: the answer before what names it, the charge once nothing else is to be locked. */
       const assistantId=randomUUID();
@@ -575,7 +578,9 @@ export async function openerSavesFor(db:Reader,profileId:string,pinned:Conversat
      asked about from the saves it rests on, and even one of those is enough. */
   const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):pinned.kind==='principle'?await principleWitnesses(db,profileId,pinned.id):[];
   const near=supports.length+witnessed.length>=(pinned.kind==='principle'?1:2)?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
-  return [...(pinned.kind==='inspiration'?[pinned]:[]),...supports,...witnessed,...near];
+  /* None WAKA leaves alone (`tender.ts`): it is not what a question is asked from. */
+  const found=[...supports,...witnessed,...near],lifted=await loadLiftable(db,profileId,found.map(row=>row.id));
+  return [...(pinned.kind==='inspiration'?[pinned]:[]),...found.filter(row=>lifted.has(row.id))];
 }
 async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect){
   if(conversation.perspective!=='mine')return null;
@@ -585,7 +590,9 @@ async function openerInputFor(db:Reader,profileId:string,conversation:typeof con
   const bound=opening?.available?opening.context:[];
   const pinned=bound[0]??(conversation.initialPrincipleId?(await readConversationContext(db,profileId,'',[{kind:'principle',id:conversation.initialPrincipleId,hash:'opener'}])).principles[0]
     :conversation.initialInspirationId?(await readConversationContext(db,profileId,'',[{kind:'inspiration',id:conversation.initialInspirationId,hash:'opener'}])).inspirations[0]:undefined);
-  if(!pinned)return null;
+  if(!pinned||await wearyBehind(db,profileId,{opening:conversation.opening,principleId:conversation.initialPrincipleId,inspirationId:conversation.initialInspirationId}))return null;
+  /* A chat they open on something WAKA leaves alone begins with their words, and WAKA waits. */
+  if(pinned.kind==='inspiration'&&!(await loadLiftable(db,profileId,[pinned.id])).has(pinned.id))return null;
   return openerWork(pinned,await openerSavesFor(db,profileId,pinned,bound),conversation.createdAt.getTime(),owner?.locale,undefined,
     opening?.available&&pinned.kind==='inspiration'&&opening.binding.kind==='source'&&(opening.binding.reaction||opening.binding.hunch)?opening.ask:undefined);
 }

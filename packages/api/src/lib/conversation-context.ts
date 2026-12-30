@@ -13,6 +13,10 @@ import {rankConversationCandidates,readSemanticConversationCandidates,type Conve
 import {measurePerformanceStage} from './performance-stages.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords} from './save-echoes.js';
+import {sharesMoreThanWho} from './distant-pairs.js';
+import {loadSaveMaterials,saveSourceTexts} from './save-material.js';
+import {isTender,loadLiftable,notTender} from './tender.js';
+import {saysTender} from './tender-words.js';
 import {once,together,type AlreadyRead} from './together.js';
 /** How many inspirations a reply is shown; an echo takes the last place. */
 const CONVERSATION_ECHO_PLACES=6;
@@ -79,12 +83,22 @@ export async function readConversationContext(db:Reader,profileId:string,questio
        found close, only this profile's, never one that left memory. */
     if(echoBefore&&semantic.candidates.length){
       const pool=[...ids,...semantic.candidates.map(row=>row.id).filter(id=>!ids.includes(id)).slice(0,12)];
-      const older=new Set((await db.select({id:inspirations.id}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,pool),isNull(inspirations.memoryExcludedAt),lte(inspirations.createdAt,echoBefore)))).map(row=>row.id));
+      const older=new Set((await db.select({id:inspirations.id}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,pool),isNull(inspirations.memoryExcludedAt),notTender(),lte(inspirations.createdAt,echoBefore)))).map(row=>row.id));
       const echo=ids.some(id=>older.has(id))?undefined:pool.find(id=>older.has(id));
       if(echo){if(ids.length>=CONVERSATION_ECHO_PLACES)ids[ids.length-1]=echo;else ids.push(echo);}
     }
     // What the machine ranked for itself: never a save left out of memory (conversation-material.ts).
     i=await readConversationMaterial(db,profileId,[],ids,{inMemoryOnly:true});
+  }
+  /* SOMETHING WAKA LEAVES ALONE IS NOT BROUGHT INTO A TALK OF SOMETHING ELSE
+   * (`tender.ts`, 2026-12-29): "아빠한테 맞았다" while they ask what to give 아빠
+   * for his birthday. It comes when what they wrote is about that very thing: a
+   * word in both that says more than who, or one of these things said outright
+   * about the same person. A chat opened on it has it (the pin, below). */
+  if(!referenceIds&&i.length){
+    const found=await loadSaveMaterials(db,profileId,i.map(row=>row.id));
+    i=i.filter(row=>{const save=found.get(row.id);
+      return row.id===initialInspirationId||!save||!isTender(save)||sharesMoreThanWho(question,saveSourceTexts(save),{orWho:saysTender(question)});});
   }
   /* THE PIN, APPLIED LAST so it survives both retrieval paths above — lexical
    * on its own (`GET /:id/context`, and a reply with no embedding yet) and the
@@ -125,9 +139,10 @@ export async function readConversationContext(db:Reader,profileId:string,questio
 /** The newest saves this chat has not stood on yet, for a turn whose words find
  * too few. Theirs only, in memory only, and none newer than the message. */
 export async function readUnsaidInspirations(db:Reader,profileId:string,options:{before:Date;not:string[];limit:number}):Promise<ConversationSource[]>{
-  const rows=await db.select({id:inspirations.id}).from(inspirations).where(and(eq(inspirations.profileId,profileId),isNull(inspirations.memoryExcludedAt),lte(inspirations.createdAt,options.before),options.not.length?notInArray(inspirations.id,options.not):undefined))
+  const rows=await db.select({id:inspirations.id}).from(inspirations).where(and(eq(inspirations.profileId,profileId),isNull(inspirations.memoryExcludedAt),notTender(),lte(inspirations.createdAt,options.before),options.not.length?notInArray(inspirations.id,options.not):undefined))
     .orderBy(desc(inspirations.createdAt),asc(inspirations.id)).limit(options.limit);
-  return (await readConversationMaterial(db,profileId,[],rows.map(row=>row.id),{inMemoryOnly:true})).filter(row=>row.text.trim()).map(row=>({...row,kind:'inspiration' as const}));
+  const lifted=await loadLiftable(db,profileId,rows.map(row=>row.id));
+  return (await readConversationMaterial(db,profileId,[],rows.flatMap(row=>lifted.has(row.id)?[row.id]:[]),{inMemoryOnly:true})).filter(row=>row.text.trim()).map(row=>({...row,kind:'inspiration' as const}));
 }
 async function readConversationReferenceSources(db:Reader,profileId:string,references:ConversationReference[]):Promise<ConversationSource[]>{
   if(!references.length)return [];

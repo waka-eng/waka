@@ -25,7 +25,7 @@
  * before: the row opens that earlier one itself.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/week-outbox`'s `watchOutbox` alone (the news that a
- * waiting save landed, which a network coming back would send); `lib/data` (the three layers, the seam
+ * waiting save landed, which a network coming back would send); `lib/api/still` (whether home may ask); `lib/data` (the three layers, the seam
  * `helpers/render-home` names), `lib/api`'s save, the question asked about it
  * and the verbs a mounted world asks for on boot, `lib/api/principles` and `lib/api/conversations` (the
  * reads a mounted world makes), `lib/auth-context` (a signed-in owner, so the
@@ -33,6 +33,7 @@
  * canvas (`helpers/canvas-stub`) — the world outside the page. The page, its
  * timers and the save pipeline are the shipped ones.
  */
+import { forgetStill } from '../src/lib/still-days';
 import { heardFrom } from '../src/components/BubbleHeard';
 import { act } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -48,6 +49,9 @@ import { IDBFactory } from 'fake-indexeddb';
    back while WAKA thinks, which `last-words-home.test.tsx` holds. */
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }, ...[2, 3, 4].map(daysAgo => ({ id: `before-${daysAgo}`, text: `One from before, ${daysAgo}`, daysAgo }))] }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
+/* Whether home may ask: no, unless the save said that they do not want to live. */
+const STILL = vi.hoisted(() => ({ is: false }));
+vi.mock('../src/lib/api/still', () => ({ fetchStill: vi.fn(async () => STILL.is) }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   /* "SCREENSHOT" stands in for a picture saved with no words of its own:
@@ -75,9 +79,10 @@ vi.mock('../src/lib/api', async original => ({
 }));
 const OUTBOX = vi.hoisted(() => ({ tell: null as null | ((news: unknown) => void) }));
 vi.mock('../src/lib/week-outbox', async original => ({ ...await original<typeof import('../src/lib/week-outbox')>(), watchOutbox: (tell: (news: unknown) => void) => { OUTBOX.tell = tell; return () => {}; } }));
+const OWNER = vi.hoisted(() => ({ id: 'profile-viewer', name: 'Owner', type: 'human', preferredLocale: undefined as string | undefined }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'kept-owner', email: 'kept@example.test' },
-    profile: { id: 'profile-viewer', name: 'Owner', type: 'human' }, profiles: [], refresh: async () => {}, signOut: async () => {} };
+    profile: OWNER, profiles: [], refresh: async () => {}, signOut: async () => {} };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
 });
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
@@ -201,8 +206,8 @@ it('says an earlier save by its own words, short, and a picture with none plainl
   for (const words of ['', 'A dim room.']) expect(comesToMind({ ...EARLIER, words, wordsAre: 'scene' }, false, 'en-US')).toBe('This one came to mind.');
 });
 
-async function saveWords(words: string) {
-  await pressHomeBar(world!.container, 'New inspiration'); await settle();
+async function saveWords(words: string, door = 'New inspiration') {
+  await pressHomeBar(world!.container, door); await settle();
   const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words);
@@ -412,6 +417,35 @@ it('says it is thinking while a thought is still being written, for a minute at 
   await settle(500, 50);
   expect(vi.mocked(fetchSaveReaction).mock.calls.length).toBe(looked);
   expect(bubble()).not.toContain('Saved');
+});
+
+/* SOMEBODY WHO ANSWERS (2026-12-29): the save said plainly that they may not want to live. */
+describe('the way to somebody who answers', () => {
+  const calls = () => [...page()!.querySelectorAll<HTMLElement>('.waka-there li')].map(one => one.querySelector('a, strong')!.textContent);
+  const shown = async (help: 'any' | 'now', locale?: string) => {
+    OWNER.preferredLocale = locale; onTestFinished(() => { OWNER.preferredLocale = undefined; STILL.is = false; forgetStill(); });
+    vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', help, still: true });
+    world = await mountWorld(FACTS); await settle(); STILL.is = true; await saveWords('I wish I would not wake up.', locale ? '영감 저장' : undefined); await settle(50, 6);
+  };
+  it('is one quiet row under "Saved", which does not go while it is read; nothing opens by itself and nothing is recorded', async () => {
+    await shown('any');
+    expect(bubble()).toBe('Saved'); expect(acts()).toEqual(['See who you can call']); expect(page()).toBeNull();
+    await settle(1_000, 60);
+    expect(bubble(), 'it went by itself').toBe('Saved'); expect(acts()).toEqual(['See who you can call']);
+    expect(markReactionSaid).not.toHaveBeenCalled();
+    await openPage();
+    expect(calls()).toEqual(['A crisis line where you live', 'The emergency number where you live']);
+    expect(page()!.querySelector('a'), 'a number was guessed for somebody somewhere').toBeNull(); expect(page()!.textContent).not.toContain('?');
+    await act(async () => { page()!.querySelector<HTMLButtonElement>('.chat-back-now')!.click(); }); await settle();
+    expect(page(), 'leaving took more than one press').toBeNull();
+  });
+  it('in Korean, 109 and 119 are each one press', async () => {
+    await shown('any', 'ko-KR'); expect(bubble()).toBe('저장했어요'); await openPage();
+    expect([...page()!.querySelectorAll('a')].map(one => [one.textContent, one.getAttribute('href')])).toEqual([['109에 전화하기', 'tel:109'], ['119에 전화하기', 'tel:119']]);
+  });
+  it('puts the emergency number first where something was just done', async () => {
+    await shown('now', 'ko-KR'); await openPage(); expect(calls()).toEqual(['119에 전화하기', '109에 전화하기']);
+  });
 });
 
 /* REPLACES "says plainly that nothing is like this yet" (2026-12-29): that line fits anything, and so was said of

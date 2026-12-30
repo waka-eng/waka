@@ -24,12 +24,12 @@ import { openingDay } from './opening-day';
 import { isTheSameSentence } from './same-thought';
 
 /** Every guess of an answer, the one the server would say first. */
-export const guessesOf = (heard: ApiHunch): ApiHunch[] => [heard, ...(heard.others ?? [])];
+const guessesOf = (heard: ApiHunch): ApiHunch[] => [heard, ...(heard.others ?? [])];
 
 /** How many days of opening WAKA a guess stands first, and how many days of the calendar once there is another. */
 const STANDS_DAYS = 3;
 const KEPT = 60;
-export interface Stood { /** The days it was first here, before this one. */ days: readonly string[]; today: boolean }
+interface Stood { /** The days it was first here, before this one. */ days: readonly string[]; today: boolean }
 const NEVER: Stood = { days: [], today: false };
 type Row = [mark: string, days: string[]];
 type Of = 'guess-stood' | 'pattern-asked';
@@ -68,7 +68,7 @@ const shares = (a: ApiHunch, b: ApiHunch) => a.inspirationIds.some(id => b.inspi
  * never said again. Their own words over one stand while the page does.
  * `short`: there is nothing after it, or it is time for something else already.
  */
-export function guessTurn(heard: ApiHunch | null, day: string, refused: readonly string[] = [], stood: (body: string) => Stood = () => NEVER): { first: ApiHunch | null; short: boolean } {
+function guessTurn(heard: ApiHunch | null, day: string, refused: readonly string[] = [], stood: (body: string) => Stood = () => NEVER): { first: ApiHunch | null; short: boolean } {
   if (!heard) return { first: null, short: false };
   if (heard.old) return { first: heard, short: false };
   const can = guessesOf(heard).filter(row => !isTheSameSentence(row.body, refused)), was = new Map(can.map(row => [row, stood(row.body)]));
@@ -86,7 +86,7 @@ export function guessTurn(heard: ApiHunch | null, day: string, refused: readonly
   const ends = first === null || saidYesterday(first, day) || isOld(was.get(first)!, day) || was.get(first)!.days.length >= STANDS_DAYS - 1;
   return { first, short: ends && !turns.some(row => row !== first && !saidYesterday(row, day)) };
 }
-export const guessFirst = (...asked: Parameters<typeof guessTurn>): ApiHunch | null => guessTurn(...asked).first;
+const guessFirst = (...asked: Parameters<typeof guessTurn>): ApiHunch | null => guessTurn(...asked).first;
 
 /** Whether home may ask for something else to say, and that it did: once a day, on a server that knows the asking. */
 export function asksForAnother(scope: string | null, heard: ApiHunch | null): boolean {

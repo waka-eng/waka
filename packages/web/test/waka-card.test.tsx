@@ -93,6 +93,9 @@ describe("what goes on it", () => {
     await open(); await press(LINES[1]!, LINES[0]!); await open();
     expect(host.querySelector("h1")!.textContent).toBe("내 카드");
     await press("바꾸기"); expect(lit()).toEqual([LINES[1], LINES[0]]);
+    for (const other of LINES.slice(2)) expect(host.textContent, "one press laid out the rest").not.toContain(other);
+    await press("다른 줄 보기"); expect([...host.querySelectorAll("li")].map(one => one.textContent)).toEqual([LINES[1], LINES[0], LINES[2], LINES[3]]);
+    expect(document.activeElement?.getAttribute("role")).toBe("group");
     await press(LINES[1]!); expect(readCard(SCOPE).map(line => line.words)).toEqual([LINES[0]]);
   });
   it("can still be handed over when the list does not come, and be written", async () => {

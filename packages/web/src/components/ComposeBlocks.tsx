@@ -18,6 +18,7 @@
  * for it. Nothing else changes on screen (Law 6).
  */
 import { textLang } from "../lib/text-lang";
+import { wordsAreComing } from '../lib/just-start';
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, linkSite, placeMedia, oneScheme, placedMediaIds, prunePlacements, slashAt, type Placement,
   type ComposeBlock, type EditableBlock } from '../lib/compose-blocks';
@@ -381,7 +382,8 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     /* The caret is PUT at the end, not assumed there: the first line shares
        the field with the rest now, so a caret left at the field's start
        would be on line one, and a picture arriving would land under it. */
-    if (node) { assignRef(props.inputRef, node); node.focus({ preventScroll: true }); node.setSelectionRange(node.value.length, node.value.length); caret.current = props.text.length; }
+    if (node && wordsAreComing()) assignRef(props.inputRef, node);
+    else if (node) { assignRef(props.inputRef, node); node.focus({ preventScroll: true }); node.setSelectionRange(node.value.length, node.value.length); caret.current = props.text.length; }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(props.actions, () => ({

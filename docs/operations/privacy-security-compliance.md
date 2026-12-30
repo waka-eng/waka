@@ -123,6 +123,7 @@ A second bucket, "Vault", is retired but still exists.
 | Keys for tools and the phone Shortcut | `keeper_keys`, `agent_keys` | hashes only |
 | Failed sign-in counters | `login_failures` | keyed by HMAC of address and network source, not the raw values |
 | **Saves**: text, kind, visibility, times | `inspirations` | the core personal content |
+| **Whether WAKA leaves a save alone**: yes, no or not judged, with the revision and the hash of the words it was read of | `inspirations` (`tender`, `tender_revision`, `tender_text_hash`) | derived by the calls that already read the save, and a word list; a yes can be read as health or grief data, so it is treated as the most sensitive thing kept; in no route's answer and no cohort view; the export says it in plain words; judged again when the words change; erased with the row |
 | **Photos, files, voice notes, links**: object key, type, size, link preview, fetched page text, image description, **transcript** | `attachments`, `attachment_objects`; bytes in S3 under `profiles/<id>/attachments/` | originals kept, EXIF included |
 | Deleted saves for 30 days | `deleted_inspirations` | swept daily (`lib/deleted-shelf.ts`) |
 | Answers to WAKA's questions | `reflections`, review tables | |

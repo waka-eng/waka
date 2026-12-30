@@ -5159,6 +5159,13 @@ being alive were met as any short message is: with a thought to argue with, or a
 Held by `weary-words.test`, `save-reactions.db`, `inspirations-pair.db`, `automatic-support.db`,
 `conversation-replies.db`. **Look next** at lines already standing on home when such words are saved.
 
+**And after a save (2026-12-29).** "Saved" alone over "죽고 싶어" was quiet and also left them with nothing.
+Under it there is now one row, and behind the row a page with two calls and what each is for.
+**It is somewhere to go, never something that comes:** no popup, no question about them, one press to leave,
+and nowhere is it written that it was shown. Only where the words are plain; where they may mean the exam it is
+only "Saved". Two others were drawn and lost: one number large (it shouted, and hid the other), and the calls in
+WAKA's bubble (no room to say which is for what). In English no number is guessed. Held by `kept-bubble`.
+
 ### Law 1, and the picture with their own words (2026-12-29)
 
 The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
@@ -5196,6 +5203,18 @@ left there is no button. The server reads all of the inspiration and says so whe
 words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
 rows are pressed by them, and the line stands whole and large before Send, for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
+
+**A wake is not a card (the same day).** Found by a review that ran 184 invented lines through what is live,
+not said by the founder. *Law 12's other side: a thought to argue with is WAKA at its best, and over somebody's
+death it is WAKA at its worst.* **The class: a list of words stood where understanding was needed.** The calls
+that already read an inspiration now say whether it speaks of a death, an illness, harm, or a wound still open;
+yes, and WAKA is quiet and never brings it up. A game lays its own cards and takes only what was judged clear; a picture's line and a film's are pressed by them, and only a yes is left out. A reply does not bring one into a talk of something else. Two inspirations that
+share only a person are no pair. Home is not quieter for anything else. Held by `tender.db`,
+`tender-everywhere.db`, `tender-in-reading.db` and `tender-words`. **Look next** at what no reading ever picks:
+saved before this and never read again, it stays not judged. A second review found the other half: a yes that
+deleted what they had typed and pressed, and a check of the evidence that put it back under a pattern. **A
+judgement of WAKA's is never a reason to lose their words, and a thing let go is let go by every writer, not by
+the one that was looked at** (`tender-yes-and-no.db`).
 
 ### Law 12, again: what stands for them is picked by them (2026-12-29)
 
@@ -5318,6 +5337,19 @@ person who reported them. **One rule, one place** (`people_apart` in the databas
 `people-apart.test` finds every place that puts one person before another and fails for one that
 does not ask. An organizer who tries to seat two such people reads the reason anybody would.
 
+**And after it, home went on (2026-12-29).** Somebody wrote of not wanting to go on, to WAKA or in
+a save, and home asked for screenshots, offered "오늘 할 것 하나 고르기" and played "내 얘기 같아요?". That day
+and the next it asks for nothing: a thought may stand with nothing under it, and WAKA says that it is here.
+Only the server says that it is so, never why, and it stores nothing (`still-days`). **And only where it
+was said plainly, by them, here**: a novel about why people live and a job somebody is tired of had
+quieted home too, and so had an old talk opened again. **Look next** wherever one word of theirs, read by
+a list, changes what a whole surface does: whose word, how sure, how long ago, and how they get out. In that talk no
+"저장" stands beside their words. And the other way round, dough is not a death: "반죽은", "호박죽은",
+"폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain.
+Whatever a talk is opened from (a thought, shown alone or not, a principle, a guess, a sentence about a
+save) is asked whether such a save is behind it, also one nobody who writes is handed, and then the talk
+starts by hearing it (`wearyBehind`); behind a thing they count as they do for home, theirs and of these two days. A new chat brings no thought those two days: it is empty, WAKA is there.
+
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 
 A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
@@ -5347,6 +5379,16 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 **The class: nothing of theirs is lifted out before they pressed it**, and a page they came back to knows that
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
+
+### Law 1, before asking for something: give something first (2026-12-30)
+
+Home's first sentence asked a newcomer for one of theirs before WAKA had shown anything of its own.
+So once, before a first save, it offers a secret and then does one of six things with its whole
+body, held until it is told to come back, because a phone is turned to a friend after the thing has
+happened. **A promise is said only where it is true:** "이건 진짜로 혼자만 봐요" is not said to
+somebody in a program, where a save can be shown. It costs nobody a press: the bar writes over it.
+**Held by** `secret-home`, `shapes`, `secret-absent`. **Look next** at any line that says who can
+see something and was written before programs were.
 
 ### What they post is read by somebody else, small and in silence (2026-12-29)
 
@@ -5418,6 +5460,18 @@ their own words and principles are theirs, not WAKA's to be felt. **Held by** `l
 `line-reactions.db`, `tried-today`. **Look next** at what WAKA says of one save when it stands
 as a dot: it goes by itself after its days and has no five yet.
 
+### Law 1, for Chat beside a thought: what stands on home can be talked about (2026-12-29)
+
+Home said three thoughts, Chat opened on a small WAKA and an empty field, and the page of the first
+thought had only the way back. **The class: a thought that is not of this reading was drawn as one and
+treated as none.** Whatever stands on home as theirs opens a chat: a line of an earlier reading on
+itself, a pattern on the saves under it. A line with no question written for it has "더 들어보기". One
+talked about already goes on in its chat, also after a reload, or it would be new every day. **Never**
+on words they put right, on a pattern they said no to, or that day and the next after words of not
+going on: WAKA brings nothing then, and is there. **Held by** `any-thought-talks`,
+`chat-on-standing-thought.db`. **Look next** at the page of a thought of before, which does not know
+its chat after a reload.
+
 ### Law 3, again: what they copied goes in with one press (2026-12-30)
 
 Somebody back from another app with a thing copied had to open More to find 붙여 넣기, or know to press and hold.
@@ -5426,6 +5480,56 @@ bar **while the paper is empty**, last of the tools, and goes with the first let
 looks at the clipboard only when it is pressed. **The mark is a sheet coming off a board**, as phones draw it: the
 board with two lines read as a page once it stood without its word. More keeps 붙여 넣기 too, where the mark has its
 word. **Look next** at an iPhone, which shows its own 붙여넣기 over it once before it gives the copy.
+
+### Law 7, again: what comes after the "but" (2026-12-30)
+
+Asked whether it is one thing or being alive at all, somebody wrote "everyone thinks it's about my job but
+it isn't", and the talk heard "job" and gave tasks again. A named word is not an answer: what other people
+take it for is theirs, and where a sentence turns, what comes after decides (`namesTheThing`). Not sure is
+not answered, so the talk stays careful. **Look next** wherever a word is looked for in what somebody
+wrote: who says it, and does the sentence turn after it.
+
+The same day: home, still for two days, could open on "오늘 저녁 8시에 알람 하나만 맞춰요.", which Korean writes as
+a statement. On those days a line that gives them something to do stands aside (`tellsToDo`).
+
+### Every press is answered, again: ten pictures, and not a word (2026-12-30)
+
+January 10 walked line by line by five made-up people. "오늘 찍은 것 열 개를 한 번에 넣어 보세요": the three
+lights for pictures coming in had one place, the bubble, and only when nothing else stood in it. By the
+second save WAKA's own thought always does, so ten pictures were answered by nothing, for over a minute on a
+slow phone. **The class: a state with one place to be said, and that place taken.** The line stays, and the
+bar says "가져오는 중이에요…", then "저장했어요". Held by `day-one-import`. The same walk found the bubble of a
+week being written drawn as a foot with no sentence over it: the lights are what is said there, in a bubble
+their own size.
+
+Found and left to the founder: since 2026-12-29 nothing in WAKA leads to a program's page, where last night's
+line, the week, taking a 공개 line back and leaving all are. **Look next** at anything else said only in the bubble.
+
+### Law 1, again: nothing found is not nothing saved (2026-12-30)
+
+Found by photographing every screen in order: a word that found nothing was searched, home was visited, and 내 영감
+opened on "검색 결과가 없어요." with the whole list gone. **The class: a state that outlives the question it answered.**
+A search that found something is still kept, because they come back to go on reading it; one that found nothing is
+over when its list is left, in both lists. **Held by** `list-view-state`.
+
+### Law 4, again: one day, one name, and a thing said once (2026-12-30)
+
+The same walk: what was saved today was 오늘 on the thought's own page and 12월 30일 in 그동안 든 생각; a principle in
+their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은 그대로예요; and what they chose for today opened a
+quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
+**Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
+
+### Law 4, again: what it said yesterday is not news today (2026-12-30)
+
+Found by living twelve quiet days as three students. Four things saved in one sitting are no reading (the founder's
+rule, and it stays), so home said one guess on day 1, 2, 5 and 12, word for word. 🤔 said "며칠 뒤에 다시 꺼낼게요" and
+the guess stood there the next morning. After 🙅 one sentence stood on both dots. An old line outlived what they had
+saved since, a bare pattern stood where a thought should, and the second day opened on the reply to the first save.
+**The class: something standing first because nothing had been chosen, not because it was today's.** Now guesses take
+turns as lines do, three days each and never again; what WAKA said of each save takes a turn, for no call; and with
+nothing left it says so in one light line with one easy thing. **Held by** `guess-turns`, `hunch-bubble`,
+`first-line-stands` and `hunches.db`. **Look next** at the ask to bring things in, which has no end of its own.
+
 
 ## How to use this
 

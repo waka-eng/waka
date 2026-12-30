@@ -45,7 +45,7 @@ export const LEAD_RETURN_MS = 3_000;
 export const LEAD_GLOW_MS = 2_400;
 
 /** Whether "Is this you?" has asked this pattern here. */
-const patternAsked = (scope: string, day: string) => { const was = stoodHere(scope, day, 'pattern-asked'); return (body: string) => was(body).today || was(body).days.length > 0; };
+const signalAsked = (scope: string, day: string) => { const was = stoodHere(scope, day, 'pattern-asked'); return (body: string) => was(body).today || was(body).days.length > 0; };
 
 type Lines = ReturnType<typeof homeLines>;
 const each = ({ first, behind }: Lines) => first ? [first, ...behind] : [];
@@ -61,7 +61,7 @@ const sameLines = (left: Entry[], right: Entry[]) => left.length === right.lengt
  */
 export function useHeldReading(entries: readonly Entry[] | null, state: { away: boolean; moving: boolean; asked?: boolean; scope?: string | null }): Lines {
   const scope = state.scope ?? null, day = openingDay(), asked = state.asked === true;
-  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined, scope ? day : undefined, scope && !asked ? standsSince(scope) : null, scope ? patternAsked(scope, day) : undefined), [entries, scope, day, asked]);
+  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined, scope ? day : undefined, scope && !asked ? standsSince(scope) : null, scope ? signalAsked(scope, day) : undefined), [entries, scope, day, asked]);
   const shown = useRef(latest);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const leftWindow = useRef(false);

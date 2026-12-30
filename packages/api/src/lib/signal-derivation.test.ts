@@ -259,7 +259,7 @@ describe("parseSignalCandidates — null optional fields are a valid reply", () 
     expect(result.statements).toEqual([
       { statement: "I keep commitments small.", reason: undefined, quote: undefined, relatedEvidence: undefined },
     ]);
-    expect(parseSignalCandidates({ statements: null, category: null })).toEqual({ statements: [], category: null });
+    expect(parseSignalCandidates({ statements: null, category: null })).toEqual({ statements: [], category: null, tender: null });
   });
 });
 
