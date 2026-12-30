@@ -5,7 +5,7 @@ import { stoodHere } from './guess-turns';
 import { homeLines } from './home-lines';
 import { lineMark } from './line-mark';
 import { readBefore, standsOn, standsSince } from './lines-read';
-import { openingDay } from './opening-day';
+import { openingDay, opensAnotherDay, useLastPress } from './opening-day';
 import { useVisitRef, type HomeVisit } from './home-visit';
 import { sameWords } from './same-words';
 
@@ -44,7 +44,7 @@ export const LEAD_OWN_MOVE_MS = 20_000;
 /** Away at least this long, coming back asks for the newest line. */
 export const LEAD_AWAY_MS = 30_000;
 /** A later day come back to opens on what is newest, if that is heard within this and before a press. */
-const LATER_DAY_MS = 10_000;
+const LATER_DAY_MS = 600;
 /** How many lines may stand behind the first once new ones came. */
 const MOST_BEHIND = 4;
 /** How long the bubble carries the glow mark; the light itself is CSS. */
@@ -65,14 +65,16 @@ const sameRows = (left: readonly Entry[], right: readonly Entry[]) => left.lengt
  * how often they pressed on; `saves`: how often they saved. `gone`: a line they said no to,
  * or whose inspiration they deleted. `taken`: a guess, or a question, stands where the first line would.
  */
-export function useHeldReading(entries: readonly Entry[] | null, state: { visit?: HomeVisit; /** Which reading these are of. */ reading?: string | null; /** How often the newest one was heard. */ heard?: number; /** The same line in words they put in its place on another device. */ right?: (row: Entry, reading: string | null) => Entry | null; moving: boolean; asked?: boolean; scope?: string | null; owner?: string; presses?: number; saves?: number; gone?: (row: Entry, reading: string | null) => boolean; taken?: boolean }): Lines & { /** Whose lines stand, by their id. */ of: ReadonlyMap<string, string | null> } {
+export function useHeldReading(entries: readonly Entry[] | null, state: { visit?: HomeVisit; /** Which reading these are of. */ reading?: string | null; /** How often the newest one was heard. */ heard?: number; /** The same line in words they put in its place on another device. */ right?: (row: Entry, reading: string | null) => Entry | null; moving: boolean; /** When they last answered something that brings another reading. */ movedAt?: number; asked?: boolean; scope?: string | null; owner?: string; presses?: number; saves?: number; gone?: (row: Entry, reading: string | null) => boolean; taken?: boolean }): Lines & { /** Whose lines stand, by their id. */ of: ReadonlyMap<string, string | null> } {
   const scope = state.scope ?? null, day = openingDay(), asked = state.asked === true, { owner = '', presses = 0, saves = 0, reading = null, heard = 0 } = state;
   const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined, scope ? day : undefined, scope && !asked ? standsSince(scope) : null, scope ? signalAsked(scope, day) : undefined), [entries, scope, day, asked]);
   const shown = useVisitRef(state.visit, 'lines', () => ({ lines: latest, owner, day, presses, saves, of: new Map<string, string | null>() }));
   /** Come back to on a later day: how much had been heard by then. */
   const opens = useRef<{ heard: number; at: number } | null>(null);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
-  const cameBack = useRef(false);
+  /** They pressed on since: what they did before it is over, and what it brings waits like anything else. */
+  const over = useRef<{ moving: boolean; at: number }>({ moving: false, at: Number.NEGATIVE_INFINITY });
+  const cameBack = useRef(false), lastPress = useLastPress();
   const [, comeBack] = useState(0);
   useEffect(() => {
     /* Back in the window on another day: render once, so that day opens. */
@@ -81,13 +83,17 @@ export function useHeldReading(entries: readonly Entry[] | null, state: { visit?
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
   const now = Date.now(), was = shown.current;
-  if (state.moving) movedAt.current = now;
-  const pressed = was.presses !== presses, anotherDay = was.day !== day && (cameBack.current || pressed);
-  if (anotherDay && !pressed) opens.current = { heard, at: now };
+  const pressed = was.presses !== presses;
+  if (pressed) over.current = { moving: state.moving, at: now };
+  else if (!state.moving) over.current.moving = false;
+  const moving = state.moving && !over.current.moving;
+  if (moving) movedAt.current = now;
+  const ownMove = Math.max(movedAt.current, state.movedAt ?? Number.NEGATIVE_INFINITY), anotherDay = cameBack.current && !pressed && opensAnotherDay(was.day, lastPress.current, now);
+  if (anotherDay) opens.current = { heard, at: now };
   else if (pressed || opens.current && now - opens.current.at > LATER_DAY_MS) opens.current = null;
   const newest = opens.current !== null && opens.current.heard !== heard;
   if (newest) opens.current = null;
-  const lines = was.owner !== owner || was.saves !== saves || anotherDay || newest || state.moving || now - movedAt.current < LEAD_OWN_MOVE_MS ? latest
+  const lines = was.owner !== owner || was.saves !== saves || anotherDay || newest || moving || ownMove > over.current.at && now - ownMove < LEAD_OWN_MOVE_MS ? latest
     : was.lines.first ? holds(was.lines, latest, pressed, row => state.gone?.(row, was.of.get(row.id) ?? null) === true, row => state.right?.(row, was.of.get(row.id) ?? null) ?? null) : state.taken && !pressed ? was.lines : latest;
   cameBack.current = false;
   const live = new Set<Entry>(each(latest)), of = new Map(each(lines).map(row => [row.id, live.has(row) || !was.of.has(row.id) ? reading : was.of.get(row.id)!]));
