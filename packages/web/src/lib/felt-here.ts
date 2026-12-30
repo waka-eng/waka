@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useVisitRef, type HomeVisit } from './home-visit';
 import { reactToLine, reportReactionDay } from './api/top-of-mind';
 import type { Entry } from './data';
 import type { Answered } from './line-does';
@@ -34,8 +35,9 @@ export interface FeltHere {
   entries: (rows: Entry[] | null) => Entry[] | null;
 }
 
-export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null) => void, told?: ReadonlyArray<{ text: string; reaction: LineReaction }>): FeltHere {
-  const [held, setHeld] = useState<{ scope: string | null; by: ReadonlyMap<string, Here> }>({ scope: null, by: NONE });
+export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null) => void, told?: ReadonlyArray<{ text: string; reaction: LineReaction }>, visit?: HomeVisit): FeltHere {
+  const stood = useVisitRef<{ scope: string | null; by: ReadonlyMap<string, Here> }>(visit, 'felt', () => ({ scope: null, by: NONE }));
+  const [held, setHeld] = useState(stood.current); stood.current = held;
   const by = held.scope === scope ? held.by : NONE;
   const sending = useRef(new Map<string, { turn: object; sure: LineReaction | null; last: Promise<unknown> }>());
   const lost = useRef(onLost); lost.current = onLost;

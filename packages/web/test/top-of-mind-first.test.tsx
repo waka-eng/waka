@@ -153,7 +153,8 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     STATE.introductions = { available: true, consent: { enabled: true, answered: true }, introduction: { id: 'i1', stage: 'visit' } };
     await open(locale, [entry('states', S.states, 0)]);
     first(locale, S.states); expect(dots()).toHaveLength(2); expect(world!.container.querySelector('.waka-intro-guest')).toBeNull();
-    await press(1); expect(label()).toBeNull(); expect(words()).not.toBe(S.states);
+    /* the visit is a piece of its own, and it may be the last of them to land */
+    await vi.waitFor(async () => { await settle(1); await press(1); expect(world!.container.querySelector('.waka-intro-guest')).not.toBeNull(); }, { timeout: 20_000 }); expect(label()).toBeNull(); expect(words()).not.toBe(S.states);
     expect(world!.container.querySelector('.waka-intro-guest'), 'nobody is there').not.toBeNull();
     await press(0); first(locale, S.states);
   });
