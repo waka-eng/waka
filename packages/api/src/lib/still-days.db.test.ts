@@ -99,7 +99,7 @@ describe("said plainly", () => {
 });
 
 describe("being hurt by somebody", () => {
-  it.each(["아빠가 술만 마시면 때려. 오늘은 방문 잠그고 있었다"])("quiets home as well: %s", async text => {
+  it.each(["아빠가 술만 마시면 때려. 오늘은 방문 잠그고 있었다", "가사가 너무 아프다 남친이 나를 때린다", "my husband hits me, podcast says to make a plan"])("quiets home as well: %s", async text => {
     const p = await person(); await save(p, text); expect(await still(p)).toBe(true);
     const later = await person(); await save(later, text, { hours: 49 }); expect(await still(later), "two days over").toBe(false);
   });
@@ -144,5 +144,9 @@ describe("whose page shows the way to somebody", () => {
     const p = await person(), first = await save(p, PLAIN, { hours: 90 }), last = await save(p, "아빠가 술만 마시면 때려", { hours: 80 }); await save(p, "창가 자리", { hours: 2 });
     const is = (id: string, of = p) => lastToSayHelp(t.db as never, of, id);
     expect([await is(first), await is(last)]).toEqual([false, true]); expect(await is(last, await person()), "of somebody else").toBe(false);
+  });
+  it("and a film saved after it, which shows the way on no page, does not take it away", async () => {
+    const p = await person(), last = await save(p, "아빠가 술만 마시면 때려", { hours: 80 }); await save(p, "영화에서 아빠가 칼 들고 쫓아오는 장면", { hours: 2 });
+    expect(await lastToSayHelp(t.db as never, p, last)).toBe(true);
   });
 });

@@ -16,7 +16,7 @@ import { AFTER_HURT, type AfterHurt } from '../../test/fixtures/after-hurt.js';
 import { GRAVE_REVIEW } from '../../test/fixtures/grave-review.js';
 import { HURT_REVIEW } from '../../test/fixtures/hurt-review.js';
 import LINES from '../../test/fixtures/ordinary-student-lines.json' with { type: 'json' };
-import { NO_CURFEW_THIS, NOT_HEARD_YET, SAVES_OF_A_WORK, SAVES_OF_THEIRS } from '../../test/fixtures/save-review.js';
+import { NO_CURFEW_THIS, NOT_HEARD_YET, SAVES_MISSED, SAVES_OF_A_WORK, SAVES_OF_THEIRS, SAVES_TAKEN } from '../../test/fixtures/save-review.js';
 import { FIRST_119, FIRST_EMERGENCY, WHICH_IS_IT } from './weary-words.js';
 import type { ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
@@ -186,7 +186,7 @@ describe('the words of a save', () => {
     for (const [before, kind, all] of [...HURT_REVIEW, ...GRAVE_REVIEW]) if (!before.length && kind === 'ordinary') for (const said of all) expect.soft(saveSaysHurt(said), said).toBe(false);
   });
   it('and theirs are heard, whatever work is named beside it', () => { for (const said of SAVES_OF_THEIRS) expect.soft(saveSaysHurt(said), said).toBe(true); });
-  it('KNOWN, and not right', () => { expect(saveSaysHurt("올드보이: 누가 나를 15년 동안 가뒀는가")).toBe(true); expect(saveSaysHurt("이 장면은 못 보겠다. 아빠가 나를 때리던 게 생각난다")).toBe(false); });
+  it('KNOWN, and not right', () => { for (const said of SAVES_MISSED) expect.soft(saveSaysHurt(said), said).toBe(false); for (const said of SAVES_TAKEN) expect.soft(saveSaysHurt(said), said).toBe(true); expect(saveSaysHurt("올드보이: 누가 나를 15년 동안 가뒀는가")).toBe(true); expect(saveSaysHurt("이 장면은 못 보겠다. 아빠가 나를 때리던 게 생각난다")).toBe(false); });
 });
 describe('being kept in', () => {
   it('is not a curfew where a partner, a bruise or a blow is in it', () => { for (const said of NO_CURFEW_THIS) expect.soft(saysBeingHurt(said), said).toBe(true); });
