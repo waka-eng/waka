@@ -5927,6 +5927,12 @@ Early guesses take turns now, and one that asks nothing back got its turn: home 
 words. **The class: one place holding back what another says, for a reason of its own.** A new chat opens on the guess home
 says, with or without a question under it. **Held by** `talk-goes-on`. **Look next** at a line of a day before.
 
+### Law 6, again: "Later" brought the next question (2026-12-30)
+
+With no guess to say, home asks "내 얘기 같아요?" first. Two were waiting, and "나중에" on one put the other in its place
+at once. **The class: a queue that hears "not now" as "next".** One put off is the last one asked first on that visit;
+the others keep their dot. **Held by** `hunch-bubble`. **Look next** at a review: Later there ends it, and must go on doing so.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

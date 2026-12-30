@@ -1945,7 +1945,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      and comes back in a later sitting; it is never a Not really or a Yes.
      The creature takes its glasses off as it goes (`think(false)` in the
      world: they lift and fade from wherever they are, then a blink). */
-  const leaveReview = useCallback(() => { setReviewing(false); }, []);
+  /** They put a question off: none is asked first again on this visit (2026-12-30). "Later" had brought the next one up at once. */
+  const [putOffHere, setPutOffHere] = useState(false);
+  const leaveReview = useCallback(() => { setPutOffHere(true); setReviewing(false); }, []);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
      card's own goodbye (`worldSittingYes`, `worldSittingNo`), not on top of a "why not" the
      person is still answering. */
@@ -2114,7 +2116,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* WITH NO GUESS TO SAY, WHAT IS ASKED COMES FIRST, UNDER ITS OWN NAME (2026-12-30). The same
      pattern stood on both dots: first bare, with Yes and No, then as "Is this you?". */
   const askHadItsDays = (statement: string) => hadItsDays(stoodHere(storageScope?.profileId ?? null, openingDay())(statement));
-  const asksFirst = !hasLead && !hunch && canOfferReview && hunchAsked && !askedPrinciple && !intro.stage && claimQueue.some(claim => claim.status === 'emerging')
+  const asksFirst = !putOffHere && !hasLead && !hunch && canOfferReview && hunchAsked && !askedPrinciple && !intro.stage && claimQueue.some(claim => claim.status === 'emerging')
     && !(claimQueue[0] && askHadItsDays(claimQueue[0].statement));
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
@@ -3347,7 +3349,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const id = (harvestQueue[0] ?? claimQueueRef.current[0])?.id;
     if (id) { putOff(storageScope?.profileId, id);
       setHarvestQueue(rows => rows.filter(row => row.id !== id)); setClaimQueue(rows => rows.filter(row => row.id !== id)); }
-    if (reviewing) leaveReview(); else creatureSpeaks('reading'); } }), [locale, leaveReview, reviewing, creatureSpeaks, harvestQueue, storageScope?.profileId]);
+    setPutOffHere(true); if (reviewing) leaveReview(); else creatureSpeaks('reading'); } }), [locale, leaveReview, reviewing, creatureSpeaks, harvestQueue, storageScope?.profileId]);
   /* ═══ THE ACTIVITY LINE IS SAID ONCE, IN ITS FINAL WORDS (founder law:
      "the world never moves unless the user moved it"; 2026-12-26) ═══ Its
      words come from a request. Until it answers nothing is drawn; the line wells
@@ -9873,7 +9875,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
-  const tentativeClaim = !standingAsAgent && !lead && !stillDays ? claimQueue.find(claim => claim.status === 'emerging' && !askHadItsDays(claim.statement)) ?? null : null;
+  const tentativeClaim = !standingAsAgent && !lead && !stillDays && !putOffHere ? claimQueue.find(claim => claim.status === 'emerging' && !askHadItsDays(claim.statement)) ?? null : null;
   const [answering, setAnswering] = useState(false);
   const [answerFailed, setAnswerFailed] = useState(false);
   /* Yes / Not really: the same verdict the review sends, then the claim
