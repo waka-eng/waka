@@ -112,7 +112,18 @@ it('leaves the keyboard to somebody who moves by it, and to selected words', asy
   expect(document.activeElement).toBe(waiting());
 });
 
+const says = () => world!.container.querySelector('.waka-home-bar-field')!.textContent;
+it('is said in the bar until it was done once', async () => {
+  await home(); await mouse();
+  expect(says()).toBe('Just type');
+  await act(async () => { puts('a'); key('keyup', { key: 'a' }); });
+  await vi.waitFor(async () => { await act(async () => {}); expect(notepad()).not.toBeNull(); });
+  world!.unmount(); await home();
+  expect(says(), 'it goes on saying what they know').toBe('New');
+});
+
 it('is not there under a finger', async () => {
   desk = false; await home();
+  expect(says(), 'a phone is told to type').toBe('New');
   expect(waiting()).toBeNull();
 });
