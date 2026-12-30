@@ -9369,7 +9369,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    creature says is; the two quiet answers a step softer than the first. */
 .waka-ask--bubble { align-self: stretch; align-items: center; gap: var(--sp-4); }
 .waka-ask--bubble .waka-ask-words { text-align: center; }
-.waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 16rem); }
+.waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 256px); /* px: at 844x390 with the text at 200% it stood 60px out at both sides */ }
 /* What their own words win over: one more line of the same field, a step
    back in light, and the ask is its placeholder (phase 4). */
 .waka-ask-over { color: color-mix(in srgb, currentColor 72%, transparent); }

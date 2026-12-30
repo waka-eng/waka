@@ -6179,6 +6179,17 @@ round buttons, so the button waits there and goes to its own place under WAKA as
 moves. A picture with no room at all was also drawn as large as with nothing under it; it is as small as it goes.
 **Held by** `opened-again`. **Look next** at a page whose foot is a full bar, where there is no empty place.
 
+### Law 5, again: a sentence under its own bubble at twice the text size (2026-12-30)
+
+"Is this you?" in English ran a line out of its bubble, on WAKA, at 390x664 and 320x568. **The class: a rule that names
+the boxes words stand in, and a box it does not name.** It was missed by a walk of 384 states because that walk drew its
+bubbles by hand, and stood this one inside the slip that a guess about them has; on home a principle's has no slip
+round it. **The rule: what is looked at is what home draws, never a drawing of it.** The sentence scrolls and fades in
+its bubble, its height is counted when WAKA makes room, and so are the 8px a bubble keeps under itself: the last of
+three lines was cut for want of them. On a phone on its side the words now have the empty room over them (a thought
+showed one line of three), and the faces end over the bar. **Held by** `bubble-holds-its-words`. **Look next** at any
+bubble with a field in it.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
