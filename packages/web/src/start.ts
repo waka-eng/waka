@@ -9,6 +9,7 @@
  * where there is no such line of script.
  */
 import { dressDoor, dressLater } from "./lib/dress";
+import { notOpened } from "./lib/not-opened";
 
 /** An invitation on a phone that knows nobody: its own rules first, the app's whole sheet after it (`pages-ahead.ts`). */
 async function invited({ sheets, door }: NonNullable<Window["__wakaInvited"]>): Promise<unknown> {
@@ -17,6 +18,6 @@ async function invited({ sheets, door }: NonNullable<Window["__wakaInvited"]>): 
   return import("./main");
 }
 
-if (window.__wakaInvited) void invited(window.__wakaInvited);
-else if (window.__wakaHello) void import("./first-hello").catch(() => { delete window.__wakaHello; return import("./main"); });
-else void import("./main");
+if (window.__wakaInvited) void invited(window.__wakaInvited).catch(notOpened);
+else if (window.__wakaHello) void import("./first-hello").catch(() => { delete window.__wakaHello; return import("./main"); }).catch(notOpened);
+else void import("./main").catch(notOpened);

@@ -57,7 +57,8 @@ export async function readCohortAfter(db: Db, input: { groupId: string; momentId
     .leftJoin(attachments, and(eq(attachments.profileId, inspirationNoteOrigins.profileId), eq(attachments.id, sql`(SELECT a.id FROM attachments a
       WHERE a.profile_id = ${inspirationNoteOrigins.profileId} AND a.inspiration_id = ${inspirationNoteOrigins.inspirationId} AND a.type IN ('image', 'link', 'audio') ORDER BY a.type, a.id LIMIT 1)`)))
     .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(notes.groupMomentId, input.momentId)))
-    .orderBy(asc(inspirationNoteOrigins.markedAt))
+    /* What is no line of the note first: during the talk only that is shown, and forty lines would leave none of it. */
+    .orderBy(sql`(${inspirationNoteOrigins.lineStart} <> ${NO_LINE} AND EXISTS (SELECT 1 FROM group_moments talk WHERE talk.id = ${input.momentId} AND talk.ends_at > ${(input.now ?? new Date()).toISOString()}::timestamptz))`, asc(inspirationNoteOrigins.markedAt))
     .limit(AFTER_MARKS_LIMIT),
   () => readCohortField(db, { groupId: input.groupId, viewerProfileId: input.profileId, momentId: input.momentId }));
   if (!moment) return null;

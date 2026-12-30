@@ -21,6 +21,9 @@ const CAN_GO_WITHOUT: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/\/top-of-mind\/entries\/[^/]+\/reaction$/, ["to"]],
 ];
 
+/** The one address whose refusal said nothing of why. A save's always names the field: one that does not is about something else. */
+const SAYS_NOTHING = /\/reaction$/;
+
 type Body = Record<string, unknown>;
 const isBody = (value: unknown): value is Body => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -35,7 +38,8 @@ function unknownTo(details: unknown): Set<string> | null {
 export function withoutWhatIsNew(path: string, payload: unknown, details: unknown): unknown {
   const may = CAN_GO_WITHOUT.find(([at]) => at.test(path))?.[1];
   if (!may || !isBody(payload)) return null;
-  const unknown = unknownTo(details), plain = JSON.parse(JSON.stringify(payload)) as Body;
+  const unknown = unknownTo(details); if (!unknown && !SAYS_NOTHING.test(path)) return null;
+  const plain = JSON.parse(JSON.stringify(payload)) as Body;
   let less = false;
   for (const name of may) {
     if (unknown && !unknown.has(name)) continue;

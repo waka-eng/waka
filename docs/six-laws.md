@@ -6220,7 +6220,9 @@ since no reader is handed it: whoever asks only for the mark took it for any oth
 Widened lists took "과제 기일", "문제의식" and "I finally passed this exam" for a loss or an illness, and "나 없이도 세상이 잘 돌아가게
 하는 시스템" for not wanting to live. **The class: a word found inside another word, and a mark that outlived the mistake.** A
 yes that only the list gave says so, and goes with the corrected list. **Held by** `ordinary-student-lines.json` (both
-lists and the one of being hurt) and `tender.db`. **Look next** at the first new word added without its ordinary neighbours.
+lists and the one of being hurt) and `tender.db`. The same evening the mend for
+"난 죽었다" had let go of "누나 죽었다", and two judgements at one moment could write a reader's yes over: they are kept one at a time now.
+**Look next** at the first new word added without its ordinary neighbours.
 
 ## How to use this
 
