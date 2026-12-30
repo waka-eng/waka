@@ -46,3 +46,14 @@ it('a failed durable retirement does not claim a successful sign-out', async () 
   /* …and it is told, until they have read it. */
   expect(auth.signOutFailed).toBe(true); await act(async () => auth.signOutHeard()); expect(auth.signOutFailed).toBe(false);
 });
+it('the next person is not told of a sign-out of the last one that failed', async () => {
+  vi.mocked(login).mockResolvedValue({ account, profile, token: 'synthetic-only' });
+  await act(async () => { await auth.login({ email: account.email, password: 'synthetic-only' }); });
+  vi.mocked(logout).mockRejectedValue(new Error('secure retirement failed'));
+  await act(async () => { await auth.logout().catch(() => undefined); }); expect(auth.signOutFailed).toBe(true);
+  /* the session ends by itself, and somebody else signs in */
+  await act(async () => { window.dispatchEvent(new Event('waka:session-expired')); });
+  vi.mocked(login).mockResolvedValue({ account: { ...account, id: 'another-account' }, profile: { ...profile, id: 'another-profile', accountId: 'another-account' }, token: 'synthetic-only' });
+  await act(async () => { await auth.login({ email: 'other@example.test', password: 'synthetic-only' }); });
+  expect(auth.account?.id).toBe('another-account'); expect(auth.signOutFailed).toBe(false);
+});

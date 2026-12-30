@@ -7,6 +7,7 @@
  * full device does; the storage is jsdom's own.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { clearUnsentDrafts } from '../src/lib/draft-eviction';
 import { keepTyped, readTyped } from '../src/lib/typed-answers';
 
 const ME = { accountId: 'a', profileId: 'p' }, put = Storage.prototype.setItem;
@@ -25,4 +26,7 @@ it('the newest words win over older ones it could not replace, and the older sta
 it('once there is room again they are on the device', () => {
   room(10); keepTyped(ME, 'line:1', { text: 'Newer' }); vi.restoreAllMocks(); keepTyped(ME, 'line:1', { text: 'Newest' });
   expect(readTyped(ME, 'line:1')?.text).toBe('Newest'); expect(Object.values({ ...localStorage }).join()).toContain('Newest');
+});
+it('signing out takes the words there was no room for too', () => {
+  room(10); keepTyped(ME, 'line:1', { text: 'Newer' }); expect(readTyped(ME, 'line:1')?.text).toBe('Newer'); void clearUnsentDrafts(ME); expect(readTyped(ME, 'line:1')).toBeNull();
 });

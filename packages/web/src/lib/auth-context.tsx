@@ -361,6 +361,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     };
   }, []);
 
+  const [signOutFailed, setSignOutFailed] = useState(false), signOutHeard = useCallback(() => setSignOutFailed(false), []);
+
   /**
    * Centralised setter that keeps in-memory state and the localStorage
    * cache in lock-step. Every code path that mutates the viewer must go
@@ -372,6 +374,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
         authMutationRef.current += 1;
       }
       if (next) { setUnanswered(false); setOwed(false); pressedSignOut = false; }
+      /* It was that person's news, and nobody's after them. */
+      if (next?.account.id !== viewerRef.current?.account.id) setSignOutFailed(false);
       setViewer(next);
       viewerRef.current = next;
       setInspirationSnapshotOwner(next?{accountId:next.account.id,profileId:next.profile.id}:null);
@@ -612,7 +616,6 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
    * its own deadline, so awaiting here can delay a logout but can never hold
    * one open — see that module's header for the reasoning on both halves.
    */
-  const [signOutFailed, setSignOutFailed] = useState(false), signOutHeard = useCallback(() => setSignOutFailed(false), []);
   const logout = useCallback(async (): Promise<void> => {
     setSignOutFailed(false);
     resetAnalyticsIdentity();
@@ -626,7 +629,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       // Native invalidation is emitted after durable retirement, before the
       // server round trip. A failed secure write must not claim successful logout.
       pressedSignOut = true;
-      try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && !pressedSignOut) setSignOutFailed(true); throw failed; }
+      try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; }
       await clearUnsentDrafts(leaving);
       return;
     }
