@@ -20,11 +20,13 @@ import { PeopleReasons } from "./PeopleReasons";
 
 type Step = { at: "who" } | { at: "leave" } | { at: "away" } | { at: "choose"; person: string } | { at: "why"; person: string };
 
-export function PeopleMore({ chat, locale, busy, nameAsked, onBack, stepUp, onName, onMute, onTakeBack, onLeave, onBlock, onReport }: {
+export function PeopleMore({ chat, locale, busy, nameAsked, onBack, onOthers, onNewLink, onCloseLink, stepUp, onName, onMute, onTakeBack, onLeave, onBlock, onReport }: {
   chat: ApiPeopleChat; locale: SupportedLocale; busy: boolean;
   /** Between two: the ask that shows both names, and whether I said yes to it. Null once names are shown. */
   nameAsked: { mine: boolean } | null;
   onBack: () => void;
+  /** Between two: ask others too, in a group of its own. Its maker: a new link, or none. */
+  onOthers?: () => void; onNewLink: () => void; onCloseLink: () => void;
   /** One step up inside this page, for Escape and the device's back. False: there is none. */
   stepUp: MutableRefObject<() => boolean>;
   onName: () => void; onMute: () => void; onTakeBack: () => void; onLeave: () => void;
@@ -53,6 +55,9 @@ export function PeopleMore({ chat, locale, busy, nameAsked, onBack, stepUp, onNa
         {two ? nameAsked ? row("name", say(nameAsked.mine ? "nameSaid" : "myName"), onName) : null : row("name", say(chat.me.name ? "myNameOn" : "myName"), onName)}
         {row("mute", say(chat.muted ? "unmute" : "mute"), onMute)}
         {mine ? row("take-back", say("back"), onTakeBack) : null}
+        {two && onOthers ? row("others", say("others"), onOthers) : null}
+        {chat.mine ? row("new-link", say("newLink"), onNewLink) : null}
+        {chat.mine && chat.link ? row("close-link", say("closeLink"), onCloseLink) : null}
         {here.length ? row("away", say("away"), away) : null}
         {row("leave", say("leave"), () => setStep({ at: "leave" }))}
       </div>

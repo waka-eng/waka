@@ -15,6 +15,8 @@
  * it). The page, the router and the message catalogs are the shipped ones.
  * The cohort's name mixes Korean and English.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -208,6 +210,15 @@ it('a link that could not be asked about is not a closed link: it says so and op
   }
   API.preview.mockReset().mockRejectedValue(new ApiError({ status: 404, message: 'not available' }));
   await open(); expect(host.textContent).toContain('지금은 쓸 수 없는 링크예요.');
+});
+
+/* At 390x664 the notice was cut exactly between two parts (January 10 walked, 2026-12-30): nothing showed that how
+   to leave was further down, over a button that says it was read. */
+it('fades two lines of a notice that goes on, and never dims its last one', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../src/styles/onboarding.css'), 'utf8');
+  const words = css.match(/\.onb \.onb-read-words \{([^}]*)\}/)![1]!;
+  expect(words).toContain('#000 calc(100% - 2 * var(--sp-28)), transparent');
+  expect(words).toContain('padding: 0 0 calc(2 * var(--sp-28))');
 });
 
 it('a link an organizer closed: closed to a stranger, and not to somebody already in (2026-12-30)', async () => {

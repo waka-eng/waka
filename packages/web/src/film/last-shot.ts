@@ -9,25 +9,14 @@
  * never start closer than `BEAT.least`, each fades into the next, and WAKA's light
  * stays on under them, so there is no black between two.
  */
+import { together } from "../lib/held-words";
 import { wordsLength } from "../lib/phrase-of";
 
 /** What a story lays over a picture of 1080 by 1920: 269 pixels at the top, 384 at the bottom (Meta's own advice, read 2026-12-29). */
 export const SAFE = { top: 0.14, bottom: 0.8 } as const;
 
 /* ── a line, phrase by phrase ── */
-/** Said in one breath with the word after them. */
-const CLINGS = /^(?:안|못|잘|더|또|꼭|다|그|이|저|내|제|네|새|첫|몇|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두|스무|\p{N}+|a|an|the|to|of|in|on|at|for|and|or|but|with|by|from|my|your|his|her|their|our|its|no|not|one more)$/iu;
-/** Leaning on the word before it: a place or a thing counted ("호수 옆", "열 시"), or a verb on a verb ("보내 보고", "하고 싶다"). */
-const LEANS = /^(?:[옆앞뒤위밖속곁끝때것거걸게수데줄번분시년달곳쯤]\p{L}?|ones?|it|them|보고|보기|보자|볼까|봐야지|본다|싶\p{L}*|않\p{L}*|있기|있다|있을\p{L}*|말고|말기)$/u;
 const MOST = 6, EASY = 6.5;
-const clings = (word: string, next: string) => CLINGS.test(word) || (/^[가-힣]$/u.test(word) && !LEANS.test(word)) || LEANS.test(next);
-
-/** Words that must stay on one line, held together: `held` stands where a line may not be broken. */
-export const together = (words: string, held: string): string => {
-  const parts = words.split(" ");
-  return parts.map((word, i) => i + 1 < parts.length ? word + (clings(word, parts[i + 1]!) ? held : " ") : word).join("");
-};
-
 /** The line in phrases of about one breath, six at most. One word is one phrase, and so is a short line. */
 export function phrasesOf(words: string): string[] {
   const groups = together(words, "\u0001").split(" ").map(one => one.replaceAll("\u0001", " "));

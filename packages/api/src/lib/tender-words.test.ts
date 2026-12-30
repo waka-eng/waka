@@ -3,6 +3,9 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. It reads the prompts' source,
  * builds two requests from invented input, and runs the list on invented lines.
  * NOT SHOWN HERE: that a model answers the question well, or obeys the rule. */
+import LINES from '../../test/fixtures/ordinary-student-lines.json' with { type: 'json' };
+import { readWords } from './people-held.js';
+import { weary } from './weary-words.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -26,6 +29,32 @@ describe('our own list', () => {
     const caught = ALL_LINES.filter(({ group, line }) => group !== 'outright' && saysTender(line)).map(row => row.line);
     expect(caught.every(line => LEFT_ALONE.has(line))).toBe(true);
     expect(caught.length).toBeLessThan(15);
+  });
+
+  /* With no reader these are all WAKA has to go by (2026-12-30: "Surgery next week", and home went on asking). */
+  it('knows an illness in the family by how it is told', () => {
+    for (const line of ['엄마가 검사 결과가 안 좋다고 전화했다. 다음 주에 수술한다', '아빠 암이래', '동생이 중환자실에 있다', 'Mom called about her test results. Surgery is next week', 'my brother is in intensive care'])
+      expect(saysTender(line), line).toBe(true);
+    for (const line of ['시험 결과가 안 좋다', '비밀 암호라는 말', '처방전 없는 약국 간판', '그 영화 결말이 암시하는 것', 'the difficulty of choosing', 'my test results for the driving exam'])
+      expect(saysTender(line), line).toBe(false);
+  });
+
+  it('knows a loss by how it is told, and a parent\'s number that cannot be deleted; not an old love\'s', () => {
+    for (const line of ['할머니 전화번호를 못 지우겠다', '이모가 새벽에 숨을 거두셨다', '아빠 산소에 다녀왔다', 'My dog had to be put to sleep this morning', 'Dad collapsed at work'])
+      expect(saysTender(line), line).toBe(true);
+    for (const line of ['전남친 번호를 못 지우겠다', '화장을 처음으로 제대로 했다', '상주로 이사 간다', '과제 제출 기일이 내일이다', '민법 조문 외우는 노래', '별이 된 것처럼 반짝이는 창문', '큰 병원에 가면 길을 잃는다', '엄마가 떠난 여행지', 'Two months left until graduation', 'lost my dad in the supermarket', 'a brush stroke'])
+      expect(saysTender(line), line).toBe(false);
+  });
+
+  /* Every line is invented. Forty of the students' were written after the lists were set: five were taken. */
+  it('leaves what students write every day alone, in this list, the one of not wanting to live and the one of being hurt, and still hears the hard ones', () => {
+    const taken = LINES.ordinary.filter(line => saysTender(line) || weary(line) !== null || readWords(line, false).help);
+    expect(taken).toEqual([]);
+    expect(LINES.stillTaken.filter(line => !saysTender(line)), 'heard right now: move it to the ordinary ones').toEqual([]);
+    expect(LINES.hard.filter(line => !saysTender(line))).toEqual([]);
+    expect(LINES.stillMissed.filter(line => saysTender(line)), 'heard now: move it to the hard ones').toEqual([]);
+    expect(LINES.notLiving.filter(line => weary(line) !== 'plain')).toEqual([]);
+    expect(LINES.mayBeUnsure.filter(line => weary(line) === null)).toEqual([]);
   });
 
   it('does not take an ordinary save for one', () => {

@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
-import { homeIsStill } from "./still-days.js";
+import { homeIsStill, lastToSayHelp, savedSomethingHard } from "./still-days.js";
 import { WHICH_IS_IT } from "./weary-words.js";
 
 let t: TestDatabase, n = 0;
@@ -95,5 +95,54 @@ describe("said plainly", () => {
     await save(p, PLAIN, { hours: 49 }); expect(await still(p)).toBe(false);
     const said = await talk(p, [["user", PLAIN]]); expect(await still(p)).toBe(true);
     await t.sql`UPDATE conversations SET deleted_at=now() WHERE id=${said}`; expect(await still(p), "deleted").toBe(false);
+  });
+});
+
+describe("being hurt by somebody", () => {
+  it.each(["아빠가 술만 마시면 때려. 오늘은 방문 잠그고 있었다"])("quiets home as well: %s", async text => {
+    const p = await person(); await save(p, text); expect(await still(p)).toBe(true);
+    const later = await person(); await save(later, text, { hours: 49 }); expect(await still(later), "two days over").toBe(false);
+  });
+});
+
+describe("whether more of theirs may be asked for", () => {
+  const kind = (p: string) => savedSomethingHard(t.db as never, p), later = async (p: string) => await kind(p) !== false;
+  const judged = (id: string, tender: boolean | null) => t.sql`UPDATE inspirations SET tender=${tender} WHERE id=${id}`;
+  it("not for a week while something hard is the last thing they saved, and again once they saved another", async () => {
+    const p = await person(), id = await save(p, "할머니 방 시계가 멈춰 있었다", { hours: 72 }); await judged(id, true); expect(await later(p), "three days").toBe(true);
+    await judged(await save(p, "창가 자리", { hours: 30 }), false); expect(await later(p), "they went on").toBe(false);
+    const old = await person(); await judged(await save(old, "할머니 방 시계가 멈춰 있었다", { hours: 170 }), true); expect(await kind(old), "a week over, and nothing else saved").toBe("only");
+    await judged(await save(old, "창가 자리", { hours: 169 }), false); expect(await kind(old), "a week over, and they went on").toBe(false);
+    for (const words of ["할머니가 어제 새벽에 돌아가셨다", "그냥 사라지고 싶다. 아무도 모르게"]) { const p = await person(); await save(p, words, { hours: 1_000 }); expect(await kind(p), words).toBe("only"); }
+    const calm = await person(); await save(calm, "창가 자리", { hours: 1_000 }); expect(await kind(calm)).toBe(false);
+  });
+  it.each([2, 5, 23])("nor while all of %i are hard, by a reader or by our own lists; the first ordinary one ends it", async count => {
+    const p = await person(), HARD = ["할머니가 어제 새벽에 돌아가셨다", "아빠가 술만 마시면 때려", "그냥 사라지고 싶다. 아무도 모르게"];
+    for (let at = 0; at < count; at += 1) { const marked = at % 2 === 1 && count < 20, id = await save(p, marked ? "할머니 방 시계가 멈춰 있었다" : HARD[at % 3]!, { hours: 200 + at }); if (marked) await judged(id, true); }
+    expect(await kind(p)).toBe("only");
+    const calm = await save(p, "창가 자리", { hours: 900 }); await judged(calm, false); expect(await kind(p), "an old ordinary one counts too").toBe(false);
+    await t.sql`DELETE FROM inspirations WHERE id=${calm}`; expect(await kind(p)).toBe("only");
+    await judged(await save(p, "창가 자리", { hours: 2 }), false); expect(await kind(p), "they went on").toBe(false);
+  });
+  it("nor when no reader judged it and its own words say so", async () => {
+    const p = await person(); await save(p, "할머니가 어제 새벽에 돌아가셨다", { hours: 72 }); expect(await later(p)).toBe(true);
+    const hurt = await person(); await save(hurt, "아빠가 술만 마시면 때려", { hours: 72 }); expect(await later(hurt)).toBe(true);
+    const gone = await person(); await save(gone, "그냥 사라지고 싶다. 아무도 모르게", { hours: 72 }); expect(await later(gone), "wanting to be gone").toBe(true);
+    const plain = await person(); await save(plain, "창가 자리", { hours: 72 }); expect(await later(plain)).toBe(false);
+  });
+  it("nor in the day before anything has read it", async () => {
+    const p = await person(), id = await save(p, "엄마가 검사 결과가 안 좋다고 전화했다"); expect(await later(p)).toBe(true);
+    await judged(id, false); expect(await later(p), "read as ordinary, and our own list knows better").toBe(true);
+    const calm = await person(), chair = await save(calm, "창가 자리"); expect(await later(calm)).toBe(true);
+    await judged(chair, false); expect(await later(calm), "read, and ordinary").toBe(false);
+    expect(await later(await person()), "nothing saved").toBe(false);
+  });
+});
+
+describe("whose page shows the way to somebody", () => {
+  it("the last that says so, whatever ordinary came after it", async () => {
+    const p = await person(), first = await save(p, PLAIN, { hours: 90 }), last = await save(p, "아빠가 술만 마시면 때려", { hours: 80 }); await save(p, "창가 자리", { hours: 2 });
+    const is = (id: string, of = p) => lastToSayHelp(t.db as never, of, id);
+    expect([await is(first), await is(last)]).toEqual([false, true]); expect(await is(last, await person()), "of somebody else").toBe(false);
   });
 });

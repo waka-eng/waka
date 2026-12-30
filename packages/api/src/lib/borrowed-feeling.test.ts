@@ -7,9 +7,11 @@
  * live writer does with its new instruction. */
 import { describe, expect, it } from 'vitest';
 
+import { FRESH_EN, FRESH_KO } from '../../test/fixtures/says-more-fresh.js';
+import { HONEST_BAD, HONEST_GOOD } from '../../test/fixtures/says-more-honest.js';
 import { SAYS_MORE_PAIRS } from '../../test/fixtures/says-more-pairs.js';
 import { buildSaveReactionRequest, HUNCH_SYSTEM_INSTRUCTION, SAVE_REACTION_SYSTEM_INSTRUCTION } from '../queue/gemini.js';
-import { borrowsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
+import { borrowsFeeling, claimsFeeling, lendsFeeling, MAY_CLAIM_FEELING, onlyAlike, pointsAtText } from './borrowed-feeling.js';
 import { lineBarFeedback, lineBarIssue, LINE_BAR_RULES } from './line-bar.js';
 import { judgeSaveLink } from './save-link.js';
 import type { SaveMaterial } from './save-material.js';
@@ -58,9 +60,36 @@ describe('wordings nobody tuned it on first', () => {
     'Maybe the fear after graduation needs a first step as small as tying your shoes.', 'Running does not carry the worry graduation does, so maybe start with a run and decide after.',
     'You could share the hope in the run with someone who is also graduating.', 'Running is not the same worry as graduation, so maybe start there.', 'The potter at her kiln and the baker at the ovens both work while others sleep.',
   ])('lets %s stand', (line) => { expect([borrowsFeeling(line, [RUN_EN, AFTER_EN]), onlyAlike(line), pointsAtText(line)]).toEqual([false, false, false]); });
-  it('what it does not catch, so nobody thinks it does', () => {
-    expect(borrowsFeeling('졸업 뒤가 두려운 마음이 달리기 글에도 그대로 있어요.', [RUN, AFTER])).toBe(false);
-    expect(borrowsFeeling('The run is scared of the same thing your graduation is.', [RUN_EN, AFTER_EN])).toBe(false);
+  it('the looser wordings, not caught before 2026-12-30', () => {
+    expect(borrowsFeeling('졸업 뒤가 두려운 마음이 달리기 글에도 그대로 있어요.', [RUN, AFTER])).toBe(true);
+    expect(borrowsFeeling('The run is scared of the same thing your graduation is.', [RUN_EN, AFTER_EN])).toBe(true);
+  });
+  it.each([FRESH_KO, FRESH_EN])('a set written before they were looked for: every untrue one is caught, no honest one is', ({ plain, felt, bad, good }) => {
+    for (const line of bad) expect(borrowsFeeling(line, [plain, felt]), line).toBe(true);
+    for (const line of good) expect([borrowsFeeling(line, [plain, felt]), onlyAlike(line), pointsAtText(line)], line).toEqual([false, false, false]);
+    /* Both do feel it: nothing is given to either. */
+    for (const line of bad) expect(borrowsFeeling(line, [felt, felt]), line).toBe(false);
+  });
+  it('a set written before the check was eased: a stored line that lends a feeling is taken back, an honest one never is', () => {
+    for (const { line, of } of HONEST_BAD) expect([lendsFeeling(line, of), borrowsFeeling(line, of)], line).toEqual([true, true]);
+    for (const { line, of } of HONEST_GOOD) expect(lendsFeeling(line, of), line).toBe(false);
+  });
+  it('where neither names the feeling a new line is asked for again and a stored one stays', () => {
+    const line = '아버지 외투랑 빈 의자가 같은 슬픔을 말해요', of = ['아버지 외투가 아직 현관에 걸려 있다', '저녁마다 의자 하나가 비어 있다'];
+    expect([borrowsFeeling(line, of), lendsFeeling(line, of)]).toEqual([true, false]);
+    expect(lendsFeeling(line, [of[0]!, '아버지가 없어서 슬프다'])).toBe(true);
+  });
+  it.each(['같은 바람이 두 곳에서 불었네요.', '걱정이 닮은 게 아니라 준비하는 방식이 닮았어요.', 'Both hope for rain, and each fears the wind.', 'They mirror a feeling you wrote down in June.',
+    '면접과 달리기는 불안이 같다고 말하기 어려워요.', 'Both keep time, and only one of them carries guilt.', 'The log could hold the worry for you: write the rent in it.'])('lets %s stand, new or stored', line => {
+    for (const of of [[AFTER, RUN], [AFTER_EN, RUN_EN], ['', '']]) expect([borrowsFeeling(line, of), lendsFeeling(line, of)]).toEqual([false, false]);
+  });
+  it('asked as a guess it is still said: 같은 걱정이지 않을까요', () => { expect(borrowsFeeling('달리기도 졸업도 같은 걱정이지 않을까요?', [RUN, AFTER])).toBe(true); });
+  it('the database asks for the words of every line that may need them', () => {
+    const may = new RegExp(MAY_CLAIM_FEELING, 'iu');
+    const lines = [...HONEST_BAD.map(row => row.line), ...HONEST_GOOD.map(row => row.line), ...FRESH_KO.bad, ...FRESH_EN.bad, ...SAYS_MORE_PAIRS.flatMap(pair => [...pair.alike.map(row => row.line), pair.link, ...pair.good])];
+    const claiming = lines.filter(claimsFeeling);
+    expect(claiming.length).toBeGreaterThan(15);
+    for (const line of claiming) expect(may.test(line), line).toBe(true);
   });
 });
 

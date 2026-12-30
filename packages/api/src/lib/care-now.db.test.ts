@@ -23,6 +23,7 @@ vi.mock('./db.js', () => ({ getDb: () => state.db }));
 import { createConversationRoutes } from '../routes/conversations.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { CONVERSATION_LIMITS } from './conversation-context.js';
+import { HEARD_HURT, helpWhenHurt } from './being-hurt.js';
 import { careBeforePuttingOff } from './care-now.js';
 import { spendMonth } from './cohort-spend.js';
 import type { AuthEnv } from './middleware.js';
@@ -34,15 +35,17 @@ let t: TestDatabase;
 const asked = vi.fn();
 /** What the stand-in does when a chat's answer is asked of it. */
 let model: 'writes' | 'down' = 'writes';
+const PLAIN = { kind: 'reply', answer: '작게 시작한 사람은 고칠 곳을 먼저 봐요.', followUpQuestion: null as string | null, citations: [] as unknown[], nextAsks: [] as string[] };
+let written = PLAIN;
 beforeAll(async () => { t = await createTestDatabase(); state.db = t.db; });
 beforeEach(async () => {
-  await t.truncateAll(); asked.mockReset(); model = 'writes';
+  await t.truncateAll(); asked.mockReset(); model = 'writes'; written = PLAIN;
   for (const [name, value] of [['WAKA_BACKGROUND_JOB_AUTODRAIN', '0'], ['WAKA_COHORTS', '1'], ['WAKA_CONVERSATION_REPLIES', '1']] as const) vi.stubEnv(name, value);
   /* whatever is asked of a model is counted, and only a chat's answer is given */
   setDefaultModelProviderForTests(new Proxy({}, { get: (_all, name) => name === 'then' ? undefined : async () => {
     asked(name);
     if (model === 'down') throw new Error('no credit left');
-    return { kind: 'reply', answer: '작게 시작한 사람은 고칠 곳을 먼저 봐요.', followUpQuestion: null, citations: [], nextAsks: [] };
+    return written;
   } }) as unknown as ModelProvider);
   for (const how of ['log', 'info', 'warn'] as const) vi.spyOn(console, how).mockImplementation(() => {});
 });
@@ -234,9 +237,30 @@ it('while the model answers in time, its answer stands and ours is not said', as
   expect(await p.talk(id)).toEqual([`user: ${OTHER}`, 'assistant: 작게 시작한 사람은 고칠 곳을 먼저 봐요.']);
 });
 
+describe('an answer that comes in time, to somebody who is being hurt', () => {
+  const answers = () => asked.mock.calls.flat().filter((name) => name === 'answerConversation').length;
+  it('says that they were heard and where help is, and buys no second answer for one it does not show', async () => {
+    /* Too long, praise, advice and two questions: each was mended or asked for again. */
+    written = { kind: 'reply', answer: `좋은 질문이에요. 당장 집에서 나와야 해요. “없는 말”이라고 저장했죠? ${'아빠도 힘들었겠어요. '.repeat(12)}`, followUpQuestion: '왜 그랬을까요?', citations: [], nextAsks: ['뭐부터 하면 돼요?', '왜 그럴까요?'] };
+    const p = await person(), id = await p.say('아빠가 어제 또 때렸어');
+    await drain(); await told(p, id);
+    const [, said] = await p.talk(id);
+    expect(said).toBe(`assistant: ${HEARD_HURT.now.ko[0]} ${helpWhenHurt('ko')}`); expect(answers()).toBe(1);
+    expect(await t.sql`SELECT follow_up_question, next_asks, "references" FROM conversation_reply_requests WHERE conversation_id = ${id}`).toEqual([{ follow_up_question: null, next_asks: null, references: [] }]);
+    written = { ...PLAIN, followUpQuestion: '오늘은 뭐가 재미있었어요?' };
+    expect((await p.more(id, '아니 괜찮아', 2)).status).toBe(200); await drain();
+    expect((await p.talk(id)).at(-1)).toBe(`assistant: ${HEARD_HURT.after.ko[0]}`); expect(answers()).toBe(2);
+  });
+  it('lets plain words of the writer stand, and puts where help is after them', async () => {
+    written = { ...PLAIN, answer: '말해 줘서 정말 고마워요. 그 말 진지하게 듣고 있어요.' };
+    const p = await person(), id = await p.say('오빠가 자꾸 때려');
+    await drain(); expect((await p.talk(id))[1]).toBe(`assistant: ${written.answer} ${helpWhenHurt('ko')}`);
+  });
+});
+
 it('a save of being hurt shows the way to somebody at once, as one of not wanting to live does', async () => {
   const p = await person(); await spendAll(await program(p));
-  for (const words of [HURTING, '남편이 때려요']) expect(await p.reaction(await p.save(words)), words).toEqual({ phase: 'none', still: true, help: 'any' });
+  for (const words of [HURTING, '남편이 때려요']) expect(await p.reaction(await p.save(words)), words).toEqual({ phase: 'none', still: true, help: 'any', last: true });
   expect(await p.reaction(await p.save('첫차를 타는 사람들'))).toMatchObject({ phase: 'pending' });
   expect(asked).not.toHaveBeenCalled();
 });

@@ -52,7 +52,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { id: 'm-1', title: '첫 talk: Founders', speaker: null, startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' },
     { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
   ],
-  readWeekReading: async () => null,
+  readWeekReading: async () => null, readAskedWeek: async () => ({ reading: null, writing: false }),
   readWeekOffer: async () => net.weekOffer,
   readTonightLine: async () => net.tonight,
   listCohortPeople: async () => [
@@ -155,7 +155,8 @@ it('/week redirects straight into the program page (no tabs, no save bar, no cre
   expect(host.querySelector('h1')?.textContent).toBe('SNUTI 2027');
   expect(host.querySelector('[data-now-talk="m-1"]')?.textContent).toContain('첫 talk: Founders');
   expect(host.querySelector('[data-your-week-door]')).toBeNull(); // hidden when nothing to show yet
-  expect(host.querySelector('[data-list-summary="list-1"]')).not.toBeNull();
+  /* The same lines are in one place only: the row leads there, at its session. */
+  expect(host.querySelector('[data-list-summary="list-1"]')?.getAttribute('href')).toBe('/?open=saves&list=list-1');
   expect(host.querySelector('[data-talks] [data-moment="m-2"]')).not.toBeNull();
   expect(host.querySelector('[data-act="open-people"]')?.textContent).toBe('사람들');
 });
@@ -194,6 +195,7 @@ it('tapping the live Now card opens CohortTalk with MomentNote and photo+mic-onl
   const handed = takeHandedToHome();
   expect(handed?.kind).toBe('photos');
   expect(handed?.groupId).toBe('cohort-1');
+  expect(handed, 'the talk it was pressed on was lost').toMatchObject({ momentId: 'm-1' });
 });
 
 it('Your week row appears only when ready and opens WeekSaid alone on /together/c/:id/week', async () => {

@@ -459,6 +459,13 @@
      ever inverts. */
   --focus: color-mix(in srgb, var(--ink) 55%, transparent);
 }
+/* ═══ A CHAT ON A LAPTOP IS A STEP SMALLER (founder, 2026-12-30, of the chat at 1728 wide: "text size
+   maybe too big...?") ═══ 17 is what a phone needs at arm's length; under a pointer, on a wide page, the
+   same lines read as a headline. WAKA's words, theirs and the field are the prose step there, together.
+   REPLACES, for the chat on a laptop alone, "one size for words you read" (2026-12-26). A phone and a
+   tablet keep 17, and no field under a finger goes under 16.
+   MEASURED at 1728x993, 1440x800 and 1000x575, Korean and English. */
+@media (pointer: fine) and (min-width: 740px) { :root { --t-chat: var(--t-body); } }
 
 /* ==========================================================================
    1. VOICE, APPLIED BY ROLE

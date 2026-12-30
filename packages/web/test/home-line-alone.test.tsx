@@ -110,7 +110,7 @@ it('the top of mind stands alone, however long home is left; a press opens its p
     expect(tiles(), 'the press opened them under the bubble too').toEqual([]);
     /* in the order they were lived, a light between */
     expect(theirWords()).toEqual([['founders', B], ['six', A]]);
-    expect(page()!.querySelectorAll('.waka-line-light')).toHaveLength(1);
+    expect(page()!.querySelectorAll('.waka-line-from')).toHaveLength(2);
     expect([...page()!.querySelectorAll('.waka-lit')].map(mark => mark.textContent), 'the words the two saves share are not lit').toEqual(['evenings', 'evenings']);
     expect(page()!.querySelector('.waka-line-said')?.textContent).toBe('You ask for evenings nobody can touch.');
     expect(page()!.textContent, 'a count or a label rides with the pair').not.toMatch(/\d+ (shared|words)|shared|in common|based on/i);

@@ -17,7 +17,10 @@
  * clock: the same words in give the same verdict out.
  */
 import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean, wordsFrom } from './save-reaction-gates.js';
+import { borrowsFeeling } from './borrowed-feeling.js';
 import { askedWhich, FIRST_119, FIRST_EMERGENCY, hurtJustNow, LINE_109, LINE_109_IF, LINE_ABROAD, mayStand, standingWords, WHICH_IS_IT, wearyTalk } from './weary-words.js';
+import { answerWhenHurt, helpNotSaid, hurtStands, namesDanger, nothingTold, saysBeingHurt } from './being-hurt.js';
+import { HURT_HELP } from './hurt-help.js';
 import { askedLast, heavyTalk, openingWords, turnMove, wakaSaid } from './conversation-turn.js';
 import { addressesIn, hideAddressStops, madeUpAddress, showAddressStops } from './made-up-address.js';
 import type { ConversationOpenerInput, ConversationOpenerResult, ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
@@ -36,7 +39,7 @@ export const REPLY_LIMITS = {
 export const OPENER_LIMITS = { words: 22, koreanCharacters: 64, detailMin: 2, detailMax: 60 } as const;
 
 export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | 'only_asks' | 'asks_again' | 'will_not_end' | 'same_opening' | 'address' | 'other_language' | EmptySentence;
-export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape' | 'address';
+export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape' | 'address' | 'borrowed_feeling';
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const HANGUL = /[가-힣]/gu;
@@ -342,7 +345,12 @@ export function mendAtOnce(result: ConversationReplyResult, problems: readonly R
    Null: this is a talk like any other. */
 const inKorean = (input: Pick<ConversationReplyInput, 'history'>) => { for (const row of [...input.history].reverse()) if (row.role === 'user') { if (/[가-힣ㄱ-ㅎ]/u.test(row.content)) return 'ko' as const; if (/[a-z]/iu.test(row.content)) return 'en' as const; } return 'en' as const; };
 export function setAside(reply: ConversationReplyResult | null, input: ConversationReplyInput): ConversationReplyResult | null {
-  const stands = wearyTalk(input.history, input.opened), level = stands ?? (reply?.kind === 'care' ? 'unsure' as const : null);
+  const worn = wearyTalk(input.history, input.opened), latest = input.history.filter(row => row.role === 'user').at(-1)?.content ?? '', hurtNow = saysBeingHurt(latest);
+  /* Being hurt, and words that may mean everything, in one talk: in doubt it is plain. Asking which it is has no place there. */
+  const hurt = hurtStands(input.history), stands = worn === 'unsure' && hurt.at ? 'plain' as const : worn;
+  /* Somebody is hurting them (`being-hurt.ts`), whatever else the writer heard. */
+  if (!stands && hurt.at) return { kind: 'care', answer: answerWhenHurt(hurt, reply ? replySentences(`${reply.answer} ${reply.followUpQuestion ?? ''}`) : [], latest, input.history.filter(row => row.role === 'assistant').map(row => row.content), inKorean(input)), followUpQuestion: null, nextAsks: [], citations: [] };
+  const level = stands ?? (reply?.kind === 'care' ? 'unsure' as const : null);
   if (!level) return null;
   const tongue = inKorean(input), waka = input.history.filter(row => row.role === 'assistant').map(row => row.content);
   /* Asked once and answered with a thing: heard again by the writer alone, it is not asked again. */
@@ -356,7 +364,10 @@ export function setAside(reply: ConversationReplyResult | null, input: Conversat
   const at119 = all.search(/(?<!\d)119(?!\d)/u), at109 = all.search(/(?<!\d)109(?!\d)/u);
   const now = input.history.filter(row => row.role === 'user').slice(-2).some(row => hurtJustNow(row.content))
     && (tongue === 'ko' ? at119 < 0 || at109 >= 0 && at109 < at119 : !/emergency|\b(?:911|999|112|000)\b/iu.test(all.slice(0, 120)));
-  return { kind: 'care', answer: [...(now ? [tongue === 'ko' ? FIRST_119 : FIRST_EMERGENCY] : []), ...said, ...(asks ? [which] : []), ...help].join(' '), followUpQuestion: null, nextAsks: [], citations: [] };
+  const answer = [...(hurt.danger ? [HURT_HELP.danger[tongue]] : now ? [tongue === 'ko' ? FIRST_119 : FIRST_EMERGENCY] : []), ...said, ...(asks ? [which] : []), ...help].join(' ');
+  /* Said in a talk where somebody hurts them: "벨트 풀었어" is danger that no list hears, and 109 is not whom to call. */
+  const line = hurt.told && !hurtNow && !asks && (hurt.near || !nothingTold(latest)) && !namesDanger(answer, tongue) ? [HURT_HELP.ifDanger[tongue]] : [];
+  return { kind: 'care', answer: [answer, ...(hurtNow ? helpNotSaid(answer, tongue) : line)].join(' '), followUpQuestion: null, nextAsks: [], citations: [] };
 }
 
 /* ═══ THE OPENING QUESTION ═══════════════════════════════════════════════ */
@@ -383,6 +394,7 @@ export function gateConversationOpener(result: ConversationOpenerResult, input: 
   if (ABOUT_THE_APP.test(question)) problems.push('about_the_app');
   if (FORMAL_KO.test(question)) problems.push('formal');
   if (madeUpAddress(question, [ground])) problems.push('address');
+  if (borrowsFeeling(question, input.saves.map(save => save.text))) problems.push('borrowed_feeling');
   /* A detail counts when it is in its save AND in the question, word for word. */
   const asked = fold(question), saveNumbers: number[] = [];
   for (const row of result.details ?? []) {
@@ -413,6 +425,7 @@ export function openerRepairLines(problems: readonly OpenerProblem[]): string[] 
     formal: 'It used formal 합니다 endings. Use polite 해요 endings.',
     shape: 'It was not a usable question.',
     address: 'It carried a web or mail address they never saved. Leave it out.',
+    borrowed_feeling: 'It gave a save a feeling that nothing in that save shows. Leave the feeling where it is said.',
   };
   return problems.map(problem => says[problem]);
 }

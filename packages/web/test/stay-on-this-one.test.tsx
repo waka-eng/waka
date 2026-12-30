@@ -6,7 +6,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): each source is the server's word, so it is given and
  * then changed by hand: `lib/data` (the reading and its next version), `lib/api` (the
- * patterns, the pair, what is said of a save, introductions, the guess),
+ * patterns, the pair, what is said of a save, introductions, the guess, whether a save arrived),
  * `lib/api/principles`, `lib/season-film`, `lib/last-night`, `lib/notices` and
  * `useBroadcastFeed` of `lib/use-together-door`. `lib/api/top-of-mind` records the one
  * request a face makes. `lib/auth-context` is a signed-in owner, through
@@ -18,22 +18,28 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, closeOverlay, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { keptOrder } from '../src/lib/stay-on-line';
+import { keepTyped } from '../src/lib/typed-answers';
 import { forgetStill, heardStill } from '../src/lib/still-days';
 import { reactToLine } from '../src/lib/api/top-of-mind';
 import { ApiError } from '../src/lib/api/http';
+import en from '../src/lib/i18n/messages/en-US.json';
+import { createRoot } from 'react-dom/client';
+import { useAuthoredSave } from '../src/lib/use-authored-save';
+import { invalidateSourceRequest } from '../src/lib/inspiration-snapshots';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 5 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
-const HAS = vi.hoisted(() => ({ standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, deleted: [] as string[], version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
+const HAS = vi.hoisted(() => ({ verdict: null as Promise<unknown> | null, standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, delay: 0, deleted: [] as string[], sent: Promise.resolve(null) as Promise<unknown>, version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
   film: false, night: null as unknown, notices: false, shared: [] as unknown[] }));
 const reading = vi.hoisted(() => () => ({ id: `r${HAS.version}`, version: HAS.version, reason: 'initial', createdMs: Date.now(), supportChanged: HAS.changed, entries: HAS.rows }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   /* As the server does: of the lines that stand in from elsewhere it promises to name one, the one it is asked for by `stands`. */
-  loadTopOfMind: async (profile?: string) => { HAS.newest += 1; const now = reading(), { standingId } = await import('../src/lib/lines-read'), id = standingId(profile), named = id && HAS.standIns?.[id]; HAS.stands.push(id);
+  loadTopOfMind: async (profile?: string) => { HAS.newest += 1; if (HAS.delay) await new Promise(done => setTimeout(done, HAS.delay)); const now = reading(), { standingId } = await import('../src/lib/lines-read'), id = standingId(profile), named = id && HAS.standIns?.[id]; HAS.stands.push(id);
     return named ? { ...now, entries: (now.entries as Array<{ also?: unknown[] }>).map((one, index) => index ? one : { ...one, also: [named, ...(one.also ?? [])] }) } : now; }, loadTopOfMindVersion: async (id: string) => { HAS.asked.push(id); if (HAS.down) throw new Error('offline');
     return { ...reading(), id, ...(id === `r${HAS.version}` ? {} : { supportChanged: false, entries: HAS.before[id] ?? [] }) }; },
   loadInspiration: async (id: string) => { if (HAS.deleted.includes(id)) throw new ApiError({ status: 404, message: 'gone' }); return { id, preview: id, text: id, attachments: [], updatedMs: 1, capturedMs: 1 }; } }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-  fetchHunch: async () => null, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
+  fetchInspirationSaveRequest: () => HAS.sent, fetchInspiration: async (id: string) => ({ id, profileId: VIEWER_ID, text: 'A bench by the canal', kind: 'note', source: 'app', visibility: 'private', category: null, createdAt: new Date(Date.now()).toISOString(), updatedAt: new Date(Date.now()).toISOString(), attachments: [], reflections: [] }),
+  createFeedback: async () => HAS.verdict ?? {}, fetchHunch: async () => null, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
   fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => HAS.late, fetchSaveReaction: async () => HAS.says, markReactionSaid: async () => undefined }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: async () => ({ principles: HAS.principles, status: { phase: 'ready', eligible: false } }) }));
@@ -50,6 +56,8 @@ const at = '2026-10-01T00:00:00.000Z';
 const row = (id: string, body: string, sortOrder: number, more = {}) => ({ id, type: 'pattern', body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1, ...more });
 const A = 'You are after small rooms.', B = 'You trust whoever finishes early.', C = 'Who do you ring first when a day ends early?', NEW = 'You go the long way for a sound.';
 const three = () => [row('a', A, 0), row('b', B, 1), row('c', C, 2)];
+/** None of them asks, so there is room for what else does. */
+const two = () => three().slice(0, 2);
 const principle = (id: string, statement: string, more = {}) => ({ id, statement, statementRevision: '1', type: 'maxim', state: 'held', origin: 'minted', rank: 0, locked: false, heldSince: at, conflictsWithId: null, citedSignals: [], createdAt: at, ...more });
 const claim = (id: string, statement: string) => ({ id, statement, statementRevision: '1', status: 'emerging', confidence: 24, evidenceCount: 1, locked: false, unsupported: false, sharedGroupIds: [], lastEvidenceAt: at, createdAt: at, from: [] });
 const shared = (id: string, body: string) => ({ id, listId: 'l', listTitle: 'Talk', groupId: 'g', groupName: 'Tuesday group', position: 0, kind: 'text', body, secondaryText: null, attribution: null, url: null, revision: 1, saveTimes: 0, publishedAt: at, dismissedAt: null });
@@ -58,12 +66,14 @@ const pair = (n: number) => { const one = (id: string) => ({ id, words: `Words o
 
 let world: MountedWorld, later = 0;
 /** The mounted world has a clock of its own, which moves by frames: time spent waiting is added to it. */
-const mount = async () => { world = await mountWorld(FACTS); const now = Date.now; later = 0; Date.now = () => now() + later; };
+const mount = async (options: { comesBack?: boolean } = {}) => { world = await mountWorld(FACTS, options); const now = Date.now; later = 0; Date.now = () => now() + later; };
 const wait = (ms: number) => act(async () => { later += ms; await vi.advanceTimersByTimeAsync(Math.min(ms, 60_000)); });
 const settle = async (turns = 6, ms = 200) => { for (let turn = 0; turn < turns; turn += 1) { await world.step(60); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } };
 const dots = () => [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
+/** What the bubble says. The word on its corner is what THEY felt, and may come from another device. */
+const said = () => { const bubble = world.container.querySelector('.jar-char-bubble')?.cloneNode(true) as Element | undefined; bubble?.querySelector('.waka-felt')?.remove(); return bubble?.textContent ?? null; };
 const says = () => ({ dot: dots().findIndex(one => one.getAttribute('aria-current') === 'true'), of: dots().length,
-  label: world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent ?? null, words: world.container.querySelector('.jar-char-bubble')?.textContent ?? null });
+  label: world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent ?? null, words: said() });
 const press = async (dot: number) => { await act(async () => dots()[dot]!.click()); await settle(4); };
 const event = async (name: string, on: EventTarget = window) => act(async () => { on.dispatchEvent(new Event(name)); });
 const looksAway = async (ms: number) => { const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'), hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
@@ -79,7 +89,7 @@ const everythingLooksAgain = async () => {
 };
 beforeAll(() => { installCanvasStub(); setViewport(1728, 993); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.mocked(reactToLine).mockClear();
-  Object.assign(HAS, { standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
+  Object.assign(HAS, { verdict: null, delay: 0, standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
 afterEach(() => { world?.unmount(); vi.restoreAllMocks(); vi.useRealTimers(); });
 vi.setConfig({ testTimeout: 60_000 });
@@ -101,10 +111,10 @@ const CHANGES: Record<string, readonly [before: () => void, after: () => void]> 
   'another pattern is asked about': [() => { HAS.claims = [claim('c1', NEW)]; }, () => { HAS.claims = [claim('c2', 'You keep old tools.')]; }],
   'the principle it asks about is gone': [() => { HAS.principles = [principle('p1', NEW, { proposed: true, heldSince: null })]; }, () => { HAS.principles = []; }],
   'their principle of the day is gone': [() => { HAS.principles = [principle('p2', 'Finish one thing first.')]; }, () => { HAS.principles = []; }],
-  'the pair is another': [() => { HAS.pair = pair(1); }, () => { HAS.pair = pair(2); }],
-  'the pair is gone': [() => { HAS.pair = pair(1); }, () => { HAS.pair = null; }],
+  'the pair is another': [() => { HAS.rows = two(); HAS.pair = pair(1); }, () => { HAS.pair = pair(2); }],
+  'the pair is gone': [() => { HAS.rows = two(); HAS.pair = pair(1); }, () => { HAS.pair = null; }],
   'last night’s line is gone': [() => { HAS.night = { groupId: 'g', id: 'n1', body: 'You stayed until the lights went.', evening: '2026-10-01' }; }, () => { HAS.night = null; }],
-  'the offer to be told is over': [() => { HAS.notices = true; }, () => { HAS.notices = false; }],
+  'the offer to be told is over': [() => { HAS.rows = two(); HAS.notices = true; }, () => { HAS.notices = false; }],
   'the film is over': [() => { HAS.film = true; }, () => { HAS.film = false; }],
   'the film comes up': [() => {}, () => { HAS.film = true; }],
   'something comes in for a list': [() => {}, () => { HAS.shared = [shared('s1', 'A quiet hour before the day begins')]; }],
@@ -154,7 +164,7 @@ it('with nothing saved there is one line, and no dots', async () => {
 
 describe('held never beats', () => {
   it('a quiet day: what the server says no more is gone, with every dot that asks', async () => {
-    HAS.pair = pair(1); await mount(); await settle(12); await press(1);
+    HAS.rows = two(); HAS.pair = pair(1); await mount(); await settle(12); expect(dots()).toHaveLength(3); await press(1);
     lands([row('n', NEW, 0)]);
     await looksAway(31_000); await settle(4);
     expect(says().words, 'the server had not been heard, so this proves nothing').toContain(B);
@@ -164,11 +174,11 @@ describe('held never beats', () => {
     forgetStill();
   });
   it('their no: 아니야 stays to be taken back while they look at it, and is gone after a page, with the reading unchanged', async () => {
-    await mount(); await settle(12); await press(1);
+    await mount(); await settle(12); await press(1); await settle(6); /* the faces take no press while they come */
     vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
     const no = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-feel-one')].find(one => /^(No|Not)/i.test(one.textContent!.trim() || one.getAttribute('aria-label')!))!;
     expect(no, [...world.container.querySelectorAll('.waka-feel-one')].map(one => one.textContent).join()).toBeTruthy();
-    await act(async () => no.click()); await settle(8); expect(says().words).toContain(B);
+    await act(async () => no.click()); await settle(8); expect(says().words).toContain(B); expect(vi.mocked(reactToLine), 'the press never took').toHaveBeenCalled();
     await pressHomeBar(world.container, 'Inspirations'); await settle(3); await closeOverlay(world.container); await settle(4);
     for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); expect(says().words).not.toContain(B); }
   });
@@ -199,7 +209,7 @@ describe('what they did on another device', () => {
     await check(); expect(await all()).toEqual([A, C]);
   });
   it('a no pressed here is still there to take back after a check that leaves the line out', async () => {
-    await opens(1); vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
+    await opens(1); await settle(6); /* the faces take no press while they come */ vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
     await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one[data-feel="no"]')!.click()); await settle(6);
     HAS.rows = [row('a', A, 0), row('c', C, 1)]; await check(2);
     expect(sentence()).toBe(B); expect(world.container.querySelector('.waka-felt')).not.toBeNull();
@@ -236,7 +246,7 @@ describe('what they did on another device', () => {
     await opens(0); lands([row('n', NEW, 0)]); await looksAway(4 * 86_400_000); await settle(10); expect(sentence()).toBe(NEW);
   });
   it('a save deleted there takes the pair it stood in with it', async () => {
-    HAS.pair = pair(1); await opens(3); expect(says().words).toContain('Words of own-1');
+    HAS.pair = pair(1); await opens(2, two()); expect(says().words).toContain('Words of own-1');
     HAS.deleted = ['other-1']; HAS.pair = null; await everythingLooksAgain();
     for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); expect(says().words).not.toContain('Words of o'); }
   });
@@ -273,5 +283,190 @@ describe('what they did on another device', () => {
   it('one that stands first stays, with a newest answer that has no line to carry it', async () => {
     await opens(0, [row('q', ASKS, 0, states), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(sentence()).toBe(PATTERN);
     lands([]); await comesBack(); expect(sentence()).toBe(PATTERN);
+  });
+  const behindIt = (saves: unknown[]) => [row('a', A, 0, { ...moved, also: [{ entryId: 'e1', text: EARLIER, groundSaves: saves }] }), row('c', C, 1)];
+  const save = (inspirationId: string) => ({ inspirationId, preview: 'Something', quote: null, attachments: [], savedAt: at });
+  it('something else under the reading lost its support: the stand-in they read stays', async () => {
+    await opens(0, behindIt([save('kept-3')])); await reads(EARLIER); HAS.changed = true; HAS.rows = [row('a', A, 0, moved)];
+    await comesBack(); expect(sentence()).toBe(EARLIER);
+  });
+  it('what the stand-in itself rests on was deleted: it goes', async () => {
+    await opens(0, behindIt([save('kept-3')])); await reads(EARLIER); HAS.changed = true; HAS.deleted = ['kept-3']; HAS.rows = [row('a', A, 0, moved)];
+    await comesBack(); expect(world.container.textContent).not.toContain(EARLIER);
+  });
+  it('one that stands first in another language than the newest reading is not named, and stays', async () => {
+    HAS.standIns = {}; await opens(0, [row('q', ASKS, 0, states), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(sentence()).toBe(PATTERN);
+    lands([row('n', '먼 길로 돌아가며 소리를 듣네요.', 0), row('q3', '어느 문으로 들어갈까요?', 1)]); await comesBack(); expect(HAS.stands.at(-1)).toBe('s1'); expect(sentence()).toBe(PATTERN);
+  });
+});
+
+/* A few pages have an address of their own, and home is gone while they are open: coming back opened on the first line. */
+describe('back from a page that took the place of home (/together, /lists, /days, /card)', () => {
+  const back = async (there: () => void = () => undefined) => { world.unmount(); await wait(20_000); there(); await mount({ comesBack: true }); await settle(12); };
+  it.each([0, 1, 2])('dot %i is the one that stood, with its words, its label and its place', async dot => {
+    await mount(); await settle(12); await press(dot); const stood = says();
+    await back(); expect(says()).toEqual(stood);
+  });
+  it('a newer reading came in between: the same, and what is new comes when they press', async () => {
+    await mount(); await settle(12); await press(1); const stood = says(); lands([row('n', NEW, 0), row('m', C, 1)]);
+    await back(); expect(says()).toEqual(stood);
+    await press(0); expect(says().words).toContain(A); const all: string[] = []; for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); all.push(says().words!); }
+    expect(all.join()).toContain(NEW);
+  });
+  it('the pair they were at', async () => {
+    HAS.rows = two(); HAS.pair = pair(1); await mount(); await settle(12); await press(dots().length - 1); const stood = says(); expect(stood.words).toContain('Words of own-1');
+    HAS.pair = null; await back(); expect(says()).toEqual(stood);
+  });
+  it('what was said of a save', async () => {
+    HAS.late = { inspirationId: 'kept-2', text: 'Something 2', thought: 'A table keeps people late.' }; HAS.says = { phase: 'ready', outcome: null, link: null, thought: 'A table keeps people late.', ask: null };
+    await mount(); await settle(12); let at = 0; while (at < dots().length && !says().words!.includes('A table keeps')) { await press(at); at += 1; } const stood = says(); expect(stood.words).toContain('A table keeps');
+    HAS.late = null; await back(); expect(says()).toEqual(stood);
+  });
+  it('a no is not said again, and nor is what they took back elsewhere', async () => {
+    await mount(); await settle(12); await press(1); await settle(6);
+    vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
+    await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one[data-feel="no"]')!.click()); await settle(6); expect(vi.mocked(reactToLine)).toHaveBeenCalled();
+    HAS.rows = [row('a', A, 0)]; await back(); expect(says().words).toContain(A);
+    for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); expect(says().words).not.toContain(B); expect(says().words).not.toContain(C); }
+  });
+  it('a save made, changed or deleted there opens home anew', async () => {
+    await mount(); await settle(12); await press(1); lands([row('n', NEW, 0)]);
+    await back(() => invalidateSourceRequest('/api/inspirations/kept-1')); expect(says().words).toContain(NEW);
+  });
+  it('another day opens home anew', async () => {
+    await mount(); await settle(12); await press(1); lands([row('n', NEW, 0)]);
+    /* the world mounted again begins its clock again: they left it a day before */ later -= 86_400_000; await back();
+    expect(says().words).toContain(NEW);
+  });
+});
+
+const answers = () => vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date(Date.now()).toISOString(), days: [] }) as never);
+const to = async (words: string) => { for (let dot = 0; dot < dots().length && !says().words?.includes(words); dot += 1) await press(dot); expect(says().words).toContain(words); };
+/** Every sentence seen from the moment they are back; `there`: what happened meanwhile, heard only then. */
+const seenAfter = async (ms: number, there: () => void) => { const away = [vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'), vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)] as const;
+  await event('visibilitychange', document); await wait(ms); there(); away[0].mockReturnValue('visible'); away[1].mockReturnValue(false);
+  await event('visibilitychange', document); await event('focus'); return [...new Set([says().words ?? '', ...await seenIn(60, 100)])]; };
+/** Every sentence seen while this passes. */
+const seenIn = async (turns: number, ms = 500) => { const seen = new Set<string>(); for (let turn = 0; turn < turns; turn += 1) { await settle(1, ms); seen.add(says().words ?? ''); } return [...seen]; };
+
+/* What the review of 2026-12-30 found: four ways it still changed with no press. */
+describe('and not by itself either', () => {
+  /* a frame is a second of the clock on the wall here for each fifth of one that a wait takes: these are 0, 2, 5 and 25 seconds */
+  it.each([0, 400, 1_000, 5_000])('a later day come back to: one sentence and no second one, with the answer after %i ms', async delay => {
+    await mount(); await settle(10); const seen = await seenAfter(2 * 86_400_000, () => { lands([row('n', NEW, 0)]); HAS.delay = delay; });
+    expect(seen).toHaveLength(1);
+    const all: string[] = []; for (let dot = 0; dot < Math.max(1, dots().length); dot += 1) { if (dots().length) await press(dot); all.push(says().words!); } expect(all.join()).toContain(NEW);
+  });
+  it('they said no to a pattern and pressed on: the reading that brings waits for a press', async () => {
+    HAS.claims = [claim('c9', 'You keep old tools.')]; HAS.rows = [row('a', A, 0), row('b', B, 1)]; await mount(); await settle(10); await to('old tools');
+    const no = [...world.container.querySelectorAll('button')].find(one => one.textContent!.includes('Not really'))!; expect(no).toBeTruthy();
+    HAS.delay = 2_000; HAS.claims = []; lands([row('n', NEW, 0)]); await act(async () => no.click()); await settle(2);
+    await to(B); const seen = await seenIn(60); expect(seen).toHaveLength(1); expect(seen[0]).toContain(B);
+  });
+  it.each([['their principle of the day is gone', 'one thing first'], ['last night’s line is gone', 'lights went']] as const)('a face is given to it, and then %s: the words stay', async (what, words) => {
+    answers(); CHANGES[what]![0](); await mount(); await settle(10); await to(words); await settle(6);
+    await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one')!.click()); await settle(5); expect(vi.mocked(reactToLine)).toHaveBeenCalled(); const was = says();
+    CHANGES[what]![1](); await everythingLooksAgain(); expect(says().words).toBe(was.words);
+  });
+  it.each(['a dot is read', 'nothing is said'])('a save that set out before the page was closed is heard to have arrived, and %s', async how => {
+    let arrived!: (receipt: unknown) => void, sends!: ReturnType<typeof useAuthoredSave>; HAS.sent = new Promise(done => { arrived = done; });
+    const Page = () => { sends = useAuthoredSave({ scope: { accountId: 'owner', profileId: VIEWER_ID }, operation: 'inspiration', onResolved: () => undefined, onRemoved: () => undefined }); return null; };
+    const closed = createRoot(document.createElement('div')); await act(async () => closed.render(<Page />));
+    await act(async () => { expect(sends.start({ operation: 'inspiration', input: { text: 'A bench by the canal', visibility: 'private' } })).toBe(true); });
+    /* the server had taken it, and this device had heard so, when the page went */
+    const key = Object.keys(localStorage).find(one => one.includes(':pendingSave:'))!; await act(async () => closed.unmount());
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), acknowledged: { inspirationId: 'own-9', reflectionId: null, processing: null } }));
+    if (how === 'nothing is said') HAS.rows = [];
+    await mount(); await settle(10); if (how === 'a dot is read') await press(1); const was = says();
+    HAS.says = { phase: 'ready', outcome: null, link: null, thought: 'A table keeps people late.', ask: null };
+    await act(async () => arrived({ operation: 'inspiration', inspirationId: 'own-9', reflectionId: null, processing: null }));
+    if (how !== 'a dot is read') { await settle(1); expect(says().words).toContain('Saved'); return; }
+    const seen = await seenIn(20); expect(seen).toEqual([was.words]); expect(dots().length, 'it was never said').toBeGreaterThan(was.of); await to('A table keeps');
+  });
+  it('a save another tab is sending waits here too: that it waits is not said over what is read', async () => {
+    let sends!: ReturnType<typeof useAuthoredSave>; HAS.sent = new Promise(() => undefined);
+    await mount(); await settle(10); await press(1); const was = says();
+    const Page = () => { sends = useAuthoredSave({ scope: { accountId: 'owner', profileId: VIEWER_ID }, operation: 'inspiration', onResolved: () => undefined, onRemoved: () => undefined }); return null; };
+    const tab = createRoot(document.createElement('div')); await act(async () => tab.render(<Page />)); await act(async () => { sends.start({ operation: 'inspiration', input: { text: 'A bench by the canal', visibility: 'private' } }); });
+    await event('focus'); expect(await seenIn(20)).toEqual([was.words]); expect(Object.keys(localStorage).some(one => one.includes('utbox') || localStorage.getItem(one)!.includes('A bench by the canal')), 'it waits nowhere, so this proves nothing').toBe(true); await act(async () => tab.unmount());
+  });
+  it('a pattern comes to be asked about while they read a question of WAKA’s: the question stays, and nothing else asks', async () => {
+    await mount(); await settle(10); await to(C); const was = says(); HAS.claims = [claim('c9', 'You keep old tools.')]; await everythingLooksAgain();
+    expect(says().words).toBe(was.words); expect(world.container.textContent).not.toContain('old tools');
+  });
+});
+/* What they did is answered late, and they have pressed on by then. */
+describe('and not by a late answer to what they did before', () => {
+  const after = (ms: number) => new Promise(done => setTimeout(done, ms));
+  const button = (words: string) => [...world.container.querySelectorAll('button')].find(one => one.textContent!.includes(words))!;
+  it.each(['Yes', 'Not really', 'Not really, and a reading comes of it'])('%s', async how => {
+    HAS.claims = [claim('c9', 'You keep old tools.')]; HAS.rows = two(); await mount(); await settle(10); await to('old tools');
+    HAS.verdict = after(3_000).then(() => { HAS.claims = []; if (how.includes('comes')) lands([row('n', NEW, 0)]); return {}; });
+    await act(async () => button(how.split(',')[0]!).click()); await settle(1); await to(B); const was = says();
+    expect(await seenIn(80)).toEqual([was.words]);
+  });
+  it('what was half typed waits in the bar when its sentence is read late, and a press opens it', async () => {
+    keepTyped({ accountId: 'owner', profileId: VIEWER_ID }, 'save:kept-2', { text: 'Half of it' });
+    HAS.says = after(6_000).then(() => ({ phase: 'ready', outcome: null, link: null, thought: 'A table keeps people late.', ask: null }));
+    await mount(); await settle(8); await press(1); const was = says(); expect(await seenIn(60)).toEqual([was.words]);
+    const notice = button(en.worldAnswerKept); expect(notice, 'the words are nowhere').toBeTruthy();
+    await act(async () => notice.click()); await settle(4); expect(says().words).toContain('A table keeps people late.');
+    expect([...world.container.querySelectorAll<HTMLInputElement>('input, textarea')].map(one => one.value)).toContain('Half of it');
+  });
+});
+
+/* ONLY BY THEIR PRESS, WHATEVER THE CLOCK DOES. A day of WAKA's begins at four in the morning; it opens when they come
+   back to it on a later one and had not been with it for half an hour. */
+describe('by the clock', () => {
+  const HOUR = 3_600_000, zone = process.env.TZ;
+  afterEach(() => { process.env.TZ = zone; if (zone === undefined) delete process.env.TZ; });
+  /** Lets time pass until this o'clock, on a clock on the wall. */
+  const until = async (hour: number, minute: number) => { const now = new Date(Date.now()), then = new Date(now); then.setHours(hour, minute, 0, 0); if (then <= now) then.setDate(then.getDate() + 1); await wait(then.getTime() - now.getTime()); await settle(2); };
+  const reads = async (dot = 1) => { await press(dot); const was = says(); expect(was.words).toContain([A, B, C][dot]); return was; };
+
+  it('midnight, reading the second, one glance away, back on the first (founder: "아니 2번째꺼 이거 읽는데 자꾸 1번으로 넘어가ㅡㅡ 그러지마.")', async () => {
+    await mount(); await settle(10); await until(23, 58); await looksAway(1_000);
+    const was = await reads(); await wait(180_000); await looksAway(1_000); await settle(5); expect(says()).toEqual(was);
+  });
+  it('nothing begins at midnight: read for an hour over it, and then a glance away', async () => {
+    await mount(); await settle(10); await until(23, 20); await looksAway(1_000); const was = await reads(); lands([row('n', NEW, 0)]);
+    await until(0, 20); await looksAway(1_000); await settle(6); expect({ ...says(), of: 0 }).toEqual({ ...was, of: 0 });
+  });
+  it.each([[23, 59], [0, 1], [3, 59], [4, 1]])('at %i:%i, with a newer reading, a glance away and what was asked gone', async (hour, minute) => {
+    HAS.rows = two(); HAS.pair = pair(1); HAS.night = { groupId: 'g', id: 'n1', body: 'You stayed until the lights went.', evening: '2026-10-01' };
+    await mount(); await settle(10); await until(hour, minute); await to(B); const was = says();
+    lands([row('n', NEW, 0)]); HAS.pair = pair(2); HAS.night = null;
+    for (let turn = 0; turn < 3; turn += 1) { await wait(100_000); await looksAway(turn * 20_000 + 1_000); await event('focus'); await settle(4); expect({ ...says(), of: 0 }, `${new Date(Date.now())}`).toEqual({ ...was, of: 0 }); }
+  });
+  it('at 4:01 they press another dot of those that stood, and it says what it said', async () => {
+    await mount(); await settle(10); await reads(0); await press(2); const third = says(); await press(1); await until(3, 59); await press(1); lands([row('n', NEW, 0)]); await looksAway(1_000);
+    await wait(120_000); await settle(3); await press(2); expect(says().words).toBe(third.words);
+  });
+  it('a night on the desk with nothing pressed: it stands until they come back, and then the day opens', async () => {
+    await mount(); await settle(10); await until(23, 0); const was = await reads(); lands([row('n', NEW, 0)]);
+    for (const [hour, minute] of [[23, 59], [0, 1], [3, 59], [4, 1], [6, 0]] as const) { await until(hour, minute); await event('focus'); await settle(3); expect({ ...says(), of: 0 }).toEqual({ ...was, of: 0 }); }
+    await looksAway(1_000); await settle(8); expect(says().words).toContain(NEW);
+  });
+  it('asleep for a day: the lid opens on the same words, and the day opens once they have been away', async () => {
+    await mount(); await settle(10); const was = await reads(); lands([row('n', NEW, 0)]);
+    await wait(24 * HOUR); await event('online'); await event('focus'); await settle(6); expect({ ...says(), of: 0 }).toEqual({ ...was, of: 0 });
+    await looksAway(24 * HOUR); await settle(8); expect(says().words).toContain(NEW); const next = await seenIn(12); expect(next).toHaveLength(1);
+  });
+  it.each([['east, into another day', 'Asia/Seoul', 'Pacific/Auckland'], ['west, back into yesterday', 'Asia/Seoul', 'America/Los_Angeles'], ['west and home again', 'Asia/Seoul', 'Pacific/Honolulu']])('a journey %s', async (how, from, there) => {
+    process.env.TZ = from; await mount(); await settle(10); await until(how.startsWith('east') ? 2 : 9, 0); const was = await reads(); lands([row('n', NEW, 0)]);
+    process.env.TZ = there; await wait(60_000); await looksAway(2_000); await settle(6); expect({ ...says(), of: 0 }).toEqual({ ...was, of: 0 });
+    if (!how.startsWith('east')) { await looksAway(HOUR); await settle(6); expect({ ...says(), of: 0 }, 'an earlier day is no later day').toEqual({ ...was, of: 0 }); }
+    if (how.endsWith('again')) process.env.TZ = from;
+    await looksAway(26 * HOUR); await settle(8); expect(says().words).toContain(NEW);
+  });
+  it('a clock set wrong and right again', async () => {
+    await mount(); await settle(10); const was = await reads(); lands([row('n', NEW, 0)]);
+    later -= 3 * 24 * HOUR; await looksAway(2_000); await settle(5); expect({ ...says(), of: 0 }).toEqual({ ...was, of: 0 });
+    later += 3 * 24 * HOUR; await looksAway(2_000); await settle(5); expect({ ...says(), of: 0 }).toEqual({ ...was, of: 0 });
+  });
+  it('a page of its own over four in the morning', async () => {
+    /* a world mounted again begins its clock again, where this is four in the morning: they left a minute before */
+    process.env.TZ = 'Asia/Dubai'; await mount(); await settle(10); expect(new Date(Date.now()).getHours()).toBe(4); const was = await reads(); lands([row('n', NEW, 0)]);
+    later -= 120_000; expect(new Date(Date.now()).getHours()).toBe(3); world.unmount(); await mount({ comesBack: true }); await settle(12); expect({ ...says(), of: 0 }).toEqual({ ...was, of: 0 });
   });
 });

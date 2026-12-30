@@ -6,7 +6,7 @@
  * no model is called. Every word is invented. */
 import { describe, expect, it } from 'vitest';
 
-import { buildSaveReactionRequest, parseSaveReaction } from '../queue/gemini.js';
+import { buildSaveReactionRequest, parseHunch, parseSaveReaction } from '../queue/gemini.js';
 import { keptLineWords, readLineWords, storeLineWords } from './line-words.js';
 import { lineWordsAvailable } from './line-words-flag.js';
 import type { SaveReactionInput } from './model-provider.js';
@@ -56,5 +56,22 @@ describe('kept only if they stand word for word in both', () => {
   it('reads back only what it stored: what an older column held is nothing', () => {
     expect(readLineWords(storeLineWords({ own: 'a', other: 'b' }))).toEqual({ own: 'a', other: 'b' });
     for (const other of [null, undefined, {}, { outcome: 'link_only', linkedId: 'x' }, { standsOn: { own: 'a' } }]) expect(readLineWords(other)).toBeNull();
+  });
+});
+
+/* "the reactions should change depending on the thing though" (founder, 2026-12-30) */
+describe('what the sentence does, named by who wrote it', () => {
+  const line = '작은 문은 늦게 닫혀요.', save = (does: unknown) => parseSaveReaction({ line, anchor: '문', connectsTo: [], does });
+  it('is asked for from the fixed list, in the call there already is', () => {
+    expect(asText(buildSaveReactionRequest(input))).toContain('"enum":["me","idea","todo","ask"]');
+  });
+  it('is kept when it is on the list; anything else is no name, and never costs the line', () => {
+    expect(save('idea').does).toBe('idea');
+    for (const odd of [undefined, null, '', 'IDEA', 'love', 'any', 'today', 3, ['me'], {}]) { const read = save(odd); expect(read.line).toBe(line); expect(read).not.toHaveProperty('does'); }
+  });
+  it('the same for a guess', () => {
+    const id = '00000000-0000-4000-8000-000000000001', from = { saves: [{ id, text: '작은 문.' }], declined: [] } as unknown as Parameters<typeof parseHunch>[1], guess = (does: unknown) => parseHunch({ hunch: '작은 문을 자꾸 고르는 편이에요.', inspirationIds: [id], does }, from);
+    expect(guess('me')).toMatchObject({ does: 'me' });
+    for (const odd of [undefined, 'us', 1]) { const read = guess(odd); expect(read).toMatchObject({ hunch: '작은 문을 자꾸 고르는 편이에요.' }); expect(read).not.toHaveProperty('does'); }
   });
 });

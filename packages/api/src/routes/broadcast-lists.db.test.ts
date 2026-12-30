@@ -3,6 +3,7 @@
  * authoring across any cohort, `fromList` saves, revisions, heldBack counts (excluding
  * authors and owners), replaceMoments, and affinity exclusion (goal `broadcast-lists`).
  */
+import { randomUUID } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -11,6 +12,7 @@ import { countListReach, listSaveRequestId } from '../lib/broadcast-lists.js';
 import { readCohortAffinity } from '../lib/cohort-affinity.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import type { AuthEnv } from '../lib/middleware.js';
+import { COHORT_MODEL_CEILING_USD } from '../lib/model-budget.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createAdminCohortRoutes } from './admin-cohorts.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
@@ -170,6 +172,25 @@ describe('broadcast lists authorization, cohort-only reading & /api/admin/cohort
     expect((await appFor(guest).request('/api/lists')).status).toBe(403);
 
     expect((await appFor(admin).request('/api/admin/cohorts')).status).toBe(200);
+  });
+
+  it('says how far the month is for a program the admin runs and for no other, naming nobody and writing no line that anybody was read', async () => {
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    const other = await setupCohort('Founders Winter');
+    const { cohort: mine } = await (await appFor(admin).request('/api/admin/cohorts', json({ name: 'SNUTI 2027', timezone: 'Asia/Seoul' }))).json() as { cohort: { id: string; joinCode: string } };
+    const member = await joinMember('Member', mine.joinCode);
+    const [seat] = await t.sql`SELECT account_id FROM profiles WHERE id = ${member.profileId}`;
+    const spend = (groupId: string, usd: number) => t.sql`INSERT INTO cohort_model_spend (group_id, account_id, month, micros) VALUES (${groupId}, ${seat!.account_id}, date_trunc('month', now() AT TIME ZONE 'UTC')::date, ${usd * 1_000_000})
+      ON CONFLICT (group_id, account_id, month) DO UPDATE SET micros = EXCLUDED.micros`;
+    const steps = async () => { const text = await (await appFor(admin).request('/api/admin/cohorts')).text(); expect(text).not.toContain(member.profileId);
+      return Object.fromEntries((JSON.parse(text) as { cohorts: Array<{ id: string; spent: string | null }> }).cohorts.map((one) => [one.id, one.spent])); };
+    expect(await steps()).toEqual({ [mine.id]: null, [other.groupId]: null });
+    await spend(other.groupId, COHORT_MODEL_CEILING_USD.cohort);
+    for (const [share, step] of [[0.5, 'half'], [0.8, 'most'], [1, 'all']] as const) {
+      await spend(mine.id, COHORT_MODEL_CEILING_USD.cohort * share);
+      expect(await steps()).toEqual({ [mine.id]: step, [other.groupId]: null });
+    }
+    expect(await t.sql`SELECT 1 FROM group_read_ledger WHERE reader_profile_id = ${admin.profileId}`).toHaveLength(0);
   });
 
   it('lets an unseated admin list cohorts (zero PII), publish to any cohort, rejects wrong cohort/room/pod, and hides global everyone rows with 404', async () => {
@@ -914,5 +935,76 @@ describe('countListReach complement suppression, opened∪saved, exclusions, run
     expect(afterArchive.shared.some((i) => i.listId === eqA)).toBe(false);
     expect(afterArchive.shared.filter((i) => i.listId === eqB)).toHaveLength(2);
     expect(afterArchive.archived.some((i) => i.listId === twinListC1 || i.body === 'Twin line A')).toBe(true);
+  });
+});
+
+describe('every line of the programs somebody is in (GET /api/lists/lines)', () => {
+  it('gives a member every standing line with its session and their own save alone, and anybody else nothing', async () => {
+    const { org, groupId, joinCode, momentId } = await setupCohort('Winter school');
+    const member = await joinMember('Member', joinCode), mate = await joinMember('Mate', joinCode);
+    const outsider = await seedPerson('Outsider');
+    const made = await appFor(org).request(`/api/groups/${groupId}/lists`, json({ title: 'Said there', groupMomentId: momentId,
+      items: [{ kind: 'text', body: 'Start with one shop.' }, { kind: 'text', body: 'Close on time.' }] }));
+    const { list } = await made.json() as { list: { id: string; revision: number } };
+    type Lines = { lines: Array<{ id: string; listId: string; momentId: string | null; body: string; revision: number; inspirationId: string | null }> };
+    const read = async (who: Person) => (await (await appFor(who).request('/api/lists/lines')).json() as Lines).lines;
+    expect(await read(member), 'a draft was shown').toEqual([]);
+    expect((await appFor(org).request(`/api/groups/${groupId}/lists/${list.id}/publish`, json({ expectedRevision: list.revision }))).status).toBe(200);
+
+    const [first, second] = await read(member);
+    expect([first!.body, second!.body]).toEqual(['Start with one shop.', 'Close on time.']);
+    expect(first).toMatchObject({ listId: list.id, momentId, inspirationId: null });
+    expect(await read(outsider)).toEqual([]);
+
+    /* Passed over is still there: there is no third place for it. */
+    expect((await appFor(member).request(`/api/lists/items/${second!.id}/dismiss`, { method: 'PUT' })).status).toBe(204);
+    const saved = await appFor(member).request('/api/inspirations', json({ text: first!.body, fromList: { itemId: first!.id, revision: first!.revision, times: 1 } },
+      { 'Idempotency-Key': listSaveRequestId(first!.id, first!.revision, 1) }));
+    const { inspiration } = await saved.json() as { inspiration: { id: string } };
+    expect((await read(member)).map((line) => line.inspirationId)).toEqual([inspiration.id, null]);
+    /* Who else added it is nobody's to see: not a classmate's, not the organizer's. */
+    for (const other of [mate, org]) expect(JSON.stringify(await read(other))).not.toContain(inspiration.id);
+
+    /* Their own list says which session it came from, and says it to them alone. */
+    const from = async (who: Person) => ((await (await appFor(who).request('/api/inspirations')).json()) as { inspirations: Array<{ id: string; fromProgram?: { key: string; title: string } }> }).inspirations;
+    expect(await from(member)).toMatchObject([{ id: inspiration.id, fromProgram: { key: momentId, title: 'OpenAI Visit' } }]);
+    /* A key on their own machine reads their saves, never which program's session one is from. */
+    const keyed = { ...member, session: { ...member.session, keyScoped: true as const, keeperAccess: 'read_capture' as const } };
+    expect((await from(keyed)).map((row) => [row.id, row.fromProgram])).toEqual([[inspiration.id, undefined]]);
+    /* Rewritten in their own words it is still from there; thrown away and brought back, too. */
+    expect((await appFor(member).request(`/api/inspirations/${inspiration.id}`, { ...put({ text: 'One shop, then.' }), method: 'PATCH' })).status).toBe(200);
+    expect((await from(member))[0]!.fromProgram).toEqual({ key: momentId, title: 'OpenAI Visit' });
+    expect((await appFor(member).request(`/api/inspirations/${inspiration.id}`, { method: 'DELETE' })).status).toBeLessThan(300);
+    expect((await read(member))[0]!.inspirationId, 'thrown away, and still said to be theirs').toBeNull();
+    expect((await appFor(member).request(`/api/inspirations/deleted/${inspiration.id}/restore`, { method: 'POST' })).status).toBe(200);
+    expect((await read(member))[0]!.inspirationId).toBe(inspiration.id);
+    expect((await from(member))[0]!.fromProgram).toEqual({ key: momentId, title: 'OpenAI Visit' });
+
+    await t.sql`UPDATE group_moments SET removed_at = now() WHERE id = ${momentId}`;
+    expect((await from(member))[0]!.fromProgram).toEqual({ key: list.id, title: 'Said there' });
+    expect((await read(member)).map((line) => line.momentId)).toEqual([null, null]);
+
+    cohortsOn = false;
+    try {
+      const off = await appFor(member).request('/api/lists/lines');
+      expect(off.status === 404 || ((await off.json()) as Lines).lines.length === 0).toBe(true);
+    } finally { cohortsOn = true; }
+    await t.sql`DELETE FROM group_members WHERE profile_id = ${member.profileId}`;
+    expect(await read(member), 'somebody who left still reads it').toEqual([]);
+    expect((await from(member)).map((row) => [row.id, row.fromProgram]), 'the save went with the seat, or kept its name').toEqual([[inspiration.id, undefined]]);
+  });
+
+  it('one line sent to two programs is one add for somebody in both', async () => {
+    const first = await setupCohort('First'), second = await setupCohort('Second', first.org);
+    const member = await joinMember('Both', first.joinCode), admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    expect((await appFor(member).request('/api/groups/join', json({ code: second.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
+    const sent = await appFor(admin).request('/api/admin/cohorts/broadcast', json({ requestId: randomUUID(), groupIds: [first.groupId, second.groupId], title: 'For both', items: [{ kind: 'text', body: 'Said to both.' }, { kind: 'text', body: 'Another.' }], publish: true }));
+    expect(sent.status).toBe(201);
+    type Line = { id: string; groupId: string; body: string; revision: number; inspirationId: string | null };
+    const read = async () => ((await (await appFor(member).request('/api/lists/lines')).json()) as { lines: Line[] }).lines;
+    const mine = (await read()).find((line) => line.groupId === first.groupId && line.body === 'Said to both.')!;
+    const saved = await appFor(member).request('/api/inspirations', json({ text: mine.body, fromList: { itemId: mine.id, revision: mine.revision, times: 1 } }, { 'Idempotency-Key': listSaveRequestId(mine.id, mine.revision, 1) }));
+    const { inspiration } = await saved.json() as { inspiration: { id: string } };
+    expect((await read()).map((line) => [line.body, line.inspirationId]).sort()).toEqual([['Another.', null], ['Another.', null], ['Said to both.', inspiration.id], ['Said to both.', inspiration.id]]);
   });
 });

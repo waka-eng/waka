@@ -55,6 +55,11 @@ export async function saidNo(db: Db, profileId: string): Promise<SaidNo[]> {
       WHERE answer.profile_id = ${me} AND answer.target_type = 'principle'
     UNION ALL SELECT guess.body, guess.updated_at, guess.status = 'declined', false FROM hunches guess WHERE guess.profile_id = ${me} AND guess.status IN ('declined', 'affirmed')
     UNION ALL SELECT guess.body, felt.created_at, felt.kind = 'no', false FROM line_reactions felt JOIN hunches guess ON guess.id = felt.hunch_id WHERE felt.profile_id = ${me} AND felt.kind IN ('no', 'me')
+    UNION ALL SELECT coalesce(thought.line, ${askedBeforeAvailable() ? sql`told.sentence` : sql`NULL`}, night.body), felt.created_at, felt.kind = 'no', false FROM line_reactions felt
+      LEFT JOIN save_reactions thought ON thought.profile_id = felt.profile_id AND thought.inspiration_id = felt.thought_id
+      ${askedBeforeAvailable() ? sql`LEFT JOIN asked_before told ON told.profile_id = felt.profile_id AND told.entry_id = felt.asked_entry_id` : sql``}
+      LEFT JOIN tonight_lines night ON night.profile_id = felt.profile_id AND night.id = felt.night_id
+      WHERE felt.profile_id = ${me} AND felt.kind IN ('no', 'me') AND num_nonnulls(felt.thought_id, felt.asked_entry_id, felt.night_id) = 1
     UNION ALL SELECT thought.closer_to, thought.closer_at, true, false FROM save_reactions thought WHERE thought.profile_id = ${me} AND thought.closer IS NOT NULL AND thought.closer_to IS NOT NULL
     ${askedBeforeAvailable() ? sql`UNION ALL SELECT back.sentence, back.closer_at, true, false FROM asked_before back WHERE back.profile_id = ${me} AND back.closer IS NOT NULL` : sql``}
   ) answers WHERE btrim(words) <> '' ORDER BY at DESC, no LIMIT ${ANSWERS_READ}`) as unknown as Array<{ words: string; no: boolean; crossed: boolean }>;

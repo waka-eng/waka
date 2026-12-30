@@ -5,7 +5,8 @@
  * calling the real store, exposing asynchronous storage boundaries.
  * fake-indexeddb replaces `indexedDB`; `Blob` uses cloneable Node bytes.
  * `navigator.onLine` is set to say there is no network, and `matchMedia` to say
- * there is a finger, for the one case typed on the way here.
+ * there is a finger, for the one case typed on the way here. `SpeechRecognition`
+ * is the browser's ear, which jsdom has none of: it writes down what it was told.
  * `helpers/canvas-stub` and
  * `helpers/render-home` replace drawing/time, not saving or draft recovery. */
 import {act} from 'react';
@@ -22,8 +23,8 @@ import {enqueueWeekSaves,refusedSave,weekOutboxWaiting} from '../src/lib/week-ou
 import {createRoot,type Root} from 'react-dom/client';
 
 const facts=vi.hoisted(()=>({inspirations:[]}));
-const storage=vi.hoisted(()=>({hold:null as Promise<void>|null,entered:false,writeHold:null as Promise<void>|null,writeEntered:false}));
-vi.mock('../src/lib/data',async original=>({...await original<typeof import('../src/lib/data')>(),...dataMockFrom(facts)}));
+const storage=vi.hoisted(()=>({readHold:null as Promise<void>|null,hold:null as Promise<void>|null,entered:false,writeHold:null as Promise<void>|null,writeEntered:false}));
+vi.mock('../src/lib/data',async original=>{const made=dataMockFrom(facts);return {...await original<typeof import('../src/lib/data')>(),...made,loadInspirations:async()=>{await storage.readHold;return made.loadInspirations();}};});
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),...apiMockFrom(facts),
   fetchInspirationSaveRequest:vi.fn(async()=>{throw new ApiError({status:404,code:'save_not_found',message:'No committed save'});}),
   createInspiration:vi.fn(),fetchInspiration:vi.fn(),presignAttachment:vi.fn(),uploadToPresignedUrl:vi.fn(),fetchPrincipleStatus:vi.fn(async()=>({phase:'ready',eligible:false,signalCount:0,topOfMindCount:0,readingPaused:false})),
@@ -148,6 +149,8 @@ it('a server in trouble is not called their internet; the words follow the netwo
   await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(field()).toBeNull();});
   const said=()=>document.querySelector('.jar-char-bubble')?.textContent;
   expect(said()).toContain('Not sent yet. It will send itself.');
+  /* the first one, still on the phone, is one they have saved (2026-12-30) */
+  expect(document.body.textContent,'asked for "just one" over the one that waits').not.toContain('save just one');
   network(false);await act(async()=>{window.dispatchEvent(new Event('offline'));});
   expect(said()).toContain('Waiting for the network. It will send itself.');
   network(true);await act(async()=>{window.dispatchEvent(new Event('online'));});
@@ -157,6 +160,8 @@ it('a server in trouble is not called their internet; the words follow the netwo
     createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]} as ApiInspiration));
   await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});
   await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(0);});
+  /* gone, and the list has not brought it yet */
+  expect(document.body.textContent,'asked for "just one" as the one that waited went').not.toContain('save just one');
   expect(new Set(vi.mocked(createInspiration).mock.calls.map(call=>call[1]?.requestId)).size,'one save, one id').toBe(1);
 });
 
@@ -183,6 +188,31 @@ it('one save waiting never stops the next: three with no network, then all three
   expect(vi.mocked(createInspiration).mock.calls.map(call=>call[0].text)).toEqual(['First thought.','Second thought.','Third thought.']);
   expect(document.querySelector('.waka-home-bar-notice[data-waiting]')).toBeNull();
 });
+
+/* Back online (2026-12-30) it said "Not sent yet" for the second and a half in which they were arriving,
+   and never that they were in, when the wait had been longer than a line stood. */
+it('back online it never says "not sent" while they are on their way, and says once that they are in, however long it waited',async()=>{
+  network(false);await open('Written on the train.');await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(field()).toBeNull();});
+  const line=()=>document.querySelector('.jar-char-bubble-reading')?.textContent??'',bar=()=>document.querySelector('.waka-home-bar-notice')?.textContent??'';
+  expect(line()).toBe('Waiting for the network. It will send itself.');
+  await act(async()=>{await new Promise(done=>setTimeout(done,4_600));});
+  expect(line(),'it stopped saying that it waits').toBe('Waiting for the network. It will send itself.');
+  let land!:()=>void;const held=new Promise<void>(done=>{land=done;});
+  vi.mocked(createInspiration).mockImplementation(async input=>{await held;return {id:'saved-train',profileId:VIEWER_ID,text:input.text,kind:'note',source:'app',visibility:'private',category:null,experienceId:null,
+    createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]} as ApiInspiration;});
+  const saw:string[]=[],watch=new MutationObserver(()=>{for(const now of [line(),bar()])if(now&&saw.at(-1)!==now)saw.push(now);});
+  watch.observe(document.body,{subtree:true,childList:true,characterData:true});
+  await sender();network(true);await act(async()=>{window.dispatchEvent(new Event('online'));});
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalled();});
+  expect(line(),'a sentence for a second or two').toBe('Waiting for the network. It will send itself.');
+  await act(async()=>{await new Promise(done=>setTimeout(done,2_700));});
+  expect(line()).toBe('Sending…');
+  await act(async()=>land());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(line()).toBe('What was waiting is saved.');});watch.disconnect();
+  expect(saw.join(' | ')).not.toContain('Not sent yet');
+  expect(saw.filter(now=>now==='What was waiting is saved.'),saw.join(' | ')).toHaveLength(1);
+},15_000);
 
 it('a refused save says so on its own page, which can save again at once',async()=>{
   vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({status:400,message:'Too long',fieldErrors:{text:['That is too long.']}}));
@@ -349,6 +379,36 @@ it('letters typed on the way from the cohort go on a line after the draft that w
   (document.activeElement as HTMLInputElement).value='typed on the way';
   world=await mountWorld(facts);
   await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('What was there.\ntyped on the way');});
+});
+
+/* THE VOICE PRESSED IN A TALK (January 10 walked, 2026-12-30): home's arrival shut the note the press had opened,
+   which stopped the microphone it had started, and an empty note stood there instead. */
+it('a voice pressed on a talk’s page is still listening once home has arrived',async()=>{
+  const told:string[]=[];
+  class Ear{start(){told.push('start');}stop(){told.push('stop');}abort(){}}
+  vi.stubGlobal('SpeechRecognition',Ear);
+  const {handToHome}=await import('../src/lib/bar-handoff');handToHome({kind:'say'});
+  /* A slow hall: the draft on the phone is ready first, then home. */
+  storage.readHold=new Promise(done=>setTimeout(done,150));
+  world=await mountWorld(facts);
+  await vi.waitFor(async()=>{await act(async()=>{});expect(told).toContain('start');});
+  storage.readHold=null;
+  await act(async()=>{await new Promise(done=>setTimeout(done,600));});
+  expect(told).toEqual(['start']);
+  expect(document.querySelector('.waka-listening-done')).not.toBeNull();
+});
+
+it('what is said from a talk’s page is saved with the talk it was said on, and the next note is not',async()=>{
+  class Ear{onresult?:(event:unknown)=>void;onend?:()=>void;start(){setTimeout(()=>{const said=Object.assign([{transcript:'첫차 타는 사람들 얘기'}],{isFinal:true});this.onresult?.({resultIndex:0,results:[said]});},20);}stop(){setTimeout(()=>this.onend?.(),5);}abort(){this.stop();}}
+  vi.stubGlobal('SpeechRecognition',Ear);
+  const {handToHome}=await import('../src/lib/bar-handoff');handToHome({kind:'say',groupId:'g-1',momentId:'m-1'});
+  storage.readHold=new Promise(done=>setTimeout(done,150));
+  world=await mountWorld(facts);
+  await vi.waitFor(async()=>{await act(async()=>{});expect(document.querySelector('.waka-listening-done')).not.toBeNull();});
+  storage.readHold=null;await act(async()=>{await new Promise(done=>setTimeout(done,600));});
+  await act(async()=>document.querySelector<HTMLButtonElement>('.waka-listening-done')!.click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledOnce();});
+  expect(vi.mocked(createInspiration).mock.calls[0]![0]).toMatchObject({text:'첫차 타는 사람들 얘기',fromMoment:'m-1'});
 });
 
 /* NOBODY SIGNS IN AS AN AGENT (2026-12-29): what waited for one was never sent. */

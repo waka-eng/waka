@@ -18,6 +18,8 @@
  *
  * So does the note of a talk (`lib/talk-notes`).
  *
+ * A save an older server kept without its talk is put on the talk's page (`lib/talk-owed`).
+ *
  * A chat message that could not leave goes with them once its chat is closed
  * (`lib/chat-outbox`).
  */
@@ -27,8 +29,11 @@ import { useAuth } from "../lib/auth-context";
 import { cohortPlacementsWaiting, flushCohortPlacements, watchPresses } from "../lib/cohort-placement";
 import { chatMessagesWaiting, flushChatMessages, watchChats } from "../lib/chat-outbox";
 import { flushNoteEdits, noteEditsWaiting, watchEdits } from "../lib/note-edit-drafts";
+import { createInspiration } from "../lib/api";
+import { forgetOldOwed, keepOwed, onTalkOwed, payTalksOwed, talksOwed } from "../lib/talk-owed";
 import { flushTalkNotes, talkNotesWaiting, watchTalkNotes } from "../lib/talk-notes";
-import { flushWeekOutbox, outboxOwners, watchOutbox } from "../lib/week-outbox";
+import { flushWeekOutbox, outboxBeginsAnew, outboxOwners, watchOutbox } from "../lib/week-outbox";
+import { anotherAccountHere } from "../lib/whose-session";
 
 const PAUSES_MS = [4_000, 10_000, 30_000, 60_000, 120_000, 300_000];
 
@@ -48,19 +53,22 @@ export function WeekOutboxFlush() {
       /* Where a save stands in the cohort, a pod's yes or no and an answer
          after meeting, pressed and not gone yet (`lib/cohort-placement`). */
       if (cohortPlacementsWaiting(scope)) void flushCohortPlacements(scope).catch(() => undefined);
-      else if (!outboxOwners(scope).length && !chatMessagesWaiting(scope) && !talkNotesWaiting(scope) && !noteEditsWaiting(accountId)) return;
+      else if (!outboxOwners(scope).length && !chatMessagesWaiting(scope) && !talkNotesWaiting(scope) && !noteEditsWaiting(accountId) && !talksOwed(scope)) return;
       running = true; asked = false;
       for (const owner of outboxOwners(scope)) if (!leaving.signal.aborted) await flushWeekOutbox(owner, leaving.signal).catch(() => undefined);
       if (!leaving.signal.aborted && chatMessagesWaiting(scope)) await flushChatMessages(scope, leaving.signal).catch(() => undefined);
       if (!leaving.signal.aborted && noteEditsWaiting(accountId)) await flushNoteEdits(accountId, leaving.signal).catch(() => undefined);
       if (!leaving.signal.aborted && talkNotesWaiting(scope)) await flushTalkNotes(scope, leaving.signal).catch(() => undefined);
+      if (!leaving.signal.aborted && talksOwed(scope)) await payTalksOwed(scope, leaving.signal, async (owed, signal) =>
+        (await createInspiration(owed.input, { profile: profileId, requestId: owed.requestId, signal })).knowsTalks === true, () => anotherAccountHere(accountId));
       running = false;
-      if (leaving.signal.aborted || (!outboxOwners(scope).length && !cohortPlacementsWaiting(scope) && !chatMessagesWaiting(scope) && !talkNotesWaiting(scope) && !noteEditsWaiting(accountId))) return;
+      if (leaving.signal.aborted || (!outboxOwners(scope).length && !cohortPlacementsWaiting(scope) && !chatMessagesWaiting(scope) && !talkNotesWaiting(scope) && !noteEditsWaiting(accountId) && !talksOwed(scope))) return;
       if (asked) { void send(); return; }
       timer = window.setTimeout(() => { void send(); }, PAUSES_MS[Math.min(pause, PAUSES_MS.length - 1)]);
       pause += 1;
     };
     const now = () => { pause = 0; void send(); };
+    forgetOldOwed();
     now();
     const stop = watchOutbox((news) => { if (news.kind === "added" && news.scope.accountId === accountId) now(); });
     const left = watchChats(now);
@@ -70,10 +78,14 @@ export function WeekOutboxFlush() {
     /* Pressed for the first time since it last went: after that the clock has it. */
     const talks = watchTalkNotes((news) => { if (news.kind === "rests" && talkNotesWaiting(scope)) soon(); });
     const presses = watchPresses((news) => { if (news.now === "kept") { pause = 0; soon(); } });
+    const owing = onTalkOwed((whose, one) => { if (whose === profileId) { keepOwed(scope, one); soon(); } });
+    const anew = () => outboxBeginsAnew(scope);
+    window.addEventListener("online", anew); window.addEventListener("offline", anew);
     window.addEventListener("online", now);
     document.addEventListener("visibilitychange", now);
     return () => {
-      leaving.abort(new Error("Outbox owner changed")); stop(); left(); edited(); presses(); talks(); window.clearTimeout(timer);
+      leaving.abort(new Error("Outbox owner changed")); stop(); left(); edited(); presses(); talks(); owing(); window.clearTimeout(timer);
+      window.removeEventListener("online", anew); window.removeEventListener("offline", anew);
       window.removeEventListener("online", now); document.removeEventListener("visibilitychange", now);
     };
   }, [accountId, profileId]);

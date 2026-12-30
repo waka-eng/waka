@@ -8,5 +8,16 @@
  * else gets the app, and so does everybody in development and in the phone app,
  * where there is no such line of script.
  */
-if (window.__wakaHello) void import("./first-hello").catch(() => { delete window.__wakaHello; return import("./main"); });
-else void import("./main");
+import { dressDoor, dressLater } from "./lib/dress";
+import { notOpened } from "./lib/not-opened";
+
+/** An invitation on a phone that knows nobody: its own rules first, the app's whole sheet after it (`pages-ahead.ts`). */
+async function invited({ sheets, door }: NonNullable<Window["__wakaInvited"]>): Promise<unknown> {
+  dressLater(sheets);
+  await dressDoor(door);
+  return import("./main");
+}
+
+if (window.__wakaInvited) void invited(window.__wakaInvited).catch(notOpened);
+else if (window.__wakaHello) void import("./first-hello").catch(() => { delete window.__wakaHello; return import("./main"); }).catch(notOpened);
+else void import("./main").catch(notOpened);

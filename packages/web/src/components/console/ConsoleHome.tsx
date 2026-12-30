@@ -15,6 +15,7 @@ import { textLang } from "../../lib/text-lang";
 import { ConsoleFrame } from "./ConsoleFrame";
 import { JoinLink } from "./JoinLink";
 import { ProgramDoors, useRead } from "./ProgramDoors";
+import { ProgramSpent } from "./ProgramSpent";
 
 export function ConsoleHome({
   cohortId,
@@ -74,6 +75,8 @@ export function ConsoleHome({
       <JoinLink cohortId={cohortId} joinCode={roster?.joinCode} joinOpen={roster?.joinOpen} locale={locale} />
 
       <ProgramDoors cohortId={cohortId} locale={locale} lines={{ lists: listsLine, people: peopleLine, pods: podsLine }} />
+
+      <ProgramSpent spent={roster?.spent} locale={locale} />
 
       {!multiplePrograms ? (
         <div className="waka-console-foot">

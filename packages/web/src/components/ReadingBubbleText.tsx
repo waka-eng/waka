@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BreathWords } from './BreathWords';
+import { BreathWords, ComesIn } from './BreathWords';
 import { BubbleActs } from './UnderWaka';
 import { textLang } from '../lib/text-lang';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -8,7 +8,8 @@ import { t, type SupportedLocale } from '../lib/locales';
     it, are the bubble's label; `talk` and none at all are written out under WAKA. */
 export interface BubbleRow { label: string; run: () => void; at?: 'from' | 'talk' | 'words';
   /** It opens a chat, not the line's page. */ chat?: boolean; disabled?: boolean;
-  /** Words of theirs of any length: one line of them. */ theirs?: boolean }
+  /** Words of theirs of any length: one line of them. */ theirs?: boolean;
+  /** It opens under WAKA, on the same page: whether it is open. */ open?: boolean }
 
 /**
  * ═══ THE LABEL IS THE WAY TO WHERE IT CAME FROM (founder, 2026-12-30, of the two that stood
@@ -22,7 +23,7 @@ export interface BubbleRow { label: string; run: () => void; at?: 'from' | 'talk
  */
 export function BubbleOf({ children, open, heading }: { children: string; open?: BubbleRow; heading?: boolean }) {
   return <span className="jar-char-bubble-of" role={heading ? 'heading' : undefined} aria-level={heading ? 1 : undefined}>
-    {open ? <button type="button" className="jar-char-bubble-door" aria-label={`${children}${/[?？.!]$/.test(children) ? '' : '.'} ${open.label}`} title={open.label} onClick={open.run}>{children}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 5.5 6.5 6.5-6.5 6.5" /></svg></button> : children}
+    {open ? <button type="button" className="jar-char-bubble-door" aria-expanded={open.open} aria-label={`${children}${/[?？.!]$/.test(children) ? '' : '.'} ${open.label}`} title={open.label} onClick={open.run}>{children}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 5.5 6.5 6.5-6.5 6.5" /></svg></button> : children}
   </span>;
 }
 
@@ -35,7 +36,7 @@ export function BubbleOf({ children, open, heading }: { children: string; open?:
  * REPLACES what stood at WAKA's two hands (that morning), the question with ⋯ at its end and
  * the cards it opened, the accordion before that, and the row of words before that.
  */
-export function ReadingBubbleText({ text, old, locale, of, heading, row, page, onWhole, still }: {
+export function ReadingBubbleText({ text, old, locale, of, heading, row, page, onWhole, still, comes }: {
   /** What it is, over it. */ of?: string; heading?: boolean;
   text: string; locale: SupportedLocale; row?: BubbleRow;
   /** The line they put right, crossed out over `text`, which is their own words. */
@@ -45,6 +46,8 @@ export function ReadingBubbleText({ text, old, locale, of, heading, row, page, o
   page?: BubbleRow;
   /** A line with no row of its own, too long for its slot: opens the whole of it. */
   onWhole?: () => void;
+  /** It came by itself: said a phrase at a time, once (`ComesIn`). */
+  comes?: boolean;
   /** Nothing stands under WAKA in these days (`still-days`): the words themselves open the whole. */
   still?: boolean;
 }) {
@@ -80,7 +83,7 @@ export function ReadingBubbleText({ text, old, locale, of, heading, row, page, o
         data-opens={opens ? '' : undefined} tabIndex={own ? 0 : -1}
         onKeyDown={own ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); own.run(); } } : undefined}
         /* Words being selected are not a press. */
-        onClick={opens ? () => { if (!window.getSelection?.()?.toString()) opens(); } : undefined}><BreathWords text={text} /></span>
+        onClick={opens ? () => { if (!window.getSelection?.()?.toString()) opens(); } : undefined}>{comes ? <ComesIn key={text} text={text} /> : <BreathWords text={text} />}</span>
     </span>
     {shown ? <BubbleFoot row={shown} /> : null}
   </>;

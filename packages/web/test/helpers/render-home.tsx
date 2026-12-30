@@ -335,12 +335,15 @@ export async function openWritingPage(container: HTMLElement): Promise<void> {
   await act(async () => door.click());
 }
 
-export async function mountWorld(facts: WorldFacts, options: { still?: boolean | 'later' | null; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
+export async function mountWorld(facts: WorldFacts, options: { /** Home again, after a page that took its place. */ comesBack?: boolean; still?: boolean | 'later' | null; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
   const { default: HomePage } = await import("../../src/pages/Home");
   const { AuthProvider } = await import("../../src/lib/auth-context");
   /* Every page home opens is in hand before anyone presses, as it is for a
      person (`home-pieces.ts`). What a press does before that: `late-piece.test.tsx`. */
   await (await import("../../src/components/home-pieces")).fetchLatePieces();
+
+  /* Each mount is a visit of its own, unless a test comes back to one (`home-visit`). */
+  if (!options.comesBack) (await import("../../src/lib/home-visit")).forgetHomeVisit();
 
   /* Nobody here waits to hear whether home may ask (`still-days`), unless a test says so. */
   if (options.still !== null) (await import("../../src/lib/still-days")).heardStill(VIEWER_ID, options.still ?? false);

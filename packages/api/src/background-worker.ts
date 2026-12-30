@@ -36,7 +36,9 @@ import {getDb} from './lib/db.js';
 import {peopleSettingsProblem} from './lib/people-base.js';
 import {sql} from 'drizzle-orm';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
-import {deliverTerminalJobNotices} from './lib/job-failure-notices.js';
+import {letGoOfListed} from './lib/tender.js';
+import {bringBackUnread} from './lib/unread-sweep.js';
+import {deliverModelGoneNotice,deliverTerminalJobNotices} from './lib/job-failure-notices.js';
 import {recordOperationalFault,recordDailySweep} from './lib/operational-fault.js';
 
 const DEFAULT_CRON_LIMIT = 5;
@@ -88,6 +90,14 @@ async function runScheduledSweeps(now=new Date()){
   try{const settled=await settleAbandonedExhaustedLeases(getDb(),now);if(settled)console.info('[abandoned-lease-sweep]',JSON.stringify({settled}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[abandoned-lease-sweep] failed',safeErrorDiagnostic(error));}
   await reconcileJobFailures(now);
+  try{await deliverModelGoneNotice(getDb(),now);}
+  catch(error){recordOperationalFault('maintenance');console.warn('[model-gone] notice deferred',safeErrorDiagnostic(error));}
+  /* A yes that was only our own list's goes when the list no longer hears it (`tender.ts`); no model is asked. */
+  try{const freed=await letGoOfListed(getDb());if(freed)console.info('[listed-marks]',JSON.stringify({freed}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[listed-marks] failed',safeErrorDiagnostic(error));}
+  /* A save whose reading ended without anybody knowing how is read again. */
+  try{const back=await bringBackUnread(getDb(),now);if(back)console.info('[unread-sweep]',JSON.stringify({back}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[unread-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepDeletedShelf(getDb(),now);if(swept)console.info('[deleted-shelf-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[deleted-shelf-sweep] failed',safeErrorDiagnostic(error));}
   /* Talk transcripts past their week (plan F3); the sound of a recording goes with the other objects below. */

@@ -62,6 +62,8 @@ export const createInspirationSchema = z.object({
     revision: z.number().int().min(1),
     times: z.number().int().min(1),
   }).strict().optional(),
+  /** The talk whose page it was taken from: it stays with that talk, for them alone (`tieToTalk`). */
+  fromMoment: z.string().uuid().optional(),
   text: z
     .string()
     .trim()

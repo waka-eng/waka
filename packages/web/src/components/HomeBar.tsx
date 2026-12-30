@@ -48,9 +48,15 @@
  * is nothing to chat about, so it is not drawn. With nothing saved and a
  * chat that still stands it IS drawn: it is the way back to that chat.
  *
+ * THE TWO OUTER PLACES SAY THEIR WORD (2026-12-30). The list was three lines,
+ * the drawing of a menu and of "write"; Chat was a bare bubble. Founder, of
+ * marks with no word: "이뫁콘만 있으니깐 뭐가 뭔지 모르렜음". A picture and
+ * a microphone are what they are drawn as, and stay.
+ *
  * Past chats and Search are not here. Search is the field at the top of
  * Inspirations; past chats are reached from the chat page, through Chat.
  */
+import { useGivesPlace } from '../lib/gives-place';
 import { useRef, useState } from 'react';
 
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
@@ -90,10 +96,10 @@ export function HomeBar(props: {
   notice?: { text: string; onDismiss?: () => void; onOpen?: () => void; waiting?: 'said' | 'light' };
   /** The Saves circle: opens your saves. Absent at none or while unknown:
       the circle then keeps its place, unseen. */
-  pull?: { onOpen: () => void; /** It wears its name: the first save just brought it in. */ named?: boolean };
+  pull?: { onOpen: () => void };
   /** A tap on the creature lit what its line points to: the Save pill or
       Chat. Each new `n` plays the light once. */
-  beckon?: { n: number; to: 'save' | 'chat' | 'saves' };
+  beckon?: { n: number; to: 'save' | 'chat' };
   /** The creature asked something (a reading's "What's closer?"): the bar is
       where the answer is typed, never a new box. Escape or an empty Send
       puts it back. */
@@ -112,6 +118,9 @@ export function HomeBar(props: {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   const photos = useRef<HTMLInputElement>(null);
   const save = props.save;
+  const said = useRef<HTMLDivElement>(null);
+  /* A light has no words to be read: it stands clear of the button, and hides nothing. */
+  useGivesPlace(said, props.away || props.notice?.waiting === 'light' ? undefined : props.notice?.text);
   return (
     <div className={`waka-home-bar${props.away ? ' waka-home-bar--away' : ''}${props.back ? ' waka-home-bar--page' : ''}`} data-jar-chrome="1" data-jar-interactive="1"
       {...(props.dropping && !props.away ? { 'data-dropping': '' } : {})}
@@ -122,7 +131,7 @@ export function HomeBar(props: {
         /* The words are a polite live region; the press over them is named
            for what it does (final review, 2026-11-27). When `onOpen` is set,
            the words open the destination and a separate quiet × dismisses it. */
-        <div className={`waka-home-bar-notice${props.notice.onOpen ? ' waka-home-bar-notice--linked' : ''}`} aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
+        <div ref={said} className={`waka-home-bar-notice${props.notice.onOpen ? ' waka-home-bar-notice--linked' : ''}`} aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
           {props.notice.onOpen ? (
             <>
               <button type="button" className="waka-home-bar-notice-open" onClick={props.notice.onOpen}>
@@ -160,12 +169,9 @@ export function HomeBar(props: {
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg>
           </button>
         ) : (
-        <button type="button" className="waka-home-bar-round waka-home-bar-saves" aria-haspopup="dialog"
-          aria-label={say('worldBarSaves')} title={say('worldBarSaves')}
+        <button type="button" className="waka-home-bar-round waka-home-bar-word waka-home-bar-saves" aria-haspopup="dialog"
           {...(props.pull ? { onClick: props.pull.onOpen } : { disabled: true, 'aria-hidden': true, 'data-none': '', ...(props.onChat ? { 'data-held': '' } : {}) })}>
-          {props.beckon?.to === 'saves' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
-          <HomeActionIcon kind="saves" />
-          {props.pull?.named && !props.notice ? <span className="waka-home-bar-name" aria-hidden="true">{say('worldBarSaves')}</span> : null}
+          <span>{say('worldBarSaves')}</span>
         </button>
         )}
         {props.answer ? <AnswerPill locale={props.locale} {...props.answer} /> : save ? (
@@ -202,11 +208,11 @@ export function HomeBar(props: {
             circle is still in the tree, gone from the row (`data-nothing`),
             so the first save brings both circles in around a pill that does
             not move. */}
-        <button type="button" className="waka-home-bar-round waka-home-bar-chat" aria-label={say('worldBarChat')} title={say('worldBarChat')}
+        <button type="button" className="waka-home-bar-round waka-home-bar-word waka-home-bar-chat"
           disabled={!props.onChat || props.chatDisabled} onClick={props.onChat}
           {...(!props.onChat ? { 'aria-hidden': true, 'data-nothing': '' } : {})}>
           {props.beckon?.to === 'chat' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
-          <HomeActionIcon kind="bubble" />
+          <span>{say('worldBarChat')}</span>
         </button>
       </div>
     </div>

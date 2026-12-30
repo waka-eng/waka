@@ -99,7 +99,7 @@ it('keeps the three saves a reading rests on for its page, and a press on one op
   expect(cards()[2]!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe('the long way');
   expect(cards()[1]!.querySelector('.waka-saved-photo'), 'the picture save shows no picture').not.toBeNull();
   expect(cards()[1]!.querySelector('.jar-char-bubble-close-to-words'), 'a wordless picture was given words').toBeNull();
-  expect(cards()[1]!.querySelector('.sr-only')?.textContent).toBe('A photo');
+  expect(cards()[1]!.querySelector('.waka-line-what')?.textContent).toBe('A photo');
   expect(cards()[0]!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe('I want to quit my job and build something of my own.');
   expect(cards().every(card => card.querySelector('.waka-line-day')?.textContent), 'one does not say its day').toBe(true);
   expect(document.querySelector('.waka-over--line')!.textContent).not.toMatch(/based on/i);

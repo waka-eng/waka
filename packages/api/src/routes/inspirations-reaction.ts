@@ -54,6 +54,7 @@
  * saves it connected with and these, so a save is never only its own words
  * (journeys audit, item 7, 2026-12-06).
  */
+import { onceMore } from '../lib/while-busy.js';
 import { ownWordsIn } from "../lib/save-material.js";
 import { hurtJustNow, wearyAmong } from "../lib/weary-words.js";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -73,7 +74,9 @@ import { readBeside } from "../lib/save-beside.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
-import { saysBeingHurt } from "../lib/care-now.js";
+import { saysBeingHurt } from "../lib/being-hurt.js";
+import { lastToSayHelp } from "../lib/still-days.js";
+import { saysTender } from "../lib/tender-words.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { onTheirOwn, resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -98,7 +101,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
       if (!link && !ask && !thought) continue;
       const asks = (thought ?? link?.why) === row.line ? await readReactionAsks(db, target.profileId, row.inspirationId, row.line) : null;
-      return c.json({ reaction: { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(held ? { own: held.own } : {}), ...(row.before ? { before: true } : {}) } }, 200);
+      return c.json({ reaction: { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(row.does && (thought ?? link?.why) === row.line ? { does: row.does } : {}), ...(held ? { own: held.own } : {}), ...(row.before ? { before: true } : {}) } }, 200);
     }
     return c.json({ reaction: null }, 200);
   });
@@ -165,7 +168,9 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
     const id = idCheck.data.toLowerCase();
-    const answered = await db.transaction(async (tx) => {
+    const answered = await onceMore(() => db.transaction(async (tx) => {
+      /* The inspiration first, as everywhere: what judges it holds it and then what stands under it. */
+      await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.id, id), eq(inspirations.profileId, target.profileId))).for('no key update');
       const [row] = await tx.select({ question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
         .from(saveReactions).where(and(eq(saveReactions.profileId, target.profileId), eq(saveReactions.inspirationId, id))).for('update').limit(1);
       const open = row?.question && !row.answeredAt ? { question: row.question, options: row.options } : null;
@@ -177,7 +182,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       await markReactionAnswered(tx, target.profileId, id);
       const processing = await requestSignalDerivation({ profileId: target.profileId, inspirationId: id, reason: "edited" }, tx);
       return { reflection: serializeReflection(reflection), processing: processing.receipt };
-    });
+    }));
     if (!answered) return c.json({ error: "Nothing open to answer" }, 409);
     await wakeCommittedBackgroundJobs();
     return c.json(answered, 201);
@@ -198,7 +203,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     if (!target.ok) return c.json(target.body, target.status);
     /* Another line stands there now, or it is not theirs: nothing is kept. */
     const id = idCheck.data.toLowerCase(), { line, closer } = body.data;
-    if (!await db.transaction(async (tx) => { await declineTheSameGuess(tx, target.profileId, id, line, closer); return correctSaveReaction(tx, target.profileId, id, body.data); })) return c.json({ error: "That line is not there any more" }, 409);
+    if (!await onceMore(() => db.transaction(async (tx) => { await declineTheSameGuess(tx, target.profileId, id, line, closer); return correctSaveReaction(tx, target.profileId, id, body.data); }))) return c.json({ error: "That line is not there any more" }, 409);
     return c.json({ heard: true }, 200);
   });
 
@@ -230,8 +235,13 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
        quiet, and the way to somebody, are for the person on their own page; anyone else hears only that no line is coming. */
     /* Or somebody is hurting them: the way to somebody who answers is there at once, with no reader asked. */
     const hurt = own.some(saysBeingHurt);
-    if (tired || hurt || save.tender === true) return c.json({ phase: "none" as const, ...(onTheirOwn(c.get("session"), target.profileId)
-      ? { still: true as const, ...(tired === "plain" || hurt ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) } : {}) }, 200);
+    /* The reader may have answered no, or read it before our lists knew the word: they are asked here too. */
+    if (tired || hurt || save.tender === true || own.some(saysTender)) {
+      if (!onTheirOwn(c.get("session"), target.profileId)) return c.json({ phase: "none" as const }, 200);
+      const help = tired === "plain" || hurt;
+      return c.json({ phase: "none" as const, still: true as const, ...(help ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const,
+        ...(await lastToSayHelp(db, target.profileId, id) ? { last: true as const } : {}) } : {}) }, 200);
+    }
     if (reaction) {
       const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
         () => standingThought(db, target.profileId, id, reaction), () => readReactionAsks(db, target.profileId, id, reaction.line));
@@ -244,7 +254,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       /* THEY PUT IT RIGHT: their words are what is said of it now, and `old` is the sentence they answered. */
       if (reaction.closer) return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link?.why ? { ...moment.link, why: reaction.closer } : moment.link,
         ...(moment.link?.why ? {} : { thought: reaction.closer }), old: reaction.closerTo, ask: null, ...(moment.own ? { own: moment.own } : {}) }, 200);
-      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
+      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(reaction.does && (thought ?? moment.link?.why) === reaction.line ? { does: reaction.does } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
     /* The save decided at save time whether it gets a line: no job means
        none is coming. A job waiting for its read is still pending. */

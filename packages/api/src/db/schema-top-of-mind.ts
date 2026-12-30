@@ -138,6 +138,11 @@ export const topOfMindEntries = pgTable(
 
     /** The entry itself, in the owner's voice. */
     body: text("body").notNull(),
+    /** What the sentence does, in its writer's own word (`web/src/lib/line-answers.ts`): about them, an idea, something
+        to do, a question. Null: not said, or written before it was asked. It never decides what may be said. */
+    does: text("does"),
+    /** One short line: what the saves under the thought share. Shown on the page it opens to. Null: not said. */
+    common: text("common"),
     bodyRevision: bigint('body_revision', { mode: 'bigint' }).notNull().default(sql`1`),
     /**
      * A crisp declarative claim, when the entry supports one. Native here by

@@ -8,11 +8,11 @@ import { useEffect, useState } from 'react';
  * words in a beat after it is in the page, which a reader announces.
  * Changes after that (a new sentence) are announced as usual.
  */
-export function LiveWord({ text, className = 'sr-only' }: { text: string; className?: string }) {
+export function LiveWord({ text, className = 'sr-only', lang }: { text: string; className?: string; lang?: string }) {
   const [said, setSaid] = useState('');
   useEffect(() => {
     const timer = window.setTimeout(() => setSaid(text), 60);
     return () => window.clearTimeout(timer);
   }, [text]);
-  return <span role="status" className={className}>{said}</span>;
+  return <span role="status" className={className} lang={lang}>{said}</span>;
 }

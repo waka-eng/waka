@@ -21,6 +21,7 @@
  *
  * Responses are `Cache-Control: private, no-store`.
  */
+import { cohortSpendStep } from '../lib/cohort-spend.js';
 import { PRINCIPLE_SHARE_CONSENT_VERSION, readSharedPrinciples, sharePrinciple, sharedPrinciplesAvailable, unsharePrinciple } from '../lib/cohort-principles.js';
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
@@ -32,10 +33,12 @@ import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js'
 import { readLedger } from '../lib/read-ledger.js';
 import { getAdminEmailAllowlist } from '../lib/admin-auth.js';
 import { readOutcomesReport } from '../lib/outcomes-report.js';
+import { readProgramMonthOn } from '../lib/program-month-on.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { findLostPodStep, answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
+import { together } from '../lib/together.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
-import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue, weekReadingOffered } from '../lib/week-reading.js';
+import { answerWeekReading, readWeekReading, readWeekReadingTotals, readWeekReadingAndWriting, weekReadingDue, weekReadingOffered } from '../lib/week-reading.js';
 import { lostPodStepAsked } from '../lib/pod-lasting.js';
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
 import { quoteFromTranscript, takeInTalkTranscript, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
@@ -145,6 +148,8 @@ async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> 
   try { const parsed = schema.safeParse(await c.req.json()); return parsed.success ? parsed.data : null; } catch { return null; }
 }
 
+const podStepNotAsked = (error: unknown) => console.error('a lost pod step was not asked for', error instanceof Error ? error.name : 'error');
+
 /** Keeping the first showing never costs the student their answer: a write that does not go through is logged and the names are still served. */
 async function whoElseShown(db: Parameters<typeof noteWhoElseShown>[0], input: Parameters<typeof noteWhoElseShown>[1]): Promise<void> {
   try { await noteWhoElseShown(db, input); } catch (error) { console.error('who-else first showing was not recorded', error instanceof Error ? error.name : 'error'); }
@@ -175,6 +180,14 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const id = uuid.safeParse(c.req.param('groupId'));
     if (!id.success) return null;
     return loadCohortMembership(getDatabase(), id.data, me(c));
+  };
+  /* A page asks whether they sit here and for what it shows in one trip.
+     Without the seat nothing that was read is looked at: the same 404. */
+  const seatAnd = async <T>(c: Context<AuthEnv>, read: (groupId: string) => Promise<T>) => {
+    const id = uuid.safeParse(c.req.param('groupId'));
+    if (!id.success) return null;
+    const [membership, value] = await together(() => loadCohortMembership(getDatabase(), id.data, me(c)), () => read(id.data));
+    return membership ? { ...membership, value } : null;
   };
 
   /* Signed out too: the cohort's name and the notice, in the reader's language. */
@@ -247,9 +260,9 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
 
   routes.get('/:groupId/moments', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
-    if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ moments: await listMoments(getDatabase(), membership.groupId, me(c)) });
+    const seen = await seatAnd(c, (groupId) => listMoments(getDatabase(), groupId, me(c)));
+    if (!seen) return c.json(NOT_FOUND, 404);
+    return c.json({ moments: seen.value });
   });
 
   routes.put('/:groupId/moments', async (c) => {
@@ -267,9 +280,9 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   /* The place's people (task E4): names and hues, never a count. */
   routes.get('/:groupId/people', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
-    if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ people: await readCohortPeople(getDatabase(), membership.groupId, me(c)) });
+    const seen = await seatAnd(c, (groupId) => readCohortPeople(getDatabase(), groupId, me(c)));
+    if (!seen) return c.json(NOT_FOUND, 404);
+    return c.json({ people: seen.value });
   });
 
   /* The program's recording of a talk (plan F3, ruling 7): the organizer's
@@ -321,10 +334,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
      classmates' saves under it. Before it ends, nothing. */
   routes.get('/:groupId/moments/:momentId/after', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
     const momentId = uuid.safeParse(c.req.param('momentId'));
-    if (!membership || !momentId.success) return c.json(NOT_FOUND, 404);
-    const after = await readCohortAfter(getDatabase(), { groupId: membership.groupId, momentId: momentId.data, profileId: me(c) });
+    const membership = momentId.success ? await seatAnd(c, (groupId) => readCohortAfter(getDatabase(), { groupId, momentId: momentId.data, profileId: me(c) })) : null;
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const after = membership.value;
     const named = after?.mine.filter((mark) => mark.alsoBy.length).map((mark) => mark.inspirationId) ?? [];
     if (named.length) await whoElseShown(getDatabase(), { profileId: me(c), inspirationIds: named, groupId: membership.groupId });
     return after ? c.json(after) : c.json(NOT_FOUND, 404);
@@ -334,15 +347,19 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
      organizer approved it: names only. */
   routes.get('/:groupId/pod', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
+    const membership = await seatAnd(c, (groupId) => together(
+      () => findLostPodStep(getDatabase(), { cohortId: groupId, profileId: me(c) }).catch((error: unknown) => { podStepNotAsked(error); return null; }),
+      () => readPodStanding(getDatabase(), groupId, me(c))));
     if (!membership) return c.json(NOT_FOUND, 404);
+    const [lost, standing] = membership.value;
+    if (!lost) return c.json(standing);
     /* A step lost with a member or a save is asked for again, once, when one of
        those who stayed looks. No model call here: the queue writes it, under
        the organizer's budget. It never costs them the answer. */
     try {
-      const lost = await findLostPodStep(getDatabase(), { cohortId: membership.groupId, profileId: me(c) });
-      if (lost) { await (deps.askPodSteps ?? enqueuePodSteps)(lost.organizerProfileId, membership.groupId); await lostPodStepAsked(getDatabase(), lost); }
-    } catch (error) { console.error('a lost pod step was not asked for', error instanceof Error ? error.name : 'error'); }
+      await (deps.askPodSteps ?? enqueuePodSteps)(lost.organizerProfileId, membership.groupId);
+      await lostPodStepAsked(getDatabase(), lost);
+    } catch (error) { podStepNotAsked(error); }
     return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
   });
 
@@ -387,20 +404,21 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     return c.body(null, 204);
   });
 
-  /* The week's reading (plan F2): mine only, with the saves it rests on. */
+  /* The week's reading (plan F2): mine only, with the saves it rests on, and whether the one
+     asked for is still being written. */
   routes.get('/:groupId/week-reading', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
-    if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ reading: await readWeekReading(getDatabase(), me(c), membership.groupId) });
+    const seen = await seatAnd(c, (groupId) => readWeekReadingAndWriting(getDatabase(), me(c), groupId));
+    if (!seen) return c.json(NOT_FOUND, 404);
+    return c.json(seen.value);
   });
 
   /* Asked right after a save: is there a reading to offer? No model call. */
   routes.get('/:groupId/week-reading/offer', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
-    if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ offered: membership.role !== 'owner' && await weekReadingOffered(getDatabase(), { profileId: me(c), groupId: membership.groupId }) });
+    const seen = await seatAnd(c, (groupId) => weekReadingOffered(getDatabase(), { profileId: me(c), groupId }));
+    if (!seen) return c.json(NOT_FOUND, 404);
+    return c.json({ offered: seen.role !== 'owner' && seen.value });
   });
 
   routes.post('/:groupId/week-reading', async (c) => {
@@ -432,9 +450,9 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   /* Tonight's line (plan F1): mine only, written by the queue in the evening. */
   routes.get('/:groupId/tonight', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
-    if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ line: await readTonightLine(getDatabase(), me(c), membership.groupId) });
+    const seen = await seatAnd(c, (groupId) => readTonightLine(getDatabase(), me(c), groupId));
+    if (!seen) return c.json(NOT_FOUND, 404);
+    return c.json({ line: seen.value });
   });
 
   routes.put('/:groupId/tonight/:lineId/answer', async (c) => {
@@ -452,9 +470,9 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   /* Meetings during the week (Phase 9): mine, with my own press only. */
   routes.get('/:groupId/meetings', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
-    if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ meetings: await readMyMeetings(getDatabase(), membership.groupId, me(c)) });
+    const seen = await seatAnd(c, (groupId) => readMyMeetings(getDatabase(), groupId, me(c)));
+    if (!seen) return c.json(NOT_FOUND, 404);
+    return c.json({ meetings: seen.value });
   });
 
   routes.put('/:groupId/meetings/:meetingId/answer', async (c) => {
@@ -481,9 +499,9 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
      students say yes to names them; one already there can be renamed or removed. */
   routes.get('/:groupId/groupings', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
-    if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ groupings: await listGroupings(getDatabase(), membership.groupId, me(c)) });
+    const seen = await seatAnd(c, (groupId) => listGroupings(getDatabase(), groupId, me(c)));
+    if (!seen) return c.json(NOT_FOUND, 404);
+    return c.json({ groupings: seen.value });
   });
   routes.put('/:groupId/groupings/mine', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
@@ -518,7 +536,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json(await readCohortRoster(getDatabase(), membership.groupId));
+    const [roster, spent] = await Promise.all([readCohortRoster(getDatabase(), membership.groupId),
+      /* the roster is never late or missing for a line about the month */
+      cohortSpendStep(getDatabase(), membership.groupId, new Date()).catch(() => null)]);
+    return c.json({ ...roster, spent });
   });
 
   /* Cohort shared lists (goal `broadcast-lists`, Phase 2): organizer seat only,
@@ -649,6 +670,14 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     );
   });
 
+  /* What stayed of the program: five counts of students, taken once when the question has closed. */
+  routes.get('/:groupId/month-on', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readProgramMonthOn(getDatabase(), membership.groupId));
+  });
+
   routes.get('/:groupId/meeting-totals', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
@@ -725,11 +754,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
 
   routes.get('/:groupId/field', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    const membership = await seat(c);
-    if (!membership) return c.json(NOT_FOUND, 404);
-    const moment = c.req.query('moment');
-    if (moment !== undefined && !uuid.safeParse(moment).success) return c.json({ error: 'Invalid moment' }, 400);
-    return c.json({ saves: await readCohortField(getDatabase(), { groupId: membership.groupId, viewerProfileId: me(c), momentId: moment }) });
+    const moment = c.req.query('moment'), unknown = moment !== undefined && !uuid.safeParse(moment).success;
+    const seen = await seatAnd(c, async (groupId) => unknown ? [] : readCohortField(getDatabase(), { groupId, viewerProfileId: me(c), momentId: moment }));
+    if (!seen) return c.json(NOT_FOUND, 404);
+    return unknown ? c.json({ error: 'Invalid moment' }, 400) : c.json({ saves: seen.value });
   });
 
   return routes;
@@ -772,9 +800,9 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
   routes.get('/:id/groups/:groupId', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const target = ids(c), profileId = c.get('session').profile.id;
-    if (!target || !await loadCohortMembership(getDatabase(), target.groupId, profileId)) return c.json(NOT_FOUND, 404);
-    const placement = await readOwnPlacement(getDatabase(), { ...target, profileId });
-    return placement ? c.json(placement) : c.json(NOT_FOUND, 404);
+    if (!target) return c.json(NOT_FOUND, 404);
+    const [seat, placement] = await together(() => loadCohortMembership(getDatabase(), target.groupId, profileId), () => readOwnPlacement(getDatabase(), { ...target, profileId }));
+    return seat && placement ? c.json(placement) : c.json(NOT_FOUND, 404);
   });
 
   routes.put('/:id/groups/:groupId', async (c) => {

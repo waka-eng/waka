@@ -207,7 +207,7 @@ it('a principle opened from home shows their next question, and the press takes 
   one.asks = ['Who gets the empty hour?', 'What fills it first?'];
   try {
     await mount(); await go('/?open=line&line=principle-one');
-    expect(page()!.querySelector('.waka-line-next')?.textContent).toBe(one.asks[0]);
+    expect(page()!.querySelector('.waka-line-ask')?.textContent).toBe(one.asks[0]);
     await click(page()!.querySelector('.waka-line-ask'));
     expect(STATE.opener).toMatchObject({ ask: 'Leave room for thought.', say: one.asks[0], asks: one.asks, selection: { source: { kind: 'principle', id: 'principle-one' } } });
   } finally { delete one.asks; }
@@ -276,7 +276,7 @@ it('its line gone, or put away, home opens as it does', async () => {
 it('home\'s chat opens on the words left unsent before a new thought, on the line they answer', async () => {
   const scope = { accountId: 'account-1', profileId: VIEWER_ID }, id = '33333333-3333-4333-8333-333333333333', OLD = { id, body: 'You trust whoever answers late.' };
   STATE.lines = [FIRST, OLD];
-  const chat = () => click(world!.container.querySelector('.waka-home-bar-round[aria-label="Chat"]') ?? [...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
+  const chat = () => click(world!.container.querySelector('.waka-home-bar-chat') ?? [...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
   await mount(); await chat(); expect((STATE.opener as { ask: string }).ask).toBe(FIRST.body);
   storeConversationDraft(scope, `new:opening:en-US:top_of_mind_entry:${id}:true::`, { id: crypto.randomUUID(), writer: crypto.randomUUID(), updatedAt: Date.now(), revision: 0, pending: false, content: 'Only once',
     opening: { version: 1, locale: 'en-US', hash: 'a'.repeat(64), kind: 'source', source: { kind: 'top_of_mind_entry', id, hash: 'h' }, why: true, supports: [] } });

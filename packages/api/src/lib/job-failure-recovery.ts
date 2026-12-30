@@ -7,7 +7,7 @@ type Database = Pick<ReturnType<typeof getDb>, 'execute'>;
 
 // The indexer checks current canonical hash and vector geometry before consuming
 // these private bytes. This exception is only for a live derivation claim.
-const stagedCanonicalEmbedding = sql`
+export const stagedCanonicalEmbedding = sql`
   e.status='received' AND e.dispatch_family='index' AND e.purpose='live' AND e.space=${EMBEDDING_2_SPACE.id}
   AND EXISTS (SELECT 1 FROM embedding_index_work w
     JOIN profile_embedding_indexes p ON p.profile_id=w.profile_id AND p.active_space=w.space
@@ -31,7 +31,7 @@ const unresolvedEmbedding = (profile: SQL, source: SQL, account: SQL, allowStage
       AND w.completed_version < w.requested_version
       AND w.failure_code IN ('outcome_unknown','commit_unconfirmed','current_vector_unavailable'))`;
 
-const ownedCurrentSource = sql`
+export const ownedCurrentSource = sql`
   FROM inspiration_processing p
   JOIN inspirations i ON i.id = p.inspiration_id AND i.profile_id = p.owner_profile_id
   JOIN inspiration_revisions r ON r.inspiration_id = i.id AND r.profile_id = i.profile_id

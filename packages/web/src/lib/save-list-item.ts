@@ -14,7 +14,7 @@ import {
   listSaveRequestId,
 } from "./broadcast-lists";
 import type { ProfileStorageScope } from "./profile-storage";
-import { enqueueWeekSaves, mayStillArrive } from "./week-outbox";
+import { enqueueWeekSaves, mayStillArrive, outboxTryFailed } from "./week-outbox";
 
 const SAVE_HANDOVER_MS = 3_000;
 
@@ -126,6 +126,7 @@ export async function saveListItem(input: {
         ],
         null,
       );
+      if (!handedOver) outboxTryFailed(scope);
       return { kind: "waiting", requestId, times, note: trimmedNote || null };
     }
     throw error;

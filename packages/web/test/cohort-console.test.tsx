@@ -32,10 +32,11 @@ const net = vi.hoisted(() => ({
   stepRuns: 0,
   stepFails: false,
   keepers: 3,
+  spent: null as 'half' | 'most' | 'all' | null,
   emptyPeople: false,
   olderConsent: false,
   offline: false,
-  readingTotalsFail: false,
+  readingTotalsFail: false, monthOn: { state: 'early' } as Record<string, unknown>,
   reading: 0 as number | null,
   making: 0 as number | null,
   saving: 0 as number | null,
@@ -102,6 +103,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   },
   readCohortRoster: async () => { if (net.rosterFails) { net.rosterFails -= 1; throw new TypeError('offline'); } return ({
     joinCode: 'ABCD2345',
+    spent: net.spent,
     name: 'SNUTI 2027 서울',
     timezone: 'Asia/Seoul',
     people: [
@@ -142,6 +144,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     };
   },
   readMeetingTotals: async () => ({ suggested: net.rounds * 2, answered: 0, mutual: 0, people: net.rounds * 4 }),
+  readProgramMonthOn: async () => net.monthOn,
   readReadingTotals: async () => {
     if (net.readingTotalsFail) throw new TypeError('Failed to fetch');
     return {
@@ -384,6 +387,24 @@ it('Who joined shows single consent summary, flags older notice versions, and sh
   expect($('[data-link]')).not.toBeNull();
 });
 
+/* WHO CAN STILL DO SOMETHING IS TOLD BEFORE IT STOPS (2026-12-30): the team was warned at
+   half and at four fifths of the month, the organizer in the hall never. A step and no
+   amount; said under the doors, where nothing moves. */
+it('says how far the month is, only once there is something to do about it', async () => {
+  await open('/cohort-console/c/c-1');
+  expect($('[data-program-spent]')).toBeNull();
+  for (const [step, words] of [['half', '절반을 썼어요'], ['most', '멈추기 전에 WAKA 팀에 알려 주세요'], ['all', '저장한 건 모두 남아 있어요']] as const) {
+    await act(async () => root.unmount()); root = createRoot(host);
+    net.spent = step;
+    await open('/cohort-console/c/c-1');
+    const said = $('[data-program-spent]')!;
+    expect(said.textContent).toContain(words);
+    expect(said.textContent).not.toMatch(/\d|달러|비용|\$/);
+    expect($('[data-console-hub]')!.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  net.spent = null;
+});
+
 /* With one or two pairs the console said only that there were new ones, as if
    the class had been matched. The line says that some may be left out, and why.
    REPLACES "몇 명만" of the same day: the server now holds the number back too
@@ -467,6 +488,15 @@ it('Numbers groups metrics cleanly, drops duplicate Students, handles 0 keepers/
   expect($('[data-group-caption="week"]')?.textContent).toContain('8개 이상');
   // Duplicate "학생" row appears only once (in People)
   expect([...host.querySelectorAll('dt')].filter((el) => el.textContent === '학생')).toHaveLength(1);
+
+  // What stayed of the program: not counted yet, then once, beside how many never opened WAKA
+  expect($('[data-group-caption="month-on"]')?.textContent).toContain('두 달쯤 뒤에 한 번');
+  expect($('[data-number-group="month-on"] dl')).toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host);
+  net.monthOn = { state: 'counted', countedAt: '2027-04-01T00:00:00.000Z', asked: 25, answered: 20, did: null, still: null, quiet: null, neverOpened: 10 };
+  await open('/cohort-console/c/c-1/numbers');
+  expect([...host.querySelectorAll('[data-number-group="month-on"] dd')].map((el) => el.textContent)).toEqual(['10', '25', '20', '적어서 숨김', '적어서 숨김', '적어서 숨김']);
+  net.monthOn = { state: 'early' };
 
   // Failed reading totals shows visible failure message rather than disappearing
   await act(async () => root.unmount()); root = createRoot(host);

@@ -36,7 +36,7 @@ const STATE = vi.hoisted(() => ({ version: 1, lines: [] as Array<{ id: string; b
   device: { native: false, back: null as null | (() => void) } }));
 const reading = vi.hoisted(() => () => ({ id: 'reading', version: STATE.version, reason: 'initial', createdMs: Date.now(), lineReports: true,
   entries: STATE.lines.map((row, sortOrder) => ({ id: row.id, type: 'pattern', body: row.body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder,
-    citedSignals: [], createdMs: Date.now(), asks: row.asks ?? [], ...(row.old ? { old: row.old } : {}), groundSaves: [SAVE('six', 'I want evenings where nobody needs me after six'), SAVE('founders', 'The founders answered at 2am and I trusted them')] })) }));
+    citedSignals: [], createdMs: Date.now(), asks: row.asks ?? [], ...(row.old ? { old: row.old } : {}), ...(row.reaction ? { reaction: row.reaction } : {}), groundSaves: [SAVE('six', 'I want evenings where nobody needs me after six'), SAVE('founders', 'The founders answered at 2am and I trusted them')] })) }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadTopOfMindVersion: async () => reading(),
   loadTopOfMind: async () => reading() }));
@@ -136,8 +136,22 @@ it('reads downward: a thought, what was saved after it with the talk it was in, 
   expect(apart!.hasAttribute('data-apart')).toBe(false);
 });
 
+/* 2026-12-30: home kept one that had moved them, this page called the newest "now", and a chat opened on that one. */
+it('calls now the thought home says first, though a newer one came, and a new chat opens on it too', async () => {
+  const day = new Date().toISOString();
+  STATE.lines = [FIRST, { id: 'stays', body: THEN.text, asks: ['Which yes was it?'], reaction: { kind: 'moved', at: day, days: [day.slice(0, 10)] } }] as never;
+  await mount(); expect(sentence()!.textContent).toContain(THEN.text);
+  await go('/?open=past');
+  const lit = [...past()!.querySelectorAll('[data-now]')];
+  expect(lit).toHaveLength(1); expect(lit[0]!.textContent).toContain(THEN.text); expect(lit[0]!.textContent).toContain(en.pastNow);
+  expect([...past()!.querySelectorAll('.waka-past-one')].at(-1)!.textContent).not.toContain(en.pastNow);
+  await go('/'); await click(world!.container.querySelector('.waka-home-bar-chat'));
+  expect(STATE.opener).toMatchObject({ ask: THEN.text });
+});
+
 it('names nothing between two where nothing was saved in between', async () => {
   vi.mocked(fetchPastThoughts).mockResolvedValue({ thoughts: [{ ...NOW, movedBy: [], live: false }, THEN], next: null });
+  STATE.lines = [{ id: 'b1', body: 'You walk before you decide.', asks: [] }];
   await mount(); await go('/?open=past');
   const now = [...past()!.querySelectorAll('.waka-past-one')].at(-1)!;
   expect(now.querySelectorAll('.waka-line-stem')).toHaveLength(1);

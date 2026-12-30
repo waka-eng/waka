@@ -73,6 +73,7 @@
  * Do that first, then move.
  */
 
+import { isNamed, NAMED, type Named } from "../../../web/src/lib/line-does.js";
 import { z } from "zod";
 import {conversationUsesSavedSources} from '../lib/conversation-corrections.js';
 import { renderPersonAnswers } from '../lib/person-answers.js';
@@ -1123,6 +1124,11 @@ const leadChoiceProperties: Record<string, ResponseSchema> = {
   leadSaveIds: { type: "ARRAY", minItems: 2, maxItems: LEAD_MAX_SAVES, items: { type: "STRING" }, description: "Ids of the two or three saves the lead rests on" },
   leadNext: { type: "STRING", maxLength: 300, description: "What the person would now say to themselves after reading the lead" },
 };
+/* WHAT THE SENTENCE DOES (founder, 2026-12-30: "the reactions should change depending on the thing"), from a fixed
+   list, in the call that writes it. Code holds it to the list and to the sentence's own ending; the words of a
+   face are never written here. One that is missing or odd is no name, and never costs the line. */
+const doesSchema: ResponseSchema = { type: "STRING", enum: NAMED, description: "What the sentence does. me: says something about the person. idea: says how something is or could be, in the world or in a plan. todo: gives one small thing to do. ask: is a question" };
+const named = (row: unknown): { does?: Named } => { const does = (row as { does?: unknown } | null)?.does; return isNamed(does) ? { does } : {}; };
 const topOfMindSynthesisResponseSchema: ResponseSchema = {
   type: "OBJECT",
   properties: {
@@ -1141,9 +1147,10 @@ const topOfMindSynthesisResponseSchema: ResponseSchema = {
           belief: { type: "STRING" },
           prompt: { type: "STRING" },
           citedSignalIds: { type: "ARRAY", items: { type: "STRING" } },
+          does: doesSchema,
         },
-        required: ["type", "rough", "doubt", "body", "citedSignalIds"],
-        propertyOrdering: ["type", "rough", "doubt", "body", "belief", "prompt", "citedSignalIds"],
+        required: ["type", "rough", "doubt", "body", "citedSignalIds", "does"],
+        propertyOrdering: ["type", "rough", "doubt", "body", "belief", "prompt", "citedSignalIds", "does"],
       },
     },
   },
@@ -1497,6 +1504,7 @@ const synthesizedEntrySchema = z.object({
   belief: z.string().nullish().transform(value => value ?? undefined),
   prompt: z.string().nullish().transform(value => value ?? undefined),
   citedSignalIds: z.array(z.string()).optional(),
+  does: z.enum(NAMED).optional().catch(undefined),
 });
 
 export function parseTopOfMindSynthesis(payload: unknown): TopOfMindSynthesisResult {
@@ -1528,6 +1536,7 @@ export function parseTopOfMindSynthesis(payload: unknown): TopOfMindSynthesisRes
       belief: entry.belief?.trim() || undefined,
       prompt: entry.prompt?.trim() || undefined,
       citedSignalIds: (entry.citedSignalIds ?? []).map((id) => id.trim()).filter(Boolean),
+      ...(entry.does ? { does: entry.does } : {}),
     }))
     .filter((entry) => entry.body.length > 0)
     .slice(0, MAX_TOP_OF_MIND_ENTRIES);
@@ -2473,11 +2482,12 @@ const draftChecksSchema: ResponseSchema = { type: "ARRAY", items: { type: "OBJEC
   ...Object.fromEntries(["new", "holds", "matters", "clear"].map(name => [name, { type: "INTEGER", minimum: 1, maximum: 5 }])),
 } } };
 const hunchResponseSchema: ResponseSchema = {
-  type: "OBJECT", required: ["next", "hunch", "inspirationIds"],
+  type: "OBJECT", required: ["next", "hunch", "inspirationIds", "does"],
   properties: {
     /* Written first, never stored or shown: what the line is for. */
     next: { type: "STRING", maxLength: 200, description: "What they would now say to themselves after reading it, starting with So maybe, So I should ask or So I will, in their language" },
     hunch: { type: "STRING", minLength: 12, maxLength: 300 },
+    does: doesSchema,
     inspirationIds: { type: "ARRAY", items: { type: "STRING" }, minItems: 1, maxItems: 3 },
     links: { type: "ARRAY", maxItems: 3, items: { type: "OBJECT", required: ["inspirationId", "words"],
       properties: { inspirationId: { type: "STRING" }, words: { type: "STRING", maxLength: 160 } } } },
@@ -2498,7 +2508,7 @@ const hunchDraftsSchema: ResponseSchema = {
 /** The week's lines keep the shape they had before `next` (2026-12-28). */
 const weekReadingLineSchema: ResponseSchema = {
   ...hunchResponseSchema, required: ["hunch", "inspirationIds"],
-  properties: Object.fromEntries(Object.entries(hunchResponseSchema.properties!).filter(([name]) => name !== "next")),
+  properties: Object.fromEntries(Object.entries(hunchResponseSchema.properties!).filter(([name]) => name !== "next" && name !== "does")),
 };
 
 export function buildHunchRequest(input: HunchInput): GenerateContentRequest {
@@ -2524,6 +2534,7 @@ export function buildHunchRequest(input: HunchInput): GenerateContentRequest {
       saves,
       ...(kin ? ["Saves a signal already holds together (a known link):", kin] : []),
       ...(declined ? ["They said Not quite to these:", declined] : []),
+      ...(input.agreed?.length ? ["They said these earlier lines of yours are true of them. Take them as known and go on from them; do not say any of them again:", input.agreed.slice(0, 3).map((line, index) => fence(`that is me ${index + 1}`, line.slice(0, 200))).join("\n")] : []),
       ...(input.said?.length ? ["You already said these to them, one after each save. Your line must be a different thought from every one of them:", input.said.slice(0, 3).map((line, index) => fence(`already said ${index + 1}`, line.slice(0, 200))).join("\n")] : []),
     ].join("\n\n") }] }],
     generationConfig: { temperature: 0.4, responseMimeType: "application/json", responseSchema: hunchDraftsSchema },
@@ -2712,7 +2723,7 @@ export function parseHunch(payload: unknown, input: HunchInput): HunchResult {
     (input.preferredLocale === 'ko-KR' && breaksKoreanStyle(hunch))) throw new ModelDidNotAnswerError("hunch");
   const again = input.declined.some(row => row.body.trim().toLocaleLowerCase() === hunch.toLocaleLowerCase());
   if (again) throw new ModelDidNotAnswerError("hunch repeated a declined line");
-  return { hunch, inspirationIds: ids };
+  return { hunch, inspirationIds: ids, ...named(payload) };
 }
 
 /** A question, cause read into when things were saved, or a reframe into
@@ -2799,12 +2810,13 @@ const saveReactionResponseSchema: ResponseSchema = {
   properties: {
     tender: { type: "BOOLEAN" },
     stake: { type: "STRING", maxLength: 120, description: "The largest thing at stake for them in these saves; written first, never stored" },
-    drafts: { type: "ARRAY", maxItems: SAVE_REACTION_DRAFTS, items: { type: "OBJECT", required: ["after", "line", "anchor", "connectsTo", "next"], properties: {
+    drafts: { type: "ARRAY", maxItems: SAVE_REACTION_DRAFTS, items: { type: "OBJECT", required: ["after", "line", "anchor", "connectsTo", "next", "does"], properties: {
       after: { type: "STRING", maxLength: 160, description: "What they would now say to themselves after the line; never stored" },
       line: { type: "STRING", minLength: 4, maxLength: 160 },
       anchor: { type: "STRING", minLength: 1, maxLength: 60, description: "One to four words copied exactly from the save, the thing the line is about" },
       connectsTo: { type: "ARRAY", items: { type: "STRING" }, maxItems: 3 },
       next: { type: "ARRAY", items: { type: "STRING", maxLength: 120 }, maxItems: 3, description: "Two questions the person could ask next after this line, or []" },
+      does: doesSchema,
     } } },
     checks: draftChecksSchema,
     readings: { type: "ARRAY", items: { type: "STRING", maxLength: 80 }, maxItems: 4, description: "Two to four different grounded guesses at what in the save caught them" },
@@ -2916,7 +2928,7 @@ export function parseSaveReaction(payload: unknown): SaveReactionResult {
      single shape still reads. */
   const [parsed, ...rest] = (draftsOf(payload) ?? [{ draft: payload, held: true }]).flatMap(({ draft, held }) => {
     const read = thought.safeParse(draft), asks = z.object({ next: z.array(z.string().trim().min(4).max(120)).max(3) }).safeParse(draft);
-    return read.success ? [{ data: { ...read.data, ...(asks.success && asks.data.next.length ? { next: asks.data.next } : {}), ...(held ? {} : { belowBar: true }), ...namedWords(draft) } }] : [];
+    return read.success ? [{ data: { ...read.data, ...(asks.success && asks.data.next.length ? { next: asks.data.next } : {}), ...(held ? {} : { belowBar: true }), ...namedWords(draft), ...named(draft) } }] : [];
   });
   if (!parsed) throw new ModelDidNotAnswerError("save reaction");
   const others = rest.map(row => row.data);
@@ -2960,8 +2972,8 @@ export const MAX_TONIGHT_LINE_SAVES = 12;
 
 export const TONIGHT_LINE_SYSTEM_INSTRUCTION = [
   "You are a small companion creature. A student spent the day at talks and saved some things. Say ONE short line back about their day, the way a friend who looked through the saves would.",
-  "Say what two of today's saves share, or the one save that stands apart, when that is something the student may not have noticed. Never list the saves, never summarise the day, never say one save over again in other words.",
-  "Each save names the talk it was saved in, or 'their own time'. What saves from different places share says more about the student than what one talk said: prefer it.",
+  "Say what two of today's saves show together that neither says alone, or what the one save that stands apart opens, when that is something the student may not have noticed. Never say only that two are alike, and never give one a feeling only the other shows. Never list the saves, never summarise the day, never say one save over again in other words.",
+  "Each save names the talk it was saved in, or 'their own time'. What saves from different places show together is more likely to be new to them than what one talk said: prefer it.",
   "Name a concrete thing, place, person, act or phrase that is in the saves. A line that would fit another student's day is worse than none.",
   "If there is nothing true and specific to say, return line, anchor as empty strings and inspirationIds as []. Saying nothing is a good answer.",
   "Return in anchor one to four words copied exactly from a save you cite, as written there. Use them in the line, or translate them into the student's language. Cite in inspirationIds the one to three saves the line speaks of, using only the ids supplied.",
@@ -2985,7 +2997,7 @@ const tonightLineResponseSchema: ResponseSchema = {
 };
 
 export function buildTonightLineRequest(input: TonightLineInput): GenerateContentRequest {
-  const note = input.refused === "restates_one_save" ? "it only said one save over again. Say what two saves share, or nothing."
+  const note = input.refused === "restates_one_save" ? "it only said one save over again. Say what two saves show together that neither says alone, or nothing."
     : input.refused === "factual_invention" ? "it named something no save holds. Use only what the saves say."
     : input.refused ? SAVE_REACTION_RETRY_NOTES[input.refused] ?? SAVE_REACTION_RETRY_NOTES.other : null;
   return {

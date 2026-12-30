@@ -23,6 +23,7 @@ import type { ProfileStorageScope } from "../lib/profile-storage";
 import { saveListItem } from "../lib/save-list-item";
 import { textLang } from "../lib/text-lang";
 import { useNetworkGone } from "../lib/use-network-gone";
+import { useSaveOutbox } from "../lib/use-save-outbox";
 import { notifyBroadcastFeedChanged } from "../lib/use-together-door";
 import { listItemsWaiting, watchOutbox } from "../lib/week-outbox";
 
@@ -109,7 +110,6 @@ export function ListReader({
   cards: initialCards,
   locale,
   initialItemId = null,
-  archivedOnly = false,
   endTitle,
   onReach,
   onEmpty,
@@ -118,10 +118,8 @@ export function ListReader({
   scope: ProfileStorageScope;
   cards: readonly BroadcastReviewCard[];
   locale: SupportedLocale;
-  /** Optional item id to start on (e.g. from the center character or Shared/Archived tab). */
+  /** Optional item id to start on (e.g. from the center character). */
   initialItemId?: string | null;
-  /** True when reviewing already-passed Archived items (hides Pass). */
-  archivedOnly?: boolean;
   /** Override ending copy when queue completes (`listOneEndTitle` by default). */
   endTitle?: string;
   /** Called once per `listId` the first time a card from that list is shown. */
@@ -132,7 +130,7 @@ export function ListReader({
   onDone?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const networkGone = useNetworkGone();
+  const networkGone = useNetworkGone(), outbox = useSaveOutbox(scope);
 
   const [queue, dispatch] = useReducer(queueReducer, { cards: initialCards, initialItemId }, initQueue);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -386,17 +384,15 @@ export function ListReader({
                 >
                   {say("listAddNote")}
                 </button>
-                {!archivedOnly ? (
-                  <button
-                    type="button"
-                    className="waka-bl-pass-btn"
-                    data-act="pass-item"
-                    disabled={isBusy}
-                    onClick={() => void handlePass(currentItem)}
-                  >
-                    {say("listPassItem")}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="waka-bl-pass-btn"
+                  data-act="pass-item"
+                  disabled={isBusy}
+                  onClick={() => void handlePass(currentItem)}
+                >
+                  {say("listPassItem")}
+                </button>
               </div>
             )}
           </article>
@@ -441,7 +437,7 @@ export function ListReader({
 
       {waitingCount > 0 ? (
         <p className="waka-bl-waiting" data-waiting="1" role="status">
-          {say(networkGone ? "worldSaveWaits" : "worldSendsItself")}
+          {say(networkGone ? "worldSaveWaits" : outbox.failed ? "worldSendsItself" : "worldChatSending")}
         </p>
       ) : null}
 

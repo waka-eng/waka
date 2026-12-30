@@ -16,10 +16,16 @@ export async function readGenerationRevision(db: Db, owner: TopOfMindOwner): Pro
   return row?{...row,embeddingPolicy:parseEmbeddingPolicy(row.profileId,row.embeddingPolicy)}:null;
 }
 
+/** Something this work had read was changed before it could be written. Nothing
+ * was; the same work done again reads what is there now. */
+export class InputsMovedError extends Error {
+  constructor(message = "Generation inputs changed; retry current inputs") { super(message); this.name = "InputsMovedError"; }
+}
+
 /** Final transaction only: mutation triggers wait here until this commit.
  * No source text or provider call is held under this lock. */
 export async function assertGenerationRevision(db: Db, expected: GenerationRevision, noWait=false): Promise<void> {
   const [current] = await db.select({ revision: generationRevisions.revision }).from(generationRevisions)
     .where(and(eq(generationRevisions.profileId, expected.profileId),expected.embeddingPolicy?embeddingPolicyMatchesSql(expected.embeddingPolicy):undefined)).for("update",noWait?{noWait:true}:{});
-  if (!current || current.revision !== expected.revision) throw new Error("Generation inputs changed; retry current inputs");
+  if (!current || current.revision !== expected.revision) throw new InputsMovedError();
 }

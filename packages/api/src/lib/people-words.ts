@@ -8,6 +8,8 @@
  */
 import type { PeopleTellingKind } from "../db/schema-people.js";
 import { introductionTheme } from "./introduction-themes.js";
+import { HURT_HELP } from "./hurt-help.js";
+import { weary } from "./weary-words.js";
 
 export type PeopleLocale = "en" | "ko";
 export const peopleLocale = (preferred: string | null | undefined): PeopleLocale => (preferred?.toLowerCase().startsWith("ko") ? "ko" : "en");
@@ -92,7 +94,10 @@ const PEOPLE_HELP: Said = Object.freeze({
   ko: "말해 줘서 고마워요. 혼자 있지 말고, 믿는 사람이나 109에 지금 연락해요. 밤에도 받아요. 지금 위험하면 119예요. 저는 곁에 있어 줄 수가 없어요.",
   en: "Thank you for saying it. Don't stay alone with this. Reach someone you trust, or a crisis or emergency line where you are, now. I can't be that for you.",
 });
-export const helpText = (wrote: string, locale: PeopleLocale): string => PEOPLE_HELP[/[가-힣]/.test(wrote) ? "ko" : locale];
+export const helpText = (wrote: string, locale: PeopleLocale): string => {
+  const tongue = /[가-힣]/.test(wrote) ? "ko" : locale;
+  return weary(wrote) ? PEOPLE_HELP[tongue] : `${tongue === "ko" ? "말해 줘서 고마워요." : "Thank you for saying it."} ${HURT_HELP[tongue]}`;
+};
 
 export const topicView = (topic: string | null, key: string | null, locale: PeopleLocale): string | null =>
   topic ?? (key ? introductionTheme(key)?.[locale] ?? null : null);

@@ -42,6 +42,8 @@ const WHOLE_MATERIAL: Record<string, string> = {
   'lib/cited-saves.ts': 'the saves under a line, shown to their owner',
   'lib/conversation-context.ts': 'which of their own saves a chat may be offered',
   'lib/conversation-replies.ts': 'the same, for what opens a chat of theirs',
+  'lib/earlier-statement.ts': 'an earlier line of theirs, said to them on their own home',
+  'lib/felt-near.ts': 'the lines they gave a face to, on their own home',
   'lib/hunches.ts': 'a thought said to them',
   'lib/model-provider.ts': 'a type',
   'lib/principle-generation.ts': 'their own principles',
@@ -54,6 +56,7 @@ const WHOLE_MATERIAL: Record<string, string> = {
   'lib/save-reactions.ts': 'the line after their own save',
   'lib/save-twins.ts': 'two saves of their own, said to nobody',
   'lib/signal-derivation.ts': 'whether WAKA leaves their own save alone, said to nobody',
+  'lib/still-days.ts': 'whether their own home asks for anything today, said to nobody',
   'lib/tender-in-reading.ts': 'the same, for what was saved before',
   'lib/tender.ts': 'the same, and the saves WAKA may bring up, for the files here',
   'lib/tonight-line.ts': 'their own evening',
@@ -77,6 +80,6 @@ it('a file that writes for others never loads a save whole, and reads it from th
 });
 
 it('every file that loads or renders a save whole is listed', () => {
-  const found = files(SRC).filter((file) => /\b(loadSaveMaterials|loadLiftable|renderSaveMaterial)\b/.test(readFileSync(file, 'utf8'))).map((file) => relative(SRC, file)).sort();
+  const found = files(SRC).filter((file) => /\b(loadSaveMaterials|materialsForLists|loadLiftable|renderSaveMaterial)\b/.test(readFileSync(file, 'utf8'))).map((file) => relative(SRC, file)).sort();
   expect(found).toEqual(Object.keys(WHOLE_MATERIAL).sort());
 });
