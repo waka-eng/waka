@@ -2279,13 +2279,18 @@ uncertain, and the save was never read. In an hour of 150 people that was 0 to 1
 places and 4 to 6 with eight.
 
 - The decision waits for the row, up to about nine seconds, and is written with the vectors in hand
-  (`whileBusy`). Nothing is paid twice.
+  (`whileBusy`). No vector is paid twice, and a question already answered ("the same pattern?", "the
+  same as something they took back?") is not asked again (`answered`).
 - When it still cannot be written, the run that holds the vectors gives them up (`stale`), and the
-  job's ordinary next try starts clean.
-- The daily sweep (`bringBackUnread`) looks for what ended without anybody knowing how, or ran out
-  of tries: a save's reading, a review answer's, and a save's or a pattern's place in the index.
-  At most 100 a day, newest first, up to 30 days back: three days running for what is new, once for
-  what was over a week old. A refusal stays.
+  job's ordinary next try starts clean. So does work that found its inputs moved (`InputsMovedError`),
+  for the jobs that only read: `derive_signals`, `derive_review_answer`, `review_signal_support`.
+- The daily sweep (`bringBackUnread`) looks for what ended without anybody knowing how, ran out of
+  tries, or was left by a worker that died: a save's reading, a review answer's, and a save's or a
+  pattern's place in the index. Newest first, up to 30 days back, on three days for what is new and
+  once for what was over a week old. **One reading each a day**, at most ten things of one person, and
+  it stops for the day at half a dollar, counted at the most each can cost (a cent for a reading). An
+  outage's refusals (429, 5xx) are given up with the uncertain requests, or they would fill the limit
+  of three and the reading would be paid for and lost. Any other refusal stays.
 
 So a request for a vector may be paid twice. **A line may not**: `react_to_save`, the chat's reply and
 the top of mind are never brought back by it. A chat's words, a save's why and the introduction themes

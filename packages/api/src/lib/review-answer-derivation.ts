@@ -159,11 +159,12 @@ export async function deriveSignalsForReviewAnswer(input:{profileId:string;sessi
   // supports injected synthetic fixtures.
   const candidates:ResolvedCandidate[]=discovery?discovered.statements.map((row,index)=>({statement:row.statement,reason:null,quote:null,quoteSource:null,relatedEvidence:[],embedding:discovery[index]!.embedding})):
     await Promise.all(discovered.statements.map(async row=>({statement:row.statement,reason:null,quote:null,quoteSource:null,relatedEvidence:[],embedding:await embedding.embed(row.statement)})));
+  const answered=new Map();
   const result=await whileBusy(()=>db.transaction(async tx=>{
     await acquireSignalDerivationLock(tx,input.profileId);
     const applied=await applyCandidates(tx,{profileId:input.profileId,inspirationId:null,evidenceOwnerProfileId:input.profileId,
       reviewSource:{answerId:input.answerId,withdrawnSignalIds:new Set(decisions.filter(row=>row.lastExplicit==='unsupported').map(row=>row.signalId)),attach:(transaction,signalId)=>writeReviewEvidence(transaction,material!,signalId)},
-      candidates,embeddingModel:embedding.model,embeddingPolicy:generation!.embeddingPolicy,provider:provider!,preferredLocale:material!.locale,now:new Date(),beforeWrites:()=>guard(tx,material!,generation!)});
+      candidates,embeddingModel:embedding.model,embeddingPolicy:generation!.embeddingPolicy,provider:provider!,preferredLocale:material!.locale,now:new Date(),answered,beforeWrites:()=>guard(tx,material!,generation!)});
     const ids=[...applied.matchedSignalIds,...applied.mintedSignalIds];
     const reading=ids.length?await enqueueTopOfMindRefresh(input.profileId,'signals_changed',tx):undefined;
     await finish(tx,material!,deps,{derived:true,discovered:true,reading,signalIds:ids});await commitDiscoveryEmbeddings(tx,input.profileId,discovery?.map(row=>row.attemptId)??[]);return applied;

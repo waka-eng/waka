@@ -159,6 +159,7 @@ import {
 } from "../db/index.js";
 import { getDb } from "./db.js";
 import { databaseSqlState, safeErrorDiagnostic } from './error-diagnostics.js';
+import { InputsMovedError } from './generation-revision.js';
 import { derivationRetryDispatchState } from './job-failure-recovery.js';
 import { deliverTerminalJobNotices } from './job-failure-notices.js';
 import { OpenRouterHttpError } from './openrouter-http.js';
@@ -1400,7 +1401,7 @@ export async function drainBackgroundJobs(
       const budgetSpent = lockDeferral
         ? lockDeferral.runAfter === null
         : job.attempts >= job.maxAttempts || malformedRetrySpent;
-      const terminal = failureDisposition(err, budgetSpent) !== 'retryable';
+      const terminal = failureDisposition(err, budgetSpent, job.type) !== 'retryable';
       await store.markFailedOrPending(job, err, terminal, failedAt, lockDeferral);
       if (terminal && job.type === "enrich_attachment" && !options.store) await settleReactionAfterFailedRead(job);
       if (terminal) result.failed += 1;
@@ -2713,7 +2714,7 @@ async function markJobFailedOrPending(
     lockDeferral?.runAfter ?? (exhausted ? coerceDate(job.runAfter) : calculateBackoffRunAfter(job, now, err))
   ).toISOString();
   const diagnostic = jobFailureDiagnostic(err);
-  const disposition = failureDisposition(err, exhausted);
+  const disposition = failureDisposition(err, exhausted, job.type);
   const [settled] = await getDb().execute<{ status: 'failed' | 'pending'; runAfter: Date | string; currentFailure: boolean }>(sql`
     UPDATE background_jobs
     SET status = CASE WHEN rerun_requested THEN 'pending'::background_job_status ELSE ${status}::background_job_status END,
@@ -2922,13 +2923,17 @@ function jobFailureDiagnostic(error: unknown): string {
     if (status === 402) return 'provider_credit_refused';
     return Number.isInteger(status) && status >= 400 && status <= 599 ? `provider_http_${status}` : 'provider_http_failure';
   }
+  if (error instanceof InputsMovedError) return 'inputs_moved';
   if (error instanceof TopOfMindPublicationError) return 'reading_publication_checks';
   if (error instanceof ModelDidNotAnswerError) return 'model_unusable_output';
   if (error instanceof ModelConfigurationError) return 'model_configuration';
   return JSON.stringify(safeErrorDiagnostic(error));
 }
 
-function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
+/** Work that only reads what a person saved or answered. Asked again, it writes nobody a line twice. */
+const READS_ONLY: ReadonlySet<string> = new Set(['derive_signals', 'derive_review_answer', 'review_signal_support']);
+
+function failureDisposition(error: unknown, budgetSpent: boolean, type: string): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
   if (error instanceof EmbeddingProviderUnavailableError && error.code === 'invalid_configuration') return 'permanent';
   if (error instanceof EmbeddingIndexNeedsRetry) {
     if (error.code === 'publication_pending') {
@@ -2940,6 +2945,7 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
   }
   if (error instanceof ModelConfigurationError || (error instanceof OpenRouterHttpError && error.creditRefused)) return 'permanent';
   const bounded = budgetSpent ? 'exhausted' : 'retryable';
+  if (error instanceof InputsMovedError && READS_ONLY.has(type)) return bounded;
   if (error instanceof OpenAiHttpError || error instanceof OpenRouterHttpError || error instanceof AnthropicHttpError) {
     if (isRetryableProviderResponse(error)) return bounded;
     if (error.status >= 400 && error.status < 500 && ![408, 409, 429].includes(error.status)) return 'permanent';

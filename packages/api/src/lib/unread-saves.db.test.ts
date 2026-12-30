@@ -7,7 +7,8 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { getDb } from './db.js';
-import { drainBackgroundJobs, enqueueDeriveSignals } from './queue.js';
+import { drainBackgroundJobs, enqueueDeriveSignals, settleAbandonedExhaustedLeases } from './queue.js';
+import { createReviewSession } from './review-sessions.js';
 import { bringBackUnread } from './job-failure-recovery.js';
 import { whileBusy } from './while-busy.js';
 import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
@@ -15,8 +16,9 @@ import { EMBEDDING_2_CANDIDATE_POLICY } from './embedding-policy.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from './model-provider.js';
 
 let t: TestDatabase;
-const originalUrl = process.env.DB_CONNECTION_URL!, asked = vi.fn<typeof fetch>(), reacted = vi.fn(), text = 'A little room for something unplanned.';
+const originalUrl = process.env.DB_CONNECTION_URL!, asked = vi.fn<typeof fetch>(), reacted = vi.fn(), judged = vi.fn(), extracted = vi.fn(), text = 'A little room for something unplanned.';
 const answer = async () => Response.json({ model: EMBEDDING_2_SPACE.wireModel, data: [{ index: 0, embedding: [1, ...Array<number>(767).fill(0)] }] });
+const draws = (statement: string) => ({ statements: [{ statement, quote: text, reason: null, relatedEvidence: [] }], category: null });
 beforeAll(async () => {
   t = await createTestDatabase();
   const url = new URL(originalUrl); url.searchParams.set('options', '-c search_path=' + t.schemaName); process.env.DB_CONNECTION_URL = url.toString();
@@ -26,7 +28,10 @@ beforeEach(async () => {
   vi.stubEnv('OPENROUTER_API_KEY', 'SYNTHETIC_EMBEDDING_TEST_CREDENTIAL'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0'); vi.stubEnv('WAKA_DB_POOL_MAX', '1');
   asked.mockReset(); asked.mockImplementation(async url => { if (!String(url).endsWith('/embeddings')) throw Error('Unexpected request'); return answer(); });
   vi.stubGlobal('fetch', asked);
-  setDefaultModelProviderForTests({ name: 'synthetic', reactToSave: reacted, extractSignalCandidates: async () => ({ statements: [{ statement: 'I leave room to reconsider plans.', quote: text, reason: null, relatedEvidence: [] }], category: null }) } as unknown as ModelProvider);
+  judged.mockReset(); judged.mockResolvedValue({ relation: 'independent' }); reacted.mockReset(); extracted.mockReset();
+  extracted.mockImplementation(async () => draws('I leave room to reconsider plans.'));
+  setDefaultModelProviderForTests({ name: 'synthetic', reactToSave: reacted, judgeSignalMatch: judged, extractSignalCandidates: extracted,
+    deriveReviewAnswer: async (input: { discover: boolean; answer: string }) => ({ assessments: [], statements: input.discover ? [{ statement: 'I leave room to reconsider plans.', quote: input.answer }] : [] }) } as unknown as ModelProvider);
 });
 afterAll(async () => { setDefaultModelProviderForTests(null); await getDb().$client.end(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); process.env.DB_CONNECTION_URL = originalUrl; await t?.cleanup(); });
 
@@ -48,6 +53,29 @@ async function read(type: string, now = new Date()) {
 const job = async (id: string) => (await t.sql`SELECT status::text, last_error FROM background_jobs WHERE id=${id}`)[0];
 const signs = (profileId: string) => t.sql`SELECT statement FROM signals WHERE profile_id=${profileId}`;
 const requests = async (sourceId: string) => (await t.sql`SELECT status FROM embedding_index_attempts WHERE source_id=${sourceId} AND dispatch_family='discovery' ORDER BY started_at`).map(row => row.status);
+
+const day = (n: number) => new Date(Date.now() + n * 86_400_000);
+/** Another job of the same person takes the row they share while the next vector is asked for. */
+function holdDuringNext(profileId: string, ms: number, moves = false) {
+  const peer = postgres(process.env.DB_CONNECTION_URL!, { max: 1, onnotice: () => {} }); let done: Promise<unknown> = Promise.resolve();
+  asked.mockImplementationOnce(async () => {
+    await new Promise<void>(holds => { done = peer.begin(async tx => {
+      await tx`SELECT 1 FROM generation_revisions WHERE profile_id=${profileId} FOR UPDATE`;
+      if (moves) await tx`UPDATE generation_revisions SET revision=revision+1 WHERE profile_id=${profileId}`;
+      holds(); await new Promise(resolve => setTimeout(resolve, ms));
+    }); });
+    return answer();
+  });
+  return async () => { await done; await peer.end(); };
+}
+async function answered(save: { profileId: string; sourceId: string }) {
+  const session = (await createReviewSession(t.db as never, save.profileId, { id: randomUUID(), inspirationIds: [save.sourceId] }))!, id = randomUUID();
+  await t.sql`INSERT INTO review_answers(id,profile_id,session_id,question_job_id,input_hash,context_hash,question,answer,source_count) VALUES(${id},${save.profileId},${session.id},${randomUUID()},'f','f','What stayed with you?','I leave room to change my plans.',1)`;
+  await t.sql`INSERT INTO review_answer_sources(profile_id,session_id,answer_id,inspiration_id,source_revision,referenced) VALUES(${save.profileId},${session.id},${id},${save.sourceId},1,true)`;
+  return (await t.sql`SELECT id FROM background_jobs WHERE type='derive_review_answer' AND profile_id=${save.profileId}`)[0]!.id as string;
+}
+const outage = () => asked.mockImplementation(async () => Response.json({ error: { code: 503, message: 'x' } }, { status: 503 }));
+async function untilItEnds(id: string, type: string) { for (let i = 0; i < 4 && (await job(id))!.status === 'pending'; i++) await read(type, new Date(Date.now() + i * 7_200_000)); await t.sql`UPDATE background_jobs SET updated_at=now() WHERE id=${id}`; }
 
 it('waits for another job of the same person and is read, with nothing paid twice', async () => {
   const save = await saved(), peer = postgres(process.env.DB_CONNECTION_URL!, { max: 1, onnotice: () => {} });
@@ -88,7 +116,6 @@ it('is brought back by the daily sweep when nobody knows how its request ended, 
   lost(); expect(await read('derive_signals')).toMatchObject({ failed: 1 });
   expect(await job(save.jobId)).toEqual({ status: 'failed', last_error: 'embedding_outcome_unknown' });
   expect(await bringBackUnread(getDb())).toBe(0); // Its request may still be under way.
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000);
   expect((await Promise.all([bringBackUnread(getDb(), day(1)), bringBackUnread(getDb(), day(1))])).reduce((a, b) => a + b)).toBe(1);
   lost(); await read('derive_signals', day(1)); expect(await signs(save.profileId)).toHaveLength(0);
   await t.sql`UPDATE background_jobs SET updated_at=now() WHERE id=${save.jobId}`;
@@ -123,7 +150,7 @@ it('gives an old one a single try, the newest first, and nobody\'s line is asked
     'failed', 'embedding_outcome_unknown', now()-interval '1 day' FROM unnest(ARRAY['react_to_save','generate_conversation_reply','refresh_top_of_mind']) kind`;
   const lines = () => t.sql`SELECT id, status::text, updated_at FROM background_jobs WHERE last_error='embedding_outcome_unknown' AND type IN ('react_to_save','generate_conversation_reply','refresh_top_of_mind') ORDER BY id`, before = await lines();
   expect(before).toHaveLength(3);
-  expect(await bringBackUnread(getDb(), new Date(), 1)).toBe(1);
+  expect(await bringBackUnread(getDb(), new Date(), 10_000)).toBe(1);
   expect([(await job(old.jobId))!.status, (await job(older.jobId))!.status]).toEqual(['pending', 'failed']);
   asked.mockRejectedValueOnce(Error('Synthetic lost answer')); await read('derive_signals');
   expect(await bringBackUnread(getDb())).toBe(1); await read('derive_signals');
@@ -134,7 +161,7 @@ it('gives an old one a single try, the newest first, and nobody\'s line is asked
 }, 30_000);
 
 it('brings back a save\'s place in the index alone, and a refusal is left', async () => {
-  const save = await saved(true), day = (n: number) => new Date(Date.now() + n * 86_400_000);
+  const save = await saved(true);
   await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE id=${save.jobId}`;
   for (const n of [1, 2]) { expect(await bringBackUnread(getDb(), day(n))).toBe(1); if (n === 1) asked.mockRejectedValueOnce(Error('Synthetic lost answer')); await read('index_embedding', day(n)); }
   expect((await t.sql`SELECT completed_version=requested_version AS done FROM embedding_index_work WHERE source_id=${save.sourceId}`)[0]).toEqual({ done: true });
@@ -143,6 +170,72 @@ it('brings back a save\'s place in the index alone, and a refusal is left', asyn
   asked.mockResolvedValueOnce(Response.json({ error: { code: 400, message: 'no' } }, { status: 400 })); await read('derive_signals');
   expect((await job(refused.jobId))!.status).toBe('failed'); expect(await bringBackUnread(getDb(), day(1))).toBe(0);
 }, 30_000);
+
+it.each(['derive_signals', 'derive_review_answer'])('after an outage %s is brought back and read, the full limit of refusals given up', async type => {
+  const save = await saved(), id = type === 'derive_signals' ? save.jobId : await answered(save);
+  outage(); await untilItEnds(id, type);
+  expect(await job(id)).toEqual({ status: 'failed', last_error: 'provider_http_503' });
+  extracted.mockClear(); expect(await bringBackUnread(getDb(), day(1))).toBe(1);
+  await read(type, day(1)); expect((await job(id))!.status).toBe('failed'); expect(extracted.mock.calls.length).toBeLessThan(2); // One reading a day, no more.
+  await t.sql`UPDATE background_jobs SET updated_at=now() WHERE id=${id}`;
+  asked.mockImplementation(answer);
+  expect(await bringBackUnread(getDb(), day(2))).toBe(1); expect(await read(type, day(2))).toMatchObject({ succeeded: 1 });
+  expect(await signs(save.profileId)).toHaveLength(1);
+}, 40_000);
+
+it.each(['same pattern', 'taken back'])('asks each question once, however often it has to wait: %s', async kind => {
+  const save = await saved(); await read('derive_signals'); expect(await signs(save.profileId)).toHaveLength(1);
+  if (kind === 'taken back') await t.sql`UPDATE signals SET status='retired', dismissed_at=now() WHERE profile_id=${save.profileId}`;
+  const [next] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${save.profileId},${text + ' Again.'}) RETURNING id`;
+  for (let i = 0; i < 4; i++) await read('index_embedding'); // This save's, and the pattern's.
+  await enqueueDeriveSignals(save.profileId, next!.id, 'created');
+  extracted.mockImplementation(async () => draws('I keep an hour open for a change of plan.')); judged.mockClear();
+  const free = holdDuringNext(save.profileId, 2_500);
+  try { expect(await read('derive_signals')).toMatchObject({ succeeded: 1 }); } finally { await free(); }
+  expect(judged).toHaveBeenCalledOnce();
+}, 30_000);
+
+it('reads a review answer again by itself when the other job changed what it had read', async () => {
+  const save = await saved(), id = await answered(save), free = holdDuringNext(save.profileId, 1_000, true);
+  try { expect(await read('derive_review_answer')).toMatchObject({ retried: 1, failed: 0 }); } finally { await free(); }
+  expect(await job(id)).toEqual({ status: 'pending', last_error: 'inputs_moved' });
+  expect(await read('derive_review_answer')).toMatchObject({ succeeded: 1 }); expect(await signs(save.profileId)).toHaveLength(1);
+}, 30_000);
+
+it.each([null, 'retryable', 'permanent'])('brings back what a worker died on, on its last try, whatever was written of it before: %s', async disposition => {
+  const save = await saved();
+  await t.sql`UPDATE background_jobs SET status='running', attempts=3, locked_at=now()-interval '3 days', payload=payload||${JSON.stringify(disposition ? { failureDisposition: disposition } : {})}::text::jsonb WHERE id=${save.jobId}`;
+  expect(await settleAbandonedExhaustedLeases(getDb(), new Date())).toBe(1); expect((await job(save.jobId))!.status).toBe('failed');
+  expect(await bringBackUnread(getDb())).toBe(1); expect(await read('derive_signals')).toMatchObject({ succeeded: 1 });
+});
+
+it('takes at most ten of one person a day, and stops when the day\'s money is used', async () => {
+  const many = await saved(), one = await saved(); await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version`;
+  await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${many.profileId}, ${text}||g FROM generate_series(1,24) g`;
+  for (const row of await t.sql`SELECT id FROM inspirations WHERE profile_id=${many.profileId} AND id<>${many.sourceId}`) await enqueueDeriveSignals(many.profileId, row.id, 'created');
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE type='index_embedding'`;
+  await t.sql`UPDATE background_jobs SET status='failed', completed_version=0, last_error='embedding_outcome_unknown', created_at=CASE WHEN profile_id=${one.profileId} THEN now()-interval '2 days' ELSE created_at END,
+    updated_at=now()-interval '1 day' WHERE type='derive_signals' AND (status='pending' OR profile_id=${one.profileId})`;
+  const waiting = async (id: string) => (await t.sql`SELECT count(*)::int n FROM background_jobs WHERE type='derive_signals' AND status='pending' AND profile_id=${id}`)[0]!.n;
+  expect(await bringBackUnread(getDb(), new Date(), 45_000)).toBe(4); // The newest four, and the day's money is used.
+  expect(await bringBackUnread(getDb(), new Date(), 45_000)).toBe(0); // Also when the same day asks again.
+  expect(await bringBackUnread(getDb())).toBe(7); expect([await waiting(many.profileId), await waiting(one.profileId)]).toEqual([10, 1]);
+  expect(await bringBackUnread(getDb())).toBe(0);
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE status='pending'`;
+  expect(await bringBackUnread(getDb(), day(1))).toBe(10);
+}, 60_000);
+
+it('counts a save and its place in the index together: three days, then no more', async () => {
+  const save = await saved(true); asked.mockImplementation(async () => { throw Error('Synthetic lost answer'); }); await read('derive_signals');
+  const days: number[] = [];
+  for (let n = 1; n <= 7; n++) {
+    const back = await bringBackUnread(getDb(), day(n)); asked.mockClear();
+    if (back) { await read('index_embedding', day(n)); await read('derive_signals', day(n)); }
+    if (asked.mock.calls.length) days.push(n);
+    await t.sql`UPDATE background_jobs SET updated_at=now() WHERE status='failed'`;
+  }
+  expect(days).toEqual([1, 2, 3]); expect((await job(save.jobId))!.status).toBe('failed');
+}, 40_000);
 
 it('waits only for a held row, and only so often', async () => {
   const busy = Object.assign(Error('held'), { code: '55P03' }), run = vi.fn(async () => { throw busy; }), other = vi.fn(async () => { throw Error('other'); });

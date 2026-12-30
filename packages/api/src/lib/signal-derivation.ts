@@ -469,6 +469,7 @@ export async function deriveSignalsForInspiration(
   const embedded:ResolvedCandidate[]=[];
   for(const [index,candidate] of unique.entries())embedded.push({...candidate,embedding:discovery?.[index]?.embedding??await embeddingClient.embed(candidate.statement)});
 
+  const answered = new Map();
   const publish = (priorJudgements?: ReadingCitationPlanChangedError["judgements"]) => db.transaction(async (tx) => {
       await acquireSignalDerivationLock(tx, profileId);
       /**
@@ -499,6 +500,7 @@ export async function deriveSignalsForInspiration(
         material: material.identity,
         beforeWrites: () => validateSources(tx),
         priorJudgements,
+        answered,
       });
       let reading: Awaited<ReturnType<typeof requestReading>> | undefined;
       const changed = applied.matchedSignalIds.length > 0 ||
