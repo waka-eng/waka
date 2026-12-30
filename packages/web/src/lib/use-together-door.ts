@@ -75,13 +75,18 @@ export function notifyBroadcastFeedChanged(profileId?: string): void {
   for (const listener of feedListeners) listener(profileId);
 }
 
+/** Told whenever `notifyBroadcastFeedChanged` is. The returned call stops it. */
+export function onBroadcastFeedChanged(listener: (profileId?: string) => void): () => void {
+  feedListeners.add(listener);
+  return () => { feedListeners.delete(listener); };
+}
+
 export interface BroadcastFeedState {
   shared: ApiReaderBroadcastFeedItem[];
   archived: ApiReaderBroadcastFeedItem[];
   settled: boolean;
   refresh: () => void;
   markSavedLocally: (itemId: string) => void;
-  markArchivedLocally: (itemId: string) => void;
 }
 
 export function useBroadcastFeed(
@@ -185,19 +190,5 @@ export function useBroadcastFeed(
     setRawArchived((prev) => prev.filter((item) => item.id !== itemId));
   }, []);
 
-  const markArchivedLocally = useCallback((itemId: string) => {
-    setRawShared((prev) => {
-      const target = prev.find((item) => item.id === itemId);
-      if (target) {
-        const archivedCopy: ApiReaderBroadcastFeedItem = {
-          ...target,
-          dismissedAt: new Date().toISOString(),
-        };
-        setRawArchived((arch) => [archivedCopy, ...arch.filter((item) => item.id !== itemId)]);
-      }
-      return prev.filter((item) => item.id !== itemId);
-    });
-  }, []);
-
-  return { shared, archived, settled, refresh, markSavedLocally, markArchivedLocally };
+  return { shared, archived, settled, refresh, markSavedLocally };
 }

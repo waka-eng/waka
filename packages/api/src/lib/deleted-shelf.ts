@@ -4,9 +4,9 @@
  * restore, the export, and the worker's daily run — asks here, against the
  * same `now` its route was given, so there is one lapse and not three.
  */
-import { and, eq, isNull, lt } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 
-import { conversationMessages, conversations, DELETED_KEEP_DAYS, deletedInspirations, experiences, inspirationConversationOrigins, inspirationNoteOrigins, notes, type DeletedCarried, type Inspiration } from "../db/index.js";
+import { broadcastItemSaves, conversationMessages, conversations, DELETED_KEEP_DAYS, deletedInspirations, experiences, inspirationConversationOrigins, inspirationNoteOrigins, notes, type DeletedCarried, type Inspiration } from "../db/index.js";
 import { sweepAttachmentObjects, type DeleteAttachmentObjects } from './attachment-sweep.js';
 import { unreferencedAttachmentKeys } from './conversation-attachments.js';
 import type { getDb } from "./db.js";
@@ -44,12 +44,14 @@ type Copy = typeof deletedInspirations.$inferSelect;
  * brought back the words and lost the rest: that it was left out of memory,
  * the question it answered, the stretch of work it was made in, how it came,
  * their last answer to whether it is still them, the line of their own note it
- * was marked in and the chat it was taken from. Read before the save goes.
+ * was marked in, the chat it was taken from and the program's line it was. Read before the save goes.
  */
 export async function carriedWith(tx: Reader, save: Inspiration): Promise<DeletedCarried> {
   const [note] = await tx.select().from(inspirationNoteOrigins).where(and(eq(inspirationNoteOrigins.profileId, save.profileId), eq(inspirationNoteOrigins.inspirationId, save.id)));
   const [chat] = await tx.select().from(inspirationConversationOrigins).where(and(eq(inspirationConversationOrigins.profileId, save.profileId), eq(inspirationConversationOrigins.inspirationId, save.id)));
+  const lines = await tx.select({ id: broadcastItemSaves.itemId }).from(broadcastItemSaves).where(and(eq(broadcastItemSaves.profileId, save.profileId), eq(broadcastItemSaves.inspirationId, save.id)));
   return {
+    ...(lines.length ? { programLines: lines.map((line) => line.id) } : {}),
     ...(save.experienceId ? { experienceId: save.experienceId } : {}),
     ...(save.arrivedVia ? { arrivedVia: save.arrivedVia } : {}),
     ...(save.reviewVersion || save.reviewAfter ? { review: { after: save.reviewAfter?.toISOString() ?? null, version: save.reviewVersion, choice: save.reviewChoice } } : {}),
@@ -70,8 +72,11 @@ export async function carriedBack(tx: Reader, copy: Copy) {
 }
 
 /** Where it came from, once the save stands again: their note's line while the note is there, the chat while it is. */
-export async function originsBack(tx: Reader & Pick<ReturnType<typeof getDb>, "insert">, copy: Copy): Promise<void> {
-  const { noteOrigin, chatOrigin } = copy.carried, whose = { profileId: copy.profileId, inspirationId: copy.id };
+export async function originsBack(tx: Reader & Pick<ReturnType<typeof getDb>, "insert" | "update">, copy: Copy): Promise<void> {
+  const { noteOrigin, chatOrigin, programLines } = copy.carried, whose = { profileId: copy.profileId, inspirationId: copy.id };
+  /* Unless they added the line again meanwhile: then it is that one's. */
+  if (programLines?.length) await tx.update(broadcastItemSaves).set({ inspirationId: copy.id })
+    .where(and(eq(broadcastItemSaves.profileId, copy.profileId), inArray(broadcastItemSaves.itemId, programLines), isNull(broadcastItemSaves.inspirationId)));
   if (noteOrigin) {
     const [note] = await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.profileId, copy.profileId), eq(notes.id, noteOrigin.noteId))).for("share");
     if (note) await tx.insert(inspirationNoteOrigins).values({ ...noteOrigin, ...whose, markedAt: new Date(noteOrigin.markedAt) }).onConflictDoNothing();

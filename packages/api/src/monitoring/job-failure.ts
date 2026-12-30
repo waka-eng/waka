@@ -39,6 +39,7 @@ const diagnosticLabels = {
   model_configuration: 'The configured model or its credentials need attention.',
   database_lock: 'The database could not acquire a lock or detected a deadlock.',
   invalid_model_output: 'The model returned unusable output.',
+  model_gone: 'The provider no longer has the model for this work. It fails for everybody, not one person, until the model is replaced.',
   other: '',
 };
 

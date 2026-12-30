@@ -8,6 +8,7 @@ import { useAgainByItself } from "../../lib/again-by-itself";
 import { readCohortRoster, type ApiCohortRoster } from "../../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
+import { useConsoleBase } from "./console-base";
 import { ConsoleFrame } from "./ConsoleFrame";
 import { JoinLink } from "./JoinLink";
 
@@ -23,6 +24,7 @@ export function ConsolePeople({
   onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { base } = useConsoleBase(cohortId);
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
   const [unread, setUnread] = useState(false);
 
@@ -59,7 +61,7 @@ export function ConsolePeople({
       locale={locale}
       programName={programName}
       back={{ kind: "back", onBack }}
-      gesture={`/cohort-console/c/${cohortId}/people`}
+      gesture={`${base}/people`}
     >
       <h1 className="waka-console-title">{say("consolePeople")}</h1>
 

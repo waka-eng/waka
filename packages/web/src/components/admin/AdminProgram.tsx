@@ -1,8 +1,8 @@
 /**
- * `/admin/c/:groupId` — One program's join link, shared lists, and owner link
- * into `/cohort-console/c/:groupId` (goal `admin-console`).
+ * `/admin/c/:groupId` — One program, whole (goal `admin-console`): its join
+ * link, its talks, teams, meetings, pods and numbers, and its shared lists.
  *
- * Shows "Manage program" ONLY when `activeCohort.runs` is true (`role = 'owner'`).
+ * The doors stand ONLY when `activeCohort.runs` is true (`role = 'owner'`).
  * Other admins can still copy the join link and share lists, with one quiet
  * line explaining the owner manages talks, people, and pods.
  */
@@ -26,6 +26,7 @@ import type { ProfileStorageScope } from "../../lib/profile-storage";
 import { textLang } from "../../lib/text-lang";
 import { BroadcastComposer } from "../BroadcastComposer";
 import { JoinLink } from "../console/JoinLink";
+import { ProgramDoors } from "../console/ProgramDoors";
 import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
 
@@ -194,11 +195,6 @@ export function AdminProgram({
               {say("adminProgramPeopleDoor")}
             </Link>
           ) : null}
-          {activeCohort.runs ? (
-            <Link to={`/cohort-console/c/${activeCohort.id}`} className="waka-adm-btn" data-act="open-console">
-              {say("adminOpenConsole")}
-            </Link>
-          ) : null}
         </div>
       </div>
 
@@ -211,6 +207,15 @@ export function AdminProgram({
       <div className="waka-adm-card">
         <JoinLink joinCode={activeCohort.joinCode} locale={locale} />
       </div>
+
+      {activeCohort.runs ? (
+        <ProgramDoors
+          cohortId={activeCohort.id}
+          locale={locale}
+          lines={{ pods: say("adminPodsHint") }}
+          without={["people", "lists"]}
+        />
+      ) : null}
 
       {copiedBanner ? (
         <p className="waka-bc-error" role="status" data-copied-to-program>
