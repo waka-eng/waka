@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 
-import { openingDay } from './opening-day';
+import { openingDay, opensAnotherDay } from './opening-day';
 
 /**
  * ═══ A PAGE THAT TOOK HOME'S PLACE GIVES IT BACK AS IT WAS (2026-12-30) ═══
@@ -15,7 +15,7 @@ import { openingDay } from './opening-day';
  * made, changed or deleted in between: then what stood may rest on what is gone.
  */
 export type HomeVisit = Map<string, { current: unknown }>;
-let last: { owner: string; day: string; changes: number; visit: HomeVisit; left: boolean } | null = null;
+let last: { owner: string; day: string; /** When it was left. */ at: number; changes: number; visit: HomeVisit; left: boolean } | null = null;
 let changes = 0;
 
 /** An inspiration was written, changed or deleted, by whichever page. */
@@ -25,13 +25,13 @@ export const forgetHomeVisit = (): void => { last = null; };
 
 export function useHomeVisit(owner: string): HomeVisit {
   const [visit] = useState(() => {
-    const day = openingDay(), same = last?.left && last.owner === owner && last.day === day && last.changes === changes;
-    if (!same) last = { owner, day, changes, visit: new Map(), left: false };
+    const day = openingDay(), same = last?.left && last.owner === owner && !opensAnotherDay(last.day, last.at) && last.changes === changes;
+    if (!same) last = { owner, day, at: Date.now(), changes, visit: new Map(), left: false };
     return last!.visit;
   });
   useEffect(() => {
     if (last?.visit === visit) last.left = false;
-    return () => { if (last?.visit === visit) Object.assign(last, { left: true, day: openingDay(), changes }); };
+    return () => { if (last?.visit === visit) Object.assign(last, { left: true, day: openingDay(), at: Date.now(), changes }); };
   }, [visit]);
   return visit;
 }

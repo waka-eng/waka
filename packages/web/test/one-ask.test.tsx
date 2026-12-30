@@ -41,10 +41,13 @@ vi.mock('../src/lib/home-screen', async original => ({ ...await original<typeof 
 vi.mock('../src/lib/auth-context', async original => ({ ...await original<typeof import('../src/lib/auth-context')>(),
   useOptionalAuth: () => ({ status: 'authenticated', account: { id: 'owner', email: 'owner@example.test' }, profile: { id: VIEWER_ID, type: 'human', name: 'Owner', preferredLocale: 'en-US' } }) }));
 
-const SAID = { list: 'A quiet hour before the day begins.', save: 'A table keeps people late.', reading: 'You are after small rooms.', guess: 'You keep places with one other person in them.', pattern: 'You go the long way for a sound.', principle: 'Three is where a dinner turns into one talk.', month: 'A bench by the canal.' };
+const SAID = { list: 'A quiet hour before the day begins.', save: 'A table keeps people late.', reading: 'You are after small rooms.', guess: 'You keep places with one other person in them.', pattern: 'You go the long way for a sound.', principle: 'Three is where a dinner turns into one talk.', month: 'A bench by the canal.', question: 'Who do you ring first when a day ends early?' };
 const at = '2026-10-01T00:00:00.000Z';
 const WAITS = {
   reading: () => { HAS.entries = [{ id: 'e1', type: 'pattern', body: SAID.reading, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder: 0, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1 }]; },
+  /* a line of the reading that is itself a question */
+  question: () => { HAS.entries = [...HAS.entries, { ...HAS.entries[0] as object, id: 'e2', body: SAID.question, sortOrder: 1 }]; },
+  'question alone': () => { WAITS.reading(); HAS.entries = [{ ...HAS.entries[0] as object, body: SAID.question }]; },
   guess: () => { HAS.hunch = { id: 'h1', body: SAID.guess, inspirationIds: ['kept-1'], status: 'pending', asks: [], chatId: null }; },
   pattern: () => { HAS.claims = [{ id: 'c1', statement: SAID.pattern, statementRevision: '1', status: 'emerging', confidence: 24, evidenceCount: 1, locked: false, unsupported: false, sharedGroupIds: [], lastEvidenceAt: at, createdAt: at, from: [] }]; },
   principle: () => { HAS.principles = [{ id: 'p1', statement: SAID.principle, statementRevision: '1', type: 'maxim', state: 'held', origin: 'minted', rank: 0, locked: false, heldSince: null, conflictsWithId: null, citedSignals: [], createdAt: at, proposed: true }]; },
@@ -68,8 +71,8 @@ type Waits = keyof typeof WAITS;
 
 /** What a dot says, by its words. One that ends in "?" waits for an answer. */
 const NAMES: readonly (readonly [string, string])[] = [
-  [SAID.reading, 'reading'], [SAID.guess, 'guess'], [SAID.save, 'said of a save'], [SAID.list, 'list'], [SAID.pattern, 'pattern?'], [SAID.principle, 'principle?'], [SAID.month, 'month?'],
-  [en.backWeekHomeAsk, 'week?'], ['You kept what people said late.', 'week read?'], [en.pairAsk, 'pair?'], [en.noticesTell, 'notices?'], [en.homeScreenGives, 'home screen?'], [en.filmOffer, 'film?'], [en.wakaRests, 'rests'], [en.worldNothingToSayToday, 'nothing today'],
+  [SAID.reading, 'reading'], [SAID.question, 'question?'], [SAID.guess, 'guess'], [SAID.save, 'said of a save'], [SAID.list, 'list'], [SAID.pattern, 'pattern?'], [SAID.principle, 'principle?'], [SAID.month, 'month?'],
+  [en.backWeekHomeAsk, 'week?'], ['You kept what people said late.', 'week read?'], [en.pairAsk, 'pair?'], [en.noticesTell, 'notices?'], [en.homeScreenGives, 'home screen?'], [en.filmOffer, 'film?'], [en.wakaRests, 'rests'], [en.topOfMindNotYet, 'too soon'], [en.worldNothingToSayToday, 'nothing today'],
 ];
 let world: MountedWorld | undefined;
 const settle = async (turns = 8) => { for (let turn = 0; turn < turns; turn += 1) { await world!.step(60); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); await new Promise(done => setImmediate(done)); } };
@@ -135,6 +138,29 @@ const TABLE: readonly (readonly [readonly Waits[], readonly string[]])[] = [
   [['pattern', 'notices'], ['pattern?']],
   [['principle', 'notices'], ['principle?']],
   [['guess', 'pattern', 'notices'], ['guess', 'pattern?']],
+  /* the pair is a question too, and waits for the others */
+  [['reading', 'pattern', 'pair'], ['reading', 'pattern?']],
+  [['reading', 'principle', 'pair'], ['reading', 'principle?']],
+  [['reading', 'pair', 'notices'], ['reading', 'pair?']],
+  [['reading', 'pair', 'home screen'], ['reading', 'pair?']],
+  [['reading', 'film', 'pair'], ['reading', 'film?']],
+  [['guess', 'pattern', 'pair'], ['guess', 'pattern?']],
+  [['pattern', 'pair'], ['pattern?']],
+  [['pair'], ['nothing today', 'pair?']],
+  /* a reading of questions alone: none of them is first */
+  [['question alone'], ['too soon', 'question?']],
+  [['question alone', 'pattern'], ['too soon', 'pattern?']],
+  [['question alone', 'principle', 'month'], ['too soon', 'month?']],
+  [['question alone', 'pair', 'notices'], ['too soon', 'question?']],
+  /* a line behind that asks is one of the asks */
+  [['reading', 'question'], ['reading', 'question?']],
+  [['reading', 'question', 'pattern'], ['reading', 'pattern?']],
+  [['reading', 'question', 'principle', 'notices'], ['reading', 'principle?']],
+  [['reading', 'question', 'film'], ['reading', 'film?']],
+  [['reading', 'question', 'month'], ['reading', 'month?']],
+  [['reading', 'question', 'pair'], ['reading', 'question?']],
+  [['reading', 'question', 'notices'], ['reading', 'question?']],
+  [['reading', 'question', 'home screen'], ['reading', 'question?']],
 ];
 /* THE FIRST ONE IS THEIR OWN (founder, 2026-12-30: "the first one should always say top of mind"). */
 const OWN_FIRST: typeof TABLE = [
