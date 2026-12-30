@@ -17,6 +17,7 @@
  * home suite does. `Element.prototype.animate` is given to jsdom, which has
  * no animation engine, because the dissolve only waits where one exists.
  * Timers are faked so the dissolve and the breath can be stepped.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { wayOn } from './helpers/under-waka';
 import { act } from 'react';

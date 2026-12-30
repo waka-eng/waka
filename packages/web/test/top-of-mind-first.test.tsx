@@ -10,6 +10,7 @@
  * `lib/week-outbox`'s news that a waiting save landed; `lib/auth-context` (a signed-in
  * owner, in each language) and the canvas (`helpers/canvas-stub`). The choice, the
  * page, the dots and the bubble are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { wayOn } from './helpers/under-waka';
 import { act } from 'react';

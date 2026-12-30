@@ -169,6 +169,15 @@ it('gives the words room over WAKA only when text is larger, and does not go bac
     expect(way, 'it went up and down with each dot').toHaveBeenLastCalledWith(401, true);
   } finally { document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
 });
+it('never puts WAKA so low that its answers lie under the save bar', async () => {
+  vi.stubGlobal('ResizeObserver', Sizes);
+  const way = vi.fn(() => 'clear' as const), foot = document.createElement('div');
+  foot.innerHTML = '<div class="waka-under-acts"><span class="jar-char-bubble-acts"></span></div><div class="waka-home-bar"></div>'; document.body.append(foot);
+  foot.querySelector('.waka-home-bar')!.getBoundingClientRect = () => ({ top: 572 }) as DOMRect;
+  document.documentElement.style.fontSize = '32px';
+  try { await draw(<Asks way={way} tall={250} />); await later(50); expect(way).toHaveBeenLastCalledWith(356, true); }
+  finally { foot.remove(); document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
+});
 
 const sheet = (name: string) => readFileSync(resolve(__dirname, '../src/styles', name), 'utf8');
 const source = (name: string) => readFileSync(resolve(__dirname, '../src', name), 'utf8');

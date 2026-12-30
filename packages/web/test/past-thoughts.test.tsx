@@ -13,6 +13,7 @@
  * `lib/auth-context` (a signed-in owner), `lib/platform`, `@capacitor/core` and
  * `@capacitor/app`, the canvas (`helpers/canvas-stub`), and `components/ConversationPanel`, a stand-in that records
  * what home hands the chat. The page, the line's page and the navigation are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { wayOn } from './helpers/under-waka';
 import { act } from 'react';

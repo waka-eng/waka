@@ -9825,6 +9825,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   max-height: calc(var(--dialog-visible-height, 100dvh) - var(--sp-16)); max-width: 420px; margin-inline: auto; box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 55%, transparent);
 }
 /* Larger text, and WAKA has made room (`useSpaceForWords`): no bubble stands over the corners. */
+/* MEASURED at 390x664 with the text at 200%: three lines of their own words left no room for the question over them. */
+.jar-mouth[data-larger] .jar-char-bubble[data-back] .waka-pair-own-words { -webkit-line-clamp: 1; line-clamp: 1; }
 .jar-mouth[data-larger] .jar-char-bubble:not([data-opened]) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); }
 /* MEASURED at 195x332: the page's parts were 4px taller than the window, and the bar under them went over its foot. */
 @media (max-width: 319px) {

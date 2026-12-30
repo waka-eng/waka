@@ -14,6 +14,7 @@
  * `createFeedback`, the answer's one write), `lib/auth-context` (a signed-in
  * owner) and the canvas (`helpers/canvas-stub`). The page, the bar and the
  * bubble are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
