@@ -7,11 +7,21 @@
  * passing is the job's own times moved back. How long a live model takes, and
  * the hosted worker's alarm, are not shown here. */
 import { sql } from 'drizzle-orm';
+import { Hono, type MiddlewareHandler } from 'hono';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import { createInspirationsRoutes } from '../routes/inspirations.js';
+import { BackgroundJobHeldError } from './background-job-hold.js';
 import { getDb } from './db.js';
+import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
+import { ensureInspirationEmbedding } from './inspiration-embeddings.js';
+import { writeHunchForProfile } from './hunches.js';
+import type { AuthEnv } from './middleware.js';
 import { setDefaultModelProviderForTests, type HunchInput, type ModelProvider } from './model-provider.js';
 import { bringHunchForward, enqueueHunchAfterSave, enqueueSaveReaction, HUNCH_BURST_MS, hunchJobKey, runBackgroundJobWorker } from './queue.js';
+import { anythingSaid } from './save-moment.js';
 
 let t: TestDatabase, originalUrl: string, profileId: string, tender: boolean | undefined, line: string, anchor: string;
 const writeHunch = vi.fn(async (input: HunchInput) => ({ hunch: 'You think best while your feet are moving. Am I close?', inspirationIds: [input.saves[0]!.id] }));
@@ -131,21 +141,33 @@ it('does nothing when a newer save asks while it waits for the row', async () =>
   await waits();
 });
 
-it('never moves one that waits for a retry, a hold or the next hour', async () => {
+it('never moves one that waits for a retry, a lock or the next hour', async () => {
   const id = await appSave(); await judged(id);
   const row = await job();
   for (const [name, change] of Object.entries({
     retry: t.sql`attempts = 1, last_error = 'a model did not answer', run_after = now() + interval '10 seconds'`,
-    'held after a claim': t.sql`last_error = 'held', run_after = now() + interval '10 seconds'`,
+    'put off for a lock': t.sql`payload = payload || '{"lockDeferral":{"requestVersion":"1","count":1}}'::jsonb, run_after = now() + interval '10 seconds'`,
     'the next hour': t.sql`run_after = now() + interval '40 minutes'`,
     'running now': t.sql`status = 'running', locked_at = now(), attempts = 1`,
   })) {
-    await t.sql`UPDATE background_jobs SET status='pending', attempts=0, last_error=NULL, locked_at=NULL WHERE id=${row.id}`;
+    await t.sql`UPDATE background_jobs SET status='pending', attempts=0, last_error=NULL, locked_at=NULL, payload='{"burst":true}' WHERE id=${row.id}`;
     await t.sql`UPDATE background_jobs SET ${change} WHERE id=${row.id}`;
     const before = await job();
     expect(await bringHunchForward(profileId, id), name).toBe(false);
     expect(await job(), name).toEqual(before);
   }
+});
+
+it('may move one that is held, which costs a claim that the same reason holds again, and no call', async () => {
+  const id = await appSave(); await judged(id); await t.sql`UPDATE background_jobs SET status='succeeded' WHERE type='react_to_save'`;
+  const held = (seconds: number) => runBackgroundJobWorker({ limit: 1, now: new Date(Date.now() + HUNCH_BURST_MS + 1_000), onClaimed: async () => { throw new BackgroundJobHeldError(new Date(Date.now() + seconds * 1_000), 'no alarm could be set', 'support'); } });
+  await held(30);
+  expect(await bringHunchForward(profileId, id), 'the holds there are take thirty seconds').toBe(false);
+  await t.sql`UPDATE background_jobs SET run_after = now() + interval '5 seconds' WHERE idempotency_key=${hunchJobKey(profileId)}`;
+  expect(await bringHunchForward(profileId, id)).toBe(true);
+  await held(30);
+  expect(writeHunch).not.toHaveBeenCalled();
+  expect(await job()).toMatchObject({ status: 'pending', attempts: 0 });
 });
 
 it('and one whose hour is used up is put off at the claim, not written', async () => {
@@ -190,4 +212,63 @@ it('a worker that dies after the refusal leaves the guess its old time', async (
   await waits();
   await runBackgroundJobWorker({ limit: 25, now: new Date(Date.now() + HUNCH_BURST_MS + 1_000) });
   expect(writeHunch).toHaveBeenCalledTimes(1);
+});
+
+/** What the page is told of a save, by its own route. */
+async function onThePage(id: string): Promise<boolean> {
+  const authMiddleware: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    c.set('session', { sessionId: randomUUID(), account: { id: randomUUID(), email: 'sooner@example.test' },
+      profile: { id: profileId, accountId: randomUUID(), type: 'human', name: 'Reader', preferredLocale: 'en-US' } });
+    await next();
+  };
+  const app = new Hono<AuthEnv>();
+  app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware }));
+  const told = await (await app.request(`/api/inspirations/${id}/reaction`)).json() as { phase: string; link?: unknown; thought?: unknown; ask?: unknown };
+  expect(['ready', 'none']).toContain(told.phase);
+  return Boolean(told.link || told.thought || told.ask);
+}
+
+it('counts as said what the page shows, and leaves the time alone when an earlier save is shown with no line', async () => {
+  await enableFixtureEmbedding2(t, profileId);
+  const near = (id: string) => ensureInspirationEmbedding({ db: t.db as never, profileId, inspirationId: id,
+    client: { model: EMBEDDING_2_SPACE.id, embed: async () => Array.from({ length: 768 }, (_, n) => n ? 0 : 1) } });
+  const agree = async (id: string, said: boolean, name: string) => { expect(await onThePage(id), name).toBe(said); expect(await anythingSaid(getDb(), profileId, id), name).toBe(said); };
+  const [old] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},'Stairs clear my head before a talk.', now() - interval '40 days') RETURNING id`;
+  await judged(old!.id as string); await near(old!.id as string);
+  const id = await appSave(); await near(id); await drain();
+  await agree(id, true, 'the earlier save alone');
+  await waits();
+  await t.sql`DELETE FROM inspirations WHERE id=${old!.id}`;
+  await agree(id, false, 'nothing');
+  const keep = async (line: string, question: string | null) => { await t.sql`DELETE FROM save_reactions`; await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,question,options,connects_to) VALUES (${profileId},${id},${line},${question},${question ? ['The back ones', 'The front ones'] : []}::text[],'{}')`; };
+  await keep('The stairs are where the thinking happens.', null); await agree(id, true, 'its line');
+  await keep('The stairs came back three years later.', null); await agree(id, false, 'a line kept and not said');
+  await keep('The stairs came back three years later.', 'Which stairs?'); await agree(id, true, 'a question');
+});
+
+it('waits while another worker still reads an earlier save that nobody has judged', async () => {
+  const hard = await appSave('Nobody came to the table I laid for her this year either.');
+  await t.sql`UPDATE background_jobs SET status='running', attempts=1, locked_at=now(), started_at=now() WHERE type='react_to_save'`;
+  const id = await appSave(); await drain();
+  expect((await t.sql`SELECT tender FROM inspirations WHERE id=${id}`)[0]!.tender).toBe(false);
+  await waits();
+  await judged(hard, true);
+  expect(await bringHunchForward(profileId, id)).toBe(true);
+});
+
+it('a painful one whose reader is slower than the burst, then an ordinary one with no line: guessed from the ordinary one alone, at the reading and at the commit', async () => {
+  const hard = await appSave('Nobody came to the table I laid for her this year either.');
+  await t.sql`UPDATE background_jobs SET status='running', attempts=1, locked_at=now(), started_at=now() WHERE type='react_to_save'`;
+  const id = await appSave(); await drain();
+  /* Had it slipped into what is written from all the same, its words would not stand at the commit. */
+  await writeHunchForProfile(getDb(), { writeHunch: async (input: HunchInput) => {
+    await t.sql`UPDATE inspirations SET tender=NULL, tender_revision=NULL WHERE id=${id}`;
+    await t.sql`UPDATE background_jobs SET status='running', locked_at=now() WHERE type='react_to_save'`;
+    return writeHunch(input);
+  } } as unknown as ModelProvider, { profileId });
+  const guesses = async () => (await t.sql`SELECT inspiration_ids FROM hunches WHERE profile_id=${profileId} AND status='pending'`).map(row => row.inspiration_ids);
+  expect(writeHunch.mock.calls.map(([input]) => input.saves.map(save => save.id))).toEqual([[id]]); expect(await guesses()).toEqual([]);
+  await judged(id); await t.sql`UPDATE background_jobs SET status='succeeded', locked_at=NULL WHERE type='react_to_save' AND payload->>'inspirationId'=${id}`;
+  await runBackgroundJobWorker({ limit: 25, now: new Date(Date.now() + HUNCH_BURST_MS + 1_000) });
+  expect(JSON.stringify(writeHunch.mock.calls)).not.toContain(hard); expect(await guesses()).toEqual([[id]]);
 });

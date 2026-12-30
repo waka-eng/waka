@@ -60,8 +60,8 @@ export async function readStoredMoment(db: Pick<Db, 'select'>, profileId: string
     kept for a chat and never said (`isShown`), which to the person is the same as none. */
 export async function anythingSaid(db: Db, profileId: string, inspirationId: string): Promise<boolean> {
   const reaction = await readSaveReaction(db, profileId, inspirationId);
-  if (!reaction) return false;
-  return Boolean(reaction.ask) || Boolean((await readSaveMoment(db, profileId, inspirationId, reaction)).link) || await standingThought(db, profileId, inspirationId, reaction) !== null;
+  /* With no line of its own, too, the nearest earlier save may be shown alone (`link_only`). */
+  return Boolean(reaction?.ask) || Boolean((await readSaveMoment(db, profileId, inspirationId, reaction)).link) || await standingThought(db, profileId, inspirationId, reaction) !== null;
 }
 
 /**

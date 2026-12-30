@@ -33,7 +33,7 @@ import {attachmentNote,readMessageAttachments} from './conversation-attachments.
 import {once,together,type AlreadyRead} from './together.js';
 import {createConversationTiming,createConversationApiTiming,type ConversationAdmissionObserver} from './conversation-timing.js';
 import {measurePerformanceStage} from './performance-stages.js';
-import {loadLiftable} from './tender.js';
+import {loadLiftable,readNow} from './tender.js';
 type Db=ReturnType<typeof getDb>;
 type Tx=Parameters<Parameters<Db['transaction']>[0]>[0];
 type Reader=Pick<Db,'select'|'execute'>;
@@ -163,16 +163,20 @@ async function wordsFor(db:Reader,profileId:string,id:string,userMessageId:strin
   /* `memoryHash`: whose memory is searched and by which index, so the worker is held to what stood at the press. No words are in it. */
   return {owner,conversation,messages,anchor,memory,projected,window,policies,memoryHash:conversationHash([memory.perspective,owners,policies??null])};
 }
-async function inputFor(db:Reader,profileId:string,id:string,userMessageId:string,turns:number,queryVector?:number[],held?:AlreadyRead){
+/** Kept in the job; one from before this has none, and asks again. */
+const unreadAtPress=(job:BackgroundJob)=>{const {unread}=job.payload as {unread?:unknown};return Array.isArray(unread)?unread.filter((id):id is string=>typeof id==='string'):undefined;};
+async function inputFor(db:Reader,profileId:string,id:string,userMessageId:string,turns:number,queryVector?:number[],held?:AlreadyRead,unreadThen?:readonly string[]){
   const words=await wordsFor(db,profileId,id,userMessageId,turns,held);if(!words)return null;
   const {owner,conversation,messages,anchor,memory,projected,window,policies,memoryHash}=words,{history,searchQuery}=window;
   const contextChanged=messages.length>REPLY_HISTORY_MESSAGES||window.cut||projected.some(row=>row.memoryChanged);
   let retrievalTrace:ConversationRetrievalTrace|undefined;
   const useSavedSources=conversationUsesSavedSources(history);
+  /* What a reader still had at the press (`beingRead`): only what the chat was opened on is in this reply. */
+  const unread=unreadThen??(useSavedSources?await readNow(db,memoryProfiles(memory)):[]);
   // New chats belong to their selected profile. `mine` means that profile's
   // memory; when it is an agent, its work must not become the human's biography.
   const [context,opening,behind]=await together(
-    ()=>useSavedSources?readPerspectiveContext(db,memory,searchQuery,conversation.initialPrincipleId,conversation.initialInspirationId,queryVector,trace=>{retrievalTrace=trace;},echoCutoff(anchor.createdAt),held):{close:false,principles:[],reading:[],inspirations:[]},
+    ()=>useSavedSources?readPerspectiveContext(db,memory,searchQuery,conversation.initialPrincipleId,conversation.initialInspirationId,queryVector,trace=>{retrievalTrace=trace;},echoCutoff(anchor.createdAt),held,unread):{close:false,principles:[],reading:[],inspirations:[]},
     ()=>memory.perspective==='mine'&&(useSavedSources||conversation.opening?.kind==='prompt')?once(held,'opening',()=>resolveConversationOpening(db,profileId,conversation.opening,{display:false})):null,
     ()=>owner.profileType==='agent'?null:once(held,'behind',()=>wearyBehind(db,profileId,{opening:conversation.opening,principleId:conversation.initialPrincipleId,inspirationId:conversation.initialInspirationId})));
   const openingSources=opening?.available?opening.context:[];
@@ -191,7 +195,7 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     const add=(rows:ConversationSource[])=>{for(const row of rows){if(places<=0||characters<=0||known(row.id))continue;const text=row.text.slice(0,Math.min(600,characters));
       context.inspirations=[...context.inspirations,{...row,text,truncated:row.truncated||text.length<row.text.length}];here.add(row.id);places--;characters-=text.length;}};
     if(places>0&&alone)add(await lineWitnesses(db,profileId,alone));
-    if(places>0)add(await readUnsaidInspirations(db,profileId,{before:anchor.createdAt,not:[...new Set([...here,...projected.flatMap(row=>row.citations.map(citation=>citation.id))])],limit:places}));
+    if(places>0)add(await readUnsaidInspirations(db,profileId,{before:anchor.createdAt,not:[...new Set([...unread,...here,...projected.flatMap(row=>row.citations.map(citation=>citation.id))])],limit:places}));
   }
   /* A BARE NO CHANGES THE DIRECTION: the saves the refused turn stood on step
      back for this one turn, while another is there to go to. What the chat was
@@ -238,14 +242,14 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     sources.findIndex(source=>source.kind==='inspiration'&&source.id===conversation.initialInspirationId),
   ].find(index=>index>=0)??-1;
   const applicationOpening=opening?{provenance:'application' as const,available:opening.available,...(opening.available?opening.binding.kind==='source'?{why:opening.binding.why,...((opening.binding.question||opening.binding.reaction||opening.binding.hunch)&&opening.ask?{text:opening.ask}:{}),sourceNumbers:openingSources.map(row=>sources.findIndex(source=>source.kind===row.kind&&source.id===row.id)+1).filter(number=>number>0)}:{text:opening.ask,...(opening.binding.kind==='activity'?{observedAt:opening.binding.asOf}:{})}:{})}:undefined;
-  const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),...(opened?{opened}:{}),history,sources:conversationPromptSources(sources,anchor.createdAt).map((source,index)=>used.has(sources[index]!.kind+':'+sources[index]!.id)?{...source,used:true as const}:source),
+  const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),...(opened?{opened}:{}),...(unread.some(id=>!sources.some(source=>source.id===id))?{stillReading:true as const}:{}),history,sources:conversationPromptSources(sources,anchor.createdAt).map((source,index)=>used.has(sources[index]!.kind+':'+sources[index]!.id)?{...source,used:true as const}:source),
     /* HELD TO ITS SAVES when code knows they are close: the chat was opened
        from a line, a principle or a save, or the search found a save near
        the message. Otherwise a reply may stand on the message alone. Once
        they are past their first message and the search ran and found nothing
        near a full one, they have moved on, and the opening no longer holds it. */
     ...(sources.length&&move!=='ends'&&!heavyTalk({history,...(opened?{opened}:{})})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
-  return {input,searchQuery,memoryHash,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(policies?{embeddingPolicies:policies}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
+  return {input,searchQuery,memoryHash,unread,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(policies?{embeddingPolicies:policies}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
 }
 /** A reply the queue put off for longer than any retry of its own waits. */
 const HELD_MS=5*60_000;
@@ -363,7 +367,7 @@ export async function requestConversationReplyInTransaction(tx:Tx,profileId:stri
     let over=false;
     const charge=async()=>{if(quotaAccountId)try{await chargeChatRequest(tx,quotaAccountId);}catch(error){if(!(error instanceof ChatRateLimitError)||!careWords(work.input))throw error;over=true;}};
     /* Its job first, so the request is written once, already naming it. */
-    const [,job]=await together(supersede,()=>enqueueConversationReply(profileId,id,requestId,tx,work.memoryHash));
+    const [,job]=await together(supersede,()=>enqueueConversationReply(profileId,id,requestId,tx,work.memoryHash,work.unread));
     const [,accepted]=await together(()=>tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,jobId:job.jobId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash}))}),
       ()=>replyState(tx,profileId,id),charge);
     if(over&&await careInTransaction(tx,profileId,id))return observed(await replyState(tx,profileId,id),'new');
@@ -440,7 +444,7 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     const semantic=indexed&&turnMove(said.at(-1)?.content??'')!=='ends';
     const pressed=(job.payload as {memoryHash?:unknown}).memoryHash;
     if(typeof pressed==='string'&&pressed!==words.memoryHash)return refuse('stale','memory_changed');
-    const next=semantic&&typeof pressed==='string'?{hash:request.contextHash,searchQuery:words.window.searchQuery}:await inputFor(tx,job.profileId,id,request.userMessageId,conversation.revision,undefined,held);
+    const next=semantic&&typeof pressed==='string'?{hash:request.contextHash,searchQuery:words.window.searchQuery}:await inputFor(tx,job.profileId,id,request.userMessageId,conversation.revision,undefined,held,unreadAtPress(job));
     if(!next||next.hash!==request.contextHash)return refuse('stale','memory_changed');
     await tx.update(conversationReplyRequests).set({status:'running',dispatchedAt:sql`clock_timestamp()`,retrievalDispatchedAt:semantic?sql`clock_timestamp()`:null,failureCode:null}).where(eq(conversationReplyRequests.id,requestId));
     return {work:'input' in next?next:null,hash:next.hash,searchQuery:next.searchQuery,userMessageId:request.userMessageId,embeddingState,repairAllowed:usage.count+(semantic?2:1)<CONVERSATION_LIMITS.modelCalls};
@@ -460,12 +464,12 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     if(!conversation||conversation.deletedAt)return null;
     const held:AlreadyRead=new Map(),[,,[request],unchanged]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>beforeCommit(tx),
       ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update'),
-      ()=>inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,undefined,held));
+      ()=>inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,undefined,held,unreadAtPress(job)));
     if(!request||request.status!=='running')return null;
     /* Read once, judged twice: what has not changed since the press, then the
        same reads with the saves the search found. Publication reads it all anew. */
     if(!unchanged||unchanged.hash!==initial.hash){await tx.update(conversationReplyRequests).set({status:'stale',failureCode:'memory_changed',finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return null;}
-    const selected=queryVector?await inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,queryVector,held):unchanged;
+    const selected=queryVector?await inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,queryVector,held,unreadAtPress(job)):unchanged;
     if(!selected)return null;
     await tx.update(conversationReplyRequests).set({contextHash:selected.hash,contextSources:selected.sources.map(({kind,id,hash})=>({kind,id,hash}))}).where(eq(conversationReplyRequests.id,requestId));
     return selected;
@@ -502,7 +506,7 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
         .orderBy(asc(inspirationRevisions.profileId),asc(inspirationRevisions.inspirationId)).for('share',{noWait:true}):[],
       ()=>beforeCommit(tx),
       ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update'),
-      ()=>inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,queryVector));
+      ()=>inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,queryVector,undefined,unreadAtPress(job)));
     if(locked.length!==sourceIds.length)throw new Error('Conversation sources are unavailable');
     if(!request||request.status!=='running')return;
     if(!current||current.hash!==work.hash){await tx.update(conversationReplyRequests).set({status:'stale',failureCode:'memory_changed',finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return;}
@@ -599,7 +603,7 @@ export function openerWork(pinned:ConversationSource,found:ConversationSource[],
 /** The saves a subject is asked about: the ones the line rests on when it has
  * them; otherwise the save itself and the saves nearest its words. A word
  * search, so asking costs one call and no lookup. */
-export async function openerSavesFor(db:Reader,profileId:string,pinned:ConversationSource,bound:ConversationSource[]){
+export async function openerSavesFor(db:Reader,profileId:string,pinned:ConversationSource,bound:ConversationSource[],unreadThen?:readonly string[]){
   const supports=bound.slice(1).filter(row=>row.kind==='inspiration');
   /* A line home shows alone (fewer than two saves stand under it there, so
      the chat shows none either, 2026-12-27) is still asked about from the
@@ -607,11 +611,11 @@ export async function openerSavesFor(db:Reader,profileId:string,pinned:Conversat
      asked about from the saves it rests on, and even one of those is enough. */
   const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):pinned.kind==='principle'?await principleWitnesses(db,profileId,pinned.id):[];
   const near=supports.length+witnessed.length>=(pinned.kind==='principle'?1:2)?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
-  /* None WAKA leaves alone (`tender.ts`): it is not what a question is asked from. */
-  const found=[...supports,...witnessed,...near],lifted=await loadLiftable(db,profileId,found.map(row=>row.id));
-  return [...(pinned.kind==='inspiration'?[pinned]:[]),...found.filter(row=>lifted.has(row.id))];
+  /* None WAKA leaves alone, and none a reader still has (`tender.ts`): it is not what a question is asked from. */
+  const found=[...supports,...witnessed,...near],lifted=await loadLiftable(db,profileId,found.map(row=>row.id)),unread=unreadThen??await readNow(db,[profileId]);
+  return [...(pinned.kind==='inspiration'?[pinned]:[]),...found.filter(row=>lifted.has(row.id)&&!unread.includes(row.id))];
 }
-async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect){
+async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect,unreadThen?:readonly string[]){
   if(conversation.perspective!=='mine')return null;
   const [owner]=await db.select({locale:profiles.preferredLocale}).from(profiles).where(eq(profiles.id,profileId));
   const opening=conversation.opening?await resolveConversationOpening(db,profileId,conversation.opening,{display:false}):null;
@@ -620,10 +624,12 @@ async function openerInputFor(db:Reader,profileId:string,conversation:typeof con
   const pinned=bound[0]??(conversation.initialPrincipleId?(await readConversationContext(db,profileId,'',[{kind:'principle',id:conversation.initialPrincipleId,hash:'opener'}])).principles[0]
     :conversation.initialInspirationId?(await readConversationContext(db,profileId,'',[{kind:'inspiration',id:conversation.initialInspirationId,hash:'opener'}])).inspirations[0]:undefined);
   if(!pinned||await wearyBehind(db,profileId,{opening:conversation.opening,principleId:conversation.initialPrincipleId,inspirationId:conversation.initialInspirationId}))return null;
-  /* A chat they open on something WAKA leaves alone begins with their words, and WAKA waits. */
-  if(pinned.kind==='inspiration'&&!(await loadLiftable(db,profileId,[pinned.id])).has(pinned.id))return null;
-  return openerWork(pinned,await openerSavesFor(db,profileId,pinned,bound),conversation.createdAt.getTime(),owner?.locale,undefined,
+  /* A chat they open on something WAKA leaves alone, or does not know yet, begins with their words, and WAKA waits. */
+  const unread=unreadThen??await readNow(db,[profileId]);
+  if(pinned.kind==='inspiration'&&(unread.includes(pinned.id)||!(await loadLiftable(db,profileId,[pinned.id])).has(pinned.id)))return null;
+  const work=openerWork(pinned,await openerSavesFor(db,profileId,pinned,bound,unread),conversation.createdAt.getTime(),owner?.locale,undefined,
     opening?.available&&pinned.kind==='inspiration'&&opening.binding.kind==='source'&&(opening.binding.reaction||opening.binding.hunch)?opening.ask:undefined);
+  return work&&{...work,unread};
 }
 /** Asked for inside the transaction that opens the chat. False: nothing to ask from. */
 export async function requestConversationOpenerInTransaction(tx:Tx,profileId:string,conversation:typeof conversations.$inferSelect){
@@ -633,7 +639,7 @@ export async function requestConversationOpenerInTransaction(tx:Tx,profileId:str
     .where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,conversation.id),inArray(conversationReplyRequests.status,['pending','running'])));
   const requestId=randomUUID();
   await tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:conversation.id,userMessageId:null,conversationRevision:0,contextHash:work.hash,contextSources:work.saves.map(reference)});
-  const job=await enqueueConversationReply(profileId,conversation.id,requestId,tx);
+  const job=await enqueueConversationReply(profileId,conversation.id,requestId,tx,undefined,work.unread);
   await tx.update(conversationReplyRequests).set({jobId:job.jobId}).where(eq(conversationReplyRequests.id,requestId));
   return true;
 }
@@ -653,7 +659,7 @@ async function processConversationOpener(db:Db,job:BackgroundJob,id:string,reque
     if(request.dispatchedAt)return refuse('failed','outcome_unknown');
     if(!conversationRepliesEnabled())return refuse('failed','disabled');
     if(conversation.revision!==0)return refuse('stale','superseded');
-    const next=await openerInputFor(tx,job.profileId,conversation);
+    const next=await openerInputFor(tx,job.profileId,conversation,unreadAtPress(job));
     if(!next||next.hash!==request.contextHash)return refuse('stale','memory_changed');
     const [owner]=await tx.select({accountId:profiles.accountId}).from(profiles).where(eq(profiles.id,job.profileId));
     if(!owner)return null;
@@ -692,7 +698,7 @@ async function processConversationOpener(db:Db,job:BackgroundJob,id:string,reque
     const [request]=await tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update');
     if(!request||request.status!=='running')return;
     /* They spoke first, or what it was written from changed: it is not said. */
-    const current=conversation.revision===0?await openerInputFor(tx,job.profileId,conversation):null;
+    const current=conversation.revision===0?await openerInputFor(tx,job.profileId,conversation,unreadAtPress(job)):null;
     if(!current||current.hash!==work.hash){await tx.update(conversationReplyRequests).set({status:'stale',failureCode:conversation.revision===0?'memory_changed':'superseded',finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return;}
     const assistantId=randomUUID(),references:ConversationReference[]=used.slice(0,2).map(number=>{const source=work.saves[number-1]!;return reference(source);});
     await tx.insert(conversationMessages).values({id:assistantId,profileId:job.profileId,conversationId:id,position:1,role:'assistant',content:question});

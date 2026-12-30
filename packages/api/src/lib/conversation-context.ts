@@ -58,7 +58,7 @@ export function conversationPromptSources(sources:ConversationSource[],messageAt
  * scored nothing has nothing to boost. Nothing short of pinning makes "the
  * agent can read it" true.
  */
-export async function readConversationContext(db:Reader,profileId:string,question:string,referenceIds?:ConversationReference[],initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,embeddingPolicy?:EmbeddingIndexPolicy,echoBefore?:Date,held?:AlreadyRead){
+export async function readConversationContext(db:Reader,profileId:string,question:string,referenceIds?:ConversationReference[],initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,embeddingPolicy?:EmbeddingIndexPolicy,echoBefore?:Date,held?:AlreadyRead,unread?:readonly string[]){
   return measurePerformanceStage('context_read','conversation',async()=>{
   const byKind=(kind:ConversationReference['kind'])=>referenceIds?.filter(row=>row.kind===kind).map(row=>row.id);
   const pIds=byKind('principle'),rIds=byKind('top_of_mind_entry'),iIds=byKind('inspiration');
@@ -94,11 +94,13 @@ export async function readConversationContext(db:Reader,profileId:string,questio
    * (`tender.ts`, 2026-12-29): "아빠한테 맞았다" while they ask what to give 아빠
    * for his birthday. It comes when what they wrote is about that very thing: a
    * word in both that says more than who, or one of these things said outright
-   * about the same person. A chat opened on it has it (the pin, below). */
+   * about the same person. A chat opened on it has it (the pin, below). One
+   * nobody has judged yet (`unread`) does not come by shared words either:
+   * the writer is told only that one is still being read. */
   if(!referenceIds&&i.length){
     const found=await loadSaveMaterials(db,profileId,i.map(row=>row.id));
     i=i.filter(row=>{const save=found.get(row.id);
-      return row.id===initialInspirationId||!save||!isTender(save)||sharesMoreThanWho(question,saveSourceTexts(save),{orWho:saysTender(question)});});
+      return row.id===initialInspirationId||!save||!unread?.includes(row.id)&&(!isTender(save)||sharesMoreThanWho(question,saveSourceTexts(save),{orWho:saysTender(question)}));});
   }
   /* THE PIN, APPLIED LAST so it survives both retrieval paths above — lexical
    * on its own (`GET /:id/context`, and a reply with no embedding yet) and the
@@ -245,20 +247,20 @@ function interleave(kind:ConversationSource['kind'],a:ConversationSource[],b:Con
   }
   return out;
 }
-export async function readPerspectiveContext(db:Reader,memory:ConversationMemory,question:string,initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,echoBefore?:Date,held?:AlreadyRead){
+export async function readPerspectiveContext(db:Reader,memory:ConversationMemory,question:string,initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,echoBefore?:Date,held?:AlreadyRead,unread?:readonly string[]){
   const policy=(id:string)=>memory.embeddingPolicies?.find(p=>p.profileId===id);
   if(memory.perspective==='both'&&new Set(memory.embeddingPolicies?.map(p=>p.activeSpace)).size>1)queryVector=undefined;
   if(memory.perspective==='mine'||!memory.agentId)
-    return readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held);
+    return readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held,unread);
   const tag=(owner:'person'|'agent',rows:ConversationSource[])=>rows.map(row=>({...row,owner}));
   /* The pins belong to the person's own memory; the agent's is read plain.
      A chat on the agent's memory alone carries no pins at all — the routes
      refuse them — so nothing pinned can be shown that the model never saw. */
-  const agent=await readConversationContext(db,memory.agentId,question,undefined,null,null,queryVector,memory.perspective==='agent'?onRetrievalTrace:undefined,policy(memory.agentId),undefined,held);
+  const agent=await readConversationContext(db,memory.agentId,question,undefined,null,null,queryVector,memory.perspective==='agent'?onRetrievalTrace:undefined,policy(memory.agentId),undefined,held,unread);
   if(memory.perspective==='agent')
     /* The context is still the person's chat's: `profileId` names them, not the agent. */
     return {...agent,profileId:memory.personId,principles:tag('agent',agent.principles),reading:tag('agent',agent.reading),inspirations:tag('agent',agent.inspirations)};
-  const mine=await readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held);
+  const mine=await readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held,unread);
   return {...mine,
     principles:interleave('principle',tag('person',mine.principles),tag('agent',agent.principles)),
     reading:interleave('top_of_mind_entry',tag('person',mine.reading),tag('agent',agent.reading)),

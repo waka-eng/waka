@@ -130,6 +130,16 @@ describe('one that is answered', () => {
     expect(ask).toHaveBeenCalledTimes(1);
     expect(await who.home()).toMatchObject({ save: { id } });
   });
+  it('waits while a reader still has the inspiration, and is asked for once that is over', async () => {
+    const who = await person(), id = await who.save(A); expect(await who.look(id)).toBe(true);
+    await t.sql`INSERT INTO background_jobs(profile_id,type,payload,status,idempotency_key,run_after) VALUES (${who.profileId},'derive_signals',${JSON.stringify({ inspirationId: id })}::text::jsonb,'pending',${`derive_signals:${id}`},now() + interval '1 hour')`;
+    await drain(); await drain();
+    expect(ask).not.toHaveBeenCalled();
+    await t.sql`UPDATE background_jobs SET status='succeeded' WHERE type='derive_signals'`; await t.sql`UPDATE background_jobs SET run_after=now() WHERE type='answer_asked'`;
+    await drain();
+    expect(ask).toHaveBeenCalledTimes(1); expect(await who.home()).toMatchObject({ sentence: SAID });
+  });
+
   it('is put right in their own words, which the next reading is told', async () => {
     const other = await person(), who = await answered(), closer = '간판보다 그 세탁소 아저씨 글씨예요.';
     expect((await other.as()('POST', `/asked/${who.lines[0]}/closer`, { line: SAID, closer })).status).toBe(404);

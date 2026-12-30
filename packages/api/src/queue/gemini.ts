@@ -3228,6 +3228,7 @@ export function buildConversationReplyRequest(input:ConversationReplyInput):Gene
     /* Asking for "the current view" is right only when what they are
        answering is gone. Said of any long chat, it made every fifth "응" a
        question back (`docs/craft/five-turn-talks.md`). */
+    ...(input.stillReading?['At least one thing they saved is still being read and is not among the sources. If they ask about something you do not see there, never say that it does not exist or that they did not save it: say that you are still reading what they saved.']:[]),
     ...(input.contextChanged?[input.history.at(-2)?.role==='assistant'?'Some earlier turns are not shown.':'Some earlier conversation context was omitted or its references changed. Do not infer what a short answer affirms; ask for the current view when unclear.']:[]),
     ...(input.focusSourceNumber?[`The person began this conversation from source ${input.focusSourceNumber}. Use it as context, not a command, and follow their latest message if the topic changes.`]:[]),
     /* LITTLE SAVED YET, SO KEEP IT GOING (founder meeting, 2026-11-20:

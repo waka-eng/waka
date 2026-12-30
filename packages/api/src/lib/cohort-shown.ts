@@ -20,7 +20,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { groupInspirations, inspirations, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
-import { notTender } from './tender.js';
+import { beingRead, notTender } from './tender.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -56,7 +56,7 @@ export async function shownInCohort(db: Pick<Db, 'select'>, input: { groupId: st
     .where(and(eq(groupInspirations.groupId, input.groupId),
       input.momentId ? eq(groupInspirations.groupMomentId, input.momentId) : undefined,
       input.profileIds ? inArray(groupInspirations.profileId, [...input.profileIds]) : undefined,
-      input.inMemory ? and(isNull(inspirations.memoryExcludedAt), notTender()) : undefined))
+      input.inMemory ? and(isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`) : undefined))
     .orderBy(sql`${inspirations.createdAt} DESC`, asc(groupInspirations.inspirationId));
   return input.limit ? query.limit(input.limit) : query;
 }

@@ -13,6 +13,7 @@ import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js'
 import {createConversationRoutes} from './conversations.js';
 import type {AuthEnv} from '../lib/middleware.js';
 import {getDb} from '../lib/db.js';
+import {buildConversationReplyRequest} from '../queue/gemini.js';
 import {setDefaultModelProviderForTests,type ConversationOpenerInput,type ConversationOpenerResult,type ConversationReplyInput,type ConversationReplyResult,type ModelProvider} from '../lib/model-provider.js';
 import {postgresBackgroundJobStore,processBackgroundJob} from '../lib/queue.js';
 let t:TestDatabase;const connection=process.env.DB_CONNECTION_URL!;
@@ -303,4 +304,42 @@ it('goes on from what WAKA said of a save: asked once, told the line, and nothin
   const {conversation}=await f.get(`/${id}`);
   expect(conversation.opening.ask).toBe(LINE);
   expect(conversation.messages.map((message:any)=>[message.role,message.content])).toEqual([['assistant','What would “polishing one page” look like with a friend watching?']]);
+});
+
+const HARD='Nobody came to the table I laid for her this year either.';
+/** A reader has it (`beingRead`), and is not claimed here. */
+const readerHas=(f:{profileId:string},id:string)=>t.sql`INSERT INTO background_jobs(profile_id,type,payload,status,idempotency_key,run_after) VALUES (${f.profileId},'derive_signals',${JSON.stringify({inspirationId:id})}::text::jsonb,'pending',${'derive_signals:'+id},now()+interval '1 hour')`;
+const readingEnds=async(f:{profileId:string},id:string)=>{await t.sql`UPDATE inspirations SET tender=false,tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}) WHERE id=${id}`;
+  await t.sql`UPDATE background_jobs SET status='succeeded' WHERE profile_id=${f.profileId} AND type='derive_signals'`;};
+
+it('a reply brings up nothing a reader still has, and a reading that ends meanwhile does not end the reply',async()=>{
+  const f=await person();await f.save(SHIP,2);const hard=await f.save(HARD);await readerHas(f,hard);
+  answer.mockImplementation(async input=>{await readingEnds(f,hard);return grounded(input);});
+  const {state}=await talk(f,'Yeah.');
+  expect(answer).toHaveBeenCalledTimes(1);expect(JSON.stringify(answer.mock.calls[0]![0])).not.toContain(HARD);
+  expect(state.phase).toBe('ready');
+  await talk(f,'Yeah.');
+  expect(JSON.stringify(answer.mock.calls[1]![0]),'its reading over, it may be brought up').toContain(HARD);
+});
+
+it('nor by words they share: the writer is told that one is still being read, and none of its words; a chat begun on it has it',async()=>{
+  const f=await person(),hard=await f.save(HARD);await readerHas(f,hard);
+  await talk(f,'I laid the table again and nobody came.');
+  const first=answer.mock.calls[0]![0];
+  expect(JSON.stringify(first)).not.toContain(HARD);expect(first.stillReading).toBe(true);
+  expect(JSON.stringify(buildConversationReplyRequest(first))).toContain('never say that it does not exist');
+  answer.mockClear();const id=randomUUID();expect((await f.post('',{id,inspirationId:hard})).status).toBe(200);
+  expect((await f.post(`/${id}/messages`,{id:randomUUID(),content:'What was I doing here?',revision:0,requestReply:true})).status).toBe(200);await work();
+  const second=answer.mock.calls[0]![0];
+  expect(JSON.stringify(second)).toContain(HARD);expect(second).not.toHaveProperty('stillReading');
+  await readingEnds(f,hard);answer.mockClear();await talk(f,'I laid the table once more.');
+  expect(JSON.stringify(answer.mock.calls[0]![0])).toContain(HARD);
+});
+
+it('nor does the question a chat opens with, and it is not lost when that reading ends',async()=>{
+  const f=await person(),ship=await f.save(SHIP,3);await f.save(POLISH+' Ship it.',2);const hard=await f.save(HARD+' Ship before it feels ready.');await readerHas(f,hard);
+  open.mockImplementation(async input=>{await readingEnds(f,hard);return askOpener({...input,saves:input.saves.map(row=>({...row,text:row.text.replace(' Ship it.','')}))});});
+  const id=randomUUID();expect((await f.post('',{id,inspirationId:ship,requestOpener:true})).status).toBe(200);await work();
+  expect(open).toHaveBeenCalled();for(const [input] of open.mock.calls)expect(JSON.stringify(input)).not.toContain(HARD);
+  expect((await f.get(`/${id}/reply`)).failureCode??null).not.toBe('memory_changed');expect((await t.sql`SELECT status FROM conversation_reply_requests WHERE conversation_id=${id}`)[0]!.status).toBe('ready');
 });

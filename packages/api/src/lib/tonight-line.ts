@@ -27,7 +27,7 @@ import { judgeSaveReaction, saysWord } from './save-reaction-gates.js';
 import { MAX_TONIGHT_LINE_SAVES } from '../queue/gemini.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 import { hasSaveMaterial, renderSaveMaterial, type SaveMaterial } from './save-material.js';
-import { loadLiftable, noneTender, notTender } from './tender.js';
+import { beingRead, loadLiftableRead, noneTender, notTender } from './tender.js';
 import { saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
 import { saidNo, saysItAgain } from './said-no.js';
@@ -110,7 +110,7 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
     .where(and(eq(inspirations.profileId, input.profileId), isNull(inspirations.memoryExcludedAt), notTender(),
       gte(inspirations.createdAt, new Date(input.due.getTime() - 24 * 3_600_000)), lt(inspirations.createdAt, input.due)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(MAX_TONIGHT_LINE_SAVES);
-  const materials = await loadLiftable(db, input.profileId, rows.map((row) => row.id));
+  const materials = await loadLiftableRead(db, input.profileId, rows.map((row) => row.id));
   const saves = eachOnce(rows.flatMap((row) => { const save = materials.get(row.id); return save && hasSaveMaterial(save) ? [save] : []; }),
     (save) => save.attachments.length ? null : save.text);
   if (!saves.length) return 'skipped';
@@ -143,11 +143,11 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
   });
 }
 
-/** Whether every one of these saves is still this person's, in memory and not left alone (`tender.ts`),
+/** Whether every one of these saves is still this person's, in memory, not left alone and not being read anew (`tender.ts`),
     held until the transaction ends so none can go in between. */
 export async function stillKept(tx: Pick<Db, 'select'>, profileId: string, ids: string[]): Promise<boolean> {
   const held = await tx.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender())).for('share');
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`)).for('share');
   return held.length === new Set(ids).size;
 }
 

@@ -30,7 +30,7 @@ import { readCohortAffinity } from './cohort-affinity.js';
 import { readMutualPairs } from './meetings.js';
 import { citiesOf, originOf, recordPodFormed } from './pod-lasting.js';
 import { noAnswerUnder, wordsIn } from './placed-words.js';
-import { notTender } from './tender.js';
+import { beingRead, notTender } from './tender.js';
 import { together } from './together.js';
 import { hueOf, rareWeight } from './who-else.js';
 
@@ -166,14 +166,14 @@ export async function proposePods(db: Db, groupId: string): Promise<{ proposals:
       SELECT gi.profile_id, gi.inspiration_id, gi.group_moment_id
       FROM group_inspirations gi
       JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-      WHERE ${notTender('i')} AND gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+      WHERE ${notTender('i')} AND NOT ${beingRead('i')} AND gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
       ORDER BY gi.created_at, gi.inspiration_id`) as unknown as Array<{ profile_id: string; inspiration_id: string; group_moment_id: string | null }> : [];
     const vectors = visible.length ? await tx.execute(sql`
       SELECT DISTINCT ON (gi.inspiration_id, e.model) e.profile_id, e.model, e.embedding
       FROM group_inspirations gi
       JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
       JOIN inspiration_embeddings e ON e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal'
-      WHERE ${notTender('i')} AND gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}) AND ${noAnswerUnder('gi')}
+      WHERE ${notTender('i')} AND NOT ${beingRead('i')} AND gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}) AND ${noAnswerUnder('gi')}
       ORDER BY gi.inspiration_id, e.model, e.created_at DESC`) as unknown as Array<{ profile_id: string; model: string; embedding: number[] }> : [];
     /* One model's vectors are comparable; the most common one is used. */
     const models = new Map<string, number>();
@@ -253,7 +253,7 @@ export async function listPodProposals(db: Db, groupId: string) {
   const field = proposals.length ? await db.execute(sql`
     SELECT gi.profile_id, gi.inspiration_id, i.text FROM group_inspirations gi
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-    WHERE ${notTender('i')} AND gi.group_id = ${groupId}
+    WHERE ${notTender('i')} AND NOT ${beingRead('i')} AND gi.group_id = ${groupId}
     ORDER BY gi.created_at, gi.inspiration_id`) as unknown as Array<{ profile_id: string; inspiration_id: string; text: string | null }> : [];
   const wordsOf = new Map<string, Set<string>>();
   for (const row of field) {

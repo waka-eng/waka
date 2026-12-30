@@ -22,7 +22,7 @@ import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
 import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
-import { loadLiftable, noneTender, notTender } from './tender.js';
+import { loadLiftableRead, noneTender, notTender } from './tender.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { acrossTalks, saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
@@ -59,7 +59,7 @@ export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, group
     .from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender(), gte(inspirations.createdAt, since)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(WEEK_LOOK_BACK);
-  const [materials, talks] = await Promise.all([loadLiftable(db, profileId, rows.map((row) => row.id)), saveTalks(db, profileId, groupId, rows)]);
+  const [materials, talks] = await Promise.all([loadLiftableRead(db, profileId, rows.map((row) => row.id)), saveTalks(db, profileId, groupId, rows)]);
   /* The same words written twice are one thing to read (`eachOnce`): twice,
      they took two of the places and a line could rest on both. The newest. */
   const once = eachOnce(rows, (row) => materials.get(row.id)?.attachments.length ? null : row.text);

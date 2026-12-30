@@ -42,7 +42,8 @@ import { besideAddress } from './quoted-save.js';
 import { lineIsKorean } from './save-reaction-gates.js';
 import { firstPhotos } from './save-close.js';
 import { loadSaveMaterials } from './save-material.js';
-import { noneTender, notTender } from './tender.js';
+import { BackgroundJobHeldError } from './background-job-hold.js';
+import { beingRead, notForNow, noneTender, notTender } from './tender.js';
 import { saysTender } from './tender-words.js';
 import { RELATED_INSPIRATION_MIN_COSINE } from './signal-derivation-thresholds.js';
 import { isRefused, saidNo, saysItAgain } from './said-no.js';
@@ -204,7 +205,7 @@ export type AskedOutcome = 'answered' | 'no' | 'refused' | 'skipped' | 'failed';
 /** Locks these inspirations, and what is read off them, until the answer is stored. False: one is gone or left memory. */
 async function holdStill(tx: Tx, profileId: string, ids: readonly string[]): Promise<boolean> {
   if (!ids.length) return true;
-  const held = await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...ids]), isNull(inspirations.memoryExcludedAt), notTender())).for('share');
+  const held = await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...ids]), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`)).for('share');
   if (held.length !== ids.length) return false;
   await tx.select({ id: attachments.id }).from(attachments).where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, [...ids]))).for('share');
   await tx.select({ id: reflections.id }).from(reflections).where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, [...ids]))).for('share');
@@ -222,6 +223,8 @@ export async function writeAskedAnswer(db: Db, provider: Pick<ModelProvider, 'an
   };
   const [[profile], before] = [await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1), await read(db)];
   if (!before) return 'skipped';
+  /* Nobody waits for this one, so it waits for whoever still reads the inspiration. */
+  if ((await notForNow(db, profileId, [inspirationId])).size) throw new BackgroundJobHeldError(new Date(Date.now() + 5 * 60_000), 'The inspiration is being read');
   const locale = isSupportedLocale(profile?.locale) ? profile.locale : 'en-US', saved = before.text.slice(0, ASKED_SAVED_CHARS);
   /* Written down before the money is spent: whatever comes of it, this pair is not paid for again. */
   const mark = { profileId, entryId, topOfMindId: before.question.topOfMindId, bodyRevision: before.question.bodyRevision, shownAt: before.question.shownAt };

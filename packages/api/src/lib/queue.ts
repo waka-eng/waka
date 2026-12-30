@@ -208,7 +208,7 @@ import { writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
 import { anythingSaid, recordSaveMoment } from './save-moment.js';
 import { homeIsStill } from './still-days.js';
-import { clearOfTender } from './tender.js';
+import { beingRead, clearOfTender, notTender } from './tender.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { together } from './together.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
@@ -995,9 +995,12 @@ const HUNCH_SOONER_AFTER_MS = 2 * HUNCH_BURST_MS;
  * page. When the line about it was refused, or is one that is kept and not said, the burst's fifteen seconds were waited out for a second save that nobody
  * was making. The guess ALREADY queued is made due now: no job is made, so one save costs what it did.
  * Only when this is still their newest (faster saves stay one run, for the last of them), a reader said it is nothing
- * to leave alone, home is not still, and the job waits for its burst: a retry or a hold has run or carries its error,
- * and an hour that is used up is counted again at the claim. `request_version` is every ask's own count: a save that
+ * to leave alone, home is not still, and the job waits for its burst: a retry carries its attempt and its error, one put
+ * off for a lock carries that. One HELD with under a burst left looks like any other and may be brought forward: a hold
+ * comes before the call, so it costs one more claim, which the same reason holds again. An hour that is used up is counted
+ * again at the claim too. `request_version` is every ask's own count: a save that
  * asked while this waited for the row has moved it, and then this does nothing.
+ * Nor while a reader still has another of theirs that nobody has judged: the guess reads their newest ten, and that one may be a yes.
  * One statement, after the line's own end. If the worker dies before it, the burst's time stands.
  */
 export async function bringHunchForward(profileId: string, inspirationId: string): Promise<boolean> {
@@ -1009,15 +1012,48 @@ export async function bringHunchForward(profileId: string, inspirationId: string
   const rows = await db.execute(sql`
     UPDATE background_jobs AS job SET run_after = ${at(0)}, updated_at = now()
     WHERE job.idempotency_key = ${hunchJobKey(profileId)} AND job.profile_id = ${profileId}::uuid
-      AND job.status = 'pending'::background_job_status AND job.attempts = 0 AND job.last_error IS NULL
+      AND job.status = 'pending'::background_job_status AND job.attempts = 0 AND job.last_error IS NULL AND NOT (job.payload ? 'lockDeferral')
       AND job.run_after > ${at(0)} AND job.run_after <= ${at(HUNCH_BURST_MS)}
       AND (job.started_at IS NULL OR job.started_at < ${at(-HUNCH_SOONER_AFTER_MS)})
       AND job.request_version = (SELECT asked.request_version FROM background_jobs AS asked WHERE asked.idempotency_key = ${hunchJobKey(profileId)})
       AND EXISTS (SELECT 1 FROM inspirations AS own WHERE own.id = ${inspirationId}::uuid AND own.profile_id = job.profile_id
         AND own.memory_excluded_at IS NULL AND ${clearOfTender('own')}
         AND NOT EXISTS (SELECT 1 FROM inspirations AS newer WHERE newer.profile_id = own.profile_id AND (newer.created_at, newer.id) > (own.created_at, own.id)))
+      AND NOT EXISTS (SELECT 1 FROM inspirations AS unread WHERE unread.profile_id = job.profile_id AND unread.memory_excluded_at IS NULL AND ${beingRead('unread')})
     RETURNING job.id`);
   return (rows as unknown as unknown[]).length > 0;
+}
+
+/** Written on the run's own job, so that the end of a reading finds it (`guessAfterReading`). */
+async function keepLeftOut(job: BackgroundJob, ids: readonly string[], nothingElse: boolean): Promise<void> {
+  if (!ids.length && !(job.payload as Record<string, unknown> | null)?.leftOut) return;
+  await getDb().execute(sql`UPDATE background_jobs SET payload = ${ids.length ? sql`(payload - 'leftOut') || ${JSON.stringify({ leftOut: { ids, nothingElse } })}::jsonb` : sql`payload - 'leftOut'`}
+    WHERE id = ${job.id}::uuid AND profile_id = ${job.profileId}::uuid AND status = 'running'::background_job_status AND attempts = ${job.attempts}`);
+}
+
+/**
+ * A READING IS OVER THAT A GUESS DID NOT WAIT FOR (2026-12-30). The guess left the inspiration out (`beingRead`). Now
+ * that one may be said of, it is written once more: when nothing else was there, at the first such end; else once, when
+ * the last of them is over. Never for a yes, and never when a run is waiting anyway, which reads it. Only speed and
+ * one guess are at stake, so it is never the reading's problem.
+ */
+async function guessAfterReading(job: Pick<BackgroundJob, "type" | "profileId" | "payload">): Promise<void> {
+  if (job.type !== "react_to_save" && job.type !== "derive_signals" && job.type !== "enrich_attachment") return;
+  const id = readString(job.payload, "inspirationId");
+  if (!id) return;
+  try {
+    const rows = await getDb().execute(sql`SELECT guess.id FROM background_jobs AS guess
+      WHERE guess.idempotency_key = ${hunchJobKey(job.profileId)} AND guess.profile_id = ${job.profileId}::uuid
+        AND guess.status IN ('running'::background_job_status, 'succeeded'::background_job_status) AND NOT guess.rerun_requested
+        AND guess.payload->'leftOut'->'ids' ? ${id}
+        AND EXISTS (SELECT 1 FROM inspirations AS own WHERE own.profile_id = guess.profile_id AND guess.payload->'leftOut'->'ids' ? own.id::text
+          AND own.memory_excluded_at IS NULL AND ${notTender('own')} AND NOT ${beingRead('own')})
+        AND (guess.payload->'leftOut'->>'nothingElse' = 'true' OR NOT EXISTS (SELECT 1 FROM inspirations AS other WHERE other.profile_id = guess.profile_id
+          AND guess.payload->'leftOut'->'ids' ? other.id::text AND ${beingRead('other')}))`);
+    if ((rows as unknown as unknown[]).length && await enqueueProfileHunch(job.profileId, undefined, { immediate: true })) await wakeCommittedBackgroundJobs();
+  } catch (error) {
+    console.warn('[hunch] not asked again after a reading', { reason: error instanceof Error ? error.name : 'unknown' });
+  }
 }
 
 /** A match pass for a person who is free now, or will be at `runAfter` (an
@@ -1084,8 +1120,8 @@ export async function enqueueReflectionQuestion(
 }
 
 export function reviewQuestionJobPrefix(profileId:string,sessionId:string,afterAnswerId:string|null,contextHash:string){return `generate_review_question:${profileId}:${sessionId}:${afterAnswerId??'initial'}:${contextHash}:`;}
-export async function enqueueConversationReply(profileId:string,conversationId:string,replyRequestId:string,transaction:Pick<ReturnType<typeof getDb>,'execute'>,memoryHash?:string){
-  return enqueueKeyedJob({profileId,type:'generate_conversation_reply',payload:{conversationId,replyRequestId,...(memoryHash?{memoryHash}:{})},idempotencyKey:`generate_conversation_reply:${profileId}:${replyRequestId}`},transaction);
+export async function enqueueConversationReply(profileId:string,conversationId:string,replyRequestId:string,transaction:Pick<ReturnType<typeof getDb>,'execute'>,memoryHash?:string,unread?:readonly string[]){
+  return enqueueKeyedJob({profileId,type:'generate_conversation_reply',payload:{conversationId,replyRequestId,...(memoryHash?{memoryHash}:{}),...(unread?{unread}:{})},idempotencyKey:`generate_conversation_reply:${profileId}:${replyRequestId}`},transaction);
 }
 export async function enqueueReviewAnswerDerivation(profileId:string,sessionId:string,answerId:string,transaction:Pick<ReturnType<typeof getDb>,'execute'>){
   const [row]=await transaction.execute<{jobId:string;requestVersion:string;created:boolean}>(sql`
@@ -1412,6 +1448,7 @@ export async function drainBackgroundJobs(
         /* never the job's problem: a charge that fails is an operator's */
         async (micros) => { try { await store.chargeCohortSpend?.(job.profileId, micros, clock()); } catch { recordOperationalFault('maintenance'); } });
       if (await store.markSucceeded(job, completion ?? null)) result.succeeded += 1;
+      if (!options.store) await guessAfterReading(job);
     } catch (err) {
       const recovered = job.terminalRecoveryVersion === job.requestVersion.toString();
       if (err instanceof EmbeddingPolicyWait && store.holdForEmbeddingPolicy) {
@@ -1665,6 +1702,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const provider = await getDefaultModelProvider();
       const { openerWork } = await import('./conversation-replies.js');
       await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork, another: (job.payload as Record<string, unknown>).another === true,
+        leavesOut: (ids, nothingElse) => keepLeftOut(job, ids, nothingElse),
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
@@ -1731,7 +1769,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       } finally { await keepMoment(); }
       /* No line, or one that is kept and not said: the guess is what there is to say of it. Only speed is at stake. */
       if (outcome === 'refused' || outcome === 'written') await (async () => {
-        if (outcome === 'refused' || !await anythingSaid(getDb(), job.profileId, save)) await bringHunchForward(job.profileId, save);
+        if (!await anythingSaid(getDb(), job.profileId, save)) await bringHunchForward(job.profileId, save);
       })().catch((error: unknown) => {
         console.warn('[save-reaction] the guess keeps its time', { reason: error instanceof Error ? error.name : 'unknown' });
       });
