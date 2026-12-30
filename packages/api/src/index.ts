@@ -51,6 +51,7 @@ import { healthRoutes } from "./routes/health.js";
 import { inspirationsRoutes } from "./routes/inspirations.js";
 import { createReviewSessionRoutes } from './routes/review-sessions.js';
 import { createInspirationRelevanceRoutes } from './routes/inspiration-relevance.js';
+import { createBroughtBackRoutes } from './routes/brought-back.js';
 import { createConversationRoutes } from './routes/conversations.js';
 import { profilesRoutes } from "./routes/profiles.js";
 import { principlesMarkdownRoutes, principlesRoutes } from "./routes/principles.js";
@@ -185,6 +186,7 @@ app.route("/api/inspirations", inspirationsRoutes);
 app.route('/api/report', createReportRoutes());
 app.route('/api/review-sessions',createReviewSessionRoutes());
 app.route('/api/inspiration-relevance',createInspirationRelevanceRoutes());
+app.route('/api/brought-back', createBroughtBackRoutes());
 app.route('/api/conversations',createConversationRoutes());
 
 // Presigned uploads. The router applies requireAuth at the mount point, so

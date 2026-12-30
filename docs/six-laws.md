@@ -5561,6 +5561,42 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### Law 1 and the fourth law, a month after a program (found by a walk of a made-up month, 2026-12-29)
+
+A week was saved, everybody flew home, and WAKA had nothing to say of it. And somebody who
+saves nothing for a month met one sentence for ever, because no earlier line is older than
+thirty days. The class: a thing that is theirs has no way back to them unless they go and look.
+Now an older thought comes back when nothing newer holds. And on a program's last evening they
+pick one thing of the week, which comes back twice: after five quiet days, and three weeks on. It
+waits on the second dot and never opens home. How many is never said, nobody else is told, and
+"it's been a while" is not a sentence here.
+
+- **Only what they pressed comes back by itself.** The first drawing lifted one of theirs by a
+  rule and asked whether it still moved them, on every one of these days and for anybody at all.
+  That is the question home stopped asking the same day (above). WAKA lifts nothing now: it asks
+  them to pick, and asks of the pick what became of it. For somebody outside a program it is built
+  and off, in code.
+- **Its answers stand under WAKA**, as every answer does (`UnderWaka`): the question and their
+  own words in the bubble, and what was pressed is taken back by choosing again.
+- **Nothing takes a press's place while it is on its way.** Home's return to its first line ran
+  out in the middle of one, and the first line flashed up between the two.
+
+**Held by** `brought-back`, `program-month-on`, `earlier-statement`, `top-of-mind-first`.
+**Look next** at anything new that makes a bubble taller.
+
+### Law 4, again: what it said yesterday is not news today (2026-12-30)
+
+Found by living twelve quiet days as three students. Four things saved in one sitting are no reading (the founder's
+rule, and it stays), so home said one guess on day 1, 2, 5 and 12, word for word. 🤔 said "며칠 뒤에 다시 꺼낼게요" and
+the guess stood there the next morning. After 🙅 one sentence stood on both dots. An old line outlived what they had
+saved since, a bare pattern stood where a thought should, and the second day opened on the reply to the first save.
+**The class: something standing first because nothing had been chosen, not because it was today's.** Now guesses take
+turns as lines do, three days each and never again; what WAKA said of each save takes a turn, for no call; and with
+nothing left it says so in one light line with one easy thing. **Held by** `guess-turns`, `hunch-bubble`,
+`first-line-stands` and `hunches.db`. The ask to bring things in, which
+had no end either, has the same three days. **Look next** at a reading of one sentence: once that is put down, a bare
+pattern still stands in for it under "top of mind".
+
 ### Law 4, again: asking friends one thing is the whole of a group's link (2026-12-30)
 
 The founder asked for "a way to share group chat link to let others join". Drawn eight ways, then three. A name for
@@ -5682,10 +5718,9 @@ feeling came from the older one. And had it been true, it still left nothing to 
 over two that says THAT they meet and not what follows.** Every gate let it through, because each asked whether the
 words were in the two and none asked whether the claim was. The short line of a link was even told to say "what the two
 hold in common". **The rule:** a feeling is given to an inspiration only if its own words show it, a line over two
-leaves something neither holds, and WAKA names what a thing is about, never "this post". **Held by** `borrowed-feeling`
-(what it cannot catch is written in its test). A line already stored is hidden when it is untrue, not when it is only
-thin. **Look next** at the line of an evening, still told to say what two share, and at chat, whose replies are not
-held by this check.
+leaves something neither holds, and WAKA names what a thing is about, never "this post". **Held by** `borrowed-feeling`.
+A line already stored is hidden when it is untrue, not when it is only
+thin. **Look next** at chat, whose replies are not held by this check.
 
 ### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
 
@@ -5720,10 +5755,8 @@ words nobody was saying, the older inspiration it was about looked like the list
 could be pressed was for adding to something they had come to look at.
 
 **The class: a page to look at, dressed as a page to write on.** From the top now: the day, their thing, a light, the
-older one of theirs with its day, and WAKA in its bubble. Under WAKA is the one way on,
-"더 들어보기", as on home; the bubble's label opens the similar ones there. New words are never left under what was
-said of the old ones. The
-foot is "<" and ⋯, as on a line's page. Pressing their words writes in them; a picture with none has "한마디 덧붙이기" in
+older one of theirs with its day, and WAKA in its bubble. Under WAKA is the one way on, "더 들어보기", as on
+home; the bubble's label opens the similar ones there. New words are never left under what was said of the old. The foot is "<" and ⋯, as on a line's page. Pressing their words writes in them; a picture with none has "한마디 덧붙이기" in
 the ⋯, with the photo, the voice and the file, in words. The tools stand there while something is being written, or is
 not saved yet, and leave when it is. The picture takes the room the rest does not need: WAKA is in sight on a 664px
 phone, a higher picture goes out at its foot, and a press shows it whole. It is never cut through what somebody saved:
@@ -5733,6 +5766,18 @@ talk), a picture that opened large and never said so, and the header and tab bar
 **Held by** `save-became`, `opened-again`, `picture-trim`, `note-tools-states`.
 **Look next** at the writing page's bar on a phone, which still holds five tools before a word is written, and at a
 principle's page.
+
+### Law 12, once more: a line kept from before is held to it too (2026-12-30)
+
+New lines could no longer give an inspiration a feeling it does not show; the ones already stored went on doing it, on
+home, under 그동안 든 생각 and at the head of a talk. **The class: a rule that begins with the next line written, over a page
+made of old ones.** They are judged as they are read, on a question the page asks anyway (`lib/untrue-lines.ts`), so no page
+waits longer. Nothing is deleted, and a line they said yes to or felt something at is theirs. Nothing
+replaces a stored line, so it goes only where one side shows the feeling and the other does not; where neither names it, it is
+WAKA's reading of what is shown and stays. The evening's writer is held
+to the links' rule, WAKA's first question in a talk to the untrue one, and "그대로 있어요" and "scared of the same thing" are
+caught where the line stops there. **Held by** `untrue-lines`, `borrowed-feeling`, `pages-sooner`, `tonight-line`,
+`conversation-reply-gates`. **Look next** at WAKA's replies in a talk and at an evening's line already stored.
 
 ### Every press is answered, again: the first one, on a slow evening (2026-12-30)
 
