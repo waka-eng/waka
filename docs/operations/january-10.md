@@ -62,7 +62,8 @@ the five-person test" rows of `privacy-security-compliance.md`.
        is spent by about ten saves (60 jobs; a save now starts six or seven), so
        after the ten pictures (step 5) the last ones may be read an hour later.
        What they say to WAKA is answered all the same: the last ten of the 60 are
-       for that (since 2026-12-30; before it, two of five waited an hour). 160 would cover twenty saves and twenty messages.
+       for that, for the one-sentence week, and for the line at nine, which ten pictures
+       at ten to nine no longer push to ten (since 2026-12-30). A photo that waits is still read that night. 160 would cover twenty saves and twenty messages.
        It allows more model spending by every account, and an account in no
        cohort has no dollar ceiling, so it is yours to allow. Until you do it
        stays at 60. That is why the talk (step 4) is before the ten pictures.
@@ -103,7 +104,9 @@ trying again.
    opens instead, your address is not on the admin list. If it says "운영진만 볼 수
    있어요", or refuses when you press, the switch is off or your address is not on
    the organizer list. Call the operator and say which.
-3. **Make the program.** Name: `1월 10일`. 시간대: `Asia/Seoul`. You land on the
+3. **Make the program.** Name: `WAKA 첫 모임`, or whatever they call the day. Not a
+   date: it stands on their home beside 내 영감, and a date there reads as a calendar
+   (seen on the walk of 2026-12-30). 시간대: `Asia/Seoul`. You land on the
    program hub.
 4. **Open 강연. Press 강연 추가, fill the talk in, press 저장. Then once more.**
    The evening line comes only on days the schedule covers.
@@ -161,9 +164,9 @@ have been stuck for a full minute; then help, and write "stuck" with the place.
 | 2. Save | "요즘 마음에 남은 스크린샷 하나를 저장해 보세요." | Seconds from the picture to saved. **Stop at the first words WAKA says about having it** ("사진은 여기 넣어 둘게요." or "저장했어요"), not at the line that follows. | Then a line about it, with five small faces and 더 들어보기 under it. Do not explain the faces. If they press one, write which; pressing it again at the bubble's corner takes it back. |
 | 3. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요." and a small light over the bar while it is off. They can go on saving. Then the light rises and it says "기다리던 걸 저장했어요." |
 | 4. A talk | "WAKA가 한 말로 이야기해 보세요." Three minutes. **Before the ten pictures**: after them a reply may wait an hour. | Who brings the next thought, them or WAKA. | 더 들어보기, or the round 대화 at the bottom right, opens the chat. |
-| 5. Ten at once | Back on home (**<**, bottom left). "오늘 찍은 것 열 개를 한 번에 넣어 보세요." Different things, not ten of one. | Whether all ten are there. | "가져오는 중이에요…", in the bubble or over the bar, then "저장했어요". Then 내 영감 (bottom left) has ten more. The name beside it, 1월 10일, is the program's talks and holds nothing of theirs. |
+| 5. Ten at once | Back on home (**<**, bottom left). "오늘 찍은 것 열 개를 한 번에 넣어 보세요." Different things, not ten of one. | Whether all ten are there. | "가져오는 중이에요…", in the bubble or over the bar, then "저장했어요". Then 내 영감 (bottom left) has ten more. The name beside it, WAKA 첫 모임, is the program's talks and holds nothing of theirs. |
 | 6. The answer | Nothing. Wait two minutes. | Whether they press WAKA, and what they do next. | **What WAKA said before may still be standing.** Something new behind it is one more small dot under WAKA; a press of WAKA shows it. One line about several saves together, not ten; or nothing new at all, and that is written down too. If they never press, write that. |
-| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day is written. **Nothing on home says so that night.** The next day it is one small dot under WAKA, for that day, named 어젯밤. Somebody who saved nothing after joining has none, and after ten pictures at eight it is written later than nine. Do not mention it; if they find it first, write that. |
+| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day is written. **Nothing on home says so that night.** The next day it is one small dot under WAKA, for that day, named 어젯밤. Somebody who saved nothing after joining has none. Do not mention it; if they find it first, write that. |
 | 8. Next morning, first | `pick-of-three.md`, **before** they open WAKA. | Which of the three they pick. | A person WAKA has only guessed about ("아직은 짐작") has no sheet: skip, and write "no line". |
 | 9. Then | "오늘도 저장할 것 같아요?" | Yes or no, their first answer. | |
 | 10. Last | "설정에서 '프로그램'을 열고, '내 이번 주'를 눌러서 하고 싶은 대로 해 보세요." In the browser they used yesterday. | Whether they ask for their week in one sentence, and which answer they press. | Last night's line, or 이번 주를 한 문장으로 정리하기 (with two dots under WAKA, it is behind the second). The answers are 맞아요 / 어느 정도는요 / 나랑은 달라요, and after either of the first two, 알던 거예요 / 처음 알았어요. |
@@ -205,7 +208,7 @@ own, write it down.
 | They opened the link again, "이미 참여했어요" | Nothing is wrong. Press **WAKA로 가기**. |
 | They pressed 나중에 and changed their mind | Open the same link again. The notice is there to read. |
 | Someone arrives late | The same link. They see what is public now, and nothing from before that was taken back. |
-| They want one shared save back | 설정 → **프로그램** → the talk → under 내가 저장한 줄, press **공개**: it is **비공개** again. The same inspiration opened from 내 영감 does not say it is public and has no such press; there, **⋯** → **삭제** takes it off the others' pages at once. Brought back from **휴지통**, it is private. |
+| They want one shared save back | 설정 → **프로그램** → the talk → under 내가 저장한 것, press **공개**: it is **비공개** again. The same inspiration opened from 내 영감 does not say it is public and has no such press; there, **⋯** → **삭제** takes it off the others' pages at once. Brought back from **휴지통**, it is private. |
 | They want to leave the program and keep WAKA | 설정 → **프로그램** → **사람들** (top right) → **프로그램 나가기**, then **나가고 내 메모는 비공개로**. Their saves stay theirs. |
 | The program's page is opened with no network | The talk and its field are there and what they write waits. What others made public comes in when the network is back. |
 | "화면을 일부 불러오지 못했어요." | With no network: wait, it opens by itself when it is back. With one: **다시 시도**. |
