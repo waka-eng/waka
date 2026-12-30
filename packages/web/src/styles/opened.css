@@ -92,6 +92,8 @@
 /* NEVER HALF SEEN (MEASURED at 390x664, 320x568 and 1000x575, a picture and three lines of an older one): the foot is empty
    between the "<" and the ⋯, so what is pressed waits there, whole, until the page has gone down to its own place under WAKA. */
 .waka-over-one:has(> .waka-note-row > .waka-note-bar--looking) .waka-became-says:not(.waka-became-helps) > .jar-char-bubble-acts { position: sticky; z-index: 4; bottom: calc(var(--bar-bottom) + (var(--bar-height) - var(--sp-44)) / 2); }
+/* Its menu open, nothing of the page is over it. MEASURED at 390x664: what waits lay on "Add file", and took its press. */
+.waka-over--note .waka-over-one > .waka-note-row:has([aria-expanded="true"]) { z-index: 5; }
 /* MEASURED at 320x568 with the text at 200%: WAKA's bubble began under the window, and what waits cannot go up out of what
    holds it, so half of it stood at the window's edge. Under each other they are the page's own column, which holds it to its
    top; and larger, its word is as wide as the empty place between the two round ones. */

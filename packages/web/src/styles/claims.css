@@ -6929,6 +6929,9 @@ button.waka-card-line { cursor: pointer; }
   border-radius: 50%; background: var(--w-warm); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--w-warm) 55%, transparent);
 }
 .waka-home-bar-notice[data-waiting="light"] > span::before { margin-inline-end: 0; }
+/* It lies on nothing and takes no press. MEASURED at 320x568: the way on ends 8px over the bar, and the light stood in the
+   middle of its word. It stands in those 8. */
+.waka-home-bar-notice[data-waiting="light"] { bottom: 100%; padding-block: 0; line-height: 0; pointer-events: none; }
 /* The whole line is the press that puts it away; nothing is drawn for it. */
 .waka-home-bar-notice-close {
   position: absolute; inset: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;

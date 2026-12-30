@@ -6333,8 +6333,9 @@ Found by walking the whole of it at 320, 390 and 1728, in both languages and at 
 
 - **One thing, two names.** The person's own principle stood under "요즘 드는 생각" on a quiet day, and one sentence about
   one save was "저장한 걸 보고 든 생각" today and "아직은 짐작" tomorrow, with other faces and another button. **The class: a
-  name given by the place it stands in.** And a principle that was there before the reading had two dots; it has one. **The rule: the name, the faces and the way on belong to the sentence.** What a
-  line does travels with it from every read (`does`, `asks`).
+  name given by the place it stands in.** **The rule: the name, the faces and the way on belong to the
+  sentence.** What a line does travels with it from every read (`does`, `asks`). And a principle that was there before
+  the reading that says it had two dots; it has one.
 - **Asked about something that could not be read.** At twice the size a question lost its third row through the letters,
   and an old 메모 ended in "…" on the widest desk. **The rule: what is asked, and what it is asked about, are there whole.**
   WAKA steps down first; then the letters give, never below the size everybody has (`fitWords`).
@@ -6369,6 +6370,17 @@ No founder words; found by walking it with a slow and a failing server.
 
 **Held by** `reading-not-quite`, `hunch-bubble`, `line-reactions`, `line-reactions-home`. **Look next** at a face pressed
 just before the app is closed: what had not gone by then is not kept on the device.
+
+### Overlapping buttons, again: what opens or speaks over a page (2026-12-31)
+
+Founder, before: "also overlapping buttons". Two more, both at 390x664. The menu of an opened inspiration lay UNDER the
+button that waits at its foot, which took the press of "Add file". And what the bar says lay on the button under the faces.
+
+**The class: a thing that comes for a moment was placed without asking what stands there.** An open menu is over everything
+of its page. A sentence over the bar moves nothing of theirs: what it would lie on is out of sight and not pressed for as
+long as it is said, and then back (`lib/gives-place`); a sentence with an act of its own stays pressable. A light has no
+words, so it stands clear and hides nothing. With larger text on a short window the sentence lay on the dots, and nobody
+could turn the thought. **Held by** `gives-place`. **Look next** at anything new said over the bar on a page that is not home.
 
 ## How to use this
 
