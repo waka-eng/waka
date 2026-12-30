@@ -2,7 +2,8 @@
 /**
  * WAKA steps up by what is missing under it, once, and a dot does not move it back.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): nothing. A page here has no sizes, so the test gives them to the elements by hand.
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. jsdom lays nothing out, so the sizes and
+ * places of the elements are given by hand, as they were measured in a browser at 320x568.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
