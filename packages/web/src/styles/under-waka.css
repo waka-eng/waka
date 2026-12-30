@@ -65,6 +65,15 @@
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
 @media (max-height: 610px) { [data-larger] .waka-feel-says { font-size: min(var(--t-body), 15px); } }
 
+/* MEASURED at 320x568: three answers took two rows, and the save bar was over the second, so it could not be
+   pressed. Up to three stand on one row there, and where the text is larger; a long one takes two lines of its own. */
+@media (max-width: 359px) {
+  .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { flex-wrap: nowrap; gap: 0 var(--sp-4); }
+  .waka-under-acts > .jar-char-bubble-acts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .jar-char-bubble-act { padding-inline: var(--sp-8); }
+}
+[data-larger] .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { flex-wrap: nowrap; gap: 0 var(--sp-4); }
+[data-larger] .waka-under-acts > .jar-char-bubble-acts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .jar-char-bubble-act { padding-inline: var(--sp-8); }
+
 /* MEASURED: under 516 wide the principles' star stands on WAKA's right hand. There it stands beside the gear. */
 @media (max-width: 519px) { .waka-principles-spark { top: calc(max(var(--sp-12), env(safe-area-inset-top, 0px)) + var(--waka-corner) / 2); right: calc(max(var(--sp-16), env(safe-area-inset-right, 0px)) + var(--waka-corner)); } }
 

@@ -164,6 +164,6 @@ describe('which wants stayed', () => {
   it('one they pressed before, of somebody in no program (off), has the same three, and says nothing of a week', async () => {
     await open({ kind: 'alone', groupId: null, items: [item('a', WISH)] });
     expect(bubble()!.textContent).toContain('전에 이걸 골랐죠'); expect(bubble()!.textContent).not.toContain('그 주');
-    await press('still'); expect(bubble()!.textContent).toContain('아직 여기 있네요'); expect(bubble()!.textContent).toContain('한 사람에게 보내기');
+    await press('still'); expect(bubble()!.textContent).toContain('아직 여기 있네요'); expect(under().textContent).toContain('한 사람에게 보내기');
   });
 });

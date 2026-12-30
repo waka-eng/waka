@@ -45,7 +45,7 @@ export function WeekBack({ brought, profileId, locale, onOver }: { brought: Brou
       {reading ? <WeekLine named kind="week" said={{ ...reading, saves: [] }} locale={locale} trouble={answers.said('week')}
         onAnswer={(verdict, novelty) => void answers.go('week', async () => { const next = await answerWeekReading(groupId, reading.id, verdict, novelty, profileId); if (next && live.current) read(next); })} />
         : <>
-            <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>
+            {asked === 'late' ? null : <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>}
             <span className="jar-char-bubble-reading" role="status"><BreathWords key={asked === 'late' ? 'late' : 'ask'} text={t(locale, asked === 'late' ? 'backWeekLater' : 'backWeekHomeAsk')} /></span>
             {/* The lights stand where the press was: nothing else moves. */}
             {asked === 'waits' ? <BubbleActs className="jar-pick-wait" role="status"><WorkingLights words={t(locale, 'backWeekReading')} /></BubbleActs> : null}

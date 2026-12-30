@@ -48,7 +48,7 @@ export function BroughtBack({ brought, locale, onOver }: { brought: Brought; loc
       : ['backQuietAsk', [{ id: 'sent', label: 'backSend', run: () => void send() }, { id: 'passed', label: 'backNotNow', run: () => { press(about, 'passed'); onOver(); } }]];
   return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
     <span className="jar-char-bubble-body">
-      <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>
+      {about.answer ? null : <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>}
       {asksFirst ? null : <OwnSave save={{ words: about.words, photoId: null, savedAt: about.savedAt }} locale={locale} />}
       <span className="jar-char-bubble-reading" role="status"><BreathWords key={ask} text={t(locale, ask)} /></span>
       {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : null}

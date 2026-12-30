@@ -52,11 +52,12 @@ export function WhatStayed({ brought, locale, onNew }: { brought: Brought; local
     {acts.map(act => <button key={act.id} type="button" className={`jar-char-bubble-act${act.quiet ? ' jar-char-bubble-act--quiet' : ''}`} data-answer={act.id} onClick={does(act.run)}>{t(locale, act.label)}</button>)}</BubbleActs>;
   const says = (key: MessageKey) => <span className="jar-char-bubble-reading" role="status"><BreathWords key={`${item?.id ?? ''}${key}`} text={t(locale, key)} /></span>;
   const change = { id: 'change', label: 'backEveningChange' as const, quiet: true, run: () => { setSent(null); takeBack(); } };
-  const kind: MessageKey = item || alone ? 'kindAsks' : stayed ? 'stayedLabel' : felt?.said ?? 'kindAsks';
+  /* The label says what kind of thing it is: asked, or theirs from that week. An answer to them has none. */
+  const kind = item ? 'kindAsks' as const : alone ? null : stayed ? 'stayedLabel' as const : felt?.said ?? null;
 
   return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
     <span className="jar-char-bubble-body">
-      {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : <span className="jar-char-bubble-of">{t(locale, kind)}</span>}
+      {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : kind ? <span className="jar-char-bubble-of">{t(locale, kind)}</span> : null}
       {item ? <>
         <OwnSave save={{ words: item.words, photoId: null, savedAt: item.savedAt }} locale={locale} />
         {says(alone ? 'stayedAlone' : 'stayedAsk')}
