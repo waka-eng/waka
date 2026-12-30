@@ -7,7 +7,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`, `lib/data` (a
  * reading that only asks, with what stands in for it), `lib/api` and `lib/api/principles`
  * (nothing else to say), `lib/api/conversations` (no talk before), `lib/auth-context` (a
- * signed-in owner), the canvas, and `components/ConversationPanel` (a stand-in that keeps
+ * signed-in owner), the canvas (`helpers/canvas-stub`), and `components/ConversationPanel` (a stand-in that keeps
  * what home hands the chat). Timers are faked so home can be stepped.
  */
 import { act } from 'react';

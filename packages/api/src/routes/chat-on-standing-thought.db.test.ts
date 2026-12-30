@@ -20,8 +20,8 @@ afterEach(() => { vi.unstubAllEnvs(); });
 afterAll(async () => { await t?.cleanup(); });
 
 const ASK = '네 명 앞에서 먼저 불러 보면 어때요?', OLD = '한 사람 목소리가 들릴 만큼 작은 자리를 찾고 있어요.', ALOUD = '사람이 적은 방이 제일 편해요.', NOTE = '늦은 저녁을 선호한다.';
-/** Somebody whose reading today only asks, over `pattern`, with a reading before it that stated. */
-async function person(pattern: string) {
+/** Somebody whose reading today only asks, over a signal with these words, with a reading before it that stated. */
+async function person(statement: string) {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID() + '@example.test'}) RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${account.id},'human','Fixture') RETURNING id`;
   const app = new Hono<AuthEnv>();
@@ -34,7 +34,7 @@ async function person(pattern: string) {
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES(${profile.id},${profile.id},${signalId},${save.id})`;
     saves.push(save.id); return save.id as string;
   };
-  const [signal] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${profile.id},${pattern}) RETURNING id`;
+  const [signal] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${profile.id},${statement}) RETURNING id`;
   await put(signal.id, '작은 합창단'); await put(signal.id, '셋이 먹는 저녁');
   for (const [version, body] of [OLD, ASK].entries()) {
     const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason,created_at,replaced_at) VALUES(${profile.id},${version + 1},${version ? 'live' : 'superseded'},'initial',now()-${version ? '1 hour' : '3 hours'}::interval,${version ? null : new Date().toISOString()}) RETURNING id`;
