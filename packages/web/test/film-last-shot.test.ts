@@ -98,6 +98,8 @@ describe("where its hands go", () => {
     const seat = seatOf(sky, { from: 20, to: 130, likes: 100, r: 14 })!;
     expect(seat.x).toBeGreaterThan(64); expect(seat.x).toBeLessThan(80);
     expect(seat.y + 14, "not low in it").toBeGreaterThan(100);
+    /* a whole hand deep between two words it was read as one of their letters (2026-12-30) */
+    expect(seat.y, "in among the letters").toBeLessThan(100 - 14 / 2);
     expect(touches(seat, 14)).toBe(false);
   });
   it("is the corner past the end of a short line, never above its middle, and nowhere where there is no letter", () => {

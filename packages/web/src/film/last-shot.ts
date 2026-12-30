@@ -65,8 +65,12 @@ export type Skyline = (x: number) => number;
  * A hand sits ON the letters, never over one: as low as it goes without touching.
  * It looks for an empty place (between two words, past the end of the line, over a
  * short letter), because a round thing right above a letter reads as part of it: a
- * dot over 제 is 체. `from` and `to` are how far out it can reach, `r` its size.
+ * dot over 제 is 체. In that place it stays with the letters' upper edge and goes no
+ * more than `DIPS` of itself below it: it sat a whole hand deep between two words, and
+ * was read as one of their letters (2026-12-30). `from` and `to` are how far out it can
+ * reach, `r` its size.
  */
+const DIPS = 0.35;
 export function seatOf(sky: Skyline, { from, to, likes, r, gap = 2 }: { from: number; to: number; likes: number; r: number; gap?: number }): Seat | null {
   const low = Math.min(from, to), high = Math.max(from, to), top = Math.min(...Array.from({ length: Math.ceil(high - low + 2 * r) }, (_, i) => sky(low - r + i)));
   if (!Number.isFinite(top)) return null;
@@ -77,6 +81,7 @@ export function seatOf(sky: Skyline, { from, to, likes, r, gap = 2 }: { from: nu
     for (let dx = -Math.ceil(r + gap); dx <= r + gap; dx++) y = Math.min(y, sky(x + dx) - Math.sqrt(Math.max(0, (r + gap) ** 2 - dx * dx)));
     /* it holds on to something, and is not lost between two letters far apart */
     if (!Number.isFinite(y) || y > top + r * 0.9) continue;
+    y = Math.min(y, top - r + r * DIPS);
     let under = 0;
     for (let dx = -r / 2; dx <= r / 2; dx++) if (inked(x + dx)) under++;
     const score = (y - (top - r)) - (under / (r + 1)) * r * 1.6 - Math.abs(x - likes) * 0.2;
