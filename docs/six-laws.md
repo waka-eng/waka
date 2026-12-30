@@ -5843,6 +5843,16 @@ talk), a picture that opened large and never said so, and the header and tab bar
 **Look next** at the writing page's bar on a phone, which still holds five tools before a word is written, and at a
 principle's page.
 
+### Law 3, again: help is where they saved, not only on home (2026-12-30)
+
+New words saved on an opened inspiration were answered by the server with a way to somebody who answers, and the page
+showed nothing: only home did. **The class: an answer known in one place, for an act there are two of.** Saving there
+now gives what home gives: "저장했어요", WAKA beside it, and the one row under it, with no talk, question or similar
+ones; under a picture the page goes to it. A read that fails is tried as often as on home. It is there after a save,
+and when they come back from the numbers ("<" is back to the inspiration), and not each time it is opened.
+Its words, when few, have even lines, as WAKA's do, until a letter is changed.
+**Held by** `opened-again`, `kept-bubble`. **Look next** at new words that go by "<" with no Save, where nothing is shown.
+
 ### Law 12, once more: a line kept from before is held to it too (2026-12-30)
 
 New lines could no longer give an inspiration a feeling it does not show; the ones already stored went on doing it, on

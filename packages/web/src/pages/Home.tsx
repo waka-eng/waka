@@ -5946,7 +5946,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     }
     /* EVERY OTHER "<" GOES HOME: a chat, Past chats, Inspirations (founder,
        2026-11-12: "regardless how many times you do that the back button
-       should always go back to home"), except a sentence pressed on Principles, and a
+       should always go back to home"), except a sentence pressed on Principles, who
+       answers when that was gone to from an open inspiration, and a
        principle pressed on the one it conflicts with. */
     if (viewNavigationRef.current.closeLineBack()) return;
     closePage();
@@ -14233,6 +14234,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onFilm={SEASON_FILM_OPEN && conversationProfile.type === 'human' ? () => navigate(SEASON_FILM_PATH) : undefined}
         /* The question under what WAKA says of an inspiration begins a chat on it. */
         onWaka={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
+          somebody: now => { setJustDone(now); viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }); },
           notQuite: ({ id, line }) => { if (!offline) notQuiteOf('save', id, line)(); },
           ask: offline ? undefined : ({ id, text, sentence, asks }) => { chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks, ...(asksOrOffers(sentence) ? {} : { say: null }),
             selection: { locale, text, source: { kind: 'inspiration', id, reaction: true } } }); },
