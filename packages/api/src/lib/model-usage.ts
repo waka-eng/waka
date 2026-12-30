@@ -11,6 +11,7 @@ const operations:Record<string,string>={
   'embedding':'embedding',
   'top-of-mind comparison':'top_of_mind_comparison', 'top-of-mind judge':'top_of_mind_judge',
   'image description':'image_description','audio transcription':'audio_transcription',
+  'broadcast card extraction':'broadcast_extraction',
 };
 const numeric=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0?n:null;
 const directResults=['http_error','invalid_envelope','model_mismatch','incomplete','refused','invalid_json','json_decoded','transport_or_envelope_failure'];

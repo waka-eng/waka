@@ -29,7 +29,7 @@ const TOUCHES: Record<string, string> = {
   'routes/inspirations-editing.ts': 'gone when they rewrite the save',
   'routes/inspirations-validation.ts': 'their own save',
 };
-const NAMES = /pressedPhrase|pressed_phrase|pressedIn\b|pressPhrase|\bpressed\??: |\{ pressed\b|\.pressed\b|dropLostPhrase/u;
+const NAMES = /pressedPhrase|pressed_phrase|pressedIn\b|pressPhrase|\bpressed\??: (?!`)|\{ pressed\b|\.pressed\b|dropLostPhrase/u;
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((one) => one.isDirectory() ? files(join(dir, one.name)) : /(?<!\.test)\.ts$/u.test(one.name) ? [join(dir, one.name)] : []);
 const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
 

@@ -31,6 +31,7 @@ import {
   synthesizeTopOfMind,
   reviewTopOfMind,
   judgeTopOfMindCandidates,
+  extractBroadcastCardsViaGemini,
 } from "../queue/gemini.js";
 import type { ModelProvider } from "./model-provider.js";
 
@@ -60,5 +61,6 @@ export function createGeminiModelProvider(): ModelProvider {
     assessPrincipleGrounding,
     judgePrincipleRelation,
     routeDeclaration,
+    extractBroadcastCards: extractBroadcastCardsViaGemini,
   };
 }

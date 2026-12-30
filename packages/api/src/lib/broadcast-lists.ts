@@ -174,7 +174,7 @@ export const revisionActionSchema = z
 
 export const publishBroadcastListSchema = revisionActionSchema.extend({ speakerYes: speakerYesSchema }).strict();
 
-const broadcastNewItemSchema = z
+export const broadcastNewItemSchema = z
   .object({
     kind: z.enum(['text', 'link']).default('text'),
     body: z.string().trim().min(1).max(2000),

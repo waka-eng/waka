@@ -265,13 +265,14 @@ interface GenerateContentRequest {
 
 /** The explicit Gemini configuration keeps its model and prompt contract. */
 async function callGeminiViaOpenRouter(
-  request: GenerateContentRequest,
+  request: GenerateContentRequest | import('../lib/generation-schema.js').GeminiShapedRequest,
   label: string,
+  options?: { signal?: AbortSignal },
 ): Promise<unknown | null | typeof MODEL_DECLINED> {
   const {toChatRequest}=await import('../lib/openrouter-model-provider.js');
   const schemaName=label.replace(/[^a-z0-9]+/gi,'_');
   const chat=toChatRequest(request,GEMINI_GENERATION_MODEL,schemaName);
-  return callOpenRouter({...chat,provider:GOOGLE_AI_STUDIO_ROUTING},label,{requireStop:true});
+  return callOpenRouter({...chat,provider:GOOGLE_AI_STUDIO_ROUTING},label,{requireStop:true,signal:options?.signal});
 }
 
 // ---------------------------------------------------------------------------
@@ -3078,6 +3079,22 @@ export async function askReflectionQuestion(input: ReflectionQuestionInput): Pro
   const payload = await callGeminiViaOpenRouter(buildReflectionQuestionRequest(input), "reflection follow-up");
   if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("reflection follow-up");
   return parseReflectionQuestion(payload, input);
+}
+
+export async function extractBroadcastCardsViaGemini(
+  input: import('../lib/model-provider.js').BroadcastExtractionModelInput,
+  options?: { signal?: AbortSignal },
+): Promise<import('../lib/model-provider.js').BroadcastExtractionModelResult> {
+  const { buildBroadcastExtractionRequest, parseBroadcastExtractionResponse } = await import('../lib/broadcast-extraction.js');
+  const payload = await callGeminiViaOpenRouter(
+    buildBroadcastExtractionRequest(input),
+    'broadcast card extraction',
+    options,
+  );
+  if (payload === null || payload === MODEL_DECLINED) {
+    throw new ModelDidNotAnswerError('broadcast card extraction');
+  }
+  return parseBroadcastExtractionResponse(payload);
 }
 
 export function buildReviewQuestionRequest(input:ReviewQuestionInput):GenerateContentRequest {

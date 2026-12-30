@@ -868,6 +868,31 @@ export interface AskedAnswerInput { preferredLocale: 'en-US' | 'ko-KR'; question
 /** Null: it does not answer. */
 export interface AskedAnswerResult { answer: { span: string; sentence: string; next: string | null } | null }
 
+/** Source-agnostic talk/reading extraction into broadcast cards (`broadcast-extraction.ts`). */
+export type BroadcastExtractionLanguage = 'source' | 'ko' | 'en' | 'en_ko';
+export interface ExtractionPassage { at: number; speaker: string | null; text: string }
+export interface BroadcastExtractionModelInput {
+  passages: ExtractionPassage[];
+  language: BroadcastExtractionLanguage;
+  speaker?: string | null;
+  hint?: string | null;
+  titleHint?: string | null;
+}
+export interface RawExtractedBroadcastCard {
+  kind: 'text' | 'link';
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  at: number;
+  anchor: string;
+}
+export interface BroadcastExtractionModelResult {
+  title: string;
+  intro: string | null;
+  cards: RawExtractedBroadcastCard[];
+}
+
 export interface ModelProvider {
   readonly name: string;
   readonly pinnedModel?: string;
@@ -909,6 +934,11 @@ export interface ModelProvider {
   reviewTopOfMind(input: TopOfMindReviewInput): Promise<TopOfMindReviewResult>;
   /** Optional: a provider without it writes one candidate and no revision. */
   judgeTopOfMindCandidates?(input: TopOfMindJudgeInput): Promise<TopOfMindJudgeResult>;
+  /** Optional: distill a talk transcript or notes into grounded broadcast cards (`broadcast-extraction.ts`). */
+  extractBroadcastCards?(
+    input: BroadcastExtractionModelInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<BroadcastExtractionModelResult>;
 }
 
 let defaultProvider: ModelProvider | null = null;
