@@ -14,7 +14,7 @@
  * other's own line and presses once, and up to five can be asked together.
  *
  * WHAT THE OTHERS LEARN: nothing until enough said yes. A no, silence, a yes
- * waiting, turning finding off and a block leave the others' page byte for byte as
+ * waiting and a block leave the others' page byte for byte as
  * it was, and it goes on the same day whatever happened (`closes_at`). Erasing an
  * account takes the person's words with it, so their LINE goes from the page; that
  * is also exactly what a person who takes their line away looks like, and one with
@@ -39,6 +39,7 @@ import { comeIn, openChat, turnAwayFound } from "./people-chats.js";
 import { all, DEALT_DAYS, drawColour, GONE, HELD_DAYS, holdChat, inOne, no, one, peopleAvailable, REPORT_DAYS, uuids, WINDOW_DAYS, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
 import { checkWords, nameShown } from "./people-held.js";
 import { standingLines } from "./people-lines.js";
+import { clearOfTender } from "./tender.js";
 import { tell } from "./people-tellings.js";
 import { colourView, plainWords, topicView, type ColourView, type PeopleLocale } from "./people-words.js";
 import { signalRefused } from "./signal-refusal.js";
@@ -61,7 +62,17 @@ export interface FindingView {
   /** The thought it came from is not what is on their mind now: "보이는 줄도 바꿀까요?" */
   thoughtChanged: boolean;
 }
-export interface FindingState { finding: FindingView; /** Never asked yet, and somebody could be found: say it once. */ offer: boolean; /** What is on their mind now, to begin a line from. */ thoughts: Array<{ id: string; line: string }> }
+export interface FindingState { finding: FindingView; /** Never asked yet, and somebody could be found: say it once. */ offer: boolean; /** What is on their mind now, to begin a line from. */ thoughts: Array<{ id: string; line: string }>;
+  /** What stands beside the line for somebody else: a colour that changes from talk to talk, and for people in their program the name. */
+  seenAs: { colours: ColourView[]; name: string | null } }
+/** A few of the colours a talk may give, far apart on the wheel. */
+const SEEN_AS = ["lilac", "apricot", "sky", "mint", "rose", "lemon"] as const;
+/** Never asked yet, allowed here, and there is something to go by. */
+export async function finderOffer(db: Db, profileId: string): Promise<boolean> {
+  const [said] = [...await db.execute(sql`SELECT 1 FROM people_finding WHERE profile_id = ${profileId}::uuid UNION ALL SELECT 1 FROM people_stopped WHERE profile_id = ${profileId}::uuid LIMIT 1`)];
+  return !said && await meaningReady(db, profileId);
+}
+
 
 async function liveThoughts(db: Db, profileId: string): Promise<Array<{ id: string; line: string }>> {
   const hidden = new Set((await hiddenLiveLines(db, profileId)).map((row) => row.id));
@@ -69,14 +80,26 @@ async function liveThoughts(db: Db, profileId: string): Promise<Array<{ id: stri
     .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, "live"), sql`${topOfMindEntries.dismissedAt} IS NULL`)).orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id));
   return rows.filter((row) => !hidden.has(row.id)).map(({ id, line }) => ({ id, line }));
 }
-export async function readFinding(db: Db, profileId: string): Promise<FindingState> {
+/** Of these, the ones WAKA may hold out as a line for others: every save under it judged, and none a tender one. They may type what they like. */
+async function offeredThoughts(db: Db, profileId: string, thoughts: Array<{ id: string; line: string }>): Promise<Array<{ id: string; line: string }>> {
+  if (!thoughts.length) return [];
+  const clear = new Set(all<{ id: string }>(await db.execute(sql`SELECT e.id FROM top_of_mind_entries e WHERE e.id = ANY(${uuids(thoughts.map((one) => one.id))})
+    AND NOT EXISTS (SELECT 1 FROM inspirations i WHERE i.profile_id = ${profileId}::uuid AND NOT ${clearOfTender("i")} AND CASE WHEN jsonb_typeof(e.ground_save_ids) = 'array' AND jsonb_array_length(e.ground_save_ids) > 0
+      THEN e.ground_save_ids ? i.id::text ELSE EXISTS (SELECT 1 FROM top_of_mind_entry_signals c JOIN signal_evidence ev ON ev.signal_id = c.signal_id WHERE c.entry_id = e.id AND ev.inspiration_id = i.id) END)`)).map((row) => row.id));
+  return thoughts.filter((one) => clear.has(one.id));
+}
+/** The name people in their program read, which is the one on their profile; null for somebody in none. */
+const nameInProgram = async (db: Db, profileId: string): Promise<string | null> =>
+  all<{ name: string }>(await db.execute(sql`SELECT p.name FROM profiles p WHERE p.id = ${profileId}::uuid AND EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort' WHERE gm.profile_id = p.id)`))[0]?.name ?? null;
+export async function readFinding(db: Db, profileId: string, locale: PeopleLocale): Promise<FindingState> {
   const [row] = await db.select().from(peopleFinding).where(eq(peopleFinding.profileId, profileId));
   const thoughts = await liveThoughts(db, profileId);
   const standing = row?.line ? (await standingLines(db, [profileId])).get(profileId) ?? null : null;
   const from = row?.entryId ? (await db.select({ body: topOfMindEntries.body }).from(topOfMindEntries).where(eq(topOfMindEntries.id, row.entryId)))[0]?.body : undefined;
   return { finding: { on: row?.enabled ?? false, line: standing, revision: row?.lineRevision ?? 0, lineGone: Boolean(row && row.lineRevision > 0 && !standing && (row.line || row.lineFell)),
     thoughtChanged: Boolean(standing && from !== undefined && thoughts.length && !thoughts.some((thought) => thought.line === from)) },
-  offer: !row && await meaningReady(db, profileId), thoughts: thoughts.slice(0, 5) };
+  offer: !row && await meaningReady(db, profileId), thoughts: (await offeredThoughts(db, profileId, thoughts)).slice(0, 5),
+  seenAs: { colours: SEEN_AS.map((key) => colourView(key, locale)), name: await nameInProgram(db, profileId) } };
 }
 export interface FindingChange { on: boolean; /** Absent: leave the line as it is. */ line?: string | null; /** The thought it was begun from. */ from?: string | null; revision: number; nightFrom: number | null }
 /** The thought under the line is one they refused, or its inspirations are gone. */
@@ -102,8 +125,9 @@ export async function setFinding(db: Db, profileId: string, change: FindingChang
     const next = { enabled: change.on, updatedAt: sql`now()`, ...(line === undefined ? {} : { line, entryId, lineFell: false, lineRevision: change.revision + 1 }), ...(change.nightFrom === null ? {} : { nightFrom: change.nightFrom }) };
     await tx.insert(peopleFinding).values({ profileId, enabled: change.on, line: line ?? null, entryId, lineRevision: line === undefined ? 0 : change.revision + 1, nightFrom: change.nightFrom }).onConflictDoUpdate({ target: peopleFinding.profileId, set: next });
     if (line && !(await standingLines(tx, [profileId])).has(profileId)) throw new ThoughtFell();
-    /* Turned off: whatever was open is a no, which nobody is told. Talks they are in go on. */
-    if (!change.on) await tx.execute(sql`UPDATE people_found_sides s SET answer = 'no', answered_at = now() FROM people_found f WHERE f.id = s.found_id AND s.profile_id = ${profileId}::uuid AND f.opened_at IS NULL AND s.answer IS DISTINCT FROM 'no'`);
+    /* Turned off: whatever was open is a no, which nobody is told, and their line goes from it. What the other sees then is what a line taken away looks like; the number below nought says which line stood there, so that turning off is no way round a report. Talks they are in go on. */
+    if (!change.on) await tx.execute(sql`UPDATE people_found_sides s SET answer = 'no', answered_at = CASE WHEN s.answer = 'no' THEN s.answered_at ELSE now() END, line_until = CASE WHEN s.line_until < 0 THEN s.line_until ELSE -1 - coalesce(s.line_until, ${change.revision}) END
+      FROM people_found f WHERE f.id = s.found_id AND s.profile_id = ${profileId}::uuid AND f.opened_at IS NULL`);
     return { ok: true as const, help: said.help, look: change.on && !row?.enabled };
   }).catch((error: unknown) => { if (error instanceof ThoughtFell) return no(400, "thought_not_found"); throw error; });
 }
@@ -114,6 +138,8 @@ export interface FoundView {
   id: string; kind: PeopleKind;
   /** 'waiting': I said yes. The same for as long as it lasts, whatever the others did. */
   state: "asked" | "waiting";
+  /** How I look to whoever is asked beside me: my colour in that talk. My line is in `finding`. */
+  me: ColourView;
   /** Two: their colour here, their name where we share a program, and their line or nothing. */
   person: { colour: ColourView; name: string | null; line: string | null } | null;
   /** Group: what it is about (WAKA's words, or nothing), and how many were asked beside me. */
@@ -133,9 +159,18 @@ export async function readFound(db: Reader, profileId: string, locale: PeopleLoc
   }
   return views;
 }
+/** Who stands at the door of home: a talk that opened and was never looked at (`chat`), or the oldest one not answered. Only a colour, and never one already answered: a yes is said once and then waits in silence. */
+export async function atDoor(db: Db, profileId: string, locale: PeopleLocale): Promise<{ id: string; kind: PeopleKind; colour: ColourView | null; topic: string | null; chat?: string } | null> {
+  if (one(await db.execute(sql`SELECT 1 FROM people_stopped WHERE profile_id = ${profileId}::uuid`))) return null;
+  const opened = one<{ id: string; kind: PeopleKind; facing: string | null; topicKey: string | null }>(await db.execute(sql`SELECT c.id, c.kind, m.facing, c.topic_key AS "topicKey" FROM people_chat_members m JOIN people_chats c ON c.id = m.chat_id
+    WHERE m.profile_id = ${profileId}::uuid AND m.left_at IS NULL AND m.read_at IS NULL AND c.ended_at IS NULL AND c.maker_id IS NULL AND c.topic IS NULL ORDER BY m.joined_at, c.id LIMIT 1`));
+  if (opened) return { id: opened.id, kind: opened.kind, colour: opened.kind === "two" && opened.facing ? colourView(opened.facing, locale) : null, topic: topicView(null, opened.topicKey, locale), chat: opened.id };
+  const found = (await readFound(db, profileId, locale)).find((view) => view.state === "asked");
+  return found ? { id: found.id, kind: found.kind, colour: found.person?.colour ?? null, topic: found.topic } : null;
+}
 const inChat = async (db: Reader, found: Found, profileId: string) => found.kind === "two" || Boolean(found.chatId === null || one(await db.execute(sql`SELECT 1 FROM people_chat_members WHERE chat_id = ${found.chatId}::uuid AND profile_id = ${profileId}::uuid`)));
 async function foundView(db: Reader, side: Side, found: Found, locale: PeopleLocale): Promise<FoundView> {
-  const view: FoundView = { id: side.id, kind: found.kind, state: side.answer === "yes" ? "waiting" : "asked", person: null, topic: topicView(null, found.topicKey, locale), others: found.asked - 1 };
+  const view: FoundView = { id: side.id, kind: found.kind, state: side.answer === "yes" ? "waiting" : "asked", me: colourView(side.colour, locale), person: null, topic: topicView(null, found.topicKey, locale), others: found.asked - 1 };
   if (found.kind === "two") {
     /* Their line as it is now, unless they turned away from this one: then only the writing that was there at that moment, for as long as it stands. */
     const other = one<{ id: string; name: string; mayRead: boolean }>(await db.execute(sql`SELECT p.id, p.name, (s.line_until IS NULL OR s.line_until = (SELECT f.line_revision FROM people_finding f WHERE f.profile_id = p.id)) AS "mayRead"
@@ -205,13 +240,16 @@ async function openIfEnough(tx: Tx, found: Found, mine: Side, sides: readonly Si
   return chatId;
 }
 
-/** Their line should not be there: report it. They are apart from then on, and are not told. */
+/** Their line should not be there: report it. They are apart from then on, and are not told. If a talk between the two opened in that moment the report holds all the same, and the talk is over. */
 export async function reportFound(db: Db, profileId: string, handle: string, report: { reason: PeopleReportReason; words: string | null }): Promise<{ ok: true } | Refusal> {
   return inOne(db, async (tx) => {
     const held = await holdFound(tx, profileId, handle), other = held?.sides.find((side) => side.id !== held.mine.id);
-    if (!held || held.found.kind !== "two" || held.found.openedAt || held.mine.answer === "no") return GONE;
+    if (!held || held.found.kind !== "two" || held.mine.answer === "no") return GONE;
     if (!other) { await tx.update(peopleFoundSides).set({ answer: "no", answeredAt: sql`now()` }).where(eq(peopleFoundSides.id, handle)); return { ok: true as const }; }
-    return await turnAwayFound(tx, profileId, other.profileId, (await standingLines(tx, [other.profileId])).get(other.profileId) ?? null, report) ?? { ok: true as const };
+    /* Only the line that stood on this page: never one written since they turned off, or turned away. */
+    const until = other.lineUntil, now = (await tx.select({ revision: peopleFinding.lineRevision }).from(peopleFinding).where(eq(peopleFinding.profileId, other.profileId)))[0]?.revision;
+    const stood = until === null || (until < 0 ? -1 - until : until) === now;
+    return await turnAwayFound(tx, profileId, other.profileId, stood ? (await standingLines(tx, [other.profileId])).get(other.profileId) ?? null : null, report) ?? { ok: true as const };
   });
 }
 
@@ -316,12 +354,14 @@ export async function clearPeople(db: Db): Promise<number> {
   const gone = all(await db.execute(sql`DELETE FROM people_found f WHERE f.closes_at < now() RETURNING f.id`)).length;
   await db.execute(sql`DELETE FROM people_link_tries WHERE hour < now() - interval '2 days'`);
   await db.execute(sql`DELETE FROM people_links WHERE expires_at < now()`);
+  /* A year after it was dealt with, or after it was made if nobody ever did. A stop or a block it led to stands on its own. */
+  await db.execute(sql`DELETE FROM people_reports WHERE coalesce(dealt_at, created_at) < ${sql.raw(`now() - interval '${DEALT_DAYS} days'`)}`);
   /* A talk that is over: its words after a week, itself once nobody has it on their list, or after a month. */
   const heldTo = sql.raw(`now() - interval '${HELD_DAYS} days'`);
   for (const table of ["people_messages", "people_asks"]) await db.execute(sql`DELETE FROM ${sql.raw(table)} w USING people_chats c WHERE c.id = w.chat_id AND c.ended_at < ${heldTo}`);
+  await db.execute(sql`DELETE FROM people_messages WHERE taken_back_at < ${heldTo}`);
   await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < ${heldTo} AND NOT EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = c.id AND m.left_at IS NULL) AND NOT ${REPORTED}`);
   await db.execute(sql`UPDATE people_reports SET copy = NULL, words = NULL WHERE dealt_at IS NULL AND copy IS NOT NULL AND created_at < ${sql.raw(`now() - interval '${REPORT_DAYS} days'`)}`);
-  await db.execute(sql`DELETE FROM people_reports WHERE dealt_at < ${sql.raw(`now() - interval '${DEALT_DAYS} days'`)}`);
   await db.execute(sql`DELETE FROM people_chats c WHERE c.ended_at < now() - interval '30 days' AND NOT ${REPORTED}`);
   return gone;
 }

@@ -50,6 +50,12 @@
  * Home as a picture (`components/HomePicture.tsx`, the same day) makes
  * 14 modal call sites. Nothing floats: what is behind it is what it shows, so
  * there is no away to press. Its < and Escape give home its controls back.
+ * Two lines face to face (`components/people/PeoplePair.tsx`, the same day)
+ * makes 15 modal call sites. It covers the window; its < and Escape go back to
+ * home, and that is never an answer.
+ * A talk with people (`components/people/PeopleTalk.tsx`, 2026-12-30)
+ * makes 16 modal call sites. It covers the window: there is no away, and what they were
+ * writing must not go by a stray press. Its < and Escape go one step up, then out.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported
