@@ -74,6 +74,8 @@ after the pick.
 - [ ] Make the sheets the same morning. A line can change overnight, and the
       sheet must show what the student's phone shows.
 - [ ] The run says how many people have no line today. They cannot be tested.
+      Someone whose home has only a first guess ("아직은 짐작") is one of them: in the
+      walk of 2026-12-30 that was all five, after pictures alone.
 - [ ] From the key, write each student's code on a slip you keep. Then put the
       key away. Do not have it open at the table.
 - [ ] Separate page one from page two for every student.

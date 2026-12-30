@@ -112,3 +112,9 @@ it('keeps words of pain without a jump, a full cheek or a swallow, even while so
   for (let at = 0; at < 4_000; at += 20) { const pose = body.pose(at); expect(pose?.lift ?? 0).toBeCloseTo(0, 5); expect(pose?.cheek ?? 0).toBe(0); expect(pose?.bulge ?? 0).toBe(0); }
   expect(body.kind).toBeNull();
 });
+
+it('stopped inside a press, it goes on from exactly where it was', () => {
+  const body = new BodyPlayer(); body.play('shy', 0); body.pose(600); body.poke(601, 0.2, 0); const before = body.pose(620)!;
+  body.settle(620); const after = body.pose(620)!;
+  for (const name of PLACED) expect(at(after, name), name).toBeCloseTo(at(before, name), 6);
+});
