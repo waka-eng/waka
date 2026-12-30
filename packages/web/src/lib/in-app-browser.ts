@@ -46,8 +46,9 @@ export function wayToARealBrowser(url: string, inside: InApp = insideAnApp(), ag
   if (inside === "kakao") return `kakaotalk://web/openExternal?url=${encodeURIComponent(url)}`;
   if (/Android/i.test(agent)) {
     const at = new URL(url);
-    /* no browser is named, so it is the one the person chose */
-    return `intent://${at.host}${at.pathname}${at.search}#Intent;scheme=${at.protocol.slice(0, -1)};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`;
+    /* No browser is named, so it is the one the person chose. What is after a `#` goes along: the
+       phone reads the intent from the last one (`Intent.parseUri`). */
+    return `intent://${at.host}${at.pathname}${at.search}${at.hash}#Intent;scheme=${at.protocol.slice(0, -1)};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`;
   }
   return null;
 }

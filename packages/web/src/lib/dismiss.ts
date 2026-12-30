@@ -56,6 +56,8 @@
  * A talk with people (`components/people/PeopleTalk.tsx`, 2026-12-30)
  * makes 16 modal call sites. It covers the window: there is no away, and what they were
  * writing must not go by a stray press. Its < and Escape go one step up, then out.
+ * Asking friends something (`components/people/PeopleStart.tsx`, 2026-12-30)
+ * makes 17 modal call sites, for the same reason.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported
