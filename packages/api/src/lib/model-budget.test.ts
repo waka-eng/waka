@@ -12,7 +12,9 @@ import {
   assessModelBudget,
   MODEL_BUDGET_JOBS_PER_ACCOUNT,
   MODEL_BUDGET_RELEASE_MARGIN_MS,
+  MODEL_BUDGET_STARTS_HELD_BACK,
   MODEL_BUDGET_WINDOW_MS,
+  modelBudgetStarts,
   modelBudgetWindowStart,
 } from "./model-budget.js";
 
@@ -24,6 +26,7 @@ describe("assessModelBudget", () => {
     const verdict = assessModelBudget(
       { startedInWindow: 0, oldestStartInWindow: null },
       NOW,
+      true,
     );
 
     expect(verdict).toEqual({
@@ -39,6 +42,7 @@ describe("assessModelBudget", () => {
         oldestStartInWindow: new Date(NOW.getTime() - 30 * MINUTE),
       },
       NOW,
+      true,
     );
 
     expect(verdict).toEqual({ withinBudget: true, remaining: 1 });
@@ -51,6 +55,7 @@ describe("assessModelBudget", () => {
         oldestStartInWindow: new Date(NOW.getTime() - 30 * MINUTE),
       },
       NOW,
+      true,
     );
 
     expect(verdict.withinBudget).toBe(false);
@@ -66,6 +71,7 @@ describe("assessModelBudget", () => {
     const verdict = assessModelBudget(
       { startedInWindow: MODEL_BUDGET_JOBS_PER_ACCOUNT, oldestStartInWindow: oldest },
       NOW,
+      true,
     );
 
     if (verdict.withinBudget) throw new Error("expected the budget to be spent");
@@ -88,6 +94,7 @@ describe("assessModelBudget", () => {
         oldestStartInWindow: new Date(NOW.getTime() - MODEL_BUDGET_WINDOW_MS),
       },
       NOW,
+      true,
     );
 
     if (verdict.withinBudget) throw new Error("expected the budget to be spent");
@@ -103,12 +110,42 @@ describe("assessModelBudget", () => {
     const verdict = assessModelBudget(
       { startedInWindow: MODEL_BUDGET_JOBS_PER_ACCOUNT, oldestStartInWindow: null },
       NOW,
+      true,
     );
 
     if (verdict.withinBudget) throw new Error("expected the budget to be spent");
     expect(verdict.retryAfter.getTime()).toBe(
       NOW.getTime() + MODEL_BUDGET_WINDOW_MS + MODEL_BUDGET_RELEASE_MARGIN_MS,
     );
+  });
+});
+
+/* January 10 walked (2026-12-30): two of five waited an hour for a reply, after ten pictures. */
+describe("the starts held back for somebody who is waiting", () => {
+  const oldest = new Date(NOW.getTime() - 50 * MINUTE);
+  const release = new Date(NOW.getTime() - 20 * MINUTE);
+  const spent = (startedInWindow: number) => ({ startedInWindow, oldestStartInWindow: oldest, unattendedReleaseStart: release });
+
+  it("stops everything else ten short of the hour, and lets what is waited on have them", () => {
+    const line = MODEL_BUDGET_JOBS_PER_ACCOUNT - MODEL_BUDGET_STARTS_HELD_BACK;
+    expect(assessModelBudget(spent(line - 1), NOW, false)).toEqual({ withinBudget: true, remaining: 1 });
+    expect(assessModelBudget(spent(line), NOW, false).withinBudget).toBe(false);
+    expect(assessModelBudget(spent(line), NOW, true)).toEqual({ withinBudget: true, remaining: MODEL_BUDGET_STARTS_HELD_BACK });
+  });
+
+  it("raises nothing: what is waited on stops at the same sixty as ever", () => {
+    expect(modelBudgetStarts(true)).toBe(60);
+    expect(assessModelBudget(spent(MODEL_BUDGET_JOBS_PER_ACCOUNT), NOW, true).withinBudget).toBe(false);
+  });
+
+  it("tells each when its own turn comes", () => {
+    const at = (waited: boolean) => {
+      const verdict = assessModelBudget(spent(MODEL_BUDGET_JOBS_PER_ACCOUNT), NOW, waited);
+      if (verdict.withinBudget) throw new Error("expected the budget to be spent");
+      return verdict.retryAfter.getTime() - MODEL_BUDGET_WINDOW_MS - MODEL_BUDGET_RELEASE_MARGIN_MS;
+    };
+    expect(at(true)).toBe(oldest.getTime());
+    expect(at(false)).toBe(release.getTime());
   });
 });
 

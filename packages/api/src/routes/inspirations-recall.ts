@@ -28,7 +28,7 @@ import { effectiveAttachmentStatus, effectiveAttachmentText } from '../lib/attac
 import { attachmentSelection, serializeAttachment } from "./attachments.js";
 import {readConversationOrigin} from '../lib/conversation-capture.js';
 import { fitToShow } from '../lib/fit-to-show.js';
-import { notTender } from '../lib/tender.js';
+import { clearOfTender, notTender } from '../lib/tender.js';
 import {
   loadAttachmentSummaries,
   inspirationSelection,
@@ -38,7 +38,7 @@ import {
   serializeInspirationSummary,
   type AttachmentSummaryEntry,
 } from "./inspirations-serialization.js";
-import { resolveTargetProfile } from "./inspirations-tenancy.js";
+import { onTheirOwn, resolveTargetProfile } from "./inspirations-tenancy.js";
 import {
   DEFAULT_LIST_LIMIT,
   listQuerySchema,
@@ -346,7 +346,7 @@ export function registerRecallRoutes(
     const [,[row],attachmentRows,reflectionRows,conversationOrigin]=await together(
       ()=>db.setTransaction({isolationLevel:'repeatable read',accessMode:'read only'}),
       ()=>db
-      .select({...inspirationSelection,materialRevision:inspirationRevisions.personalRevision,mayShow:notTender()})
+      .select({...inspirationSelection,materialRevision:inspirationRevisions.personalRevision,mayShow:notTender(),mayRecall:clearOfTender()})
       .from(inspirations)
       .leftJoin(inspirationRevisions,and(eq(inspirationRevisions.inspirationId,inspirations.id),eq(inspirationRevisions.profileId,inspirations.profileId)))
       .where(
@@ -385,6 +385,8 @@ export function registerRecallRoutes(
           attachments: attachmentRows.map(serializeAttachment),
           reflections: reflectionRows,
         }),conversationOrigin,
+          /* Whether WAKA may say it back to them by itself on another day: a reader said no of these very words (`tender.ts`). Told to the person's own page only, never why. */
+          ...(onTheirOwn(session,target.profileId)?{mayRecall:row.mayRecall===true}:{}),
           /* Whether it is among the rows THEY may press for a picture (`fit-to-show.ts`). They press it, so one nobody has judged goes by the lists; one judged to speak of what WAKA leaves alone is not offered (`tender.ts`). Read by the picture and shown nowhere. */
           fitToShow:row.mayShow===true&&fitToShow({text:row.text,answers:[...reflectionRows.map(one=>one.answer),...attachmentRows.map(one=>one.transcriptCorrection)],readings:attachmentRows.map(one=>one.type==='image'?one.enrichmentText:null)})},
       },

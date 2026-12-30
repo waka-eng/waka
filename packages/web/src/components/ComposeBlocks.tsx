@@ -134,8 +134,6 @@ export interface ComposeBlocksProps {
   onFiles: (files: File[]) => void;
   /** Draws one attachment (the composer owns the tile and its labels). */
   renderMedia: (item: InspirationDraftMedia) => ReactNode;
-  /** Under the first picture: what was read off it, when anything was. */
-  afterFirstPicture?: ReactNode;
   removeLinkLabel: (site: string) => string;
   onSlash: (choice: Exclude<SlashChoice, 'quote' | 'link'>) => void;
   /** The bar's Link, More and "Open as a page" act on the page through this. */
@@ -562,7 +560,6 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const placed = placedMediaIds(livePlacements);
   const byId = new Map(props.media.map(item => [item.id, item]));
   const loose = props.media.filter(item => !item.id.startsWith('text-link:') && !placed.has(item.id));
-  const firstPicture = blocks.findIndex(block => block.kind === 'media' && block.ids.some(id => byId.get(id)?.type === 'image'));
   const bodyEmpty = !blocks.some(block => (block.kind === 'text' && block.value.trim()) || block.kind === 'quote' || block.kind === 'link' || block.kind === 'media');
   const invited = !bodyEmpty && blocks.every(block => !isEditable(block) || !block.value.trim()) && !blocks.some(block => block.kind === 'quote')
     ? editableIndexes[editableIndexes.length - 1] : -1;
@@ -608,8 +605,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
   const keyOf = (kind: string) => { const n = seen.get(kind) ?? 0; seen.set(kind, n + 1); return `${kind}#${n}`; };
   /* WHAT HAS NO PLACE YET (a share that arrived, an older draft) sits under
      the first line, where a picture-first page would put it. */
-  const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose', looseLeads)}
-    {firstPicture < 0 && loose.some(item => item.type === 'image') ? props.afterFirstPicture : null}</Fragment> : null;
+  const looseGrid = loose.length ? <Fragment key="loose">{grid(loose, 'loose', looseLeads)}</Fragment> : null;
   /* THE PICTURES THAT LEAD, THEN EVERYTHING ELSE. Two boxes that are not there
      (`display: contents`) until there is room to stand them side by side; both
      are always drawn, so no field is taken out of the page as one arrives. */
@@ -635,7 +631,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       if (block.kind === 'media') {
         const items = block.ids.flatMap(id => byId.get(id) ? [byId.get(id)!] : []);
         if (!items.length) return null;
-        return <Fragment key={key}>{grid(items, `g${key}`, index === leadAt)}{index === firstPicture ? props.afterFirstPicture : null}</Fragment>;
+        return <Fragment key={key}>{grid(items, `g${key}`, index === leadAt)}</Fragment>;
       }
       if (block.kind === 'link') {
         const site = linkSite(block.url);

@@ -674,6 +674,10 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
       const sameKey = randomUUID();
       const body = { kind: "note", text: who.message, fromConversation: { conversationId: chatId, messageId: mine, selectedText: who.message, adopted: false } };
       let savedId = "";
+      /* An hour later. All of this has happened inside one, and what nobody waits for rests once
+         fifty have started in it (`modelBudgetStarts`): the new save would be read when it is over. */
+      await t.sql`UPDATE background_job_runs SET started_at = started_at - interval '61 minutes'`;
+      await t.sql`UPDATE background_jobs SET started_at = started_at - interval '61 minutes'`;
       await step("chat_save", "saving their own message from the chat", async () => {
         const once = await send("/api/inspirations", "POST", body, me.token, sameKey);
         expect(once.status).toBe(201);
