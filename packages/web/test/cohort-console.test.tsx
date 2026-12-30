@@ -32,6 +32,7 @@ const net = vi.hoisted(() => ({
   stepRuns: 0,
   stepFails: false,
   keepers: 3,
+  spent: null as 'half' | 'most' | 'all' | null,
   emptyPeople: false,
   olderConsent: false,
   offline: false,
@@ -99,6 +100,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   },
   readCohortRoster: async () => ({
     joinCode: 'ABCD2345',
+    spent: net.spent,
     name: 'SNUTI 2027 서울',
     timezone: 'Asia/Seoul',
     people: [
@@ -375,6 +377,24 @@ it('Who joined shows single consent summary, flags older notice versions, and sh
   await open('/cohort-console/c/c-1/people');
   expect($('[data-nobody]')?.textContent).toContain('아직 아무도 참여하지 않았어요');
   expect($('[data-link]')).not.toBeNull();
+});
+
+/* WHO CAN STILL DO SOMETHING IS TOLD BEFORE IT STOPS (2026-12-30): the team was warned at
+   half and at four fifths of the month, the organizer in the hall never. A step and no
+   amount; said under the doors, where nothing moves. */
+it('says how far the month is, only once there is something to do about it', async () => {
+  await open('/cohort-console/c/c-1');
+  expect($('[data-program-spent]')).toBeNull();
+  for (const [step, words] of [['half', '절반을 썼어요'], ['most', '멈추기 전에 WAKA 팀에 알려 주세요'], ['all', '저장한 건 모두 남아 있어요']] as const) {
+    await act(async () => root.unmount()); root = createRoot(host);
+    net.spent = step;
+    await open('/cohort-console/c/c-1');
+    const said = $('[data-program-spent]')!;
+    expect(said.textContent).toContain(words);
+    expect(said.textContent).not.toMatch(/\d|달러|비용|\$/);
+    expect($('[data-console-hub]')!.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  net.spent = null;
 });
 
 /* With one or two pairs the console said only that there were new ones, as if

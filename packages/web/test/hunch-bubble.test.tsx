@@ -26,6 +26,7 @@ import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, VIEW
 import { answerHunch, fetchAnotherHunch, fetchHunch, listClaims } from '../src/lib/api';
 import { lineMark } from '../src/lib/line-mark';
 import { openingDay } from '../src/lib/opening-day';
+import { heardResting } from '../src/lib/resting';
 import { noteChatOn } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -335,6 +336,13 @@ it('says nothing light, and offers nothing, on a day home is not to ask for more
   localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1');
   world = await mountWorld(FACTS, { still: 'later' } as never); await settle();
   expect(bubble()).not.toBe(''); expect(bubble()).not.toContain('Nothing to say today'); expect(act_('Pick my last screenshot')).toBeFalsy();
+});
+it('with nothing left while WAKA rests, it says that it rests, and not that it floats', async () => {
+  HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
+  localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1'); heardResting(VIEWER_ID, true);
+  try { world = await mountWorld(FACTS); await settle();
+    expect(bubble()).toContain('WAKA is resting'); expect(bubble()).not.toContain('Nothing to say today'); expect(act_('Pick my last screenshot')).toBeFalsy();
+  } finally { heardResting(VIEWER_ID, false); }
 });
 it('a question that has stood first for its three days is not first on a fourth, under any name', async () => {
   const asks = 'You keep what is about to go quiet.';

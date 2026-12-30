@@ -839,7 +839,11 @@ export async function enqueueAnotherHunch(profileId: string, db: Pick<ReturnType
   if (last?.status === "pending" || last?.status === "running" || within(written?.at, HUNCH_STANDS_DAYS)) return null;
   if ((last?.payload as Record<string, unknown> | undefined)?.another === true && within(last!.at, ANOTHER_HUNCH_DAYS)) return null;
   const [guest, reading] = await together(() => profileIsGuest(db, profileId), () => hasLiveReading(db, profileId));
-  return guest || reading ? null : upsertProfileHunch(profileId, db, { immediate: true, another: true });
+  if (guest || reading) return null;
+  /* While WAKA rests it would only wait, and take this week's turn when nothing was written. */
+  const [theirs] = await db.select({ accountId: profiles.accountId }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
+  if (!theirs?.accountId || await cohortSpendHold(db as ReturnType<typeof getDb>, theirs.accountId, new Date())) return null;
+  return upsertProfileHunch(profileId, db, { immediate: true, another: true });
 }
 
 function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
