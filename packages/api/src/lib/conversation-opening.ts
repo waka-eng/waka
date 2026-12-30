@@ -76,12 +76,12 @@ async function storedReaction(db:Reader,profileId:string,inspirationId:string){
 const hunchDigest=(body:string)=>conversationHash(['hunch',body]);
 async function storedHunch(db:Reader,profileId:string,id:string,bound?:string[]){
   const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id))).limit(1);
-  return row??storedPattern(db,profileId,id,bound);
+  return row??storedSignal(db,profileId,id,bound);
 }
 /* AND SO DOES A PATTERN THAT STANDS AS THEIR FIRST LINE (2026-12-29). It is a sentence over
    saves as a guess is, so it is bound as one: on the saves home shows under it. More may be
    saved under it later, so a chat already begun asks only that its own still are. */
-async function storedPattern(db:Reader,profileId:string,id:string,bound?:string[]){
+async function storedSignal(db:Reader,profileId:string,id:string,bound?:string[]){
   const [row]=await db.select({body:signals.statement}).from(signals).where(and(eq(signals.profileId,profileId),eq(signals.id,id),personalSignalReadable(profileId))).limit(1);
   if(!row)return null;
   if(bound){
