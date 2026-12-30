@@ -18,6 +18,7 @@
  *   cower   "no", where there is no bubble over it to hide behind
  *   nod     "later", and each word it hears while it leans in
  *   lean    listening
+ *   (a shape)  its secret, asked for: held until it is told to come back (`shapes.ts`)
  *
  * REPLACED: seventeen tricks drawn by lot at every press, the hop after a
  * save, and a saved thing dissolving into the body.
@@ -46,13 +47,17 @@ export interface BodyPose {
   held: number; heldY: number; heldS: number; heldR: number;
   /** 0…1 up behind its bubble, looking over the top. */
   behind: number;
+  /** 0…1: the eyes and the hands are as large as the body has become, and stay round (`featureScale`). */
+  whole: number;
 }
-export type Gesture = "catch" | "keep" | "chew" | "gulp" | "offer" | "poke" | "roll" | "shy" | "hide" | "cower" | "nod" | "lean";
+export type Gesture = "catch" | "keep" | "chew" | "gulp" | "offer" | "poke" | "roll" | "shy" | "hide" | "cower" | "nod" | "lean" | Shape;
+/** What it does with its whole body when it shows its secret. */
+export type Shape = "melt" | "grow" | "headstand" | "stretch" | "shrink" | "peek";
 /** What a person answered. One feeling, one move, whatever control they said it with. */
 export type Feeling = "yes" | "no" | "later";
 
 const REST: BodyPose = { dx: 0, lift: 0, rot: 0, sx: 1, sy: 1, skew: 0, lid: 0, lookX: 0, lookY: 0, lx: 0, ly: 0, rx: 0, ry: 0, front: 0,
-  cheek: 0, dent: 0, dentY: 0, bulge: 0, bulgeY: 0, held: 0, heldY: 0, heldS: 1, heldR: 0, behind: 0 };
+  cheek: 0, dent: 0, dentY: 0, bulge: 0, bulgeY: 0, held: 0, heldY: 0, heldS: 1, heldR: 0, behind: 0, whole: 0 };
 const NAMES = Object.keys(REST) as Array<keyof BodyPose>;
 /** The feet, below the middle: a squash is from the ground. */
 export const FOOT = 0.404;
@@ -76,8 +81,12 @@ export const wave = (t: number, perSecond: number) => Math.sin((t / 1000) * Math
 
 /** When a caught thing reaches it, in ms. */
 export const CAUGHT_MS = 480;
-export interface Way { picture: boolean; short: boolean; x: number; y: number }
-export type Move = { ms: (way: Way) => number; still: (way: Way) => number; at: (t: number, way: Way) => Partial<BodyPose> };
+export interface Way { picture: boolean; short: boolean; x: number; y: number;
+  /** The screen, in bodies: how wide and tall it is, how much of it is above the body's middle, and how much to its right. */
+  wide?: number; tall?: number; above?: number; right?: number }
+export type Move = { ms: (way: Way) => number; still: (way: Way) => number; at: (t: number, way: Way) => Partial<BodyPose>;
+  /** It is held: from this many ms on, nothing in it changes. */ stays?: number;
+  /** It is a shape (`shapes.ts`): this long from it to the next thing, or to rest. */ eases?: number };
 export const for_ = (ms: number, still: number, at: Move["at"]): Move => ({ ms: () => ms, still: () => still, at });
 
 /** What it does without being taught: the answer to a touch, there from the first frame. */
@@ -115,6 +124,8 @@ export class BodyPlayer {
   private now_: { kind: Gesture; at: number; way: Way } | null = null;
   private from: BodyPose | null = null;
   private fromAt = 0;
+  /** How long the joint being made now takes. */
+  private over = GESTURE_EASE_MS;
   private pressed: number[] = [];
   private heard = -Infinity;
   /** What was caught is being read: it chews from the moment it has it. */
@@ -122,15 +133,21 @@ export class BodyPlayer {
   private still = false;
 
   get kind(): Gesture | null { return this.now_?.kind ?? null; }
+  /** Held in a shape, which no press ends, on it or elsewhere: only being told to come back, or something else to do. */
+  get shaped(): boolean { return this.joint() !== GESTURE_EASE_MS; }
+  private joint(): number { return (this.now_ && MOVES[this.now_.kind]!.eases) || GESTURE_EASE_MS; }
 
   play(kind: Gesture, now: number, way: Partial<Way> = {}): void {
     if (!MOVES[kind]) return;
+    const over = kind === "poke" ? POKE_EASE_MS : this.joint();
     this.from = this.pose(now);
     this.fromAt = now;
+    this.over = over;
     this.now_ = { kind, at: now, way: { picture: false, short: false, x: 0, y: -0.3, ...way } };
   }
   /** Pressed at (`x`, `y`) from its middle, in bodies. */
   poke(now: number, x: number, y: number): void {
+    if (this.shaped) return;
     this.pressed = this.pressed.filter(at => now - at < ROLL_WITHIN_MS).concat(now);
     const over = this.pressed.length >= ROLL_PRESSES;
     if (over) this.pressed = [];
@@ -152,8 +169,10 @@ export class BodyPlayer {
     this.reading = false;
     if (!this.now_) return;
     if (this.still) { this.now_ = null; this.from = null; return; }
+    const over = this.joint();
     this.from = this.pose(now);
     this.fromAt = now;
+    this.over = over;
     this.now_ = null;
   }
   active(now: number): boolean {
@@ -163,12 +182,12 @@ export class BodyPlayer {
       this.now_ = null;
       if (move.kind === "catch") this.play(this.reading ? "chew" : "gulp", at);
     }
-    return this.now_ !== null || (this.from !== null && now - this.fromAt < GESTURE_EASE_MS);
+    return this.now_ !== null || (this.from !== null && now - this.fromAt < this.over);
   }
   /** Held, and nothing in it is going to change: whoever draws it can stop. */
   resting(now: number): boolean {
-    const move = this.now_;
-    return Boolean(move && (move.kind === "lean" || move.kind === "offer") && !this.from && now - this.heard > HEARD_MS && (this.still || now - move.at > 600));
+    const move = this.now_, stays = move ? MOVES[move.kind]!.stays : undefined;
+    return Boolean(move && stays !== undefined && !this.from && now - this.heard > HEARD_MS && (this.still || now - move.at > stays));
   }
   /** The body at `now`; null at rest. */
   pose(now: number): BodyPose | null {
@@ -179,7 +198,7 @@ export class BodyPlayer {
     to.lift += dip * 0.025; to.rot += dip * 0.025;
     const from = this.from;
     if (from) {
-      const w = 1 - smoothstep(clamp01((now - this.fromAt) / (move?.kind === "poke" ? POKE_EASE_MS : GESTURE_EASE_MS)));
+      const w = 1 - smoothstep(clamp01((now - this.fromAt) / this.over));
       if (w <= 0) this.from = null;
       else for (const name of NAMES) to[name] += (from[name] - to[name]) * w;
     }
@@ -201,5 +220,7 @@ export function arriving(t: number): BodyPose | null {
 export function poseTransform(pose: BodyPose, size: number): string {
   return `translate(${pose.dx * size}px, ${(pose.lift + FOOT * (1 - pose.sy)) * size}px) rotate(${pose.rot}rad) matrix(1, 0, ${-pose.skew}, 1, ${pose.skew * FOOT * size}, 0) scale(${pose.sx}, ${pose.sy})`;
 }
+/** How many times their own size its eyes and hands are: round, whatever its body is stretched to. */
+export const featureScale = (pose: BodyPose | null): number => pose?.whole ? 1 + (Math.sqrt(pose.sx * pose.sy) - 1) * pose.whole : 1;
 /** Whether the drawing itself changes, and not only where the body is. */
-export const redraws = (pose: BodyPose | null): boolean => Boolean(pose && (pose.lid || pose.front || pose.lookX || pose.lookY || pose.dent || pose.cheek || pose.bulge || pose.lx || pose.ly || pose.rx || pose.ry || pose.held));
+export const redraws = (pose: BodyPose | null): boolean => Boolean(pose && (pose.lid || pose.front || pose.lookX || pose.lookY || pose.dent || pose.cheek || pose.bulge || pose.lx || pose.ly || pose.rx || pose.ry || pose.held || pose.whole));

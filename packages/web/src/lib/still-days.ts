@@ -40,7 +40,7 @@ export function heardStill(profile: string, is: boolean, since: number | null = 
 /** Words of theirs were just changed or deleted. */
 export function wordsChanged(): void { for (const profile of heardAt.keys()) askStill(profile); }
 /** `since`: when home was come back to, if that is why it is asked. */
-export function askStill(profile: string, since: number | null = null, again = true): void {
+function askStill(profile: string, since: number | null = null, again = true): void {
   const mine = ++turn, isNewest = () => newest.get(profile) === mine;
   newest.set(profile, mine); waiting.add(profile);
   void fetchStill(profile).then(is => {

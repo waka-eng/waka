@@ -7,6 +7,7 @@ import {askedBefore,attachments,hunches,inspirations,principles,principleSignals
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,matchesReference,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
+import {noneTender,reactionSayable} from './tender.js';
 import {together} from './together.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
@@ -66,7 +67,7 @@ async function storedDrawingLine(db:Reader,profileId:string,inspirationId:string
   return row?.line??undefined;
 }
 async function storedReaction(db:Reader,profileId:string,inspirationId:string){
-  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt))).limit(1);
+  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt),reactionSayable(profileId))).limit(1);
   return row?.line;
 }
 /* HOME'S EARLY GUESS OPENS A CHAT AS A LINE OF THE READING DOES (2026-12-28).
@@ -75,16 +76,24 @@ async function storedReaction(db:Reader,profileId:string,inspirationId:string){
    row and its words: answered or replaced later, the chat already begun on it
    still opens; deleted with its save, it does not.
    A PATTERN SAID FIRST IS OPENED THE SAME WAY (2026-12-30), so 🔥 on it leads somewhere too:
-   on its words and the inspirations home shows under it. Its evidence grows, so a chat
-   already begun is asked only that what it was begun on is still under the pattern. */
+   on its words and the inspirations home shows under it. Its evidence grows and goes.
+   A TALK THEY CHOSE IS THEIRS TO GO ON WITH (2026-12-30). No new one opens on what rests on something WAKA
+   leaves alone (`tender.ts`), nor on a pattern no longer said. One already begun (`begunOn`) opens on the words
+   it began with whatever WAKA judged since: telling them it changed or was deleted would be untrue. What it was
+   begun on is proved by the caller, save by save: one of those edited or deleted, it does not open. */
 const hunchDigest=(body:string)=>conversationHash(['hunch',body]);
 async function storedHunch(db:Reader,profileId:string,id:string,begunOn?:string[]){
-  const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id))).limit(1);
+  const [row]=await db.select({body:hunches.body,inspirationIds:hunches.inspirationIds}).from(hunches).where(and(eq(hunches.profileId,profileId),eq(hunches.id,id),begunOn?undefined:noneTender(profileId,sql`${hunches.inspirationIds}`))).limit(1);
   if(row)return row;
+  if(begunOn){
+    const [begun]=await db.select({body:signals.statement}).from(signals).where(and(eq(signals.id,id),eq(signals.profileId,profileId),
+      sql`NOT EXISTS (SELECT 1 FROM signal_evidence proof WHERE proof.signal_id=${signals.id} AND proof.owner_profile_id<>${profileId}::uuid)`)).limit(1);
+    return begun?{body:begun.body,inspirationIds:begunOn}:null;
+  }
   const [signal]=await db.select({body:signals.statement,under:sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id="signals"."id" AND proof.profile_id=${profileId}::uuid AND proof.owner_profile_id=${profileId}::uuid AND proof.inspiration_id IS NOT NULL)`})
     .from(signals).where(and(eq(signals.id,id),eq(signals.profileId,profileId),personalSignalReadable(profileId))).limit(1);
-  if(!signal||!begunOn&&(await refusedSignals(db,profileId,[id])).size)return null;
-  const on=begunOn??(await loadGroundSaves(db,profileId,[{id,signalIds:[id],min:1}])).get(id)?.map(save=>save.inspirationId)??[];
+  if(!signal||(await refusedSignals(db,profileId,[id])).size)return null;
+  const on=(await loadGroundSaves(db,profileId,[{id,signalIds:[id],min:1}])).get(id)?.map(save=>save.inspirationId)??[];
   return on.length&&on.every(save=>signal.under.includes(save))?{body:signal.body,inspirationIds:on}:null;
 }
 /** The binding hash: the source proof alone. */

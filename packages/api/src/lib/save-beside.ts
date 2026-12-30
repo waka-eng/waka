@@ -15,6 +15,7 @@
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { inspirations, saveReactions } from '../db/index.js';
+import { reactionSayable } from './tender.js';
 import { readReactionAsks } from './chat-openings.js';
 import type { getDb } from './db.js';
 import { amongFirst, asShown, firstPhotos, litBeside, shownWords, type CloseSave, type OwnShown } from './save-close.js';
@@ -36,7 +37,7 @@ export interface Beside { id: string; save: CloseSave; why: string; asks: string
 export async function readBeside(db: Db, profileId: string, inspirationId: string): Promise<{ own: OwnShown | null; beside: Beside[] }> {
   const rows = await db.select({ id: saveReactions.inspirationId, to: sql<string>`${saveReactions.connectsTo}[1]`, line: saveReactions.line, moment: saveReactions.moment })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.closerAt), sql`cardinality(${saveReactions.connectsTo}) > 0`,
+    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.closerAt), reactionSayable(profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`,
       or(eq(saveReactions.inspirationId, inspirationId), sql`${saveReactions.connectsTo}[1] = ${inspirationId}::uuid`)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(BESIDE_READ);
   if (!rows.length) return { own: null, beside: [] };

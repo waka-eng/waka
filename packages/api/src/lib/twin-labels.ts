@@ -58,8 +58,8 @@ export async function readTwinPairs(db: Executor, profileId: string): Promise<Tw
     SELECT tw.inspiration_id AS pair, a.created_at AS saved_at, b.created_at AS twin_saved_at, a.text AS save, b.text AS twin,
       ra.why AS save_why, rb.why AS twin_why, tw.why_rank, tw.topic_rank, tw.relation
     FROM save_twins tw
-    JOIN inspirations a ON a.profile_id = tw.profile_id AND a.id = tw.inspiration_id AND a.memory_excluded_at IS NULL
-    JOIN inspirations b ON b.profile_id = tw.profile_id AND b.id = tw.twin_id AND b.memory_excluded_at IS NULL
+    JOIN inspirations a ON a.profile_id = tw.profile_id AND a.id = tw.inspiration_id AND a.memory_excluded_at IS NULL AND a.tender IS NOT TRUE
+    JOIN inspirations b ON b.profile_id = tw.profile_id AND b.id = tw.twin_id AND b.memory_excluded_at IS NULL AND b.tender IS NOT TRUE
     LEFT JOIN save_reactions ra ON ra.profile_id = tw.profile_id AND ra.inspiration_id = tw.inspiration_id
     LEFT JOIN save_reactions rb ON rb.profile_id = tw.profile_id AND rb.inspiration_id = tw.twin_id
     WHERE tw.profile_id = ${profileId}::uuid
