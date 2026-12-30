@@ -113,3 +113,44 @@ export const NEEDS_HELP: WordList = {
     "he hit me up", "she hit me up", "he hit me back", "she hit me back", "he hit me with", "she hit me with", "he hits me up", "she hits me up", "he beats me at", "he beats me in", "he beats me to", "dad hits me up", "mom hits me up", "husband hits me up", "boyfriend hits me up", "back is hurting me", "knee is hurting me", "head is hurting me",
   ],
 };
+
+/**
+ * THE SAME, SAID IN ONE'S OWN WAY (2026-12-30). A list of whole phrases knew "아빠가 때려"
+ * and not "아빠가 술만 마시면 때려" or "선배가 만져요". So: who, then what may stand between,
+ * then what is done, in one sentence. Like `NEEDS_HELP` it stops nothing.
+ * Korean is written without spaces. `|` parts one word from the next.
+ */
+export const HURT_BY = Object.freeze({
+  ko: {
+    /** Somebody close, or with a say over them: once is enough. */
+    who: "(?:새|친|양|전)?(?:아빠|아버지|엄마|어머니|부모님|부모|남편|아내|와이프|남친|남자친구|여친|여자친구|애인)|계부|계모|(?:친|사촌)?(?:오빠|형|누나|언니)|삼촌|이모부|고모부|할아버지|할머니|선배|선임|선생님|선생|담임|쌤|교수님|교수|코치님|코치|감독님|감독|상사|사장님|사장|부장님|부장|팀장님|팀장|점장님|점장|일진들?|애들|걔네들?|그사람|그새끼|그놈",
+    /** Friends hit each other for fun: only again and again. */
+    friends: "친구들?|동기들?|룸메|반애들|걔",
+    often: "자꾸|맨날|매일|계속|또|항상|밤마다|날마다|요즘도",
+    between: "막|너무|진짜|정말|심하게|세게|많이|갑자기|몰래|억지로|강제로|술만|(?:나|저|우리|동생|엄마)(?:를|도|까지)?|날|절|내|제|[가-힣]{1,6}(?:면|서|고|때마다|때|마다|도)|(?:회초리|벨트|허리띠|몽둥이|막대기|주먹|손|발|신발)로|(?:머리|얼굴|뺨|배|다리|팔|등)(?:를|을)?",
+    hits: "때려(?!치|쳐|맞|잡|부|주|줘|줄|줬|준|보|봐|봤|박|넣)|때렸|때린(?!적(?:이|은)?없)|때리(?:는|고|네|니|면서|거든|더라|십|세요?(?:\\||$))|때림|때립|패요|팬다|팼|패서|팹니|패고|두들겨(?:패|팬|팼)|발로차(?!고놀)|발로찼|뺨을(?:때|쳐|쳤)|목을?(?:조르|졸라|졸랐)|죽이겠다고|죽인다고|협박(?:해|했|하)|괴롭혀|괴롭혔|괴롭히(?!지)|학대(?:해|했|하)|성희롱(?:해|했|하)|성추행(?:해|했|하)|성폭행",
+    /** "아빠한테 …" */
+    from: "맞았|맞고(?:있|살|왔|자랐|컸|나서)|맞아(?:서|왔|요(?:\\||$)|ㅠ)|맞으면서|맞는다|얻어맞|두들겨맞|(?:폭행|학대|협박|괴롭힘|성희롱|성추행|성폭행|스토킹)(?:을|를)?당",
+    /** Touching: the body, or nothing named; and from somebody one may be close to, only against their will. */
+    body: "몸을?|가슴을?|엉덩이를?|허벅지를?|다리를?|거기를?|밑을?|속옷(?:안)?(?:을|에)?|배를?",
+    /** Here only when it goes on, or is not wanted. */
+    nearBody: "(?:어깨|손|팔|얼굴|머리|등|허리)(?:을|를)?",
+    touches: "만져(?!주|줘|줄|줬|준|보|봐|봤|도돼)|만졌|만지(?:는|고|네|려고|거든)|만짐|만집|더듬",
+    unwilling: "싫은데|싫다는데|싫다고하는데|억지로|강제로|몰래|하지말라는데|하지말라고해도",
+    loved: "남편|아내|와이프|남친|남자친구|여친|여자친구|애인|엄마|어머니|할머니",
+    /** A thing that fits or is hit, a match, a film, a doctor: not this. */
+    not: "정답|사이즈|입맛|취향|체질|신발(?!로)|스타일|궁합|주사|홈런|드럼|샌드백|등짝|모기|벌레|멍(?:을|도|만)?때|(?:드라마|영화|웹툰|소설|만화|애니|꿈|게임|시합|경기|스파링|연극|촬영)(?:속)?에서|(?:피구|복싱|권투|태권도|격투기|펜싱|배드민턴|축구|야구|농구|탁구|배구|스파링|게임|눈싸움|물총놀이|베개싸움|장난)하다|극중|장난으로",
+    doctor: "의사|한의사|간호사|병원|치과|물리치료|도수|마사지|재활|미용실|미용사",
+  },
+  en: {
+    who: "(?:step ?|my |the )*(?:dad|father|mom|mum|mother|parents|brother|sister|uncle|grandpa|grandfather|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf|coach|teacher|boss|manager|professor)|he|she|they",
+    between: "keeps?|kept|always|still|sometimes|really|just|also|often|has|have|had|is|are|was|were|wont stop|will not stop|never stops|starts?|started|gets drunk and|drinks and",
+    hits: "hits?|hitting|slaps?|slapped|slapping|punch(?:es|ed|ing)?|kick(?:s|ed|ing)?|chok(?:es|ed|ing)|strangl(?:es|ed|ing)|abus(?:es|ed|ing)|molest(?:s|ed|ing)|rap(?:es|ed|ing)|assault(?:s|ed|ing)|threatens?|threatening|beats me up|beat me up|beating",
+    beats: "beats?",
+    beaters: "(?:step ?|my |the )*(?:dad|father|mom|mum|mother|parents|husband|wife|ex|partner|boyfriend|girlfriend|bf|gf)|he|she|they",
+    touches: "touch(?:es|ing)",
+    /** "hit me up", "beat me at chess", a match, a film. */
+    after: "up(?! again| badly| when| if| at home| last night)|back|with(?! (?:a |the |his |her |their )?(?:belt|fists?|stick|hands?|bottle|bat|shoe|cable|hanger|ruler))|at(?! home| night)|in(?! the (?:face|head|stomach|chest|back)| front)|to(?! the ground)|by|over",
+    not: "in (?:the|this|a|my) (?:game|movie|film|show|book|dream|match|ring|scene)|chess|sparring|pillow fight|dodgeball|boxing|tennis|mario|score|as a joke|for fun",
+  },
+});

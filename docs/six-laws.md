@@ -5657,6 +5657,14 @@ words that were there already, with no model. The same for being hurt by somebod
 the row that one of not wanting to live shows. **Held by** `care-now.db`.
 **Look next** at a phone with no network, where nothing of ours is reached: the words would have to be on it.
 
+### Law 3, again: help was a list of whole phrases (2026-12-30)
+
+"아빠가 때려" was known and "아빠가 술만 마시면 때려", "엄마가 자꾸 때려" and "선배가 만져요" were not. **The class: a list
+of sentences for something everybody says in their own way.** It is now who, what may stand between and what
+is done, in one sentence (`HURT_BY`), beside the phrases that were there, in the one list that chats, 메모 and
+people's chats read. A ball, a game, a doctor, a cat and a film are held out by a table as long as the first.
+**Held by** `people-hurt`. **Look next** at who is named to them: 109 is for not wanting to live.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

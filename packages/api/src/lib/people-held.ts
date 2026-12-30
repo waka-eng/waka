@@ -11,7 +11,7 @@
  * threat aimed at a person is held whatever else is said beside it.
  */
 import { no, type Refusal } from "./people-base.js";
-import { HELD_WORDS, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
+import { HELD_WORDS, HURT_BY, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
 import { weary } from "./weary-words.js";
 
 /* ── reading past what is done to get round a list ─────────────────────── */
@@ -112,11 +112,31 @@ const OF_THEM = /죽고 ?싶(?:냐|니|나(?=[\s?!]|$)|어\s*\?|지\s*\?|게 ?(?
 
 const LINK = /\bhttps?:\/\/|\bwww\.\S|(?<![\p{L}\p{N}@.])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|kr|io|me|co|ly|gg|xyz|link|shop|site|app|im|info|biz|top|club|online|page|dev|ai)(?![a-z0-9-]|\.[a-z0-9])/iu;
 
+/* ── being hurt, said in one's own way (`HURT_BY`) ─────────────────────── */
+const K = HURT_BY.ko, E = HURT_BY.en, BY = "(?:이가|가|이|께서|은|는|이랑|놈이)?", FROM = "(?:한테서?|에게서?|께)";
+const some = (part: string) => `(?:${part}){0,4}?`, KO_GAP = some(`${K.between}|${K.often}`), TOUCH_GAP = some(`${K.unwilling}|${K.between}|${K.often}`);
+const HURT_KO = [
+  `(?:${K.who})${BY}${KO_GAP}(?:${K.hits})`, `(?:${K.friends})${BY}${KO_GAP}(?:${K.often})${KO_GAP}(?:${K.hits})`,
+  `(?:${K.who})${FROM}${KO_GAP}(?:${K.from})`, `(?:${K.friends})${FROM}${KO_GAP}(?:${K.often})${KO_GAP}(?:${K.from})`,
+].map((one) => new RegExp(one, "u"));
+const TOUCHED_KO = new RegExp(`(${K.who}|${K.friends})${BY}(${TOUCH_GAP}(?:${K.body}|(${K.nearBody}))?${TOUCH_GAP})(?:${K.touches})`, "gu");
+const LOVED = new RegExp(`(?:${K.loved})$`, "u"), UNWILLING = new RegExp(K.unwilling, "u"), DOCTOR = new RegExp(K.doctor, "u"), OFTEN = new RegExp(K.often, "u"), NOT_KO = new RegExp(K.not, "u");
+const EN_GAP = `(?: (?:${E.between})){0,3}?`, AFTER = `(?! (?:${E.after})\\b)`;
+const HURT_EN = [`\\b(?:${E.who})${EN_GAP} (?:beats|beat) me up\\b`, `\\b(?:${E.who})${EN_GAP} (?:${E.hits}) me\\b${AFTER}`, `\\b(?:${E.beaters})${EN_GAP} (?:${E.beats}) me\\b${AFTER}`, `\\b(?:${E.who})${EN_GAP} (?:${E.touches}) me\\b(?! (?:with|by|deeply|so much))`].map((one) => new RegExp(one, "u"));
+const NOT_EN = new RegExp(`\\b(?:${E.not})\\b`, "u");
+/** One sentence at a time. `ko` without spaces, `en` as words. */
+function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
+  const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").some((line) => line !== "" && test(line)));
+  return said(ways.ko, (line) => !NOT_KO.test(line) && (HURT_KO.some((one) => one.test(`${line}|`))
+    || [...line.matchAll(TOUCHED_KO)].some((hit) => (!LOVED.test(hit[1]!) && !DOCTOR.test(line) && (!hit[3] || OFTEN.test(hit[2]!))) || UNWILLING.test(line))))
+    || said(ways.en, (line) => !NOT_EN.test(line) && HURT_EN.some((one) => one.test(line)));
+}
+
 export type HeldBy = HeldList | "link";
 /** `links`: whether this one may send a link here. A link is nobody's hate, so beside pain it goes. `help` stands beside `held`: whoever refuses shows it too. */
 export function readWords(words: string, links = true): { held: HeldBy | null; help: boolean } {
   const said = words.normalize("NFC"), read = plainly(spelled(said)), ways = { ko: both(korean(read)), en: both(read).map(english) };
-  let rest = said, by: HeldList | null = null, help = hitsOf(HELP, ways).length > 0;
+  let rest = said, by: HeldList | null = null, help = hitsOf(HELP, ways).length > 0 || hurtBySomebody(ways);
   for (const [name, list] of LISTS) for (const hit of hitsOf(list, ways)) {
     /* What is told to the other is not read as the writer's own wish to die. */
     if (name === "urging") rest = rest.slice(0, hit.from) + " ".repeat(hit.to - hit.from) + rest.slice(hit.to);
