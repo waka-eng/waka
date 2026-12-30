@@ -9866,6 +9866,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* MEASURED at 320x568 with the text at 200%: the two to choose from ran 60px behind the save bar, and
    64px at 844x390. */
 @media (max-height: 610px) {
+  .jar-mouth[data-larger] .waka-pair-own { margin-bottom: 0; line-height: 1.2; }
   .jar-mouth[data-larger] .waka-pair-own-words { -webkit-line-clamp: 1; line-clamp: 1; }
   .jar-mouth[data-larger] .waka-pair-pick .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
 }
