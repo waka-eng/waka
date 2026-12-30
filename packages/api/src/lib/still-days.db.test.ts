@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
-import { homeIsStill, savedSomethingHard } from "./still-days.js";
+import { homeIsStill, lastToSayHelp, savedSomethingHard } from "./still-days.js";
 import { WHICH_IS_IT } from "./weary-words.js";
 
 let t: TestDatabase, n = 0;
@@ -121,7 +121,17 @@ describe("whether more of theirs may be asked for", () => {
   });
   it("nor in the day before anything has read it", async () => {
     const p = await person(), id = await save(p, "엄마가 검사 결과가 안 좋다고 전화했다"); expect(await later(p)).toBe(true);
-    await judged(id, false); expect(await later(p), "read, and ordinary").toBe(false);
+    await judged(id, false); expect(await later(p), "read as ordinary, and our own list knows better").toBe(true);
+    const calm = await person(), chair = await save(calm, "창가 자리"); expect(await later(calm)).toBe(true);
+    await judged(chair, false); expect(await later(calm), "read, and ordinary").toBe(false);
     expect(await later(await person()), "nothing saved").toBe(false);
+  });
+});
+
+describe("whose page shows the way to somebody", () => {
+  it("the last that says so, whatever ordinary came after it", async () => {
+    const p = await person(), first = await save(p, PLAIN, { hours: 90 }), last = await save(p, "아빠가 술만 마시면 때려", { hours: 80 }); await save(p, "창가 자리", { hours: 2 });
+    const is = (id: string, of = p) => lastToSayHelp(t.db as never, of, id);
+    expect([await is(first), await is(last)]).toEqual([false, true]); expect(await is(last, await person()), "of somebody else").toBe(false);
   });
 });

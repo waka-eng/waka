@@ -7554,6 +7554,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const keptHelp = keptMoment?.kind === 'help' ? keptMoment : null;
   /** The line is over once they leave home for the page, which still puts the emergency number first. */
   const [justDone, setJustDone] = useState(false);
+  const toSomebody = () => viewNavigation.write({ ...EMPTY_VIEW, open: 'there' });
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
   /** The one line said in place of "Saved": why the two connect, or that
       there is nothing like it yet. An earlier save with no line
@@ -11960,7 +11961,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body"><span className="jar-char-bubble-reading"><BreathWords text={say('stillHere')} /></span></span>
               {/* The way to somebody who answers, for as long as home is still (2026-12-30): an hour after "아빠가 때려" it was gone. */}
-              <BubbleFoot row={{ label: say('thereRow'), run: () => viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }) }} />
+              <BubbleFoot row={{ label: say('thereRow'), run: toSomebody }} />
             </div>
           ) : null}
           {!introSays && readingPlaceFree && !hereAlone ? (
@@ -12612,7 +12613,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               what they can feel about it, held out by WAKA in a curve, and where it asks, the answer. */}
           <div className="waka-under" data-jar-chrome="1" data-jar-interactive="1">
             <div ref={setUnderWaka} className="waka-under-acts" />
-            {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
+            {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <>
+              <p className="waka-feel-says">{say('stillHere')}</p>
+              {savedUp && keptHelp ? null : <span className="waka-here-way"><button type="button" className="jar-char-bubble-act" onClick={toSomebody}>{say('thereRow')}</button></span>}
+            </> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
             <FeelFive of={feltHeld?.body ?? null} going={dissolving} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
             {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}

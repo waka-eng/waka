@@ -271,7 +271,7 @@ describe('home is still that day and the next (`lib/still-days.ts`)', () => {
     const said = await p.save('나 진짜 죽고 싶어', 0), read = await p.save('할머니 방 시계가 멈춰 있었다', 0), wall = await p.save('나 진짜 죽고 싶어', 0, { profile: agent });
     await t.sql`UPDATE inspirations SET tender=true WHERE id=${read}`;
     const of = async (id: string, profile = p.profileId) => { const res = await p.app.request(`/api/inspirations/${id}/reaction?profile=${profile}`); expect(res.status).toBe(200); return res.json(); };
-    expect(await of(said)).toEqual({ phase: 'none', still: true, help: 'any' }); expect(await of(read)).toEqual({ phase: 'none', still: true });
+    expect(await of(said)).toEqual({ phase: 'none', still: true, help: 'any', last: true }); expect(await of(read)).toEqual({ phase: 'none', still: true });
     expect(await of(wall, agent), 'on the wall of their agent').toEqual({ phase: 'none' });
     who.keyScoped = true;
     for (const id of [said, read]) expect(await of(id), 'a key').toEqual({ phase: 'none' });

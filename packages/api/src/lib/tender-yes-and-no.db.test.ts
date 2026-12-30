@@ -195,14 +195,18 @@ describe('a no belongs to the words it was given for', () => {
     expect(await lifted(p, id)).toEqual([false, false]);
   });
 
-  it('while the same words keep it: a string that died is brought up, and hiding, sorting or reading it again changes nothing', async () => {
+  it('while the same words keep it, and hiding, sorting or reading it again changes nothing; a string that died is left alone all the same', async () => {
     const p = await person(), id = await save(p, '기타 줄이 죽었어');
     expect(await lifted(p, id)).toEqual([false, false]);
     await judge(p, id, false);
     await t.sql`UPDATE inspirations SET text=text, category='work', visibility='public', updated_at=now() WHERE id=${id}`;
     await photo(p, id, null);
     expect(await verdict(id)).toBe(false);
-    expect(await lifted(p, id)).toEqual([true, true]);
+    /* It was brought up until 2026-12-30. A reader's no does not outweigh our own list: one that missed "다음 주에
+       수술한다" had a thought said over it. The price is a line like this one, kept and never brought up. */
+    expect(await lifted(p, id)).toEqual([false, false]);
+    const plain = await save(p, '창가 자리가 비었어'); await judge(p, plain, false);
+    expect(await lifted(p, plain)).toEqual([true, true]);
   });
 
   it('and a yes stays a yes until the new words are read', async () => {

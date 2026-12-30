@@ -6030,6 +6030,15 @@ the bubble at five sizes, three text sizes and two languages.
 
 **Held by** `bubble-holds-its-words`. **Look next** at a page or a sheet whose words are in a box with a set height.
 
+### Law 2, again: the way to somebody was there once (2026-12-30)
+
+"사람이 받는 전화 보기" stood under "저장했어요", and an hour later home said "여기 있을게요." with no way to go. **The class: help
+that is an answer to a press, and not a place.** It stands for as long as home is still, also under a thought that stands,
+and on the page of the last one that says so. The reader may answer no: WAKA's own lists are asked as well, wherever a
+thought is made or said. They are a small net: of thirty new lines about not wanting to live they heard four, and
+widening them set off ordinary lines. **Held by** `line-reactions-home`, `opened-again`, `talk-goes-on`, `still-days.db`,
+`weary-lines-later.json` (`missed`). **Look next** at what a reader that misses one still shows.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

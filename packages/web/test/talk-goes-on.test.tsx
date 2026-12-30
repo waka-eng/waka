@@ -108,6 +108,12 @@ it('with something saved, no thought yet and no talk before, says so and hands i
   expect(ways()).toHaveLength(0);
 });
 
+it('after a death or an illness they saved it opens silent: "nothing to say yet, would you start?" was cold there', async () => {
+  onTestFinished(forgetStill);
+  await arrive(null, false); await act(async () => { heardStill(VIEWER_ID, 'later'); }); await chat();
+  expect(says()).toBeNull(); expect(ways()).toHaveLength(0); expect(here).toBe('/chat/new');
+});
+
 it('a new chat opens on the guess home says, also with no question under it', async () => {
   GUESS.now = { id: 'h1', body: 'You notice who stays to the end.', inspirationIds: [], status: 'pending', asks: [] };
   onTestFinished(() => { GUESS.now = null; });
