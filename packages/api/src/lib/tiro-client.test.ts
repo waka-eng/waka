@@ -150,6 +150,7 @@ describe('tiro-client', () => {
     const extracted = await fetchTiroRecordingForExtraction('note_abc', {}, { apiKey: VALID_KEY, fetchImpl });
     expect(extracted.titleHint).toBe('Founder Fireside');
     expect(extracted.paragraphs).toHaveLength(2);
+    expect(extracted.locked).toBe(1);
     expect(JSON.stringify(extracted.paragraphs)).not.toContain('SECRET LOCKED LINE');
     expect(extracted.summaryHint?.length).toBe(4_000);
 
@@ -176,6 +177,17 @@ describe('tiro-client', () => {
 
     const richExtracted = await fetchTiroRecordingForExtraction('note_rich', {}, { apiKey: VALID_KEY, fetchImpl: richFetch });
     expect(richExtracted.summaryHint).toBe('First bullet.\nSecond bullet.');
+  });
+
+  it('gives up on an answer that starts and never ends', async () => {
+    const fetchImpl = vi.fn(async (_input: unknown, init?: RequestInit) => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"content":['));
+        init?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+      },
+    }), { status: 200 })) as unknown as typeof fetch;
+    await expect(fetchTiroRecordingForExtraction('note_abc', {}, { apiKey: VALID_KEY, fetchImpl, callTimeoutMs: 30 }))
+      .rejects.toMatchObject({ code: 'tiro_unavailable' });
   });
 
   it('still returns grounded paragraphs when optional summary endpoints fail', async () => {

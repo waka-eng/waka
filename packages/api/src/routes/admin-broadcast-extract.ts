@@ -126,7 +126,9 @@ function statusForExtractionError(code: BroadcastExtractionError['code']): 413 |
       return 413;
     case 'source_too_short':
     case 'source_unreadable':
+    case 'source_locked':
     case 'nothing_found':
+    case 'nothing_matched':
       return 422;
     case 'monthly_limit':
       return 429;
@@ -219,7 +221,7 @@ export function createAdminBroadcastExtractRoutes(deps: AdminBroadcastExtractDep
     let preNormalized: ReturnType<typeof normalizeSource> | null = null;
     if (source.kind === 'text') {
       try {
-        preNormalized = normalizeSource(source.text, source.fileName);
+        preNormalized = normalizeSource(source.text, source.fileName, speaker);
       } catch (error) {
         if (error instanceof BroadcastExtractionError) {
           return c.json({ error: error.message, code: error.code }, statusForExtractionError(error.code));
@@ -259,6 +261,7 @@ export function createAdminBroadcastExtractRoutes(deps: AdminBroadcastExtractDep
         normalized = normalizeTiroParagraphs(
           fetched.paragraphs,
           fetched.titleHint ?? source.title ?? null,
+          fetched.locked,
         );
         hint = fetched.summaryHint;
       }
@@ -278,7 +281,7 @@ export function createAdminBroadcastExtractRoutes(deps: AdminBroadcastExtractDep
           timeoutMs: deps.timeoutMs ?? EXTRACT_MODEL_TIMEOUT_MS,
         },
       );
-      return c.json(result, 200);
+      return c.json({ ...result, locked: normalized!.locked }, 200);
     } catch (error) {
       if (error instanceof TiroClientError) {
         return c.json({ error: error.message, code: error.code }, statusForTiroError(error.code));

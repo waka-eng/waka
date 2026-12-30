@@ -218,7 +218,7 @@ describe('cleanSpeakerName & prompt fencing', () => {
 describe('finalizeExtractedCards deterministic checks', () => {
   const source = normalizeSource(LONG_TALK_EN);
 
-  it('keeps grounded cards, strips tracking URLs, downgrades ungrounded URLs, strips ungrounded attribution, and drops invented digits/quotes/dupes', () => {
+  it('keeps grounded cards, strips tracking URLs, downgrades ungrounded URLs, marks a number the talk did not say, and counts what it leaves out', () => {
     const raw: BroadcastExtractionModelResult = {
       title: 'Building Small Sharp Tools',
       intro: 'Notes from Kim on shipping fast.',
@@ -253,7 +253,7 @@ describe('finalizeExtractedCards deterministic checks', () => {
           at: 1,
           anchor: 'raising Series A rounds with top tier investors',
         },
-        // 4. Invented number (99%) -> must be dropped
+        // 4. Invented number (99) -> kept beside its line, marked to look at
         {
           kind: 'text',
           body: 'We shipped three prototypes in 99 days with zero marketing budget.',
@@ -273,7 +273,7 @@ describe('finalizeExtractedCards deterministic checks', () => {
           at: 2,
           anchor: 'learned more from six honest rejections than from forty',
         },
-        // 6. Valid text with invented link + invented speaker -> link downgrades to text, attribution cleared
+        // 6. Valid text with invented link + invented speaker -> link downgrades to text, and the talk's own speaker stands
         {
           kind: 'link',
           body: 'Six honest rejections teach far more than forty polite compliments when you ship prototypes in 14 days.',
@@ -293,7 +293,10 @@ describe('finalizeExtractedCards deterministic checks', () => {
     });
 
     expect(result.sourceKind).toBe('external');
-    expect(result.items).toHaveLength(2);
+    expect(result.leftOut).toEqual({ notInTalk: 2, repeated: 1, unusable: 0 });
+    expect(result.items).toHaveLength(3);
+    expect(result.checks.map((check) => check.look)).toEqual([[], ['number'], []]);
+    expect(result.checks[1]).toMatchObject({ speaker: 'Kim', quote: expect.stringContaining('we shipped three prototypes in 14 days') });
     expect(result.items[0]).toEqual({
       kind: 'link',
       body: 'Build one small tool you actually use every Tuesday before you raise a single dollar.',
@@ -301,11 +304,11 @@ describe('finalizeExtractedCards deterministic checks', () => {
       attribution: 'Kim',
       url: 'https://smallsharp.tools/guide?ref=1',
     });
-    expect(result.items[1]).toEqual({
+    expect(result.items[2]).toEqual({
       kind: 'text',
       body: 'Six honest rejections teach far more than forty polite compliments when you ship prototypes in 14 days.',
       secondaryText: null,
-      attribution: null,
+      attribution: 'Kim',
       url: null,
     });
   });
@@ -478,5 +481,87 @@ describe('extractBroadcastCards orchestrator & provider parity', () => {
 
     expect(() => parseBroadcastExtractionResponse({ title: 'Missing cards' })).toThrow(ModelDidNotAnswerError);
     expect(() => parseBroadcastExtractionResponse(null)).toThrow(ModelDidNotAnswerError);
+  });
+});
+
+describe('a card an admin can check against the talk', () => {
+  const said = (speaker: string | null, content: string) => ({ paragraphUuid: content.slice(0, 5), diarizedSegments: [{ speaker: speaker ? { personName: speaker } : null, content }] });
+  const talk = normalizeTiroParagraphs([
+    said('김민수', '저희는 매출이 삼십 퍼센트 늘었을 때 오히려 사람을 뽑지 않기로 했습니다. 스티브 잡스가 한 말을 믿었거든요. 거절이 집중이라는 말이었습니다.'),
+    said('이서연', '두 번째 이야기는 채용에 대한 것인데 첫 열 명이 회사의 문화를 정한다고 생각합니다. 그때 매출은 3만 달러였어요.'),
+    said('박지훈', '마지막으로 고객이 화를 낼 때가 가장 많이 배우는 순간이었습니다. 정말로 그렇습니다.'),
+  ]);
+  const card = (over: Partial<BroadcastExtractionModelResult['cards'][number]>) =>
+    ({ kind: 'text' as const, body: '', secondaryText: null, attribution: null, url: null, at: 1, anchor: '', ...over });
+  const finish = (cards: BroadcastExtractionModelResult['cards'], over: Partial<Parameters<typeof finalizeExtractedCards>[1]> = {}) =>
+    finalizeExtractedCards({ title: '강연에서', intro: null, cards }, { passages: talk.passages, language: 'source', detected: 'tiro', ...over });
+
+  it('keeps two people nobody named apart', () => {
+    const { passages } = normalizeTiroParagraphs([{ paragraphUuid: 'p', diarizedSegments: [
+      { speaker: { label: 'Speaker A' }, content: 'You should never raise money before you have ten paying customers.' },
+      { speaker: { label: 'Speaker B' }, content: 'I have a question, is it okay to quit school for a startup?' },
+    ] }]);
+    expect(passages.map(({ speaker, voice }) => [speaker, voice])).toEqual([[null, 'Speaker A'], [null, 'Speaker B']]);
+  });
+
+  it('does not take a heading for a person, and keeps its words', () => {
+    const notes = '핵심 메시지: 첫 고객 열 명을 직접 만나야 한다고 강조했습니다.\n\n토스 이야기: 여덟 번 실패한 뒤에 송금 서비스를 만들었습니다.\n\n- 배운 점: 작은 팀이 더 빠르게 움직인다는 것을 알게 되었습니다.';
+    const { passages } = normalizeSource(notes, 'talk.md');
+    expect(passages.map((p) => p.speaker)).toEqual([null]);
+    expect(passages[0]!.text).toContain('토스 이야기: 여덟 번');
+    // Once is enough for the speaker the admin named
+    expect(normalizeSource(notes, 'talk.md', '토스 이야기').passages.some((p) => p.speaker === '토스 이야기')).toBe(true);
+  });
+
+  it('keeps a number the talk said in words, beside the words', () => {
+    const { items, checks } = finish([card({ body: '매출이 30% 늘었을 때 사람을 뽑지 않기로 했다.', anchor: '사람을 뽑지 않기로 했습니다' })]);
+    expect(items).toHaveLength(1);
+    expect(checks[0]).toEqual({ quote: '저희는 매출이 삼십 퍼센트 늘었을 때 오히려 사람을 뽑지 않기로 했습니다.', speaker: '김민수', look: ['number'] });
+  });
+
+  it('checks the numbers of a translation too, by what they are worth', () => {
+    const hire = { anchor: '첫 열 명이 회사의 문화를 정한다고', at: 2 };
+    const look = (body: string) => finish([card({ body, ...hire })], { language: 'en' }).checks[0]!.look;
+    expect(look('They hired on revenue of $30,000.')).toEqual([]);
+    expect(look('They hired on revenue of 30 thousand dollars.')).toEqual([]);
+    expect(look('They hired when revenue grew 300%.')).toEqual(['number']);
+    // The 3 of 30,000 is not a 3 the talk said
+    expect(look('They hired 3 people.')).toEqual(['number']);
+  });
+
+  it('finds the words wherever they are when the passage number is wrong', () => {
+    const { items, checks } = finish([card({ body: '고객이 화를 낼 때 가장 많이 배운다.', anchor: '고객이 화를 낼 때가 가장 많이', at: 1 })]);
+    expect([items.length, checks[0]!.speaker]).toEqual([1, '박지훈']);
+  });
+
+  it('credits whoever said it, never somebody they mentioned', () => {
+    const { items } = finish([
+      card({ body: '거절이 집중이다.', attribution: '스티브 잡스', anchor: '거절이 집중이라는 말이었습니다' }),
+      card({ body: '첫 열 명이 회사의 문화를 정한다.', attribution: '김민수', anchor: '첫 열 명이 회사의 문화를', at: 2 }),
+    ]);
+    expect(items.map((item) => item.attribution)).toEqual(['김민수', '이서연']);
+  });
+
+  it('marks a name nothing ties to the words, when nobody is labelled', () => {
+    const { passages } = normalizeSource('오늘은 거절에 대해 이야기하려고 합니다. 스티브 잡스는 거절이 집중이라고 말했습니다. 저도 그 말을 믿고 첫해에 제안을 전부 거절했습니다.');
+    const cards = [card({ body: '거절이 집중이다.', attribution: '스티브 잡스', anchor: '거절이 집중이라고 말했습니다' })];
+    expect(finish(cards, { passages }).checks[0]!.look).toEqual(['speaker']);
+    expect(finish(cards, { passages, speaker: '김민수' }).items[0]!.attribution).toBe('김민수');
+  });
+
+  it('counts locked parts, and says so when nothing else is there', () => {
+    const open = said('김민수', '첫 고객 열 명을 직접 만나기 전에는 투자를 받지 마세요. 저희는 그걸 몰라서 일 년을 버렸고 다시 처음부터 시작했습니다.');
+    expect(normalizeTiroParagraphs([{ paragraphUuid: 'x', locked: true, content: 'x' }, open], null, 2).locked).toBe(3);
+    expect(() => normalizeTiroParagraphs([], null, 4)).toThrow(expect.objectContaining({ code: 'source_locked' }));
+  });
+
+  it('says cards were written but not matched, apart from a talk with nothing in it', () => {
+    expect(() => finish([card({ body: '없는 말이다.', anchor: '강연에 전혀 없었던 말입니다 정말로' })])).toThrow(expect.objectContaining({ code: 'nothing_matched' }));
+  });
+
+  it('titles the list in the language that was asked for', () => {
+    const cards = [card({ body: 'The first ten people decide the culture.', anchor: '첫 열 명이 회사의 문화를', at: 2 })];
+    expect(finish(cards, { language: 'en' }).title).toBe('The first ten people decide the culture.');
+    expect(finish(cards, { language: 'en', titleHint: 'Opening talk' }).title).toBe('Opening talk');
   });
 });

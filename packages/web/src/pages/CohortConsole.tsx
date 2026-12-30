@@ -6,6 +6,7 @@
  *   - `/cohort-console/new`      — Make a program
  *   - `/cohort-console/c/:id`    — Program hub (join link + 7 doors; never calls `readPodReview`)
  *   - `…/talks`, `…/talks/new`, `…/talks/:momentId` — Read-first schedule + single talk editor & recording
+ *   - `…/talks/new?paste`      — A whole schedule at once
  *   - `…/groupings`              — Teams, buses and tours: names pasted in, how many picked each
  *   - `…/lists`                  — Shared lists (`BroadcastComposer` with shared `cohort:<id>` draft)
  *   - `…/people`                 — Who joined (single consent summary + pod state)
@@ -29,6 +30,7 @@ import { ConsoleGroupings } from "../components/console/ConsoleGroupings";
 import { ConsoleHome } from "../components/console/ConsoleHome";
 import { ConsoleMeetings } from "../components/console/ConsoleMeetings";
 import { ConsoleNumbers } from "../components/console/ConsoleNumbers";
+import { ConsolePaste } from "../components/console/ConsolePaste";
 import { ConsolePeople } from "../components/console/ConsolePeople";
 import { ConsolePods } from "../components/console/ConsolePods";
 import { ConsoleTalk } from "../components/console/ConsoleTalk";
@@ -61,6 +63,7 @@ import { forgetCohortMembership } from "../lib/cohort-membership";
 import { formatMessage, readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
+import { isTimeZone } from "../lib/words";
 
 export type ConsoleView =
   | "index"
@@ -202,6 +205,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
   const { groupId, momentId } = useParams<{ groupId?: string; momentId?: string }>();
   const { profile, account } = useAuth();
   const navigate = useNavigate();
+  const { search } = useLocation();
   const locale: SupportedLocale = profile?.preferredLocale ?? readStoredLocale();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { base, admin } = useConsoleBase(groupId ?? "");
@@ -219,7 +223,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
   const [owned, setOwned] = useState<OwnedProgram[]>([]);
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
   const [makingBusy, setMakingBusy] = useState(false);
-  const [makeAgain, setMakeAgain] = useState(false);
+  const [makeAgain, setMakeAgain] = useState<"" | "again" | "timezone">("");
 
   const notAdmin = account?.isAdmin === false;
 
@@ -251,15 +255,17 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
 
   const make = async () => {
     if (!made.name.trim() || makingBusy) return;
+    const timezone = made.timezone.trim() || "Asia/Seoul";
+    if (!isTimeZone(timezone)) return setMakeAgain("timezone");
     setMakingBusy(true);
-    setMakeAgain(false);
+    setMakeAgain("");
     try {
-      const { cohort } = await createCohort(made.name.trim(), made.timezone.trim() || "Asia/Seoul");
+      const { cohort } = await createCohort(made.name.trim(), timezone);
       forgetCohortMembership();
       const created: OwnedProgram = {
         id: cohort.id,
         name: cohort.name,
-        timezone: cohort.timezone || made.timezone.trim() || "Asia/Seoul",
+        timezone: cohort.timezone || timezone,
       };
       setOwned((prev) => [...prev.filter((item) => item.id !== created.id), created]);
       setMade({ name: "", timezone: created.timezone });
@@ -267,7 +273,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
       navigate(`/cohort-console/c/${created.id}`, { replace: state === "none" });
     } catch (error) {
       if (saysNotOrganizer(error)) setState("not-organizer");
-      else setMakeAgain(true);
+      else setMakeAgain(error instanceof ApiError && error.status === 400 ? "timezone" : "again");
     } finally {
       setMakingBusy(false);
     }
@@ -333,7 +339,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         </div>
         {makeAgain ? (
           <p className="waka-cohort-saver" role="status">
-            {say("worldPressAgain")}
+            {say(makeAgain === "timezone" ? "consoleTimezoneUnknown" : "worldPressAgain")}
           </p>
         ) : null}
       </section>
@@ -407,6 +413,19 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         timezone={active.timezone}
         locale={locale}
         onBack={() => navigate(hubPath)}
+      />
+    );
+  }
+
+  if (view === "talk-new" && new URLSearchParams(search).has("paste")) {
+    return (
+      <ConsolePaste
+        cohortId={active.id}
+        programName={active.name}
+        timezone={active.timezone}
+        locale={locale}
+        onBack={() => navigate(`${hubPath}/talks`)}
+        onDone={() => navigate(`${hubPath}/talks`, { replace: true })}
       />
     );
   }

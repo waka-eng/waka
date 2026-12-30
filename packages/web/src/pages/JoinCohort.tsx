@@ -19,7 +19,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { Door } from "../components/Door";
 import { GroupingDoor } from "../components/GroupingAsk";
-import { declineCohort, getCohortJoinPreview, joinCohort, joinedCohortId, type ApiCohortJoinPreview } from "../lib/api/cohorts";
+import { declineCohort, getCohortJoinPreview, joinCohort, joinedCohortId, seatBehindLink, type ApiCohortJoinPreview } from "../lib/api/cohorts";
 import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
@@ -64,6 +64,15 @@ export default function JoinCohort() {
       })
       /* ONLY THE SERVER SAYS A LINK IS CLOSED (2026-12-29): one bad answer in a
          full hall told a student their invitation did not work, for good. */
+      .catch(async (reason: unknown) => {
+        if (controller.signal.aborted) return;
+        if (mayGoYet(reason)) { setState({ kind: "unread" }); return; }
+        /* AN ORGANIZER CLOSED IT (2026-12-30): it is closed to new people. Somebody
+           already in, pressing the link in their chat, is still in. */
+        const seat = isAuthenticated ? await seatBehindLink(code, locale, controller.signal) : null;
+        if (controller.signal.aborted) return;
+        setState(!seat ? { kind: "closed" } : seat.consented ? { kind: "joined", id: seat.id, name: seat.preview.name, already: true } : { kind: "ready", preview: seat.preview });
+      })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setState({ kind: mayGoYet(reason) ? "unread" : "closed" }); });
     return () => controller.abort();
   }, [code, locale, isAuthenticated, attempt]);

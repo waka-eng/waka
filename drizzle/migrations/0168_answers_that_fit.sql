@@ -1,7 +1,7 @@
 -- WHAT CAN BE SAID BACK TO A LINE FITS THE LINE (2026-12-30, `packages/web/src/lib/line-answers.ts`):
 -- what the sentence does, in its writer's word, and which kind an answer was given to; and what the
 -- saves under a thought share. Null for every one from before: nothing is filled in.
--- Every lock together, or none (0164 says why); held already where 0164 runs in the same transaction.
+-- Every lock together, or none (0165 says why); held already where 0165 runs in the same transaction.
 SET LOCAL lock_timeout = '5s';
 DO $$
 DECLARE began timestamptz := clock_timestamp();

@@ -93,6 +93,25 @@ async function unpack(file: Blob, entry: Entry, left: number): Promise<Uint8Arra
   return counted === entry.says ? parts : refuse();
 }
 
+/** The words of a Word file: a zip whose text is one XML part. Nothing else in it is opened. */
+export async function wordsInDocx(file: Blob): Promise<string> {
+  const part = (await entriesOf(file)).find(({ name }) => name === "word/document.xml");
+  if (!part) return refuse();
+  const xml = new DOMParser().parseFromString(await new Blob(await unpack(file, part, ZIP_MAX_UNPACKED) as BlobPart[]).text(), "application/xml");
+  if (xml.getElementsByTagName("parsererror").length > 0) return refuse();
+  const words = (node: Node): string => {
+    const name = (node as Element).localName;
+    if (name === "t") return node.textContent ?? "";
+    if (name === "tab") return " ";
+    if (name === "br") return "\n";
+    /* Struck out, or the same words again for an older Word. */
+    if (name === "del" || name === "Fallback") return "";
+    const inside = [...node.childNodes].map(words).join("");
+    return name === "p" ? `${inside}\n` : inside;
+  };
+  return words(xml.documentElement).trim();
+}
+
 /**
  * The text files in a zip, each as a file of its own, and whether anything
  * else was in it. Rejects when they cannot all be read.
