@@ -176,8 +176,8 @@ it("shows a pick as the person's own words, quoted, with one line saying where f
 
 /* REPLACED 2026-12-28 (founder: "too much going on"): the saves stood under both. */
 it("asks a reading as a principle is asked: the sentence, which opens where it came from, and the answers", () => {
-  expect(home).toMatch(/<AskWords text=\{claimQueue\[0\]\.statement\} locale=\{locale\} from=\{pageFrom\(claimLine\(claimQueue\[0\]\)\)\} \/>/);
-  expect(bare(read("components/PrincipleQuestion.tsx"))).toMatch(/<AskWords text=\{row\.statement\} locale=\{locale\} from=\{onFrom\} \/>[\s\S]*<BubbleActs>/);
+  expect(home).toMatch(/<AskWords text=\{claimQueue\[0\]\.statement\} from=\{pageFrom\(claimLine\(claimQueue\[0\]\)\)\} \/>/);
+  expect(bare(read("components/PrincipleQuestion.tsx"))).toMatch(/<AskWords text=\{row\.statement\} from=\{onFrom\} \/>[\s\S]*<BubbleActs>/);
   /* The sitting asks the server for nothing when it is pressed. */
   expect(home, "the sitting opens the page of roots again").not.toMatch(/openClaimRoots/);
 });

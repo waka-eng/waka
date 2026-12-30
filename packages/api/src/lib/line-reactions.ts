@@ -68,10 +68,12 @@ export async function setLineReaction(db: Db, input: { accountId: string; profil
   const result = await db.transaction(async (tx): Promise<ReactionResult & { woke?: boolean }> => {
     /* One press at a time for one person: two devices pressing at once end on one reaction, not two. */
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`line-reaction:${profileId}`}, 0))`);
-    const line = await thoughtOf(tx, profileId, input.entryId, input.line);
-    if (!line) return { status: 'missing' };
-    if (line.body !== input.line) return { status: 'changed' };
-    const before = await standing(tx, profileId, line.body);
+    const before = await standing(tx, profileId, input.line);
+    /* TAKING BACK ONLY REMOVES (2026-12-30): what they gave to these words goes also where WAKA would no longer say
+       them, as when what they rest on has since been judged tender. Giving asks for all of it. */
+    const line = !kind && before.length ? null : await thoughtOf(tx, profileId, input.entryId, input.line);
+    if (!line && (kind || !before.length)) return { status: 'missing' };
+    if (line && line.body !== input.line) return { status: 'changed' };
     /* Pressed twice on a slow line, or here and there: it is given once. */
     if (before[0]?.kind === kind && before.length === 1) return { status: 'kept', reaction: { kind: before[0].kind, at: before[0].at.toISOString(), days: before[0].days } };
     if (!before.length && !kind) return { status: 'kept', reaction: null };
@@ -83,16 +85,16 @@ export async function setLineReaction(db: Db, input: { accountId: string; profil
       .where(and(eq(principles.id, row.principleId), eq(principles.profileId, profileId), eq(principles.state, 'contested'), isNull(principles.conflictsWithId)));
     const value = kind ? ANSWERS[kind] : undefined;
     /* A yes to a guess, or to a thought after a save, is a yes to the pattern under it, as "Yes" under a guess always was; one, so that taking it back takes all of it. */
-    const target = line.of !== 'line' && line.of !== 'pattern' && line.of !== 'guess' && line.of !== 'thought' ? undefined : line.of === 'line' || line.of === 'pattern' ? { targetType: line.of === 'line' ? 'top_of_mind_entry' as const : 'signal' as const, targetId: line.id }
+    const target = !line || line.of !== 'line' && line.of !== 'pattern' && line.of !== 'guess' && line.of !== 'thought' ? undefined : line.of === 'line' || line.of === 'pattern' ? { targetType: line.of === 'line' ? 'top_of_mind_entry' as const : 'signal' as const, targetId: line.id }
       : value === 'true' ? (await signalsBehind(tx, profileId, line.saveIds)).slice(0, 1).map(id => ({ targetType: 'signal' as const, targetId: id }))[0] : undefined;
     const answer = value && target ? await persistFeedback(tx, { profileId, ...target, value }) : null;
     /* What the next reading read as an answer is one no longer. */
     if (answers.length && !answer && before.some(row => !row.principleId)) await enqueueTopOfMindRefresh(profileId, 'signals_changed', tx);
     /* There is no reading yet to write again: another guess is. */
-    const another = kind === 'no' && (line.of === 'guess' || line.of === 'thought' && await isTheGuessToo(tx, profileId, line.body));
+    const another = kind === 'no' && line && (line.of === 'guess' || line.of === 'thought' && await isTheGuessToo(tx, profileId, line.body));
     if (another) await enqueueHunchAfterCorrection(profileId, tx);
     const woke = Boolean(answer || answers.length || another);
-    if (!kind) return { status: 'kept', reaction: null, woke };
+    if (!kind || !line) return { status: 'kept', reaction: null, woke };
     const [row] = await tx.insert(lineReactions).values({ profileId, ...columnFor(line), bodyRevision: line.revision, kind, feedbackId: answer?.id ?? null,
       days: kind === 'moved' ? [...new Set(input.days ?? [])].sort().slice(-DAYS_KEPT) : [] }).returning();
     return { status: 'kept', reaction: { kind, at: row!.createdAt.toISOString(), days: row!.days }, woke };

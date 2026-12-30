@@ -2164,6 +2164,15 @@ the words already in the chat, with no model:
   to take it seriously and point to a person or a crisis line. In Korean it
   names 109, the national line open day and night, and 119 for danger now;
   elsewhere it names no number unless they say where they are.
+- **Help never waits** (`lib/care-now.ts`, 2026-12-30). A chat's answer is work for a
+  model, so it is put off at a program's or a person's ceiling and in a used-up hour, and
+  fails with the model. Words of not living (`wearyTalk`) and of being hurt by somebody
+  (`readWords().help`, the list people's chats read) are answered then by code: `setAside(null)`
+  or `helpText`, no model and no spend. Said (1) in the drain, before waiting work is put
+  off; (2) when a worker ends without an answer; (3) by `GET /:id/reply`, when the answer is
+  put off, failed, not begun after 5 s or unwritten after 15 s, so it needs no worker; (4) in
+  the message's own write when it is one too many in a minute. It takes the ordinary answer's
+  place, so nobody is answered twice.
 - **Worn out, or not living** (`lib/weary-words.ts`, 2026-12-30). `plain` is the
   line above. `unsure` ("다 끝내고 싶어") sets the job aside too, stays with what
   they said and asks one question: this thing, or being alive at all. A thing

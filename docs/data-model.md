@@ -1366,7 +1366,7 @@ person. `account_reaction_limits` admits 30 presses a minute and 200 an hour, ap
 | last night's line | near | the next writer reads it. No `verdict` is filed: an organizer sees those counted | near for today | the same | never said again |
 
 "Near" is always behind the first line, under its own name, never first. One resting on something judged tender keeps
-its face and is not said (`tender.ts`), and the trigger that withdraws such lines leaves the ones they felt something
+its face, which can still be taken back, and is not said (`tender.ts`), and the trigger that withdraws such lines leaves the ones they felt something
 at. An answer or a thought that is emptied or written over takes its face with it. Only the person's own session is
 told of any reaction: not an agent of theirs, a key, or a guest.
 

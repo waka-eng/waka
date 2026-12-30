@@ -56,7 +56,7 @@ import { PRINCIPLE_OVER_MAX, principleGoesOn, principleSaidYes, principleSecondA
 import { textLang } from "../lib/text-lang";
 import { wakaFeels } from "../lib/waka-feels";
 import { keepTyped, readTyped } from "../lib/typed-answers";
-import { AskWords, BubbleFoot, type BubbleRow } from "./ReadingBubbleText";
+import { AskWords, BubbleFoot, BubbleOf, fromRow, type BubbleRow } from "./ReadingBubbleText";
 
 /** What a yes leads on to: one thing said, and the row that opens it. `of` names it in small text. */
 export interface PrincipleOnward { of?: string; says: string; row: BubbleRow }
@@ -165,7 +165,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
     <span ref={whole} className="waka-ask waka-ask--bubble" data-principle-question={row.id} data-principle-onward="1">
       <span className="jar-char-bubble-of">{onward.of ?? say("kindPrinciple")}</span>
       <span className="jar-char-bubble-reading waka-ask-words" lang={textLang(onward.says)}>{onward.says}</span>
-      <BubbleFoot locale={locale} row={{ ...onward.row, run: () => { principleVisitDone(profileId); onward.row.run(); } }} />
+      <BubbleFoot row={{ ...onward.row, run: () => { principleVisitDone(profileId); onward.row.run(); } }} />
     </span>
   );
   if (said) return (
@@ -183,8 +183,8 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
     <span className="waka-ask waka-ask--bubble" data-principle-question={row.id}>
       {draft === null ? <>
         {/* Gone while they write: their field asks, and a bubble asks one thing. */}
-        <span className="jar-char-bubble-of">{say("worldPrincipleAsk")}</span>
-        <AskWords text={row.statement} locale={locale} from={onFrom} />
+        <BubbleOf open={fromRow(locale, onFrom)}>{say("worldPrincipleAsk")}</BubbleOf>
+        <AskWords text={row.statement} from={onFrom} />
         {goes.said ? <span className="waka-ask-failed" role="alert">{say(goes.said)}</span> : null}
         <BubbleActs>
           <button type="button" className={act} data-answer="yes" disabled={busy} onClick={yes}>{say("worldBubbleYes")}</button>

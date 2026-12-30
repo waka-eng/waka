@@ -176,6 +176,15 @@ describe('what it rests on', () => {
     await judge(false);
     expect(near(await me.felt()).sort()).toEqual(kindsOf(me).map(([kind, , line]) => `${kind} ${line}`).sort());
   });
+  it('judged painful since: a face can still be taken back, and none can be given', async () => {
+    const me = await person();
+    for (const [kind, id, line] of kindsOf(me)) expect(await me.give(id, line, 'moved'), kind).toBe(200);
+    await t.sql`UPDATE inspirations SET tender=true WHERE profile_id=${me.profileId}`;
+    for (const [kind, id, line] of kindsOf(me)) { expect(await me.give(id, line, 'no'), `${kind}: given`).toBe(404); expect(await me.take(id, line), `${kind}: taken back`).toBe(200); }
+    expect(await t.sql`SELECT 1 FROM line_reactions WHERE profile_id=${me.profileId}`).toHaveLength(0);
+    /* Nothing was given to it, and another cannot take back what is not theirs. */
+    const other = await person(); await other.give(other.memo, THOUGHT, 'moved'); await me.take(other.memo, THOUGHT); expect(await t.sql`SELECT 1 FROM line_reactions WHERE profile_id=${other.profileId}`).toHaveLength(1);
+  });
   it('deleted: the face goes with the memo', async () => {
     const me = await person();
     for (const [, id, line] of kindsOf(me).slice(0, 3)) await me.give(id, line, 'moved');

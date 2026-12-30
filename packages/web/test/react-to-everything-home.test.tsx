@@ -57,9 +57,10 @@ afterEach(() => { world?.unmount(); world = undefined; vi.restoreAllMocks(); vi.
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 const all = <E extends HTMLElement = HTMLElement>(query: string) => [...document.querySelectorAll<E>(query)];
 const label = () => all('.jar-char-bubble .jar-char-bubble-of')[0]?.textContent ?? null, words = () => all('.jar-char-bubble')[0]?.textContent ?? '';
-const five = () => all<HTMLButtonElement>('.waka-feel-one'), lit = () => five().find(one => one.getAttribute('aria-pressed') === 'true')?.dataset.feel ?? null, says = () => all('.waka-feel-says')[0]?.textContent ?? '';
+const five = () => all<HTMLButtonElement>('.waka-feel-one'), corner = () => all<HTMLButtonElement>('.jar-char-bubble .waka-felt')[0], lit = () => corner()?.dataset.felt ?? null, says = () => all('.waka-feel-says')[0]?.textContent ?? '';
 const click = async (node: HTMLElement | undefined) => { expect(node).toBeTruthy(); await act(async () => node!.click()); await settle(4); };
-const feel = (kind: string) => click(five().find(one => one.dataset.feel === kind));
+/** Pressed: one of the five, or, once it is on the corner, that one, which takes it back. */
+const feel = (kind: string) => click(lit() === kind ? corner() : five().find(one => one.dataset.feel === kind));
 const dots = () => all<HTMLButtonElement>('.jar-char-line-go');
 /** The dot that says these words. */
 const goTo = async (text: string) => { for (let at = 0; at < Math.max(1, dots().length); at += 1) { if (words().includes(text)) return; if (dots()[at]) await click(dots()[at]); } expect(words()).toContain(text); };
@@ -88,8 +89,8 @@ describe.each(['en-US', 'ko-KR'] as const)('every kind home says (%s)', locale =
 
 describe('what WAKA says it will do is so of that kind', () => {
   const SAYS: Array<[Kind, string, string, string]> = [
-    ['thought', 'me', 'I’ll look at this when I write the next one.', '다음 생각을 쓸 때 이걸 볼게요.'],
-    ['thought', 'no', 'Got it. I won’t say this again.', '알겠어요. 이 말은 다시 안 할게요.'],
+    ['thought', 'me', 'I’ll remember this about you.', '기억해 둘게요.'],
+    ['thought', 'no', 'I won’t say this again.', '이 말은 다시 안 할게요.'],
     ['memo', 'me', 'I’ll remember that this one is so you.', '나다운 메모로 기억해 둘게요.'],
     ['memo', 'no', 'I won’t bring this up here again.', '이 얘기는 여기서 다시 안 할게요.'],
     ['principle', 'me', 'It stays one of your principles.', '내 원칙으로 계속 둘게요.'],
@@ -128,7 +129,7 @@ describe('a principle they said no to', () => {
 });
 
 describe('on another day', () => {
-  it('what a face keeps near is behind the first line, under its own name, with the face lit', async () => {
+  it('what a face keeps near is behind the first line, under its own name, with the face on its corner', async () => {
     const rows = [near('thought', 'table', THOUGHT), near('save', 'bench', feltSave('bench')), near('asked', 'question', ASKED, JUNE), near('night', 'night', NIGHT, '2026-06-12')];
     STATE.more = { felt: { told: rows.map(row => ({ text: row.text, reaction: row.reaction })), near: rows } }; await open();
     expect(label()).toBe('Top of Mind'); expect(dots()).toHaveLength(5);

@@ -22,8 +22,8 @@ export interface ApiFelt { told: Array<{ text: string; reaction: LineReaction }>
 
 /** WAKA says after a press only what is so of that kind; every other pairing is what `FELT` says. */
 const SAYS: Partial<Record<FeltOf, Partial<Record<LineReactionKind, MessageKey>>>> = {
-  save: { moved: 'feelMovedThisSays', me: 'feelMeSaveSays', no: 'feelNoSaveSays' },
-  principle: { moved: 'feelMovedThisSays', me: 'feelMePrincipleSays', no: 'feelNoPrincipleSays' },
+  save: { me: 'feelMeSaveSays', no: 'feelNoSaveSays' },
+  principle: { me: 'feelMePrincipleSays', no: 'feelNoPrincipleSays' },
   night: { try: 'feelTryNightSays' },
 };
 export const feltSays = (kind: LineReactionKind, of: FeltOf = 'line'): MessageKey | undefined => SAYS[of]?.[kind];
