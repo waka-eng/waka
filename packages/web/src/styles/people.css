@@ -108,6 +108,18 @@ button.waka-people-word { min-height: var(--sp-44); padding: var(--sp-8) var(--s
 .waka-people-seat { position: relative; flex: none; display: block; }
 .waka-people-seat--waka { translate: 0 calc(var(--sp-8) * -1); }
 .waka-people-seat > .waka-companion { position: absolute; left: 50%; top: 50%; translate: -50% -50%; background: none; }
+/* WAKA SAYS ONE THING: whoever asks on one side, what is done about it at the other hand. */
+.waka-people-around { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: var(--sp-14); padding: var(--sp-20) 0; }
+.waka-people-around::before, .waka-people-around::after { content: ""; flex: 1 1 0; }
+.waka-people-around > * { flex: none; }
+.waka-people-around > .waka-people-says { margin: 0 auto; }
+.waka-people-around h1 { margin: 0; font-weight: inherit; }
+.waka-people-by-waka { position: relative; display: grid; grid-template-columns: 88px auto 88px; align-items: end; justify-items: center; gap: var(--sp-10); }
+.waka-people-by-waka::before { content: ""; position: absolute; left: 50%; top: 50%; width: 320px; height: 320px; translate: -50% -50%; background: radial-gradient(closest-side, rgb(255 244 226 / 0.16), transparent); pointer-events: none; }
+.waka-people-hand { position: relative; align-self: center; display: grid; justify-items: center; gap: var(--sp-6); min-width: 88px; min-height: 64px; padding: var(--sp-6); border: 0; background: none; color: var(--ink); font-family: inherit; font-size: var(--t-meta); line-height: 1.35; cursor: pointer; }
+.waka-people-seen-as { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; margin: 0 0 var(--sp-6); color: var(--ink-soft); font-size: var(--t-ui); line-height: 1.5; }
+.waka-people-do { display: flex; flex-wrap: wrap; justify-content: center; }
+.waka-people-says > .waka-people-slots { margin-top: var(--sp-12); color: var(--ink); }
 .waka-people-foot { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--bar-bottom); }
 .waka-page[data-keyboard] .waka-people-foot { padding-bottom: var(--bar-bottom-keyboard); }
 .waka-page[data-keyboard] .waka-people-seats { height: 48px; scale: 0.7; transform-origin: 50% 100%; }
