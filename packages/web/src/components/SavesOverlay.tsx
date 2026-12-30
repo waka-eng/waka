@@ -1279,7 +1279,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     page.dataset.measuring = "";
     const left = picture.getBoundingClientRect().height - (spaceIs !== "late" ? 0 : loaded || !open?.preview.trim() ? SPACE_FOR_WAKA : SPACE_FOR_WAKA + SPACE_FOR_WORDS);
     delete page.dataset.measuring;
-    if (left > 0) page.style.setProperty("--held", `${Math.floor(left)}px`);
+    /* With no room left at all it is as small as it goes: unset, it was as large as with nothing under it (MEASURED at 320x568). */
+    page.style.setProperty("--held", `${Math.max(0, Math.floor(left))}px`);
     if (scroller && at) scroller.scrollTop = at;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: their words arriving later leave it as it stands
   }, [spaceIs, pictured, across, openIs]);

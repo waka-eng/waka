@@ -6169,6 +6169,16 @@ thought is made or said. They are a small net: of thirty new lines about not wan
 widening them set off ordinary lines. **Held by** `line-reactions-home`, `opened-again`, `talk-goes-on`, `still-days.db`,
 `weary-lines-later.json` (`missed`). **Look next** at what a reader that misses one still shows.
 
+### Law 2, again: a button half behind the foot (2026-12-30)
+
+On a small phone, a picture and three lines of an older one left "더 들어보기" half gone behind the foot. **The class: a
+thing to press that the window cuts.** Tried at 390x664, 320x568 and 1000x575: a smaller picture (too small to see, and
+still cut at 320), an older one of one line (their words cut, and still faded), the button beside WAKA (still cut at 320).
+**The rule: what is pressed is whole or it is not there.** The foot of a page that is read is empty between its two
+round buttons, so the button waits there and goes to its own place under WAKA as the page goes down. Nothing of theirs
+moves. A picture with no room at all was also drawn as large as with nothing under it; it is as small as it goes.
+**Held by** `opened-again`. **Look next** at a page whose foot is a full bar, where there is no empty place.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
