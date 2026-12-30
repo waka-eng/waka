@@ -2,8 +2,8 @@
 /**
  * ═══ THE LAST SHOT OF THE FILM: READ BY A FRIEND, AND NEVER A FLASH ═══════
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `HTMLCanvasElement.getContext`, through
- * `installCanvasStub`, because this browser has no canvas. On the sheet itself
+ * WHAT THIS MOCKS, AND WHY (gate G6): `HTMLCanvasElement.getContext`, by
+ * `helpers/canvas-stub`, because this browser has no canvas. On the sheet itself
  * `fillText`, `measureText`, `drawImage`, `save` and `restore` are written down, so
  * the test sees which words were drawn, how bright, where and in what order. It says
  * nothing of pixels: how bright a whole picture is was measured on the finished film

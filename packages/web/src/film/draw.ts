@@ -97,6 +97,8 @@ const SITS = 480;
 /* ── the last shot ── */
 /** How large WAKA is in it, the row its letters keep, and how heavy they are. */
 const BIG = 1.9, LEAD = 1.16, HEAVY = 700;
+/** The widest a line gets: the page the film plays on fades its two sides into the dark. */
+const ACROSS = 330;
 /** Its hands are drawn on their own, over the letters' top edge: the body's own two wait behind it. */
 const TUCKED = { lx: NUB_X * 0.8, rx: -NUB_X * 0.8, ly: -0.24, ry: -0.24, front: 0, lid: 0, cheek: 0, dent: 0, bulge: 0 } as BodyPose;
 interface Block { size: number; lines: string[]; tall: number }
@@ -191,7 +193,7 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
   };
 
   /* ── the last shot ── */
-  /** The words as large as that room holds. More rows only where they win a good deal, and more still where they come out uneven. */
+  /** The words as large as go in there. More rows only where they win a good deal, and more still where they come out uneven. */
   const largest = (words: string, across: number, high: number, most: number): Block => {
     const found = new Map<number, Block & { even: number }>(), held = together(words, "\u00a0");
     let last: Block = { size: 18, lines: [words], tall: 18 * LEAD };
@@ -213,14 +215,14 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
   };
   face(g, 18, 500);
   const label = broken(script.label, wide, 320), LABEL = 18 * LINE, NAME = 30;
-  const under = SAFE.bottom * H - NAME * LINE, called = under - label.length * LABEL, room = called - 12 - (SAFE.top * H + 116);
-  const line = largest(script.scene, 350, room, 104), top = called - 12 - line.tall, a = BODY * BIG;
+  const under = SAFE.bottom * H - NAME * LINE, called = under - label.length * LABEL, clear = called - 12 - (SAFE.top * H + 116);
+  const line = largest(script.scene, ACROSS, clear, 104), top = called - 12 - line.tall, a = BODY * BIG;
   /* one size for all of them, so only the words change */
-  const said = Math.min(...cues.phrases.map(({ words }) => largest(words, 340, 210, 104).size));
+  const said = Math.min(...cues.phrases.map(({ words }) => largest(words, ACROSS, 210, 104).size));
   /* Said large, one into the next, only where that is a good deal larger than the line itself. Anywhere else each phrase comes where it will stay, and nothing that has come goes out. */
   const alone = said > line.size * 1.25, phrases = !alone ? [] : cues.phrases.map(({ words, from }) => {
     face(g, said, HEAVY);
-    const lines = broken(together(words, "\u00a0"), wide, 350).map(text => text.replaceAll("\u00a0", " "));
+    const lines = broken(together(words, "\u00a0"), wide, ACROSS).map(text => text.replaceAll("\u00a0", " "));
     return { from, lines, tall: lines.length * said * LEAD };
   });
   face(g, line.size, HEAVY);
@@ -231,13 +233,13 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
     return { word, x: left + wide(word) / 2, y: top + row * line.size * LEAD, from: comes[nth++] ?? cues.whole };
   }));
 
-  /* where the letters leave room for a hand, read off the letters themselves */
+  /* where the letters leave a place for a hand, read off the letters themselves */
   const r = a * NUB_R_LIT * 0.78, [ink, inkPen] = paper(W, H);
   face(inkPen, line.size, HEAVY); inkPen.textAlign = "center"; inkPen.textBaseline = "middle";
   line.lines.forEach((words, i) => inkPen.fillText(words, MID, top + (i + 0.5) * line.size * LEAD));
   const inked = inkPen.getImageData(0, 0, W, H).data, tops = Array.from({ length: W }, (_, x) => { for (let y = Math.floor(top); y < H; y++) if (inked[(y * W + x) * 4 + 3]! > 24) return y; return Infinity; });
   ink.width = ink.height = 0;
-  const seats = [-1, 1].map(side => seatOf(x => tops[Math.round(x)] ?? Infinity, { from: MID + side * a * 0.16, to: MID + side * a * 0.54, likes: MID + side * a * 0.42, r }) ?? { x: MID + side * a * 0.42, y: top - r });
+  const seats = [-1, 1].map(side => seatOf(x => tops[Math.round(x)] ?? Infinity, { from: MID + side * a * 0.16, to: MID + side * a * 0.5, likes: MID + side * a * 0.42, r }) ?? { x: MID + side * a * 0.42, y: top - r });
 
   const [behind, back] = paper(sheet.width, sheet.height);
   const last = (ms: number, now: number) => {

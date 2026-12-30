@@ -62,7 +62,7 @@ export function cuesOf(words: string): Cues {
   if (said.length < 2) return { phrases: [], whole: BEAT.first, over: BEAT.first + AFTER.over };
   const wish = said.map(one => Math.max(BEAT.least, Math.min(780, 330 + 40 * wordsLength(one)))), sum = wish.reduce((a, b) => a + b, 0);
   /* too long together: what is over the least is what gives way */
-  const spare = sum - BEAT.least * said.length, room = BEAT.all - BEAT.least * said.length, give = spare > room ? room / spare : 1;
+  const spare = sum - BEAT.least * said.length, most = BEAT.all - BEAT.least * said.length, give = spare > most ? most / spare : 1;
   let from: number = BEAT.first;
   const phrases = said.map((one, i) => { const at = from; from += BEAT.least + (wish[i]! - BEAT.least) * give; return { words: one, from: at }; });
   return { phrases, whole: from, over: from + AFTER.over };
