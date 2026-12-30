@@ -24,7 +24,7 @@ export interface PeopleTalkNow {
   helped(): void;
   read(): void;
   older(): Promise<void>;
-  /** One press. True once it went through; otherwise why, as the server's code. */
+  /** One press. Refused or not, where help is comes with it. True once it went through; otherwise why, as the server's code. */
   act(work: () => Promise<ApiPeopleChatNow | { ok: true }>): Promise<true | string>;
   send(body: string): Promise<true | string>;
 }
@@ -67,7 +67,7 @@ export function usePeopleTalk(id: string): PeopleTalkNow {
   const doing = async (work: () => Promise<void>): Promise<true | string> => {
     if (working.current) return "busy";
     working.current = true; turn.current += 1; setBusy(true);
-    try { await work(); return true; } catch (error) { return whyNot(error); }
+    try { await work(); return true; } catch (error) { if (alive.current && error instanceof ApiError && error.help) setHelp(error.help); return whyNot(error); }
     finally { working.current = false; if (alive.current) setBusy(false); }
   };
   const act: PeopleTalkNow["act"] = (work) => doing(async () => {

@@ -15,12 +15,12 @@ import { PeopleDoor } from "../src/components/people/PeopleDoor";
 import { useIntroductions } from "../src/lib/introductions";
 import ko from "../src/lib/i18n/people/ko-KR.json";
 
-let host: HTMLDivElement, root: Root, sent: Array<[string, any]>, server: { line: string | null; found: any; opens: boolean; gone: boolean; reads: number };
+let talks: string[], host: HTMLDivElement, root: Root, sent: Array<[string, any]>, server: { line: string | null; found: any; opens: boolean; gone: boolean; reads: number };
 const LILAC = { key: "lilac", name: "라일락빛", hue: 270, shade: null }, APRICOT = { key: "apricot", name: "살구빛", hue: 30, shade: null };
 const TWO = { id: "f1", kind: "two", colour: LILAC, topic: null };
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); sent = []; server = { line: "내가 고른 한 줄", found: TWO, opens: false, gone: false, reads: 0 };
+  localStorage.clear(); talks = []; sent = []; server = { line: "내가 고른 한 줄", found: TWO, opens: false, gone: false, reads: 0 };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const settle = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((next) => setTimeout(next, 0)); }); };
-function Home() { const intro = useIntroductions("me"); return intro.stage === "people" ? <PeopleDoor intro={intro} locale="ko-KR" size={110} onLook={() => {}} home={{ current: null }} onTalk={() => {}} onAway={() => {}} /> : <p data-quiet />; }
+function Home() { const intro = useIntroductions("me"); return intro.stage === "people" ? <PeopleDoor intro={intro} locale="ko-KR" size={110} onLook={() => {}} home={{ current: null }} onTalk={(id) => talks.push(id)} onAway={() => {}} /> : <p data-quiet />; }
 const open = async () => { await act(async () => root.render(<Home />)); await settle(); };
 const q = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector);
 const press = async (name: string) => { await act(async () => q<HTMLButtonElement>(`[data-people-act="${name}"]`)!.click()); await settle(); };
@@ -56,6 +56,11 @@ it("a no is answered with nothing at all", async () => {
 it("both said yes: they come in, and WAKA says it reads along", async () => {
   server.opens = true; await open(); await press("who"); await press("yes");
   expect(q("[data-people-door]")!.textContent).toContain("라일락빛도 이야기하고 싶대요."); expect(q("[data-people-door]")!.textContent).toContain(ko.openedFine); expect(q(".waka-people-guest")!.hasAttribute("data-inside")).toBe(true);
+  await press("sit"); expect(talks).toEqual(["c1"]); expect(q("[data-quiet]")).toBeTruthy();
+});
+it("the other said yes later: the same words at home, into the same talk; later is only later", async () => {
+  server.found = { id: "c9", kind: "two", colour: LILAC, topic: null, chat: "c9" }; await open(); expect(q("[data-people-door]")!.textContent).toContain("라일락빛도 이야기하고 싶대요.");
+  await press("later"); expect(talks).toEqual([]); expect(q("[data-quiet]")).toBeTruthy(); expect(sent).toEqual([]);
 });
 it("later is not again today, and is no answer", async () => {
   await open(); await press("later"); expect(q("[data-quiet]")).toBeTruthy(); expect(sent).toEqual([]);

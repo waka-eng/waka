@@ -13,6 +13,7 @@ import {conversationInputForReply,parseConversationReply,parseConversationOpener
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply} from './conversation-reply-gates.js';
 import {weary,wearyAmong} from './weary-words.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
+import {onlyAnAnswer} from './only-an-answer.js';
 import {gateNextAsks} from './chat-opening-gates.js';
 import {readStandingOpenings,readyAnswerFor} from './chat-openings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
@@ -95,7 +96,7 @@ export async function projectConversationMessages(db:Reader,profileId:string,id:
   const [groups,media]=await together(()=>currentConversationReferenceGroups(db,scope,messages.map(message=>message.role==='assistant'?byMessage.get(message.id)?.references??[]:[])),
     ()=>held??readMessageAttachments(db,profileId,id,messages.filter(message=>message.role==='user').map(message=>message.id)));
   return messages.map((message,index)=>{
-    if(message.role==='user')return {...message,attachments:media.get(message.id)??[],followUpQuestion:null,nextAsks:[],memoryChanged:false,replyRequestId:null,citations:[]};
+    if(message.role==='user')return {...message,...(onlyAnAnswer(message.content)&&!media.get(message.id)?.length?{onlyAnswer:true as const}:{}),attachments:media.get(message.id)??[],followUpQuestion:null,nextAsks:[],memoryChanged:false,replyRequestId:null,citations:[]};
     const request=byMessage.get(message.id),current=groups[index];
     const memoryChanged=!request||current.some((row,index)=>row===null||row.historical===true&&request.references[index]?.historical!==true);
     return {...message,attachments:[],followUpQuestion:request?.followUpQuestion??null,

@@ -389,7 +389,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
         ) : rows.length === 0 ? (
           /* the empty list gives its one step (founder, 2026-12-28), as the
              empty saves list does */
-          <p className="waka-over-status waka-over-empty">{say("worldChatsEmpty")}
+          <p className="waka-over-status waka-over-empty"><span className="waka-chats-none">{say("worldChatsEmpty")}</span>
             <button type="button" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button></p>
         ) : (
           /* ═══ THE SAME LIST THE ARCHIVE IS ═══════════════════════════

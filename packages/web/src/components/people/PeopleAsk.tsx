@@ -34,8 +34,11 @@ export function PeopleAnswers({ ask, me, people, locale }: { ask: ApiPeopleAsk; 
   </section>;
 }
 
-export function PeopleAsk({ ask, group, them, locale, busy, onAnswer, onBack, onAside }: {
-  ask: ApiPeopleAsk; group: boolean;
+/** Two sentences are two lines, not one broken where it happens to fit. */
+const byLine = (text: string): string => text.replace(/([?.]) (?=\S)/g, "$1\n");
+
+export function PeopleAsk({ ask, me, group, them, locale, busy, onAnswer, onBack, onAside }: {
+  ask: ApiPeopleAsk; me: ApiPeoplePerson["colour"]; group: boolean;
   /** The one other, in a talk of two. */
   them: string; locale: SupportedLocale; busy: boolean;
   onAnswer: (value: ApiPeopleAnswer) => void; onBack: () => void; onAside: () => void;
@@ -45,8 +48,8 @@ export function PeopleAsk({ ask, group, them, locale, busy, onAnswer, onBack, on
   const words = inWords(ask), given = words && ask.mine;
   return <div className="waka-people-says" data-people-ask={ask.kind}>
     <div className="jar-char-bubble-body">
-      <p className="jar-char-bubble-reading">{ask.text}</p>
-      {given ? <p className="waka-people-given" lang={textLang(ask.mine?.text ?? "")}><span className="sr-only">{say("me")}: </span>{ask.mine?.text ?? say("hello")}</p> : null}
+      <p className="jar-char-bubble-reading">{byLine(ask.text)}</p>
+      {given ? <p className="waka-people-given" style={{ "--one": colourLight(me).join(" ") } as CSSProperties} lang={textLang(ask.mine?.text ?? "")}><span className="waka-people-both-who">{say("me")}</span>{ask.mine?.text ?? say("hello")}</p> : null}
       {words && ask.kind !== "after" ? <span className="waka-intro-fine">{given ? say(group ? "mineFineGroup" : "mineFine", { name: them }) : say(group ? "firstFineGroup" : "firstFine")}</span> : null}
       {ask.meet ? <span className="waka-intro-fine">{ask.meet.place.text}{ask.meet.label ? `, ${ask.meet.label}` : ""}</span> : null}
       {ask.slots ? <span className="waka-people-slots" role="group" aria-label={ask.text}>{ask.slots.map((slot) => <button key={slot.key} type="button" aria-pressed={picked.includes(slot.key)} disabled={busy}

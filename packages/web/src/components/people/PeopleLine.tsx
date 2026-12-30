@@ -35,8 +35,8 @@ import { LineEdit, LINE_MAX, type LineDraft } from "./LineEdit";
 import "../../styles/people.css";
 
 /** All of what is agreed to that they must know first. At most five. */
-const KNOW: PeopleWord[] = ["ruleHidden", "knowYes", "ruleWaka", "knowHeld", "ruleAdult"];
-const ALL: PeopleWord[] = ["ruleHidden", "ruleYes", "ruleClose", "ruleWaka", "ruleHeld", "ruleAdult"];
+const KNOW: PeopleWord[] = ["ruleHidden", "ruleClose", "knowYes", "ruleWaka", "knowHeld", "ruleAdult"];
+const ALL: PeopleWord[] = ["ruleHidden", "ruleClose", "ruleYes", "ruleWaka", "ruleHeld", "ruleAdult"];
 
 export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
   locale: SupportedLocale;
@@ -91,7 +91,8 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
       if (!alive.current) return false;
       /* Changed on another device, or no longer theirs to use: what is true now is read, never written over. */
       const moved = error instanceof ApiError && (error.status === 409 || error.status === 403);
-      setTrouble(moved ? "elsewhere" : "failed");
+      setTrouble(moved ? "elsewhere" : error instanceof ApiError && error.code === "words_held" ? "heldWords" : "failed");
+      setHelp((error instanceof ApiError && error.help) || null);
       if (moved) await load();
       return false;
     } finally { if (alive.current) setBusy(false); }

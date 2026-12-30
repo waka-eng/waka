@@ -7,7 +7,7 @@
  *
  * A report blocks at once. It carries what the two said, and nobody else's words.
  */
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 
 import type { ApiPeopleChat, ApiPeopleReason } from "../../lib/api/people";
 import type { SupportedLocale } from "../../lib/locales";
@@ -20,11 +20,14 @@ import { PeopleMark } from "./PeopleMark";
 export const REASONS: readonly ApiPeopleReason[] = ["unkind", "pushing", "minor", "scam", "other"];
 type Step = { at: "who" } | { at: "leave" } | { at: "away" } | { at: "choose"; person: string } | { at: "why"; person: string };
 
-export function PeopleMore({ chat, locale, busy, nameAsked, onBack, onName, onMute, onTakeBack, onLeave, onBlock, onReport }: {
+export function PeopleMore({ chat, locale, busy, nameAsked, onBack, stepUp, onName, onMute, onTakeBack, onLeave, onBlock, onReport }: {
   chat: ApiPeopleChat; locale: SupportedLocale; busy: boolean;
   /** Between two: the ask that shows both names, and whether I said yes to it. Null once names are shown. */
   nameAsked: { mine: boolean } | null;
-  onBack: () => void; onName: () => void; onMute: () => void; onTakeBack: () => void; onLeave: () => void;
+  onBack: () => void;
+  /** One step up inside this page, for Escape and the device's back. False: there is none. */
+  stepUp: MutableRefObject<() => boolean>;
+  onName: () => void; onMute: () => void; onTakeBack: () => void; onLeave: () => void;
   onBlock: (person: string) => void; onReport: (person: string, reason: ApiPeopleReason) => void;
 }): JSX.Element {
   const say = peopleSay(locale), [step, setStep] = useState<Step>({ at: "who" }), top = useRef<HTMLHeadingElement>(null);
@@ -32,6 +35,8 @@ export function PeopleMore({ chat, locale, busy, nameAsked, onBack, onName, onMu
   const here = chat.people.filter((one) => one.here), two = chat.kind === "two", mine = chat.messages.some((one) => one.by === chat.me.id);
   const row = (name: string, label: string, onClick: () => void) => <button type="button" className="waka-people-way" data-people-act={name} disabled={busy} onClick={onClick}>{label}</button>;
   const back = () => { if (step.at === "who") onBack(); else setStep(step.at === "why" ? { at: "choose", person: step.person } : step.at === "choose" && !two ? { at: "away" } : { at: "who" }); };
+  stepUp.current = () => { if (step.at === "who") return false; back(); return true; };
+  useEffect(() => () => { stepUp.current = () => false; }, [stepUp]);
   const away = () => setStep(two ? { at: "choose", person: here[0]?.id ?? chat.people[0]?.id ?? chat.id } : { at: "away" });
   const title = step.at === "leave" ? say("leave") : step.at === "away" ? say("awayWho") : step.at === "choose" ? say("away") : step.at === "why" ? say("reportWhy") : chat.topic ?? say("who");
   const person = (one: ApiPeopleChat["me"], line?: string) => <span className="waka-people-here" style={{ "--one": colourLight(one.colour).join(" ") } as CSSProperties}>

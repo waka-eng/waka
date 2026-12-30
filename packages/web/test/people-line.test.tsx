@@ -50,7 +50,7 @@ it("shows the card as another will see it, and nothing is sent until the one pre
   expect(q(".waka-people-card")!.textContent).toContain("This is all they will see."); expect(q(".waka-people-line")!.textContent).toBe("One thought of mine"); expect(q(".waka-people-name")!.textContent).toBe("Lilac");
   await press("colour"); expect(q(".waka-people-name")!.textContent).toBe("Mint"); expect(sent).toEqual([]);
   await press("know"); const know = [...host.querySelectorAll(".waka-people-know > li")].map((one) => one.textContent);
-  expect(know).toEqual([en.ruleHidden, en.knowYes, en.ruleWaka, en.knowHeld, en.ruleAdult]); expect(q(".waka-people")!.lastElementChild).toBe(q("[data-people-act=on]")); expect(sent).toEqual([]);
+  expect(know).toEqual([en.ruleHidden, en.ruleClose, en.knowYes, en.ruleWaka, en.knowHeld, en.ruleAdult]); expect(q(".waka-people")!.lastElementChild).toBe(q("[data-people-act=on]")); expect(sent).toEqual([]);
   await press("all"); for (const rule of ["ruleHidden", "ruleYes", "ruleClose", "ruleWaka", "ruleHeld", "ruleAdult"] as const) expect(host.textContent).toContain(en[rule]);
   expect(step.current!()).toBe(true); await settle(); const heard = vi.fn(); window.addEventListener("waka:introductions-changed", heard);
   await press("on"); expect(sent).toEqual([{ on: true, line: "One thought of mine", from: "t1", revision: 0, night: nightHere() }]);
@@ -75,7 +75,7 @@ it("on: the same card, a changed line goes at once, and stopping says what stays
   server.finding = { on: true, line: "What they see", revision: 3, lineGone: false, thoughtChanged: false }; server.seenAs.name = "Haneul"; await open();
   expect(q("[data-people-act=on]")).toBeNull(); expect(host.textContent).toContain("Haneul"); expect(host.textContent).toContain(en.turnOffFine);
   await press("edit"); await write("A new line"); await press("line"); expect(sent[0]).toMatchObject({ on: true, line: "A new line", revision: 3 });
-  await press("off"); expect(sent[1]).toEqual({ on: false, revision: 4, night: nightHere() }); expect(q("[data-people-act=on]")).toBeTruthy();
+  await press("off"); expect(sent[1]).toEqual({ on: false, revision: 4, night: nightHere() }); expect(q("[data-people-act=know]")).toBeTruthy();
 });
 it("a line that went with its thought is asked for again; one changed elsewhere is read again, never written over", async () => {
   server.finding = { on: true, line: null, revision: 2, lineGone: true, thoughtChanged: false }; await open(); expect(q("textarea")).toBeTruthy(); expect(host.textContent).toContain(en.lineGone);
