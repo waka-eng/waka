@@ -1,7 +1,8 @@
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingPolicyContextIdentity,embeddingCandidateRules} from './embedding-policy.js';
 import {hasCurrentConversationIndex} from './conversation-retrieval.js';
 import {lineWitnesses,principleWitnesses,resolveConversationOpening,wearyBehind} from './conversation-opening.js';
-import {chargeChatRequest} from './chat-rate-limit.js';
+import {chargeChatRequest,ChatRateLimitError} from './chat-rate-limit.js';
+import {recordOperationalFault} from './operational-fault.js';
 import {randomUUID} from 'node:crypto';
 import {and,asc,desc,eq,gte,inArray,sql} from 'drizzle-orm';
 import {alias} from 'drizzle-orm/pg-core';
@@ -12,6 +13,7 @@ import {getDefaultModelProvider,type ConversationReplyInput} from './model-provi
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply} from './conversation-reply-gates.js';
 import {weary} from './weary-words.js';
+import {CARE_WAIT_MS,careInTransaction,careNow,careWords} from './care-now.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {onlyAnAnswer} from './only-an-answer.js';
 import {gateNextAsks} from './chat-opening-gates.js';
@@ -245,7 +247,9 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
 }
 /** A reply the queue put off for longer than any retry of its own waits. */
 const HELD_MS=5*60_000;
-async function replyState(db:Reader,profileId:string,id:string){
+/** What the page is told. When it was asked for stays here. */
+async function replyState(db:Reader,profileId:string,id:string){const {askedAt:_askedAt,...state}=await replyStateAsked(db,profileId,id);return state;}
+async function replyStateAsked(db:Reader,profileId:string,id:string){
   const now=new Date(),boundary=new Date(now.getTime()-HOUR),owner=alias(profiles,'conversation_owner');
   // Select the user only from the last TWO positions, as before. These lateral
   // readers share one snapshot/round trip, not parallel work on a one-slot pool.
@@ -258,7 +262,7 @@ async function replyState(db:Reader,profileId:string,id:string){
      and "Try again" stood over a message the server refused at every press
      (2026-12-29). */
   const answered=sql.raw('"last_user"."id"');
-  const latest=db.select({id:conversationReplyRequests.id,jobId:conversationReplyRequests.jobId,status:conversationReplyRequests.status,failureCode:conversationReplyRequests.failureCode,
+  const latest=db.select({id:conversationReplyRequests.id,jobId:conversationReplyRequests.jobId,status:conversationReplyRequests.status,failureCode:conversationReplyRequests.failureCode,createdAt:conversationReplyRequests.createdAt,
     recentCount:sql<number>`(SELECT count(*)::int FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${id}::uuid AND r.user_message_id=${answered} AND r.created_at>${boundary.toISOString()}::timestamptz)`.as('recent_count'),
     tries:sql<number>`(SELECT count(*)::int FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=${id}::uuid AND r.user_message_id=${answered} AND r.failure_code IS DISTINCT FROM 'budget')`.as('tries')})
     /* BEFORE THE PERSON HAS SAID ANYTHING, THE REQUEST IS THE OPENING QUESTION'S
@@ -268,7 +272,7 @@ async function replyState(db:Reader,profileId:string,id:string){
   const accountBudget=db.select({count:sql<number>`coalesce(sum(1 + CASE WHEN ${conversationReplyRequests.retrievalDispatchedAt} IS NOT NULL THEN 1 ELSE 0 END),0)::int`.as('call_count'),oldest:sql<string|null>`min(${conversationReplyRequests.dispatchedAt})::text`.as('oldest_dispatch')}).from(conversationReplyRequests)
     .innerJoin(profiles,eq(profiles.id,conversationReplyRequests.profileId)).where(and(eq(profiles.accountId,owner.accountId),gte(conversationReplyRequests.dispatchedAt,boundary))).as('account_budget');
   const [state]=await db.select({conversation:{id:conversations.id,revision:conversations.revision,deletedAt:conversations.deletedAt},messageId:message.id,
-    request:{id:latest.id,status:latest.status,failureCode:latest.failureCode,recentCount:latest.recentCount,tries:latest.tries},
+    request:{id:latest.id,status:latest.status,failureCode:latest.failureCode,createdAt:latest.createdAt,recentCount:latest.recentCount,tries:latest.tries},
     budget:{count:accountBudget.count,oldest:accountBudget.oldest},
     job:{id:backgroundJobs.id,status:backgroundJobs.status,runAfter:backgroundJobs.runAfter,lockedAt:backgroundJobs.lockedAt,attempts:backgroundJobs.attempts,maxAttempts:backgroundJobs.maxAttempts}})
     .from(conversations).innerJoin(owner,eq(owner.id,conversations.profileId))
@@ -287,7 +291,7 @@ async function replyState(db:Reader,profileId:string,id:string){
   /* AN OPENING QUESTION THAT DID NOT COME IS NOT A FAILED REPLY: nothing is
      said about it and nothing is offered; the person speaks first. */
   const opener=Boolean(row)&&!messageId,phase=opener&&['failed','stopped','stale'].includes(judged)?'idle' as const:judged;
-  return {profileId,conversationId:id,messageId,requestId:row?.id??null,phase,revision:conversation.revision,
+  return {profileId,conversationId:id,messageId,requestId:row?.id??null,askedAt:row?new Date(row.createdAt!):null,phase,revision:conversation.revision,
     /* Put off, not under way: the account or its cohort is at a ceiling, and
        the queue looks again within the hour. Lights alone said "in a moment". */
     held:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()-now.getTime()>HELD_MS,
@@ -296,7 +300,15 @@ async function replyState(db:Reader,profileId:string,id:string){
 }
 /** The single SELECT is the snapshot boundary. Splitting it into multiple reads
  * would require restoring an explicit repeatable-read transaction. */
-export async function readConversationReplyState(db:Db,profileId:string,id:string){return measurePerformanceStage('reply_state','conversation',()=>replyState(db,profileId,id));}
+export async function readConversationReplyState(db:Db,profileId:string,id:string){return measurePerformanceStage('reply_state','conversation',async()=>{
+  const {askedAt,...state}=await replyStateAsked(db,profileId,id);
+  /* PUT OFF, LATE OR FAILED, WHATEVER THE REASON: whoever wrote that they want to die, or are
+     being hurt, is answered here (`care-now.ts`). It needs neither a worker nor a model. */
+  const waited=askedAt?Date.now()-askedAt.getTime():0;
+  const owed=state.messageId!==null&&state.requestId!==null&&(state.phase==='failed'||state.phase==='stale'
+    ||(state.phase==='pending'||state.phase==='running')&&(state.runAfter!==null||waited>CARE_WAIT_MS[state.phase]));
+  return owed&&await careNow(db,profileId,id)?replyState(db,profileId,id):state;
+});}
 export async function requestConversationReply(db:Db,profileId:string,id:string,input:{messageId:string;afterRequestId:string|null},quotaAccountId?:string){
   const timing=createConversationApiTiming('retry');timing.mark('transaction');
   try{
@@ -341,10 +353,15 @@ export async function requestConversationReplyInTransaction(tx:Tx,profileId:stri
         ()=>quotaAccountId?chargeChatRequest(tx,quotaAccountId):undefined,()=>replyState(tx,profileId,id));
       return observed(written[5],'new');
     }
+    /* TOO MANY IN A MINUTE, AND THESE WORDS (`care-now.ts`): the message is kept and answered here,
+       in the same write, and its job finds nothing left to do. Any other is refused, as it was. */
+    let over=false;
+    const charge=async()=>{if(quotaAccountId)try{await chargeChatRequest(tx,quotaAccountId);}catch(error){if(!(error instanceof ChatRateLimitError)||!careWords(work.input))throw error;over=true;}};
     /* Its job first, so the request is written once, already naming it. */
     const [,job]=await together(supersede,()=>enqueueConversationReply(profileId,id,requestId,tx,work.memoryHash));
     const [,accepted]=await together(()=>tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,jobId:job.jobId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash}))}),
-      ()=>replyState(tx,profileId,id),()=>quotaAccountId?chargeChatRequest(tx,quotaAccountId):undefined);
+      ()=>replyState(tx,profileId,id),charge);
+    if(over&&await careInTransaction(tx,profileId,id))return observed(await replyState(tx,profileId,id),'new');
     return observed(accepted,'new');
   });
 }
@@ -352,6 +369,7 @@ export async function stopConversationReply(db:Db,profileId:string,id:string,req
   return db.transaction(async tx=>{
     await lockConversation(tx,profileId,id);
     await tx.update(conversationReplyRequests).set({status:'stopped',failureCode:null,finishedAt:new Date()}).where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id),eq(conversationReplyRequests.id,requestId),inArray(conversationReplyRequests.status,['pending','running'])));
+    await careInTransaction(tx,profileId,id,true);
     return replyState(tx,profileId,id);
   });
 }
@@ -489,7 +507,11 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
       ()=>tx.update(conversationReplyRequests).set({status:'ready',assistantMessageId:assistantId,references,followUpQuestion:result.followUpQuestion,nextAsks:result.nextAsks?.length?result.nextAsks:null,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId)));
     staged=true;
   }));published=staged;}catch{await finish('failed','publication_unconfirmed');}
-  }finally{if(!opener)timing.finish({answerAttempted,published});}
+  }finally{
+    if(!opener)timing.finish({answerAttempted,published});
+    /* Nothing was written, for whatever reason: words of dying or of being hurt are answered all the same. */
+    if(!opener&&!published)try{await careNow(db,job.profileId,id);}catch{recordOperationalFault('maintenance');}
+  }
 }
 
 /**

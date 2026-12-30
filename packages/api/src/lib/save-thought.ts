@@ -5,7 +5,7 @@
  * could be stored that the read then refused every time, with the link it had
  * replaced gone for good. Pure: the saves as loaded, and the line.
  */
-import { lineBarIssue } from './line-bar.js';
+import { lineBarIssue, refusedOnlyWhenWritten } from './line-bar.js';
 import { judgeSaveLink, linkTier } from './save-link.js';
 import type { SaveMaterial } from './save-material.js';
 import { AGO, plainEnough, shortWordsFrom, TIME_APART, wordsFrom } from './save-reaction-gates.js';
@@ -41,7 +41,7 @@ export function thoughtHolds(saves: SaveMaterial[], line: string): string | null
   if (!plainEnough(line, saves.map(saveGround).join('\n'))) return null;
   if (TIME_APART.test(line) && !saves.some(save => TIME_APART.test(saveGround(save)))) return null;
   const issue = lineBarIssue(line, saves.map(save => ({ id: save.id, texts: [saveGround(save)] })));
-  return issue && issue !== 'names_no_save' ? null : line;
+  return issue && issue !== 'names_no_save' && !refusedOnlyWhenWritten(issue) ? null : line;
 }
 
 /** The line as it is shown over the earlier save it is about, or null. */

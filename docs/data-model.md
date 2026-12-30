@@ -42,6 +42,14 @@ abuse bounds, not a monetary limit. Existing sign-in and verified-account recove
 do not depend on challenge readiness. Global capacity can temporarily refuse
 legitimate new users during attack; ingress/DDoS protection remains separate.
 
+A row can also say which **program's join link** the person came with
+(`invited_to`, the program's id and nothing about the person; no foreign key, so
+erasing a program gives no places back). Such rows are counted apart from
+everybody's hour: 180 new accounts in any seven days for one program, and none
+once 180 people are in it (`PROGRAM_PLACES`, `lib/signup-admission.ts`). The code
+is read from the page they return to (`lib/program-invite.ts`). No network
+address opens anything.
+
 
 A **profile** is the unit that owns memory. Every profile — human or
 agent — owns a full four-layer stack: inspirations → signals → top of

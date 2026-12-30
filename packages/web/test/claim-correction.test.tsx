@@ -389,8 +389,8 @@ it("keeps the saves a reading rests on out of the bubble; a press on it opens th
   const bubble = world.container.querySelector<HTMLElement>(".jar-pick")!;
   expect(bubble.querySelector("[data-ground-save], img, .waka-saved-photo"), "a save is in the bubble").toBeNull();
   for (const one of from) expect(bubble.textContent).not.toContain(one.preview);
-  expect([...bubble.querySelectorAll("button"), ...underWaka(world.container)].map((node) => node.getAttribute("aria-label") ?? node.textContent)).toEqual(["See where this came from", "Yes", "Not really", "Later"]);
-  for (const opens of [() => drag(card()!, 0), () => act(async () => bubble.querySelector<HTMLElement>("[data-opens]")!.click()), () => act(async () => world.container.querySelector<HTMLButtonElement>(".waka-under [data-hand=from]")!.click()),
+  expect(underWaka(world.container).map(actName)).toEqual(["See where this came from", "Yes", "Not really", "Later"]);
+  for (const opens of [() => drag(card()!, 0), () => act(async () => bubble.querySelector<HTMLElement>("[data-opens]")!.click()), () => act(async () => world.container.querySelector<HTMLButtonElement>(".jar-char-bubble-door")!.click()),
     () => act(async () => { card()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })]) {
     await opens(); await turn();
     expect([...linePage()!.querySelectorAll<HTMLElement>("[data-ground-save]")].map((node) => node.dataset.groundSave), "not all of them are on the page").toEqual(from.map((one) => one.id));
@@ -413,7 +413,7 @@ it("is not pressable when the claim stands on no save that can be shown", async 
   await withClaims({ ...CLAIM, from: [] }, SECOND);
   await drag(card()!, 0);
   expect(linePage()).toBeNull();
-  expect(world.container.querySelector(".jar-pick [data-opens], .waka-under .waka-hand"), "a mark that opens nothing").toBeNull();
+  expect(world.container.querySelector(".jar-pick [data-opens], .jar-char-bubble-door"), "a mark that opens nothing").toBeNull();
   expect(card()?.classList.contains("jar-pick-slip--opens")).toBe(false);
 });
 
@@ -613,9 +613,9 @@ it('skips review when nothing waits and goes to the principle, with no stock que
      under every principle (founder, 2026-12-28: "엄청 이상하고"). */
   expect(world.container.querySelector('.jar-char-bubble[data-invites="star"]')).not.toBeNull();
   /* 2026-12-28, later: every line home says has the one row that opens its page. */
-  expect(underWaka(world.container).map(one => actName(one))).toEqual(['Share as a picture']);
+  expect(underWaka(world.container).map(one => actName(one))).toEqual(['Tell me more']);
   /* With no save under it, the words themselves are the way to the rest of it. */
-  expect(world.container.querySelector('.jar-char-bubble [role="button"]')?.getAttribute('aria-label')).toMatch(/Tell me more$/);
+  expect(world.container.querySelector('.jar-char-bubble-door')?.getAttribute('aria-label')).toMatch(/Tell me more$/);
   expect(world.container.querySelector('.jar-char-bubble [data-invites="chat"]'), 'a stock question came back').toBeNull();
 });
 

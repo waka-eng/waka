@@ -124,7 +124,7 @@ export function HomePicture({ root, sim, locale, rows, profile, onClose }: {
   useEffect(() => {
     const home = root.current;
     return () => { requestAnimationFrame(() => {
-      if (!document.activeElement || document.activeElement === document.body) home?.querySelector<HTMLElement>('.waka-hand[data-hand="share"]')?.focus({ preventScroll: true });
+      if (!document.activeElement || document.activeElement === document.body) home?.querySelector<HTMLElement>('.jar-char-bubble-door')?.focus({ preventScroll: true });
     }); };
   }, [root]);
 
