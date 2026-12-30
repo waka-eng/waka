@@ -28,6 +28,9 @@ interface DraftItemRow {
   url: string;
   /** Chosen from the talk's transcript: published only with the speaker's yes. */
   fromTalk?: boolean;
+  /** What was said, as it was chosen, and whether the transcript says the speaker said it. */
+  said?: string | null;
+  bySpeaker?: boolean | null;
   /** The words as the server has them, so that new ones are known from old. */
   stored?: string;
   /** The pieces of a chosen line a student can press, as they stand. */
@@ -37,8 +40,6 @@ interface DraftItemRow {
 const wordsOf = (row: { body: string; secondaryText?: string | null }) => `${row.body.trim()}\n${row.secondaryText?.trim() ?? ""}`;
 
 export interface BroadcastEditorState {
-  /** The speaker's yes stands for what is published already. */
-  speakerYes?: boolean;
   id: string | null;
   status: "draft" | "published";
   revision: number;
@@ -83,7 +84,6 @@ export function editorFromAuthoredList(list: ApiAuthoredBroadcastList): Broadcas
   return {
     id: list.id,
     status: list.status === "published" ? "published" : "draft",
-    speakerYes: list.speakerYes === true,
     revision: list.revision,
     title: list.title,
     intro: list.intro ?? "",
@@ -96,16 +96,17 @@ export function editorFromAuthoredList(list: ApiAuthoredBroadcastList): Broadcas
       secondaryText: item.secondaryText ?? "",
       attribution: item.attribution ?? "",
       url: item.url ?? "",
-      ...(item.fromTalk ? { fromTalk: true, stored: wordsOf(item), phrases: item.phrases ?? phrasesAfter([item.body.replace(/\s+/gu, " ").trim()], item.body) } : {}),
+      ...(item.fromTalk ? { fromTalk: true, said: item.said, bySpeaker: item.bySpeaker, stored: wordsOf(item), phrases: item.phrases ?? phrasesAfter([item.body.replace(/\s+/gu, " ").trim()], item.body) } : {}),
     })),
   };
 }
 
-/** Whether saving, or publishing, would show a speaker's words nobody has seen yet. */
-export function showsNewWords(editor: BroadcastEditorState): boolean {
-  const said = editor.items.filter((row) => row.fromTalk && !isBroadcastRowBlank(row));
-  return editor.status === "draft" ? said.length > 0 : !editor.speakerYes && said.some((row) => row.stored !== wordsOf(row));
+/** The speaker's words that saving, or publishing, would show for the first time: each asks for their yes. */
+export function newWords(editor: BroadcastEditorState): DraftItemRow[] {
+  return editor.items.filter((row) => row.fromTalk && !isBroadcastRowBlank(row) && (editor.status === "draft" || row.stored !== wordsOf(row)));
 }
+/** The ones that no longer say what was said, with what was. */
+export const changedLines = (rows: ReadonlyArray<{ body: string; said?: string | null }>) => rows.flatMap(({ body, said }) => (said && said.trim() !== body.trim() ? [{ now: body, said }] : []));
 
 export function isBroadcastRowBlank(row: DraftItemRow): boolean {
   return !row.body.trim() && !row.url.trim() && !row.secondaryText.trim() && !row.attribution.trim();
@@ -187,7 +188,7 @@ export function validateBroadcastItems(
         secondaryText: row.secondaryText.trim() || null,
         attribution: row.attribution.trim() || null,
         url: null,
-        ...(row.fromTalk ? { fromTalk: true, phrases: phrasesAfter(row.phrases, body) } : {}),
+        ...(row.fromTalk ? { fromTalk: true, ...(row.said && !row.id ? { said: row.said } : {}), phrases: phrasesAfter(row.phrases, body) } : {}),
       });
     }
   }

@@ -281,7 +281,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       sourceKind: body.sourceKind,
       items: body.items,
     });
-    if (!created.ok) return c.json({ error: 'Invalid talk for this cohort' }, 400);
+    if (!created.ok) return c.json({ error: created.reason === 'invalid_moment' ? 'Invalid talk for this cohort' : 'The speaker did not say this in the talk', code: created.reason }, 400);
     return c.json({ list: created.list }, 201);
   });
 
@@ -300,6 +300,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       groupMomentId: body.groupMomentId,
       items: body.items,
       speakerYes: body.speakerYes,
+      speakerSelf: body.speakerSelf,
     });
     if (!updated.ok) {
       if (updated.reason === 'not_found') return c.json({ error: 'List not found' }, 404);
@@ -309,6 +310,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
           409,
         );
       }
+      if (updated.reason === 'speaker_self') return c.json({ error: 'Nobody has said the speaker said this', code: 'speaker_self' }, 409);
       if (updated.reason === 'speaker_yes') return c.json({ error: 'The speaker has not said yes to this', code: 'speaker_yes' }, 409);
       return c.json({ error: 'Invalid list update', code: updated.reason }, 400);
     }
@@ -326,6 +328,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       listId: listId.data,
       expectedRevision: body.expectedRevision,
       speakerYes: body.speakerYes,
+      speakerSelf: body.speakerSelf,
     });
     if (!result.ok) {
       if (result.reason === 'not_found') return c.json({ error: 'List not found' }, 404);

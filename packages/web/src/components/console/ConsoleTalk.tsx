@@ -372,6 +372,7 @@ export function ConsoleTalk({
               momentId={momentId}
               there={recording}
               starts={fields.starts}
+              speaker={fields.speaker}
               timezone={timezone}
               locale={locale}
             />

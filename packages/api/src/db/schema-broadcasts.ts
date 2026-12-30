@@ -23,6 +23,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   date,
   foreignKey,
@@ -141,6 +142,10 @@ export const broadcastItems = pgTable(
     url: text('url'),
     /** The talk these words were said in, when they were chosen from its transcript. */
     saidIn: uuid('said_in').references(() => groupMoments.id, { onDelete: 'cascade' }),
+    /** What was said there, as it was said: the line may be shorter, put right or in Korean. Its organizer's alone, and gone when it is taken back. */
+    saidWords: text('said_words'),
+    /** The transcript says the talk's speaker said it. False: it does not say who did, and the organizer is asked. */
+    saidBySpeaker: boolean('said_by_speaker'),
     /** Where the line breaks into phrases a student can press, as its organizer left them; null is one phrase, the whole line. */
     phrases: text('phrases').array(),
     revision: integer('revision').notNull().default(1),
@@ -168,6 +173,7 @@ export const broadcastItems = pgTable(
       'broadcast_items_url_check',
       sql`(${table.kind} = 'link' AND ${table.url} IS NOT NULL AND ${table.url} ~ '^https?://[^[:space:]]+$' AND length(${table.url}) <= 2048) OR (${table.kind} = 'text' AND ${table.url} IS NULL)`,
     ),
+    saidCheck: check('broadcast_items_said_check', sql`(${table.saidIn} IS NOT NULL OR ${table.saidWords} IS NULL) AND (${table.saidWords} IS NULL) = (${table.saidBySpeaker} IS NULL)`),
     phrasesCheck: check('broadcast_items_phrases_check', sql`${table.phrases} IS NULL OR cardinality(${table.phrases}) BETWEEN 2 AND 6`),
     revisionCheck: check('broadcast_items_revision_check', sql`${table.revision} >= 1`),
   }),

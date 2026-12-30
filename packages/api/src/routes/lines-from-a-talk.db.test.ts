@@ -13,7 +13,10 @@
  * because the save's own route reads it itself. The routes, the sweep and the
  * database are real. Speech is invented.
  */
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import { Hono, type MiddlewareHandler } from 'hono';
+import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
@@ -21,7 +24,9 @@ const fake = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../lib/db.js', () => ({ getDb: () => fake.db }));
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
-import { listSaveRequestId } from '../lib/broadcast-lists.js';
+import * as schema from '../db/index.js';
+import { listSaveRequestId, updateBroadcastList } from '../lib/broadcast-lists.js';
+import { holdTranscript } from '../lib/said-in-talk.js';
 import { SPEAKER_YES_VERSION, SPEAKER_YES_WORDINGS, speakerSentence } from '../lib/speaker-yes.js';
 import { sweepTalkTranscripts } from '../lib/talk-transcript.js';
 import { createAdminCohortRoutes } from './admin-cohorts.js';
@@ -61,8 +66,9 @@ const send = (who: Who, method: string, path: string, body?: unknown, headers: R
 };
 const SAID = ['우리는 작은 배로 시작했어요.', '물이 새는 쪽을 먼저 고쳤어요.', '그다음에 돛을 달았어요.'];
 const recording = (at: At) => `/groups/${at.groupId}/moments/${at.momentId}/recording`;
-const give = (who: Who, at: At, lines = SAID) => send(who, 'POST', `${recording(at)}/transcript`, { startedAt: new Date(Date.now() - 7_200_000).toISOString(), speakerSaidYes: true, lines: lines.map((text, i) => ({ from: i * 10, to: i * 10 + 10, text })) });
-interface List { id: string; status: string; revision: number; speakerYes: boolean | null; items: Array<{ id: string; body: string; fromTalk: boolean }> }
+/** Who said each line: the speaker, unless told otherwise; null when the file does not say. */
+const give = (who: Who, at: At, lines = SAID, by: Array<boolean | null> = []) => send(who, 'POST', `${recording(at)}/transcript`, { startedAt: new Date(Date.now() - 7_200_000).toISOString(), speakerSaidYes: true, lines: lines.map((text, i) => ({ from: i * 10, to: i * 10 + 10, text, ...(by[i] === null ? {} : { bySpeaker: by[i] ?? true }) })) });
+interface List { id: string; status: string; revision: number; speakerYes: boolean | null; items: Array<{ id: string; body: string; fromTalk: boolean; said: string | null; bySpeaker: boolean | null }> }
 const listOf = async (answer: Response) => (await answer.json() as { list: List }).list;
 const line = (body: string, more: object = {}) => ({ kind: 'text', body, fromTalk: true, ...more });
 const draft = async (who: Who, at: At, items: object[] = [line(`${SAID[0]} ${SAID[1]}`)]) => {
@@ -98,7 +104,7 @@ it('the transcript is read by its organizer alone, in order, while its week last
   const [owner, kim, admin, stranger] = [await person(), await person(), await person('admin@example.test'), await person()]; const at = await talk(owner, kim, admin), door = `${recording(at)}/lines`;
   expect((await send(owner, 'GET', door)).status).toBe(404);
   await give(owner, at);
-  expect(await (await send(owner, 'GET', door)).json()).toEqual({ lines: SAID });
+  expect(await (await send(owner, 'GET', door)).json()).toEqual({ lines: SAID.map((text) => ({ text, bySpeaker: true })) });
   for (const who of [kim, admin, stranger]) expect((await send(who, 'GET', door)).status).toBe(404);
   /* another program's organizer cannot reach it through their own */
   const other = await talk(stranger);
@@ -137,7 +143,7 @@ it('a list nobody said from a stage asks for no yes, and an edit cannot take the
   expect((await send(owner, 'POST', `/groups/${at.groupId}/lists`, { title: 'x', items: [line('어디서도 아닌')] })).status).toBe(400);
 });
 
-it('new words in a published list need a yes that stands: one to an older sentence does not', async () => {
+it('new or rewritten words in a published list need a yes said with that very save', async () => {
   const [owner, kim] = [await person(), await person()]; const at = await talk(owner, kim); await give(owner, at);
   const plain = await draft(owner, at, [{ kind: 'text', body: '내가 적은 줄' }]);
   let list = await listOf(await publish(owner, at, plain));
@@ -146,8 +152,13 @@ it('new words in a published list need a yes that stands: one to an older senten
   expect(await seen(kim)).not.toContain('돛');
   list = await listOf(await add({ speakerYes: SPEAKER_YES_VERSION }));
   expect(list.speakerYes).toBe(true); expect(await seen(kim)).toContain('돛');
-  await t.sql`UPDATE broadcast_lists SET speaker_yes_wording = 'older'`;
-  expect((await add()).status).toBe(409);
+  /* the yes given a moment ago was to other words */
+  expect(await (await add()).json()).toMatchObject({ code: 'speaker_yes' });
+  const edit = (more: object = {}) => send(owner, 'PUT', `/groups/${at.groupId}/lists/${list.id}`, { expectedRevision: list.revision, title: 'x', items: list.items.map(({ id, body, fromTalk }) => ({ id, kind: 'text', body: fromTalk ? '돛은 아무도 달지 않았어요.' : body })), ...more });
+  expect(await (await edit()).json()).toMatchObject({ code: 'speaker_yes' }); expect(await seen(kim)).toContain('그다음에 돛을 달았어요.');
+  list = await listOf(await edit({ speakerYes: SPEAKER_YES_VERSION }));
+  /* what was said stays beside what the line says now */
+  expect(list.items[1]).toMatchObject({ body: '돛은 아무도 달지 않았어요.', said: SAID[2], bySpeaker: true });
   /* taking one away, or changing what the organizer wrote themselves, asks nobody */
   expect((await send(owner, 'PUT', `/groups/${at.groupId}/lists/${list.id}`, { expectedRevision: list.revision, title: 'y', items: [{ id: list.items[0]!.id, kind: 'text', body: '고친 줄' }] })).status).toBe(200);
 });
@@ -186,6 +197,108 @@ it('taken back by the speaker: at once out of every list, for good; what a stude
   expect(await t.sql`SELECT body FROM broadcast_items WHERE said_in IS NOT NULL`).toEqual([{ body: SAID[0] }]);
   const mine = await (await send(kim, 'GET', '/inspirations')).text();
   expect(mine).toContain('작은 배'); expect(mine).toContain('첫 강연');
+});
+
+const put = (who: Who, at: At, list: List, items: object[], more: object = {}) => send(who, 'PUT', `/groups/${at.groupId}/lists/${list.id}`, { expectedRevision: list.revision, title: 'x', items, ...more });
+const refusal = async (answer: Response) => { expect(answer.status).toBeGreaterThanOrEqual(400); return (await answer.json() as { code?: string }).code; };
+
+it('a line nobody said cannot be marked as said, and a trimmed or Korean one keeps what was', async () => {
+  const [owner] = [await person()]; const at = await talk(owner); await give(owner, at, ['We started with a small boat.', ...SAID]);
+  const create = (item: object) => send(owner, 'POST', `/groups/${at.groupId}/lists`, { title: 'x', groupMomentId: at.momentId, items: [item] });
+  expect(await refusal(await create(line('저는 이런 말을 한 적이 없어요.')))).toBe('not_said');
+  /* nor with a true line named as where it came from, when the one beside it is not true */
+  expect(await refusal(await create(line('작은 배로 시작했어요.', { secondaryText: 'We bought a big ship.', said: 'We started with a small boat.' })))).toBe('not_said');
+  const list = await draft(owner, at, [line('작은 배로 시작하세요.', { secondaryText: 'We started with a small boat.' }), line('작은 배로 시작', { said: SAID[0] })]);
+  expect(list.items).toMatchObject([{ said: 'We started with a small boat.' }, { body: '작은 배로 시작', said: SAID[0] }]);
+  expect(await refusal(await put(owner, at, list, [line('지어낸 말이에요, 정말로.')]))).toBe('not_said');
+  expect(await refusal(await put(owner, at, list, [{ id: list.items[0]!.id, kind: 'text', body: '작은 배로 시작하세요.', secondaryText: 'We bought a big ship.' }]))).toBe('not_said');
+});
+
+it('once the recording is taken back, or its week is over, no new line is chosen from it, whatever a browser kept', async () => {
+  const [owner] = [await person()]; const at = await talk(owner); await give(owner, at);
+  const old = await draft(owner, at, [line(SAID[1]!)]);
+  await t.sql`UPDATE talk_recordings SET expires_at = now() - interval '1 second'`;
+  const create = () => send(owner, 'POST', `/groups/${at.groupId}/lists`, { title: 'x', groupMomentId: at.momentId, items: [line(SAID[0]!)] });
+  expect(await refusal(await create())).toBe('not_said'); expect(await refusal(await put(owner, at, old, [line(SAID[0]!)]))).toBe('not_said');
+  /* what was chosen in time can still be put right */
+  expect((await put(owner, at, old, [{ id: old.items[0]!.id, kind: 'text', body: '물이 새는 쪽을 먼저' }])).status).toBe(200);
+  await give(owner, at); expect((await send(owner, 'DELETE', recording(at))).status).toBe(200);
+  expect(await refusal(await create())).toBe('not_said');
+  expect(await t.sql`SELECT body FROM broadcast_items`).toEqual([]);
+});
+
+/** The test database has one connection: whoever is to be waited for needs another. */
+async function onAnother(run: (db: typeof t.db) => Promise<void>) {
+  const other = postgres(process.env.DB_CONNECTION_URL!, { max: 1, prepare: false, onnotice: () => {}, connection: { search_path: t.schemaName } });
+  try { await run(drizzle(other, { schema }) as never); } finally { await other.end(); }
+}
+it('a take back waits for a line being saved, and takes it too', async () => {
+  const [owner] = [await person()]; const at = await talk(owner); await give(owner, at);
+  const list = await draft(owner, at, [{ kind: 'text', body: '내가 적은 줄' }]);
+  let back: Promise<Response> | undefined, done = false;
+  await onAnother((other) => other.transaction(async (tx) => {
+    expect(await holdTranscript(tx as never, at)).toHaveLength(3);
+    back = Promise.resolve(send(owner, 'DELETE', recording(at))).then((answer) => { done = true; return answer; });
+    await new Promise((later) => setTimeout(later, 500));
+    expect(done, 'the recording went while a line was being saved from it').toBe(false);
+    await tx.execute(sql`INSERT INTO broadcast_items (list_id, position, body, said_in, said_words, said_by_speaker) VALUES (${list.id}, 1, ${SAID[0]}, ${at.momentId}, ${SAID[0]}, true)`);
+  }));
+  expect((await back!).status).toBe(200);
+  expect(await t.sql`SELECT body FROM broadcast_items`).toEqual([{ body: '내가 적은 줄' }]);
+});
+it('saving a line while its recording, or its talk, goes: neither stops the other, and nothing said stays behind', async () => {
+  const [owner] = [await person()];
+  await onAnother(async (other) => {
+    for (let round = 0; round < 12; round += 1) {
+      const at = await talk(owner); await give(owner, at); const list = await draft(owner, at);
+      const save = updateBroadcastList(other as never, { target: { groupId: at.groupId }, listId: list.id, expectedRevision: list.revision, title: 'x', items: [{ id: list.items[0]!.id, kind: 'text', body: SAID[0]!, secondaryText: null, attribution: null, said: null }, { kind: 'text', body: SAID[2]!, fromTalk: true, secondaryText: null, attribution: null, said: null }] });
+      const [answer, gone] = await Promise.all([save, round % 2 ? send(owner, 'DELETE', recording(at)) : send(owner, 'PUT', `/groups/${at.groupId}/moments`, { moments: [] })]);
+      expect(gone.status).toBe(200); if (!answer.ok) expect(['not_said', 'conflict', 'unknown_item', 'invalid_moment']).toContain(answer.reason);
+      expect(await t.sql`SELECT body FROM broadcast_items WHERE said_in = ${at.momentId}`).toEqual([]);
+    }
+  });
+});
+
+it('a talk taken off the schedule takes its lines back from every list, and leaves what was saved', async () => {
+  const [owner, kim, lee] = [await person(), await person(), await person()]; const at = await talk(owner, kim, lee); await give(owner, at);
+  const list = await draft(owner, at, [line(SAID[0]!), line(SAID[2]!), { kind: 'text', body: '내가 적은 줄' }]); await publish(owner, at, list, SPEAKER_YES_VERSION);
+  const item = list.items[0]!;
+  expect((await send(kim, 'POST', '/inspirations', { text: item.body, kind: 'note', source: 'app', arrivedVia: 'list', fromList: { itemId: item.id, revision: 1, times: 1 } }, { 'Idempotency-Key': listSaveRequestId(item.id, 1, 1) })).status).toBeLessThan(300);
+  expect((await send(owner, 'PUT', `/groups/${at.groupId}/moments`, { moments: [] })).status).toBe(200);
+  for (const who of [kim, lee]) { const now = await seen(who); expect(now).toContain('내가 적은 줄'); expect(now).not.toMatch(/작은 배|돛/); }
+  expect(await (await send(kim, 'GET', '/inspirations')).text()).toContain('작은 배');
+  expect(await t.sql`SELECT body, said_words FROM broadcast_items WHERE said_in IS NOT NULL`).toEqual([{ body: SAID[0], said_words: null }]);
+});
+
+it('a student\'s question is never the speaker\'s line; where the file does not say who spoke, the organizer is asked', async () => {
+  const [owner, kim] = [await person(), await person()]; const at = await talk(owner, kim), question = '그 배는 지금 어디에 있어요?';
+  await give(owner, at, [SAID[0]!, question, SAID[1]!], [true, false, null]);
+  for (const item of [line(question), line(`${SAID[0]} ${question}`), { kind: 'text', body: question }]) expect(await refusal(await send(owner, 'POST', `/groups/${at.groupId}/lists`, { title: 'x', groupMomentId: at.momentId, items: [item] }))).toBe('another_voice');
+  const list = await draft(owner, at, [line(SAID[0]!), line(SAID[1]!)]);
+  expect(list.items).toMatchObject([{ bySpeaker: true }, { bySpeaker: false }]);
+  expect(await refusal(await publish(owner, at, list, SPEAKER_YES_VERSION))).toBe('speaker_self'); expect(await seen(kim)).not.toContain('작은 배');
+  const door = `/groups/${at.groupId}/lists/${list.id}`;
+  const out = await listOf(await send(owner, 'POST', `${door}/publish`, { expectedRevision: list.revision, speakerYes: SPEAKER_YES_VERSION, speakerSelf: true }));
+  expect(out.status).toBe('published');
+  const rewritten = out.items.map(({ id, body, bySpeaker }) => ({ id, kind: 'text', body: bySpeaker ? body : '물이 새는 쪽을 먼저' }));
+  expect(await refusal(await put(owner, at, out, rewritten, { speakerYes: SPEAKER_YES_VERSION }))).toBe('speaker_self');
+  expect((await put(owner, at, out, rewritten, { speakerYes: SPEAKER_YES_VERSION, speakerSelf: true })).status).toBe(200);
+});
+
+it('typed by the organizer, a sentence that was said in the talk counts as said, also when the transcript comes after it', async () => {
+  const [owner, kim] = [await person(), await person()]; const at = await talk(owner, kim), typed = { kind: 'text', body: '우리는 작은배로, 시작했어요' };
+  const before = await draft(owner, at, [typed]); expect(before.items[0]).toMatchObject({ fromTalk: false });
+  await give(owner, at);
+  expect(await refusal(await publish(owner, at, before))).toBe('speaker_yes');
+  const { lists } = await (await send(owner, 'GET', `/groups/${at.groupId}/lists`)).json() as { lists: List[] };
+  expect(lists[0]).toMatchObject({ speakerYes: false, items: [{ fromTalk: true, bySpeaker: true }] });
+  expect((await publish(owner, at, lists[0]!, SPEAKER_YES_VERSION)).status).toBe(200);
+  expect((await draft(owner, at, [typed])).items[0]).toMatchObject({ fromTalk: true });
+  const own = await listOf(await publish(owner, at, await draft(owner, at, [{ kind: 'text', body: '내가 적은 줄' }])));
+  expect(await refusal(await put(owner, at, own, [typed]))).toBe('speaker_yes');
+  /* a word of thanks is the organizer's own, though the speaker said it too */
+  await give(owner, at, ['고맙습니다. 여기까지예요.']);
+  expect((await publish(owner, at, await draft(owner, at, [{ kind: 'text', body: '고맙습니다' }]))).status).toBe(200);
 });
 
 it('a list taken down asks the speaker again before it is put back', async () => {

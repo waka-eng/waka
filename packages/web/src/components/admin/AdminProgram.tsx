@@ -83,7 +83,7 @@ export function AdminProgram({
       list: async (signal) => (await fetchAdminCohortLists(groupId, signal)).lists,
       create: (input) => createAdminCohortList(groupId, input),
       update: (listId, input) => updateAdminCohortList(groupId, listId, input),
-      publish: (listId, expectedRevision, speakerYes) => publishAdminCohortList(groupId, listId, expectedRevision, speakerYes),
+      publish: (listId, expectedRevision, speakerYes, speakerSelf) => publishAdminCohortList(groupId, listId, expectedRevision, speakerYes, speakerSelf),
       archive: (listId, expectedRevision) => archiveAdminCohortList(groupId, listId, expectedRevision),
       /* a transcript is read by the program's own organizer, not by every admin */
       ...(activeCohort?.runs ? { words: (momentId: string, signal?: AbortSignal) => fetchTalkWords(groupId, momentId, signal) } : {}),

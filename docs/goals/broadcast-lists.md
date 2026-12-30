@@ -35,9 +35,18 @@ transcript's seven days.
   recording of the session, word for word. "From a talk" in `/admin/send` (`broadcast-extraction.ts`) is a site admin's,
   from any text or a Tiro recording: a model writes cards from it. The second is the drafted choice this goal once
   planned as its own later step; none is to be built here.
+- **Only what was said, and only by the speaker** (`lib/said-in-talk.ts`). A line is marked as said only while its words stand
+  in the transcript: once the recording is taken back, or its week is over, nothing new is chosen from it, from a browser's
+  draft either. The organizer says which voice in the file is the speaker's; the server keeps that and no name. What
+  somebody else in the room said can be read there and not chosen, and the server refuses it. Where the file does not say who
+  spoke, the organizer is asked beside the yes: "이 말을 한 사람이 연사 본인인가요?" **WAITING FOR THE FOUNDER: that wording.**
+- **What was said stays beside a line** (`said_words`) that was trimmed, put right or written in Korean, and stands there when
+  the yes is asked.
+- **Typed by the organizer, it counts the same.** A sentence on the list whose words stand in its talk's transcript is the
+  speaker's: found when it is saved, and again when the list is published.
 - **The speaker's yes** (`lib/speaker-yes.ts`). A yes to being recorded is not one to being quoted, so publishing a picked
-  line asks again, each time, and stores the version of the sentence that was agreed to. Without it the server does not
-  publish. **While `speakerSentence.settled` is false it publishes no picked line at all**, and its organizer alone sees it.
+  line asks again, each time, and stores the version of the sentence that was agreed to. New or rewritten
+  words in a list already published need one said with that very save. Without it the server does not publish. **While `speakerSentence.settled` is false it publishes no picked line at all**, and its organizer alone sees it.
   The founder settles the sentence; then both files (`packages/api` and `packages/web`, `src/lib/speaker-yes.ts`) turn
   in one commit.
 - **A card made from a talk in the studio can be published without a speaker's yes today.** Whether it should ask is the
@@ -56,8 +65,11 @@ transcript's seven days.
 - **The phrase they pressed** (`lib/pressed-phrase.ts`, `PUT /api/lists/items/:id/pressed`) is kept with the save, is read
   first when a thought is made of it, is in their export, and goes with the save. It is told to nobody:
   `routes/pressed-phrase.test.ts` names every file that may touch it.
-- **Not covered.** A speaker's words pasted by hand as ordinary text pass without the yes; the server cannot tell. A
-  student may later share their own saved copy with somebody outside the program, as with any save.
+- **Taken off the schedule, a talk takes its lines with it**, as when the speaker takes them back. What students saved stays.
+- **Not covered.** A speaker's words typed by hand pass without the yes when their talk has no transcript, when its week is
+  over, when the list is under no talk, or when they were put in other words. **An admin's door asks nobody**: `POST
+  /admin/broadcast` sends a card with a speaker's name on it to any program, and an admin who does not run the program is not
+  told that a line they type was said in it. That belongs with the studio's work and the founder's answer. A student may later share their own saved copy with somebody outside the program, as with any save.
 
 ## Phases and gates
 

@@ -127,7 +127,7 @@ function ConsoleListsPage({
       list: (signal) => fetchCohortLists(cohortId, signal),
       create: (input) => createCohortList(cohortId, input),
       update: (listId, input) => updateCohortList(cohortId, listId, input),
-      publish: (listId, expectedRevision, speakerYes) => publishCohortList(cohortId, listId, expectedRevision, speakerYes),
+      publish: (listId, expectedRevision, speakerYes, speakerSelf) => publishCohortList(cohortId, listId, expectedRevision, speakerYes, speakerSelf),
       archive: (listId, expectedRevision) => archiveCohortList(cohortId, listId, expectedRevision),
       words: (id, signal) => fetchTalkWords(cohortId, id, signal),
     }),

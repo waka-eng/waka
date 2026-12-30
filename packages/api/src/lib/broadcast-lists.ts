@@ -42,6 +42,7 @@ import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
 import { squeezed } from './pressed-phrase.js';
+import { holdTranscript, isSentence, whoSaid, wordsStand, type HeardLine } from './said-in-talk.js';
 import { SPEAKER_YES_VERSION, speakerSentence } from './speaker-yes.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
@@ -121,6 +122,8 @@ export const broadcastItemInputSchema = z
     url: httpUrlSchema.nullable().optional(),
     /** Chosen from the transcript of the list's talk. Once said it stays said: an edit cannot take it off. */
     fromTalk: z.boolean().optional(),
+    /** With `fromTalk`: the words as they were chosen, when the line itself was trimmed, put right or written in Korean. */
+    said: trimOptional(2000),
     /** Where the line breaks into phrases, in order: every word of it and no other. */
     phrases: z.array(z.string().max(2000).transform(squeezed).pipe(z.string().min(1))).min(1).max(6).nullable().optional(),
   })
@@ -154,6 +157,8 @@ export const createBroadcastListSchema = z
 
 /** The version of the sentence the speaker said yes to (`speaker-yes.ts`), as the page that asked it names it. */
 const speakerYesSchema = z.string().max(40).optional();
+/** The organizer says the person who said it is the speaker, where the transcript does not. */
+const speakerSelfSchema = z.literal(true).optional();
 
 export const updateBroadcastListSchema = z
   .object({
@@ -163,6 +168,7 @@ export const updateBroadcastListSchema = z
     groupMomentId: uuidSchema.nullable().optional(),
     items: z.array(broadcastItemInputSchema).max(BROADCAST_MAX_ITEMS),
     speakerYes: speakerYesSchema,
+    speakerSelf: speakerSelfSchema,
   })
   .strict();
 
@@ -172,7 +178,7 @@ export const revisionActionSchema = z
   })
   .strict();
 
-export const publishBroadcastListSchema = revisionActionSchema.extend({ speakerYes: speakerYesSchema }).strict();
+export const publishBroadcastListSchema = revisionActionSchema.extend({ speakerYes: speakerYesSchema, speakerSelf: speakerSelfSchema }).strict();
 
 export const broadcastNewItemSchema = z
   .object({
@@ -316,6 +322,9 @@ export interface AuthoredBroadcastItem {
   revision: number;
   /** Chosen from a talk's transcript. */
   fromTalk: boolean;
+  /** The words as they were said, and whether the transcript says the speaker said them. */
+  said: string | null;
+  bySpeaker: boolean | null;
   phrases: string[] | null;
   /** Distinct non-author savers, held back (null) when between 1 and 4. */
   savers: number | null;
@@ -1321,6 +1330,8 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
         url: broadcastItems.url,
         revision: broadcastItems.revision,
         saidIn: broadcastItems.saidIn,
+        saidWords: broadcastItems.saidWords,
+        saidBySpeaker: broadcastItems.saidBySpeaker,
         phrases: broadcastItems.phrases,
       })
       .from(broadcastItems)
@@ -1348,6 +1359,8 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
       url: item.url,
       revision: item.revision,
       fromTalk: item.saidIn !== null,
+      said: item.saidWords,
+      bySpeaker: item.saidBySpeaker,
       phrases: item.phrases,
       savers,
     });
@@ -1385,12 +1398,44 @@ export async function listAuthoredLists(db: Db, target: AuthorTarget): Promise<A
   return hydrateAuthoredLists(db, target);
 }
 
+/** What a line says of the talk it is under. */
+interface Said { saidWords: string; saidBySpeaker: boolean }
+type NotTheirs = 'not_said' | 'another_voice';
+
+const runsIt = async (tx: Pick<Db, 'execute'>, target: AuthorTarget) => !target.adminProfileId
+  || Boolean((await tx.execute<{ runs: boolean }>(sql`SELECT ${runsProgram(target.groupId, target.adminProfileId)} AS runs`))[0]?.runs);
+
+/**
+ * What was said, for one line that is new, or was typed. Marked as said, its
+ * words have to stand in the transcript. Typed by the organizer, a sentence
+ * that stands there counts as said too; another's sentence is refused either
+ * way. A line nobody said is their own (null).
+ */
+function saidOf(item: Pick<BroadcastItemInput, 'kind' | 'body' | 'secondaryText' | 'fromTalk' | 'said'>, voiceOf: ReturnType<typeof whoSaid> | null): Said | NotTheirs | null {
+  if (item.fromTalk) {
+    const words = item.said ?? item.secondaryText ?? item.body, voice = voiceOf?.(words);
+    /* a student reads the second line as the words that were said */
+    if (!voice || (item.secondaryText && !wordsStand(item.secondaryText, words))) return 'not_said';
+    return voice === 'another' ? 'another_voice' : { saidWords: words, saidBySpeaker: voice === 'speaker' };
+  }
+  if (item.kind !== 'text' || !voiceOf) return null;
+  const typed = [item.body, item.secondaryText].flatMap((words) => {
+    const voice = words && isSentence(words) ? voiceOf(words) : null;
+    return words && voice ? [{ words, voice }] : [];
+  });
+  if (typed.some((one) => one.voice === 'another')) return 'another_voice';
+  return typed[0] ? { saidWords: typed[0].words, saidBySpeaker: typed[0].voice === 'speaker' } : null;
+}
+
+const voicesFor = (heard: HeardLine[] | null) => (heard ? whoSaid(heard) : null);
+
 async function insertBroadcastItemsForList(
   tx: Pick<Db, 'insert'>,
   listId: string,
-  items: readonly BroadcastItemInput[],
+  items: ReadonlyArray<Omit<BroadcastItemInput, 'said'>>,
   now: Date,
   momentId: string | null = null,
+  said: ReadonlyArray<Said | null> = [],
 ): Promise<void> {
   if (!items.length) return;
   await tx.insert(broadcastItems).values(
@@ -1402,7 +1447,7 @@ async function insertBroadcastItemsForList(
       secondaryText: item.secondaryText ?? null,
       attribution: item.attribution ?? null,
       url: item.kind === 'link' ? item.url ?? null : null,
-      saidIn: item.fromTalk ? momentId : null,
+      ...(said[position] ? { saidIn: momentId, ...said[position] } : {}),
       phrases: breaksOf(item.phrases),
       revision: 1,
       createdAt: now,
@@ -1422,15 +1467,16 @@ export async function createBroadcastList(
     sourceKind?: BroadcastSourceKind;
     items?: BroadcastItemInput[];
   },
-): Promise<{ ok: true; list: AuthoredBroadcastList } | { ok: false; reason: 'invalid_moment' }> {
+): Promise<{ ok: true; list: AuthoredBroadcastList } | { ok: false; reason: 'invalid_moment' | NotTheirs }> {
   const momentId = input.groupMomentId ?? null;
-  const createdId = await db.transaction(async (tx) => {
-    if (!(await checkMomentForTarget(tx, input.target, momentId))) return null;
-    if (input.items?.some((item) => item.fromTalk)) {
-      if (!momentId) return null;
-      const admin = input.target.adminProfileId;
-      if (admin && !speakerSentence.settled && !(await tx.execute<{ runs: boolean }>(sql`SELECT ${runsProgram(input.target.groupId, admin)} AS runs`))[0]?.runs) return null;
-    }
+  const outcome = await db.transaction(async (tx) => {
+    if (!(await checkMomentForTarget(tx, input.target, momentId))) return 'invalid_moment' as const;
+    const marked = input.items?.some((item) => item.fromTalk), runs = await runsIt(tx, input.target);
+    if (marked && (!momentId || (!runs && !speakerSentence.settled))) return 'invalid_moment' as const;
+    const voiceOf = voicesFor(await holdTranscript(tx, { groupId: input.target.groupId, momentId }));
+    const said = (input.items ?? []).map((item) => (item.fromTalk || runs ? saidOf(item, voiceOf) : null));
+    const refused = said.find((one) => typeof one === 'string');
+    if (refused) return refused as NotTheirs;
     const now = new Date();
     const [inserted] = await tx
       .insert(broadcastLists)
@@ -1449,12 +1495,12 @@ export async function createBroadcastList(
       })
       .returning({ id: broadcastLists.id });
     const listId = inserted!.id;
-    await insertBroadcastItemsForList(tx, listId, input.items ?? [], now, momentId);
-    return listId;
+    await insertBroadcastItemsForList(tx, listId, input.items ?? [], now, momentId, said as Array<Said | null>);
+    return { listId };
   });
 
-  if (!createdId) return { ok: false, reason: 'invalid_moment' };
-  const [list] = await hydrateAuthoredLists(db, input.target, createdId);
+  if (typeof outcome === 'string') return { ok: false, reason: outcome };
+  const [list] = await hydrateAuthoredLists(db, input.target, outcome.listId);
   return { ok: true, list: list! };
 }
 
@@ -1726,12 +1772,15 @@ export async function updateBroadcastList(
     groupMomentId?: string | null;
     items: BroadcastItemInput[];
     speakerYes?: string;
+    speakerSelf?: boolean;
   },
 ): Promise<
   | { ok: true; list: AuthoredBroadcastList }
-  | { ok: false; reason: 'not_found' | 'conflict' | 'archived' | 'invalid_moment' | 'unknown_item' | 'empty_published' | 'speaker_yes' }
+  | { ok: false; reason: 'not_found' | 'conflict' | 'archived' | 'invalid_moment' | 'unknown_item' | 'empty_published' | 'speaker_yes' | 'speaker_self' | NotTheirs }
 > {
   const outcome = await db.transaction(async (tx) => {
+    const under = input.groupMomentId === undefined ? await talkOfList(tx, input) : input.groupMomentId;
+    const voiceOf = voicesFor(await holdTranscript(tx, { groupId: input.target.groupId, momentId: under }));
     const [current] = await tx
       .select()
       .from(broadcastLists)
@@ -1764,14 +1813,31 @@ export async function updateBroadcastList(
     const said = input.items.flatMap((item) => (item.id && existingById.get(item.id)!.saidIn) || (item.fromTalk ? momentId ?? 'nowhere' : []));
     if (new Set(said).size > 1 || (said.length && said[0] !== momentId && momentId !== current.groupMomentId)) return 'invalid_moment' as const;
     if (said[0] === 'nowhere') return 'invalid_moment' as const;
-    const admin = input.target.adminProfileId;
-    if (said.length && admin && !speakerSentence.settled && !(await tx.execute<{ runs: boolean }>(sql`SELECT ${runsProgram(input.target.groupId, admin)} AS runs`))[0]?.runs) return 'invalid_moment' as const;
-    /* Read by everyone the moment it is saved: words nobody has seen need the yes that publishing needs. */
-    const yes = speakerSentence.settled && input.speakerYes === SPEAKER_YES_VERSION, stands = speakerSentence.settled && current.speakerYesWording === SPEAKER_YES_VERSION;
-    if (current.status === 'published' && !yes && !stands && input.items.some((item) => {
-      const prev = item.id ? existingById.get(item.id)! : null;
-      return prev ? prev.saidIn !== null && (prev.body !== item.body || prev.secondaryText !== (item.secondaryText ?? null)) : item.fromTalk;
-    })) return 'speaker_yes' as const;
+    const runs = await runsIt(tx, input.target);
+    if (said.length && !runs && !speakerSentence.settled) return 'invalid_moment' as const;
+    /* What each line says of the talk: what was said once stays with it, and a new or rewritten one is asked. */
+    const spoken: Array<Said | null> = [], unseen: Said[] = [];
+    for (const item of input.items) {
+      const prev = item.id ? existingById.get(item.id)! : null, changed = !prev || prev.body !== item.body || prev.secondaryText !== (item.secondaryText ?? null);
+      if (prev?.saidIn) {
+        const before = { saidWords: prev.saidWords ?? prev.body, saidBySpeaker: prev.saidBySpeaker ?? false };
+        if (item.secondaryText && item.secondaryText !== prev.secondaryText && !wordsStand(item.secondaryText, before.saidWords)) return 'not_said' as const;
+        spoken.push(before);
+        if (changed) unseen.push(before);
+        continue;
+      }
+      const found = item.fromTalk || (runs && (changed || momentId !== current.groupMomentId)) ? saidOf(item, voiceOf) : null;
+      if (typeof found === 'string') return found;
+      spoken.push(found);
+      if (found) unseen.push(found);
+    }
+    /* Read by everyone the moment it is saved. The speaker said yes to the words they were shown: any others,
+       new or rewritten, need a yes said with this very save. */
+    const yes = speakerSentence.settled && input.speakerYes === SPEAKER_YES_VERSION;
+    if (current.status === 'published' && unseen.length) {
+      if (!yes) return 'speaker_yes' as const;
+      if (!input.speakerSelf && unseen.some((one) => !one.saidBySpeaker)) return 'speaker_self' as const;
+    }
 
     const now = new Date();
     const removedIds = existing.filter((row) => !keptIds.has(row.id)).map((row) => row.id);
@@ -1802,6 +1868,7 @@ export async function updateBroadcastList(
           prev.attribution !== nextAttribution ||
           prev.url !== nextUrl;
         /* Where a line breaks is not what it says: no new revision, so a save of it stays the one save. */
+        const marked = spoken[position] && !prev.saidIn ? { saidIn: momentId, ...spoken[position] } : {};
         const phrases = item.phrases === undefined ? (prev.body === item.body ? prev.phrases : null) : breaksOf(item.phrases);
         const broken = JSON.stringify(phrases) !== JSON.stringify(prev.phrases);
         if (contentChanged) {
@@ -1814,15 +1881,16 @@ export async function updateBroadcastList(
               secondaryText: nextSecondary,
               attribution: nextAttribution,
               url: nextUrl,
+              ...marked,
               phrases,
               revision: prev.revision + 1,
               updatedAt: now,
             })
             .where(and(eq(broadcastItems.id, prev.id), eq(broadcastItems.listId, current.id)));
-        } else if (prev.position !== position || broken) {
+        } else if (prev.position !== position || broken || 'saidIn' in marked) {
           await tx
             .update(broadcastItems)
-            .set({ position, phrases, updatedAt: now })
+            .set({ position, phrases, ...marked, updatedAt: now })
             .where(and(eq(broadcastItems.id, prev.id), eq(broadcastItems.listId, current.id)));
         }
       } else {
@@ -1834,7 +1902,7 @@ export async function updateBroadcastList(
           secondaryText: nextSecondary,
           attribution: nextAttribution,
           url: nextUrl,
-          saidIn: item.fromTalk ? momentId : null,
+          ...(spoken[position] ? { saidIn: momentId, ...spoken[position] } : {}),
           phrases: breaksOf(item.phrases),
           revision: 1,
           createdAt: now,
@@ -1849,7 +1917,7 @@ export async function updateBroadcastList(
         title: input.title,
         intro: input.intro === undefined ? current.intro : input.intro,
         groupMomentId: momentId,
-        ...(current.status === 'published' && yes && !stands && said.length ? { speakerYesAt: now, speakerYesWording: SPEAKER_YES_VERSION } : {}),
+        ...(current.status === 'published' && unseen.length ? { speakerYesAt: now, speakerYesWording: SPEAKER_YES_VERSION } : {}),
         revision: current.revision + 1,
         updatedAt: now,
       })
@@ -1863,14 +1931,21 @@ export async function updateBroadcastList(
   return { ok: true, list: list! };
 }
 
+/** The talk a list stands under now, read before anything is locked. */
+async function talkOfList(tx: Pick<Db, 'select'>, input: { target: AuthorTarget; listId: string }): Promise<string | null> {
+  const [row] = await tx.select({ momentId: broadcastLists.groupMomentId }).from(broadcastLists).where(and(targetFilter(input.target), eq(broadcastLists.id, input.listId)));
+  return row?.momentId ?? null;
+}
+
 export async function publishBroadcastList(
   db: Db,
-  input: { target: AuthorTarget; listId: string; expectedRevision: number; speakerYes?: string },
+  input: { target: AuthorTarget; listId: string; expectedRevision: number; speakerYes?: string; speakerSelf?: boolean },
 ): Promise<
   | { ok: true; list: AuthoredBroadcastList }
-  | { ok: false; reason: 'not_found' | 'conflict' | 'not_draft' | 'empty_list' | 'speaker_yes' }
+  | { ok: false; reason: 'not_found' | 'conflict' | 'not_draft' | 'empty_list' | 'speaker_yes' | 'speaker_self' | 'another_voice' }
 > {
   const outcome = await db.transaction(async (tx) => {
+    const momentId = await talkOfList(tx, input), voiceOf = voicesFor(await holdTranscript(tx, { groupId: input.target.groupId, momentId }));
     const [current] = await tx
       .select()
       .from(broadcastLists)
@@ -1881,15 +1956,21 @@ export async function publishBroadcastList(
     /* Supports both initial Publish (draft -> published) and Put back (archived -> published). */
     if (current.status !== 'draft' && current.status !== 'archived') return 'not_draft' as const;
 
-    const [firstItem] = await tx
-      .select({ id: broadcastItems.id, saidIn: broadcastItems.saidIn })
-      .from(broadcastItems)
-      .where(and(eq(broadcastItems.listId, current.id), isNull(broadcastItems.removedAt)))
-      .orderBy(sql`${broadcastItems.saidIn} NULLS LAST`)
-      .limit(1);
-    if (!firstItem) return 'empty_list' as const;
+    const items = await tx.select().from(broadcastItems).where(and(eq(broadcastItems.listId, current.id), isNull(broadcastItems.removedAt)));
+    if (!items.length) return 'empty_list' as const;
+    /* Typed before the transcript came, a line can be the speaker's all the same. It is marked whether or not this
+       press goes through, so the page reads the list again and asks. */
+    if (voiceOf && momentId === current.groupMomentId && await runsIt(tx, input.target)) {
+      for (const item of items) {
+        const found = item.saidIn ? null : saidOf({ ...item, fromTalk: false, said: null }, voiceOf);
+        if (typeof found === 'string') return 'another_voice' as const;
+        if (found) await tx.update(broadcastItems).set(Object.assign(item, { saidIn: momentId, ...found })).where(eq(broadcastItems.id, item.id));
+      }
+    }
     /* A speaker's words are shown only with their yes to the sentence asked today, said with this very press. */
-    if (firstItem.saidIn && !(speakerSentence.settled && input.speakerYes === SPEAKER_YES_VERSION)) return 'speaker_yes' as const;
+    const said = items.filter((item) => item.saidIn);
+    if (said.length && !(speakerSentence.settled && input.speakerYes === SPEAKER_YES_VERSION)) return 'speaker_yes' as const;
+    if (!input.speakerSelf && said.some((item) => !item.saidBySpeaker)) return 'speaker_self' as const;
 
     const now = new Date();
     await tx
@@ -1897,7 +1978,7 @@ export async function publishBroadcastList(
       .set({
         status: 'published',
         archivedAt: null,
-        ...(firstItem.saidIn ? { speakerYesAt: now, speakerYesWording: SPEAKER_YES_VERSION } : {}),
+        ...(said.length ? { speakerYesAt: now, speakerYesWording: SPEAKER_YES_VERSION } : {}),
         publishedAt: sql`COALESCE(${broadcastLists.publishedAt}, ${now.toISOString()}::timestamptz)`,
         revision: current.revision + 1,
         updatedAt: now,
@@ -1952,7 +2033,8 @@ export async function archiveBroadcastList(
 }
 
 /**
- * The speaker took their words back, with the recording (`DELETE …/recording`):
+ * The speaker took their words back, with the recording (`DELETE …/recording`),
+ * or the talk came off the schedule (`replaceMoments`):
  * every line chosen from that talk leaves every list, and a list left with
  * nothing is taken down. A line somebody saved keeps its row, unseen, because
  * their own copy and the session's name on it hang from it; the rest are gone.
@@ -1966,7 +2048,7 @@ export async function takeBackWhatWasSaid(db: Pick<Db, 'transaction'>, input: { 
     if (!lists.length) return;
     const now = new Date(), ids = lists.map((list) => list.id), said = and(inArray(broadcastItems.listId, ids), eq(broadcastItems.saidIn, input.momentId));
     await tx.delete(broadcastItems).where(and(said, sql`NOT EXISTS (SELECT 1 FROM ${broadcastItemSaves} WHERE ${broadcastItemSaves.itemId} = ${broadcastItems.id})`));
-    await tx.update(broadcastItems).set({ removedAt: now, updatedAt: now }).where(and(said, isNull(broadcastItems.removedAt)));
+    await tx.update(broadcastItems).set({ removedAt: sql`COALESCE(${broadcastItems.removedAt}, ${now.toISOString()}::timestamptz)`, saidWords: null, saidBySpeaker: null, updatedAt: now }).where(said);
     const standing = new Set((await tx.selectDistinct({ id: broadcastItems.listId }).from(broadcastItems)
       .where(and(inArray(broadcastItems.listId, ids), isNull(broadcastItems.removedAt)))).map((row) => row.id));
     for (const list of lists) {

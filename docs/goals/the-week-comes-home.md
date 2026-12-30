@@ -1645,7 +1645,7 @@ notice changed.
 
 | | the sound | a transcript |
 | --- | --- | --- |
-| what is stored | the sound, 7 days | seconds and words, 7 days; no speaker, no file, no file name |
+| what is stored | the sound, 7 days | seconds and words, and whether the speaker said them, 7 days; no name, no file, no file name |
 | the words | a paid hearing for each passage | arithmetic |
 | Korean, when it is another language | in the same hearing | one short text call a passage, by the queue; the words stand without it |
 | a mark that arrives late | heard then | quoted as it arrives |

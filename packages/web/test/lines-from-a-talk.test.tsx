@@ -24,6 +24,7 @@ import { SPEAKER_YES_VERSION, speakerSentence } from "../src/lib/speaker-yes";
 import { phrasesAfter, phrasesOf, piecesOf, quotesFrom } from "../src/lib/talk-words";
 
 const SAID = ["작은 배로 시작했어요. 물이 새는 줄도 몰랐어요.", "그래도 노를 저었어요."];
+let by: Array<boolean | null> = [];
 let host: HTMLDivElement, root: Root, stored: ApiAuthoredBroadcastList[];
 const calls = { create: vi.fn(), update: vi.fn(), publish: vi.fn() };
 const listOf = (more: Partial<ApiAuthoredBroadcastList>) => ({
@@ -35,9 +36,9 @@ const api: BroadcastAuthorApi = {
   list: async () => stored,
   create: async (input) => { calls.create(input); return stored[0] = listOf({ title: input.title, items: made(input.items as never), speakerYes: false }); },
   update: async (id, input) => { calls.update(input); return stored[0] = listOf({ ...stored[0], revision: input.expectedRevision + 1, items: made(input.items as never) }); },
-  publish: async (id, revision, yes) => { await calls.publish(id, revision, yes); return stored[0] = listOf({ ...stored[0], status: "published", speakerYes: true }); },
+  publish: async (...asked) => { await calls.publish(...asked); return stored[0] = listOf({ ...stored[0], status: "published", speakerYes: true }); },
   archive: async () => stored[0]!,
-  words: async (momentId) => (momentId === "m1" ? SAID : null),
+  words: async (momentId) => (momentId === "m1" ? SAID.map((text, at) => ({ text, bySpeaker: by[at] === undefined ? true : by[at]! })) : null),
 };
 const $ = <T extends HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 5)); });
@@ -58,7 +59,7 @@ const asItStands = speakerSentence.settled;
 beforeEach(() => {
   speakerSentence.settled = true;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); stored = []; Object.values(calls).forEach((call) => call.mockReset());
+  localStorage.clear(); stored = []; by = []; Object.values(calls).forEach((call) => call.mockReset());
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { speakerSentence.settled = asItStands; await act(async () => root.unmount()); host.remove(); });
@@ -114,7 +115,7 @@ it("asks for the yes again when new words go into a published list, and sends it
 });
 
 it("says to ask the speaker when the server refuses for want of a yes", async () => {
-  stored = [listOf({ items: made([{ kind: "text", body: "그래도 노를 저었어요.", fromTalk: true }]), speakerYes: false })];
+  stored = [listOf({ items: made([{ kind: "text", body: "그래도 노를 저었어요.", fromTalk: true, said: "그래도 노를 저었어요.", bySpeaker: true }]), speakerYes: false })];
   calls.publish.mockRejectedValue(new ApiError({ status: 409, message: "no", code: "speaker_yes" }));
   await show(null); await press('[data-act="publish-list"]'); await press('[data-act="speaker-yes-lines"]'); await press('[data-act="confirm-publish"]');
   expect($('[role="alert"]').textContent).toBe(ko.speakerYesAsk);
@@ -176,4 +177,50 @@ it("puts Korean first and the words as they were said beside it", async () => {
     await type(title, "배 이야기"); await press('[data-act="save-draft"]');
     expect(calls.create.mock.calls[0]![0].items).toMatchObject([{ body: "작은 배로 시작하세요.", secondaryText: "Start with a small boat.", fromTalk: true }]);
   } finally { SAID.pop(); }
+});
+
+it("shows what was said beside a line that says something else, where the yes is asked", async () => {
+  await show(); await press(piece(0)); await press('[data-act="add-words"]');
+  await type(title, "배 이야기"); await press('[data-act="save-publish"]');
+  expect(host.querySelector("[data-changed-line]"), "a line nobody touched was shown twice").toBeNull();
+  await press('[data-act="cancel-confirm-publish"]'); await type('[data-draft-item="0"] textarea', "큰 배로 시작했어요."); await press('[data-act="save-publish"]');
+  expect($("[data-changed-line]").textContent).toBe(`${ko.saidNow}큰 배로 시작했어요.${ko.saidOriginal}작은 배로 시작했어요.`);
+  await press('[data-act="speaker-yes-lines"]'); await press('[data-act="confirm-publish"]');
+  expect(calls.create.mock.calls[0]![0].items[0]).toMatchObject({ body: "큰 배로 시작했어요.", said: "작은 배로 시작했어요." });
+});
+
+it("a yes given before does not cover a line rewritten since", async () => {
+  stored = [listOf({ status: "published", speakerYes: true, items: made([{ kind: "text", body: "그래도 노를 저었어요.", fromTalk: true, said: "그래도 노를 저었어요.", bySpeaker: true }]) })];
+  await show(null); await press('[data-act="edit-list"]');
+  const save = () => $<HTMLButtonElement>('[data-act="save-draft"]');
+  expect(save().disabled).toBe(false);
+  await type('[data-draft-item="0"] textarea', "노를 버렸어요.");
+  expect(save().disabled).toBe(true); expect($("[data-changed-line]").textContent).toContain("그래도 노를 저었어요.");
+  await press('[data-act="speaker-yes-lines"]'); expect(save().disabled).toBe(false);
+});
+
+it("what somebody else said can be read and not pressed; where nobody is named, the organizer says it was the speaker", async () => {
+  by = [false, null]; await show();
+  expect([...host.querySelectorAll(".waka-said-another")].map((one) => one.textContent)).toEqual(["작은 배로 시작했어요.", "물이 새는 줄도 몰랐어요."].map((text) => `${ko.talkWordsAnother}${text}`));
+  expect(host.querySelectorAll('[data-act="press-words"]')).toHaveLength(1); expect($('[data-voices="unknown"]').textContent).toBe(ko.talkWordsUnknown);
+  await press('[data-act="press-words"]'); await press('[data-act="add-words"]'); await type(title, "배 이야기"); await press('[data-act="save-publish"]');
+  const go = () => $<HTMLButtonElement>('[data-act="confirm-publish"]');
+  expect($(".waka-said-self").textContent).toContain(ko.speakerSelfAsk);
+  await press('[data-act="speaker-yes-lines"]'); expect(go().disabled).toBe(true);
+  await press('[data-act="speaker-self"]'); expect(go().disabled).toBe(false); await press('[data-act="confirm-publish"]');
+  expect(calls.publish).toHaveBeenCalledWith("l1", 1, SPEAKER_YES_VERSION, true);
+});
+
+it("asks for the yes when the server knows a typed line for the speaker's, and stops when that line goes", async () => {
+  stored = [listOf({ status: "published", items: made([{ kind: "text", body: "내가 적은 줄" }]), speakerYes: null })];
+  calls.update.mockImplementationOnce(() => { throw new ApiError({ status: 409, message: "no", code: "speaker_yes" }); });
+  await show(null); await press('[data-act="edit-list"]'); await type('[data-draft-item="0"] textarea', "그래도 노를 저었어요"); await press('[data-act="save-draft"]');
+  expect(host.querySelector("[data-speaker-yes] blockquote")).not.toBeNull(); expect($<HTMLButtonElement>('[data-act="save-draft"]').disabled).toBe(true);
+  await type('[data-draft-item="0"] textarea', "내가 적은 줄"); expect(host.querySelector("[data-speaker-yes]")).toBeNull();
+});
+
+it.each([["not_said", ko.talkWordsNotSaid], ["another_voice", ko.talkWordsAnotherIn]])("says why a line was refused: %s", async (code, why) => {
+  calls.create.mockImplementationOnce(() => { throw new ApiError({ status: 400, message: "no", code }); });
+  await show(); await press(piece(0)); await press('[data-act="add-words"]'); await type(title, "배 이야기"); await press('[data-act="save-draft"]');
+  expect($('[role="alert"]').textContent).toBe(why);
 });

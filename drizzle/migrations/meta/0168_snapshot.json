@@ -16266,6 +16266,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "by_speaker": {
+          "name": "by_speaker",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -18069,6 +18075,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "said_words": {
+          "name": "said_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "said_by_speaker": {
+          "name": "said_by_speaker",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
         "phrases": {
           "name": "phrases",
           "type": "text[]",
@@ -18205,6 +18223,10 @@
         "broadcast_items_revision_check": {
           "name": "broadcast_items_revision_check",
           "value": "\"broadcast_items\".\"revision\" >= 1"
+        },
+        "broadcast_items_said_check": {
+          "name": "broadcast_items_said_check",
+          "value": "(\"broadcast_items\".\"said_in\" IS NOT NULL OR \"broadcast_items\".\"said_words\" IS NULL) AND (\"broadcast_items\".\"said_words\" IS NULL) = (\"broadcast_items\".\"said_by_speaker\" IS NULL)"
         }
       },
       "isRLSEnabled": false

@@ -11,7 +11,9 @@
  * quote that is not in Korean asks for one short text answer, once per
  * passage; if none comes the words still stand as spoken.
  *
- * WHAT IS STORED, AND FOR HOW LONG. The timed lines, without speakers: a mark
+ * WHAT IS STORED, AND FOR HOW LONG. The timed lines, without names. Where the
+ * file told people apart, each line says whether the talk's speaker said it, and
+ * nothing of anybody else. A mark
  * can arrive up to seven days after it was pressed (`pressedAt`), and nobody
  * knows beforehand which minute it will want. They go seven days after they
  * were sent, by the daily sweep. After that only the quotes on marks stand.
@@ -25,6 +27,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from 'driz
 
 import { groupMembers, groupMoments, inspirationNoteOrigins, notes, talkPassages, talkRecordings, talkTranscriptLines } from '../db/index.js';
 import type { getDb } from './db.js';
+import type { HeardLine } from './said-in-talk.js';
 import { mostlyKorean, type SayInKorean } from './talk-passage.js';
 import { passageFor, takeDownTalkRecording, TALK_KEPT_MS, TALK_MAX_SECONDS } from './talk-recordings.js';
 
@@ -44,7 +47,7 @@ const QUOTE_MAX_CHARS = 1_500;
 const UNEVEN_SECONDS = 10;
 const WRITE_ROWS = 500;
 
-export interface TimedLine { from: number; to: number; text: string }
+export interface TimedLine { from: number; to: number; text: string; bySpeaker?: boolean }
 
 export function transcriptFits(lines: readonly TimedLine[]): boolean {
   let chars = 0;
@@ -92,7 +95,7 @@ export async function takeInTalkTranscript(db: Db, input: { groupId: string; mom
       seconds: input.lines.reduce((last, line) => Math.max(last, line.to), 0), speakerSaidYesAt: now, arrivedAt: now, expiresAt: new Date(now.getTime() + TALK_KEPT_MS) });
     for (let at = 0; at < input.lines.length; at += WRITE_ROWS) {
       await tx.insert(talkTranscriptLines).values(input.lines.slice(at, at + WRITE_ROWS)
-        .map((line, i) => ({ groupMomentId: input.momentId, position: at + i, fromSecond: line.from, toSecond: line.to, text: line.text })));
+        .map((line, i) => ({ groupMomentId: input.momentId, position: at + i, fromSecond: line.from, toSecond: line.to, text: line.text, bySpeaker: line.bySpeaker ?? null })));
     }
     await tx.update(groupMoments).set({ transcriptStatus: 'done' }).where(eq(groupMoments.id, input.momentId));
   });
@@ -184,11 +187,11 @@ export async function koreanForQuotes(db: Db, inKorean: SayInKorean, input: { pr
 }
 
 /** What was said in a talk, in order, or null when there is no transcript or its week is over. */
-export async function talkTranscriptWords(db: Db, input: { groupId: string; momentId: string }, now: Date): Promise<string[] | null> {
-  const rows = await db.select({ text: talkTranscriptLines.text }).from(talkTranscriptLines)
+export async function talkTranscriptWords(db: Db, input: { groupId: string; momentId: string }, now: Date): Promise<HeardLine[] | null> {
+  const rows = await db.select({ text: talkTranscriptLines.text, bySpeaker: talkTranscriptLines.bySpeaker }).from(talkTranscriptLines)
     .innerJoin(talkRecordings, and(eq(talkRecordings.groupMomentId, talkTranscriptLines.groupMomentId), eq(talkRecordings.groupId, input.groupId), gt(talkRecordings.expiresAt, now)))
     .where(eq(talkTranscriptLines.groupMomentId, input.momentId)).orderBy(asc(talkTranscriptLines.position));
-  return rows.length ? rows.map((row) => row.text) : null;
+  return rows.length ? rows : null;
 }
 
 /** Whole transcripts past their week. The quotes on marks stay; the row stays too, so it can still be taken down. */

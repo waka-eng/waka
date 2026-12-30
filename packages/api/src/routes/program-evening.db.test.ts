@@ -64,7 +64,14 @@ async function program(owner: Who, ...students: Who[]): Promise<Program> {
 }
 interface List { id: string; revision: number; items: Array<{ id: string; body: string; revision: number; phrases: string[] | null }> }
 const listOf = async (answer: Response) => { expect(answer.status).toBeLessThan(300); return (await answer.json() as { list: List }).list; };
+/** The session's transcript, in which these were said, by its speaker. */
+async function heard(of: Program, session: number, words: string[]) {
+  await t.sql`INSERT INTO talk_recordings (group_moment_id, group_id, source, key, started_at, seconds, speaker_said_yes_at, expires_at)
+    VALUES (${of.sessions[session]!}, ${of.groupId}, 'transcript', ${`t-${++seq}`}, now(), 60, now(), now() + interval '7 days') ON CONFLICT DO NOTHING`;
+  for (const text of words) await t.sql`INSERT INTO talk_transcript_lines (group_moment_id, position, from_second, to_second, text, by_speaker) VALUES (${of.sessions[session]!}, ${++seq}, 0, 1, ${text}, true)`;
+}
 async function said(of: Program, session: number, items: Array<string | object>, publish = true): Promise<List> {
+  await heard(of, session, items.flatMap((item) => (typeof item === 'string' ? [item] : 'fromTalk' in item ? [] : [(item as { body: string }).body, (item as { secondaryText?: string }).secondaryText ?? []].flat())));
   const list = await listOf(await send(of.owner, 'POST', `/groups/${of.groupId}/lists`, { title: '오늘 들은 말', groupMomentId: of.sessions[session], items: items.map((item) => ({ kind: 'text', fromTalk: true, ...(typeof item === 'string' ? { body: item } : item) })) }));
   return publish ? listOf(await send(of.owner, 'POST', `/groups/${of.groupId}/lists/${list.id}/publish`, { expectedRevision: list.revision, speakerYes: SPEAKER_YES_VERSION })) : list;
 }
@@ -172,9 +179,9 @@ it('a press adds one save with the words that reached them, moves to others, and
   expect((await send(kim, 'PUT', door, { phrase: PHRASES[0] })).status, 'pressed before it is theirs').toBe(404);
   const saved = (await (await add(kim, item, PHRASES[1])).json() as { inspiration: { id: string } }).inspiration;
   expect(await pressedOf(kim)).toEqual([PHRASES[1]]);
-  /* sent again with other words: the same save, and what they pressed since stands */
-  expect((await send(kim, 'PUT', door, { phrase: PHRASES[2] })).status).toBe(204);
-  expect((await add(kim, item, PHRASES[0])).status).toBe(200);
+  /* sent again with other words, from a phone that had not heard of the save: the same save, and the press that came last */
+  expect((await send(kim, 'PUT', door, { phrase: PHRASES[0] })).status).toBe(204);
+  expect((await add(kim, item, PHRASES[2])).status).toBe(200);
   expect(await pressedOf(kim)).toEqual([PHRASES[2]]);
   expect((await t.sql`SELECT count(*)::int AS n FROM inspirations`)[0]!.n).toBe(1);
   expect((await send(kim, 'PUT', door, { phrase: '하지 않은 말' })).status).toBe(404);
@@ -231,7 +238,8 @@ it('where a line breaks is the organizer\'s to put right, asks the speaker nothi
   expect((await listOf(await put({}, moved.revision))).items[0]!.phrases).toHaveLength(2);
   expect((await listOf(await put({ phrases: [BOAT] }, moved.revision + 1))).items[0]!.phrases).toBeNull();
   /* the words beside it are the speaker's too */
-  expect((await put({ secondaryText: 'New words of theirs' }, moved.revision + 2)).status).toBe(409);
+  expect((await put({ secondaryText: BOAT }, moved.revision + 2)).status).toBe(409);
+  expect((await put({ secondaryText: 'New words nobody said' }, moved.revision + 2)).status).toBe(400);
   expect(await pressedOf(kim)).toEqual([PHRASES[1]]);
 });
 
@@ -245,4 +253,18 @@ it('added on one phone, then again on another that had read the line as the orga
   expect((await t.sql`SELECT count(*)::int AS n FROM inspirations`)[0]!.n).toBe(1);
   expect((await send(kim, 'DELETE', `/inspirations/${first.inspiration.id}`)).status).toBeLessThan(300);
   expect((await add(kim, { ...item, revision: 2 }, undefined, 2)).status).toBe(201);
+});
+
+it('pressed on a second phone, on a line held already, the light is what was pressed last, whichever way that phone asks', async () => {
+  const [owner, kim, lee] = [await person(), await person(), await person()]; const of = await program(owner, kim, lee);
+  const item = (await said(of, 0, [{ body: BOAT, phrases: PHRASES }])).items[0]!;
+  await add(kim, item, PHRASES[0]); await add(lee, item, PHRASES[0]);
+  /* it had not heard of the save: the same key */
+  expect((await add(kim, item, PHRASES[1])).status).toBeLessThan(300); expect(await pressedOf(kim)).toEqual([PHRASES[1]]);
+  /* it had read the line as rewritten: a new key */
+  await t.sql`UPDATE broadcast_items SET revision = 2`;
+  expect((await add(kim, { ...item, revision: 2 }, PHRASES[2])).status).toBeLessThan(300); expect(await pressedOf(kim)).toEqual([PHRASES[2]]);
+  /* added from there with no phrase at all, nothing goes out; and nobody else's moves */
+  await add(kim, { ...item, revision: 2 }); expect(await pressedOf(kim)).toEqual([PHRASES[2]]); expect(await pressedOf(lee)).toEqual([PHRASES[0]]);
+  expect((await t.sql`SELECT count(*)::int AS n FROM inspirations WHERE profile_id = ${kim.profile.id}`)[0]!.n).toBe(1);
 });

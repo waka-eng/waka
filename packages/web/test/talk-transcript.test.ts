@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * A TRANSCRIPT, AS TIMED LINES (goal `the-week-comes-home`, plan F3). Each
- * format the page takes gives the same seconds and words; no speaker's name
- * comes through; a file with no times is refused; a hostile file costs little.
+ * format the page takes gives the same seconds and words; the names over them
+ * tell people apart on the page, and none is in what is sent; a file with no times is refused; a hostile file costs little.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The reader is pure. Every word
  * and name here is invented, and the Tiro shapes are written by hand from its
@@ -10,15 +10,16 @@
  */
 import { expect, it } from 'vitest';
 
-import { isTranscript, readTalkTranscript, readTranscript, TranscriptTimesError } from '../src/lib/talk-transcript';
+import { isTranscript, linesToSend, readTalkTranscript, readTranscript, TranscriptTimesError, voiceOf } from '../src/lib/talk-transcript';
 
-const lines = (file: string) => readTranscript(file).lines;
+const lines = (file: string) => linesToSend(readTranscript(file), null).map(({ from, to, text }) => ({ from, to, text }));
+const said = (file: string) => readTranscript(file).lines.map((line) => [line.voice ?? null, line.text]);
 const plain = (file: string) => lines(file).map((line) => [line.from, line.text]);
 const NAMES = /하늘봄|Rowan|Speaker|화자/;
 
 it('Markdown with a time over each paragraph', () => {
   const file = '# 첫 강연\n\n**Participants**: Rowan Vale, 하늘봄\n\n### 00:12\n\n**Rowan Vale**: Small teams learn fast.\n**하늘봄**: 왜 그런가요?\n\n### 01:02:05\n\n**Rowan Vale:** Because they talk.\n---\n';
-  expect(plain(file)).toEqual([[12, 'Small teams learn fast. 왜 그런가요?'], [3725, 'Because they talk.']]);
+  expect(plain(file)).toEqual([[12, 'Small teams learn fast.'], [46, '왜 그런가요?'], [3725, 'Because they talk.']]);
 });
 it('Markdown with the name and the time together', () => {
   expect(plain('**[Rowan, 00:00]** Thanks for coming.\n\n**[하늘봄, 00:41]** 질문이 있어요.')).toEqual([[0, 'Thanks for coming.'], [41, '질문이 있어요.']]);
@@ -28,7 +29,8 @@ it('JSON with clock times: seconds from the first words, and when those were', (
     { uuid: 'b', timeFrom: '2027-01-24T01:04:10Z', timeTo: '2027-01-24T01:04:40Z', segments: [{ content: '두 번째 말', speaker: null }] },
     { uuid: 'a', timeFrom: '2027-01-24T01:03:27Z', timeTo: '2027-01-24T01:03:50Z', segments: [{ content: 'First words', speaker: { label: 'A', name: 'Rowan' } }, { content: '이어서', speaker: { label: 'B', name: '하늘봄' } }] },
     { uuid: 'c', timeFrom: null, timeTo: null, segments: [{ content: 'when?', speaker: null }] } ] });
-  expect(readTranscript(file)).toEqual({ firstSaidAt: Date.parse('2027-01-24T01:03:27Z'), lines: [{ from: 0, to: 23, text: 'First words 이어서' }, { from: 43, to: 73, text: '두 번째 말' }] });
+  expect(readTranscript(file).firstSaidAt).toBe(Date.parse('2027-01-24T01:03:27Z'));
+  expect(lines(file)).toEqual([{ from: 0, to: 19, text: 'First words' }, { from: 18, to: 23, text: '이어서' }, { from: 43, to: 73, text: '두 번째 말' }]);
 });
 it('JSON of the notes API, without what is masked', () => {
   const at = (s: string) => ({ timeFrom: `2027-01-24T01:00:${s}+00:00`, timeTo: null });
@@ -52,6 +54,29 @@ it('a short sentence with more under it is words, unless the file writes names t
 it('no speaker comes through, and a sentence with a colon in it does', () => {
   expect(plain('00:01 http://example.test is it\n00:09 What we learned after ten long years: start')[1]![1]).toBe('What we learned after ten long years: start');
   for (const label of ['Rowan: ', '**Rowan** : ', 'Rowan Vale: ', '화자 3: ', '하늘봄： ', '하늘봄：', '하늘봄:']) expect(JSON.stringify(lines(`00:01 ${label}말이에요\n`))).not.toMatch(NAMES);
+});
+it('tells people apart in every form that names them, and sends only whether it was the speaker', () => {
+  const both = [['Rowan', 'Start small.'], ['하늘봄', '왜 그런가요?'], ['Rowan', 'It is cheap.']];
+  for (const file of [
+    '### 00:12\n**Rowan**: Start small.\n**하늘봄**: 왜 그런가요?\n### 00:40\n**Rowan**: It is cheap.',
+    '**[Rowan, 00:00]** Start small.\n\n**[하늘봄, 00:20]** 왜 그런가요?\n\n**[Rowan, 00:41]** It is cheap.',
+    '[00:01] Rowan: Start small.\n[00:09] 하늘봄: 왜 그런가요?\n[00:12] Rowan: It is cheap.',
+    '00:01 Rowan\nStart small.\n00:09 하늘봄\n왜 그런가요?\n00:12 Rowan\nIt is cheap.',
+    'WEBVTT\n\n00:01.000 --> 00:08.000\n<v Rowan>Start small.</v><v 하늘봄>왜 그런가요?</v>\n\n00:09.000 --> 00:12.000\n<v.loud Rowan>It is cheap.</v>',
+    JSON.stringify({ paragraphs: [{ timeFrom: '2027-01-24T01:00:00Z', segments: [{ content: 'Start small.', speaker: { label: 'A', name: 'Rowan' } }, { content: '왜 그런가요?', speaker: '하늘봄' }] }, { timeFrom: '2027-01-24T01:00:40Z', diarizedSegments: [{ content: 'It is cheap.', speaker: { personName: 'Rowan' } }] }] }),
+  ]) {
+    expect(said(file), file.slice(0, 30)).toEqual(both);
+    const read = readTranscript(file), sent = linesToSend(read, voiceOf(read.voices, 'Rowan Vale'));
+    expect(sent.map((line) => line.bySpeaker)).toEqual([true, false, true]); expect(JSON.stringify(sent)).not.toMatch(/Rowan|하늘봄|voice/);
+  }
+  /* the dash of a second person, with no name: nobody knows whose */
+  expect(said('1\n00:00:01,000 --> 00:00:04,000\nRowan: Start small.\n- Why?')).toEqual([['Rowan', 'Start small.'], [null, 'Why?']]);
+  /* a colon here and there is a way of speaking */
+  expect(readTranscript('00:01 우리는 시작했어요.\n00:09 하나: 작게 해요.\n00:12 그게 다예요.').voices).toEqual([]);
+});
+it('takes a name for the speaker only when it can be nobody else', () => {
+  const voices = ['Rowan', '하늘봄', 'Rowan Kim'].map((name) => ({ name, first: '' }));
+  expect(voiceOf(voices, '하늘봄 대표')).toBe('하늘봄'); expect(voiceOf(voices, 'Rowan')).toBeNull(); expect(voiceOf(voices, '')).toBeNull(); expect(voiceOf(voices, 'Row')).toBeNull();
 });
 it('a line with no end does not last through a break', () => {
   expect(lines('00:00 짧은 말\n30:00 다시 시작해요')[0]!.to).toBeLessThan(40);

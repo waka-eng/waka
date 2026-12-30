@@ -31,7 +31,7 @@ import {
 import { getDb } from "../lib/db.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
 import { listSaveRequestId, recordBroadcastItemSaveInTx, standingListSave } from "../lib/broadcast-lists.js";
-import { phraseStands, squeezed } from "../lib/pressed-phrase.js";
+import { phraseStands, pressPhrase, squeezed } from "../lib/pressed-phrase.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
 import { readInItsTurn } from "../lib/brought-together.js";
@@ -197,6 +197,7 @@ export function registerCaptureRoutes(
     const { pressed, ...listed } = parsed.data.fromList ?? {} as Partial<NonNullable<typeof parsed.data.fromList>>;
     const reached = pressed && phraseStands(pressed, parsed.data.text) ? squeezed(pressed) : null;
 
+    let madeNow = false;
     const persistInspiration = () =>
       runInspirationSave(db, {
         profileId: target.profileId, requestId: parseInspirationSaveRequestId(c.req.header('Idempotency-Key')), operation: 'inspiration',
@@ -260,6 +261,7 @@ export function registerCaptureRoutes(
         .returning(inspirationSelection);
 
       if (!inserted) throw new Error("Failed to create inspiration");
+      madeNow = true;
       if(origin)await tx.insert(inspirationConversationOrigins).values({...origin,inspirationId:inserted.id});
       if (parsed.data.fromList) {
         await recordBroadcastItemSaveInTx(tx, {
@@ -355,6 +357,8 @@ export function registerCaptureRoutes(
     let persisted: Awaited<ReturnType<typeof persistInspiration>>;
     try {
       persisted = await persistInspiration();
+      /* Pressed on another phone, on a line they hold already: the save is the one they had, and the light moves to what was pressed last. */
+      if (!madeNow && reached && parsed.data.fromList && cohortsAvailable()) await pressPhrase(db, { profileId: target.profileId, itemId: parsed.data.fromList.itemId, phrase: reached });
     } catch (err) {
       if (err instanceof InspirationAttachmentError) return c.json({ error: err.message, code: err.code }, err.status);
       if (err instanceof GuestSaveLimitError) return c.json({ error: "Keep what you saved to save more.", code: "guest_save_limit" }, 429);

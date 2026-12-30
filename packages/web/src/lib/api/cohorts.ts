@@ -122,8 +122,8 @@ export async function uploadTalkRecording(groupId: string, momentId: string, sou
   await postJson(`${recordingPath(groupId, momentId)}/arrived`, {}, "Could not send the recording");
 }
 
-/** Or its transcript, as `lib/talk-transcript` read it: timed lines, no speakers. The speaker has agreed. */
-export function sendTalkTranscript(groupId: string, momentId: string, lines: Array<{ from: number; to: number; text: string }>, startedAt: string): Promise<unknown> {
+/** Or its transcript, as `lib/talk-transcript` read it: timed lines without names. The speaker has agreed. */
+export function sendTalkTranscript(groupId: string, momentId: string, lines: Array<{ from: number; to: number; text: string; bySpeaker?: boolean }>, startedAt: string): Promise<unknown> {
   return postJson(`${recordingPath(groupId, momentId)}/transcript`, { startedAt, lines, speakerSaidYes: true }, "Could not send the transcript");
 }
 

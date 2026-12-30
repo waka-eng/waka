@@ -20,7 +20,7 @@ import { TalkRecording } from '../src/components/TalkRecording';
 import { plainSound } from '../src/lib/talk-sound';
 import { instantOfWallTime } from '../src/lib/words';
 
-let host: HTMLDivElement, root: Root, calls: Array<[string, string, unknown]>, readable: boolean, words: string[] | null;
+let host: HTMLDivElement, root: Root, calls: Array<[string, string, unknown]>, readable: boolean, words: Array<{ text: string; bySpeaker: boolean | null }> | null;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host); calls = []; readable = true;
@@ -33,7 +33,7 @@ beforeEach(() => {
   }));
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-const open = (there = false) => act(async () => root.render(<MemoryRouter><TalkRecording cohortId="c" momentId="m" there={there} starts="2027-01-24T10:00" timezone="Asia/Seoul" locale="ko-KR" /></MemoryRouter>));
+const open = (there = false, speaker = '하늘봄 대표') => act(async () => root.render(<MemoryRouter><TalkRecording cohortId="c" momentId="m" there={there} starts="2027-01-24T10:00" speaker={speaker} timezone="Asia/Seoul" locale="ko-KR" /></MemoryRouter>));
 const $ = <T extends HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
 const choose = () => act(async () => {
@@ -82,8 +82,24 @@ it('a transcript goes in the same field, after the same yes, without who said it
   const send = $<HTMLButtonElement>('[data-act="recording-send"]');
   expect(send.disabled).toBe(true);
   await act(async () => $('[data-act="speaker-yes"]').click()); await act(async () => send.click()); await settle();
-  expect(calls).toEqual([['POST', '/api/groups/c/moments/m/recording/transcript', { startedAt: '2027-01-24T01:03:27.000Z', speakerSaidYes: true, lines: [{ from: 12, to: 46, text: '작게 시작해요.' }] }]]);
+  expect(calls).toEqual([['POST', '/api/groups/c/moments/m/recording/transcript', { startedAt: '2027-01-24T01:03:27.000Z', speakerSaidYes: true, lines: [{ from: 12, to: 46, text: '작게 시작해요.', bySpeaker: true }] }]]);
   expect($('[data-recording]').dataset.recording).toBe('in');
+});
+it('the organizer says which voice is the speaker, and no name goes with the words', async () => {
+  await open(false, ''); await chooseText('00:01 Speaker 1\n작은 배로 시작했어요.\n00:30 Speaker 2\n얼마나 걸렸어요?\n00:40 Speaker 1\n일 년이요.\n'); await settle();
+  const send = $<HTMLButtonElement>('[data-act="recording-send"]'), who = $<HTMLSelectElement>('[data-act="speaker-voice"]');
+  await act(async () => $('[data-act="speaker-yes"]').click()); expect(send.disabled).toBe(true);
+  expect([...who.options].map((one) => one.textContent)).toEqual(['연사 고르기', 'Speaker 1: 작은 배로 시작했어요.', 'Speaker 2: 얼마나 걸렸어요?']);
+  await act(async () => { who.value = 'Speaker 1'; who.dispatchEvent(new Event('change', { bubbles: true })); });
+  await act(async () => send.click()); await settle();
+  expect((calls[0]![2] as { lines: Array<{ bySpeaker: boolean }> }).lines.map((line) => line.bySpeaker)).toEqual([true, false, true]);
+  expect(JSON.stringify(calls)).not.toContain('Speaker 1');
+});
+it('one that names nobody says so, and goes without a guess', async () => {
+  await open(); await chooseText('00:01 작은 배로 시작했어요.\n00:30 얼마나 걸렸어요?\n'); await settle();
+  expect(host.querySelector('[data-act="speaker-voice"]')).toBeNull(); expect(host.textContent).toContain('누가 한 말인지');
+  await act(async () => $('[data-act="speaker-yes"]').click()); await act(async () => $('[data-act="recording-send"]').click()); await settle();
+  expect(JSON.stringify(calls)).not.toContain('bySpeaker');
 });
 it('one with no times is refused when it is chosen; one that says its own clock fills the time in', async () => {
   await open(); await chooseText('그냥 글이에요.', 'talk.txt'); await settle();
@@ -111,7 +127,7 @@ it('a wall time may carry seconds', () => {
 it('leads to choosing its words only while they can be read', async () => {
   await open(true); await settle();
   expect(host.querySelector('[data-act="choose-words"]')).toBeNull();
-  await act(async () => root.unmount()); root = createRoot(host); words = ['작게 시작해요.'];
+  await act(async () => root.unmount()); root = createRoot(host); words = [{ text: '작게 시작해요.', bySpeaker: true }];
   await open(true); await settle();
   expect($<HTMLAnchorElement>('[data-act="choose-words"]').getAttribute('href')).toBe('/cohort-console/c/c/lists?talk=m');
 });

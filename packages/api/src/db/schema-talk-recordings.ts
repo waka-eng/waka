@@ -13,7 +13,7 @@
  * speaker, until `expiresAt`; no sound is ever stored.
  */
 import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { groupMoments } from './schema-cohorts';
 import { groups } from './schema-groups';
@@ -41,6 +41,8 @@ export const talkTranscriptLines = pgTable('talk_transcript_lines', {
   fromSecond: integer('from_second').notNull(),
   toSecond: integer('to_second').notNull(),
   text: text('text').notNull(),
+  /** Whether the talk's speaker said it, where the file told people apart; null where it did not. Nobody else is told apart, and no name is kept. */
+  bySpeaker: boolean('by_speaker'),
 }, (table) => ({ pk: primaryKey({ name: 'talk_transcript_lines_pk', columns: [table.groupMomentId, table.position] }) }));
 
 export const talkPassages = pgTable('talk_passages', {

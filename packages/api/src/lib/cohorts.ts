@@ -38,6 +38,7 @@ import { whoseMoments } from './cohort-groupings.js';
 import { COHORT_NOTICE_VERSION, cohortNotice } from './cohort-notice.js';
 import { recordPutIn, recordTakenOut } from './cohort-sharing-record.js';
 import { shownInCohort, type ShownSave } from './cohort-shown.js';
+import { takeBackWhatWasSaid } from './broadcast-lists.js';
 import { leavePods } from './pods.js';
 import type { SupportedLocale } from './locales.js';
 
@@ -253,8 +254,10 @@ export async function replaceMoments(db: Db, groupId: string, asked: MomentInput
       const held = await tx.selectDistinct({ id: groupInspirations.groupMomentId }).from(groupInspirations)
         .where(and(eq(groupInspirations.groupId, groupId), inArray(groupInspirations.groupMomentId, dropped)));
       if (held.length) return { ok: false as const, reason: 'moment_has_saves' as const, ids: held.map((row) => row.id!) };
-      /* its recording goes, as it went with the row, and any shared list linked to it detaches cleanly */
+      /* its recording goes, as it went with the row, with every line chosen from it, as when a speaker takes
+         them back; any shared list linked to it detaches cleanly */
       await tx.delete(talkRecordings).where(and(eq(talkRecordings.groupId, groupId), inArray(talkRecordings.groupMomentId, dropped)));
+      for (const momentId of dropped) await takeBackWhatWasSaid(tx, { groupId, momentId });
       await tx.update(broadcastLists).set({ groupMomentId: null, updatedAt: new Date() })
         .where(and(eq(broadcastLists.groupId, groupId), inArray(broadcastLists.groupMomentId, dropped)));
       await tx.update(groupMoments).set({ removedAt: new Date(), transcriptStatus: 'none', updatedAt: new Date() })

@@ -104,7 +104,7 @@ const recordingSchema = z.object({ startedAt: z.string().datetime(), seconds: z.
 /** The same yes. Timed lines only: a speaker's name has nowhere to go in it, and is refused. */
 const second = z.number().int().min(0).max(TALK_MAX_SECONDS + 60);
 const transcriptSchema = z.object({ startedAt: z.string().datetime(), speakerSaidYes: z.literal(true),
-  lines: z.array(z.object({ from: second, to: second, text: z.string().trim().min(1).max(TRANSCRIPT_LINE_MAX_CHARS) }).strict()).min(1).max(TRANSCRIPT_MAX_LINES) }).strict()
+  lines: z.array(z.object({ from: second, to: second, text: z.string().trim().min(1).max(TRANSCRIPT_LINE_MAX_CHARS), bySpeaker: z.boolean().optional() }).strict()).min(1).max(TRANSCRIPT_MAX_LINES) }).strict()
   .refine((body) => transcriptFits(body.lines));
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 /** The week's teams, buses and tours: a kind and a label, and nowhere to put a name. No two of a kind are called the same. */
@@ -568,7 +568,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
       sourceKind: body.sourceKind,
       items: body.items,
     });
-    if (!created.ok) return c.json({ error: 'Invalid talk for this cohort' }, 400);
+    if (!created.ok) return c.json({ error: created.reason === 'invalid_moment' ? 'Invalid talk for this cohort' : 'The speaker did not say this in the talk', code: created.reason }, 400);
     return c.json({ list: created.list }, 201);
   });
 
@@ -588,12 +588,14 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
       groupMomentId: body.groupMomentId,
       items: body.items,
       speakerYes: body.speakerYes,
+      speakerSelf: body.speakerSelf,
     });
     if (!updated.ok) {
       if (updated.reason === 'not_found') return c.json(NOT_FOUND, 404);
       if (updated.reason === 'conflict' || updated.reason === 'archived') {
         return c.json({ error: updated.reason === 'archived' ? 'List has been taken down' : 'List has changed', code: updated.reason }, 409);
       }
+      if (updated.reason === 'speaker_self') return c.json({ error: 'Nobody has said the speaker said this', code: 'speaker_self' }, 409);
       if (updated.reason === 'speaker_yes') return c.json({ error: 'The speaker has not said yes to this', code: 'speaker_yes' }, 409);
       return c.json({ error: 'Invalid list update', code: updated.reason }, 400);
     }
@@ -612,6 +614,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
       listId: listId.data,
       expectedRevision: body.expectedRevision,
       speakerYes: body.speakerYes,
+      speakerSelf: body.speakerSelf,
     });
     if (!result.ok) {
       if (result.reason === 'not_found') return c.json(NOT_FOUND, 404);
