@@ -52,7 +52,7 @@ const said = () => bubble()?.querySelector('.jar-char-bubble-reading')?.textCont
 const acts = () => [...(bubble()?.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-acts button') ?? [])];
 const press = async (words: string) => {
   const found = [...world.container.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent === words);
-  expect(found, `no "${words}" to press`).toBeDefined(); await act(async () => found!.click());
+  expect(found, `no "${words}" to press`).toBeDefined(); await act(async () => { found!.click(); await vi.dynamicImportSettled(); });
 };
 async function wait(ms: number) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
 async function arrive() { world = await mountWorld(FACTS); for (let turn = 0; turn < 20; turn += 1) { await world.step(10); await wait(200); } }

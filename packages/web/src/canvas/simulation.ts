@@ -4906,7 +4906,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       ctx!.globalAlpha = 1;
       ctx!.globalCompositeOperation = "source-over";
       if (!drewGlow) glowLayer.idle();
-      if (!drewBody) { creatureLayer.idle(); companion.heldAs = ""; }
+      if (!drewBody) creatureLayer.idle();
+      if (!drewBody) companion.heldAs = "";
     }
 
     /** Camera-following DOM: the volume and the HQ both ride at 1x. */
