@@ -21,7 +21,7 @@ import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('./db.js', () => ({ getDb: () => state.db }));
 import { createInspirationsRoutes } from '../routes/inspirations.js';
-import { chargeCohortSpend, spendMonth } from './cohort-spend.js';
+import { chargeCohortSpend, cohortSpendStep, spendMonth } from './cohort-spend.js';
 import type { AuthEnv } from './middleware.js';
 import { COHORT_MODEL_CEILING_USD, COHORT_SPEND_RECHECK_MS } from './model-budget.js';
 import { UNPRICED_REQUEST_MICROS } from './model-spend-meter.js';
@@ -148,6 +148,19 @@ it('says once when the cohort passes half, and once at four fifths; charges at t
   await chargeCohortSpend(t.db as never, members[0]!.profileId, tenth, now);
   expect(alerts()).toHaveLength(2);
   for (const who of members) expect(lines.join('')).not.toContain(who.accountId);
+});
+
+it('tells the organizer how far the month is, as a step: nothing under half, and nobody else\'s program', async () => {
+  const jimin = await person('지민'), other = await person('Outside');
+  const group = await cohort(jimin), another = await cohort(other), now = new Date();
+  const steps: unknown[] = [];
+  for (const share of [0.49, 0.02, 0.3, 0.2]) {
+    await chargeCohortSpend(t.db as never, jimin.profileId, Math.round(micros(COHORT_MODEL_CEILING_USD.cohort) * share), now);
+    steps.push(await cohortSpendStep(t.db as never, group, now));
+  }
+  expect(steps).toEqual([null, 'half', 'most', 'all']);
+  expect(await cohortSpendStep(t.db as never, another, now)).toBeNull();
+  expect(await cohortSpendStep(t.db as never, group, new Date(now.getTime() + 40 * 86_400_000)), 'a new month starts empty').toBeNull();
 });
 
 it('erasing an account keeps the cohort\'s total and forgets whose it was', async () => {
