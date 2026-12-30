@@ -104,7 +104,8 @@ trying again.
 2. **Open `<the site>/cohort-console`.** You see **프로그램 만들기**. If it says
    "운영진만 볼 수 있어요" instead, the lines under it say which address you came in
    with and what is missing. Send that screen to the operator: each line has its
-   answer in `the-week-runbook.md`, "The one switch".
+   answer in `the-week-runbook.md`, "The one switch". (Before the third release there are
+   no such lines, and an address that is not on the admin list opens WAKA's home.)
 3. **Make the program.** Name: `WAKA 첫 모임`, or whatever they call the day. Not a
    date: it stands on their home beside 내 영감, and a date there reads as a calendar
    (seen on the walk of 2026-12-30). 시간대: `Asia/Seoul`. You land on the
@@ -218,7 +219,7 @@ own, write it down.
 | "지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요." | No network. Press again when it is back. |
 | "지금은 새로 만날 사람이 없어요." (console) | True, not a fault: nobody has made public something a second person shares. |
 | "지금은 새 계정을 더 만들 수 없어요." | The hour's limit on new accounts. Call the operator; do not retry with another address. |
-| WAKA's home opens instead of the console | Your address is not on the admin list. Call the operator. |
+| WAKA's home opens instead of the console, or it says "운영진만 볼 수 있어요" | Your address is not on one of the two lists, or the switch is off. Call the operator. |
 | 숫자 shows no 저장 | Fewer than five are in the program. Nothing is wrong: it shows no numbers about four people or fewer. |
 | They cannot sign in | Google, in Safari or Chrome. Do not make a password account to save time. |
 | The light over the bar stays, with the network on | Leave WAKA open and go on: **a save that waits never stops the next one.** It tries again by itself, at most five minutes apart; leaving WAKA and coming back makes it try at once. Do not sign out, clear the browser or delete the app: it is only on this phone. Still there after ten minutes: write it down as a possible lost save, take a photo of the screen with their yes, and call the operator. |
