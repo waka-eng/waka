@@ -188,6 +188,13 @@ per finished request, so a worker that dies midway is not counted. The ceilings
 cover members of a cohort while `WAKA_COHORTS` is on; an account in no cohort
 has no dollar ceiling, only the hourly limits.
 
+What people see then. A student's home says "WAKA가 잠시 쉬고 있어요. 저장한 건 모두 여기 있어요." where it
+would say that it is still reading; thoughts already written stay and come first. In a chat: "지금은
+WAKA가 쉬고 있어요. 쓴 말은 여기 그대로 있어요. 다시 깨어나면 이어서 답할게요." It does answer, within the hour
+after the ceiling is raised or the month turns. Neither says why. Somebody who writes that they
+want to die, or are being hurt, is answered at once all the same. The organizer sees on the
+program's page that half, most or all of the month is used: never an amount, never about one person.
+
 **One person's hour.** About ten saves an hour are answered as they come
 (`MODEL_BUDGET_JOBS_PER_ACCOUNT`, 60 jobs; a save starts six or seven). Past that everything is
 kept, and what WAKA says about it waits until the hour frees. The last ten of the

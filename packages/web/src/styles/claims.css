@@ -10232,6 +10232,969 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-bring-foot > span { margin-inline-start: auto; display: flex; align-items: center; gap: var(--sp-4); }
 .jar-inspiration-composer .waka-note-bar-state button[data-note-apart] { min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-8)); font-size: var(--t-ui); }
 
+/* Desktop-first visual Admin Dashboard (`/admin*`, semantic tokens from `system.css`) */
+.waka-adm-shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100dvh;
+  width: 100%;
+  background:
+    radial-gradient(960px 440px at 85% -6%, color-mix(in srgb, var(--adm-blue) 8%, transparent), transparent 65%),
+    radial-gradient(720px 440px at 14% 106%, color-mix(in srgb, var(--adm-violet) 6%, transparent), transparent 60%),
+    var(--adm-bg);
+  color: var(--adm-ink);
+  font-family: var(--waka-face);
+  box-sizing: border-box;
+}
+.waka-adm-rail {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-20);
+  padding: var(--sp-22) var(--sp-16) var(--sp-18);
+  background: var(--adm-rail);
+  border-right: 1px solid var(--adm-border);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.waka-adm-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: 0 var(--sp-8);
+}
+.waka-adm-brand-left { display: flex; align-items: center; gap: var(--sp-10); }
+.waka-adm-orb {
+  width: var(--sp-22);
+  height: var(--sp-22);
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, var(--adm-blue-light) 0%, var(--adm-blue) 48%, var(--adm-indigo) 100%);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--adm-blue) 35%, transparent);
+  flex: none;
+}
+.waka-adm-wordmark {
+  font-size: var(--t-lead);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: var(--adm-ink);
+}
+.waka-adm-tag {
+  font-size: var(--t-meta);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: var(--sp-2) var(--sp-8);
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--adm-blue) 28%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 10%, transparent);
+  color: var(--adm-blue);
+}
+.waka-adm-pulse {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-12);
+  border-radius: var(--sp-12);
+  border: 1px solid color-mix(in srgb, var(--adm-emerald) 24%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 8%, transparent);
+  color: var(--adm-emerald);
+  font-size: var(--t-ui);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.waka-adm-pulse--look {
+  border-color: color-mix(in srgb, var(--adm-rose) 36%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 11%, transparent);
+  color: var(--adm-rose);
+}
+.waka-adm-pulse-dot {
+  width: var(--sp-8);
+  height: var(--sp-8);
+  border-radius: 50%;
+  background: var(--adm-emerald);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--adm-emerald) 75%, transparent);
+  flex: none;
+}
+.waka-adm-pulse--look .waka-adm-pulse-dot {
+  background: var(--adm-rose);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--adm-rose) 80%, transparent);
+}
+.waka-adm-rail-group { display: grid; gap: var(--sp-6); }
+.waka-adm-rail-label {
+  padding: 0 var(--sp-10);
+  font-size: var(--t-meta);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--adm-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.waka-adm-nav { display: grid; gap: var(--sp-4); }
+.waka-adm-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  width: 100%;
+  padding: var(--sp-10) var(--sp-12);
+  border-radius: var(--sp-12);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--adm-ink-soft);
+  text-decoration: none;
+  text-align: left;
+  font-family: inherit;
+  font-size: var(--t-ui);
+  line-height: 1.35;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background 160ms var(--ease-settle), border-color 160ms var(--ease-settle), color 160ms var(--ease-settle);
+}
+.waka-adm-nav-link--active {
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
+  border-color: color-mix(in srgb, var(--adm-blue) 30%, transparent);
+  color: var(--adm-blue);
+  font-weight: 500;
+}
+.waka-adm-btn:focus-visible,
+.waka-adm-nav-link:focus-visible,
+.waka-adm-chip:focus-visible,
+.waka-adm-bucket:focus-visible,
+.waka-adm-grip:focus-visible,
+.waka-adm-pulse:focus-visible,
+.waka-adm-back:focus-visible,
+.waka-adm-select:focus-visible {
+  outline: 2px solid var(--adm-blue);
+  outline-offset: 2px;
+}
+.waka-adm-nav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waka-adm-badge {
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+  padding: var(--sp-2) var(--sp-8);
+  border-radius: var(--r-pill);
+  background: var(--adm-border);
+  color: var(--adm-ink-soft);
+  flex: none;
+}
+.waka-adm-rail-foot {
+  margin-top: auto;
+  padding-top: var(--sp-14);
+  border-top: 1px solid var(--adm-border);
+}
+.waka-adm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-10);
+  border-radius: var(--sp-10);
+  color: var(--adm-muted);
+  text-decoration: none;
+  font-size: var(--t-ui);
+}
+.waka-adm-main {
+  min-width: 0;
+  width: 100%;
+  max-width: 1460px;
+  margin: 0 auto;
+  padding: var(--sp-28) var(--sp-36) var(--sp-56);
+  display: grid;
+  align-content: start;
+  gap: var(--sp-24);
+  box-sizing: border-box;
+  overflow-x: clip;
+}
+.waka-adm-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-16);
+}
+.waka-adm-title {
+  margin: 0;
+  font-size: var(--t-reading);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--adm-ink);
+}
+.waka-adm-sub {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--t-ui);
+  color: var(--adm-muted);
+  line-height: 1.45;
+}
+.waka-adm-fresh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-6) var(--sp-12);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--adm-border-strong);
+  background: var(--adm-card);
+  color: var(--adm-ink-soft);
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }
+.waka-adm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-8);
+  min-height: var(--sp-36);
+  padding: var(--sp-8) var(--sp-14);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--adm-border-strong);
+  background: var(--adm-card-elev);
+  color: var(--adm-ink);
+  font-family: inherit;
+  font-size: var(--t-ui);
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: background 160ms var(--ease-settle), border-color 160ms var(--ease-settle);
+}
+.waka-adm-btn:disabled { opacity: 0.36; cursor: default; }
+.waka-adm-btn--primary {
+  background: var(--adm-blue);
+  border-color: var(--adm-blue);
+  color: var(--adm-bg);
+  font-weight: 500;
+}
+.waka-adm-btn--danger {
+  border-color: color-mix(in srgb, var(--adm-rose) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 14%, transparent);
+  color: var(--adm-rose);
+}
+.waka-adm-btn--alert {
+  border-color: color-mix(in srgb, var(--adm-rose) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 14%, transparent);
+  color: var(--adm-rose);
+}
+.waka-adm-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--adm-muted);
+}
+
+/* Bento Grid & Semantic Cards */
+.waka-adm-sections { display: grid; gap: var(--sp-28); }
+.waka-adm-section { display: grid; gap: var(--sp-14); }
+.waka-adm-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  padding-bottom: var(--sp-8);
+  border-bottom: 1px solid var(--adm-border);
+}
+.waka-adm-section-title {
+  margin: 0;
+  font-size: var(--t-ui);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--adm-ink);
+}
+.waka-adm-fresh {
+  font-size: var(--t-meta);
+  color: var(--adm-muted);
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-fresh--live {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-2) var(--sp-10);
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--adm-emerald) 30%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 10%, transparent);
+  color: var(--adm-emerald);
+}
+.waka-adm-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-16);
+  border-radius: var(--sp-14);
+  border: 1px solid color-mix(in srgb, var(--adm-rose) 38%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 10%, transparent);
+}
+.waka-adm-alert-text {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--t-ui);
+  color: var(--adm-rose);
+  font-weight: 500;
+}
+.waka-adm-inline-alert {
+  margin: 0;
+  font-size: var(--t-ui);
+  color: var(--adm-rose);
+  font-weight: 500;
+}
+.waka-adm-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-16); }
+.waka-adm-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-16); }
+.waka-adm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-16); }
+.waka-adm-stack { display: grid; gap: var(--sp-16); }
+.waka-adm-stack-sm { display: grid; gap: var(--sp-10); }
+.waka-adm-divider { height: 1px; background: var(--adm-border); margin: var(--sp-2) 0; }
+.waka-adm-kpi-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8); }
+.waka-adm-kpi-unit { font-size: var(--t-meta); color: var(--adm-muted); font-variant-numeric: tabular-nums; }
+.waka-adm-spend-item { display: grid; gap: var(--sp-4); }
+.waka-adm-spend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waka-adm-status-chips { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.waka-adm-trend-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.waka-adm-dot {
+  display: inline-block;
+  width: var(--sp-8);
+  height: var(--sp-8);
+  border-radius: 50%;
+  margin-right: var(--sp-6);
+  vertical-align: middle;
+  flex: none;
+}
+.waka-adm-dot--blue { background: var(--adm-blue); }
+.waka-adm-dot--emerald { background: var(--adm-emerald); }
+.waka-adm-dot--amber { background: var(--adm-amber); }
+.waka-adm-dot--violet { background: var(--adm-violet); }
+.waka-adm-dot--cyan { background: var(--adm-cyan); }
+.waka-adm-dot--rose { background: var(--adm-rose); }
+.waka-adm-dot--silver { background: var(--adm-muted); }
+.waka-adm-card {
+  position: relative;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--adm-ink) 2%, transparent) 0%, transparent 100%), var(--adm-card);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--sp-16);
+  padding: var(--sp-18) var(--sp-20);
+  display: grid;
+  align-content: start;
+  gap: var(--sp-14);
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+}
+.waka-adm-card--blue { border-top: 3px solid var(--adm-blue); }
+.waka-adm-card--emerald { border-top: 3px solid var(--adm-emerald); }
+.waka-adm-card--amber { border-top: 3px solid var(--adm-amber); }
+.waka-adm-card--violet { border-top: 3px solid var(--adm-violet); }
+.waka-adm-card--cyan { border-top: 3px solid var(--adm-cyan); }
+.waka-adm-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.waka-adm-card-title {
+  margin: 0;
+  font-size: var(--t-meta);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--adm-ink-soft);
+}
+.waka-adm-card-meta {
+  font-size: var(--t-meta);
+  color: var(--adm-muted);
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-14); }
+.waka-adm-well {
+  padding: var(--sp-14) var(--sp-16);
+  border-radius: var(--sp-12);
+  background: var(--adm-card-elev);
+  border: 1px solid var(--adm-border);
+  display: grid;
+  gap: var(--sp-10);
+  min-width: 0;
+}
+.waka-adm-kpi-num {
+  font-size: var(--t-reading);
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--adm-ink);
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-kpi-num--blue { color: var(--adm-blue); }
+.waka-adm-kpi-num--emerald { color: var(--adm-emerald); }
+.waka-adm-kpi-num--amber { color: var(--adm-amber); }
+.waka-adm-kpi-num--violet { color: var(--adm-violet); }
+.waka-adm-kpi-num--cyan { color: var(--adm-cyan); }
+.waka-adm-kpi-num--rose { color: var(--adm-rose); }
+.waka-adm-kpi-label { font-size: var(--t-meta); color: var(--adm-muted); }
+.waka-adm-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  font-size: var(--t-ui);
+}
+.waka-adm-kv-label { color: var(--adm-muted); }
+.waka-adm-kv-val { color: var(--adm-ink); font-variant-numeric: tabular-nums; font-weight: 500; }
+.waka-adm-val--emerald { color: var(--adm-emerald); font-weight: 500; }
+.waka-adm-val--amber { color: var(--adm-amber); font-weight: 500; }
+.waka-adm-val--rose { color: var(--adm-rose); font-weight: 500; }
+.waka-adm-val--cyan { color: var(--adm-cyan); font-weight: 500; }
+
+/* Semantic Pills */
+.waka-adm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  padding: var(--sp-2) var(--sp-10);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--adm-border-strong);
+  background: color-mix(in srgb, var(--adm-slate) 10%, transparent);
+  color: var(--adm-ink-soft);
+  font-size: var(--t-meta);
+  white-space: nowrap;
+}
+.waka-adm-pill--warm,
+.waka-adm-pill--amber {
+  border-color: color-mix(in srgb, var(--adm-amber) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-amber) 12%, transparent);
+  color: var(--adm-amber);
+}
+.waka-adm-pill--ok,
+.waka-adm-pill--emerald {
+  border-color: color-mix(in srgb, var(--adm-emerald) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 12%, transparent);
+  color: var(--adm-emerald);
+}
+.waka-adm-pill--blue {
+  border-color: color-mix(in srgb, var(--adm-blue) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 12%, transparent);
+  color: var(--adm-blue);
+}
+.waka-adm-pill--violet {
+  border-color: color-mix(in srgb, var(--adm-violet) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 12%, transparent);
+  color: var(--adm-violet);
+}
+.waka-adm-pill--cyan {
+  border-color: color-mix(in srgb, var(--adm-cyan) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-cyan) 12%, transparent);
+  color: var(--adm-cyan);
+}
+.waka-adm-pill--rose {
+  border-color: color-mix(in srgb, var(--adm-rose) 38%, transparent);
+  background: color-mix(in srgb, var(--adm-rose) 13%, transparent);
+  color: var(--adm-rose);
+}
+.waka-adm-pill--silver {
+  border-color: var(--adm-border-strong);
+  background: color-mix(in srgb, var(--adm-slate) 10%, transparent);
+  color: var(--adm-ink-soft);
+}
+
+/* Visual Meters, Funnels, Whiskers, Segmented Bars */
+.waka-adm-track {
+  position: relative;
+  height: var(--sp-10);
+  border-radius: var(--r-pill);
+  background: var(--adm-border);
+}
+.waka-adm-track--labeled { margin-top: var(--sp-18); }
+.waka-adm-track--tall { height: var(--sp-16); border-radius: var(--sp-8); }
+.waka-adm-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--adm-blue) 72%, transparent), var(--adm-blue));
+}
+.waka-adm-fill--blue { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-blue) 65%, transparent), var(--adm-blue)); }
+.waka-adm-fill--emerald { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-emerald) 65%, transparent), var(--adm-emerald)); }
+.waka-adm-fill--amber { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-amber) 65%, transparent), var(--adm-amber)); }
+.waka-adm-fill--violet { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-violet) 65%, transparent), var(--adm-violet)); }
+.waka-adm-fill--cyan { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-cyan) 65%, transparent), var(--adm-cyan)); }
+.waka-adm-fill--rose { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-rose) 68%, transparent), var(--adm-rose)); }
+.waka-adm-fill--silver { background: linear-gradient(90deg, color-mix(in srgb, var(--adm-slate) 45%, transparent), color-mix(in srgb, var(--adm-ink-soft) 80%, transparent)); }
+.waka-adm-gate-tick {
+  position: absolute;
+  top: calc(-1 * var(--sp-4));
+  bottom: calc(-1 * var(--sp-4));
+  width: var(--sp-2);
+  border-radius: var(--sp-2);
+  background: var(--adm-ink-soft);
+}
+.waka-adm-gate-label {
+  position: absolute;
+  top: calc(-1 * var(--sp-18));
+  transform: translateX(-50%);
+  font-size: var(--t-meta);
+  color: var(--adm-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-whisker-track { position: relative; height: var(--sp-16); display: flex; align-items: center; }
+.waka-adm-whisker-rail { width: 100%; height: var(--sp-4); border-radius: var(--r-pill); background: color-mix(in srgb, var(--adm-slate) 16%, transparent); }
+.waka-adm-whisker-span { position: absolute; height: var(--sp-4); border-radius: var(--r-pill); background: linear-gradient(90deg, var(--adm-blue), var(--adm-cyan)); }
+.waka-adm-whisker-dot { position: absolute; width: var(--sp-10); height: var(--sp-10); border-radius: 50%; background: var(--adm-blue); box-shadow: 0 0 8px color-mix(in srgb, var(--adm-blue) 55%, transparent); transform: translateX(-50%); }
+.waka-adm-whisker-p90 { position: absolute; width: var(--sp-2); height: var(--sp-10); border-radius: var(--sp-2); background: var(--adm-cyan); transform: translateX(-50%); }
+.waka-adm-funnel-row {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr) minmax(88px, auto);
+  align-items: center;
+  gap: var(--sp-12);
+  font-size: var(--t-ui);
+}
+.waka-adm-funnel-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--adm-ink); font-weight: 500; }
+.waka-adm-seg-bar {
+  display: flex;
+  height: var(--sp-20);
+  border-radius: var(--sp-8);
+  overflow: hidden;
+  gap: var(--sp-2);
+  background: color-mix(in srgb, var(--adm-slate) 12%, transparent);
+}
+.waka-adm-seg-true { background: var(--adm-emerald); }
+.waka-adm-seg-partly { background: var(--adm-amber); }
+.waka-adm-seg-not { background: var(--adm-rose); }
+.waka-adm-seg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  margin-top: var(--sp-6);
+  font-size: var(--t-ui);
+  color: var(--adm-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-trend-box { width: 100%; height: 210px; min-width: 0; }
+.waka-adm-chart-mini { width: 100%; height: 84px; min-width: 0; }
+.waka-adm-layer-row {
+  display: grid;
+  grid-template-columns: minmax(156px, 1.38fr) minmax(80px, 1fr) minmax(104px, auto);
+  align-items: center;
+  gap: var(--sp-12);
+  font-size: var(--t-ui);
+}
+
+/* Programs Matrix Table */
+.waka-adm-table-wrap { width: 100%; overflow-x: auto; }
+.waka-adm-table { width: 100%; border-collapse: collapse; font-size: var(--t-ui); }
+.waka-adm-table th {
+  text-align: left;
+  font-size: var(--t-meta);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--adm-muted);
+  padding: 0 var(--sp-8) var(--sp-10);
+  border-bottom: 1px solid var(--adm-border);
+  line-height: 1.25;
+}
+.waka-adm-table td {
+  padding: var(--sp-12) var(--sp-8);
+  border-bottom: 1px solid color-mix(in srgb, var(--adm-slate) 9%, transparent);
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-table th:first-child,
+.waka-adm-table td:first-child {
+  min-width: 156px;
+  white-space: nowrap;
+}
+.waka-adm-th-sub {
+  display: block;
+  margin-top: var(--sp-2);
+  font-size: var(--t-meta);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--adm-emerald);
+}
+.waka-adm-table tr:last-child td { border-bottom: 0; }
+.waka-adm-mini-bar {
+  width: var(--sp-64);
+  height: var(--sp-4);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--adm-slate) 16%, transparent);
+  margin-top: var(--sp-4);
+  overflow: hidden;
+}
+.waka-adm-mini-fill { height: 100%; border-radius: inherit; background: var(--adm-blue); }
+.waka-adm-mini-fill--emerald { background: var(--adm-emerald); }
+
+/* People & Cohorts Placement Studio */
+.waka-adm-buckets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: var(--sp-12);
+}
+.waka-adm-bucket {
+  position: relative;
+  display: grid;
+  gap: var(--sp-8);
+  padding: var(--sp-14) var(--sp-16);
+  border-radius: var(--sp-14);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  color: var(--adm-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms var(--ease-settle), background 160ms var(--ease-settle), box-shadow 160ms var(--ease-settle);
+}
+.waka-adm-bucket--active {
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 10%, transparent);
+}
+.waka-adm-bucket--drop {
+  border-color: var(--adm-blue);
+  background: color-mix(in srgb, var(--adm-blue) 18%, transparent);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--adm-blue) 24%, transparent);
+}
+.waka-adm-bucket-name { font-size: var(--t-body); font-weight: 500; color: var(--adm-ink); }
+.waka-adm-bucket-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  font-size: var(--t-meta);
+  color: var(--adm-muted);
+  font-variant-numeric: tabular-nums;
+}
+.waka-adm-mono { font-family: var(--font-mono); font-size: var(--t-meta); }
+.waka-adm-drop-badge {
+  position: absolute;
+  top: var(--sp-10);
+  right: var(--sp-10);
+  padding: var(--sp-2) var(--sp-8);
+  border-radius: var(--r-pill);
+  background: var(--adm-blue);
+  color: var(--adm-bg);
+  font-size: var(--t-meta);
+  font-weight: 500;
+}
+.waka-adm-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(360px, 1fr);
+  gap: var(--sp-18);
+  align-items: start;
+}
+.waka-adm-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 580px;
+  max-height: calc(100dvh - 240px);
+  border-radius: var(--sp-16);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.waka-adm-pane--drop {
+  border-color: var(--adm-blue);
+  box-shadow: 0 0 36px color-mix(in srgb, var(--adm-blue) 20%, transparent);
+}
+.waka-adm-drop-veil {
+  position: absolute;
+  inset: var(--sp-12);
+  z-index: 20;
+  border-radius: var(--sp-12);
+  border: 2px dashed var(--adm-blue);
+  background: color-mix(in srgb, var(--adm-bg) 88%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-6);
+  pointer-events: none;
+  text-align: center;
+  padding: var(--sp-20);
+}
+.waka-adm-pane-head {
+  padding: var(--sp-16) var(--sp-18) var(--sp-14);
+  border-bottom: 1px solid var(--adm-border);
+  display: grid;
+  gap: var(--sp-12);
+  background: color-mix(in srgb, var(--adm-ink) 1.5%, transparent);
+}
+.waka-adm-pane-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+}
+.waka-adm-input {
+  width: 100%;
+  min-height: var(--sp-40);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--sp-10);
+  border: 1px solid var(--adm-border-strong);
+  background: var(--adm-bg);
+  color: var(--adm-ink);
+  font-family: inherit;
+  font-size: var(--t-ui);
+  box-sizing: border-box;
+}
+.waka-adm-input:focus { border-color: var(--adm-blue); outline: none; }
+.waka-adm-chips { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.waka-adm-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-4) var(--sp-10);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--adm-border);
+  background: transparent;
+  color: var(--adm-muted);
+  font-family: inherit;
+  font-size: var(--t-meta);
+  cursor: pointer;
+}
+.waka-adm-chip--active {
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
+  color: var(--adm-blue);
+  font-weight: 500;
+}
+.waka-adm-chip--emerald {
+  border-color: color-mix(in srgb, var(--adm-emerald) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 14%, transparent);
+  color: var(--adm-emerald);
+}
+.waka-adm-chip--amber {
+  border-color: color-mix(in srgb, var(--adm-amber) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-amber) 14%, transparent);
+  color: var(--adm-amber);
+}
+.waka-adm-chip--blue {
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
+  color: var(--adm-blue);
+}
+.waka-adm-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding: var(--sp-8) var(--sp-18);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t-meta);
+  color: var(--muted);
+}
+.waka-adm-check-label { display: inline-flex; align-items: center; gap: var(--sp-8); cursor: pointer; }
+.waka-adm-checkbox { width: var(--sp-16); height: var(--sp-16); accent-color: var(--adm-blue); cursor: pointer; flex: none; }
+.waka-adm-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--sp-8) var(--sp-10) var(--sp-72);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.waka-adm-user-row {
+  display: grid;
+  grid-template-columns: var(--sp-22) var(--sp-20) var(--sp-32) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-12);
+  border-radius: var(--sp-12);
+  border: 1px solid transparent;
+  user-select: none;
+}
+.waka-adm-user-row--selected {
+  background: color-mix(in srgb, var(--adm-blue) 12%, transparent);
+  border-color: color-mix(in srgb, var(--adm-blue) 34%, transparent);
+}
+.waka-adm-user-row--dragging { opacity: 0.4; }
+.waka-adm-grip {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  white-space: nowrap;
+  width: var(--sp-22);
+  height: var(--sp-28);
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  font-size: var(--t-ui);
+}
+.waka-adm-avatar {
+  width: var(--sp-32);
+  height: var(--sp-32);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--adm-blue) 28%, transparent);
+  color: var(--adm-blue);
+  font-size: var(--t-meta);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.waka-adm-user-main { min-width: 0; display: grid; gap: var(--sp-2); }
+.waka-adm-user-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-6);
+  font-size: var(--t-body);
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.waka-adm-user-email { font-size: var(--t-meta); color: var(--muted); overflow-wrap: anywhere; }
+.waka-adm-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-4); max-width: 200px; }
+.waka-adm-select-bar {
+  position: absolute;
+  left: var(--sp-14);
+  right: var(--sp-14);
+  bottom: var(--sp-14);
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-14);
+  border-radius: var(--sp-14);
+  border: 1px solid color-mix(in srgb, var(--moon-warm) 30%, transparent);
+  background: color-mix(in srgb, var(--bg) 96%, var(--moon-warm));
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--bg) 78%, transparent);
+}
+.waka-adm-select {
+  min-height: var(--sp-36);
+  padding: var(--sp-6) var(--sp-12);
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--moon-warm) 20%, transparent);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--t-ui);
+}
+.waka-adm-paste-drawer {
+  padding: var(--sp-14) var(--sp-18);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 88%, var(--list-group-fill));
+  display: grid;
+  gap: var(--sp-10);
+}
+.waka-adm-roster-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-12);
+  border-radius: var(--sp-12);
+}
+.waka-adm-roster-left { display: flex; align-items: center; gap: var(--sp-10); min-width: 0; flex: 1 1 200px; }
+.waka-adm-drag-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-16);
+  border-radius: var(--r-pill);
+  background: var(--adm-blue);
+  color: var(--adm-bg);
+  font-family: var(--waka-face);
+  font-size: var(--t-ui);
+  font-weight: 500;
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--adm-bg) 72%, transparent);
+  pointer-events: none;
+}
+.waka-adm-toast {
+  position: fixed;
+  right: var(--sp-28);
+  bottom: var(--sp-24);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-16);
+  border-radius: var(--sp-14);
+  border: 1px solid color-mix(in srgb, var(--adm-emerald) 36%, transparent);
+  background: var(--adm-toast-bg);
+  color: var(--adm-emerald);
+  font-size: var(--t-ui);
+}
+
+/* Broadcast Studio Split-Pane Preview */
+.waka-adm-bc-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) 360px;
+  gap: var(--sp-24);
+  align-items: start;
+}
+.waka-adm-phone {
+  position: sticky;
+  top: var(--sp-24);
+  padding: var(--sp-24) var(--sp-20);
+  border-radius: var(--sp-28);
+  border: 1px solid color-mix(in srgb, var(--moon-warm) 14%, transparent);
+  background: radial-gradient(120% 85% at 50% 30%, color-mix(in srgb, var(--moon-warm) 7%, var(--bg)) 0%, var(--bg) 72%);
+  display: grid;
+  gap: var(--sp-16);
+  min-height: 520px;
+  align-content: start;
+}
+.waka-adm-phone-kicker {
+  text-align: center;
+  font-size: var(--t-meta);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--moon-warm);
+}
+.waka-adm-phone-bubble {
+  padding: var(--sp-16) var(--sp-18);
+  border-radius: var(--sp-20);
+  background: color-mix(in srgb, var(--moon-warm) 92%, var(--bg));
+  color: var(--bg);
+  display: grid;
+  gap: var(--sp-6);
+  font-size: var(--t-body);
+  line-height: 1.5;
+}
+.waka-adm-phone-meta {
+  font-size: var(--t-meta);
+  color: color-mix(in srgb, var(--bg) 62%, transparent);
+}
+.waka-adm-phone-card {
+  padding: var(--sp-12) var(--sp-14);
+  border-radius: var(--sp-14);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--moon-warm) 4%, transparent);
+  display: grid;
+  gap: var(--sp-4);
+  font-size: var(--t-ui);
+  color: var(--ink-soft);
+}
+.waka-adm-phone-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-8);
+  padding-top: var(--sp-8);
+}
+@media (hover: hover) {
+  .waka-adm-nav-link:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); color: var(--adm-ink); }
+  .waka-adm-back:hover { color: var(--adm-blue); }
+  .waka-adm-btn:not(:disabled):hover { background: color-mix(in srgb, var(--adm-slate) 16%, transparent); border-color: color-mix(in srgb, var(--adm-slate) 36%, transparent); }
+  .waka-adm-btn--primary:not(:disabled):hover { background: var(--adm-blue-light); border-color: var(--adm-blue-light); color: var(--adm-bg); }
+  .waka-adm-user-row:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); border-color: var(--adm-border); }
+  .waka-adm-roster-row:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); }
+  .waka-adm-bucket:hover { border-color: color-mix(in srgb, var(--adm-blue) 36%, transparent); }
+  .waka-adm-chip:hover { color: var(--adm-ink); border-color: var(--adm-border-strong); }
+}
+/* MEASURED at 960x800: the 248px admin left rail and two-column split stack cleanly below 1024px. */
+@media (max-width: 1024px) {
+  .waka-adm-shell { grid-template-columns: minmax(0, 1fr); }
+  .waka-adm-rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* WAKA'S SECRET (`SecretStage`): while it is a shape its bubble is out of the way, and the one act stands over the bar. */
 .jar-char-bubble:has([data-secret-out]), .waka-secret-try > .waka-ground-bubble:has([data-secret-out]) { visibility: hidden; }
 .waka-secret-who { display: block; margin-top: var(--sp-8); text-wrap: balance; }
