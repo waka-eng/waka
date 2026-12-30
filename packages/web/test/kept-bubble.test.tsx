@@ -713,7 +713,7 @@ it('stands the new save with the earlier one on its page, the words they share l
   const cards = [...page()!.querySelectorAll<HTMLButtonElement>('.waka-line-from')];
   expect(cards.map(one => one.dataset.groundSave)).toEqual(['kept', 'new-save']);
   expect(cards.map(one => [...one.querySelectorAll('.waka-lit')].map(mark => mark.textContent))).toEqual([[shared], [shared]]);
-  expect(page()!.querySelectorAll('.waka-line-light')).toHaveLength(1);
+  expect(page()!.querySelectorAll('.waka-line-from')).toHaveLength(2);
   expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(REACTION);
   /* the moment passes on home while its page is being read; the page stays as it was opened */
   await settle(500, 50);

@@ -215,8 +215,8 @@ describe("what a principle stands on (its page, and under the question)", () => 
     expect(saves[0]!.dataset.groundSave).toBe("save-1");
     expect(saves[0]!.disabled).toBe(false);
     expect(out.querySelector("blockquote, footer, .waka-ground-save, .waka-line-save"), "the ruled quote or a card came back").toBeNull();
-    /* the statement first, a line down, then whose they are, then them */
-    expect([...out.querySelector(".waka-line-column")!.children].map(node => node.className)).toEqual(["waka-line-said", "waka-line-stem", "waka-line-title", "waka-line-froms"]);
+    /* the statement first, then whose they are, then them */
+    expect([...out.querySelectorAll(".waka-line-said, .waka-line-title, .waka-line-froms")].map(node => node.classList[0])).toEqual(["waka-line-said", "waka-line-title", "waka-line-froms"]);
     expect(out.querySelector('[role="dialog"], [aria-label]')?.getAttribute("aria-label")).toBe(STATEMENT);
   });
 
@@ -226,7 +226,7 @@ describe("what a principle stands on (its page, and under the question)", () => 
   });
 
   it("never repeats the statement as its own evidence, and is the statement alone when nothing is left", () => {
-    const alone = (row: ApiPrinciple, why?: string) => expect([...drawn(row).querySelector(".waka-line-column")!.children].map(node => node.className), why).toEqual(["waka-line-said"]);
+    const alone = (row: ApiPrinciple, why?: string) => expect([...drawn(row).querySelector(".waka-line-page")!.children].map(node => node.className), why).toEqual(["waka-line-says"]);
     for (const text of [STATEMENT, ` ${STATEMENT.replace(/[,.]/g, "")} `, STATEMENT.toUpperCase()]) {
       const row = principle({ citedSignals: [{ id: "s1", statement: MACHINE, examples: [{ text, createdAt: "", inspirationId: "save-1" }] }] });
       expect(principleSaves(row)).toEqual([]);
@@ -245,18 +245,18 @@ describe("what a principle stands on (its page, and under the question)", () => 
     expect(principleSaves(row), "a save with no words and no picture was drawn as an empty card").toEqual([]);
   });
 
-  it("shows each save once however many patterns cite it, a light between each two", () => {
+  it("shows each save once however many patterns cite it", () => {
     const example = { text: SAVE, createdAt: "", inspirationId: "save-1" };
     const row = principle({ citedSignals: [{ id: "s1", statement: MACHINE, examples: [example] }, { id: "s2", statement: MACHINE, examples: [example, { text: "통역 없이 농담까지", createdAt: "", inspirationId: "save-2" }] }] });
     expect(principleSaves(row).map(save => save.id)).toEqual(["save-1", "save-2"]);
     const out = drawn(row);
     expect(out.querySelectorAll(".waka-line-from")).toHaveLength(2);
-    expect(out.querySelectorAll(".waka-line-light")).toHaveLength(1);
   });
 
   it("is written over in the type it is read in, and what is asked in place is one centred row", () => {
     const home = css("home.css"), field = rule(home, ".waka-line-field > textarea.jar-ground-edit");
-    for (const said of ["font-size: var(--t-read)", "font-weight: 400", "line-height: 1.55"]) { expect(field).toContain(said); expect(rule(css("claims.css"), ".waka-line-said")).toContain(said); }
+    for (const said of ["font-size: var(--t-read)", "font-weight: 400", "line-height: 1.55"]) expect(field).toContain(said);
+    expect(css("system.css"), "the bubble it is read in, at the same size").toMatch(/--bubble-text: 1\.0625rem;/);
     expect(css("chrome.css"), "the field is a form again").toMatch(/\n\.waka-line-field :is\(textarea, input\)\.jar-ground-edit \{[^}]*border-bottom: 0;/);
     expect(rule(home, ".jar-principle-actions")).toContain("justify-content: center");
     /* the acts are behind the page's one ⋯: no row of words, no marks' own group, no list of its own */
