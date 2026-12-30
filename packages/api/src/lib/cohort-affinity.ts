@@ -3,7 +3,8 @@
  * Phase 9). Read from cohort-visible saves only: each save's words and vector
  * are joined to its placement row (`group_inspirations`) by id AND owner, so
  * a save nobody put in the cohort has nothing to join to. The words are
- * compared here and never returned.
+ * compared here and never returned. One WAKA leaves alone (`tender.ts`) brings
+ * nobody together: it is not read here, and stays placed as its owner chose.
  *
  * The score is what they share that the cohort does NOT all share: rare
  * words, weighted by how few people hold them (`rareWeight`), plus closeness
@@ -15,6 +16,7 @@ import { sql } from 'drizzle-orm';
 
 import type { getDb } from './db.js';
 import { noAnswerUnder, placedReadings, placedWords, type PlacedReading } from './placed-words.js';
+import { notTender } from './tender.js';
 import { meaningWeight, rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -45,7 +47,7 @@ export async function readCohortAffinity(db: Db, groupId: string, profileIds: re
         ORDER BY e.updated_at DESC LIMIT 1) AS model
     FROM group_inspirations gi
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-    WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+    WHERE ${notTender('i')} AND gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
   `) as unknown as Array<{ profile_id: string; text: string | null; arrived_via: string | null; readings: PlacedReading[] | null; vector: number[] | null; model: string | null }> : [];
 
   const words = new Map<string, Set<string>>();
