@@ -59,7 +59,7 @@ async function said(who: Person, line = OLD) {
     agent: (await getLiveTopOfMind(db, { profileId: who.profileId, forOthers: true }))!.entries.some(row => row.body === line),
     chat: (await readConversationReadings(db, who.profileId, 'A choice.')).some(row => row.text === line),
     ahead: (await liveLinesHome(db, who.profileId, 3)).some(row => row.text === line),
-    others: (await readFinding(db, who.profileId, 'en-US')).thoughts.some(row => row.line === line) };
+    others: (await readFinding(db, who.profileId, 'en')).thoughts.some(row => row.line === line) };
 }
 const ALL = { home: true, page: true, agent: true, chat: true, ahead: true, others: true };
 const NONE = { home: false, page: false, agent: false, chat: false, ahead: false, others: false };
