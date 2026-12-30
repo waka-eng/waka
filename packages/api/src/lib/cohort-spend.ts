@@ -64,6 +64,16 @@ export async function cohortSpendHold(db: Db, accountId: string, now: Date): Pro
   return spent.account >= usd(COHORT_MODEL_CEILING_USD.account) ? { until, accountIds: [accountId] } : null;
 }
 
+/** How far a cohort is into its month, for its organizer: a step, never an amount. `all`: WAKA's
+    own work waits, and every save is still kept. */
+export type CohortSpendStep = 'half' | 'most' | 'all';
+export async function cohortSpendStep(db: Pick<Db, 'select'>, groupId: string, now: Date): Promise<CohortSpendStep | null> {
+  const [row] = await db.select({ micros: sql<string>`coalesce(sum(${cohortModelSpend.micros}), 0)` }).from(cohortModelSpend)
+    .where(and(eq(cohortModelSpend.groupId, groupId), eq(cohortModelSpend.month, spendMonth(now))));
+  const share = Number(row?.micros ?? 0) / usd(COHORT_MODEL_CEILING_USD.cohort);
+  return share >= 1 ? 'all' : share >= 0.8 ? 'most' : share >= 0.5 ? 'half' : null;
+}
+
 /** Adds one job's cost, and says once when the cohort passes half and four fifths of its ceiling. */
 export async function chargeCohortSpend(db: Db, profileId: string, micros: number, now: Date): Promise<void> {
   if (!cohortsAvailable() || micros <= 0) return;
