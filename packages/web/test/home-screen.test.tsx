@@ -83,6 +83,16 @@ it('says how in the browser it stands in, and that the first opening may ask to 
   say('userAgent', DESK); await open('/home-screen'); expect(at).toBe('/');
 });
 
+/* 2026-12-29: every Android browser was read the names of three, and one of them is only Samsung's. */
+it('names on Android only what that browser calls it', async () => {
+  for (const [agent, samsungs] of [[CHROME, false], [SAMSUNG, true]] as const) {
+    say('userAgent', agent); await open('/home-screen');
+    const last = [...host.querySelectorAll('.onb-steps > li')].at(-1)!.textContent!;
+    expect(last).toContain('홈 화면에 추가'); expect(last.includes('현재 페이지 추가')).toBe(samsungs);
+    act(() => root.unmount()); root = createRoot(host);
+  }
+});
+
 it('inside KakaoTalk it opens itself outside, with their address after the # and nowhere else; a copied one has none', async () => {
   say('userAgent', KAKAO); await open('/home-screen');
   const out = new URL(host.querySelector<HTMLAnchorElement>('[data-act="open-elsewhere"]')!.href);

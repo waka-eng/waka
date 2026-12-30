@@ -302,7 +302,8 @@ export async function resolveSignalDuplicate(
         (profile_id, owner_profile_id, signal_id, inspiration_id, reason, quote, quote_source, created_at)
       SELECT profile_id, owner_profile_id, ${survivor.id}, inspiration_id, reason, quote, quote_source, created_at
       FROM signal_evidence
-      WHERE signal_id = ${retired.id}
+      WHERE signal_id = ${retired.id} AND NOT EXISTS (SELECT 1 FROM inspirations left_alone
+        WHERE left_alone.id = signal_evidence.inspiration_id AND left_alone.tender IS TRUE)
       ON CONFLICT (signal_id, inspiration_id) DO NOTHING`);
 
     /* citations follow — raw SQL for the two link tables, each with its own

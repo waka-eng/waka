@@ -1107,6 +1107,13 @@
       "when": 1798589425312,
       "tag": "0157_felt_at_every_thought",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1798589485312,
+      "tag": "0158_tender_is_known",
+      "breakpoints": true
     }
   ]
 }

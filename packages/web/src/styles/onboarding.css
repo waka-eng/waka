@@ -403,11 +403,12 @@
    window, so it takes its air from over the example. */
 @media (max-height: 620px) { .onb-entry:has(.onb-shown) .onb-stage { padding-top: calc(var(--sp-20) + env(safe-area-inset-top)); } }
 /* MEASURED at 844x390: the button stood at 368 of 390. WAKA and what it shows
-   stand beside the button there, as they do beside a form. */
+   stand beside the button there, as they do beside a form; and beside the
+   steps to the home screen, whose last one and way back were past the foot. */
 @media (max-height: 500px) and (min-width: 600px) {
-  .onb-entry:has(.onb-shown) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
-  .onb-entry:has(.onb-shown) .onb-entry-top { flex: 0 1 320px; padding-bottom: 0; }
-  .onb-entry:has(.onb-shown) .onb-ways { flex: 0 1 var(--onb-act); }
+  .onb-entry:has(.onb-shown, .onb-steps) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
+  .onb-entry:has(.onb-shown, .onb-steps) .onb-entry-top { flex: 0 1 320px; padding-bottom: 0; }
+  .onb-entry:has(.onb-shown, .onb-steps) .onb-ways { flex: 0 1 var(--onb-act); }
 }
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; max-width: var(--onb-act); align-self: center; }
 /* WHICH TEAM, TOUR OR BUS: a program may have forty, so they scroll in their own

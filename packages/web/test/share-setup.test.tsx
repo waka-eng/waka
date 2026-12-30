@@ -91,7 +91,10 @@ it('used once, it is connected, and that key alone can be ended, from a computer
   vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 });
   await open();
   expect(host.textContent).toContain('이제 아이폰에서 보낼 수 있어요.'); expect(host.querySelector('[data-act="connect"]')).toBeNull();
+  /* signing out does not end it, and somebody handing a phone on has to know (2026-12-30) */
+  expect(host.textContent).toContain('로그아웃해도 연결은 남으니, 아이폰을 넘길 때는 끊어 주세요.');
   await press('disconnect');
+  expect(host.textContent).not.toContain('로그아웃해도');
   expect(deleted()).toEqual(['/api/keeper-keys/k9']);
   /* a Shortcut is added on the phone it is for */
   expect(host.textContent).toContain('아이폰에서 WAKA를 열고'); expect(host.querySelector('[data-act="connect"]')).toBeNull();

@@ -37,7 +37,7 @@ const HIDDEN = 'mulberry-77';
 const ORGANIZER = 'organizer@example.test';
 /** Every column of words, and whether the cohort shows it. */
 const SAVE_COLUMNS = { shown: ['text'], hidden: ['prompt', 'category'],
-  machinery: ['evidenceTextHash', 'textSearchVector', 'kind', 'source', 'visibility', 'arrivedVia', 'reviewChoice'] };
+  machinery: ['evidenceTextHash', 'tenderTextHash', 'textSearchVector', 'kind', 'source', 'visibility', 'arrivedVia', 'reviewChoice'] };
 const ATTACHMENT_COLUMNS = { shown: ['type'], hidden: ['url', 'name', 's3Key', 'contentType', 'enrichmentText', 'enrichmentErrorReason', 'transcriptCorrection', 'finalUrl', 'hostname', 'title', 'description', 'siteName', 'previewImageUrl', 'smallPicture'],
   machinery: ['enrichmentStatus', 'enrichmentKind'] };
 
