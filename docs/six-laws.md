@@ -5853,6 +5853,12 @@ been pressed, and the place under them had been measured without any. **The clas
 at by nobody who has used it longer.** It stands under the words; on a phone too short for both, it waits until they go.
 **Held by** the measure in `under-waka.css`. **Look next** at every first-days word with something under it.
 
+### Law 4, again: home said a guess and the chat beside it was silent (2026-12-30)
+
+Early guesses take turns now, and one that asks nothing back got its turn: home said it, and 대화 opened on WAKA with no
+words. **The class: one place holding back what another says, for a reason of its own.** A new chat opens on the guess home
+says, with or without a question under it. **Held by** `hunch-bubble`. **Look next** at a line of a day before.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
