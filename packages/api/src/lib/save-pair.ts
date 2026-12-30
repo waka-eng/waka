@@ -34,8 +34,6 @@ import { goneQuiet } from './brought-back.js';
 import { readReactionAsks } from './chat-openings.js';
 import type { getDb } from './db.js';
 import { asShown, firstPhotos, nearest, readSaveLink, type CloseSave, type ShownSaveLink } from './save-close.js';
-import { readLineWords } from './line-words.js';
-import { lineWordsAvailable } from './line-words-flag.js';
 import { clearOfTender, loadLiftable, reactionSayable } from './tender.js';
 import { lineOverEarlier } from './save-thought.js';
 import { letters, overlapSpans } from './shared-words.js';
@@ -77,7 +75,7 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   /* Held to the date and not the hour, so no save grows old enough during
      the day and moves the pick. One day more than the least, for zones. */
   const before = new Date(midnight - (PAIR_MIN_DAYS + 1) * DAY_MS);
-  const rows = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, moment: saveReactions.moment })
+  const rows = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), clearOfTender(), sql`NOT ${goneQuiet(profileId)}`, reactionSayable(profileId), eq(inspirations.source, 'app'),
       /* What they said no to is not the answer to a game either. */
@@ -93,7 +91,7 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   }));
   if (!stand.length) return null;
   const today = stand[Math.floor(midnight / DAY_MS) % stand.length]!;
-  const link = await readSaveLink(db, profileId, today.id, { ...today, standsOn: lineWordsAvailable() ? readLineWords(today.moment) : null });
+  const link = await readSaveLink(db, profileId, today.id, today);
   const shown = link ? asShown(materials.get(today.id)!, (await firstPhotos(db, profileId, [today.id])).get(today.id) ?? null) : null;
   if (!link || !shown || !tells(shown) || !tells(link.save)) return null;
   const own = { ...shown, words: link.own.words };

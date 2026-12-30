@@ -30,7 +30,7 @@ const NOW = new Date('2026-12-28T06:00:00Z'), DAY = 86_400_000;
 const ago = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
 const OWN = 'The potter sits alone by the kiln all night', OLD = 'The baker lights the oven alone at three', WHY = 'The potter and the baker both keep a fire on alone.';
 const OTHER = 'Someone came up with a question at the end';
-type Card = { id: string; words: string; photoId: string | null; lit?: { text: string }[]; ownLit?: { text: string }[] };
+type Card = { id: string; words: string; photoId: string | null };
 type Pair = { own: Card; pair: { save: Card; why: string }; other: Card; asks: string[] | null } | null;
 
 let t: TestDatabase, seq = 0;
@@ -63,7 +63,7 @@ async function person(session: Record<string, unknown> = {}) {
   return { app, accountId, profileId, profile, save, join, get, asked, pair, game };
 }
 
-it('is one save, the one its line joins it to with what they share lit, and one that is not joined', async () => {
+it('is one save, the one its line joins it to, and one that is not joined', async () => {
   const p = await person(), g = await p.game();
   const res = await p.get();
   expect(res.headers.get('cache-control')).toBe('private, no-store');
@@ -71,9 +71,6 @@ it('is one save, the one its line joins it to with what they share lit, and one 
   expect([pair!.own.id, pair!.pair.save.id, pair!.other.id]).toEqual([g.own, g.old, g.other]);
   expect(pair!.own.words).toBe(OWN);
   expect(pair!.pair.why).toBe(WHY);
-  expect(pair!.pair.save.lit!.map(one => one.text)).toContain('alone');
-  expect(pair!.pair.save.ownLit!.map(one => one.text)).toContain('alone');
-  expect(pair!.other, 'the other one carried a light of its own').not.toHaveProperty('lit');
   expect(pair!.asks).toBeNull();
   /* and nothing was written by asking */
   expect((await t.sql`SELECT count(*)::int AS n FROM save_moments`)[0]!.n).toBe(0);

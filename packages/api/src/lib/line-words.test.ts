@@ -10,7 +10,6 @@ import { buildSaveReactionRequest, parseHunch, parseSaveReaction } from '../queu
 import { keptLineWords, readLineWords, storeLineWords } from './line-words.js';
 import { lineWordsAvailable } from './line-words-flag.js';
 import type { SaveReactionInput } from './model-provider.js';
-import { litPair } from './shared-words.js';
 
 const HALL = '공연이 끝나고 의자를 접던 사람이 콧노래를 불렀다.', BAKERY = '새벽 네 시, 빵집에 불이 켜져 있었다. 문 열려면 아직 멀었는데.';
 const input: SaveReactionInput = { preferredLocale: 'ko-KR', save: { id: 'a', savedOn: '2026-12-29', material: HALL }, recent: [{ id: 'b', savedOn: '2026-12-01', excerpt: BAKERY }], earlierCount: 9 };
@@ -38,21 +37,13 @@ describe('in the same call', () => {
 });
 
 describe('kept only if they stand word for word in both', () => {
-  it('keeps them, and they are what is lit where code alone finds nothing', () => {
-    const named = keptLineWords({ own: '끝나고', other: '아직' }, HALL, BAKERY), line = '하나는 다 된 뒤, 하나는 되기 전이에요.';
-    expect(named).toEqual({ own: '끝나고', other: '아직' });
-    expect(litPair({ displayed: HALL }, { displayed: BAKERY }, line).from).toBeNull();
-    const lit = litPair({ displayed: HALL }, { displayed: BAKERY }, line, named);
-    expect([lit.from, lit.own.map(one => one.text), lit.earlier.map(one => one.text)]).toEqual(['quote', ['끝나고'], ['아직']]);
+  it('keeps them', () => {
+    expect(keptLineWords({ own: '끝나고', other: '아직' }, HALL, BAKERY)).toEqual({ own: '끝나고', other: '아직' });
   });
   it.each<[string, string, string]>([
     ['one side is not there', '끝나고', '이미'], ['nearly there', '끝난 뒤', '아직'], ['one side is empty', '끝나고', ''], ['half a word', '나고', '아직'],
     ['one letter', '끝', '아직'], ['the two swapped', '아직', '끝나고'], ['a whole sentence', HALL, BAKERY], ['cut inside a word', '끝나', '아직'],
   ])('keeps neither when %s', (_name, own, other) => { expect(keptLineWords({ own, other }, HALL, BAKERY)).toBeNull(); });
-  it('once the words are edited away the light is code\'s own again, and never one side alone', () => {
-    const edited = '새벽 네 시, 빵집에 불이 켜져 있었다.';
-    expect(litPair({ displayed: HALL }, { displayed: edited }, '둘 다 늦게까지 있어요.', { own: '끝나고', other: '아직' })).toEqual({ own: [], earlier: [], from: null });
-  });
   it('reads back only what it stored: what an older column held is nothing', () => {
     expect(readLineWords(storeLineWords({ own: 'a', other: 'b' }))).toEqual({ own: 'a', other: 'b' });
     for (const other of [null, undefined, {}, { outcome: 'link_only', linkedId: 'x' }, { standsOn: { own: 'a' } }]) expect(readLineWords(other)).toBeNull();

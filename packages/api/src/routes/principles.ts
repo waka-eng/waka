@@ -76,7 +76,6 @@ import { validationDetails } from "../lib/validation.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 import { loadPrincipleStatus, requestPrincipleRefresh } from "../lib/principle-status.js";
 import { linkTitle, quotedText } from "../lib/quoted-save.js";
-import { litGroup, type LitSource, type LitSpan } from "../lib/shared-words.js";
 
 type WakaDb = ReturnType<typeof getDb>;
 
@@ -138,12 +137,7 @@ export interface PrincipleView {
   supportChanged?: boolean;
   heldSince: string | null;
   conflictsWithId: string | null;
-  /** `examples[].lit` (`lib/shared-words.ts`, lead 2026-12-27): spans of that
-      example's `text`, as JavaScript string indices. The person's own words
-      the signal quoted from the save, when they stand verbatim in `text`
-      (`litFrom` 'quote'), and the content words it shares with another
-      example under this principle ('overlap'). Absent when neither is there. */
-  citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string; did?: boolean; lit?: LitSpan[]; litFrom?: LitSource }>; reviewExamples?: Array<{answerId:string;sessionId:string;preview:string;createdAt:string}> }>;
+  citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string; did?: boolean }>; reviewExamples?: Array<{answerId:string;sessionId:string;preview:string;createdAt:string}> }>;
   createdAt: string;
   /** What the statement is chosen over and its exception, as the mint
       stored them. Only on the person's own list read (`tradeoff`); absent
@@ -178,7 +172,7 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string, options:
   const support=sql<boolean>`(${profiles.groupId} IS NULL AND ${personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)})`;
   const readable=sql<boolean>`(${profiles.groupId} IS NULL AND ${options.proposed?personalPrincipleShown(profileId,PRINCIPLE_MIN_SIGNALS):personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS)})`;
   const direct=isDirectFirstPrinciple();
-  type Citation={id:string;statement:string;current:boolean|null;examples:Array<{text:string;createdAt:string;inspirationId:string;did?:boolean;quote?:string|null;title?:string|null}>;
+  type Citation={id:string;statement:string;current:boolean|null;examples:Array<{text:string;createdAt:string;inspirationId:string;did?:boolean;title?:string|null}>;
     reviewExamples:Array<{answerId:string;sessionId:string;preview:string;createdAt:string}>};
   const rows=await db.select({...getTableColumns(principles),supportCurrent:support,proposed:principleProposed(),
     disputeId:sql<string|null>`(SELECT CASE WHEN ${feedback.value}='not_true' THEN ${feedback.id} END
@@ -194,9 +188,6 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string, options:
         COALESCE((SELECT jsonb_agg(x) FROM (
           SELECT left(${ownWords('i')},240) AS text,i.created_at AS "createdAt",i.id AS "inspirationId",
             ${linkTitle('i')} AS title,
-            /* Their own words the signal quoted, verified when stored: what
-               may be lit in this example. Never sent as it is. */
-            CASE WHEN e.quote_source='own' THEN e.quote END AS quote,
             /* A save that records what they did is the strongest reason a
                rule can show (save-stance.ts): it leads, never labeled. */
             EXISTS (SELECT 1 FROM save_reactions r WHERE r.profile_id=i.profile_id AND r.inspiration_id=i.id AND r.stance='did') AS did
@@ -223,19 +214,15 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string, options:
   const no=rows.some(row=>row.proposed)?await saidNo(db,profileId):[];
   return rows.filter(row=>!row.proposed||!isRefused(row.statement,no)).map(row=>{
     const changed=row.citations.some(c=>c.current!==true);
-    /* What is lit, over every example this principle shows, each save once. */
     for(const c of row.citations)for(const x of c.examples)x.text=quotedText(x.text??'',x.title);
-    const shown=changed?[]:row.citations.flatMap(c=>c.examples);
-    const lit=litGroup(shown.map(x=>({displayed:x.text??'',quote:x.quote??null})));
-    const litOf=(x:(typeof shown)[number])=>{const found=lit[shown.indexOf(x)];return found?.from?{lit:found.lit,litFrom:found.from}:{};};
     return {
       id:row.id,statement:row.statement,statementRevision:row.statementRevision.toString(),
       type:row.type,state:row.state,origin:row.origin,rank:row.rank,locked:row.lockedAt!==null,
       unsupported:row.unsupportedAt!=null,supportChanged:changed||(!row.supportCurrent&&row.heldSince!==null),
       heldSince:row.heldSince?.toISOString()??null,conflictsWithId:row.conflictsWithId,
       citedSignals:(changed?[]:row.citations).map(c=>({id:c.id,statement:c.statement,
-        examples:c.examples.map(full=>{const {did,quote:_quote,title:_title,...x}=full;
-          return {...x,createdAt:new Date(x.createdAt).toISOString(),...(did?{did:true}:{}),...litOf(full)};}),
+        examples:c.examples.map(full=>{const {did,title:_title,...x}=full;
+          return {...x,createdAt:new Date(x.createdAt).toISOString(),...(did?{did:true}:{})};}),
         reviewExamples:c.reviewExamples.map(x=>({...x,createdAt:new Date(x.createdAt).toISOString()}))})),
       createdAt:row.createdAt.toISOString(),disputeId:row.disputeId,
       ...(options.tradeoff?{chosenOver:row.chosenOver,unlessWhen:row.unlessWhen,chosenOverByOwner:row.chosenOverByOwner}:{}),

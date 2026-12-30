@@ -41,10 +41,6 @@ import { enqueueSaveReaction } from './queue.js';
 import { CLOSE_SAVES_SHOWN, readSaveMoment } from './save-close.js';
 import { loadSaveReactionInput, SAVE_REACTION_RECENT } from './save-reactions.js';
 
-type Span = { start: number; end: number; text: string };
-/** Every span is exactly the slice of the served words it names. */
-const texts = (words: string, spans: Span[] | undefined) => (spans ?? []).map((one) => { expect(words.slice(one.start, one.end)).toBe(one.text); return one.text; });
-
 let t: TestDatabase, seq = 0;
 /** One that got its attachment after it was made was judged with it: what it holds changed. */
 const readAgain = () => t.sql`UPDATE inspirations i SET tender=false, tender_revision=r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id=i.id`;
@@ -72,7 +68,7 @@ async function person() {
     if (about !== undefined) await ensureInspirationEmbedding({ db: t.db as never, profileId, inspirationId: row!.id as string, client: { model: EMBEDDING_2_SPACE.id, embed: async () => axis(about) } });
     return row!.id as string;
   };
-  type Shown = { id: string; words: string; photoId: string | null; savedAt: string; kind: string; wordsAre?: string; link?: { title: string | null; host: string | null }; lit?: Span[]; ownLit?: Span[]; litFrom?: string };
+  type Shown = { id: string; words: string; photoId: string | null; savedAt: string; kind: string; wordsAre?: string; link?: { title: string | null; host: string | null } };
   const close = async (id: string) => { const res = await app.request(`/api/inspirations/${id}/close`); const body = (await res.json()) as { saves?: Shown[]; own?: { words: string } }; return { status: res.status, saves: body.saves, ...(body.own ? { own: body.own } : {}) }; };
   const moment = async (id: string) => (await app.request(`/api/inspirations/${id}/reaction`)).json() as Promise<{ phase: string; candidates?: Shown[]; outcome?: string | null; link?: { save: Shown; why: string | null; keptPromise?: true } | null; ask?: unknown; own?: { words: string } }>;
   const post = async (id: string, act: 'said' | 'opened') => (await app.request(`/api/inspirations/${id}/reaction/${act}`, { method: 'POST' })).json();
@@ -136,61 +132,45 @@ it('a save whose meaning is not read yet names nothing, and does not fail', asyn
   expect(await p.close(await p.save('방금 저장', '2027-01-25T00:00:00Z'))).toEqual({ status: 200, saves: [] });
 });
 
-describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => {
+/* Nothing in them is lit any more (2026-12-30), so nothing is sent to be: each save below is held to be that and no more. */
+describe('a pair, as it is sent', () => {
   const NEW = '밤새 고친 사람의 말은 다르게 들린다';
   const EARLIER = '새벽 두 시에 답장하던 창업자들을 나는 제일 믿었다';
   const waiting = (p: Awaited<ReturnType<typeof person>>, id: string) => enqueueSaveReaction(p.profileId, id, t.db as never);
 
-  it('the pair first, while the line is written: the earlier save, the new one, and the words both hold', async () => {
+  it('the pair first, while the line is written: the earlier save, and the new one', async () => {
     const p = await person();
     const earlier = await p.save('끝까지 남는 사람을 믿는다', '2026-09-15T03:00:00Z', 0);
     const now = await p.save(NEW, '2027-01-26T12:00:00Z', 0);
     await waiting(p, now);
     const looking = await p.moment(now);
-    const shown = { id: earlier, words: '끝까지 남는 사람을 믿는다', photoId: null, savedAt: '2026-09-15T03:00:00.000Z', kind: 'note', wordsAre: 'own', litFrom: 'overlap',
-      lit: [{ start: 7, end: 9, text: '사람' }], ownLit: [{ start: 6, end: 8, text: '사람' }] };
+    const shown = { id: earlier, words: '끝까지 남는 사람을 믿는다', photoId: null, savedAt: '2026-09-15T03:00:00.000Z', kind: 'note', wordsAre: 'own' };
     expect(looking).toEqual({ phase: 'pending', comparing: true, candidates: [shown], link: { save: shown, why: null }, own: { words: NEW } });
-    expect(texts(looking.own!.words, looking.link!.save.ownLit)).toEqual(['사람']);
     /* The line never lands (no row, the job over): the same pair is where it ends. */
     await t.sql`UPDATE background_jobs SET status='succeeded' WHERE profile_id=${p.profileId}`;
     expect(await p.moment(now)).toEqual({ phase: 'none', outcome: 'link_only', link: { save: shown, why: null }, own: { words: NEW } });
   });
 
-  it('with its line: what the line names in each save, and nothing when the line no longer stands', async () => {
+  it('with its line, and without it when the line no longer stands', async () => {
     const p = await person();
     const earlier = await p.save(EARLIER, '2026-09-15T03:00:00Z', 0);
     const now = await p.save(NEW, '2027-01-26T12:00:00Z', 0);
     const WHY = '밤새 고친 사람과 새벽의 창업자, 닮았어요';
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${now},${WHY},${[earlier]})`;
     const ready = await p.moment(now);
-    expect(ready).toMatchObject({ phase: 'ready', outcome: 'link_with_why', own: { words: NEW }, link: { why: WHY, save: { id: earlier, savedAt: '2026-09-15T03:00:00.000Z', litFrom: 'line' } } });
-    expect(texts(NEW, ready.link!.save.ownLit)).toEqual(['밤새 고친 사람']);
-    expect(texts(EARLIER, ready.link!.save.lit)).toEqual(['새벽', '창업자']);
-    /* An opened save shows the same pair, lit the same way. */
+    expect(ready).toMatchObject({ phase: 'ready', outcome: 'link_with_why', own: { words: NEW }, link: { why: WHY, save: { id: earlier, savedAt: '2026-09-15T03:00:00.000Z' } } });
+    expect(JSON.stringify(ready)).not.toMatch(/"(?:lit|ownLit|litFrom)"/u);
+    /* An opened save shows the same pair. */
     const opened = await p.close(now);
     expect(opened.own).toEqual({ words: NEW });
-    expect(texts(EARLIER, opened.saves![0]!.lit)).toEqual(['새벽', '창업자']);
-    expect(texts(NEW, opened.saves![0]!.ownLit)).toEqual(['밤새 고친 사람']);
 
     /* A stored line that names nothing in the earlier save does not stand:
-       it is not sent, the two share no word, so the pair is shown and
-       nothing in it is lit. Never a span from a line that is not shown. */
+       it is not sent, and the pair is shown alone. */
     await t.sql`UPDATE save_reactions SET line='밤새 고친 사람 이야기네요' WHERE inspiration_id=${now}`;
     const after = await p.moment(now);
     expect(after.outcome).toBe('link_only');
     expect(after.link!.save).toEqual({ id: earlier, words: EARLIER, photoId: null, savedAt: '2026-09-15T03:00:00.000Z', kind: 'note', wordsAre: 'own' });
     expect((await p.close(now)).saves![0]).toEqual(after.link!.save);
-  });
-
-  it('emoji in the saves: the spans index the served words as JavaScript strings', async () => {
-    const p = await person();
-    const earlier = await p.save('🌙🌙 도서관 구석 자리 👩‍💻', '2026-09-15T03:00:00Z', 0);
-    const now = await p.save('🫶🏽 오늘도 도서관에서 버텼다', '2027-01-26T12:00:00Z', 0);
-    const sent = await p.moment(now);
-    expect(sent.link!.save.id).toBe(earlier);
-    expect(texts(sent.link!.save.words, sent.link!.save.lit)).toEqual(['도서관']);
-    expect(texts(sent.own!.words, sent.link!.save.ownLit)).toEqual(['도서관']);
-    expect(sent.link!.save.lit![0]!.start).toBe(5);
   });
 
   it('the earlier save comes as the save it is: a picture, a link with its title and host, a recording, each with its day', async () => {
@@ -212,26 +192,22 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
     await readAgain();
     const beside = async (about: number, words: string) => (await p.moment(await p.save(words, `2027-01-2${about}T12:00:00Z`, about))).link!.save;
     const asPicture = await beside(1, '도서관 구석 자리가 좋다');
-    expect(asPicture).toMatchObject({ id: picture.id, kind: 'image', wordsAre: 'read', photoId: picture.attachmentId, words: '도서관은 밤에 더 조용하다', savedAt: '2026-09-15T03:00:00.000Z', litFrom: 'overlap' });
-    expect(texts(asPicture.words, asPicture.lit), 'words really in the picture may be lit').toEqual(['도서관']);
+    expect(asPicture).toMatchObject({ id: picture.id, kind: 'image', wordsAre: 'read', photoId: picture.attachmentId, words: '도서관은 밤에 더 조용하다', savedAt: '2026-09-15T03:00:00.000Z' });
     expect(asPicture.link).toBeUndefined();
 
     /* A picture with no words is shown by a machine's description: nobody's
-       words, so code lights nothing in it even though "library" is in both. */
+       words. */
     const asScene = await beside(2, 'The library lamp at night');
     expect(asScene).toEqual({ id: scene.id, kind: 'image', wordsAre: 'scene', photoId: scene.attachmentId, words: 'A lamp in a library at night.', savedAt: '2026-09-16T03:00:00.000Z' });
 
     const asLink = await beside(3, '도서관에서 버틴 겨울');
     expect(asLink).toMatchObject({ id: link.id, kind: 'link', wordsAre: 'read', photoId: null, words: '도서관에서 보낸 일 년', link: { title: '도서관에서 보낸 일 년', host: 'brunch.example' }, savedAt: '2026-09-17T03:00:00.000Z' });
-    expect(texts(asLink.words, asLink.lit), 'the title is what is shown, so the title is what is lit').toEqual(['도서관']);
 
     const asVoice = await beside(4, '도서관 가는 길');
     expect(asVoice).toMatchObject({ id: voice.id, kind: 'audio', wordsAre: 'read', photoId: null, words: '도서관 가는 길에 생각났는데', savedAt: '2026-09-18T03:00:00.000Z' });
-    /* 가는 is in any two sentences, and is thin as well as going. */
-    expect(texts(asVoice.words, asVoice.lit)).toEqual(['도서관']);
   });
 
-  it('privacy: spans come only from the signed-in person\'s own saves in memory; a left-out, deleted or another person\'s save is never shown or lit', async () => {
+  it('privacy: only the signed-in person\'s own saves in memory; a left-out, deleted or another person\'s save is never shown', async () => {
     const p = await person(), other = await person();
     const SECRET = '비밀스러운 도서관 구석 자리';
     const leftOut = await p.save(SECRET, '2026-09-14T03:00:00Z', 0);
@@ -255,11 +231,8 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
       for (const hidden of [leftOut, deleted, theirs, '비밀스러운', '지워진', '남의']) expect(body, hidden).not.toContain(hidden);
       expect(body).toContain(kept);
     }
-    /* What is lit is the word the two saves in memory share, and only that. */
     const pair = (mine[2] as Awaited<ReturnType<typeof p.moment>>).link!.save;
     expect(pair.id).toBe(kept);
-    expect(texts(pair.words, pair.lit)).toEqual(['도서관']);
-    expect(pair.lit!.concat(pair.ownLit!).map((one) => one.text).join(' ')).not.toMatch(/구석|자리|비밀/u);
 
     /* Another person asking for this save by id gets no pair and no words. */
     expect(await other.moment(now)).toEqual({ error: 'Inspiration not found' });
@@ -303,12 +276,8 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     const baker = await p.save(BAKER, '2026-12-01T12:00:00Z', 0);
     const now = await p.save(POTTER, '2027-01-26T12:00:00Z', 0);
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to,question,options) VALUES (${p.profileId},${now},${WHY},${[baker]},'The potter alone, or the kiln at night?',${['Working alone', 'The night hours']})`;
-    /* The line names the potter and her kiln in one, the baker and the ovens
-       in the other: those words are what is lit, in each. */
     expect(await p.moment(now)).toEqual({ phase: 'ready', outcome: 'link_with_why', ask: null, own: { words: POTTER },
-      link: { why: WHY, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note', wordsAre: 'own', litFrom: 'line',
-        lit: [{ start: 4, end: 9, text: 'baker' }, { start: 35, end: 40, text: 'ovens' }],
-        ownLit: [{ start: 2, end: 8, text: 'potter' }, { start: 33, end: 37, text: 'kiln' }] } } });
+      link: { why: WHY, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note', wordsAre: 'own' } } });
   });
 
   it('ends in the nearest earlier save alone when no line stood, or no line was ever written', async () => {
@@ -318,8 +287,7 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     /* The reaction's own line, with nothing of the baker in it: not a why. */
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,question,options) VALUES (${p.profileId},${refused},'A potter firing her kiln at night.','The potter alone, or the kiln at night?',${['Working alone', 'The night hours']})`;
     const sent = await p.moment(refused);
-    /* No line stands and the two share no content word: the pair is shown,
-       and nothing in it is lit. */
+    /* No line stands: the pair is shown alone. */
     /* NEW RULING (founder, 2026-12-28): WAKA brings the thought, so the
        reaction's own line is sent as `thought` when no line why stands. */
     expect(sent).toEqual({ phase: 'ready', outcome: 'link_only', thought: 'A potter firing her kiln at night.', ask: null, own: { words: POTTER }, link: { why: null, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note', wordsAre: 'own' } } });
@@ -465,12 +433,12 @@ describe('one save goes with another only once a reader has said no', () => {
     await judge(earlier, false); await judge(now, null); expect((await p.moment(now)).link ?? null).toBeNull();
   });
 
-  it('two from before anybody was asked keep their line and its light; one made since does not, as a thought either', async () => {
+  it('two from before anybody was asked keep their line; one made since does not, as a thought either', async () => {
     const p = await person(), old = await p.save('할머니 방 시계 이야기', '2026-09-15T03:00:00Z', 0), then = await p.save('시계가 멈춰 있었다', '2026-10-20T12:00:00Z', 0), why = '할머니 방 시계와 멈춰 있던 시계, 같은 시계네요';
     const line = (id: string, to: string) => t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${id},${why},${[to]})`;
     await line(then, old); await judge(old, null); await judge(then, null);
     const kept = await p.moment(then);
-    expect(kept.link).toMatchObject({ why, save: { id: old, litFrom: 'line' } }); expect(texts(kept.own!.words, kept.link!.save.ownLit)).toContain('시계');
+    expect(kept.link).toMatchObject({ why, save: { id: old } });
     await judge(old, true); expect(await p.moment(then)).not.toHaveProperty('thought'); expect((await p.moment(then)).link ?? null).toBeNull(); await judge(old, null);
     const now = await p.save('멈춰 있던 시계를 오늘 고쳤다', '2027-01-26T12:00:00Z', 0); await line(now, old);
     expect((await p.moment(now)).link?.why).toBe(why);

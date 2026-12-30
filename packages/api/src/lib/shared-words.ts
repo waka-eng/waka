@@ -1,53 +1,26 @@
 /**
- * ═══ THE WORDS TWO SAVES SHARE, TO BE LIT IN BOTH (lead, 2026-12-27) ═══
+ * ═══ THE WORDS TWO INSPIRATIONS SHARE ═══
  *
- * Wherever two of the person's own saves are shown together because the
- * system connected them (the moment after a save, the saves a top-of-mind
- * line or a principle stands on, an opened save and what it is close to),
- * the web lights the exact words that are the basis of the connection, in
- * both saves. Light is the only meaning channel, so a lit word is a claim:
- * "this is where they meet". This file decides which words may carry it.
+ * Until 2026-12-30 these were lit on the web in both. Chosen word by word, "못 만든 걸" lit "만든 걸", the opposite of
+ * what was written, and most of the rest said nothing ("시간", "손"): nothing is lit any more, and nothing is sent to
+ * be. What is left is what code asks for itself: whether two share a word at all (`save-pair.ts`), whether words stand
+ * in a text exactly (`line-words.ts`), and how much a text says.
  *
- * THE HONESTY RULE: a span is served only when it is really there and really
- * a basis. Three sources, in this order, and nothing else:
+ *   overlap   content words both texts hold. Korean by eojeol with a small list of particles taken off, one verb under
+ *             two endings (`shared-verbs.ts`), English lowercased, both minus function words, minus words of any day,
+ *             and minus one spelling that is two words (사과, bank). At least two Hangul syllables or three Latin
+ *             letters.
+ *   verbatim  found word for word. Whitespace is the only thing normalised.
  *
- *   quote     a grounding quote stored for the save (`signal_evidence.quote`,
- *             the person's own words, verified when it was written), found
- *             VERBATIM in the text the web displays. Whitespace is the only
- *             thing normalised. Not found verbatim: no span, never a near one.
- *   line      the stored line that says why two saves connect
- *             (`save_reactions.line`, held to both saves by `judgeSaveLink`):
- *             what that line says between quotation marks, then its concrete
- *             words, that are in each save. Served only when it names
- *             something in BOTH. A small word (아직, "yet") is lit only when
- *             the line is ABOUT it: quoted, or standing alone in it.
- *   overlap   made here, in code: content words the two displayed texts both
- *             hold. Korean by eojeol with a small list of particles taken
- *             off, one verb under two endings (`shared-verbs.ts`), English
- *             lowercased, both minus function words, minus words of any day,
- *             and minus one spelling that is two words (사과, bank). At least
- *             two Hangul syllables or three Latin letters, at most
- *             `LIT_MAX_SPANS` spans a save, and nothing at all when the only
- *             words in common are ones that fit any two saves.
+ * OFFSETS are JavaScript string indices (UTF-16 code units), half open: `displayed.slice(start, end)` is `text`. A
+ * span never starts or ends inside a surrogate pair, and never ends just before a combining mark, a joiner or a
+ * variation selector: such a match is a different word or half an emoji.
  *
- * Otherwise none: the pair is still shown, and nothing in it is lit.
- *
- * OFFSETS are JavaScript string indices (UTF-16 code units) into the exact
- * string named by the caller, half open: `displayed.slice(start, end)` is
- * `text`. `text` rides along so a screen that shows a different string than
- * the one served (clipped, edited since) can tell, and light nothing. A span
- * never starts or ends inside a surrogate pair, and never ends just before a
- * combining mark, a joiner or a variation selector: such a match is a
- * different word or half an emoji, and is not served.
- *
- * NO MODEL, NO VECTOR, NO QUERY: pure functions over strings the caller has
- * already read for the signed-in profile. Work is capped (`LIT_SCAN_CHARS`).
+ * NO MODEL, NO VECTOR, NO QUERY: pure functions over strings. Work is capped (`LIT_SCAN_CHARS`).
  */
-import { shortWordsFrom } from './save-reaction-gates.js';
 import { fitsAnything, sameEnglish, sameVerb, verbLike } from './shared-verbs.js';
 
 export interface LitSpan { start: number; end: number; text: string }
-export type LitSource = 'quote' | 'line' | 'overlap';
 
 /** How many spans one save may carry: one or two places, never a highlighter. */
 export const LIT_MAX_SPANS = 2;
@@ -130,14 +103,6 @@ export function standsSpan(displayed: string, words: string): LitSpan | null {
   return !rest || (HANGUL.test(found.text.at(-1)!) && KO_TAILS.includes(rest)) ? found : null;
 }
 
-/** A stored quote as a light: it begins where a word does, and one that stops inside a word
-    goes on to that word's end. "꺼내 보" lit half of 보여 (2026-12-30). */
-function quotedWords(displayed: string, quote: string | null | undefined): LitSpan | null {
-  const found = quoteSpan(displayed, quote);
-  if (!found || letter(displayed[found.start - 1])) return null;
-  return standsSpan(displayed, found.text) ?? span(displayed, found.start, found.end + /^[\p{L}\p{N}\p{M}]*/u.exec(displayed.slice(found.end))![0].length);
-}
-
 /* ═══ WORDS ═════════════════════════════════════════════════════════════ */
 
 interface Token { start: number; end: number; raw: string; keys: string[] }
@@ -168,8 +133,6 @@ const TWO_WORDS = new Set(['사과', '다리', '의사', '수도', '기사', '�
   '공기', '거리', '자리', '모자', '사이', '신부', '성인', '조리', '소화', '화장', '양식', '도장', '동기', '배우', '사고', '상사',
   'bank', 'light', 'lights', 'left', 'right', 'match', 'spring', 'bark', 'rock', 'park', 'letter', 'ring', 'watch', 'bear', 'play', 'fair', 'kind', 'mean', 'means', 'well', 'fine', 'bat', 'seal', 'row', 'saw', 'wave',
   'wind', 'tear', 'tears', 'lead', 'leaves', 'close', 'closed', 'present', 'point', 'order', 'plant', 'palm', 'pitch', 'date', 'current', 'second', 'minute', 'bow', 'fall', 'jam', 'nail', 'novel', 'pound', 'press', 'sink', 'sound', 'stick', 'tie', 'tip', 'trip', 'yard']);
-/* The small words a line can be about, and not only use. */
-const SMALL = new Set(['아직', '이미', '다시', '계속', '벌써', '이제', '항상', '자주', '가끔', '그냥', '먼저', '나중', '오래', '같이', '함께', '서로']);
 const EN_FUNCTION = new Set(['the', 'and', 'for', 'this', 'that', 'these', 'those', 'with', 'from', 'about', 'your', 'yours', 'they', 'them', 'their', 'there', 'here',
   'what', 'when', 'where', 'which', 'while', 'who', 'whom', 'whose', 'why', 'how', 'have', 'has', 'had', 'having', 'just', 'like', 'into', 'onto', 'some', 'any', 'more',
   'most', 'much', 'many', 'very', 'really', 'also', 'only', 'still', 'again', 'another', 'other', 'others', 'one', 'ones', 'two', 'its', 'it', 'you', 'are', 'was', 'were',
@@ -312,118 +275,7 @@ export function overlapSpans(a: string, b: string): { a: LitSpan[]; b: LitSpan[]
   return inA.length && inB.length ? { a: inA, b: inB } : none;
 }
 
-/* ═══ LINE: WHAT THE STORED WHY NAMES IN A SAVE ═════════════════════════ */
-
-/** What the line says between quotation marks. A curly close inside an English
-    word is an apostrophe. */
-const SAID = /“([^”]+)”|"([^"]+)"|‘(.+?)’(?![A-Za-z])|(?<![\p{L}\p{N}])'([^']+)'(?![A-Za-z])/gu;
-/** What may follow a word that begins where it should: a particle, or nothing. */
 const letter = (char: string | undefined) => Boolean(char && /[\p{L}\p{N}]/u.test(char));
-
-/** Words really in `displayed`, from the start of a word. Latin ends where the word does. */
-function placed(displayed: string, words: string): LitSpan | null {
-  const needle = squeeze(words.replace(/[.,!?…]+$/u, '')).value, hay = displayed.slice(0, LIT_SCAN_CHARS);
-  if (!longEnough(needle)) return null;
-  const latin = !HANGUL.test(needle), looked = latin ? hay.toLowerCase() : hay, sought = latin ? needle.toLowerCase() : needle;
-  if (looked.length !== hay.length) return null;
-  for (let from = 0; ; ) {
-    const found = quoteSpan(looked.slice(from), sought);
-    if (!found) return null;
-    const start = from + found.start, end = from + found.end;
-    if (!letter(displayed[start - 1]) && !(latin && letter(displayed[end])) && cleanEdges(displayed, start, end)) {
-      /* 아직 begins 아직도; it does not begin a longer word. */
-      const rest = latin ? '' : /^[가-힣]*/u.exec(displayed.slice(end))![0];
-      if (!rest || KO_TAILS.includes(rest)) return span(displayed, start, end);
-    }
-    from = start + 1;
-  }
-}
-
-/** After a noun of one syllable. Never 은 or 는: 굽는 is a verb. */
-const SHORT_TAILS = /^(?:[을를이가에의로도만과와]|에서|으로|이랑|까지|부터|처럼|보다|이에요|예요)$/u;
-
-/** The words of `line` that stand in `displayed`, as spans of it: what it
-    quotes, the small word it is about, and its concrete words under their own
-    endings. `other` is the text beside it: a word of one syllable, or one
-    spelling that is two words, is told apart only by standing in one of them. */
-export function namedSpans(displayed: string, line: string, other = ''): LitSpan[] {
-  if (!displayed || !line) return [];
-  const said = line.slice(0, 400), found: LitSpan[] = [], held = tokens(displayed), beside = tokens(other);
-  const take = (one: LitSpan | null) => { if (one) found.push(one); };
-  for (const match of said.matchAll(SAID)) take(placed(displayed, match.slice(1).find(Boolean) ?? ''));
-  if (found.length) return settle(displayed, found);
-  for (const token of tokens(said)) {
-    const korean = HANGUL.test(token.raw), small = korean && [...SMALL].find(one => token.raw.startsWith(one));
-    if (small && (/^(?:이에요|예요|이네요|에서|을|를|이라는|이라고|이고)$/u.test(token.raw.slice(small.length)) || (token.raw === small && /^\s*(?:[,.!?…]|$)/u.test(said.slice(token.end))))) { take(placed(displayed, small)); continue; }
-    if (!token.keys.length || (!korean && latinCount(token.raw) < 4)) continue;
-    const inBoth = (key: string) => TWO_WORDS.has(key) && beside.some(one => one.keys.includes(key));
-    if (token.keys.some(inBoth) || (ONE_VERB.test(token.raw) && beside.some(one => one.raw === token.raw))) continue;
-    const same = held.find(one => one.keys.some(key => token.keys.includes(key)));
-    if (same) { take(coverOf(displayed, same, same.keys.find(key => token.keys.includes(key))!)); continue; }
-    const verb = held.find(one => one.keys.length && sameForm(token, one));
-    if (verb) take(wholeOf(displayed, verb));
-  }
-  for (const short of new Set(shortWordsFrom(said, displayed, other))) {
-    const one = held.find(token => token.raw.startsWith(short) && (token.raw.length === 1 || SHORT_TAILS.test(token.raw.slice(1))));
-    if (one && cleanEdges(displayed, one.start, one.start + 1)) take(span(displayed, one.start, one.start + 1));
-  }
-  return settle(displayed, found);
-}
-
-/* ═══ A PAIR, AND A GROUP ═══════════════════════════════════════════════ */
-
-export interface LitSide {
-  /** The exact string the web displays for this save; offsets index it. */
-  displayed: string;
-  /** False for words nobody wrote or saved (a machine's description of a
-      picture): they may be named by a stored line, never matched by code. */
-  matchable?: boolean;
-}
-
-export interface LitPair { own: LitSpan[]; earlier: LitSpan[]; from: LitSource | null }
-
-/**
- * What to light in a pair of saves: what the stored line names in both, else
- * the words they share, else nothing. Both sides or neither.
- */
-export function litPair(own: LitSide, earlier: LitSide, line?: string | null, named?: { own: string; other: string } | null): LitPair {
-  /* The words its writer said the line stands on (`line-words.ts`): both, or neither. */
-  const a = named && line ? standsSpan(own.displayed, named.own) : null, b = named && line ? standsSpan(earlier.displayed, named.other) : null;
-  if (a && b && says(a) && says(b)) return { own: [a], earlier: [b], from: 'quote' };
-  if (line) {
-    const inOwn = namedSpans(own.displayed, line, earlier.displayed), inEarlier = namedSpans(earlier.displayed, line, own.displayed);
-    if (inOwn.length && inEarlier.length) return { own: inOwn, earlier: inEarlier, from: 'line' };
-  }
-  if (own.matchable !== false && earlier.matchable !== false) {
-    const shared = overlapSpans(own.displayed, earlier.displayed);
-    if (shared.a.length && shared.b.length) return { own: shared.a, earlier: shared.b, from: 'overlap' };
-  }
-  return { own: [], earlier: [], from: null };
-}
-
-/**
- * What to light in each of the two or three saves a statement stands on.
- * A save's stored quote, found verbatim, is lit first; then the words it
- * shares with another save of the group, while it has room. A save with
- * neither carries nothing.
- */
-export function litGroup(saves: ReadonlyArray<LitSide & { quote?: string | null }>): Array<{ lit: LitSpan[]; from: LitSource | null }> {
-  const out = saves.map(save => { const quoted = quotedWords(save.displayed, save.quote); return { lit: quoted ? [quoted] : [], from: quoted ? 'quote' as LitSource : null }; });
-  const group = saves.slice(0, 6);
-  for (let i = 0; i < group.length; i += 1) for (let j = i + 1; j < group.length; j += 1) {
-    if (group[i]!.matchable === false || group[j]!.matchable === false) continue;
-    const shared = overlapSpans(group[i]!.displayed, group[j]!.displayed);
-    for (const [at, spans] of [[i, shared.a], [j, shared.b]] as const) {
-      if (!spans.length) continue;
-      const before = out[at]!;
-      /* The quote keeps its place; shared words take what room is left. */
-      const fitting = spans.filter(next => before.lit.every(held => next.end <= held.start || next.start >= held.end)).slice(0, LIT_MAX_SPANS - before.lit.length);
-      if (!fitting.length) continue;
-      out[at] = { lit: [...before.lit, ...fitting].sort((x, y) => x.start - y.start), from: before.from ?? 'overlap' };
-    }
-  }
-  return out;
-}
 
 /** How many letters say something: not an address, not "ㅋㅋㅋ". */
 export function letters(words: string): number {

@@ -15,15 +15,14 @@ import { attachments, inspirationEmbeddings, inspirations, saveMoments, saveReac
 import type { getDb } from './db.js';
 import { together } from './together.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
-import type { LineWords } from './line-words.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
 import { isTender, loadLiftable } from './tender.js';
 import { onlyLinkTitle, saveExcerptSource, saysNothing, shownExcerpt, SHOWN_SAVE_CHARS } from './save-reaction-material.js';
-import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
+import { lineOverEarlier, thoughtHolds } from './save-thought.js';
 import { isRefused, saidNo, type SaidNo } from './said-no.js';
 import { countEarlierSaves, earlierSaves, readSaveReaction } from './save-reactions.js';
-import { eachOnce, litPair, oneWord, type LitSource, type LitSpan } from './shared-words.js';
+import { eachOnce, oneWord } from './shared-words.js';
 import { findRelatedEachSide, findRelatedInspirations } from './signal-derivation.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -43,29 +42,22 @@ export const CLOSE_SAVES_SHOWN = 3;
  * recording's transcript. `wordsAre` says whose they are: the person's
  * ('own'), words really in what they saved ('read'), or a machine's
  * description of a picture that holds no words ('scene', which a screen
- * may choose not to show as text, and which code never lights by matching).
- *
- * LIT (`shared-words.ts`): `lit` are spans of THIS save's `words`, `ownLit`
- * spans of the save it is shown beside (the response's `own.words`), both
- * JavaScript string indices, and `litFrom` says what they rest on. All three
- * are present together or absent together: a pair with no real basis in the
- * words shown is still a pair, and nothing in it is lit.
+ * may choose not to show as text).
  */
 export interface CloseSave {
   id: string; words: string; photoId: string | null; savedAt: string;
   kind: 'note' | 'image' | 'link' | 'audio' | 'file';
   wordsAre?: 'own' | 'read' | 'scene';
   link?: { title: string | null; host: string | null };
-  lit?: LitSpan[]; ownLit?: LitSpan[]; litFrom?: LitSource;
 }
-/** The save the others are shown beside, in the words its spans index. */
+/** The save the others are shown beside, in the words shown for it. */
 export interface OwnShown { words: string }
 /** A page of earlier saves with the save they are close to. */
 export interface CloseSaves { saves: CloseSave[]; own: OwnShown | null }
 
 export async function readCloseSaves(db: Db, profileId: string, inspirationId: string): Promise<CloseSaves> {
-  const [[own], reaction, ground, early] = await together(() => inMemory(db, profileId, inspirationId), () => readSaveReaction(db, profileId, inspirationId),
-    () => placeByMeaning(db, profileId, inspirationId), () => amongFirst(db, profileId, inspirationId));
+  const [[own], reaction, ground] = await together(() => inMemory(db, profileId, inspirationId), () => readSaveReaction(db, profileId, inspirationId),
+    () => placeByMeaning(db, profileId, inspirationId));
   if (!own) return { saves: [], own: null };
   const cited = reaction?.connectsTo ?? [];
   const ids = [...new Set([...cited, ...await nearest(db, profileId, inspirationId, own.createdAt, ground) ?? []])];
@@ -74,12 +66,9 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
   const opened = materials.get(inspirationId);
   /* Nothing is laid beside one WAKA leaves alone, and none of those is laid beside another (`tender.ts`). */
   if (opened && isTender(opened)) return { saves: [], own: null };
-  /* The stored line is the basis only for the one save it is about, and only
-     while it still stands as a link between the two (`judgeSaveLink`). */
-  const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, early) : null;
   const saves = eachOnce(ids.flatMap((id) => {
     const save = materials.get(id), shown = save && !isTender(save) ? asShown(save, photos.get(id) ?? null) : null;
-    return shown ? [opened ? litBeside(opened, save!, shown, id === cited[0] ? stands : null, id === cited[0] ? reaction?.standsOn : null) : shown] : [];
+    return shown ? [shown] : [];
   }), wordsAlone).slice(0, CLOSE_SAVES_SHOWN);
   return { saves, own: opened && saves.length ? { words: shownWords(opened) } : null };
 }
@@ -123,7 +112,7 @@ export function asShown(save: SaveMaterial, photoId: string | null): CloseSave |
 }
 
 /** `closer`: they put this very line right here, and their words stand over it. */
-interface StoredLine { line: string; /** The words its writer said it stands on (`line-words.ts`). */ standsOn?: LineWords | null; closer?: string; /** What they said no to, when it has been read already. */ no?: readonly SaidNo[] }
+interface StoredLine { line: string; closer?: string; /** What they said no to, when it has been read already. */ no?: readonly SaidNo[] }
 /** What they said no to, for a stored line nobody has answered on its own page (`said-no.ts`). */
 const refusedElsewhere = (db: Db, profileId: string, reaction: StoredLine) => reaction.closer ? [] : reaction.no ?? saidNo(db, profileId);
 
@@ -156,19 +145,6 @@ export async function standingThought(db: Db, profileId: string, inspirationId: 
 }
 
 /**
- * The earlier save with what is lit in the pair (`shared-words.ts`): what
- * the standing line names in both, else the words both hold, else nothing.
- * Computed from the two saves' displayed words alone, both read for this
- * profile by `loadSaveMaterials` (owned, in memory), with no model and no
- * vector. A picture's machine description is never matched by code.
- */
-export function litBeside(own: SaveMaterial, earlier: SaveMaterial, shown: CloseSave, line: string | null, named?: LineWords | null): CloseSave {
-  const pair = litPair({ displayed: shownWords(own), matchable: saveExcerptSource(own) !== 'scene' },
-    { displayed: shown.words, matchable: saveExcerptSource(earlier) !== 'scene' }, line, named);
-  return pair.from ? { ...shown, lit: pair.earlier, ownLit: pair.own, litFrom: pair.from } : shown;
-}
-
-/**
  * ═══ THE LINK THAT STANDS NOW (founder, 2026-12-26; `save-link.ts`) ═══
  * What the moment after a save shows: the ONE earlier save its stored line
  * is about, as that save, and the line as the why. Judged again as it is
@@ -188,7 +164,7 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   if (!own || !earlier || !maySayTogether(own, earlier) || isRefused(reaction.line, no)) return null;
   const why = lineOverEarlier(own, earlier, reaction.line, early);
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
-  return save && why ? { save: litBeside(own, earlier, save, why, reaction.standsOn), why, own: { words: shownWords(own) } } : null;
+  return save && why ? { save, why, own: { words: shownWords(own) } } : null;
 }
 
 /** The stored words a save's line would be shown as now: the line over an earlier
@@ -234,9 +210,7 @@ export async function readLinkCandidates(db: Db, profileId: string, inspirationI
 /**
  * ═══ THE PAIR FIRST, THE SENTENCE WHEN IT IS READY (lead, 2026-12-27) ═══
  * The cheap check with what a screen needs to draw the pair before any line
- * exists: the candidates, each with the words it shares with the new save
- * lit (`shared-words.ts`, by code alone: there is no line yet), the new save
- * in the words those spans index, and the first candidate as the link the
+ * exists: the candidates, the new save in the words shown for it, and the first candidate as the link the
  * looking ends in if no line stands (`link_only`), with whether it keeps a
  * promise. Stored vectors and the two saves' own words; no model.
  */
@@ -261,7 +235,7 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
   const candidates = eachOnce(ids.flatMap((id, at) => {
     const save = materials.get(id), tier = save ? linkTier({ savedAt: save.createdAt, sharesSignal: null }, own.createdAt) : null;
     const shown = save && tier !== null ? asShown(save, photos.get(id) ?? null) : null;
-    return shown ? [{ shown: litBeside(made, save!, shown, null), tier: tier!, at }] : [];
+    return shown ? [{ shown, tier: tier!, at }] : [];
   }).sort((a, b) => a.tier - b.tier || a.at - b.at), (row) => wordsAlone(row.shown)).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
   /* What the looking may end in, with no line: `judgedNo`. */
   const first = candidates.find(row => judgedNo(made, materials.get(row.id)!));
@@ -289,7 +263,7 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
 export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
 /** `keptPromise`: the earlier save was the first of its kind, and this is the save that comes back to it. */
 export interface SaveMoment { outcome: SaveMomentOutcome | null; link: { save: CloseSave; why: string | null; keptPromise?: true } | null;
-  /** The save itself, in the words `link.save.ownLit` indexes. Only with a link. */
+  /** The save itself, in the words shown for it. Only with a link. */
   own?: OwnShown }
 
 export async function readSaveMoment(db: Db, profileId: string, inspirationId: string, reaction: StoredLine & { connectsTo: readonly string[] } | null): Promise<SaveMoment> {

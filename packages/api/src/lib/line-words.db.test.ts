@@ -1,4 +1,4 @@
-/** WHAT THE WRITER NAMED, STORED AND LIT (2026-12-29; `line-words.ts`).
+/** WHAT THE WRITER NAMED, STORED (2026-12-29; `line-words.ts`).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the model provider answers from a
  * written fixture, because no test calls a model. The write, its checks, the
@@ -8,9 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { SaveReactionInput, SaveReactionResult } from './model-provider.js';
-import { readBeside } from './save-beside.js';
-import { readSaveLink } from './save-close.js';
-import { readSaveReaction, writeSaveReaction } from './save-reactions.js';
+import { writeSaveReaction } from './save-reactions.js';
 
 const KILN = 'The potter sits alone by the kiln all night', OVEN = 'The baker lights the oven alone at three', LINE = 'The potter and the baker both keep a fire on alone.';
 let t: TestDatabase, seq = 0;
@@ -28,9 +26,8 @@ async function written(on: SaveReactionResult['on']) {
   await t.sql`UPDATE inspirations i SET tender=false, tender_revision=r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id=i.id AND i.profile_id=${profileId}`;
   const reactToSave = vi.fn(async (_input: SaveReactionInput): Promise<SaveReactionResult> => ({ line: LINE, anchor: 'potter', connectsTo: [oven], ...(on ? { on } : {}) }));
   expect(await writeSaveReaction(t.db as never, { reactToSave }, { profileId, inspirationId: kiln })).toBe('written');
-  const words = async () => { const link = (await readSaveLink(t.db as never, profileId, kiln, await readSaveReaction(t.db as never, profileId, kiln)))!; return [link.save.ownLit?.map(one => one.text), link.save.lit?.map(one => one.text), link.save.litFrom]; };
   const stored = async () => (await t.sql`SELECT moment FROM save_reactions WHERE inspiration_id=${kiln}`)[0]?.moment;
-  return { profileId, oven, kiln, reactToSave, words, stored };
+  return { profileId, oven, kiln, reactToSave, stored };
 }
 const NAMED = { own: 'all night', other: 'at three' };
 
@@ -38,28 +35,21 @@ it('off: nothing is asked for and nothing is stored, even when an answer carries
   const w = await written(NAMED);
   expect(w.reactToSave.mock.calls[0]![0]).not.toHaveProperty('namesWords');
   expect(await w.stored()).toBeNull();
-  expect(await w.words()).toEqual([['potter', 'alone'], ['baker', 'alone'], 'line']);
 });
 
-it('on: asked for in the one call, kept, and lit from both ends; off again, code decides', async () => {
+it('on: asked for in the one call, and kept', async () => {
   vi.stubEnv('WAKA_LINE_WORDS', '1');
   const w = await written(NAMED);
   expect(w.reactToSave).toHaveBeenCalledOnce();
   expect(w.reactToSave.mock.calls[0]![0].namesWords).toBe(true);
   expect(await w.stored()).toEqual({ standsOn: NAMED });
-  expect(await w.words()).toEqual([['all night'], ['at three'], 'quote']);
-  const [fromOven] = (await readBeside(t.db as never, w.profileId, w.oven)).beside;
-  expect([fromOven!.save.ownLit![0]!.text, fromOven!.save.lit![0]!.text], 'the earlier one is the one that stays').toEqual(['at three', 'all night']);
-  vi.stubEnv('WAKA_LINE_WORDS', '');
-  expect((await w.words())[2]).toBe('line');
 });
 
-it('on, and not word for word: none is stored and the light is code\'s own', async () => {
+it('on, and not word for word: none is stored', async () => {
   vi.stubEnv('WAKA_LINE_WORDS', '1');
   for (const on of [{ own: 'the whole night', other: 'at three' }, { own: 'all night', other: 'at four' }, undefined]) {
     const w = await written(on);
     expect(await w.stored()).toBeNull();
-    expect((await w.words())[2]).toBe('line');
   }
 });
 
