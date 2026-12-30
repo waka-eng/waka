@@ -113,8 +113,8 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
 
   /* ═══ ONE INPUT PILL ON HOME'S BAR LINE (founder, 2026-11-30: "Horrible and
      unconventional chatting experience") ═══ Back, a quiet word, then the
-     pill: the words, then photo and file, then the send arrow. */
-  it('gives a chat one input pill on the bar line: Back, then the words, photo and file, and the send arrow, and no dock', async () => {
+     pill: the words, then photo and file, then Send. */
+  it('gives a chat one input pill on the bar line: Back, then the words, photo and file, and Send, and no dock', async () => {
     await aNewChat();
     const row = world!.container.querySelector('footer.chat-composer > .chat-bar');
     expect(row, 'the chat has no bar row').toBeTruthy();
@@ -123,7 +123,7 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     expect(bar.querySelector('.waka-note-bar-field .chat-input-label textarea'), 'the words are not inside the pill').toBeTruthy();
     expect(world!.container.querySelector('.chat-paper'), 'the separate paper came back').toBeNull();
     const parts = [...bar.querySelector('.waka-note-bar-row')!.children].map(node => node.className);
-    expect(parts, 'the pill does not end in its tools and then the arrow').toEqual(['waka-note-bar-tools', expect.stringContaining('chat-send')]);
+    expect(parts, 'the pill does not end in its tools and then Send').toEqual(['waka-note-bar-tools', expect.stringContaining('chat-send')]);
     expect(noteBarShape()).toEqual(['Add photo', 'Add file', 'Send']);
     /* NO CORNER: no header, no X, nothing in the top corners. */
     expect(world!.container.querySelector('.waka-over--talk .waka-surface-head, .waka-over--talk .waka-surface-back'), 'a header came back over the chat').toBeNull();
@@ -169,7 +169,7 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     }
   });
 
-  it('sends what is typed when Send is pressed, and Send is the arrow that lights', async () => {
+  it('sends what is typed when Send is pressed, and Send is its word, lit once there is something', async () => {
     await aNewChat();
     const field = await chatField(world!.container);
     await act(async () => {
@@ -177,10 +177,10 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const send = world!.container.querySelector<HTMLButtonElement>('footer.chat-composer button.chat-send');
-    /* A send arrow (2026-11-30), named Send, lit once there are words. */
+    /* Its word (2026-12-30; an arrow before), lit once there are words. */
     expect(send?.getAttribute('aria-label'), 'Send is not named Send').toBe('Send');
-    expect(send?.querySelector('svg'), 'Send is not an arrow').toBeTruthy();
-    expect(send?.hasAttribute('data-ready'), 'the arrow does not light with words in the field').toBe(true);
+    expect(send?.textContent, 'Send does not say so').toBe('Send');
+    expect(send?.hasAttribute('data-ready'), 'Send does not light with words in the field').toBe(true);
     expect(send!.classList.contains('waka-note-bar-action'), 'Send is not the bar\'s quiet act').toBe(true);
     expect(send!.disabled, 'Send is dim with words in the field').toBe(false);
     await act(async () => send!.click()); await settle();

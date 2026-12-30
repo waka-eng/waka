@@ -44,6 +44,7 @@ import { LiveWord } from "./LiveWord";
 import { clockWords } from "../lib/words";
 import { supportedRecordingType, type useAudioRecording } from "../lib/use-audio-recording";
 import { useDockMenu } from "../lib/use-dock-menu";
+import { useMediaQuery } from "../lib/use-media-query";
 
 export function NoteTools(props: {
   attaching: boolean;
@@ -85,6 +86,8 @@ export function NoteTools(props: {
   addLabel: string;
   photoLabel: string;
   fileLabel: string;
+  /** What stands on the bar for it (`NoteBarAttach`). */
+  fileWord: string;
   /** Named for the act, not the page: it is the notepad's word, on purpose. */
   keepLabel: string;
   saveLabel?: string;
@@ -164,8 +167,11 @@ export function NoteTools(props: {
      included (review, 2026-10-17: hiding it there left a note that would not
      open with no way to remove it). */
   const looking = props.looking && !props.reading && !props.readFailed && !props.failed && !props.status && !props.attaching && !props.saving && !props.canKeep && props.recording.phase === "idle" ? props.looking : null;
-  const menu = <MoreMenu label={props.moreLabel ?? "More"} disabled={props.saving}
+  /* MEASURED at 360 and 320: three tools, More and Save are longer than the bar, so the file is the first thing behind More. */
+  const narrow = useMediaQuery("(max-width: 389px)");
+  const menu = <MoreMenu label={props.moreLabel ?? "More"} disabled={props.saving} round={Boolean(looking)}
     rows={[
+      ...(narrow && !looking && !props.reading && !props.readFailed ? [{ label: props.fileLabel, act: () => fileInput.current?.click(), disabled: props.attaching || props.recording.phase !== "idle" }] : []),
       ...(looking ? [
         { label: looking.label, act: looking.write },
         { label: props.photoLabel, act: () => photoInput.current?.click() },
@@ -200,16 +206,16 @@ export function NoteTools(props: {
      stop the microphone never leaves the bar (review, 2026-10-17). */
   /* STOP STANDS WHERE THE MICROPHONE WAS (audit f2afcbe2): a wide
      clock-button re-laid the centred bar under the pointer. So Stop is the
-     microphone's own icon seat, lit while live, and the clock — words,
+     microphone's own seat, lit while live, its word the notepad's
+     (2026-12-30; a square before), and the clock — words,
      because a red dot cannot say how long you have been talking — rides in
      a state line beside it: for eyes (aria-hidden), with "Recording"
      announced once (`LiveWord`). */
   const stopClock = props.recording.phase !== "idle" ? (
     <>
       <button type="button" className="waka-dock-tool waka-dock-tool--live"
-        aria-label={props.stopLabel}
         disabled={props.recording.phase === "finishing"}
-        onClick={() => void props.recording.stop()}><HomeActionIcon kind="stop" /></button>
+        onClick={() => void props.recording.stop()}>{props.stopLabel}</button>
       <span className="waka-dock-state">
         <LiveWord text={props.recordingLabel} />
         <span aria-hidden="true">{clockWords(props.recording.seconds)}</span>
@@ -222,9 +228,8 @@ export function NoteTools(props: {
         tools={<>
           {stopClock}
           <button ref={confirm} type="button" className="waka-dock-tool waka-dock-tool--erase"
-            aria-label={props.eraseConfirmLabel ?? props.eraseLabel}
             disabled={props.saving || props.eraseDisabled}
-            onClick={props.onErase}><HomeActionIcon kind="erase" /></button>
+            onClick={props.onErase}>{props.eraseConfirmLabel ?? props.eraseLabel}</button>
         </>}
         state={<span className="waka-dock-state" role="status">{props.eraseQuestion}</span>}
         action={<button type="button" className="waka-dock-item waka-dock-retry waka-note-bar-action" onClick={props.onCancelErase}>
@@ -318,8 +323,8 @@ export function NoteTools(props: {
           stopClock
         )
       ) : null}
-      <button type="button" className="waka-dock-tool" aria-label={props.fileLabel} title={props.fileLabel}
-        disabled={busy || props.recording.phase !== "idle"} onClick={() => fileInput.current?.click()}><HomeActionIcon kind="file" /></button>
+      {narrow ? null : <button type="button" className="waka-dock-tool waka-dock-word" aria-label={props.fileLabel} title={props.fileLabel}
+        disabled={busy || props.recording.phase !== "idle"} onClick={() => fileInput.current?.click()}>{props.fileWord}</button>}
       {/* THE ⋯ IS THE LAST TOOL, where the save page keeps its own ⋯ on a
           phone, so the bar reads the same: tools, a rule, Back, Save. */}
       {menu}
@@ -430,14 +435,15 @@ export function NoteTools(props: {
 function MoreMenu(props: {
   label: string;
   disabled?: boolean;
+  /** It stands alone, as a line's page's does (`LineMore`), and not in a row of tools. */
+  round?: boolean;
   rows: Array<{ label: string; act: () => void; disabled?: boolean }>;
 }): JSX.Element {
   const menu = useDockMenu(props.disabled);
   return (
     <span ref={menu.wrap} className="jar-note-actions">
-      <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger" aria-label={props.label} title={props.label}
-        disabled={props.disabled}>
-        <HomeActionIcon kind="more" />
+      <button {...menu.buttonProps} type="button" className={`jar-note-actions-trigger ${props.round ? "waka-home-bar-round waka-says-word" : "waka-dock-word"}`} disabled={props.disabled}>
+        {props.round ? <HomeActionIcon kind="more" /> : null}<span>{props.label}</span>
       </button>
       {menu.open ? (
         /* ANCHORED TO THE BUTTON'S RIGHT EDGE, not centred on it like the ＋'s:

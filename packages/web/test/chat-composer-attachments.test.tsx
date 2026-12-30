@@ -88,7 +88,7 @@ it('offers Add photos and Add file straight on the note bar, beside Send, with n
   expect(bar.querySelector('[aria-haspopup="menu"]'),'a ＋ menu came back').toBeNull();
   const photos=bar.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]'),file=bar.querySelector<HTMLButtonElement>('button[aria-label="Add file"]');
   expect(photos?.querySelector('[data-home-action-icon="photo"]'),'no Add photos on the bar').toBeTruthy();
-  expect(file?.querySelector('[data-home-action-icon="file"]'),'no Add file on the bar').toBeTruthy();
+  expect(file?.textContent,'no Add file on the bar').toBe('File');
   const opened:string[]=[];
   for(const input of host.querySelectorAll<HTMLInputElement>('input[type="file"]'))input.addEventListener('click',event=>{event.preventDefault();opened.push(input.accept);});
   await act(async()=>photos!.click());await act(async()=>file!.click());

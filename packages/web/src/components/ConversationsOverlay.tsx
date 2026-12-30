@@ -50,7 +50,6 @@ import { dayWords, monthWords, timeOf } from "../lib/words";
 import { dayKey, monthKey } from "../lib/archive-days";
 import { useDockMenu } from "../lib/use-dock-menu";
 import { useMediaQuery } from "../lib/use-media-query";
-import { HomeActionIcon } from "./HomeActionIcon";
 import { textLang } from "../lib/text-lang";
 import { useListFilters, useListScroll, useNothingFound, type ListViewState } from '../lib/list-view-state';
 import { ThreadDay } from "./ArchiveDays";
@@ -541,8 +540,8 @@ function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, on
         </span>
       </button>
       <span ref={menu.wrap} className="jar-note-actions waka-row-acts">
-        <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger waka-row-more" aria-label={say("worldMoreActions")} title={say("worldMoreActions")} disabled={going}>
-          <HomeActionIcon kind="more" />
+        <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger waka-row-more" disabled={going}>
+          {say("worldMoreActions")}
         </button>
         {menu.open ? (
           <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={say("worldMoreActions")}>

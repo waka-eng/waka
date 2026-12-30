@@ -1546,18 +1546,18 @@
 }
 .chat-pill[data-note-bar] .waka-note-bar-tools .waka-dock-tool svg, .chat-pill[data-note-bar] .waka-note-bar-row > .chat-dictate svg { width: var(--sp-20); height: var(--sp-20); }
 .chat-pill[data-note-bar] .waka-note-bar-tools .waka-dock-tool:disabled { opacity: 0.4; }
-/* THE SEND ARROW: a round 44px press at the pill's end, an outline that
-   lights (edge and glow) once there is something to send. Never filled. */
+/* SEND, IN ITS WORD: a 44px press at the pill's end, an outline that lights (edge and glow)
+   once there is something to send. Never filled. The microphone that stands there on a phone
+   until then is as wide, and so is Stop, so ＋ and the words do not move at the first letter. */
+.chat-pill[data-note-bar] .waka-note-bar-row > .chat-dictate { width: var(--sp-64); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble {
-  flex: none; display: inline-grid; place-items: center; width: auto; min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44);
+  flex: none; display: inline-grid; place-items: center; width: auto; min-width: var(--sp-64); height: var(--sp-44); min-height: var(--sp-44);
   margin: 0; padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
   color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; white-space: nowrap;
   box-shadow: inset 0 0 0 1px var(--compose-rule); opacity: 1;
 }
-.chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble svg { width: var(--sp-20); height: var(--sp-20); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble[data-ready] { color: var(--ink); box-shadow: var(--act-ring); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble:disabled { opacity: var(--act-off); }
-.chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble.chat-send--stop svg { width: var(--sp-18); height: var(--sp-18); }
 /* ═══ THE CHATS LIST'S FOOT (founder, 2026-12-27, on a desktop: "새 대화도
    버튼 좀 쓸데없이 큰 듯") ═══ New chat was a pill of two words, 118 by 74
    with its shadow, alone at the centre of the bar's line with the "<" 240px

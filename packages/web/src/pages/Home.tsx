@@ -1602,7 +1602,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [feltFirst, setFeltFirst] = useState<{ profileId: string; felt: ApiFelt | null } | null>(null);
   const feltOwner = atWall.kind === 'self' ? storageScope?.profileId ?? null : null;
   const felt = useHeldFelt(topOfMind ? topOfMind.felt : feltFirst?.profileId === feltOwner ? feltFirst?.felt : null, feltOwner, { presses: presses.current, saves: savesMade.current, at: promptChoice.kind, visit: homeVisit });
-  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); again(); } }); }, felt.told, homeVisit);
+  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); again(); } }); }, felt.told, homeVisit, storageScope);
   /* A no they left with the page is not said again when they are back, as when a page stood over home. */
   const noesNow = useRef(NONE_REFUSED); noesNow.current = feltHere.noes.length ? [...new Set([...refusedWords, ...feltHere.noes])] : refusedWords;
   useEffect(() => () => { const kept = homeVisit.get('refused'); if (kept) kept.current = { profileId: storageScope?.profileId, words: noesNow.current }; }, [homeVisit, storageScope?.profileId]);
@@ -13147,10 +13147,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               room routes gone, nothing in the product reads `visibility` to
               decide who may see a memory — the only remaining readers are the
               column itself and the flag this page no longer renders. */}
-          <button type="button" className="jar-copy-link" title={say('worldCopyInspirationLink')}
-            aria-label={say('worldCopyInspirationLink')} onClick={() => void copyInspirationLink()}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m10 14 4-4m-7 3-2 2a4 4 0 0 0 6 6l4-4m-4-10 2-2a4 4 0 0 1 6 6l-4 4" /></svg>
-          </button>
+          <button type="button" className="jar-copy-link" onClick={() => void copyInspirationLink()}>{say('worldCopyInspirationLink')}</button>
           </div>
           {/* THE "MAKE THIS PUBLIC?" SHEET WENT WITH THE PAIR ABOVE. It was
               a warning and two words — keep private, make public — and the

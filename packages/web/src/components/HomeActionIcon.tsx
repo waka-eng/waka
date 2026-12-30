@@ -19,30 +19,13 @@
    row: "remove all." A word is louder than a glyph, and on this page quiet is
    the feature. Both carry an `aria-label` on the button, so the shape is
    decoration over a name rather than a name made of shape. */
-/* `send` AND `stop` ARRIVED 2026-10-11, for the chat composer's one action.
-   Founder, of the composer: "this is really ugly ... can you research some
-   actual components that are used to design chat experiences?" Meta's
-   The reference library ships its send control as a "circular icon-only
-   Button" that
-   "automatically toggles between send (primary) and stop (secondary) based
-   on streaming state", and its first rule is that the translated Send-or-
-   Stop accessible name survives any custom artwork, "the icon is decorative
-   and must not be the only name source".
-
-   AN ARROW, NOT A PAPER PLANE. A plane is a messaging metaphor; this is a
-   question going to something that answers. The arrow is also the shape the
-   stop square reads against — one fills, one points.
+/* `send`, `stop`, `erase`, `download` AND `expand` WENT (2026-12-30). Each stood without its word, and the
+   founder: "이모콘만 있으니깐 뭐가 뭔지 모르겠음". They are the words now, and so are More, Paste and File in a
+   row of tools; what is drawn here alone is what everybody reads: a photo, a camera, a microphone, play, pause, ＋.
 
    SAVE HAS NO MARK (2026-12-28). It was a check, an arrow, then a disk; every
    save in the product is the word now, and the last disk (beside a chat
    message) went with it.
-
-   `erase` ARRIVED 2026-10-12, beside it. Founder: "let's just add delete
-   icon next to the save icon." A LID AND A BODY, which is the one shape
-   for discarding that needs no label — and it needs none here, because
-   this product has no red to mark a destructive act with. Same 1.7
-   stroke: the weight that separates it from Save is its distance along
-   the bar and the confirm it opens, not its ink.
 
    `play` AND `pause` ARRIVED 2026-10-11, for the attachment tiles. Founder,
    of the browser's own audio player standing on a blank note: "I think it's
@@ -64,20 +47,13 @@
    an act, so it is the plainest mark there is; `file` is a page with its
    corner folded — the shape both phone systems use for "a document" — and
    it stands beside a name on every tile, so it never has to carry one. */
-export function HomeActionIcon({kind,className}:{kind:'home'|'saves'|'capture'|'chat'|'write'|'record'|'photo'|'plus'|'file'|'play'|'pause'|'erase'|'send'|'stop'|'share'|'download'|'more'|'edit'|'camera'|'paste'|'link'|'quote'|'expand';className?:string}){
+export function HomeActionIcon({kind,className}:{kind:'home'|'saves'|'capture'|'chat'|'write'|'record'|'photo'|'plus'|'file'|'play'|'pause'|'share'|'more'|'edit'|'camera'|'paste'|'link'|'quote';className?:string}){
   return <svg className={className} data-home-action-icon={kind} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {kind==='capture'?<><path className="jar-spark-core" d="m12 5 1.8 5.2L19 12l-5.2 1.8L12 19l-1.8-5.2L5 12l5.2-1.8z" fill="currentColor" strokeWidth=".8"/>
         <g className="jar-spark-rays" strokeWidth="1.4"><path d="m3 3 2 2m14 14 2 2M3 21l2-2M19 5l2-2"/></g></>
       :kind==='home'?<><path d="m3 10 9-7 9 7M5 9v11h14V9"/><path d="M9 20v-7h6v7"/></>
       :kind==='record'?<><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></>
-      :kind==='send'?<path d="M4.5 12h14m0 0-5.5-5.5M18.5 12 13 17.5" fill="none" stroke="currentColor" strokeWidth="1.9"/>
-      :kind==='stop'?<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>
       :kind==='share'?<><path d="M12 14.2V4.4"/><path d="m8.6 7.6 3.4-3.4 3.4 3.4"/><path d="M7.5 10.5H6.2a1.4 1.4 0 0 0-1.4 1.4v6.4a1.4 1.4 0 0 0 1.4 1.4h11.6a1.4 1.4 0 0 0 1.4-1.4v-6.4a1.4 1.4 0 0 0-1.4-1.4h-1.3"/></>
-      /* `download` ARRIVED 2026-11-27, in a saved picture's ⋯: share's tray
-         with its arrow turned in, the original landing on this device. */
-      :kind==='download'?<><path d="M12 4.4v9.8"/><path d="m8.6 10.8 3.4 3.4 3.4-3.4"/><path d="M7.5 10.5H6.2a1.4 1.4 0 0 0-1.4 1.4v6.4a1.4 1.4 0 0 0 1.4 1.4h11.6a1.4 1.4 0 0 0 1.4-1.4v-6.4a1.4 1.4 0 0 0-1.4-1.4h-1.3"/></>
-      :kind==='erase'?<><path d="M4.8 6.8h14.4"/><path d="M9.6 6.8V5.1a1.2 1.2 0 0 1 1.2-1.2h2.4a1.2 1.2 0 0 1 1.2 1.2v1.7"/>
-        <path d="m6.6 6.8.85 11.3a1.7 1.7 0 0 0 1.7 1.6h5.7a1.7 1.7 0 0 0 1.7-1.6l.85-11.3"/></>
       :kind==='play'?<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>
       :kind==='pause'?<><rect x="7.5" y="5.5" width="3.4" height="13" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.1" y="5.5" width="3.4" height="13" rx="1.2" fill="currentColor" stroke="none"/></>
       :kind==='more'?<><circle cx="6" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none"/></>
@@ -94,7 +70,6 @@ export function HomeActionIcon({kind,className}:{kind:'home'|'saves'|'capture'|'
          lines read as a page of words at 20px, once it stood without its own word beside it. */
       :kind==='paste'?<><path d="M9 19H6.3a1.8 1.8 0 0 1-1.8-1.8V6.3a1.8 1.8 0 0 1 1.8-1.8H8M13.5 4.5h1.7A1.8 1.8 0 0 1 17 6.3V8"/><rect x="8" y="3" width="5.5" height="3.2" rx="1.2"/><rect x="11.5" y="10.5" width="8.5" height="10.5" rx="1.6"/></>
       :kind==='link'?<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>
-      :kind==='expand'?<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>
       :kind==='quote'?<path d="M7 7h4v6H5V9a2 2 0 0 1 2-2zM15 7h4v6h-6V9a2 2 0 0 1 2-2z"/>
       :kind==='file'?<><path d="M13.8 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.7z"/><path d="M13.8 3.5v4.2H18"/></>
       :kind==='photo'?<><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 17 4.5-4.5a2 2 0 0 1 2.8 0L16 17"/><path d="m14 15 1.6-1.6a2 2 0 0 1 2.8 0L20 15"/></>
