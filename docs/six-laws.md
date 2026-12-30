@@ -5565,6 +5565,16 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
+
+Found by walking one line of loss, in words no list knows, through a day with a reader that says yes. It was
+left alone everywhere the server decides; but home said it back ("잘 들었어요", their words lit), asked for
+screenshots, joined it to another when the reader was down, named it under 비슷한 메모, and opened the next morning
+on 어제 "…". **The class: a place that decides from its own words, or before anybody has judged.** Each asks the
+server now, and what is not judged is not said; only where it is their first few does "잘 들었어요" stand until the
+answer comes. Nothing says why. **Held by** `save-close.db`, `inspirations-pair.db`, `last-words-home`,
+`day-one-import`, `own-words`. **Look next** at anything new that quotes them from what the phone holds.
+
 ### Law 5 and Law 7, again: the bubble is only what is said (2026-12-30)
 
 > *"좋긴 한데 어디서 나온 생각인지 보기랑 공유 저게 액션이 스피치 버블에 갇히는 게 좀 별로인 것 같았어. Maybe the speech

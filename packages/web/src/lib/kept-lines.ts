@@ -28,7 +28,7 @@ import type { InspirationDetail } from './data';
 export type KeptSave = { owner: string; id: string; text: string; /** The person's own words; `text` may be a label such as Photo. */ own: string;
   attachments: InspirationDetail['attachments']; /** Its "Saved" says that what waited is saved. */ came?: true };
 export type KeptLine = KeptSave & { /** Which saying of it this is: the same save may be said twice. */ beat: number;
-  moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true;
+  moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true; /** The server asks for quiet over it: "Saved", and none of their words back. */ quiet?: true;
   /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string };
 export type KeptKey = `kept:${string}`;
 export const keptKey = (line: { id: string }): KeptKey => `kept:${line.id}`;
@@ -86,7 +86,7 @@ export function useKeptLines(state: { owner: string | null; profileId: string | 
         if (!live) return;
         const done = over || Boolean(answer && momentSettled(answer));
         const moment = savedMoment(answer, over, media, waited);
-        change(rows => rows.map(row => row.beat !== beat ? row : { ...row, moment, done, ...(done && !saying.current() ? { after: true as const } : {}) }));
+        change(rows => rows.map(row => row.beat !== beat ? row : { ...row, moment, done, ...(answer?.phase === 'none' && answer.still ? { quiet: true as const } : {}), ...(done && !saying.current() ? { after: true as const } : {}) }));
       };
       for (const wait of [...reactionLooks(media), null]) {
         try { answer = await ask(line.id); misses = 0; } catch { misses += 1; }
