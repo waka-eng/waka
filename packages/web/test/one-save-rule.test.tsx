@@ -75,7 +75,7 @@
  * `Home` now (L12), so the archive is mounted with the real
  * `useArchiveRecorder` handed to it, as `Home` mounts it.
  */
-import { openNoteActions } from './helpers/note-actions';
+import { openNoteActions, write } from './helpers/note-actions';
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
@@ -339,6 +339,7 @@ describe("the saved note's Save asks the one rule", () => {
    never a live microphone with no way to stop it. */
 it("cancels a running recording when the note is deleted", async () => {
   await openTheSavedNote();
+  await write();
   await act(async () => record()!.click());
   expect(stopRecording(), "the recorder is running").not.toBeNull();
   await openNoteActions();
@@ -359,7 +360,8 @@ it("stops a recording when its note is left, and attaches the clip to that note"
     await act(async () => { await Promise.resolve(); });
   }
   await act(async () => host.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
-  for (let turn = 0; turn < 6 && !record(); turn += 1) await act(async () => { await Promise.resolve(); });
+  for (let turn = 0; turn < 6; turn += 1) await act(async () => { await Promise.resolve(); });
+  await write();
   await act(async () => record()!.click());
   expect(stopRecording(), "the recorder is running").not.toBeNull();
   const leave = onNoteOpen.mock.calls.filter(([close]) => typeof close === "function").at(-1)![0] as () => void;

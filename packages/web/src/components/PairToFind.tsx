@@ -27,17 +27,19 @@ import { textLang } from '../lib/text-lang';
 import { useClearBelow, type MakeWay } from '../lib/clear-below';
 import { BreathWords } from './BreathWords';
 import { LineSave, OwnSave } from './GroundSaves';
-import { BubbleOf } from './ReadingBubbleText';
+import { BubbleFoot, BubbleOf, type BubbleRow } from './ReadingBubbleText';
 
 /** The press is seen, and the two have gone. */
 const LEAVE_MS = DUR.spring;
 
-export function PairToFind({ game, onPick, onAway, locale, makeWay, onTogether }: {
+export function PairToFind({ game, onPick, onAway, locale, makeWay, onTogether, row }: {
   game: PairGame; onPick: (id: string) => void; locale: SupportedLocale; makeWay?: MakeWay;
   /** Pressed beside it, or Escape: back to the first line. */
   onAway: () => void;
   /** Found, and pressed: the two together, on their page. */
   onTogether: () => void;
+  /** In place of the way to the two, on the day they said they would try it. */
+  row?: BubbleRow;
 }): JSX.Element {
   const { pair, picked } = game, joined = pair.pair.save, own = pair.own;
   const question = useId();
@@ -89,7 +91,7 @@ export function PairToFind({ game, onPick, onAway, locale, makeWay, onTogether }
       <span id={question} className="jar-char-bubble-reading waka-pair-says" data-leaving={leaving ? '' : undefined}>
         {met ? <><span key="said">{t(locale, picked === joined.id ? 'pairSame' : 'pairMine')} </span><span key="why" lang={textLang(pair.pair.why)}>{pair.pair.why}</span></> : <BreathWords text={t(locale, 'pairAsk')} />}
       </span>
-      {met ? null
+      {met ? row ? <BubbleFoot row={row} /> : null
         : <span role="group" aria-labelledby={question} className="waka-pair-pick">
           {pairSides(pair).map(save => <LineSave key={save.id} save={{ id: save.id, words: save.words, photoId: save.photoId, savedAt: save.savedAt }} locale={locale} onOpen={press}
             className={leaving ? save.id === leaving ? ' waka-pair-picked' : ' waka-pair-goes' : ''} />)}

@@ -178,7 +178,9 @@ it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.p
   expect(says()).toBe(`${line} ${WHY}`);
   expect(choices()).toHaveLength(0);
   expect($('.jar-char-bubble [data-ground-save], .waka-pair-own'), 'a card stood in or under what was said').toBeNull();
-  expect([...world.container.querySelectorAll<HTMLElement>('.jar-char-bubble-door, .waka-under button')].map(one => one.title)).toEqual([en.worldLineTogether]);
+  expect([...world.container.querySelectorAll<HTMLElement>('.jar-char-bubble-door, .waka-under .jar-char-bubble-act')].map(one => one.title)).toEqual([en.worldLineTogether]);
+  /* What was said of the two can be felt, as anything WAKA says can (2026-12-30). */
+  expect(world.container.querySelectorAll('.waka-feel-one')).toHaveLength(5);
   expect(document.activeElement, 'the keyboard was left nowhere').toBe(row());
   await openPage();
   expect(together()).toEqual([id(2), id(1)]);

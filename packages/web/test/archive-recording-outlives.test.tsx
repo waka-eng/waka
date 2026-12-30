@@ -29,7 +29,7 @@
  * `helpers/canvas-stub` stands in for drawing (jsdom has no 2D context) and
  * `helpers/render-home` for the mount and the frame loop.
  */
-import { openNoteActions } from './helpers/note-actions';
+import { openNoteActions, write } from './helpers/note-actions';
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { useNavigate } from "react-router-dom";
@@ -182,6 +182,7 @@ async function recordOn(id: string) {
   expect(row, `no row for ${id}`).toBeTruthy();
   await act(async () => row!.click());
   await settle();
+  await write();
   const record = q<HTMLButtonElement>('.waka-note-bar--saved .waka-dock-tool[aria-label="Your voice"]');
   expect(record, "the open note offers no Record").toBeTruthy();
   await act(async () => record!.click());

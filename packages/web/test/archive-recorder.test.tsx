@@ -7,7 +7,7 @@
  * review (2026-10-21): uploads in flight are counted per note, and leaving
  * the page warns while any is.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6). `lib/api` — presign is HELD per call,
+ * WHAT THIS MOCKS, AND WHY (gate G6). `helpers/note-actions` presses into the words, as a person does; `lib/api` — presign is HELD per call,
  * so two uploads can be in flight at once and land in the order a case says.
  * `lib/data` — the one case that mounts the archive itself reads its one row
  * through here, as `one-save-rule.test.tsx` does.
@@ -18,6 +18,7 @@
  * lacks; this stub hands its clip over on `stop` at once, which is enough
  * here because the hook stays mounted throughout.
  */
+import { write } from "./helpers/note-actions";
 import { IDBFactory } from "fake-indexeddb";
 import { loadArchiveClips } from "../src/lib/archive-clip-store";
 import { act } from "react";
@@ -186,7 +187,8 @@ it("stops a recording whose Record and the archive's leaving land in one commit"
     await act(async () => root.render(<Host />));
     for (let turn = 0; turn < 12 && !host.querySelector(".waka-list-row"); turn += 1) await act(async () => { await Promise.resolve(); });
     await act(async () => host.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
-    for (let turn = 0; turn < 12 && !slot.querySelector('[aria-label="Your voice"]'); turn += 1) await act(async () => { await Promise.resolve(); });
+    for (let turn = 0; turn < 12 && !slot.querySelector('.waka-note-bar--looking'); turn += 1) await act(async () => { await Promise.resolve(); });
+    await write();
     const record = slot.querySelector<HTMLButtonElement>('[aria-label="Your voice"]');
     expect(record, "the open note offers no Record").toBeTruthy();
     await act(async () => { record!.click(); hide(); });

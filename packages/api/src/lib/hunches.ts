@@ -20,6 +20,7 @@ import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, lineReactions, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
+import { feltTrue } from './person-answers.js';
 import { MAY_CLAIM_FEELING } from './borrowed-feeling.js';
 import { isUntrue, wordsOf } from './untrue-lines.js';
 import { loadLiftable, noneTender, notTender, reactionSayable } from './tender.js';
@@ -142,12 +143,14 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string, 
   /* A thought about one of these they put right counts as a guess they did. */
   const right = await db.select({ body: saveReactions.closerTo, correction: saveReactions.closer }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), isNotNull(saveReactions.closerAt), reactionSayable(profileId))).orderBy(desc(saveReactions.closerAt)).limit(2);
+  const agreed = await feltTrue(db, profileId, new Date());
   return {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     saves,
     declined: [...declined, ...right].filter((row): row is { body: string; correction: string } => Boolean(row.body && row.correction)),
     kin,
     ...(said.length ? { said } : {}),
+    ...(agreed.length ? { agreed } : {}),
   };
 }
 
