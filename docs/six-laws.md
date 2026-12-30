@@ -5748,6 +5748,25 @@ A recording keeps its row, because nobody can read a recording. Somebody who can
 **Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
 in one column, and no telling who is speaking.
 
+### Laws 2 and 4, of an opened inspiration: theirs, the older one, and WAKA saying why (2026-12-30)
+
+Founder, of the same page: "못생겼고 헷갈림". Seven kinds of things stood in one column, WAKA's sentence was cream
+words nobody was saying, the older inspiration it was about looked like the list of others under it, and most of what
+could be pressed was for adding to something they had come to look at.
+
+**The class: a page to look at, dressed as a page to write on.** From the top now: the day, their thing, a light, the
+older one of theirs with its day, and WAKA in its bubble. Under WAKA is the one way on, "더 들어보기", as on
+home; the bubble's label opens the similar ones there. New words are never left under what was said of the old. The foot is "<" and ⋯, as on a line's page. Pressing their words writes in them; a picture with none has "한마디 덧붙이기" in
+the ⋯, with the photo, the voice and the file, in words. The tools stand there while something is being written, or is
+not saved yet, and leave when it is. The picture takes the room the rest does not need: WAKA is in sight on a 664px
+phone, a higher picture goes out at its foot, and a press shows it whole. It is never cut through what somebody saved:
+only a certain status bar and an empty foot go. Nothing said and nothing near: only theirs, and so for one WAKA leaves alone.
+REPLACES the card under a cream line, the list always open, the outline of what they might ask (it goes along into the
+talk), a picture that opened large and never said so, and the header and tab bar trims of 2026-11-27.
+**Held by** `save-became`, `opened-again`, `picture-trim`, `note-tools-states`.
+**Look next** at the writing page's bar on a phone, which still holds five tools before a word is written, and at a
+principle's page.
+
 ### Law 12, once more: a line kept from before is held to it too (2026-12-30)
 
 New lines could no longer give an inspiration a feeling it does not show; the ones already stored went on doing it, on

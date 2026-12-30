@@ -14,7 +14,7 @@
  *     folded beside words of the person's own;
  *   - a drawing is never wider than its column.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `helpers/archive` mounts the real recorder
+ * WHAT THIS MOCKS, AND WHY (gate G6): `helpers/note-actions` presses into the words, as a person does; `helpers/archive` mounts the real recorder
  * provider as `Home` does; `lib/data` supplies one inspiration at a
  * time; in `lib/api` the reads of a picture's address, a link's card and a
  * recording's words are fixtures, and the rest is the shipped module. jsdom
@@ -28,6 +28,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Archive } from './helpers/archive';
+import { write } from './helpers/note-actions';
 
 const facts = vi.hoisted(() => ({ row: {} as Record<string, unknown>, heard: 'I liked the shop that lets you stand' as string | null }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(),
@@ -79,7 +80,7 @@ it('shows the top of a picture taller than any phone, and reads it down when it 
   Object.defineProperties(image, { naturalWidth: { value: 1080 }, naturalHeight: { value: 12000 } });
   await act(async () => { image.dispatchEvent(new Event('load')); });
   expect($('.waka-note-picture')!.hasAttribute('data-goes-on')).toBe(true);
-  expect(Number($('.waka-note-picture-open')!.style.getPropertyValue('--pic-ratio'))).toBeCloseTo(0.42);
+  expect(Number($('.waka-note-picture')!.style.getPropertyValue('--pic-ratio'))).toBeCloseTo(0.42);
   await act(async () => $('.waka-note-picture-open')!.click());
   expect($('.waka-picture-whole-stage')!.hasAttribute('data-long')).toBe(true);
   expect(sheet('claims.css')).toMatch(/\.waka-picture-whole-stage\[data-long\] \{ overflow: hidden auto;/);
@@ -87,9 +88,11 @@ it('shows the top of a picture taller than any phone, and reads it down when it 
   expect($('.waka-picture-whole'), 'Escape does not reach it').toBeNull();
 });
 
-it('shows a phone screenshot whole, and says its empty line can be written on', async () => {
+it('shows a phone screenshot with no empty line under it, and the line says what it is for once it is asked for', async () => {
   await open('', [picture(1080, 2340)]);
   expect($('.waka-note-picture')!.hasAttribute('data-goes-on')).toBe(false);
+  expect($('.waka-note-page'), 'a field nobody is writing in').toBeNull();
+  await write();
   expect($<HTMLTextAreaElement>('.waka-note-page')!.placeholder).toBe('Add a word (optional)');
 });
 
