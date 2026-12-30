@@ -6539,6 +6539,19 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    words (2026-11-10). */
 .waka-home-bar-row { display: flex; align-items: center; justify-content: center; gap: var(--bar-gap); }
 .waka-home-bar-row > .waka-home-bar-round { flex: none; }
+/* ═══ THE OUTER TWO SAY THEIR WORD (2026-12-30; docs/six-laws.md, Law 1) ═══
+   Two equal places whichever word is longer, so the pill keeps WAKA's own line. A Korean word fits the
+   circle that was there. MEASURED: "Inspirations" is 77px at 15 and 67 at 13. */
+.waka-home-bar:not(.waka-home-bar--page) { container: home-bar / inline-size; }
+.waka-home-bar-row:has(> nav):has(> .waka-home-bar-saves.waka-home-bar-word) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); width: fit-content; max-width: 100%; margin-inline: auto; }
+.waka-home-bar-row > nav { grid-column: 2; }
+.waka-home-bar-row > .waka-home-bar-word.waka-home-bar-chat { grid-column: 3; }
+.waka-home-bar-row > .waka-home-bar-round.waka-home-bar-word.waka-home-bar-word { width: auto; padding: 0 var(--bar-word-pad, var(--sp-4)); border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word, min(var(--t-body), 18px)); line-height: 1; white-space: nowrap; }
+/* As wide as the circle until there is no room for that. */
+.waka-home-bar-word > span:last-child { box-sizing: border-box; flex: 0 1 auto; min-width: max-content; width: calc(var(--bar-word-round, var(--bar-height)) - 2 * var(--bar-word-pad, var(--sp-4))); text-align: center; }
+.waka-home-bar:lang(en) { --bar-word: min(var(--t-ui), 3.7vw); }
+/* MEASURED from 480 up: room for the size a button's word has everywhere, and for air at its ends. */
+@media (min-width: 480px) { .waka-home-bar.waka-home-bar { --bar-word: min(var(--t-body), 20px); --bar-word-pad: var(--sp-10); } }
 /* Saves first, Talk last, whatever stands between them (an answer, the pill). */
 .waka-home-bar-row > .waka-home-bar-saves { order: -1; }
 .waka-home-bar-row > .waka-home-bar-chat { order: 1; }
@@ -6569,6 +6582,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) 0; }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-40); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
+  .waka-home-bar { --bar-word-round: var(--sp-56); --bar-word-pad: var(--sp-2); }
+  /* MEASURED at 320, English: 69px for a word of 67. The words' own pad gives four, and it is a size smaller. */
+  .waka-home-bar:lang(en) { --bar-word: min(var(--t-meta), 5.2vw); }
+  .waka-home-bar:lang(en) .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
 }
 /* MEASURED 2026-12-29 at 300, 260 and 195 (390 zoomed to 130, 150 and 200
    percent; no phone is this narrow): "저…". The glyphs come in to 36, which is
@@ -6579,6 +6596,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-36); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-48); height: var(--sp-48); }
+  .waka-home-bar { --bar-word-round: var(--sp-48); }
 }
 /* MEASURED at 260 and 195: no room for the glyphs and the words both. */
 @media (max-width: 289px) {
@@ -6590,6 +6608,16 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-4); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-40); height: var(--sp-40); }
+  .waka-home-bar.waka-home-bar { --bar-word-round: var(--sp-40); --bar-word: min(var(--t-ui), 6vw); }
+  .waka-home-bar.waka-home-bar:lang(en) { --bar-word: min(var(--t-ui), 5.2vw); }
+}
+/* LARGER TEXT ON A NARROW PHONE: THE PICTURE AND THE MIC GIVE WAY, and the three words are whole. The page the middle one
+   opens has both. MEASURED at 320 with the text at 200%: with them there "영감 저장" had 60px for 74, and read "영감…". */
+@container home-bar (min-width: 287px) and (max-width: 343px) and (max-width: 17.5rem) {
+  .waka-home-bar-row > nav > .waka-home-bar-glyph.waka-home-bar-glyph { display: none; }
+  .waka-home-bar-row > nav > .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-12); }
+  .waka-home-bar-row:has(> nav) { --bar-word: min(var(--t-body), 20px); }
+  .waka-home-bar-row:has(> nav):lang(en) { --bar-word: min(var(--t-ui), 17px); }
 }
 /* MEASURED 2026-12-28, Korean, all three standing: at 360 the pill was 184px
    and "저장하기", 55px, was given 46, so it read "저장…"; at 375 and wider it
@@ -6871,10 +6899,6 @@ button.waka-card-line { cursor: pointer; }
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
 }
-/* THE LIST'S NAME, ONCE (2026-12-29): over its button, as light, until they do the next thing. */
-.waka-home-bar-name { position: absolute; bottom: calc(100% + var(--sp-6)); left: 50%; transform: translateX(-50%); color: var(--ink); font-size: var(--t-ui); line-height: 1.2; white-space: nowrap; text-shadow: var(--glow-lit); pointer-events: none; animation: waka-home-bar-name 600ms var(--ease-settle) backwards; }
-@keyframes waka-home-bar-name { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .waka-home-bar-name { animation: none; } }
 /* ═══ SOMETHING IS HELD OVER HOME (founder, 2026-12-27: "drag and drop
    screenshots right into the Waka surface") ═══ Only light answers: the
    pill, where the notepad will open, wears the lit edge of a primary act

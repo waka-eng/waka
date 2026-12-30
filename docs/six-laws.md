@@ -5164,7 +5164,7 @@ answered with a receipt.**
 - **And nothing found is not said, to anybody.** "이런 건 처음이네요. 이어지는 게 생기면 알려 줄게요." met 181 of
   184 invented painful lines, because it fits anything. No list closes that, so the line is gone: with no thought,
   "저장했어요", and the bubble settles. **The class: a cheerful line said because there was nothing to say.**
-- **Where it went is named once**, by the light the bar already had, and stays until they do the next thing.
+- **Where it went was named once**, over a mark in the bar. The place is its word since 2026-12-30, so nothing is named.
 - **The next day home opens on the thought that landed overnight, and with none on their line**, once, with the
   way to it. It used to ask them for photos. Their top of mind, once there is one, still comes first.
 - **Inside another app the browser is the way to an account.** The page held them there for answers it had
@@ -6167,5 +6167,14 @@ by itself, on any day. **The rule: what is WAKA's own mark has its word, always,
 - **The dots could not be pressed on a short phone**: the middle face stood on them. It stands clear.
 
 What a line does was also lost as a reading was read, so every thought still had the same faces. **Held by**
-`line-reactions-home`, `space-under`, `api`. **Look next** at the list mark in home's bar, which opens 내 영감 and is named
-only once, and at "open as a page" and "paste" in the notepad, on a desk.
+`line-reactions-home`, `space-under`, `api`. **Look next** at "open as a page" and "paste" in the notepad, on a desk.
+
+### Law 1, again: a menu that was no menu (2026-12-30)
+
+The same words, of home's bar. Its left mark was three lines, the drawing of a menu and of "write" here, and it opened
+내 영감; its right one was a bare bubble. The first had its name over it once, after the first save. **The class: a name
+said once, for a place they go every day.** The two outer places are their word now, 내 영감 and 대화, and nothing is
+drawn in them; "새 대화" stands in the same round place in the list of chats. A picture and a microphone are what they are
+drawn as, and stay. No place is wider in Korean and none is brighter. With larger text on a narrow phone the picture and
+the microphone give way to the three words, since the page the middle one opens has both. **Held by** `home-bar-kept`,
+`chat-list-new-hugs`. **Look next** at the search glass over the lists.

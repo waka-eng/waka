@@ -133,8 +133,9 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
   /* That WAKA's secret was told here, once. */
   'secret-told': 'stays',
-  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays', 'list:named': 'stays', 'line:said': 'stays',
+  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays', 'line:said': 'stays',
   /* Retired surfaces. */
+  'list:named': 'goes',
   'reflectionDraft:': 'goes', 'reviewDialogue:': 'goes', 'reviewSelection:': 'goes',
 };
 

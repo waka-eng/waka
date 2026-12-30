@@ -23,9 +23,9 @@ const rulesFor = (selector: string) =>
 
 describe("the chats list's New chat", () => {
   it("is home's round door at the end of the bar's line, not a pill at its centre", () => {
-    /* the same door home has: its class, its glyph, named by its label */
-    expect(LIST).toMatch(/className="chat-list-new waka-home-bar-round" aria-label=\{say\("worldConversationNew"\)\} title=\{say\("worldConversationNew"\)\}/);
-    expect(LIST).toMatch(/<HomeActionIcon kind="bubble" \/><\/button>\} \/>/);
+    /* the same door home has: its class, and its words in it (2026-12-30) */
+    expect(LIST).toMatch(/className="chat-list-new waka-home-bar-round"\n/);
+    expect(LIST).toMatch(/<span>\{say\("worldConversationNew"\)\}<\/span><\/button>\} \/>/);
     const pill = rulesFor(".chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar]");
     expect(pill).toMatch(/justify-self:\s*end/);
     expect(pill, "it is centred in the bar again").not.toMatch(/justify-self:\s*center/);
