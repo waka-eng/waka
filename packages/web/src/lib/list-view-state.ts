@@ -9,6 +9,9 @@ export type ListViewState = {
   archivePages?: number;
   /** The row a note was opened from: it takes focus back when that closes. */
   from?: string;
+  /** The place the list was left in: a program's id, or none for their own; and the sessions standing open in it. */
+  place?: string;
+  openSessions?: string[];
   /** Called when what is looked for changes, a row is opened or the page goes, so a reload can bring it back. */
   keep?: () => void;
 };
@@ -26,8 +29,8 @@ const kept = (scope: ProfileStorageScope | null, list: string): ListViewState =>
   const key = profileStorageKey(scope, SEARCHES + list), view = createListViewState();
   if (!key) return view;
   const keep = () => { try {
-    if (view.query || view.category || view.scrollTop || view.from) sessionStorage.setItem(key, JSON.stringify({ query: view.query, category: view.category,
-      scrollTop: view.scrollTop, searchPages: view.searchPages, archivePages: view.archivePages, from: view.from, at: Date.now() }));
+    if (view.query || view.category || view.scrollTop || view.from || view.place) sessionStorage.setItem(key, JSON.stringify({ query: view.query, category: view.category,
+      scrollTop: view.scrollTop, searchPages: view.searchPages, archivePages: view.archivePages, from: view.from, place: view.place, openSessions: view.openSessions, at: Date.now() }));
     else sessionStorage.removeItem(key);
   } catch { /* it lasts until the page is loaded again */ } };
   try {
@@ -36,6 +39,8 @@ const kept = (scope: ProfileStorageScope | null, list: string): ListViewState =>
     if (typeof row?.query === 'string') view.query = row.query;
     if (typeof row?.category === 'string') view.category = row.category;
     if (typeof row?.from === 'string') view.from = row.from;
+    if (typeof row?.place === 'string') view.place = row.place;
+    if (Array.isArray(row?.openSessions)) view.openSessions = row.openSessions.filter((one): one is string => typeof one === 'string');
     for (const name of ['scrollTop', 'searchPages', 'archivePages'] as const) if (typeof row?.[name] === 'number') view[name] = row[name];
   } catch { /* the whole list, then */ }
   return Object.assign(view, { keep });

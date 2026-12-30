@@ -94,6 +94,8 @@ export interface Inspiration {
   preview: string;
   /** How a search found it, and the part of a recording it was found in. */
   foundBy?: 'time' | 'words'; heard?: string;
+  /** The session of a program it was added from; several of one day stand together under its name. */
+  fromProgram?: { key: string; title: string };
   /**
    * Whether anything beyond this account can see it.
    *
@@ -304,11 +306,11 @@ export function toInspiration(row: {
   attachmentSummary: ApiAttachmentSummary[];
   reflectionCount: number;
   category?: string | null;
-  foundBy?: 'time' | 'words'; heard?: string;
+  foundBy?: 'time' | 'words'; heard?: string; fromProgram?: { key: string; title: string };
 }): Inspiration {
   return {
     id: row.id,
-    ...(row.foundBy ? { foundBy: row.foundBy } : {}), ...(row.heard ? { heard: row.heard } : {}),
+    ...(row.foundBy ? { foundBy: row.foundBy } : {}), ...(row.heard ? { heard: row.heard } : {}), ...(row.fromProgram ? { fromProgram: row.fromProgram } : {}),
     preview: inspirationPreview(row.textPreview, row.attachmentSummary),
     /* absent means private: an older payload must never read as published */
     isPublic: row.visibility === "public",

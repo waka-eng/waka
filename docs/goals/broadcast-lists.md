@@ -18,6 +18,12 @@ One PR targeting `dev`. Admins publish lists of quotes and links to everyone; co
 - Authoring supports `Draft -> Publish -> Archive` (`임시저장`, `Take down / 내리기`) and Bulk Paste. Edits after publish update future viewers only and never modify anyone's already-saved inspiration.
 - Copy follows `GLOSSARY.md`, `docs/korean-voice.md`, and `packages/web/test/i18n.test.ts`: reuse `PublicChoice` (`Private/Public`, `비공개/공개`), `"Add a line" / "한마디 적기"`, `"Take down" / "내리기"`, `임시저장`, `기수` (never `코호트`), and no retired words (`note`, `archive`, `영감`, `초안`, etc.).
 
+### Replaced on 2026-12-30 (`claude/from-the-program`)
+
+- The Saved / Shared / Archived tabs are gone. 내 영감 has one place for each program, by its own name, with
+  every standing line under its day and its session (`GET /api/lists/lines`, `ProgramDays.tsx`).
+- `/lists/:id` leads there, at that session. `/lists/waiting` is as it was.
+
 ## Phases and gates
 
 - **Phase 0: Goal doc & glossary** — Create `docs/goals/broadcast-lists.md`, add row in `docs/goals/README.md`, add vocabulary rows in `GLOSSARY.md`.

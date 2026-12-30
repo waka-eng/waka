@@ -19,16 +19,40 @@ const notifyRelay: Notify = async (arn, notice) => {
   if (ack?.delivered !== notice.reference) throw Error('job_notice_unconfirmed');
 };
 
+function relayArn(): string {
+  const arn = process.env.WAKA_JOB_ALERT_RELAY_ARN ?? '';
+  if (!/^arn:aws:lambda:us-west-2:\d{12}:function:waka-production-JobFailureAlertFunction-[a-zA-Z0-9_-]+$/.test(arn)) throw Error('job_notice_destination_invalid');
+  return arn;
+}
+
+/** Once a day for each kind of work that met a model that is gone, in words. A
+ * recording or a picture ends as "unavailable" then, and no job has failed, so
+ * no other notice would come. The day is in the reference: the relay sends one
+ * reference once. Before the daily sweep, which starts recordings afresh. */
+export async function deliverModelGoneNotice(db: Database, now = new Date(), notify: Notify = notifyRelay) {
+  if (process.env.WAKA_STAGE !== 'production' || !process.env.AWS_LAMBDA_FUNCTION_NAME) return;
+  const since = sql`${new Date(now.getTime() - 86_400_000).toISOString()}::timestamptz`;
+  const works = await db.execute<{ work: JobFailureNotice['jobType'] }>(sql`
+    SELECT 'enrich_attachment' AS work WHERE EXISTS (SELECT 1 FROM attachments WHERE enrichment_status IN ('unavailable','failed') AND enrichment_updated_at > ${since}
+      AND enrichment_error_reason IN ('transcription_http_404','transcription_http_410','Image description failed (HTTP 404)','Image description failed (HTTP 410)'))
+    UNION SELECT 'index_embedding' WHERE EXISTS (SELECT 1 FROM embedding_index_attempts WHERE status = 'http_failed' AND http_status IN (404,410) AND finished_at > ${since})
+    UNION SELECT type::text FROM background_jobs WHERE status = 'failed' AND last_error IN ('provider_http_404','provider_http_410') AND updated_at > ${since}
+    ORDER BY work LIMIT 5`);
+  for (const { work } of works) {
+    const notice = readJobFailureNotice({ source: 'waka.job-failure.v1', reference: createHash('sha256').update(`model_gone/${work}/${now.toISOString().slice(0, 10)}`).digest('hex'),
+      jobType: work, disposition: 'permanent', diagnostic: 'model_gone', timestamp: now.getTime() });
+    if (!notice) throw Error('job_notice_invalid');
+    await notify(relayArn(), notice);
+  }
+}
+
 /** Called after terminal settlement, or by the existing maintenance sweep. A
  * failed row stays eligible until the isolated relay acknowledges its incident.
  * No SQL transaction or row lock spans a network operation. */
 export async function deliverTerminalJobNotices(db: Database, jobId?: string, notify: Notify = notifyRelay) {
   if (process.env.WAKA_STAGE !== 'production' || !process.env.AWS_LAMBDA_FUNCTION_NAME) return;
   try {
-    const arn = process.env.WAKA_JOB_ALERT_RELAY_ARN ?? '';
-    if (!/^arn:aws:lambda:us-west-2:\d{12}:function:waka-production-JobFailureAlertFunction-[a-zA-Z0-9_-]+$/.test(arn)) {
-      throw Error('job_notice_destination_invalid');
-    }
+    const arn = relayArn();
     const rows = await db.execute<{
       id: string; version: string; failedAt: string; jobType: JobFailureNotice['jobType']; disposition: JobFailureNotice['disposition']; diagnostic: JobFailureNotice['diagnostic'];
     }>(sql`SELECT j.id, j.request_version::text AS version, j.type::text AS "jobType",

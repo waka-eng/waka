@@ -120,7 +120,17 @@ export async function noteReads(db: Executor, input: { readerProfileId: string; 
         AND l.read_profile_id IN (SELECT profile_id FROM ${people} p)
         ${input.groupId ? sql`AND l.group_id = ${input.groupId}::uuid` : sql``})
     SELECT count(*)::int AS lines FROM (SELECT read_profile_id FROM wrote UNION SELECT read_profile_id FROM stood) both_`));
-  if (Number(row?.lines ?? 0) < read.length) throw new Error('read ledger: a person in the answer has no line');
+  if (Number(row?.lines ?? 0) >= read.length) return;
+  /* The same reader at the same door in two windows, on the first read of the day: this insert waited for the
+     other's lines and added none, and its own snapshot is from before they stood. They are there now, so look
+     once more, in a new statement. Still no line for somebody: still not served. */
+  const [now] = rowsOf<{ lines: number }>(await db.execute(sql`
+    SELECT count(DISTINCT l.read_profile_id)::int AS lines FROM group_read_ledger l
+    WHERE l.reader_profile_id = ${input.readerProfileId}::uuid AND l.door = ${input.door}
+      AND l.day = (now() AT TIME ZONE 'UTC')::date
+      AND l.read_profile_id IN (SELECT profile_id FROM ${people} p)
+      ${input.groupId ? sql`AND l.group_id = ${input.groupId}::uuid` : sql``}`));
+  if (Number(now?.lines ?? 0) < read.length) throw new Error('read ledger: a person in the answer has no line');
 }
 
 const REFUSED = { error: 'Not available right now' } as const;

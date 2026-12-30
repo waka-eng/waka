@@ -26,6 +26,7 @@ import type { CohortSeat } from "../lib/cohort-membership";
 import { holdTheKeyboard } from "../lib/desk-focus";
 import { t, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
+import { programPlaceHref, programPlaceState } from "../lib/program-days";
 import { textLang } from "../lib/text-lang";
 import { momentNow } from "../lib/week-moment";
 import { dateWords, dayIn, timeIn } from "../lib/words";
@@ -175,8 +176,8 @@ export function CohortHome({
                 return (
                   <Link
                     key={item.id}
-                    to={`/lists/${item.id}`}
-                    state={{ from: basePath }}
+                    to={programPlaceHref(item.id)}
+                    state={programPlaceState(scope, basePath)}
                     className="waka-together-card"
                     data-list-summary={item.id}
                     data-unread={item.isNew ? "" : undefined}

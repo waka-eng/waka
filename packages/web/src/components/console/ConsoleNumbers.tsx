@@ -23,6 +23,7 @@ import {
 } from "../../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { NumberGroup } from "../NumberGroup";
+import { useConsoleBase } from "./console-base";
 import { ConsoleFrame } from "./ConsoleFrame";
 
 type LoadState<T> = { kind: "loading" } | { kind: "ok"; data: T } | { kind: "failed" };
@@ -39,6 +40,7 @@ export function ConsoleNumbers({
   onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { base } = useConsoleBase(cohortId);
   const [roster, setRoster] = useState<LoadState<ApiCohortRoster>>({ kind: "loading" });
   const [talks, setTalks] = useState<LoadState<ApiCohortMoment[]>>({ kind: "loading" });
   const [readings, setReadings] = useState<LoadState<ApiReadingTotals>>({ kind: "loading" });
@@ -187,7 +189,7 @@ export function ConsoleNumbers({
       locale={locale}
       programName={programName}
       back={{ kind: "back", onBack }}
-      gesture={`/cohort-console/c/${cohortId}/numbers`}
+      gesture={`${base}/numbers`}
     >
       <h1 className="waka-console-title">{say("consoleNumbers")}</h1>
 
