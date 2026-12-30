@@ -23,14 +23,14 @@ import { apiMockFrom, dataMockFrom, mountWorld, pressHomeBar, type MountedWorld 
 import { fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, type SaveReaction } from '../src/lib/api';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [] as Array<{ id: string; text: string; daysAgo: number }> }));
-const OF = vi.hoisted(() => ({ attachments: [] as unknown[], saves: 0 }));
+const OF = vi.hoisted(() => ({ attachments: [] as unknown[], saves: 0, /** Read by a reader, and nothing to leave alone. */ judged: true }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: `new-${OF.saves += 1}`, profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app', visibility: 'private',
     attachments: OF.attachments, reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
-  fetchInspiration: vi.fn(async (id: string) => ({ id, text: FACTS.inspirations.find(one => one.id === id)?.text ?? '' })),
+  fetchInspiration: vi.fn(async (id: string) => ({ id, text: FACTS.inspirations.find(one => one.id === id)?.text ?? '', mayRecall: OF.judged })),
   fetchPrinciples: vi.fn(async () => []), listInspirationReviews: vi.fn(async () => []),
   fetchSaveReaction: vi.fn(), fetchUnsaidReaction: vi.fn(async () => null), markReactionSaid: vi.fn(async () => {}),
   listClaims: vi.fn(async () => ({ claims: [], more: false })), fetchHunch: vi.fn(async () => null),
@@ -50,7 +50,7 @@ function Address() { address = useLocation().search; return null; }
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  FACTS.inspirations = []; OF.attachments = [];
+  FACTS.inspirations = []; OF.attachments = []; OF.judged = true;
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' });
 });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -109,6 +109,15 @@ it('is for the first three, and pain is only ever "Saved", whichever it is', asy
   }
 });
 
+it('stops saying their words back once the server asks for quiet over them, and says only "Saved"', async () => {
+  let answer: SaveReaction = { phase: 'pending', candidates: [] };
+  vi.mocked(fetchSaveReaction).mockImplementation(async () => answer);
+  await start(); await save('할머니 방 시계가 멈춰 있었다'); await settle(250, 2);
+  expect($('.waka-said-whole')?.textContent).toBe('할머니 방 시계가 멈춰 있었다');
+  answer = { phase: 'none', still: true }; await settle(500, 12);
+  expect(said()).toEqual(['Saved']); expect($('.waka-said-whole')).toBeNull();
+});
+
 /* 2026-12-30: chewing and swallowing are glad. Words of pain are held, and that is all. */
 it('chews on an ordinary line while it is read, and never on one of pain', async () => {
   const read = vi.spyOn(BodyPlayer.prototype, 'read'), play = vi.spyOn(BodyPlayer.prototype, 'play');
@@ -157,8 +166,11 @@ it('says nothing of a day with pain in it, and a press of WAKA goes on from the 
   FACTS.inspirations = [{ id: 'mine', text: 'I keep the mended chair by the window', daysAgo: 1 }, { id: 'hard', text: 'We broke up today', daysAgo: 1 }];
   await start(); await settle(500, 8);
   expect(said().join()).not.toMatch(/mended|broke/);
+  world!.unmount(); FACTS.inspirations = FACTS.inspirations.slice(0, 1);
+  OF.judged = false; await start(); await settle(500, 8);
+  expect(said().join(), 'nobody has judged it, and it was said back').not.toContain('mended');
   world!.unmount(); vi.mocked(fetchInspiration).mockClear();
-  FACTS.inspirations = FACTS.inspirations.slice(0, 1); await start(); await settle(500, 4);
+  OF.judged = true; await start(); await settle(500, 4);
   expect(said().join()).toContain('mended');
   await act(async () => $('.jar-char-press')!.click()); await settle(500, 2);
   expect(said().join()).not.toContain('mended');

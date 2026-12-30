@@ -46,6 +46,8 @@ type Span = { start: number; end: number; text: string };
 const texts = (words: string, spans: Span[] | undefined) => (spans ?? []).map((one) => { expect(words.slice(one.start, one.end)).toBe(one.text); return one.text; });
 
 let t: TestDatabase, seq = 0;
+/** One that got its attachment after it was made was judged with it: what it holds changed. */
+const readAgain = () => t.sql`UPDATE inspirations i SET tender=false, tender_revision=r.personal_revision FROM inspiration_revisions r WHERE r.inspiration_id=i.id`;
 beforeAll(async () => { t = await createTestDatabase(); });
 beforeEach(async () => { await t.truncateAll(); });
 afterAll(async () => { await t?.cleanup(); });
@@ -65,6 +67,8 @@ async function person() {
   app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware }));
   const save = async (text: string, at: string, about?: number) => {
     const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},${at}::timestamptz) RETURNING id`;
+    /* Judged by a reader as nothing to leave alone, as one is once its line is written. */
+    await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${row!.id}) WHERE id=${row!.id}`;
     if (about !== undefined) await ensureInspirationEmbedding({ db: t.db as never, profileId, inspirationId: row!.id as string, client: { model: EMBEDDING_2_SPACE.id, embed: async () => axis(about) } });
     return row!.id as string;
   };
@@ -205,6 +209,7 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
     const link = await attach('2026-09-17T03:00:00Z', 3, 'link', { title: '도서관에서  보낸 일 년', hostname: 'brunch.example', text: '본문은 길다.' });
     const voice = await attach('2026-09-18T03:00:00Z', 4, 'audio', { text: '도서관 가는 길에 생각났는데' });
 
+    await readAgain();
     const beside = async (about: number, words: string) => (await p.moment(await p.save(words, `2027-01-2${about}T12:00:00Z`, about))).link!.save;
     const asPicture = await beside(1, '도서관 구석 자리가 좋다');
     expect(asPicture).toMatchObject({ id: picture.id, kind: 'image', wordsAre: 'read', photoId: picture.attachmentId, words: '도서관은 밤에 더 조용하다', savedAt: '2026-09-15T03:00:00.000Z', litFrom: 'overlap' });
@@ -359,9 +364,9 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     const p = await person(), address = 'https://example.test/a/long/path';
     const linkOf = (id: string) => t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,title,hostname) VALUES (${p.profileId},${id},'link',${address},'가마를 지키는 밤','example.test')`;
     const only = await p.save(address, '2027-01-20T12:00:00Z', 3); await linkOf(only);
-    const now = await p.save(POTTER, '2027-01-26T12:00:00Z', 3);
+    const now = await p.save(POTTER, '2027-01-26T12:00:00Z', 3); await readAgain();
     expect((await p.moment(now)).link?.save).toMatchObject({ id: only, words: '가마를 지키는 밤', wordsAre: 'read', kind: 'link' });
-    const beside = await p.save(`${address} 다시 읽기`, '2027-01-21T12:00:00Z', 5); await linkOf(beside);
+    const beside = await p.save(`${address} 다시 읽기`, '2027-01-21T12:00:00Z', 5); await linkOf(beside); await readAgain();
     expect((await p.moment(await p.save('밤에 읽는 사람', '2027-01-27T12:00:00Z', 5))).link?.save).toMatchObject({ id: beside, words: '다시 읽기', wordsAre: 'own', kind: 'note' });
   });
 
@@ -392,6 +397,7 @@ describe('the moment after a save: a cheap check first, and three endings', () =
       await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, content_type, enrichment_status, enrichment_text)
         VALUES (${p.profileId}, ${id}, 'image', 'https://files.example/p.jpg', 'image/jpeg', ${reading === null ? 'unavailable' : 'ready'}, ${reading})`;
       await ensureInspirationEmbedding({ db: t.db as never, profileId: p.profileId, inspirationId: id, client: { model: EMBEDDING_2_SPACE.id, embed: async () => axis(0) } });
+      await readAgain();
       return id;
     };
     for (const id of [await p.save('🌊', '2027-01-26T12:00:00Z', 0), await p.save('ㅇ', '2027-01-26T12:00:00Z', 0), await picture(null), await picture('Words: none')]) {
@@ -430,5 +436,70 @@ describe('the moment after a save: a cheap check first, and three endings', () =
         .toEqual(['shown link_only', 'opened link_only', 'shown first_of_kind']);
       for (const id of [baker, only, first, p.profileId]) expect(lines.join('')).not.toContain(id);
     } finally { wrote.mockRestore(); }
+  });
+});
+
+/* 2026-12-30: with the reader down, a line of loss in words no list knows was joined to another inspiration, and named on its page. */
+describe('one save goes with another only once a reader has said no', () => {
+  const judge = (id: string, as: boolean | null) => as === null ? t.sql`UPDATE inspirations SET tender=NULL, tender_revision=NULL WHERE id=${id}`
+    : t.sql`UPDATE inspirations SET tender=${as}, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}) WHERE id=${id}`;
+  const pair = async () => { const p = await person(); const earlier = await p.save('할머니 방 시계 이야기', '2026-09-15T03:00:00Z', 0); const now = await p.save('시계가 멈춰 있었다', '2027-01-26T12:00:00Z', 0); return { p, earlier, now }; };
+
+  it('names none while the new one, or an earlier one alone, is not judged', async () => {
+    const { p, earlier, now } = await pair();
+    await enqueueSaveReaction(p.profileId, now, t.db as never);
+    expect((await p.moment(now)).link?.save.id).toBe(earlier);
+    for (const id of [now, earlier]) {
+      await judge(id, null);
+      const looking = await p.moment(now);
+      expect(looking).toMatchObject({ phase: 'pending', comparing: true }); expect(looking.link).toBeUndefined();
+      await judge(id, false);
+    }
+  });
+
+  it('in a line a writer wrote, an earlier one nobody has judged may be named, and one judged to be left alone may not', async () => {
+    const { p, earlier, now } = await pair(), why = '할머니 방 시계와 멈춰 있던 시계, 같은 시계네요';
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${now},${why},${[earlier]})`;
+    await judge(earlier, null); expect((await p.moment(now)).link?.why).toBe(why);
+    await judge(earlier, true); expect((await p.moment(now)).link ?? null).toBeNull();
+    await judge(earlier, false); await judge(now, null); expect((await p.moment(now)).link ?? null).toBeNull();
+  });
+
+  it('two from before anybody was asked keep their line and its light; one made since does not, as a thought either', async () => {
+    const p = await person(), old = await p.save('할머니 방 시계 이야기', '2026-09-15T03:00:00Z', 0), then = await p.save('시계가 멈춰 있었다', '2026-10-20T12:00:00Z', 0), why = '할머니 방 시계와 멈춰 있던 시계, 같은 시계네요';
+    const line = (id: string, to: string) => t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${id},${why},${[to]})`;
+    await line(then, old); await judge(old, null); await judge(then, null);
+    const kept = await p.moment(then);
+    expect(kept.link).toMatchObject({ why, save: { id: old, litFrom: 'line' } }); expect(texts(kept.own!.words, kept.link!.save.ownLit)).toContain('시계');
+    await judge(old, true); expect(await p.moment(then)).not.toHaveProperty('thought'); expect((await p.moment(then)).link ?? null).toBeNull(); await judge(old, null);
+    const now = await p.save('멈춰 있던 시계를 오늘 고쳤다', '2027-01-26T12:00:00Z', 0); await line(now, old);
+    expect((await p.moment(now)).link?.why).toBe(why);
+    await judge(now, null);
+    const said = await p.moment(now);
+    expect(said.link ?? null).toBeNull(); expect(JSON.stringify(said), 'the pair was hidden and its sentence said').not.toContain(why);
+    /* Nor where the earlier one is the one made since. */
+    const later = await p.save('할머니 방 시계 소리', '2027-01-28T12:00:00Z', 0); await line(later, now);
+    expect(JSON.stringify(await p.moment(later))).not.toContain(why);
+  });
+
+  it('of one judged to be left alone it says that it is saved and nothing else, and it is near nothing', async () => {
+    const { p, earlier, now } = await pair();
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES (${p.profileId},${now},'시계 이야기네요',${[earlier]})`;
+    expect((await p.close(now)).saves!.map((row) => row.id)).toEqual([earlier]);
+    await judge(now, true);
+    expect(await p.moment(now)).toEqual({ phase: 'none', still: true });
+    expect(await p.close(now)).toEqual({ status: 200, saves: [] });
+    await judge(now, false); await judge(earlier, true);
+    expect((await p.close(now)).saves, 'on the page of another, cited or near').toEqual([]);
+  });
+
+  it('waits for the reader that still has it when no line came', async () => {
+    const { p, now } = await pair(); await judge(now, null);
+    await t.sql`INSERT INTO background_jobs(profile_id,type,idempotency_key,payload,status) VALUES (${p.profileId},'derive_signals',${`derive_signals:${now}`},'{}'::jsonb,'pending')`;
+    expect(await p.moment(now)).toEqual({ phase: 'pending', saved: true });
+    await t.sql`UPDATE background_jobs SET run_after=now() + interval '1 hour' WHERE profile_id=${p.profileId}`;
+    expect((await p.moment(now)).phase, 'one that comes much later is not waited for').toBe('none');
+    await t.sql`UPDATE background_jobs SET status='succeeded' WHERE profile_id=${p.profileId}`;
+    expect((await p.moment(now)).link ?? null).toBeNull();
   });
 });
