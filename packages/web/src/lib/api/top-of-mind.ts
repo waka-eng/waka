@@ -64,7 +64,7 @@ export interface ApiGroundSave {
     a pattern it rests on, a line of an earlier reading that still holds, or a
     principle they said yes to. Exactly one of the ids is set. */
 export interface ApiStates { signalId?: string; entryId?: string; principleId?: string;
-  /** The early guess, from before there was a reading; `saveIds`: what it rests on. */ guessId?: string; saveIds?: string[]; text: string; /** `text` is their words, put where this was. */ old?: string; groundSaves?: ApiGroundSave[]; /** What they felt at it. */ reaction?: LineReaction }
+  /** The early guess, from before there was a reading; `saveIds`: what it rests on. */ guessId?: string; saveIds?: string[]; text: string; /** `text` is their words, put where this was. */ old?: string; /** The chat that stands on it. */ chatId?: string; groundSaves?: ApiGroundSave[]; /** What they felt at it. */ reaction?: LineReaction }
 
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:

@@ -1,6 +1,6 @@
 /** Stage configuration inventory. Secrets are accepted only from that stage;
  * neither the report nor the approved-default map contains secret values. */
-export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_APPLE_CLIENT_IDS'];
+export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_APPLE_CLIENT_IDS','WAKA_COHORTS','WAKA_COHORT_ORGANIZERS'];
 export function stageDefaults(stage) {
   if(!['production','development'].includes(stage))throw Error('Choose production or development');
   const origin=stage==='production'?'https://waka.im':'https://dev.waka.im';
@@ -30,6 +30,17 @@ export function validateStageOptions(env) {
       ||ids.filter(id=>!['im.waka.app','im.waka.app.dev','im.waka.app.test'].includes(id)).length>1)throw Error('Invalid WAKA_APPLE_CLIENT_IDS');
   }
   for(const key of ['WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN'])if(env[key]&&!/^arn:aws:sns:us-west-2:\d{12}:[A-Za-z0-9_-]{1,256}$/.test(env[key]))throw Error(`Invalid ${key}`);
+  // A program is on whole or not at all (docs/operations/the-week-runbook.md):
+  // with no organizer nobody can make one, and an organizer who is not an admin
+  // is sent home by /cohort-console without a word. The message names settings only.
+  if(env.WAKA_COHORTS&&!['0','1'].includes(env.WAKA_COHORTS))throw Error('Invalid WAKA_COHORTS');
+  if(env.WAKA_COHORTS==='1'){
+    const addresses=(value,by)=>(value??'').split(by).map(one=>one.trim().toLowerCase()).filter(Boolean);
+    const organizers=addresses(env.WAKA_COHORT_ORGANIZERS,','),admins=new Set(addresses(env.WAKA_ADMIN_EMAILS,/[\s,;]+/));
+    const refuse=plain=>{throw Object.assign(Error(plain),{plain});};
+    if(!organizers.length||organizers.some(one=>!/^[^\s@,;]+@[^\s@,;]+$/.test(one)))refuse('WAKA_COHORTS is on, and WAKA_COHORT_ORGANIZERS is empty or not a list of addresses.');
+    if(organizers.some(one=>!admins.has(one)))refuse('WAKA_COHORTS is on, and an address in WAKA_COHORT_ORGANIZERS is not in WAKA_ADMIN_EMAILS.');
+  }
   // Topology remains deliberately unattested; do not synthesize a hop count.
   // WAKA_TRUSTED_PROXY_HOPS IS REFUSED ON EVERY DEPLOYED STAGE FOR NOW: the
   // API's Function URL is publicly reachable, so a caller going around
