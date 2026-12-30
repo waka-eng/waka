@@ -227,10 +227,11 @@ export async function listPodProposals(db: Db, groupId: string) {
   const members = proposals.length ? await db.select().from(podProposalMembers).where(inArray(podProposalMembers.proposalId, proposals.map((p) => p.id))) : [];
   const optIns = await db.select({ profileId: podOptIns.profileId, city: podOptIns.city }).from(podOptIns).where(eq(podOptIns.groupId, groupId));
   const shown = [...new Set(members.map((m) => m.profileId))];
+  /* The trace lists ALL they placed, as the cohort's field does. One WAKA leaves alone (`tender.ts`) is NOT left
+     out here: the organizer reads both, and the one missing from this list would be the one that was judged. */
   const kept = shown.length ? await db.execute(sql`
     SELECT gi.profile_id, gi.inspiration_id, gi.group_moment_id FROM group_inspirations gi
-    JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-    WHERE ${notTender('i')} AND gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(shown.map((id) => sql`${id}::uuid`), sql`, `)})
+    WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(shown.map((id) => sql`${id}::uuid`), sql`, `)})
     ORDER BY gi.created_at, gi.inspiration_id`) as unknown as Array<{ profile_id: string; inspiration_id: string; group_moment_id: string | null }> : [];
   const traceOf = (stored: unknown, ids: string[]) => ({
     ...(stored as Record<string, unknown>),

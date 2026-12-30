@@ -2407,6 +2407,13 @@ A chat already begun on a line, a guess or a pattern keeps the words it began wi
 yes or no: they chose that talk. A guess is kept for it even if they never answered it (migration
 `their_talk_stays`), and said nowhere else while it is a yes. A run already writing finds its material changed and does not publish.
 
+**In a cohort** it stays placed and is seen as its owner chose, and brings nobody together: it is no
+reason in who else kept this, in a suggested meeting or in a pod, and no "why" an organizer reads. A
+list of what was placed is always whole (`listPodProposals`): left out of one list and not of another
+the same person reads, it would be told apart as the one judged. Accepted (2026-12-30): a careful
+student who kept the same rare link might suspect something from a name that is not there. It does not
+say whose it is, or that anything was judged.
+
 **What a no brings back.** With words of its own, a yes is taken back only after they are edited, and
 then little returns at once: a guess and a line after a save were about the old words and went with
 them, a line of an earlier reading was written from words that are gone, and a pattern that stood on

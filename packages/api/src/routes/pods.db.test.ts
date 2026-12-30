@@ -209,11 +209,15 @@ it('nobody is grouped by a save judged tender, and no organizer reads one as the
   await t.sql`UPDATE inspirations SET tender=true, tender_revision=1 WHERE id = ANY(${theirs})`;
   expect(await between()).toBeLessThan(judged);
   const after = await between();
-  /* Proposed before the judgement or after it, neither the words nor the saves are given. */
+  /* Proposed before the judgement or after it, its words are not the why, and what each placed is listed whole. */
   for (const said of [await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`)).json() as Why, await propose()]) {
     expect(said.proposals).toHaveLength(1);
     const text = JSON.stringify(said);
-    for (const gone of ['cardigan', 'hallway', ...theirs]) expect(text).not.toContain(gone);
+    for (const gone of ['cardigan', 'hallway']) expect(text).not.toContain(gone);
+    /* The organizer reads the field too: a save on one list and not the other would be told apart as the one judged. */
+    const { saves } = await (await appFor(organizer).request(`/api/groups/${cohort.id}/field`)).json() as { saves: Array<{ inspirationId: string; saver: { profileId: string } }> };
+    for (const member of said.proposals[0]!.trace.members) expect([...member.cohortSaves].sort()).toEqual(saves.filter((row) => row.saver.profileId === member.profileId).map((row) => row.inspirationId).sort());
+    expect(said.proposals[0]!.trace.members.flatMap((member) => member.cohortSaves)).toEqual(expect.arrayContaining(theirs));
   }
   /* Still placed, and seen as they chose; taken out, nothing about the two changes. */
   const seen = JSON.stringify(await (await appFor(people[7]!).request(`/api/groups/${cohort.id}/field`)).json());
