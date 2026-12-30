@@ -15,7 +15,8 @@
  */
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { noteTried, forgetChatSubjects } from '../src/lib/chat-subjects';
+import { forgetChatSubjects } from '../src/lib/chat-subjects';
+import { noteTried } from '../src/lib/note-tried';
 import { forgetStill, wordsChanged } from '../src/lib/still-days';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';

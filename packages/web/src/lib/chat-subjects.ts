@@ -9,9 +9,8 @@
  * the server again. Keyed by the profile, and by the line's words (a line
  * gets a new id with every reading) or the save's id.
  */
-import type { ApiConversation } from './api/conversations';
 import type { LineReaction } from './line-reactions';
-import { whatTheyChose, type TriedToday } from './tried-today';
+import type { TriedToday } from './tried-today';
 
 const begun = new Map<string, string>();
 const gone = new Set<string>();
@@ -27,12 +26,7 @@ export function chatOnSubject(profileId: string | null | undefined, subject: str
 /* The talk 🔥 began, as it was when they left it: home says what they chose at once, and does
    not change under their eyes when the reading is read again. */
 const tried = new Map<string, TriedToday & { begunAt: number }>();
-export function noteTried(profileId: string, chat: ApiConversation): void {
-  const line = chat.opening?.available ? chat.opening.ask : undefined;
-  if (!line || (chat.messageWindowStart ?? 1) > 1) return;
-  const chose = whatTheyChose(chat.messages.flatMap(row => row.role === 'user' ? [row.content] : []));
-  if (chose) tried.set(keyOf(profileId, line), { id: chat.id, ...chose, begunAt: Date.parse(chat.createdAt) });
-}
+export function keepTried(profileId: string, line: string, talk: TriedToday & { begunAt: number }): void { tried.set(keyOf(profileId, line), talk); }
 /** Two clocks, and the press can be kept after the talk it began. */
 const TOGETHER_MS = 60_000;
 /** That talk, for this press of 🔥 and no earlier one. */
