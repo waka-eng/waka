@@ -323,6 +323,9 @@ describe("nothing visible loses its press", () => {
             /* WAKA LISTENING (2026-12-30): `aria-hidden`, a canvas that leans in
                over the words. The words scroll under it; the acts are its own row. */
             ".waka-listening-being",
+            /* A SESSION'S LIGHT ON THE DAYS' LINE (2026-12-30): `aria-hidden`,
+               beside its name; the name is the press. */
+            ".waka-from-light",
           ].includes(selector),
       );
     expect(

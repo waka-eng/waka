@@ -1,0 +1,140 @@
+/**
+ * THE DAILY SWEEP FOR WHAT WAS NEVER READ (`docs/data-model.md`, "An uncertain
+ * request ends in one more try, never in silence").
+ */
+import { sql } from 'drizzle-orm';
+import { recoverAttachmentAnalysis } from './attachment-analysis-retry.js';
+import type { getDb } from './db.js';
+import { databaseSqlState } from './error-diagnostics.js';
+import { ownedCurrentSource, stagedCanonicalEmbedding } from './job-failure-recovery.js';
+import { withoutLegacyGroupDestination } from './retired-group-work.js';
+
+const TRIES = 3, DAYS_BACK = 30, A_PERSON_A_DAY = 10, DAY = 86_400_000, TEN_MINUTES = 600_000;
+/** A recording can be sixty days back: the voice model was gone from December 1. Five of one
+ * person's a day at most: half of the hour of sound they have a day (`transcription-allowance.ts`). */
+const RECORDINGS_BACK = 60, RECORDINGS_A_DAY = 5;
+/** The day ends for the sweep at half a dollar, each counted high and not
+ * measured: a reading at three times the estimate for an ordinary one, a
+ * vector, and the longest recording (US$0.36 an hour) with its reading. */
+const DAY_MICROS = 500_000, READING_MICROS = 10_000, PLACE_MICROS = 2_000, RECORDING_MICROS = 40_000;
+/** Past every step of `LOCK_DEFERRAL_DELAYS_MS`: a held row ends this try, and the next is tomorrow's. */
+const NO_MORE_WAITS = 99;
+const at = (now: Date, before: number) => sql`${new Date(now.getTime() - before).toISOString()}::timestamptz`;
+/** It ended without anybody knowing how, its worker died, or it ran out of
+ * tries. A provider's refusal and a second malformed answer are answers, and
+ * stay. Ten minutes old, so no request of it can still be under way; a dead
+ * worker's is older than that already. */
+const abandoned = sql`coalesce(j.last_error LIKE 'abandoned_lease:%', false)`;
+const endedUnknown = (now: Date) => sql`
+  j.status = 'failed' AND NOT j.rerun_requested AND j.completed_version < j.request_version
+  AND j.malformed_retry_version IS DISTINCT FROM j.request_version AND jsonb_typeof(j.payload) = 'object'
+  AND j.updated_at >= ${at(now, DAYS_BACK * DAY)} AND (${abandoned} OR j.updated_at <= ${at(now, TEN_MINUTES)}
+    AND CASE WHEN j.payload ? 'failureDisposition' THEN j.payload->>'failureDisposition' IN ('ambiguous','exhausted') ELSE
+      j.last_error IN ('embedding_outcome_unknown','embedding_commit_unconfirmed','embedding_current_vector_unavailable',
+        '{"category":"database","code":"55P03"}','{"category":"database","code":"40P01"}') END)`;
+/** On three days for what is new; once for what was already lost when it was a week old. */
+const triesFor = (now: Date) => sql`CASE WHEN j.created_at > ${at(now, 7 * DAY)} THEN ${TRIES} ELSE 1 END`;
+const triedBefore = sql`CASE WHEN j.payload->'broughtBack'->>'requestVersion' = j.request_version::text THEN (j.payload->'broughtBack'->>'times')::int ELSE 0 END`;
+const broughtBackDue = (now: Date) => sql`${endedUnknown(now)} AND ${triedBefore} < ${triesFor(now)} AND ${withoutLegacyGroupDestination(sql`j.payload`)} AND CASE j.type
+  WHEN 'derive_signals' THEN EXISTS (SELECT 1 ${ownedCurrentSource})
+  WHEN 'derive_review_answer' THEN EXISTS (SELECT 1 FROM review_answers r WHERE r.id::text = j.payload->>'answerId' AND r.profile_id = j.profile_id AND r.deleted_at IS NULL)
+  WHEN 'index_embedding' THEN EXISTS (SELECT 1 FROM embedding_index_work w WHERE w.profile_id = j.profile_id AND w.source_kind = j.payload->>'sourceKind'
+    AND w.source_id::text = j.payload->>'sourceId' AND w.space = j.payload->>'space' AND w.completed_version < w.requested_version)
+  ELSE false END`;
+
+/** A recording that met a voice model that was gone, still as it was: not
+ * deleted, not left out of memory, its words not given by hand. Once; again on
+ * another day only when that try ended with no answer. */
+const recordingBefore = sql`coalesce((j.payload->'broughtBack'->>'times')::int, 0)`;
+const recordingDue = (now: Date) => sql`FROM attachments a JOIN inspirations i ON i.id = a.inspiration_id AND i.profile_id = a.profile_id
+  LEFT JOIN background_jobs j ON j.profile_id = a.profile_id AND j.idempotency_key = 'enrich_attachment:' || a.id::text
+  WHERE a.type = 'audio' AND a.s3_key IS NOT NULL AND a.transcript_correction IS NULL AND i.memory_excluded_at IS NULL
+    AND a.created_at >= ${at(now, RECORDINGS_BACK * DAY)} AND (j.id IS NULL OR j.status IN ('succeeded','failed'))
+    AND (${recordingBefore} = 0 AND a.enrichment_status = 'unavailable' AND a.enrichment_error_reason IN ('transcription_http_404','transcription_http_410')
+      OR ${recordingBefore} BETWEEN 1 AND ${TRIES - 1} AND j.status = 'failed' AND a.enrichment_status IN ('pending','failed'))`;
+
+type Kind = 'place' | 'reading' | 'recording';
+const COST: Record<Kind, number> = { place: PLACE_MICROS, reading: READING_MICROS, recording: RECORDING_MICROS };
+
+/** Once a day, newest first: what a person saved or answered is read again when
+ * its reading ended in silence, a save or a pattern with no place in the index,
+ * which nothing finds by meaning, asks for it again, and a recording that met a
+ * voice model that was gone is written out. One reading each a day, at most ten
+ * things of one person, until the day's money is used. What its requests left
+ * behind is given up first (uncertain ones, and an outage's refusals, which
+ * would fill the limit of three): a small request for a vector may be paid
+ * twice, and a save that is never read costs more. No line is written here or
+ * asked for again (`react_to_save` and the chat's reply are not touched). The
+ * ceilings hold as for any job. */
+export async function bringBackUnread(db: ReturnType<typeof getDb>, now = new Date(), dayMicros = DAY_MICROS): Promise<number> {
+  const today = await db.execute<{ profile_id: string; kind: Kind; n: number }>(sql`SELECT j.profile_id, count(*)::int AS n,
+      CASE j.type WHEN 'index_embedding' THEN 'place' WHEN 'enrich_attachment' THEN 'recording' ELSE 'reading' END AS kind
+    FROM background_jobs j WHERE j.type IN ('derive_signals','derive_review_answer','index_embedding','enrich_attachment') AND jsonb_typeof(j.payload) = 'object'
+      AND (j.payload->'broughtBack'->>'at')::timestamptz > ${at(now, 20 * 3_600_000)} GROUP BY 1, 3`);
+  const persons = new Map<string, number>(), recordings = new Map<string, number>();
+  const add = (counts: Map<string, number>, id: string, n: number) => counts.set(id, (counts.get(id) ?? 0) + n);
+  let left = dayMicros, back = 0;
+  const took = (person: string, kind: Kind, n = 1) => { add(persons, person, n); if (kind === 'recording') add(recordings, person, n); left -= COST[kind] * n; };
+  for (const row of today) took(row.profile_id, row.kind, row.n);
+  const due = await db.execute<{ id: string; profile_id: string; kind: Kind }>(sql`SELECT id, profile_id, kind FROM (
+      SELECT *, row_number() OVER (PARTITION BY profile_id ORDER BY created_at DESC, id) AS nth FROM (
+        SELECT j.id, j.profile_id, j.created_at, CASE j.type WHEN 'index_embedding' THEN 'place' ELSE 'reading' END AS kind FROM background_jobs j WHERE ${broughtBackDue(now)}
+        UNION ALL SELECT a.id, a.profile_id, a.created_at, 'recording' ${recordingDue(now)}) one) due
+    WHERE nth <= ${A_PERSON_A_DAY + RECORDINGS_A_DAY} ORDER BY created_at DESC, id LIMIT 500`);
+  for (const { id, profile_id: person, kind } of due) {
+    if ((persons.get(person) ?? 0) >= A_PERSON_A_DAY || COST[kind] > left) continue;
+    if (kind === 'recording' && (recordings.get(person) ?? 0) >= RECORDINGS_A_DAY) continue;
+    if (!await (kind === 'recording' ? bringBackRecording(db, id, now) : bringBack(db, id, now))) continue;
+    took(person, kind); back += 1;
+  }
+  return back;
+}
+
+/** By the same door as the person's own "try again". */
+async function bringBackRecording(db: ReturnType<typeof getDb>, id: string, now: Date): Promise<boolean> {
+  try {
+    return await db.transaction(async tx => {
+      const [still] = await tx.execute<{ profile_id: string; times: number }>(sql`SELECT a.profile_id, ${recordingBefore} + 1 AS times ${recordingDue(now)} AND a.id = ${id}::uuid FOR UPDATE OF i`);
+      if (!still) return false;
+      const saved = await recoverAttachmentAnalysis(tx, { profileId: still.profile_id, attachmentId: id, expectedType: 'audio' });
+      if (!saved || typeof saved === 'string' || saved.enrichmentStatus !== 'pending' || saved.transcriptCorrection !== null) return false;
+      const marked = await tx.execute(sql`UPDATE background_jobs j SET ${oneTry(now, still.times)}
+        WHERE j.profile_id = ${still.profile_id}::uuid AND j.idempotency_key = ${'enrich_attachment:' + id} AND j.status = 'pending' RETURNING j.id`);
+      return marked.length > 0;
+    });
+  } catch (error) {
+    if (databaseSqlState(error) === '55P03') return false; // Being read, or their own "try again" was quicker.
+    throw error;
+  }
+}
+
+/** Due now, for one try, and it says that it was brought back. */
+const oneTry = (now: Date, times: number) => sql`attempts = greatest(j.max_attempts - 1, 0), locked_at = NULL, last_error = NULL,
+  run_after = ${now.toISOString()}::timestamptz, updated_at = ${now.toISOString()}::timestamptz,
+  payload = (j.payload - ARRAY['failureDisposition','terminalRecoveryVersion','leaseWake','pendingWake'])
+    || jsonb_build_object('lockDeferral', jsonb_build_object('requestVersion', j.request_version::text, 'count', ${NO_MORE_WAITS}::int),
+      'broughtBack', jsonb_build_object('requestVersion', j.request_version::text, 'times', ${times}::int, 'at', ${now.toISOString()}::text))`;
+
+async function bringBack(db: ReturnType<typeof getDb>, id: string, now: Date): Promise<boolean> {
+  return db.transaction(async tx => {
+    const [job] = await tx.execute<{ kind: string; source_id: string; profile_id: string; indexes: boolean; times: number }>(sql`SELECT j.profile_id, j.type = 'index_embedding' AS indexes, ${triedBefore} + 1 AS times,
+        CASE j.type WHEN 'derive_signals' THEN 'inspiration' WHEN 'derive_review_answer' THEN 'review_answer' ELSE j.payload->>'sourceKind' END AS kind,
+        coalesce(j.payload->>'inspirationId', j.payload->>'answerId', j.payload->>'sourceId') AS source_id
+      FROM background_jobs j WHERE j.id = ${id}::uuid AND ${broughtBackDue(now)} FOR UPDATE OF j SKIP LOCKED`);
+    if (!job) return false;
+    const mine = sql`profile_id = ${job.profile_id}::uuid AND source_id = ${job.source_id}::uuid AND source_kind = ${job.kind}`;
+    const given = await tx.execute<{ dispatch_family: string }>(sql`UPDATE embedding_index_attempts e SET status = 'stale', finished_at = clock_timestamp()
+      WHERE ${mine} AND e.purpose = 'live' AND NOT (${stagedCanonicalEmbedding}) AND (e.status IN ('reserved','received','unknown')
+        OR e.status = 'http_failed' AND (e.http_status = 429 OR e.http_status >= 500)) RETURNING e.dispatch_family`);
+    const [held] = await tx.execute(sql`SELECT 1 FROM embedding_index_work WHERE ${mine} AND completed_version < requested_version AND failure_code IS NOT NULL`);
+    // Its place in the index asks under a new version, as after a person's own Retry.
+    const asks = job.indexes || Boolean(held) || given.some(row => row.dispatch_family === 'index');
+    if (asks) await tx.execute(sql`SELECT embedding_index_request(w.profile_id, w.source_kind, w.source_id, w.input_scope)
+      FROM (SELECT * FROM embedding_index_work WHERE ${mine} AND completed_version < requested_version FOR UPDATE) w`);
+    /* One try. Its place in the index counts with it: asked for under a new
+       version, it would begin its own three days. */
+    await tx.execute(sql`UPDATE background_jobs j SET status = 'pending', ${oneTry(now, job.times)}
+      WHERE j.id = ${id}::uuid OR ${asks} AND j.status = 'pending' AND j.id IN (SELECT job_id FROM embedding_index_work WHERE ${mine} AND completed_version < requested_version)`);
+    return true;
+  });
+}

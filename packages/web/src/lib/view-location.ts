@@ -53,11 +53,14 @@ export interface ViewLocation {
       router's ordinary cases, with no entry of our own to manage
       (`docs/plans/back-from-layers.md`). */
   note: string | null;
+  /** The shared list whose session a program's place is opened at. Only ever
+      beside `open: 'saves'`: `/lists/:id` leads here. */
+  list: string | null;
   /** The line of WAKA's whose page is open (`components/LinePage`), by its
       own id. Only ever beside `open: 'line'`. */
   line: string | null;
 }
-export const EMPTY_VIEW: ViewLocation = { wallId: null, section: 'top', inspirationId: null, reflectionId: null, memberId: null, at: null, find: false, compose: false,principleId:null,sharePrinciple:false,conversationId:null,open:null,note:null,line:null };
+export const EMPTY_VIEW: ViewLocation = { wallId: null, section: 'top', inspirationId: null, reflectionId: null, memberId: null, at: null, find: false, compose: false,principleId:null,sharePrinciple:false,conversationId:null,open:null,note:null,list:null,line:null };
 const id = (value: string | null) => value && /^[a-zA-Z0-9_-]{1,120}$/.test(value) ? value : null;
 
 export function readViewLocation(pathname: string, search = ''): ViewLocation | null {
@@ -93,6 +96,7 @@ export function readViewLocation(pathname: string, search = ''): ViewLocation | 
   const open = params.get('open')?.trim() || null;
   view.open = OPEN.find((name) => name === open) ?? null;
   view.note = view.open === 'saves' ? id(params.get('note')) : null;
+  view.list = view.open === 'saves' ? id(params.get('list')) : null;
   view.line = view.open === 'line' ? id(params.get('line')) : null;
   if (view.open === 'line' && !view.line) view.open = null;
   view.find = params.get('find') === '1';
@@ -123,6 +127,7 @@ export function viewHref(view: ViewLocation): string {
   if (view.compose) params.set('compose', '1');
   if (view.open) params.set('open', view.open);
   if (view.open === 'saves' && view.note) params.set('note', view.note);
+  if (view.open === 'saves' && view.list) params.set('list', view.list);
   if (view.open === 'line' && view.line) params.set('line', view.line);
   return path + (params.size ? `?${params}` : '');
 }
