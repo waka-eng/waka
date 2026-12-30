@@ -28,13 +28,15 @@ export function WeekLine({ kind, said, arriving = false, locale, trouble, onAnsw
       <button type="button" className={ink("not_true")} data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => onAnswer("not_true", null)}>{say("backNotMe")}</button>
     </BubbleActs>
   );
-  return (
-    <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>
+  const all = (
+    <>
       <span className={named ? "jar-char-bubble-of" : "sr-only"}>{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
       <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)}><BreathWords text={said.body} /></span>
       {answers}
       {trouble ? <span className="jar-char-bubble-reading" role="status" data-answer-waits>{say(trouble)}</span> : null}
       {said.saves.length && onFrom ? <BubbleActs><button type="button" className={quiet} data-act="from" onClick={onFrom}>{say("worldLineOpens")}</button></BubbleActs> : null}
-    </span>
+    </>
   );
+  /* On home the words are the bubble's own, so that larger ones scroll in it as every other line's do. */
+  return named ? all : <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>{all}</span>;
 }
