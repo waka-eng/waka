@@ -96,6 +96,9 @@
 @media (max-height: 500px) and (min-width: 600px) and (max-width: 719px) { .waka-under.waka-under { --smile: 46px; --at: 218px; } }
 /* MEASURED at 390 and 320 with the text at 200%: 26px words lay over each other. They
    grow to what their places hold; each is named in full to a reader, and WAKA's line under them grows whole. */
+/* MEASURED at 844x390 and 667x375 with the text at 200%: their press areas reached 6px into the bar. They stand under
+   the bubble's foot as before, and end 8px over it. */
+@media (max-height: 500px) and (min-width: 600px) { [data-larger] .waka-feel-one[data-at] { --y: 57px; } }
 /* At 200% the bubble reaches up to the gear: the face stands inside its corner. */
 [data-larger] .waka-felt { top: -4px; inset-inline-end: -10px; }
 [data-larger] .waka-felt > small { font-size: min(var(--t-ui), 15px); }

@@ -4811,8 +4811,13 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    the dots, so nothing behind the first line could be reached (MEASURED at 320x568 with the text at 200%: 145px out). */
 .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all),
 .jar-char-bubble > .jar-char-bubble-body > .waka-reading-preview > .jar-char-bubble-reading,
-.jar-char-bubble > .jar-char-bubble-body > .waka-broadcast-bubble-btn > .jar-char-bubble-reading { flex: 0 1 auto; min-height: 1lh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+.jar-char-bubble > .jar-char-bubble-body > .waka-broadcast-bubble-btn > .jar-char-bubble-reading,
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble > .jar-char-bubble-reading { flex: 0 1 auto; min-height: 1lh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
 .jar-char-bubble > .jar-char-bubble-body > .waka-reading-preview { min-height: calc(var(--bubble-text) * var(--bubble-lh)); }
+/* "Is this you?" of a principle is one box further in too, with no `.jar-pick` round it (MEASURED at 320x568 and
+   390x664 with the text at 200%: the last line of an English one stood under the bubble's foot, on WAKA). */
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble { flex: 0 1 auto; min-height: 0; }
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble > .jar-char-bubble-of { flex: none; }
 /* More than one thing to read (what was shared, what an answer means): they scroll as one. */
 .jar-char-bubble-all { display: flex; flex-direction: column; align-items: center; gap: var(--sp-6); width: 100%; }
 .jar-char-bubble-all > * { flex: none; }
@@ -6434,7 +6439,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    bubble ends where its slot ends and its acts stay at its foot. */
 .waka-reading-preview { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; }
 /* Everything a bubble scrolls says in light that there is more (`marksMore`); never over half of what is seen. */
-.jar-char-bubble-body :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all)[data-more] {
+.jar-char-bubble-body :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all, .jar-pick-said)[data-more] {
   -webkit-mask-image: linear-gradient(to bottom, currentColor calc(100% - min(2.4em, 45%)), transparent);
   mask-image: linear-gradient(to bottom, currentColor calc(100% - min(2.4em, 45%)), transparent);
 }
@@ -9945,6 +9950,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-mouth[data-larger] .waka-pair-pick .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
 }
 .jar-mouth[data-larger] .jar-char-bubble:not([data-opened]) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); }
+/* MEASURED at 844x390 with the text at 200%: on a phone on its side the corners are not over the bubble, and keeping
+   clear of them left a thought one line of its three. The words have the room there first, and then the air over them. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .jar-mouth[data-larger] .jar-char-bubble:not([data-opened]) { padding-top: var(--sp-6); }
+  .jar-mouth[data-larger] .jar-char-bubble::before { flex-shrink: 99; }
+}
+/* MEASURED at 320x568 with the text at 200%: a press that did not go took three lines and ran 20px out of the bubble,
+   and what their words win over was asked in half a line. */
+.jar-mouth[data-larger] .waka-ask-failed { --t-ui: 17px; flex: none; line-height: 1.25; }
+.jar-mouth[data-larger] .waka-ask-over { --t-input: 20px; flex: none; }
 /* MEASURED at 320x568: a long line behind the first stood 26px over the way to settings. Only the first line had its
    place kept; on a phone, where the bubble is as wide as the page, every one ends under the corners and scrolls. */
 @media (max-width: 599px) { :where(.jar-mouth) .jar-char-bubble:where(:not([data-opened], .jar-char-bubble--reading, :has(.waka-pair-pick), :has(> .waka-said-whole))) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); } }
