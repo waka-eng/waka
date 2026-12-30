@@ -5,6 +5,9 @@
  * lines are shown to the program's students and to nobody else, a student can
  * keep one, taking them back is at once, and what was kept stays. Without the
  * yes to today's sentence the server publishes nothing, whatever the page says.
+ * And while the sentence itself is open (`speakerSentence`), it publishes none
+ * with a yes either: the tests of what a yes allows run as if it were settled,
+ * and the first of them runs with it as it stands.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `getDb` returns this file's database,
  * because the save's own route reads it itself. The routes, the sweep and the
@@ -16,9 +19,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 const fake = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../lib/db.js', () => ({ getDb: () => fake.db }));
-import type { AuthenticatedSession, AuthEnv } from '../lib/middleware.js';
+import type { AuthEnv } from '../lib/middleware.js';
+import type { AuthenticatedSession } from '../lib/session.js';
 import { listSaveRequestId } from '../lib/broadcast-lists.js';
-import { SPEAKER_YES_VERSION, SPEAKER_YES_WORDINGS } from '../lib/speaker-yes.js';
+import { SPEAKER_YES_VERSION, SPEAKER_YES_WORDINGS, speakerSentence } from '../lib/speaker-yes.js';
 import { sweepTalkTranscripts } from '../lib/talk-transcript.js';
 import { createAdminCohortRoutes } from './admin-cohorts.js';
 import { createCohortRoutes } from './cohorts.js';
@@ -27,8 +31,9 @@ import { createListRoutes } from './lists.js';
 
 let t: TestDatabase, seq = 0;
 beforeAll(async () => { t = await createTestDatabase(); fake.db = t.db; });
-beforeEach(async () => { await t.truncateAll(); vi.stubEnv('WAKA_COHORTS', '1'); vi.stubEnv('WAKA_ADMIN_EMAILS', 'admin@example.test'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0'); });
-afterEach(() => vi.unstubAllEnvs());
+const asItStands = speakerSentence.settled;
+beforeEach(async () => { speakerSentence.settled = true; await t.truncateAll(); vi.stubEnv('WAKA_COHORTS', '1'); vi.stubEnv('WAKA_ADMIN_EMAILS', 'admin@example.test'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0'); });
+afterEach(() => { speakerSentence.settled = asItStands; vi.unstubAllEnvs(); });
 afterAll(async () => { await t.cleanup(); });
 
 async function person(email = `said-${++seq}@example.test`): Promise<AuthenticatedSession> {
@@ -67,6 +72,27 @@ const draft = async (who: Who, at: At, items: object[] = [line(`${SAID[0]} ${SAI
 };
 const publish = (who: Who, at: At, list: List, speakerYes?: string, door = 'groups') => send(who, 'POST', `/${door}/${at.groupId}/lists/${list.id}/publish`, { expectedRevision: list.revision, ...(speakerYes ? { speakerYes } : {}) });
 const seen = async (who: Who) => (await send(who, 'GET', '/lists/lines')).text();
+
+it('while the sentence is open nobody but the organizer reads a chosen line, whatever yes comes with it', async () => {
+  expect(asItStands, 'the sentence was settled: the founder decides that, with its words').toBe(false);
+  speakerSentence.settled = false;
+  const [owner, kim, admin] = [await person(), await person(), await person('admin@example.test')]; const at = await talk(owner, kim, admin); await give(owner, at);
+  const list = await draft(owner, at), plain = await listOf(await publish(owner, at, await draft(owner, at, [{ kind: 'text', body: '내가 적은 줄' }])));
+  for (const [who, door] of [[owner, 'groups'], [admin, 'admin']] as const) expect((await publish(who, at, list, SPEAKER_YES_VERSION, door)).status).toBeGreaterThanOrEqual(400);
+  expect((await send(owner, 'PUT', `/groups/${at.groupId}/lists/${plain.id}`, { expectedRevision: plain.revision, title: 'x', items: [line(SAID[2]!)], speakerYes: SPEAKER_YES_VERSION })).status).toBe(409);
+  /* sent to several programs at once, a marked line is refused before it is read */
+  expect((await send(admin, 'POST', '/admin/broadcast', { requestId: crypto.randomUUID(), groupIds: [at.groupId], groupMomentId: at.momentId, title: 'x', items: [line(SAID[2]!)], publish: true })).status).toBe(400);
+  const all = async (who: Who, door: string) => (await send(who, 'GET', `/${door}/${at.groupId}/lists`)).text();
+  expect(await all(owner, 'groups')).toContain('작은 배');
+  expect(await all(admin, 'admin')).toContain('내가 적은 줄'); expect(await all(admin, 'admin')).not.toContain('작은 배');
+  for (const answer of [await send(admin, 'POST', `/admin/${at.groupId}/lists/${list.id}/archive`, { expectedRevision: list.revision }), await send(admin, 'PUT', `/admin/${at.groupId}/lists/${list.id}`, { expectedRevision: list.revision, title: 'x', items: [] })]) { expect(answer.status).toBe(404); expect(await answer.text()).not.toContain('작은 배'); }
+  expect((await send(admin, 'POST', `/admin/${at.groupId}/lists`, { title: 'x', groupMomentId: at.momentId, items: [line(SAID[2]!)] })).status).toBe(400);
+  for (const who of [kim, admin]) { expect(await seen(who)).toContain('내가 적은 줄'); expect(await seen(who)).not.toMatch(/작은 배|돛/); }
+  expect((await send(kim, 'GET', `/lists/${list.id}`)).status).toBe(404);
+  /* an admin who runs the program is its organizer, by that door too */
+  await t.sql`UPDATE group_members SET role = 'owner' WHERE profile_id = ${admin.profile.id}`.catch(async () => { await t.sql`DELETE FROM group_members WHERE profile_id = ${owner.profile.id}`; await t.sql`UPDATE group_members SET role = 'owner' WHERE profile_id = ${admin.profile.id}`; });
+  expect(await all(admin, 'admin')).toContain('작은 배');
+});
 
 it('the transcript is read by its organizer alone, in order, while its week lasts', async () => {
   const [owner, kim, admin, stranger] = [await person(), await person(), await person('admin@example.test'), await person()]; const at = await talk(owner, kim, admin), door = `${recording(at)}/lines`;

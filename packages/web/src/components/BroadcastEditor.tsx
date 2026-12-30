@@ -195,6 +195,9 @@ export function BroadcastEditor({
   bulkOpen,
   detailsOpen,
   disabled = false,
+  studioMode = false,
+  hideInlinePreview = false,
+  hideTalkPicker = false,
   moments,
   underTalk,
   pasteFieldRef,
@@ -210,6 +213,9 @@ export function BroadcastEditor({
   bulkOpen: boolean;
   detailsOpen: boolean;
   disabled?: boolean;
+  studioMode?: boolean;
+  hideInlinePreview?: boolean;
+  hideTalkPicker?: boolean;
   moments?: Array<{ id: string; title: string }>;
   /** What the chosen talk offers, right under its name. */
   underTalk?: ReactNode;
@@ -222,6 +228,7 @@ export function BroadcastEditor({
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const bulkPreview = parseBulkPaste(bulkRaw);
+  const existingItemCount = editor.items.filter((row) => !isBroadcastRowBlank(row)).length;
   const combinedPreview = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
 
   const updateItem = (key: string, patch: Partial<DraftItemRow>) => {
@@ -240,29 +247,240 @@ export function BroadcastEditor({
     onChangeEditor({ ...editor, items: copy });
   };
 
+  const titleField = (
+    <input
+      className={studioMode ? "waka-adm-input" : "field-input"}
+      value={editor.title}
+      maxLength={160}
+      disabled={disabled}
+      aria-label={say("broadcastTitle")}
+      placeholder={say("broadcastTitle")}
+      lang={textLang(editor.title)}
+      onChange={(event) => onChangeEditor({ ...editor, title: event.target.value })}
+    />
+  );
+
+  const introField = (
+    <input
+      className={studioMode ? "waka-adm-input" : "field-input"}
+      value={editor.intro}
+      maxLength={400}
+      disabled={disabled}
+      aria-label={say("broadcastIntro")}
+      placeholder={say("broadcastIntro")}
+      lang={textLang(editor.intro)}
+      onChange={(event) => onChangeEditor({ ...editor, intro: event.target.value })}
+    />
+  );
+
+  const cardRowsSection = (
+    <div className="waka-bc-items" data-item-details>
+      {editor.items.map((row, idx) => (
+        <div key={row.key} className={studioMode ? "waka-adm-send-card-row" : "waka-bc-item-row"} data-draft-item={idx}>
+          <div className="waka-bc-item-bar">
+            {studioMode ? <span className="waka-adm-send-card-num">#{idx + 1}</span> : null}
+            <select
+              className={studioMode ? "waka-adm-input waka-adm-send-kind-select" : "field-input"}
+              disabled={disabled || row.fromTalk}
+              aria-label={say("broadcastKindText")}
+              value={row.kind}
+              onChange={(event) =>
+                updateItem(row.key, {
+                  kind: event.target.value as ApiBroadcastItemKind,
+                  ...(event.target.value === "text" ? { url: "" } : {}),
+                })
+              }
+            >
+              <option value="text">{say("broadcastKindText")}</option>
+              <option value="link">{say("broadcastKindLink")}</option>
+            </select>
+            <div className="waka-adm-send-row-acts">
+              <button
+                type="button"
+                className={studioMode ? "waka-adm-btn waka-adm-btn--sm" : "waka-console-button"}
+                disabled={disabled || idx === 0}
+                onClick={() => moveItem(idx, -1)}
+              >
+                {say("broadcastMoveUp")}
+              </button>
+              <button
+                type="button"
+                className={studioMode ? "waka-adm-btn waka-adm-btn--sm" : "waka-console-button"}
+                disabled={disabled || idx === editor.items.length - 1}
+                onClick={() => moveItem(idx, 1)}
+              >
+                {say("broadcastMoveDown")}
+              </button>
+              <button
+                type="button"
+                className={studioMode ? "waka-adm-btn waka-adm-btn--sm waka-adm-btn--ghost" : "waka-console-button"}
+                data-act="remove-item"
+                disabled={disabled}
+                onClick={() =>
+                  onChangeEditor({
+                    ...editor,
+                    items: editor.items.filter((item) => item.key !== row.key),
+                  })
+                }
+              >
+                {say("broadcastRemoveItem")}
+              </button>
+            </div>
+          </div>
+          <textarea
+            className={studioMode ? "waka-adm-textarea" : "waka-bc-textarea"}
+            rows={2}
+            disabled={disabled}
+            value={row.body}
+            aria-label={say("broadcastItemBody")}
+            placeholder={say("broadcastItemBody")}
+            lang={textLang(row.body)}
+            onChange={(event) => updateItem(row.key, { body: event.target.value })}
+          />
+          {row.kind === "link" ? (
+            <input
+              className={studioMode ? "waka-adm-input" : "field-input"}
+              type="url"
+              disabled={disabled}
+              value={row.url}
+              aria-label={say("broadcastItemUrl")}
+              placeholder="https://"
+              onChange={(event) => updateItem(row.key, { url: event.target.value })}
+            />
+          ) : null}
+          <div className={studioMode ? "waka-adm-grid-2" : "waka-bc-item-meta-fields"}>
+            <input
+              className={studioMode ? "waka-adm-input" : "field-input"}
+              disabled={disabled}
+              value={row.secondaryText}
+              aria-label={say("broadcastItemSecondary")}
+              placeholder={say("broadcastItemSecondary")}
+              lang={textLang(row.secondaryText)}
+              onChange={(event) => updateItem(row.key, { secondaryText: event.target.value })}
+            />
+            <input
+              className={studioMode ? "waka-adm-input" : "field-input"}
+              disabled={disabled}
+              value={row.attribution}
+              maxLength={160}
+              aria-label={say("broadcastItemAttribution")}
+              placeholder={say("broadcastItemAttribution")}
+              lang={textLang(row.attribution)}
+              onChange={(event) => updateItem(row.key, { attribution: event.target.value })}
+            />
+          </div>
+        </div>
+      ))}
+      <div className="waka-bc-acts">
+        <button
+          type="button"
+          className={studioMode ? "waka-adm-btn" : "waka-console-button"}
+          data-act="add-item"
+          disabled={disabled}
+          onClick={() =>
+            onChangeEditor({
+              ...editor,
+              items: [
+                ...editor.items,
+                { key: nextDraftRowKey(), kind: "text", body: "", secondaryText: "", attribution: "", url: "" },
+              ],
+            })
+          }
+        >
+          + {say("broadcastAddItem")}
+        </button>
+      </div>
+    </div>
+  );
+
+  if (studioMode) {
+    return (
+      <div className="waka-adm-send-fields">
+        <div className="waka-adm-grid-2">
+          <label className="waka-adm-field">
+            <span className="waka-adm-field-label">{say("broadcastTitle")}</span>
+            {titleField}
+          </label>
+          <label className="waka-adm-field">
+            <span className="waka-adm-field-label">{say("broadcastIntro")}</span>
+            {introField}
+          </label>
+        </div>
+
+        <div className="waka-adm-send-items-block">
+          <div className="waka-adm-send-mode-bar">
+            <span className="waka-adm-field-label">{say("adminSendItemsLabel")}</span>
+            <div className="waka-adm-chips" role="tablist" aria-label={say("adminSendItemsLabel")}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={bulkOpen}
+                className={bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--blue" : "waka-adm-chip"}
+                data-act="toggle-bulk"
+                disabled={disabled}
+                onClick={() => {
+                  if (!bulkOpen) onToggleBulk();
+                }}
+              >
+                {say("adminSendModePaste")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={detailsOpen && !bulkOpen}
+                className={detailsOpen && !bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--amber" : "waka-adm-chip"}
+                data-act="toggle-details"
+                disabled={disabled}
+                onClick={() => {
+                  if (bulkOpen || !detailsOpen) onToggleDetails();
+                }}
+              >
+                {formatMessage(locale, "adminSendModeCards", { count: combinedPreview.length })}
+              </button>
+            </div>
+          </div>
+
+          {bulkOpen ? (
+            <div className="waka-bc-paste" data-bulk-paste>
+              {existingItemCount > 0 ? (
+                <p className="waka-adm-card-meta">
+                  {formatMessage(locale, "adminSendPasteAppendHint", { count: existingItemCount })}
+                </p>
+              ) : null}
+              <textarea
+                ref={pasteFieldRef}
+                className="waka-adm-textarea"
+                rows={6}
+                disabled={disabled}
+                value={bulkRaw}
+                aria-label={say("broadcastBulkToggle")}
+                placeholder={say("broadcastBulkPlaceholder")}
+                onChange={(event) => onChangeBulkRaw(event.target.value)}
+              />
+              <div className="waka-adm-send-paste-foot">
+                {bulkPreview.length > 0 ? (
+                  <span className="waka-adm-send-detected" data-paste-detected>
+                    <span className="waka-adm-dot waka-adm-dot--emerald" aria-hidden="true" />
+                    {formatMessage(locale, "adminSendPasteReady", { count: bulkPreview.length })}
+                  </span>
+                ) : (
+                  <p className="waka-adm-card-meta">{say("adminSendPasteHint")}</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            cardRowsSection
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
-      <input
-        className="field-input"
-        value={editor.title}
-        maxLength={160}
-        disabled={disabled}
-        aria-label={say("broadcastTitle")}
-        placeholder={say("broadcastTitle")}
-        lang={textLang(editor.title)}
-        onChange={(event) => onChangeEditor({ ...editor, title: event.target.value })}
-      />
-      <input
-        className="field-input"
-        value={editor.intro}
-        maxLength={400}
-        disabled={disabled}
-        aria-label={say("broadcastIntro")}
-        placeholder={say("broadcastIntro")}
-        lang={textLang(editor.intro)}
-        onChange={(event) => onChangeEditor({ ...editor, intro: event.target.value })}
-      />
-      {moments && moments.length > 0 ? (
+      {titleField}
+      {introField}
+      {!hideTalkPicker && moments && moments.length > 0 ? (
         <select
           className="field-input"
           disabled={disabled || editor.items.some((row) => row.fromTalk)}
@@ -312,7 +530,7 @@ export function BroadcastEditor({
         </div>
       ) : null}
 
-      {combinedPreview.length > 0 ? (
+      {!hideInlinePreview && combinedPreview.length > 0 ? (
         <div className="waka-bc-preview" data-bulk-preview>
           <div className="waka-bc-preview-head">
             <span className="waka-became-what">{say("broadcastPreviewHeading")}</span>
@@ -365,120 +583,7 @@ export function BroadcastEditor({
         </button>
       </div>
 
-      {detailsOpen ? (
-        <div className="waka-bc-items" data-item-details>
-          {editor.items.map((row, idx) => (
-            <div key={row.key} className="waka-bc-item-row" data-draft-item={idx}>
-              <div className="waka-bc-item-bar">
-                <select
-                  className="field-input"
-                  disabled={disabled || row.fromTalk}
-                  aria-label={say("broadcastKindText")}
-                  value={row.kind}
-                  onChange={(event) =>
-                    updateItem(row.key, {
-                      kind: event.target.value as ApiBroadcastItemKind,
-                      ...(event.target.value === "text" ? { url: "" } : {}),
-                    })
-                  }
-                >
-                  <option value="text">{say("broadcastKindText")}</option>
-                  <option value="link">{say("broadcastKindLink")}</option>
-                </select>
-                <button
-                  type="button"
-                  className="waka-console-button"
-                  disabled={disabled || idx === 0}
-                  onClick={() => moveItem(idx, -1)}
-                >
-                  {say("broadcastMoveUp")}
-                </button>
-                <button
-                  type="button"
-                  className="waka-console-button"
-                  disabled={disabled || idx === editor.items.length - 1}
-                  onClick={() => moveItem(idx, 1)}
-                >
-                  {say("broadcastMoveDown")}
-                </button>
-                <button
-                  type="button"
-                  className="waka-console-button"
-                  data-act="remove-item"
-                  disabled={disabled}
-                  onClick={() =>
-                    onChangeEditor({
-                      ...editor,
-                      items: editor.items.filter((item) => item.key !== row.key),
-                    })
-                  }
-                >
-                  {say("broadcastRemoveItem")}
-                </button>
-              </div>
-              <textarea
-                className="waka-bc-textarea"
-                rows={2}
-                disabled={disabled}
-                value={row.body}
-                aria-label={say("broadcastItemBody")}
-                placeholder={say("broadcastItemBody")}
-                lang={textLang(row.body)}
-                onChange={(event) => updateItem(row.key, { body: event.target.value })}
-              />
-              {row.kind === "link" ? (
-                <input
-                  className="field-input"
-                  type="url"
-                  disabled={disabled}
-                  value={row.url}
-                  aria-label={say("broadcastItemUrl")}
-                  placeholder="https://"
-                  onChange={(event) => updateItem(row.key, { url: event.target.value })}
-                />
-              ) : null}
-              <input
-                className="field-input"
-                disabled={disabled}
-                value={row.secondaryText}
-                aria-label={say("broadcastItemSecondary")}
-                placeholder={say("broadcastItemSecondary")}
-                lang={textLang(row.secondaryText)}
-                onChange={(event) => updateItem(row.key, { secondaryText: event.target.value })}
-              />
-              <input
-                className="field-input"
-                disabled={disabled}
-                value={row.attribution}
-                maxLength={160}
-                aria-label={say("broadcastItemAttribution")}
-                placeholder={say("broadcastItemAttribution")}
-                lang={textLang(row.attribution)}
-                onChange={(event) => updateItem(row.key, { attribution: event.target.value })}
-              />
-            </div>
-          ))}
-          <div className="waka-bc-acts">
-            <button
-              type="button"
-              className="waka-console-button"
-              data-act="add-item"
-              disabled={disabled}
-              onClick={() =>
-                onChangeEditor({
-                  ...editor,
-                  items: [
-                    ...editor.items,
-                    { key: nextDraftRowKey(), kind: "text", body: "", secondaryText: "", attribution: "", url: "" },
-                  ],
-                })
-              }
-            >
-              {say("broadcastAddItem")}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {detailsOpen ? cardRowsSection : null}
     </>
   );
 }

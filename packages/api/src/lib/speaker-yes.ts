@@ -24,3 +24,13 @@ export const SPEAKER_YES_WORDINGS: Readonly<Record<string, { ko: string; en: str
 
 /** The one asked today. */
 export const SPEAKER_YES_VERSION = '2026-12-30';
+
+/**
+ * Whether the sentence is settled. UNTIL THE FOUNDER HAS SETTLED IT THIS IS
+ * FALSE, and a speaker's words chosen for a list are read by the program's
+ * organizer alone: the server publishes no such line whatever yes comes with
+ * it, and a site admin is not shown the list that holds it. Not a setting: it
+ * changes here, in a commit, together with the sentence. The page's own copy
+ * (`packages/web/src/lib/speaker-yes.ts`) only says so sooner.
+ */
+export const speakerSentence = { settled: false };

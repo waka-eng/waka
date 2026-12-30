@@ -14,13 +14,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { SPEAKER_YES_VERSION as ASKED_BY_SERVER, SPEAKER_YES_WORDINGS } from "../../api/src/lib/speaker-yes";
+import { SPEAKER_YES_VERSION as ASKED_BY_SERVER, SPEAKER_YES_WORDINGS, speakerSentence as serversOwn } from "../../api/src/lib/speaker-yes";
 import { BroadcastComposer } from "../src/components/BroadcastComposer";
 import { ApiError } from "../src/lib/api/http";
 import type { ApiAuthoredBroadcastList, BroadcastAuthorApi } from "../src/lib/api/lists";
 import en from "../src/lib/i18n/messages/en-US.json";
 import ko from "../src/lib/i18n/messages/ko-KR.json";
-import { SPEAKER_YES_VERSION } from "../src/lib/speaker-yes";
+import { SPEAKER_YES_VERSION, speakerSentence } from "../src/lib/speaker-yes";
 import { piecesOf, quotesFrom } from "../src/lib/talk-words";
 
 const SAID = ["작은 배로 시작했어요. 물이 새는 줄도 몰랐어요.", "그래도 노를 저었어요."];
@@ -54,15 +54,17 @@ const show = async (talk: string | null = "m1") => {
 const piece = (at: number) => `.waka-said-piece:nth-child(${at + 1})`;
 const title = 'input[maxlength="160"]';
 
+const asItStands = speakerSentence.settled;
 beforeEach(() => {
+  speakerSentence.settled = true;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); stored = []; Object.values(calls).forEach((call) => call.mockReset());
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+afterEach(async () => { speakerSentence.settled = asItStands; await act(async () => root.unmount()); host.remove(); });
 
 it("shows the very sentence, in the very version, that the server keeps", () => {
-  expect(SPEAKER_YES_VERSION).toBe(ASKED_BY_SERVER);
+  expect(SPEAKER_YES_VERSION).toBe(ASKED_BY_SERVER); expect(asItStands).toBe(serversOwn.settled);
   expect({ ko: ko.speakerYesSentence, en: en.speakerYesSentence }).toEqual(SPEAKER_YES_WORDINGS[SPEAKER_YES_VERSION]);
 });
 
@@ -121,4 +123,13 @@ it("says to ask the speaker when the server refuses for want of a yes", async ()
 it("offers no words for a talk that has none", async () => {
   await show("m2");
   expect($<HTMLSelectElement>("select").value).toBe("m2"); expect(host.querySelector("[data-talk-words]")).toBeNull();
+});
+
+it("while the sentence is open, lines are chosen and saved, and there is nothing to publish them with", async () => {
+  speakerSentence.settled = false;
+  await show(); await press(piece(2)); await press('[data-act="add-words"]'); await type(title, "배 이야기"); await press('[data-act="save-publish"]');
+  expect($("[data-speaker-yes]").textContent).toBe(ko.speakerYesOpen); expect(host.querySelector("[data-speaker-yes] input")).toBeNull();
+  expect($<HTMLButtonElement>('[data-act="confirm-publish"]').disabled).toBe(true);
+  await press('[data-act="cancel-confirm-publish"]'); await press('[data-act="save-draft"]');
+  expect(calls.create).toHaveBeenCalledTimes(1); expect(calls.publish).not.toHaveBeenCalled();
 });

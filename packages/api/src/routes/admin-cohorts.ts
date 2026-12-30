@@ -248,7 +248,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
   routes.get('/:groupId/lists', async (c) => {
     const cohort = await requireCohort(c);
     if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
-    const lists = await listAuthoredLists(getDatabase(), { groupId: cohort.id });
+    const lists = await listAuthoredLists(getDatabase(), { groupId: cohort.id, adminProfileId: c.get('session').profile.id });
     return c.json({ cohort, lists });
   });
 
@@ -258,7 +258,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     const body = await readBody(c, createBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid list' }, 400);
     const created = await createBroadcastList(getDatabase(), {
-      target: { groupId: cohort.id },
+      target: { groupId: cohort.id, adminProfileId: c.get('session').profile.id },
       authorProfileId: c.get('session').profile.id,
       title: body.title,
       intro: body.intro ?? null,
@@ -277,7 +277,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     const body = await readBody(c, updateBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid list update' }, 400);
     const updated = await updateBroadcastList(getDatabase(), {
-      target: { groupId: cohort.id },
+      target: { groupId: cohort.id, adminProfileId: c.get('session').profile.id },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
       title: body.title,
@@ -307,7 +307,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     const body = await readBody(c, publishBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid publish request' }, 400);
     const result = await publishBroadcastList(getDatabase(), {
-      target: { groupId: cohort.id },
+      target: { groupId: cohort.id, adminProfileId: c.get('session').profile.id },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
       speakerYes: body.speakerYes,
@@ -329,7 +329,7 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
     const body = await readBody(c, revisionActionSchema);
     if (!body) return c.json({ error: 'Invalid take-down request' }, 400);
     const result = await archiveBroadcastList(getDatabase(), {
-      target: { groupId: cohort.id },
+      target: { groupId: cohort.id, adminProfileId: c.get('session').profile.id },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
     });

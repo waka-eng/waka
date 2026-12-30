@@ -7,6 +7,7 @@
 import { useState } from "react";
 
 import { t, type SupportedLocale } from "../lib/i18n";
+import { speakerSentence } from "../lib/speaker-yes";
 
 export function SpeakerYes({ agreed, disabled, locale, onAgree }: { agreed: boolean; disabled: boolean; locale: SupportedLocale; onAgree: (agreed: boolean) => void }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -18,6 +19,9 @@ export function SpeakerYes({ agreed, disabled, locale, onAgree }: { agreed: bool
   const copy = async () => {
     try { await navigator.clipboard.writeText(sentence); setCopied(true); } catch { setCopied(false); }
   };
+
+  /* Nothing to ask yet: the server publishes none of it, and a yes could not be to anything. */
+  if (!speakerSentence.settled) return <p className="waka-bc-error" data-speaker-yes="open">{say("speakerYesOpen")}</p>;
 
   return (
     <div className="waka-speaker-yes" data-speaker-yes>

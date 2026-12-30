@@ -40,7 +40,7 @@ import {
 import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
-import { SPEAKER_YES_VERSION } from './speaker-yes.js';
+import { SPEAKER_YES_VERSION, speakerSentence } from './speaker-yes.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -338,6 +338,8 @@ export interface AuthoredBroadcastList {
 
 export interface AuthorTarget {
   groupId: string;
+  /** A site admin at the door, who may not run this program: see `targetFilter`. */
+  adminProfileId?: string;
 }
 
 async function listSeatedCohorts(db: Db, profileId: string) {
@@ -1041,9 +1043,19 @@ export async function recordBroadcastItemSaveInTx(
 
 /* ═══ AUTHORING (shared by /api/admin/cohorts/:groupId/lists & /api/groups/:groupId/lists) ═══ */
 
+/**
+ * The lists of one program. While the speaker's sentence is open
+ * (`lib/speaker-yes.ts`), a list that holds their words is its organizer's
+ * alone: to an admin who does not run the program it is not there at all.
+ */
 function targetFilter(target: AuthorTarget) {
-  return and(eq(broadcastLists.audience, 'cohort'), eq(broadcastLists.groupId, target.groupId));
+  return and(eq(broadcastLists.audience, 'cohort'), eq(broadcastLists.groupId, target.groupId),
+    target.adminProfileId && !speakerSentence.settled
+      ? sql`(${runsProgram(target.groupId, target.adminProfileId)} OR NOT EXISTS (SELECT 1 FROM broadcast_items said WHERE said.list_id = ${broadcastLists.id} AND said.said_in IS NOT NULL))`
+      : undefined);
 }
+const runsProgram = (groupId: string, profileId: string) =>
+  sql<boolean>`EXISTS (SELECT 1 FROM group_members mine WHERE mine.group_id = ${groupId}::uuid AND mine.profile_id = ${profileId}::uuid AND mine.role = 'owner')`;
 
 async function checkMomentForTarget(
   tx: Pick<Db, 'select'>,
@@ -1386,7 +1398,11 @@ export async function createBroadcastList(
   const momentId = input.groupMomentId ?? null;
   const createdId = await db.transaction(async (tx) => {
     if (!(await checkMomentForTarget(tx, input.target, momentId))) return null;
-    if (!momentId && input.items?.some((item) => item.fromTalk)) return null;
+    if (input.items?.some((item) => item.fromTalk)) {
+      if (!momentId) return null;
+      const admin = input.target.adminProfileId;
+      if (admin && !speakerSentence.settled && !(await tx.execute<{ runs: boolean }>(sql`SELECT ${runsProgram(input.target.groupId, admin)} AS runs`))[0]?.runs) return null;
+    }
     const now = new Date();
     const [inserted] = await tx
       .insert(broadcastLists)
@@ -1720,8 +1736,10 @@ export async function updateBroadcastList(
     const said = input.items.flatMap((item) => (item.id && existingById.get(item.id)!.saidIn) || (item.fromTalk ? momentId ?? 'nowhere' : []));
     if (new Set(said).size > 1 || (said.length && said[0] !== momentId && momentId !== current.groupMomentId)) return 'invalid_moment' as const;
     if (said[0] === 'nowhere') return 'invalid_moment' as const;
+    const admin = input.target.adminProfileId;
+    if (said.length && admin && !speakerSentence.settled && !(await tx.execute<{ runs: boolean }>(sql`SELECT ${runsProgram(input.target.groupId, admin)} AS runs`))[0]?.runs) return 'invalid_moment' as const;
     /* Read by everyone the moment it is saved: words nobody has seen need the yes that publishing needs. */
-    const yes = input.speakerYes === SPEAKER_YES_VERSION, stands = current.speakerYesWording === SPEAKER_YES_VERSION;
+    const yes = speakerSentence.settled && input.speakerYes === SPEAKER_YES_VERSION, stands = speakerSentence.settled && current.speakerYesWording === SPEAKER_YES_VERSION;
     if (current.status === 'published' && !yes && !stands && input.items.some((item) => {
       const prev = item.id ? existingById.get(item.id)! : null;
       return prev ? prev.saidIn !== null && prev.body !== item.body : item.fromTalk;
@@ -1838,7 +1856,7 @@ export async function publishBroadcastList(
       .limit(1);
     if (!firstItem) return 'empty_list' as const;
     /* A speaker's words are shown only with their yes to the sentence asked today, said with this very press. */
-    if (firstItem.saidIn && input.speakerYes !== SPEAKER_YES_VERSION) return 'speaker_yes' as const;
+    if (firstItem.saidIn && !(speakerSentence.settled && input.speakerYes === SPEAKER_YES_VERSION)) return 'speaker_yes' as const;
 
     const now = new Date();
     await tx

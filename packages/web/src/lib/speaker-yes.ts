@@ -6,3 +6,6 @@
  * `test/lines-from-a-talk.test.tsx` holds the words and the version to it.
  */
 export const SPEAKER_YES_VERSION = "2026-12-30";
+
+/** Until the sentence is settled, lines can be chosen and saved as a draft, and the server publishes none. */
+export const speakerSentence = { settled: false };

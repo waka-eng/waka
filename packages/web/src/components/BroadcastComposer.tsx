@@ -31,7 +31,7 @@ import {
   validateBroadcastItems,
   type BroadcastEditorState,
 } from "./BroadcastEditor";
-import { SPEAKER_YES_VERSION } from "../lib/speaker-yes";
+import { SPEAKER_YES_VERSION, speakerSentence } from "../lib/speaker-yes";
 import { listCopiedMessage } from "./ListReader";
 import { SpeakerYes } from "./SpeakerYes";
 import { TalkWords } from "./TalkWords";
@@ -329,7 +329,7 @@ export function BroadcastComposer({
     } catch (error) {
       if (error instanceof ApiError && error.code === "speaker_yes") {
         /* The sentence changed while this page was open, or somebody else took the list down. */
-        setErrorText(say("speakerYesAsk"));
+        setErrorText(say(speakerSentence.settled ? "speakerYesAsk" : "speakerYesOpen"));
         await load();
       } else if (error instanceof ApiError && error.status === 409) {
         const fresh = await load();
@@ -377,7 +377,7 @@ export function BroadcastComposer({
     } catch (error) {
       if (error instanceof ApiError && error.code === "speaker_yes") {
         /* The sentence changed while this page was open, or somebody else took the list down. */
-        setErrorText(say("speakerYesAsk"));
+        setErrorText(say(speakerSentence.settled ? "speakerYesAsk" : "speakerYesOpen"));
         await load();
       } else if (error instanceof ApiError && error.status === 409) {
         setErrorText(say("broadcastConflict"));
