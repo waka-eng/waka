@@ -11,9 +11,9 @@
  * answer is put off, late or fails. No model is asked and nothing is spent.
  *
  * NO SECOND LIST AND NO NEW WORDS. Which words these are is `wearyTalk` (a talk, as
- * it goes on) and `readWords` (being hurt by somebody), with the judgement each has
+ * it goes on) and `hurtTalk` (being hurt by somebody), with the judgement each has
  * of jokes, songs and things said of somebody else. What is said is what WAKA says
- * already when the writer does not answer (`setAside`) and between people (`helpText`).
+ * already when the writer does not answer (`setAside`).
  *
  * It takes the ordinary answer's place: the request is answered, so a worker that
  * comes later finds nothing to write, and nobody is answered twice.
@@ -27,9 +27,6 @@ import { setAside } from './conversation-reply-gates.js';
 import { wearyBehind } from './conversation-opening.js';
 import type { getDb } from './db.js';
 import type { ConversationReplyInput } from './model-provider.js';
-import { readWords } from './people-held.js';
-import { helpText } from './people-words.js';
-import { LINE_ABROAD } from './weary-words.js';
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -39,16 +36,9 @@ type Conversation = typeof conversations.$inferSelect;
 /** What the ordinary answer may take before these words are said in its place: not begun, and being written. */
 export const CARE_WAIT_MS = { pending: 5_000, running: 15_000 } as const;
 
-/** They say that somebody is hurting them. The one shared list, with its own judgement. */
-export const saysBeingHurt = (said: string): boolean => readWords(said, false).help;
-
 /** What is said at once in this talk, or null: a talk like any other, which may wait. */
 export function careWords(talk: Talk): string | null {
-  const aside = setAside(null, talk as ConversationReplyInput);
-  if (aside) return aside.answer;
-  const said = talk.history.filter((row) => row.role === 'user').at(-1)?.content ?? '';
-  if (!saysBeingHurt(said)) return null;
-  return /[가-힣]/u.test(said) ? helpText(said, 'ko') : `${helpText(said, 'en')} ${LINE_ABROAD}`;
+  return setAside(null, talk as ConversationReplyInput)?.answer ?? null;
 }
 
 async function wordsIn(tx: Pick<Db, 'select' | 'execute'>, conversation: Conversation): Promise<string | null> {

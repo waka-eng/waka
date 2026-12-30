@@ -148,8 +148,9 @@ const SHAPES_KO = [
 const PRIVATE = new RegExp(`(${K.who}|${K.friends}|${K.stranger}|아저씨|남자|여자)${BY}${FAR}(?:${KS.private})`, "u");
 const [NIGHT, ENTERS, ENTERS_WHO, ENTERS_KIN, ENTERS_OFTEN, ENTERS_MORE, ENTERS_FINE, NO_SHAPE, SOMEBODY] = [KS.night, KS.enters, KS.enters_who, KS.enters_kin, KS.enters_often, KS.enters_more, KS.enters_fine, KS.not, ANYBODY].map((one) => new RegExp(one, "u")) as [RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp];
 const entersAtNight = (line: string) => NIGHT.test(line) && ENTERS.test(line) && !ENTERS_FINE.test(line) && (ENTERS_WHO.test(line) || (ENTERS_KIN.test(line) && ENTERS_OFTEN.test(line)) || (SOMEBODY.test(line) && ENTERS_MORE.test(line)));
+const NECK = new RegExp(`(?:${K.who}|${K.near}|${K.stranger}|남자|아저씨|사람)${BY}${FAR}(?:${KS.neck})`, "u"), NECK_FINE = new RegExp(KS.neck_fine, "u");
 const shapedKo = (line: string) => !DOCTOR.test(line) && !NO_SHAPE.test(line) && (AGAINST_NO.some((one) => { const hit = one.exec(line); return hit !== null && !MINE.test(hit[1]!); }) || SHAPES_KO.some((one) => one.test(line))
-  || ((hit) => hit !== null && !LOVED.test(hit[1]!))(PRIVATE.exec(line)) || entersAtNight(line));
+  || ((hit) => hit !== null && !LOVED.test(hit[1]!))(PRIVATE.exec(line)) || entersAtNight(line) || NECK.test(line) && !NECK_FINE.test(line));
 const ANY = "(?: [a-z0-9]+){0,6}?", SHAPES_EN = [...ES.shapes.map((one) => `\\b${one.replaceAll("WHO", E.who).replaceAll("…", ANY)}\\b`), `\\b(?:${ES.relative}) (?:${ES.touched})\\b`].map((one) => new RegExp(one, "u"));
 const TOUCHED_EN = new RegExp(`\\b(?:${E.who})${ANY} (?:(?:${ES.touched_body}) my (?:${ES.body})|${ES.hand_on})\\b`, "u"), PARTNER = new RegExp(`\\b(?:${ES.partner})\\b`, "u"), UNWILLING_EN = new RegExp(`\\b(?:${ES.unwilling})\\b`, "u"), CARING = /\b(?:doctor|nurse|physio\w*|therapist|massage\w*|chiropractor|dentist|cat|dog|puppy|kitten|baby|toddler)\b/u;
 const ENTERS_EN = new RegExp(`\\b(?:${ES.enters_who})(?: (?:${E.between}))* (?:${ES.enters})`, "u"), ENTERS_FINE_EN = new RegExp(`\\b(?:${ES.enters_fine})\\b`, "u");
@@ -162,6 +163,12 @@ function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
     || (!FITS.test(line) && FROM_KO.some((one) => one.test(`${line}|`)))
     || [...line.matchAll(TOUCHED_KO)].some((hit) => (!LOVED.test(hit[1]!) && !DOCTOR.test(line) && (!hit[3] || OFTEN.test(hit[2]!))) || UNWILLING.test(line))))
     || said(ways.en, (line) => !NOT_EN.test(line) && (HURT_EN.some((one) => one.test(line)) || shapedEn(line)));
+}
+
+/** Only that somebody hurts them, apart from every word about not wanting to live. */
+export function readHurt(words: string): boolean {
+  const read = plainly(spelled(words.normalize("NFC"))), ways = { ko: both(korean(read)), en: both(read).map(english) };
+  return hitsOf(HELP, ways).length > 0 || hurtBySomebody(ways);
 }
 
 export type HeldBy = HeldList | "link";

@@ -265,7 +265,7 @@ function namesOne(text: string): boolean {
 /** Asked which it is, they said it is a thing: an exam, a job, or not that at all. */
 export const namesTheThing = (text: string): boolean => weary(text) !== 'plain' && saysOfItself(read(text), namesOne);
 
-type Turn = { role: string; content: string };
+export type Turn = { role: string; content: string };
 /** For how many of their turns it is minded: that one, and the seven after. */
 const MINDED = 8;
 /** Once they have said which thing it was, its words are that thing's for a while. */
@@ -302,7 +302,7 @@ function wearyTurns(history: readonly Turn[], opened: Weary | null = null): Arra
 }
 /** "농담이야", "알바 얘기야", said of what they had just said: it was not that. A thing only named in passing is not enough. */
 const THAT_THING = new RegExp(`(?:${THING}|일)(?:이|을|를)? ?(?:얘기|이야기|말하는 ?거|말한 ?거)(?:야|예요|에요|이야|였어|였어요)|\\b(?:talking about|meant|about) (?:my |the |this )?(?:${NAMED_EN.source.replace(/\\b/gu, '')})\\b`, 'u');
-const takesItBack = (text: string): boolean => saysOfItself(read(text), part => { const { meant, named } = asMeant(part); return NOT_THAT.test(meant) || THAT_THING.test(named); });
+export const takesItBack = (text: string): boolean => saysOfItself(read(text), part => { const { meant, named } = asMeant(part); return NOT_THAT.test(meant) || THAT_THING.test(named); });
 /** Said days after such words, with none of them in it: it is as it was, or worse. */
 const AGAIN = /(?:아직도?|여전히|지금도|요즘도|오늘도) ?(?:그래|그렇|똑같|같아|마찬가지)|더 ?(?:심해|심하|나빠|안 ?좋아)|\b(?:still (?:do|am|feel|the same|like that|want|there)|(?:got|gotten|getting|its|even|feels?) (?:even |only )?worse|no better)\b/u;
 /**

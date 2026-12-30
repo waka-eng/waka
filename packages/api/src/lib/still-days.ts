@@ -18,6 +18,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
 import { conversationMessages, conversations, inspirations, saveReactions } from "../db/index.js";
+import { hurtTalk, saysBeingHurt } from "./being-hurt.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
 import { readWords } from "./people-held.js";
@@ -30,10 +31,10 @@ type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
 
 /** Whether words like these stand in this talk now, by the list or by the writer's ear: nothing in it is offered to save. */
 export const talkIsWeary = (rows: ReadonlyArray<{ role: string; content: string }>): boolean =>
-  wearyTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
+  wearyTalk(rows) !== null || hurtTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
 
 /** Plainly not wanting to live, or being hurt by somebody. */
-const saysHelp = (text: string): boolean => weary(text) === "plain" || readWords(text, false).help;
+const saysHelp = (text: string): boolean => weary(text) === "plain" || readWords(text, false).help || saysBeingHurt(text);
 
 export async function homeIsStill(db: Db, profileId: string, now = new Date()): Promise<boolean> {
   const since = new Date(now.getTime() - MINDED_HOURS * 3_600_000);
