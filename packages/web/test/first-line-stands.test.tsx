@@ -13,6 +13,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchTopOfMind } from '../src/lib/api/top-of-mind';
 import type { Entry } from '../src/lib/data';
+import { lineMark } from '../src/lib/line-mark';
 import { useHeldReading } from '../src/lib/held-lead';
 import { standingId, useLineRead } from '../src/lib/lines-read';
 
@@ -112,4 +113,19 @@ it('a reading of something saved since goes first, whatever days it was opened o
   expect(await open(10, 8, reading({ ...NEXT, ...on(8), also: [again] })), 'and it has its own days').toBe(NEXT.body);
   localStorage.clear(); await open(9, 8, reading(liked));
   expect(await open(10, 8, reading(liked, { ...NEXT, ...on(8) })), 'two lines of one reading: neither is newer').toBe(LIKED.body);
+});
+/* The same walk: a pattern from day 3 opened day 12 under "top of mind", the reading of the day before behind it; and
+   the sentence "Is this you?" had asked on days 5 and 8 came back as a plain dot. */
+const pattern = (id: string, text: string) => ({ signalId: id, text, groundSaves: [] });
+const TWICE = 'You find the good part in what went wrong.';
+it('a bare pattern does not go first while the reading has lines of its own to say', async () => {
+  const own = reading(LIKED, NEXT, { ...ASK, states: pattern('p1', TWICE) });
+  for (const day of [1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(await open(day, 8, own), `day ${day}`).not.toBe(TWICE);
+});
+it('what "Is this you?" asked is not said again as a plain line, first or behind', async () => {
+  const one = reading(LIKED, { ...ASK, states: pattern('p1', TWICE) });
+  for (const day of [1, 2, 3]) await open(day, 8, one);
+  expect(await open(4, 8, one), 'the one thing left to say').toBe(TWICE);
+  localStorage.clear(); localStorage.setItem(`waka:pattern-asked:${ME}`, JSON.stringify([[lineMark(TWICE), ['2026-05-30']]]));
+  for (const day of [1, 2, 3, 4, 5]) { expect(await open(day, 8, one), `day ${day}`).toBe(LIKED.body); expect(said.behind).not.toContain(TWICE); }
 });

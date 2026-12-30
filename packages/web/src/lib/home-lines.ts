@@ -34,6 +34,12 @@
  * It goes sooner otherwise only by their own act: a no, a line taken away, a reading asked for
  * again, or a save under it that is gone. Then the server no longer sends it.
  *
+ * A BARE PATTERN IS NOT A THOUGHT (2026-12-30). It was written for a card, and on day 12 one from
+ * day 3 opened home under "top of mind" with the new reading behind it. So one goes first only when it
+ * rests on something saved since the reading, or when no line states; and one that "Is this
+ * you?" has asked (`asked`) is not said again as a plain line, first or behind. With a single
+ * line to say, one not asked yet still takes a turn: a month on one sentence is worse.
+ *
  * OR AS THEY FELT AT IT (`line-reactions`; `placeFor`). One that moved them stands longer,
  * on every device, and first of all; one they are trying stands that day. One they are thinking over gives its place at once,
  * is not behind another either, and comes back for one day once nothing stands and
@@ -82,18 +88,22 @@ function said(entry: Entry, chosen: ApiStates): Entry | null {
     pinned gives its place to nothing. A question they pinned is the first of those behind.
     `stands`: whether a line is the one that stands first now (`standsOn`); one they pinned still goes before it.
     `since`: the day the one that stands first stood, so a newer save's line can end it.
+    `asked`: whether "Is this you?" has asked a pattern on this device.
     `day`: today, as home counts it, for what a reaction makes of a line's place.
     `behind`: the others, in the reading's own order, after one not read yet that waits for its turn.
     `allRead`: whatever of this reading can stand first was read on an earlier day. */
-export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null, stands?: (row: Entry) => boolean, day?: string, since?: string | null): { first: Entry | null; behind: Entry[]; allRead?: boolean } {
+export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null, stands?: (row: Entry) => boolean, day?: string, since?: string | null, asked?: (body: string) => boolean): { first: Entry | null; behind: Entry[]; allRead?: boolean } {
   const order = [...(entries ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder);
   if (!order.length) return { first: null, behind: [] };
   const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body)), says = stated.map(row => row.body);
   const instead = order.flatMap(row => insteadOf(row, bodies) ?? []).filter(row => !says.length || standsFirstOver(row.body, says));
   /* What they put right stands before a pattern and before an earlier line, which they have said nothing of. */
   const others = order.flatMap(row => (row.also ?? []).flatMap(one => said(row, one) ?? [])), also = others.filter(row => !asksOrOffers(row.body)), right = [...instead, ...also].filter(row => row.old);
-  const can = [...stated, ...right, ...instead, ...also]
-    .filter((row, at, all) => all.findIndex(one => sameWords(one.body, row.body)) === at);
+  const all = [...stated, ...right, ...instead, ...also].filter((row, at, rows) => rows.findIndex(one => sameWords(one.body, row.body)) === at);
+  const written = Math.max(0, ...stated.map(row => row.createdMs || 0));
+  const bare = (row: Entry) => row.from === 'signal' && !row.old && !(day && ['stays', 'back'].includes(placeFor(row.reaction, day) ?? '')), wasAsked = (row: Entry) => bare(row) && Boolean(asked?.(row.body));
+  const thoughts = all.filter(row => !bare(row) || !wasAsked(row) && (!stated.length || savedLast(row) > written)), unasked = all.filter(row => !wasAsked(row));
+  const can = thoughts.length > 1 ? thoughts : unasked.length ? unasked : all;
   /* Their own words are no news to them, and still have a day of standing here before they wait their turn. */
   const when = new Map(can.map(row => { const on = read?.(row.body) ?? ''; return [row, row.old && on.endsWith(' ') ? '' : on || (row.reaction ? READ : '')]; }));
   const places = new Map(day ? order.concat(can, others).map(row => [row, placeFor(row.reaction, day)]) : []), rests = (row: Entry) => places.get(row) === 'rests';
