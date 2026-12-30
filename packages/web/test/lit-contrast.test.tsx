@@ -98,6 +98,16 @@ describe('a lit word is read on every ground it stands on', () => {
       expect(word, 'it is not the brightest of its sentence').toBeGreaterThan(beside);
     }
   });
+  it('a row that shares nothing is never the bright one (2026-12-30)', async () => {
+    const rows = (one: ReactNode, other: ReactNode) => <div className="jar waka-over waka-over--note"><section className="waka-became">{one}{other}</section></div>;
+    await draw(rows(<LinkedSave save={save} locale="en-US" onOpen={none} />, <LinkedSave save={{ id: 'c', words: 'a bus that never came', photoId: null, savedAt: '2026-12-27T09:00:00Z' } as never} locale="en-US" onOpen={none} />));
+    const [lit, bare] = [...host.querySelectorAll('.waka-list-lead')], deep = ink('var(--moon-ground)', bare!);
+    expect(bare!.querySelector('.waka-lit')).toBeNull();
+    expect(colorOf(bare!), 'it stood brighter than the words that share one').toEqual(colorOf(lit!));
+    expect(against(bare!, deep)).toBeLessThan(against(lit!.querySelector('.waka-lit')!, deep));
+    expect(against(bare!, deep)).toBeGreaterThanOrEqual(4.5);
+    for (const line of [LIT, undefined]) { await act(async () => root.render(<div className="jar"><div className="jar-char-bubble"><SaveWords text={WORDS} lit={line} /></div></div>)); const words = host.querySelector('.jar-char-bubble-close-to-words')!; expect(won(words, 'color')).toContain('72%'); }
+  });
   it('knows every place that draws one, and no width gives it another ink', () => {
     const files = (at: string): string[] => readdirSync(resolve(__dirname, '../src', at), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(`${at}/${entry.name}`) : entry.name.endsWith('.tsx') ? [`${at}/${entry.name}`] : []);
     expect(files('.').filter(file => src(file).includes('waka-lit')).sort(), 'a new home for a lit word: measure it above').toEqual(['./components/GroundSaves.tsx', './components/LinkedSave.tsx']);

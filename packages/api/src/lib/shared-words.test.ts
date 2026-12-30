@@ -98,6 +98,15 @@ describe('content words two texts both hold', () => {
     expect(overlapSpans('우리는 그냥 지금 이런 것이 좋다', '지금 우리가 정말 그런 것을 한다')).toEqual({ a: [], b: [] });
     expect(overlapSpans('오늘은 너무 좋았다', '오늘도 너무 힘들었다')).toEqual({ a: [], b: [] });
   });
+  it('nothing for a verb that fits any two, the very same form too (2026-12-30)', () => {
+    const thin: Array<[string, string]> = [['만들던 걸 그냥 꺼냈다', '형이 만들던 배를 봤다'], ['친구에게 보여 줬다', '아무한테도 보여 주지 않았다'], ['종이로 만들었다', '밤에 만들었다'], ['내가 만든 의자', '누나가 만든 컵']];
+    for (const [a, b] of thin) { expect(overlapSpans(a, b), a).toEqual({ a: [], b: [] }); expect(litPair({ displayed: a }, { displayed: b }, null).from, a).toBeNull(); }
+    /* Named by the line it is still no reason, and never by itself; beside a word that says something, that word is lit. */
+    const [a, b] = ['만들던 우산을 접었다', '우산을 만들던 사람이 웃었다'];
+    expect(exact(a, litPair({ displayed: a }, { displayed: b }, '둘 다 만들던 중이에요.').own)).toEqual(['만들던 우산']);
+    expect(litPair({ displayed: thin[0]![0] }, { displayed: thin[0]![1] }, '만들던 게 둘이네요.', { own: '만들던', other: '만들던' }).from).toBeNull();
+    expect(exact(a, litPair({ displayed: a }, { displayed: b }, '우산이 둘이네요.', { own: '만들던 우산', other: '우산' }).own)).toEqual(['만들던 우산']);
+  });
   it('nothing for a word too short: one syllable, two letters', () => {
     expect(overlapSpans('말 한 마디', '말 두 마리')).toEqual({ a: [], b: [] });
     expect(overlapSpans('go to UX', 'UX or go')).toEqual({ a: [], b: [] });
@@ -236,6 +245,13 @@ describe('the saves a statement stands on', () => {
     expect(lit[1]!.lit.map(one => one.text)).toEqual(['도서관']);
     expect(lit[0]!.from).toBe('overlap');
     expect(lit[2]).toEqual({ lit: [], from: null });
+  });
+  it('a counted thing is lit with its number, never the counter alone (2026-12-30)', () => {
+    const a = '네 명이면 저녁 하나를 다 채운다', b = '우리 동네에도 네 명이면 된다고 했다', shared = overlapSpans(a, b);
+    expect(exact(a, shared.a)[0]).toMatch(/^네 명이면/u);
+    expect(exact(b, shared.b)).toEqual(['네 명이면']);
+    const walk = overlapSpans('산책을 한 바닷가', '바닷가에서 자랐다');
+    expect(walk.a.map(one => one.text)).toEqual(['바닷가']);
   });
   it('a quote keeps its place and shared words take the room left, never more than the cap', () => {
     const saves = [{ displayed: '도서관 구석 자리에서 쓴 편지', quote: '구석 자리' }, { displayed: '편지는 도서관에서 쓴다' }];
