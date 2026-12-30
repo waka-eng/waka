@@ -23,6 +23,7 @@ import {
   MODEL_BUDGET_JOBS_PER_ACCOUNT,
   MODEL_BUDGET_RELEASE_MARGIN_MS,
   MODEL_BUDGET_WINDOW_MS,
+  modelBudgetStarts,
 } from "./model-budget.js";
 import {
   type BackgroundJobStore,
@@ -47,6 +48,8 @@ interface QueuedRow {
   lockedAt: Date | null;
   createdAt: Date;
   startedAt: Date | null;
+  /** A person is looking at the screen for it. The real rule is SQL: `someone-is-waiting.db.test.ts`. */
+  waited: boolean;
 }
 
 /**
@@ -68,6 +71,7 @@ class InMemoryBackgroundJobStore implements BackgroundJobStore {
     profileId?: string;
     createdAt?: Date;
     runAfter?: Date;
+    waited?: boolean;
   }): QueuedRow {
     this.sequence += 1;
     const row: QueuedRow = {
@@ -80,6 +84,7 @@ class InMemoryBackgroundJobStore implements BackgroundJobStore {
       lockedAt: null,
       createdAt: input.createdAt ?? new Date(NOW.getTime() - MINUTE + this.sequence),
       startedAt: null,
+      waited: input.waited ?? false,
     };
     this.rows.push(row);
     return row;
@@ -121,7 +126,7 @@ class InMemoryBackgroundJobStore implements BackgroundJobStore {
   async headOfQueue(now: Date): Promise<RunnableJobHead | null> {
     const row = this.nextRunnable(now);
     if (!row) return null;
-    return { jobId: row.id, accountId: row.accountId, reclaimed: row.status === "running" };
+    return { jobId: row.id, accountId: row.accountId, reclaimed: row.status === "running", waited: row.waited };
   }
 
   async claimNext(now: Date): Promise<BackgroundJob | null> {
@@ -165,6 +170,7 @@ class InMemoryBackgroundJobStore implements BackgroundJobStore {
     return {
       startedInWindow: starts.length,
       oldestStartInWindow: starts[0] ?? null,
+      unattendedReleaseStart: starts[Math.max(0, starts.length - modelBudgetStarts(false))] ?? null,
     };
   }
 
@@ -173,6 +179,7 @@ class InMemoryBackgroundJobStore implements BackgroundJobStore {
       (row) =>
         row.accountId === input.accountId &&
         row.status === "pending" &&
+        (input.waited === undefined || row.waited === input.waited) &&
         row.runAfter.getTime() <= input.now.getTime(),
     );
     for (const row of due) row.runAfter = input.until;
@@ -266,7 +273,24 @@ describe("the model budget bounds one account", () => {
 
     for (let pass = 0; pass < 5; pass += 1) await drain(100);
 
+    /* REPLACES "exactly its budget" for work nobody waits on (2026-12-30): the last ten are for somebody who is. */
+    expect(ran).toHaveLength(modelBudgetStarts(false));
+
+    for (let i = 0; i < 30; i += 1) store.enqueue({ accountId: "account-a", waited: true });
+    for (let pass = 0; pass < 5; pass += 1) await drain(100);
     expect(ran).toHaveLength(MODEL_BUDGET_JOBS_PER_ACCOUNT);
+  });
+
+  it("puts off only what nobody waits on, so what is waited on runs in the same pass", async () => {
+    for (let i = 0; i < modelBudgetStarts(false); i += 1) store.recordEarlierStart("account-a", new Date(NOW.getTime() - 30 * MINUTE + i));
+    const pictures = [store.enqueue({ accountId: "account-a" }), store.enqueue({ accountId: "account-a" })];
+    const reply = store.enqueue({ accountId: "account-a", waited: true });
+
+    const result = await drain(10);
+
+    expect(ran).toEqual([reply.id]);
+    expect(result.deferred).toBe(2);
+    expect(pictures.every((row) => row.runAfter.getTime() > NOW.getTime())).toBe(true);
   });
 
   it("defers the over-budget backlog instead of dropping it", async () => {
@@ -291,7 +315,9 @@ describe("the model budget bounds one account", () => {
       expect(row.status).toBe("pending");
       expect(row.attempts).toBe(0);
       expect(row.runAfter.getTime()).toBe(
-        oldestStart.getTime() + MODEL_BUDGET_WINDOW_MS + MODEL_BUDGET_RELEASE_MARGIN_MS,
+        // the start whose leaving brings the hour under what unattended work may take
+        oldestStart.getTime() + MODEL_BUDGET_JOBS_PER_ACCOUNT - modelBudgetStarts(false)
+          + MODEL_BUDGET_WINDOW_MS + MODEL_BUDGET_RELEASE_MARGIN_MS,
       );
     }
   });
@@ -343,7 +369,7 @@ describe("one account's spending is not another's problem", () => {
 
     for (let pass = 0; pass < 3; pass += 1) await drain(100);
 
-    expect(ran).toHaveLength(MODEL_BUDGET_JOBS_PER_ACCOUNT);
+    expect(ran).toHaveLength(modelBudgetStarts(false));
     expect(ran.every((id) => store.rows.find((row) => row.id === id)?.accountId === "account-b"))
       .toBe(true);
   });

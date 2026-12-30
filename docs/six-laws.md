@@ -5571,6 +5571,14 @@ server now, and what is not judged is not said; only where it is their first few
 answer comes. Nothing says why. **Held by** `save-close.db`, `inspirations-pair.db`, `last-words-home`,
 `day-one-import`, `own-words`. **Look next** at anything new that quotes them from what the phone holds.
 
+### Every press is answered, again: a word said after ten pictures (2026-12-30)
+
+January 10's walk: two of five said something to WAKA right after ten pictures, and were answered an hour later. The
+reply was first in line; the hour was already spent. **The class: an order cannot give what is gone.** The last ten
+starts of an hour are now only for somebody looking at the screen: a reply, the week they pressed for, and the line
+about the newest inspiration. The hour is no larger. Pictures past fifty are read when it frees.
+**Held by** `someone-is-waiting`. **Look next** at a new picture saved past fifty: its line waits on its reading.
+
 ### Law 5 and Law 7, again: the bubble is only what is said (2026-12-30)
 
 > *"좋긴 한데 어디서 나온 생각인지 보기랑 공유 저게 액션이 스피치 버블에 갇히는 게 좀 별로인 것 같았어. Maybe the speech
