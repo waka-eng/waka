@@ -23,9 +23,9 @@ import { HOP_MS } from "./character/hop";
 import { dressDoor, dressed, dressLater } from "./lib/dress";
 import { firstThisPage, goThrough, letIn, standInFront, whenGone, type Way } from "./lib/front-door";
 import { watchForHomeScreen } from "./lib/home-screen";
-import { applyDocumentLocale, readStoredLocale, speaks, writeStoredLocale, type SupportedLocale } from "./lib/i18n";
+import { applyDocumentLocale, readStoredLocale, writeStoredLocale, type SupportedLocale } from "./lib/i18n";
 import "./lib/i18n/hello-words";
-import { bringWords } from "./lib/i18n/words";
+import { canStandIn, wordsFor } from "./lib/i18n/words";
 import { installPebbles } from "./lib/pebble";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import "./styles/first-face.css";
@@ -55,12 +55,12 @@ const nextLetters = () => Promise.resolve(document.fonts?.load(`500 16px ${face(
 
 let app: Promise<unknown> | null = null, here = false;
 /** A press would be answered by the page itself, in this very moment. */
-const opensNow = () => here && speaks(readStoredLocale());
+const opensNow = () => here && canStandIn(readStoredLocale());
 let door: Promise<unknown> | null = null;
 /** One that did not come is asked for again at the next press. */
 function bringApp(): Promise<unknown> {
   if (app) return app;
-  const all = Promise.all([door ??= dressDoor(window.__wakaHello!.door), import("./main"), import("./components/onboarding/Welcome"), bringWords(readStoredLocale()), nextLetters()]);
+  const all = Promise.all([door ??= dressDoor(window.__wakaHello!.door), import("./main"), import("./components/onboarding/Welcome"), wordsFor(readStoredLocale()), nextLetters()]);
   firstThisPage(all);
   return app = all.then(() => { here = true; void dressed(); }).catch((error: unknown) => { app = null; throw error; });
 }
@@ -108,7 +108,7 @@ async function pressedThrough(way: Way): Promise<boolean> {
   if (here || !hangs) {
     try {
       /* The language can have been changed since the app was asked for. */
-      await unlessStill(bringApp().then(() => bringWords(readStoredLocale())));
+      await unlessStill(bringApp().then(() => wordsFor(readStoredLocale())));
       await landed;
       goThrough(way); setTimeout(letIn, STUCK_MS);
       return true;

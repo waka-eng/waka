@@ -7,20 +7,22 @@
  */
 import { createRoot } from "react-dom/client";
 
-import { readStoredLocale, supportedLocaleValues } from "./i18n";
+import { readStoredLocale, supportedLocaleValues, type SupportedLocale } from "./i18n";
 import hello from "./i18n/messages/hello.json";
-import { anyWords, bringTheRest, wordsToStandOn } from "./i18n/words";
+import { anyWords, bringTheRest, wordsForThisVisit } from "./i18n/words";
 
-/** Said in the hello's few sentences, which are part of the app and no file that can fail. */
-export function NoWords(): JSX.Element {
+/** The hello's few sentences, which are part of the app and no file that can fail. */
+const say = (locale: SupportedLocale, key: "notReached" | "worldRetry") => hello[locale][key];
+
+function NoWords(): JSX.Element {
   const mine = readStoredLocale(), both = [mine, ...supportedLocaleValues.filter((one) => one !== mine)];
   return (
     <main className="login-shell">
       <section className="login-card" role="alert">
-        {both.map((one) => <p key={one} className="login-subtitle" lang={one}>{hello[one].notReached}</p>)}
+        {both.map((one) => <p key={one} className="login-subtitle" lang={one}>{say(one, "notReached")}</p>)}
         <p className="login-footer">
           <button className="login-link" type="button" onClick={() => window.location.reload()}>
-            {both.map((one, at) => <span key={one} lang={one}>{at ? " · " : ""}{hello[one].worldRetry}</span>)}
+            {both.map((one, at) => <span key={one} lang={one}>{at ? " · " : ""}{say(one, "worldRetry")}</span>)}
           </button>
         </p>
       </section>
@@ -30,7 +32,7 @@ export function NoWords(): JSX.Element {
 
 export async function standUp(at: HTMLElement, app: () => JSX.Element): Promise<void> {
   const root = createRoot(at), draw = () => root.render(app());
-  try { await wordsToStandOn(); } catch {
+  try { await wordsForThisVisit(); } catch {
     root.render(<NoWords />);
     /* One that hangs can still land. One that failed is asked for once more, then the press is the way. */
     try { await anyWords(); } catch { return; }
