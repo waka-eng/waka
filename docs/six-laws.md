@@ -5169,7 +5169,10 @@ that already read an inspiration now say whether it speaks of a death, an illnes
 yes, and WAKA is quiet and never brings it up. A game lays its own cards and takes only what was judged clear; a picture's line and a film's are pressed by them, and only a yes is left out. A reply does not bring one into a talk of something else. Two inspirations that
 share only a person are no pair. Home is not quieter for anything else. Held by `tender.db`,
 `tender-everywhere.db`, `tender-in-reading.db` and `tender-words`. **Look next** at what no reading ever picks:
-saved before this and never read again, it stays not judged.
+saved before this and never read again, it stays not judged. A second review found the other half: a yes that
+deleted what they had typed and pressed, and a check of the evidence that put it back under a pattern. **A
+judgement of WAKA's is never a reason to lose their words, and a thing let go is let go by every writer, not by
+the one that was looked at** (`tender-yes-and-no.db`).
 
 ### Law 12, again: what stands for them is picked by them (2026-12-29)
 

@@ -2371,8 +2371,9 @@ call. In the answer that says yes nothing else is written: no line, no question,
 bubble says it is saved and is quiet. An answer without the field is not judged, not a no.
 
 **Kept with the inspiration**, `inspirations.tender` (null: not judged), with the state and the
-words it was read of. Edited words are judged again: a no stops counting at once, a yes stands
-until the new ones are read. It is in no answer of any route, no view of a cohort and nothing sent
+words it was read of. **A no belongs to the words it was given for:** when they change (its text, an
+answer, a recording's words, what was read off a picture or a page) it is not judged again, in the
+same write, and our own list speaks until it is read. A yes stands until the new ones are read. It is in no answer of any route, no view of a cohort and nothing sent
 out. Their export says in plain words that WAKA does not bring it up by itself. It goes with its row.
 
 **Where WAKA lifts something by itself** a yes is not used: a reading and its pairs, the early
@@ -2392,9 +2393,17 @@ bring one into a talk of something else: "아빠한테 맞았다" stays out whil
 says more than who, or one of these things said outright about the same person
 (`sharesMoreThanWho`). By meaning alone it never comes. What nobody has judged goes by the lists.
 
-**When a yes comes late**, every stored thought, starter, pair and line that rests on it goes in the
-same statement (migration `tender_is_known`). A line of the reading is hidden at once and the
-reading is asked for again (`withdraw-from-signals.ts`). A run already writing finds its material
+**When a yes comes late**, every stored thought, starter, pair and line WAKA wrote from it and nobody
+answered goes in the same statement (migration `tender_is_known`). A line of the reading, today's or
+an earlier one's, is in no reader from then on, a chat asked how their thinking changed included, and
+the reading is asked for again (`withdraw-from-signals.ts`). No pattern rests on it while it is a yes:
+each writer of evidence leaves it out, the table refuses it behind them all, and every yes withdraws,
+not only one that turned. The writers are named in `tender-yes-and-no.db.test.ts`; a new one fails it.
+
+**It deletes nothing they typed or pressed.** A guess they answered, what they said is closer, a verdict
+on a week, an evening or a step, a principle they said yes or no to: all stay, every refusal keeps
+working (`said-no.ts`), and no reader brings one up or hands it to a writer until the judgement is no
+again. A chat already begun on a line keeps the words it began with. A run already writing finds its material
 changed and does not publish.
 
 **What was saved before is null**, and nothing is backfilled. The reading reads up to 24 of a
