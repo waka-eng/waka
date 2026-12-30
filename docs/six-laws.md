@@ -6055,6 +6055,14 @@ thought is made or said. They are a small net: of thirty new lines about not wan
 widening them set off ordinary lines. **Held by** `line-reactions-home`, `opened-again`, `talk-goes-on`, `still-days.db`,
 `weary-lines-later.json` (`missed`). **Look next** at what a reader that misses one still shows.
 
+### Law 6, again: the week was over, and it was asked for more (2026-12-30)
+
+A week after a death, with nothing else saved, home asked for screenshots again and a chat said "아직 꺼낼 말이 없어요. 먼저 말해
+줄래요?". **The class: a quiet that runs out by the clock, with nothing changed on their side.** While that save is the only one
+home does not ask, and a chat opens with "안녕하세요.", no more. And one that said they did not want to live had no mark at all,
+since no reader is handed it: whoever asks only for the mark took it for any other. **Held by** `still-days.db`,
+`inspirations-pair.db`, `talk-goes-on`, `tender.db`. **Look next** at two hard saves and nothing else, over a week old.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
