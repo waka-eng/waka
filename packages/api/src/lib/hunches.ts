@@ -24,6 +24,7 @@ import { feltTrue } from './person-answers.js';
 import { MAY_CLAIM_FEELING } from './borrowed-feeling.js';
 import { isUntrue, wordsOf } from './untrue-lines.js';
 import { loadLiftable, noneTender, notTender, reactionSayable } from './tender.js';
+import { goneQuiet, mayComeBack } from './brought-back.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
 import type { HunchInput, HunchResult, ModelProvider } from './model-provider.js';
@@ -55,9 +56,10 @@ export const HUNCH_SAVE_CHARS = 500;
 /** The saves a hunch reads, newest first: of the newest `HUNCH_SAVES * 2`
  * memory-included saves, the first `HUNCH_SAVES` with anything to read. One
  * definition for the writer and for whether a read landing asks for a run. */
-async function hunchWindow(db: Pick<Db, 'select'>, profileId: string) {
+/** `byItself`: nothing new was saved and nothing was asked, so none they said has gone quiet (`goneQuiet`). */
+async function hunchWindow(db: Pick<Db, 'select'>, profileId: string, byItself = false) {
   const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender()))
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), byItself ? mayComeBack(profileId) : notTender()))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
   const materials = await loadLiftable(db, profileId, recent.map(row => row.id));
   return recent.flatMap(row => {
@@ -104,7 +106,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string, 
      person whose first saves were photos heard nothing. A save counts when
      its rendering carries anything at all; one still being read is skipped
      until its reading is ready. */
-  const saves = (await hunchWindow(db, profileId)).map(row =>
+  const saves = (await hunchWindow(db, profileId, another)).map(row =>
     ({ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(row.material, HUNCH_SAVE_CHARS) }));
   if (!saves.length) return null;
   /* WHAT A FAR LINK IS FOUND WITH (founder, 2026-12-22: inventing links is
@@ -118,7 +120,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string, 
   const said = (await db.select({ line: saveReactions.line, id: saveReactions.inspirationId }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), reactionSayable(profileId))))
     .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)).map(row => row.line).slice(0, HUNCH_SAID);
-  if (another) said.unshift(...(await db.select({ body: hunches.body }).from(hunches).where(and(eq(hunches.profileId, profileId), guessGrounds)).orderBy(desc(hunches.createdAt)).limit(HUNCH_GUESSED)).map(row => row.body));
+  if (another) said.unshift(...(await db.select({ body: hunches.body }).from(hunches).where(and(eq(hunches.profileId, profileId), guessGrounds(profileId))).orderBy(desc(hunches.createdAt)).limit(HUNCH_GUESSED)).map(row => row.body));
   for (const save of saves) { const why = whys.get(save.id); if (why) Object.assign(save, { why }); }
   const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
     .from(signalEvidence).innerJoin(signals, eq(signals.id, signalEvidence.signalId))
@@ -248,14 +250,14 @@ const guessWords = (profileId: string) => sql<string[] | null>`CASE WHEN "hunche
 /** How many guesses are looked at, and how many of them are sent. */
 const GUESSES_READ = 24, GUESSES_OFFERED = 10;
 const guessRow = { id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds };
-/** Every inspiration a guess rests on is still in memory, and none is one WAKA leaves alone (`tender.ts`); one deleted or edited took the guess with it. */
-const guessGrounds = sql`NOT EXISTS (SELECT 1 FROM unnest("hunches"."inspiration_ids") AS ground(id) WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.id = ground.id AND own.profile_id = "hunches"."profile_id" AND own.memory_excluded_at IS NULL AND ${notTender('own')}))`;
+/** Every inspiration a guess rests on is still in memory, none is one WAKA leaves alone (`tender.ts`), and none has gone quiet by their own word (`brought-back.ts`); one deleted or edited took the guess with it. */
+const guessGrounds = (profileId: string) => sql`NOT EXISTS (SELECT 1 FROM unnest("hunches"."inspiration_ids") AS ground(id) WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.id = ground.id AND own.profile_id = "hunches"."profile_id" AND own.memory_excluded_at IS NULL AND ${notTender('own')} AND NOT ${goneQuiet(profileId, sql`own.id`)}))`;
 /** The guesses a reaction keeps or brings back (`felt-thoughts.ts`), the newest press first, whether or not a newer
     one was written: 💓 says it stays a few days, and the next save must not make that untrue. None they refused or put right. */
 export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, felt: ReadonlyMap<string, GivenReaction>, no: Awaited<ReturnType<typeof saidNo>>): Promise<Array<{ id: string; body: string; inspirationIds: string[] }>> {
   const ids = keptByReaction(felt, 'guess');
   if (!ids.length) return [];
-  const rows = await db.select(guessRow).from(hunches).where(and(eq(hunches.profileId, profileId), inArray(hunches.id, ids), inArray(hunches.status, ['pending', 'replaced']), guessGrounds));
+  const rows = await db.select(guessRow).from(hunches).where(and(eq(hunches.profileId, profileId), inArray(hunches.id, ids), inArray(hunches.status, ['pending', 'replaced']), guessGrounds(profileId)));
   return ids.flatMap(id => rows.find(row => row.id === id && !isRefused(row.body, no)) ?? []);
 }
 
@@ -266,7 +268,7 @@ export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, fel
 export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profileId: string): Promise<HunchTurns | null> {
   if (await hasLiveReading(db, profileId)) return null;
   const [rows, no, felt] = await together(() => db.select({ ...guessRow, status: hunches.status, createdAt: hunches.createdAt, words: guessWords(profileId) })
-    .from(hunches).where(and(eq(hunches.profileId, profileId), inArray(hunches.status, ['pending', 'replaced']), guessGrounds))
+    .from(hunches).where(and(eq(hunches.profileId, profileId), inArray(hunches.status, ['pending', 'replaced']), guessGrounds(profileId)))
     .orderBy(sql`${hunches.status} = 'pending' DESC`, desc(hunches.createdAt), desc(hunches.id)).limit(GUESSES_READ), () => saidNo(db, profileId), () => readLineReactions(db, profileId));
   const kept = await feltGuesses(db, profileId, felt, no), newest = rows[0]?.status === 'pending' ? rows[0] : undefined;
   const read = !newest || Date.now() - newest.createdAt.getTime() > 86_400_000;
@@ -301,7 +303,7 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
  */
 export async function offerWhatWasSaid(db: Db, profileId: string): Promise<'offered' | 'none' | 'not_now'> {
   if (await profileIsGuest(db, profileId) || await hasLiveReading(db, profileId)) return 'not_now';
-  const window = await hunchWindow(db, profileId);
+  const window = await hunchWindow(db, profileId, true);
   if (!window.length || Date.now() - Math.max(...window.map(row => row.createdAt.getTime())) < SAVED_JUST_NOW_MS) return 'not_now';
   const { standingThought } = await import('./save-close.js');
   const [replies, no] = await together(() => db.select({ id: saveReactions.inspirationId, line: saveReactions.line, cites: saveReactions.connectsTo, at: saveReactions.createdAt }).from(saveReactions)
