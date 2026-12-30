@@ -288,7 +288,8 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     setDefaultModelProviderForTests(counted({ ...fake,
       /* A link back to the first save, offered when the new save is one of the two close ones. */
       reactToSave: async (input) => {
-        const base = await fake.reactToSave!(input);
+        /* It reads each one as nothing to leave alone (`tender.ts`), as the real model must say either way. */
+        const base = { ...await fake.reactToSave!(input), tender: false };
         const material = input.save.material.toLowerCase();
         const which = (["fog", "beacon"] as const).find((place) => material.includes(who.saves[place].mark.toLowerCase()));
         const first = [...input.recent, ...(input.echoes ?? [])].find((row) => row.excerpt.includes(who.firstSays));
@@ -297,6 +298,7 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
            with no thought, which is when the link's own line is still said. */
         return which && first ? { ...base, line: "", links: [{ to: first.id, line: who.links[which] }] } : base;
       },
+      extractSignalCandidates: async (input) => ({ ...await fake.extractSignalCandidates(input), tender: false }),
       /* Three candidates over the three best-evidenced signals. */
       distillPrinciples: async (input) => {
         const top = [...input.signals].sort((a, b) => b.evidenceCount - a.evidenceCount || a.id.localeCompare(b.id)).slice(0, 3);

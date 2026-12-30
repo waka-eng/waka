@@ -24,6 +24,7 @@ import { copiesSource, readingWords, sameStem, withoutQuotes } from './top-of-mi
 import { GENERIC_ASK } from './save-reaction-gates.js';
 import { madeUpAddress } from './made-up-address.js';
 import { TENDER_RULE } from './tender-words.js';
+import { borrowsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
 
 /** The most saves one line rests on. */
 export const LEAD_MAX_SAVES = 3;
@@ -40,6 +41,9 @@ export const LINE_BAR_RULES = [
   'NEVER:',
   '- the language, format, length, date, time or number of their saves, or that two of them share a word;',
   '- two saves laid side by side ("you saved X, and Y"), or one save said again;',
+  /* A cheerful post was called "the same worry" as an older inspiration (2026-12-30; `borrowed-feeling.ts`). */
+  '- two saves called alike and left there ("the same worry as", "~와 같은 마음이에요"). A line over two leaves something neither save holds: a doubt, a way to try, someone to ask;',
+  '- a feeling or stance given to a save whose own words do not show it. A cheerful post does not worry because an older save does. (All made up, about nobody: never say any of them. Not this: "단골 이름을 외우는 법, 가게에 아무도 안 올까 하는 두려움과 같은 마음이에요." This: "가게를 열기 전에 단골 될 사람 열 명 이름부터 외워 두면, 첫날이 덜 무서울지도 몰라요." Not this: "Turning people down is the same regret as your yearbook committee." This: "Maybe one line with no reasons is enough to leave the yearbook committee before it starts.");',
   '- a contradiction the saves do not hold. Two things can both be true of a person;',
   '- an event, feeling, motive or person no save shows, or a guess stated as a fact about someone. A saved article is attention, not agreement;',
   '- a line that would fit someone else\'s saves;',
@@ -49,7 +53,7 @@ export const LINE_BAR_RULES = [
   'SAY IT STRAIGHT. Most good thoughts are lost in the wording. The person is not thinking about these saves and does not have them open.',
   '- Say the thought itself, with its reason in the same breath ("because", "so"; in Korean "~니까", "~라서"). Never leave the link between two things for them to work out.',
   '- The subject is the person, someone in their saves, or the plain thing itself. No figure of speech, no riddle, no thing that "says", "answers", "holds" or "asks".',
-  '- Name each thing so it is known without opening the save: whose it is, what it is for. Never "this", "here", "this case" or "the two" for something they would have to look up. No quoted words unless the person typed them and they are the point.',
+  '- Name each thing so it is known without opening the save: whose it is, what it is for. Never "this", "this post", "이 글", "here", "this case" or "the two" for something they would have to look up. No quoted words unless the person typed them and they are the point.',
   /* "이게 뭔뜻이여ㅋㅋㅋ" (founder, 2026-12-28): three saves pressed into one sentence about a "that room" nobody had named. */
   '- Use only things the person would recognise at once. Never coin a place, a group or an image of your own to join the saves ("the room", "the door", "그 방", "그 자리") and then speak as if they knew it. Never put "that", "그" or "이" before a thing this line has not already named. If two of the saves do not meet in one plain sentence, write from one or two and leave the rest out.',
   '- Never add a second sentence that only offers proof. End on the thought, or on the one concrete thing it opens (whom to ask, what to try, what to stop assuming).',
@@ -79,7 +83,7 @@ export const LINE_BAR_SINCE = new Date('2026-12-28T06:45:00Z');
 export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
   writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();
 
-export type LineBarIssue = 'made_up_address' | 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question' | 'foreign_word' | 'points_at_nothing';
+export type LineBarIssue = 'made_up_address' | 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question' | 'foreign_word' | 'points_at_nothing' | 'borrowed_feeling' | 'only_alike' | 'points_at_text';
 export interface LineBarSave { id: string; texts: readonly string[] }
 
 /* A line about how something was saved, not about what it says. */
@@ -157,6 +161,7 @@ export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineB
   if (INVITATION.test(text) || GENERIC_ASK.test(text)) return 'invitation';
   if (TEMPLATE.test(text)) return 'template';
   if (VERDICT.test(text)) return 'verdict';
+  if (borrowsFeeling(text, saves.map(save => save.texts.join('\n')))) return 'borrowed_feeling';
 
   const words = [...new Set(readingWords(text))];
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
@@ -176,8 +181,12 @@ export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineB
   }
   const parts = sentencesOf(text);
   if (parts.every(part => /[?？]["”’']?$/u.test(part)) && !PROPOSES.test(text) && held.filter(row => row.size > 0).length < 2) return 'bare_question';
-  return null;
+  if (onlyAlike(text)) return 'only_alike';
+  return pointsAtText(text) ? 'points_at_text' : null;
 }
+/** Refused when a line is written, where another can take its place, and no reason to take back one already
+    said. What is untrue of an inspiration (`borrowed_feeling`) is hidden whenever it was written. */
+export const refusedOnlyWhenWritten = (issue: LineBarIssue): boolean => issue === 'only_alike' || issue === 'points_at_text';
 
 /** What a refusal means, said to the writer on its one retry. */
 export function lineBarFeedback(issue: LineBarIssue): string {
@@ -191,6 +200,9 @@ export function lineBarFeedback(issue: LineBarIssue): string {
     case 'one_save': return 'It only said one save again. Say what becomes possible when two of them are read together.';
     case 'foreign_word': return 'It left an English word inside a Korean sentence. Say that idea in plain Korean a friend would say out loud, not word for word.';
     case 'points_at_nothing': return 'It pointed at something it never named ("that room", "그 방"). Name the real thing from their saves, or say the thought without it.';
+    case 'borrowed_feeling': return 'It gave a save a feeling that nothing in that save shows. Leave the feeling where it is said, and say what one save makes possible or doubtful in the other.';
+    case 'only_alike': return 'It only said that two saves are alike. Say what follows from it: a doubt, a way to try, someone to ask.';
+    case 'points_at_text': return 'It pointed at "this post" or "이 글". Name what it is about, in its own word.';
     case 'bare_question': return 'It was only a question. Put a thought on the table first, or inside the question.';
   }
 }
