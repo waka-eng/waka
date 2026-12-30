@@ -5663,9 +5663,13 @@ answered and not shown. The picture of home keeps the words and WAKA, and none o
 
 It replaces the row under the hairline (2026-10-15), the mark on the bubble's corner and the five behind a mark on
 small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `home-line-alone`, `picture-of-home`.
-**Look next** at the kinds with a label and no faces yet: what WAKA says of one inspiration, two that connect, a
-question from months ago and a principle. The server cannot keep a feeling about those, and a face that keeps nothing
-is not offered.
+**The other kinds have the five faces too** (2026-12-30, the founder: "if something is not a top of mind, still label
+this as like what type of thing it is and still let them react to it with the emojis"): what WAKA says of one
+inspiration, two that connect, a memo from before, a principle, a question from months ago, last night's line. One
+rule came of it: **what WAKA says after a press must be so of that kind.** A memo is not a sentence of WAKA's, so a no
+there is only that home does not bring it up again. A principle is one they said yes to, so a no is said plainly, waits
+until they have left it, and is undone exactly. **Held by** `react-to-everything-home` and `react-to-everything.db`.
+**Look next** at a sentence WAKA says after any other press: whether it is so for every thing it can be pressed on.
 
 **The other pages, one by one, beside home's.** The rule had reached them in words and not in place:
 
@@ -5748,6 +5752,25 @@ A recording keeps its row, because nobody can read a recording. Somebody who can
 **Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
 in one column, and no telling who is speaking.
 
+### Laws 2 and 4, of an opened inspiration: theirs, the older one, and WAKA saying why (2026-12-30)
+
+Founder, of the same page: "못생겼고 헷갈림". Seven kinds of things stood in one column, WAKA's sentence was cream
+words nobody was saying, the older inspiration it was about looked like the list of others under it, and most of what
+could be pressed was for adding to something they had come to look at.
+
+**The class: a page to look at, dressed as a page to write on.** From the top now: the day, their thing, a light, the
+older one of theirs with its day, and WAKA in its bubble. Under WAKA is the one way on, "더 들어보기", as on
+home; the bubble's label opens the similar ones there. New words are never left under what was said of the old. The foot is "<" and ⋯, as on a line's page. Pressing their words writes in them; a picture with none has "한마디 덧붙이기" in
+the ⋯, with the photo, the voice and the file, in words. The tools stand there while something is being written, or is
+not saved yet, and leave when it is. The picture takes the room the rest does not need: WAKA is in sight on a 664px
+phone, a higher picture goes out at its foot, and a press shows it whole. It is never cut through what somebody saved:
+only a certain status bar and an empty foot go. Nothing said and nothing near: only theirs, and so for one WAKA leaves alone.
+REPLACES the card under a cream line, the list always open, the outline of what they might ask (it goes along into the
+talk), a picture that opened large and never said so, and the header and tab bar trims of 2026-11-27.
+**Held by** `save-became`, `opened-again`, `picture-trim`, `note-tools-states`.
+**Look next** at the writing page's bar on a phone, which still holds five tools before a word is written, and at a
+principle's page.
+
 ### Law 12, once more: a line kept from before is held to it too (2026-12-30)
 
 New lines could no longer give an inspiration a feeling it does not show; the ones already stored went on doing it, on
@@ -5779,6 +5802,17 @@ stops help.** It is now said by code wherever an answer is put off, late, refuse
 words that were there already, with no model. The same for being hurt by somebody, and a 메모 of that shows
 the row that one of not wanting to live shows. **Held by** `care-now.db`.
 **Look next** at a phone with no network, where nothing of ours is reached: the words would have to be on it.
+
+### Law 3, again: help was a list of whole phrases (2026-12-30)
+
+"아빠가 때려" was known and "아빠가 술만 마시면 때려", "엄마가 자꾸 때려" and "선배가 만져요" were not. **The class: a list
+of sentences for something everybody says in their own way.** It is now who, what may stand between and what
+is done, in one sentence (`HURT_BY`), beside the phrases that were there, in the one list that chats, 메모 and
+people's chats read. A ball, a game, a doctor, a cat and a film are held out by a table as long as the first.
+Harm with no blow in it is read by shape (`HURT_SHAPES`): a no that was said, a part of the body, the room at night.
+**A list does not carry over.** Each time it was widened it heard all of what it was widened with, and of new
+sentences three in ten. **Held by** `people-hurt`, which also writes down what is missed. **Look next** at the
+writer of a chat's answer, who reads the sentence anyway, and at who is named: 109 is for not wanting to live.
 
 ### Law 1, again: WAKA said it was reading, and it was not (2026-12-30)
 

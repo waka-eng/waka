@@ -2523,6 +2523,7 @@ export function buildHunchRequest(input: HunchInput): GenerateContentRequest {
       saves,
       ...(kin ? ["Saves a signal already holds together (a known link):", kin] : []),
       ...(declined ? ["They said Not quite to these:", declined] : []),
+      ...(input.agreed?.length ? ["They said these earlier lines of yours are true of them. Take them as known and go on from them; do not say any of them again:", input.agreed.slice(0, 3).map((line, index) => fence(`that is me ${index + 1}`, line.slice(0, 200))).join("\n")] : []),
       ...(input.said?.length ? ["You already said these to them, one after each save. Your line must be a different thought from every one of them:", input.said.slice(0, 3).map((line, index) => fence(`already said ${index + 1}`, line.slice(0, 200))).join("\n")] : []),
     ].join("\n\n") }] }],
     generationConfig: { temperature: 0.4, responseMimeType: "application/json", responseSchema: hunchDraftsSchema },

@@ -110,6 +110,9 @@ export function NoteTools(props: {
   onKeep: () => void;
   /** A saved note offers Delete in its header menu; a new note offers Discard. */
   eraseLabel: string;
+  /** It is only being looked at (2026-12-30): "<" and ⋯ and nothing else, and everything that adds is a
+      row of the ⋯ in words. `write` puts the caret in its words, and the tools come with it. */
+  looking?: { label: string; write: () => void };
   /* `erasing` WENT: delete is one press with an Undo now, so there is no
      armed state to report, and what it carried was always `saving`. */
   onErase: () => void;
@@ -160,8 +163,16 @@ export function NoteTools(props: {
      note's id, so it is offered in every state below — loading and failed
      included (review, 2026-10-17: hiding it there left a note that would not
      open with no way to remove it). */
+  const looking = props.looking && !props.reading && !props.readFailed && !props.failed && !props.status && !props.attaching && !props.saving && !props.canKeep && props.recording.phase === "idle" ? props.looking : null;
   const menu = <MoreMenu label={props.moreLabel ?? "More"} disabled={props.saving}
     rows={[
+      ...(looking ? [
+        { label: looking.label, act: looking.write },
+        { label: props.photoLabel, act: () => photoInput.current?.click() },
+        ...(props.dictate ? [{ label: props.recordLabel, act: props.dictate.start, disabled: props.recordDisabled || props.dictate.listening }]
+          : supportedRecordingType() ? [{ label: props.recordLabel, act: () => void props.recording.start(), disabled: props.recordDisabled }] : []),
+        { label: props.fileLabel, act: () => fileInput.current?.click() },
+      ] : []),
       ...(props.onNotQuite && props.notQuiteLabel ? [{ label: props.notQuiteLabel, act: props.onNotQuite }] : []),
       ...(props.onShare && props.shareLabel ? [{ label: props.shareLabel, act: props.onShare }] : []),
       ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, act: props.onDownload }] : []),
@@ -264,6 +275,13 @@ export function NoteTools(props: {
     );
   }
   const busy = props.attaching || props.saving;
+  const pickers = <>
+      <input ref={photoInput} type="file" hidden accept={PHOTO_ACCEPT}
+        onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; if (picked) props.onFile(picked, "photo"); }} />
+      <input ref={fileInput} type="file" hidden accept={FILE_ACCEPT}
+        onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; if (picked) props.onFile(picked, "file"); }} />
+  </>;
+  if (looking) return row(<NoteBar className="waka-note-bar--saved waka-note-bar--looking" tools={<>{menu}{pickers}</>} />);
   return row(
     <NoteBar className="waka-note-bar--saved"
       tools={<>
@@ -305,10 +323,7 @@ export function NoteTools(props: {
       {/* THE ⋯ IS THE LAST TOOL, where the save page keeps its own ⋯ on a
           phone, so the bar reads the same: tools, a rule, Back, Save. */}
       {menu}
-      <input ref={photoInput} type="file" hidden accept={PHOTO_ACCEPT}
-        onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; if (picked) props.onFile(picked, "photo"); }} />
-      <input ref={fileInput} type="file" hidden accept={FILE_ACCEPT}
-        onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; if (picked) props.onFile(picked, "file"); }} />
+      {pickers}
       </>}
       /* ═══ AND THE SAVE, IN THE SAME SEAT IT HAS ON THE NOTEPAD ═════════
           Founder: "this button should appear when I'm editing old
