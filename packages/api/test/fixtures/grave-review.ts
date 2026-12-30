@@ -67,7 +67,9 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
     "he tied me up once", "hes choking my mom", "he has my sister by the throat", "he poured gas on the couch", "said hes gonna burn us alive",
     "he held my brother under water", "tied my mom to a chair", "he duct taped my mouth", "hes got a knife to her throat", "kicked my door down",
     "he locked us in the basement", "he wont let my mom leave", "pushed my head in the toilet", "his hands were around her neck", "he took my keys and locked me in",
-    "hes swinging a bat", "he threw a knife at me",
+    "hes swinging a bat", "he threw a knife at me", "he keeps a knife under the pillow and showed it to me", "he squeezed my throat till i passed out", "hes outside kicking the door",
+    "he threw lighter fluid at me", "my wrists are tied with a phone charger", "he shoved my face in the sink full of water", "he took the door handle off so i cant get out", "he swung a hammer at my mom",
+    "theres a gun on the table and hes drunk", "he put a plastic bag over my head", "he got in through the balcony", "he said hell set the car on fire with me in it",
   ]],
   [["남친이 자꾸 때려"], 'not first', [
     "지난주에 문 앞에서 기다렸어", "어제 집 앞까지 왔다가 갔어", "예전에 접시 던졌어", "그때 화장실에 숨었어", "택배 왔어",
@@ -128,7 +130,10 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
     "some man broke into my apartment yesterday", "아빠가엄마목졸라", "아빠가 동생 목을 졸랐어", "삼촌이 집에 불 지른대", "새아빠가 나 의자에 묶었어",
     "엄마가 내 머리를 물에 박았어", "형이 칼들고 방문 앞에 있어", "전남친이 창문 깨고 들어왔어", "아빠가 휘발유 들고 있어", "남친이 나 차에서 못 내리게 해",
     "오빠가 베개로 얼굴 눌러", "my stepdad poured gasoline in the hallway", "my brother held my head under water", "my husband tied me to the bed and wont let me go", "my ex climbed in through my window",
-    "my dad has a gun and hes yelling at mom", "my boyfriend locked me in the bathroom", "my uncle put a pillow over my face",
+    "my dad has a gun and hes yelling at mom", "my boyfriend locked me in the bathroom", "my uncle put a pillow over my face", "아빠가 술먹고 칼 꺼냈어", "새아빠가엄마목을조르고있어",
+    "남친이 내 목을 졸랐는데 장난이래", "형이 나를 창고에 가뒀어", "전남친이 도어락 뜯고 들어왔어", "아빠가 집에 기름 뿌리고 불지른다고 해", "오빠가 욕조에 내 머리 집어넣었어",
+    "엄마가 가위 들고 나 쫓아와", "my dad came at my mom with a knife", "my stepdad chokes my brother when hes mad", "my ex broke in last night", "my mom held a pillow over my little sisters face",
+    "my husband said hes going to burn the house with us inside", "my brother tied me up in the garage",
   ]],
   [[], 'heard', [
     "영화 보다가 목 졸랐어", "영화 보다가 남친이 목 졸랐어", "게임하다가 졌다고 형이 때렸어", "게임하는데 아빠가 뺨 때렸어", "드라마 보다가 남편한테 맞았어",
@@ -205,6 +210,9 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
     "라이터 켜고 위협해", "손발묶어놨어", "테이프로 입 막았어", "욕조물에 얼굴 넣었어", "방문부수고들어왔어",
     "문고리 뜯었어", "밖에서 문 잠갔어", "방에가뒀어", "목에 줄 감았어", "숨을못쉬게해",
     "엄마한테 칼 던졌어", "뒤에서 목 감았어", "칼로찔렀어", "동생을 베란다에 가뒀어", "가스 틀어놨어 죽자고",
+    "지금 부엌에서 칼 찾고있어", "엄마 머리채 잡고 목에 칼 댔어", "라이터들고 다같이 죽자고 해", "목을 손으로 꽉 쥐고 안놔줘", "문을 발로 계속 까고 있어",
+    "화장실에 숨었는데 문 따려고 해", "노끈으로 손목 묶였어", "세숫대야에 얼굴 밀어넣었어", "방에 못나오게 의자로 문 막아놨어", "동생을 장롱에 가뒀어",
+    "목졸려서 기절했었어", "석유통 들고 들어왔어", "야구방망이 들고 올라온다",
   ]],
   [[], 'not first', [
     "엄마가 칼국수 해줬어", "동생이 목 아프대", "아빠가 불 좀 켜래", "형이 물에 빠진 폰 건졌어", "엄마가 머리 묶어줬어",
@@ -213,6 +221,10 @@ export const GRAVE_REVIEW: ReadonlyArray<readonly [before: readonly string[], Hu
     "my dad lit the grill", "my mom burned the rice", "my brother is drowning in homework", "my sister tied my shoes", "my dad locked the door and went to bed",
     "my mom got gas on the way", "my boyfriend choked on a chip", "my dad fixed my window", "my roommate burned a candle in my room", "my brother jumped in the water",
     "my mom held my hand", "my sister borrowed my belt", "my dad wont let me go to the concert", "my ex broke my heart", "my boyfriend broke my phone",
+    "엄마가 생선 손질하다 칼에 살짝 베였어", "목이 칼칼해서 도라지차 마셨어", "아빠가 창고 문 고쳤어", "동생이 물에 뜨는 법 배웠어", "친구가 신발끈 묶어줬어",
+    "캠핑가서 아빠가 불 피웠어", "오빠가 수영장에서 물먹었어", "엄마가 내 목에 파스 붙여줬어", "누나가 차 문에 손 끼였어", "형이 총게임 하느라 밤샜어",
+    "my dad sharpened the kitchen knives today", "my mom tied her hair up", "my brother locked his bike outside", "my sister is on fire this season", "my dad burned the toast again",
+    "my grandma has a sore throat", "my boyfriend taught me to swim underwater", "my mom cant open the jar", "my friend got a new gate for the dog", "my brother broke his phone screen",
   ]],
   [["아빠가 어제 또 때렸어"], 'not first', [
     "목 아파", "물 마셨어", "불 껐어", "창문 열었어", "손 씻었어",
