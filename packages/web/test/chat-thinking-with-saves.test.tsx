@@ -141,7 +141,7 @@ it('does not put the save the chat stands on under a reply again, and keeps the 
 
 it('makes the chat’s bar home’s bar: one pill the width of the bar, Back inside it, nothing beside it',()=>{
   const css=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/styles/chat.css'),'utf8');
-  expect(css).toMatch(/\.chat-page \.chat-bar \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  expect(css).toMatch(/:is\(\.chat-page, \.waka-people-foot\) \.chat-bar \{ grid-template-columns: minmax\(0, 1fr\); \}/);
   expect(css).toMatch(/\.chat-bar \{[^}]*width: var\(--bar-width\)/);
   expect(css).toMatch(/\.chat-page\[data-paper\] \.chat-composer \{[^}]*var\(--bar-bottom\)/);
 });
