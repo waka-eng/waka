@@ -1,30 +1,42 @@
 import { useEffect, useRef, useState } from 'react';
 import { BreathWords } from './BreathWords';
-import { BubbleActs, Hands } from './UnderWaka';
+import { BubbleActs } from './UnderWaka';
 import { textLang } from '../lib/text-lang';
 import { t, type SupportedLocale } from '../lib/locales';
 
-/** At WAKA's right hand: home, as a picture (`HomePicture`). */
-export interface ToPicture { label: string; run: () => void }
-/** What can be done about what is said. `at`: which of WAKA's hands it stands at, and nowhere when only a
-    press on the words opens it; without one it is written out under WAKA. */
-export interface BubbleRow { label: string; run: () => void; at?: 'from' | 'talk' | 'words'; /** The one or two words under a hand. */ short?: string;
+/** What can be done about what is said. `at`: `from`, the page it came from, and `words`, a page with nothing under
+    it, are the bubble's label; `talk` and none at all are written out under WAKA. */
+export interface BubbleRow { label: string; run: () => void; at?: 'from' | 'talk' | 'words';
   /** It opens a chat, not the line's page. */ chat?: boolean; disabled?: boolean;
   /** Words of theirs of any length: one line of them. */ theirs?: boolean }
 
 /**
+ * ═══ THE LABEL IS THE WAY TO WHERE IT CAME FROM (founder, 2026-12-30, of the two that stood
+ * at WAKA's hands: "I don't like it being so visible at all times … find a more subtle way to
+ * provide these two options") ═══
+ *
+ * "요즘 드는 생각 ›": the name of what is said, with the small mark every row that opens has.
+ * It opens the line's page (`LinePage`), which holds what it came from and sending it. So a
+ * bubble is still a label and its words, and nothing stands beside WAKA. A press on the words
+ * goes there too. With nowhere to go it is only a name.
+ */
+export function BubbleOf({ children, open, heading }: { children: string; open?: BubbleRow; heading?: boolean }) {
+  return <span className="jar-char-bubble-of" role={heading ? 'heading' : undefined} aria-level={heading ? 1 : undefined}>
+    {open ? <button type="button" className="jar-char-bubble-door" aria-label={`${children}. ${open.label}`} title={open.label} onClick={open.run}>{children}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 5.5 6.5 6.5-6.5 6.5" /></svg></button> : children}
+  </span>;
+}
+
+/**
  * ═══ HOME SAYS ONE THING (founder, 2026-12-28: "too much going on") ═══════
  *
- * The sentence, and nothing else in the bubble (2026-12-30). At WAKA's left
- * hand is what it came from: the line's own page (`LinePage`), which a press
- * on the words opens too; at the right a picture of it to send or, for a
- * sentence that asks, the chat that answers it.
+ * The label and the sentence, and nothing else in the bubble (2026-12-30). A sentence
+ * that asks has the chat that answers it as an outline under WAKA.
  *
- * REPLACES the question with ⋯ at its end and the cards it opened (earlier
- * the same day), the accordion before that, and the row of words before that.
+ * REPLACES what stood at WAKA's two hands (that morning), the question with ⋯ at its end and
+ * the cards it opened, the accordion before that, and the row of words before that.
  */
-export function ReadingBubbleText({ text, old, locale, row, page, onWhole, still, picture }: {
-  picture?: ToPicture;
+export function ReadingBubbleText({ text, old, locale, of, heading, row, page, onWhole, still }: {
+  /** What it is, over it. */ of?: string; heading?: boolean;
   text: string; locale: SupportedLocale; row?: BubbleRow;
   /** The line they put right, crossed out over `text`, which is their own words. */
   old?: string;
@@ -57,9 +69,11 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole, still
   }, [text, old]);
   const shown: BubbleRow | undefined = row ?? (onWhole && moreBelow ? { at: still ? 'words' : undefined, label: t(locale, 'worldLineWhole'), run: onWhole } : undefined);
   const opens = page?.run ?? (shown && !shown.disabled ? shown.run : undefined);
-  /* What stands under WAKA says where the words go, unless it goes to the chat, or nothing does. */
-  const own = page && shown?.chat ? page : shown?.at === 'words' ? shown : undefined;
+  const door = page ?? (row?.at === 'from' || row?.at === 'words' ? row : undefined);
+  /* The label says where the words go. Where there is none, they say it themselves. */
+  const own = of && door ? undefined : page && shown?.chat ? page : shown?.at === 'words' ? shown : undefined;
   return <>
+    {of ? <BubbleOf heading={heading} open={door}>{of}</BubbleOf> : null}
     {old ? <del className="waka-reading-old" lang={textLang(old)}>{old}</del> : null}
     <span className="waka-reading-preview">
       <span ref={words} className="jar-char-bubble-reading" role={own ? 'button' : undefined} aria-label={own ? `${text} ${own.label}` : undefined} lang={textLang(text)} data-more={moreBelow ? '' : undefined}
@@ -68,34 +82,23 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole, still
         /* Words being selected are not a press. */
         onClick={opens ? () => { if (!window.getSelection?.()?.toString()) opens(); } : undefined}><BreathWords text={text} /></span>
     </span>
-    {shown || picture ? <BubbleFoot row={shown} page={page} picture={picture} locale={locale} /> : null}
+    {shown ? <BubbleFoot row={shown} /> : null}
   </>;
 }
 
 /**
  * A sentence about the person that waits for their answer ("Is this you?",
  * `PrincipleQuestion`; a reading in a sitting, `ClaimSlip`; the week's line,
- * `WeekSaid`). What it came from is at WAKA's left hand, as it is for every
- * line, and the answers stand under WAKA. A press on the words goes there too, as
- * home's do, unmarked (2026-12-30: the sentence was a button with a mark at its end).
+ * `WeekSaid`). Its label opens what it came from (`BubbleOf`), the answers stand under
+ * WAKA, and a press on the words goes where the label does, as home's do.
  */
-export function AskWords({ text, locale, from }: { text: string; locale: SupportedLocale; from?: () => void }) {
-  return <>
-    <span className="jar-char-bubble-reading waka-ask-words" lang={textLang(text)} {...wordsOpen(from)}>{text}</span>
-    {from ? <FromHand locale={locale} run={from} /> : null}
-  </>;
-}
-/** Words being selected are not a press. Its way for a keyboard and a reader is the hand. */
+export const AskWords = ({ text, from }: { text: string; from?: () => void }) =>
+  <span className="jar-char-bubble-reading waka-ask-words" lang={textLang(text)} {...wordsOpen(from)}>{text}</span>;
+/** Words being selected are not a press. Its way for a keyboard and a reader is the label. */
 export const wordsOpen = (from?: () => void) => from ? { 'data-opens': '', onClick: () => { if (!window.getSelection?.()?.toString()) from(); } } : {};
-export const FromHand = ({ locale, run }: { locale: SupportedLocale; run: () => void }) =>
-  <Hands left={{ shape: 'from', word: t(locale, 'handFrom'), label: t(locale, 'worldLineOpens'), run }} />;
+/** The page a sentence came from, as its label's way there. */
+export const fromRow = (locale: SupportedLocale, run?: () => void): BubbleRow | undefined => run && { at: 'from', label: t(locale, 'worldLineOpens'), run };
 
-/** What stands under WAKA about what it says: where it came from at one hand, sending it or answering it at the other. */
-export function BubbleFoot({ row, page, picture, locale }: { row?: BubbleRow; page?: BubbleRow; picture?: ToPicture; locale: SupportedLocale }) {
-  const from = row?.at === 'from' ? row : page?.at === 'from' ? page : undefined, talk = row?.at === 'talk' ? row : undefined;
-  return <>
-    <Hands left={from && { shape: 'from', word: t(locale, 'handFrom'), label: from.label, run: from.run }}
-      right={talk ? { shape: 'talk', word: talk.short ?? t(locale, 'handMore'), label: talk.label, run: talk.run, disabled: talk.disabled } : picture && { shape: 'share', word: t(locale, 'handShare'), label: picture.label, run: picture.run }} />
-    {row && !row.at ? <BubbleActs><button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.theirs ? <span className="jar-char-bubble-theirs">{row.label}</span> : row.label}</button></BubbleActs> : null}
-  </>;
-}
+/** What stands under WAKA about what it says: the one way on, written out. A page is the label's (`BubbleOf`). */
+export const BubbleFoot = ({ row }: { row: BubbleRow }): JSX.Element | null => row.at === 'from' || row.at === 'words' ? null
+  : <BubbleActs><button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat || row.at === 'talk' ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.theirs ? <span className="jar-char-bubble-theirs">{row.label}</span> : row.label}</button></BubbleActs>;
