@@ -916,3 +916,43 @@ describe('countListReach complement suppression, opened∪saved, exclusions, run
     expect(afterArchive.archived.some((i) => i.listId === twinListC1 || i.body === 'Twin line A')).toBe(true);
   });
 });
+
+describe('every line of the programs somebody is in (GET /api/lists/lines)', () => {
+  it('gives a member every standing line with its session and their own save alone, and anybody else nothing', async () => {
+    const { org, groupId, joinCode, momentId } = await setupCohort('Winter school');
+    const member = await joinMember('Member', joinCode), mate = await joinMember('Mate', joinCode);
+    const outsider = await seedPerson('Outsider');
+    const made = await appFor(org).request(`/api/groups/${groupId}/lists`, json({ title: 'Said there', groupMomentId: momentId,
+      items: [{ kind: 'text', body: 'Start with one shop.' }, { kind: 'text', body: 'Close on time.' }] }));
+    const { list } = await made.json() as { list: { id: string; revision: number } };
+    type Lines = { lines: Array<{ id: string; listId: string; momentId: string | null; body: string; revision: number; inspirationId: string | null }> };
+    const read = async (who: Person) => (await (await appFor(who).request('/api/lists/lines')).json() as Lines).lines;
+    expect(await read(member), 'a draft was shown').toEqual([]);
+    expect((await appFor(org).request(`/api/groups/${groupId}/lists/${list.id}/publish`, json({ expectedRevision: list.revision }))).status).toBe(200);
+
+    const [first, second] = await read(member);
+    expect([first!.body, second!.body]).toEqual(['Start with one shop.', 'Close on time.']);
+    expect(first).toMatchObject({ listId: list.id, momentId, inspirationId: null });
+    expect(await read(outsider)).toEqual([]);
+
+    /* Passed over is still there: there is no third place for it. */
+    expect((await appFor(member).request(`/api/lists/items/${second!.id}/dismiss`, { method: 'PUT' })).status).toBe(204);
+    const saved = await appFor(member).request('/api/inspirations', json({ text: first!.body, fromList: { itemId: first!.id, revision: first!.revision, times: 1 } },
+      { 'Idempotency-Key': listSaveRequestId(first!.id, first!.revision, 1) }));
+    const { inspiration } = await saved.json() as { inspiration: { id: string } };
+    expect((await read(member)).map((line) => line.inspirationId)).toEqual([inspiration.id, null]);
+    /* Who else added it is nobody's to see: not a classmate's, not the organizer's. */
+    for (const other of [mate, org]) expect(JSON.stringify(await read(other))).not.toContain(inspiration.id);
+
+    await t.sql`UPDATE group_moments SET removed_at = now() WHERE id = ${momentId}`;
+    expect((await read(member)).map((line) => line.momentId)).toEqual([null, null]);
+
+    cohortsOn = false;
+    try {
+      const off = await appFor(member).request('/api/lists/lines');
+      expect(off.status === 404 || ((await off.json()) as Lines).lines.length === 0).toBe(true);
+    } finally { cohortsOn = true; }
+    await t.sql`DELETE FROM group_members WHERE profile_id = ${member.profileId}`;
+    expect(await read(member), 'somebody who left still reads it').toEqual([]);
+  });
+});

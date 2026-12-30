@@ -75,6 +75,12 @@ export function notifyBroadcastFeedChanged(profileId?: string): void {
   for (const listener of feedListeners) listener(profileId);
 }
 
+/** Told whenever `notifyBroadcastFeedChanged` is. The returned call stops it. */
+export function onBroadcastFeedChanged(listener: (profileId?: string) => void): () => void {
+  feedListeners.add(listener);
+  return () => { feedListeners.delete(listener); };
+}
+
 export interface BroadcastFeedState {
   shared: ApiReaderBroadcastFeedItem[];
   archived: ApiReaderBroadcastFeedItem[];

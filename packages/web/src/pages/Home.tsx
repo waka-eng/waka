@@ -117,7 +117,7 @@ import { useChatStands } from "../lib/chat-stands";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { principleAnswers, principleSaves, strainingSave } from "../components/PrincipleEvidence";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useNavigationType } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
 import { InspirationSearch } from '../components/InspirationSearch';
@@ -2932,7 +2932,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const bornRef = useRef<BornSeed[]>([]);
   /** The dial's outer chrome. Measured, not guessed — see the resize path. */
   /* the way to the door, for the one case the world cannot answer itself */
-  const navigate = useNavigate();
+  const navigate = useNavigate(), arrivedBy = useNavigationType();
   /* NO BROWSER HISTORY ENTRY FOR A SITTING (code review, 2026-11-29): the
      way out is Later, the creature, Escape and the platform's back; the
      browser's own Back behaves as it does on origin/dev.
@@ -5808,7 +5808,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const seated = Boolean(cohort.seat);
   useEffect(() => {
     if (seated) {
-      void import('./ListDetail').catch(() => undefined);
     }
   }, [seated]);
   const [noteInCohort, setNoteInCohort] = useState(false);
@@ -5884,6 +5883,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
        should always go back to home"), except a sentence pressed on Principles, and a
        principle pressed on the one it conflicts with. */
     if (viewNavigationRef.current.closeLineBack()) return;
+    /* And a session opened from the program's page, or a talk's, which it goes back to. */
+    if (viewNavigationRef.current.view?.list) { viewNavigationRef.current.closeOpen(); return; }
     closePage();
   };
   backPageRef.current = backPage;
@@ -9041,6 +9042,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* The note open in the archive is one of those surfaces: carried, or
        the canonicaliser would erase its address a tick after it opened. */
     note:viewNavigation.view?.note??null,
+    /* And the shared list its place was opened for. */
+    list:viewNavigation.view?.list??null,
     /* And whose page is open (`LinePage`), for the same reason. */
     line:viewNavigation.view?.line??null };
   const observedHref = viewHref(observedView), observedRef = useRef(observedView); observedRef.current = observedView;
@@ -13898,10 +13901,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           /* NO HANDLE AT NONE (founder, 2026-11-10: "only make that
              inspirations caret clickable if at least 1 exists. dont show it
              if 0"), and none while the count is still unknown, so it never
-             flashes in and out. Also opens when shared or archived broadcasted
-             inspirations exist so the user can reach their tabs. */
+             flashes in and out. Also opens for somebody in a program, whose
+             lines stand beside their own. */
           pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openSheet }
-            : (!inspirations || inspirations.length + fieldBeyond === 0) && broadcastFeed.shared.length === 0 && broadcastFeed.archived.length === 0 ? undefined : { onOpen: openSheet, named: nameShown }}
+            : (!inspirations || inspirations.length + fieldBeyond === 0) && cohort.seats.length === 0 ? undefined : { onOpen: openSheet, named: nameShown }}
         />
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
@@ -14021,25 +14024,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? erased => { if (erased) momentLost(erased); refreshPersonalArchive(); } : undefined}
         onNoteOpen={savedNoteChanged} onNoteEdited={id => { kept.changed(id); forgetCardLine(conversationScope, id); }}
-        broadcast={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId ? {
-          shared: broadcastFeed.shared,
-          archived: broadcastFeed.archived,
-          showTabs: broadcastFeed.shared.length > 0 || broadcastFeed.archived.length > 0 || cohort.seats.length > 0,
-          onOpenItem: (item) =>
-            navigate(
-              item.dismissedAt || item.own
-                ? `/lists/${item.listId}?item=${encodeURIComponent(item.id)}`
-                : `/lists/waiting?item=${encodeURIComponent(item.id)}`,
-              { state: { from: '/?open=saves' } },
-            ),
-          onSaved: (itemId) => {
+        returned={arrivedBy === 'POP'}
+        programs={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId && cohort.seats.length ? {
+          seats: cohort.seats,
+          list: viewNavigation.view.list,
+          onAdded: (itemId) => {
             broadcastFeed.markSavedLocally(itemId);
             notifyBroadcastFeedChanged(storageScope.profileId);
             refreshPersonalArchive();
-          },
-          onArchived: (itemId) => {
-            broadcastFeed.markArchivedLocally(itemId);
-            notifyBroadcastFeedChanged(storageScope.profileId);
           },
         } : undefined}
         note={viewNavigation.view.note}

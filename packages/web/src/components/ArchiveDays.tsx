@@ -293,7 +293,7 @@ export function useHeldGround(node: HTMLElement | null, edge: "top" | "bottom" =
 /** A month's name and lights, held under the top on a desk while its days
     scroll; its height is the month's own (`--days-month-h` on its section),
     so a day pressed in it lands just under it. */
-function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string }): JSX.Element {
+export function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string }): JSX.Element {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   useObservedHeight(node, "--days-month-h", ".waka-days-month");
   useHeldGround(node, "top", refresh);

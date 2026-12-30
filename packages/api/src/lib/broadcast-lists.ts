@@ -252,6 +252,14 @@ export interface ReaderBroadcastFeed {
   archived: ReaderBroadcastFeedItem[];
 }
 
+/** One line of a program's place in the saves list: every standing line, added or not. */
+export interface ReaderProgramLine extends Omit<ReaderBroadcastFeedItem, 'groupName' | 'dismissedAt' | 'own'> {
+  /** The session it came from; null when the list has none, or its session is off the schedule. */
+  momentId: string | null;
+  /** The reader's own save of it, while there is one. */
+  inspirationId: string | null;
+}
+
 export interface ReaderBroadcastListSummary {
   id: string;
   audience: BroadcastAudience;
@@ -766,6 +774,69 @@ export async function readBroadcastFeedForProfile(
   }
   archived.sort((a, b) => Date.parse(b.dismissedAt ?? '') - Date.parse(a.dismissedAt ?? ''));
   return { shared, archived };
+}
+
+/**
+ * Every standing line of every program the reader sits in, for the program's
+ * place beside their own saves. Added, passed or neither: it is simply still
+ * there. Newest list first, a list in its own order. Only the reader's own
+ * save is named; who else added a line is never in it.
+ */
+export async function readProgramLinesForProfile(
+  db: Db,
+  input: { profileId: string; cohortsOn: boolean },
+): Promise<ReaderProgramLine[]> {
+  if (!input.cohortsOn) return [];
+  const cohortIds = [...(await listSeatedCohorts(db, input.profileId)).keys()];
+  if (!cohortIds.length) return [];
+  const rows = await db
+    .select({
+      id: broadcastItems.id,
+      listId: broadcastLists.id,
+      listTitle: broadcastLists.title,
+      groupId: broadcastLists.groupId,
+      momentId: groupMoments.id,
+      position: broadcastItems.position,
+      kind: broadcastItems.kind,
+      body: broadcastItems.body,
+      secondaryText: broadcastItems.secondaryText,
+      attribution: broadcastItems.attribution,
+      url: broadcastItems.url,
+      revision: broadcastItems.revision,
+      publishedAt: broadcastLists.publishedAt,
+      inspirationId: broadcastItemSaves.inspirationId,
+      times: broadcastItemSaves.times,
+    })
+    .from(broadcastItems)
+    .innerJoin(broadcastLists, eq(broadcastLists.id, broadcastItems.listId))
+    .leftJoin(
+      groupMoments,
+      and(
+        eq(groupMoments.id, broadcastLists.groupMomentId),
+        eq(groupMoments.groupId, broadcastLists.groupId),
+        isNull(groupMoments.removedAt),
+      ),
+    )
+    .leftJoin(
+      broadcastItemSaves,
+      and(eq(broadcastItemSaves.itemId, broadcastItems.id), eq(broadcastItemSaves.profileId, input.profileId)),
+    )
+    .where(
+      and(
+        eq(broadcastLists.status, 'published'),
+        isNotNull(broadcastLists.publishedAt),
+        eq(broadcastLists.audience, 'cohort'),
+        inArray(broadcastLists.groupId, cohortIds),
+        isNull(broadcastItems.removedAt),
+      ),
+    )
+    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
+  return rows.map(({ times, publishedAt, groupId, ...row }) => ({
+    ...row,
+    groupId: groupId!,
+    saveTimes: times ?? 0,
+    publishedAt: publishedAt!.toISOString(),
+  }));
 }
 
 export async function dismissBroadcastItem(

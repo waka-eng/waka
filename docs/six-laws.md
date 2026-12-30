@@ -5750,6 +5750,36 @@ failed half way had still used one of the hour's fifty.
 **Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
 saying how much later.
 
+### Law 4 and Law 5, again: what was said there is found by its day and its session (2026-12-30)
+
+> "remove all the categories for inspirations today and then just have your inspirations and from
+> SNUTI 2027 … put different inspirations there that students can add into their own inspirations."
+>
+> "it's kind of important to group inspirations by dates and even within the same date, the session
+> names and stuff. So I think the current design makes that easier."
+
+Two complaints, and the second one is of a design that had been drawn to answer something else. A list
+as wide as the screen, with no days beside it, was built and **refused**: it was judged by how each card
+looked, and it took away the one place where a day, and the sessions in that day, can stand. The days
+at the left are not decoration; they are what a program's lines are found by. So the grouping stays on
+the design that is there, and a drawing that removes the days has to answer this first.
+
+- **Two places, not three states.** Saved, Shared and Archived were one line in three states, each
+  behind its own word. Now: 내 영감, and one place for each program by the program's own name. No
+  program, no names at the top. What was passed over is still there, where it was said.
+- **A session has its light.** Under a day's light each session has a smaller one, its name and its
+  hour, then what was said. A list that belongs to no session stands on the day it was sent.
+- **One press, and nothing jumps.** The row adds itself, says so in the same size, and opens their own
+  copy when it is pressed again.
+- **One thing in one place.** The program's page, a talk's page and an old `/lists/:id` link all lead
+  to that session here. Before, the same lines stood in two lists that looked nothing alike.
+- **A week is looked down, not read.** The newest day stands open; an older day is its sessions' names
+  until one is pressed. "아직 없어요" stands only under a session that is over, for a week: a transcript
+  lives seven days, so after that nothing is on its way.
+
+**Where it is still likely broken:** the queue of lines on home (`/lists/waiting`) still shows them one
+at a time under the list's own title, without the day or the hour.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

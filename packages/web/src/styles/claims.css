@@ -8163,7 +8163,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   /* The phone's frames as they were: one size, the rest a little narrower. */
   .waka-days-frame { flex: none; width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
   .waka-days-frame + .waka-days-frame { width: 70px; }
-  .waka-days-frame[data-tall] > .waka-days-photo > img { object-position: center; }
+  /* A phone screenshot is cut at its foot: its first words are at its top (2026-12-30). */
+  .waka-days-frame[data-tall] > .waka-days-photo > img { object-position: top; }
   /* On a phone a card is the column's width, whatever it holds. */
   .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
   .waka-days-card .waka-list-lead.waka-days-words,
@@ -10083,21 +10084,77 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-bl-note-btn:not(:disabled):hover, .waka-bl-pass-btn:not(:disabled):hover { color: var(--ink); }
 }
 
-.waka-bl-shelf {
-  margin: 0; padding: var(--sp-12) var(--days-gutter, 0) var(--sp-32); list-style: none; display: grid; gap: var(--sp-12);
+/* ═══ FROM THE PROGRAM, BY DAY AND BY SESSION (founder, 2026-12-30:
+   "important to group inspirations by dates and even within the same date,
+   the session names"). The days' own thread; each session of a day has a
+   smaller light on the same line. The line is drawn session to session here,
+   so it ends at the last light, as a thread of days does. */
+.waka-from { --from-in: var(--sp-24); --from-light: var(--sp-12); --from-gap: var(--sp-26); --from-day: var(--sp-30); }
+.waka-from .waka-days-month-mark { display: block; margin: 0; padding: var(--sp-8) var(--days-gutter) var(--sp-14); font-size: var(--t-ui); font-weight: 400; letter-spacing: 0.02em; color: color-mix(in srgb, var(--ink) 52%, transparent); }
+.waka-from .waka-days-day:not(:last-child)::before { content: none; }
+.waka-from .waka-days-saves { flex-flow: column nowrap; gap: 0; }
+.waka-days-saves > .waka-from-session.waka-from-session { position: relative; display: block; flex: none; min-width: 0; margin-bottom: var(--from-gap); scroll-margin-top: var(--sp-12); }
+.waka-from-session::before, .waka-from-light {
+  position: absolute; left: calc(-1 * (var(--from-in) + var(--from-light))); pointer-events: none;
 }
-.waka-bl-shelf-card {
-  display: grid; gap: var(--sp-12); min-width: 0; padding: var(--save-card-pad);
-  border-radius: var(--save-card-r); background: var(--save-card-fill);
+.waka-from-session::before { content: ""; top: var(--sp-14); bottom: calc(-1 * (var(--from-gap) + var(--sp-14))); width: 1px; background: color-mix(in srgb, var(--mat-warm) 24%, transparent); }
+/* Names alone stand closer: a day of them is looked down, not read. */
+.waka-days-saves > .waka-from-session.waka-from-session:not(:has(> .waka-from-lines)) { --from-gap: var(--sp-14); }
+.waka-days-saves > .waka-from-session.waka-from-session:last-child { margin-bottom: 0; }
+.waka-from-session:last-child::before { bottom: calc(-1 * (var(--from-day) + var(--sp-14))); }
+.waka-from-session:only-child::before, .waka-from-session:first-child::before { top: var(--sp-16); }
+.waka-days-month:last-child .waka-days-day:last-child .waka-from-session:last-child::before { content: none; }
+.waka-from-light {
+  top: calc(var(--sp-14) - 3px); width: 6px; height: 6px; translate: calc(-50% + 0.5px) 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 86%, transparent); box-shadow: 0 0 9px color-mix(in srgb, var(--mat-warm) 45%, transparent);
 }
-.waka-bl-shelf-open {
-  all: unset; display: grid; gap: var(--sp-6); min-width: 0; cursor: pointer; text-align: start;
+.waka-from-session:first-child > .waka-from-light { display: none; }
+.waka-from-session[data-empty] > .waka-from-light { background: var(--bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mat-warm) 55%, transparent); }
+.waka-from-head { margin: 0; font-weight: 400; }
+.waka-from-door {
+  all: unset; box-sizing: border-box; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-8);
+  width: 100%; min-height: var(--sp-28); padding: var(--sp-4) 0 0; position: relative;
+  color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); line-height: 1.35; text-align: start;
 }
-.waka-bl-shelf-open:focus-visible { text-shadow: var(--glow-lit); }
-.waka-bl-shelf-cohort { color: var(--muted); font-size: var(--t-meta); }
-.waka-bl-shelf-body { color: var(--ink); font-size: var(--t-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.waka-bl-shelf-attr { color: var(--muted); font-size: var(--t-ui); }
-.waka-bl-shelf-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+:is(a, button).waka-from-door { cursor: pointer; }
+/* 44px to press, without 44px of air between a name and its time. */
+:is(a, button).waka-from-door::after { content: ""; position: absolute; inset: calc(-1 * var(--sp-8)) 0; }
+:is(a, button).waka-from-door:is(:hover, :focus-visible) { text-shadow: var(--glow-quiet); }
+:is(a, button).waka-from-door:focus-visible { text-shadow: var(--glow-lit); }
+.waka-from-name { min-width: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.waka-from-mark { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: color-mix(in srgb, var(--ink) 72%, transparent); }
+.waka-from-door > .waka-from-mark { margin: 1px var(--sp-14) 0 0; color: color-mix(in srgb, var(--ink) 42%, transparent); }
+.waka-from-time { display: block; color: color-mix(in srgb, var(--ink) 50%, transparent); font-size: var(--t-ui); line-height: 1.5; }
+.waka-from-none { margin: var(--sp-6) 0 0; color: color-mix(in srgb, var(--ink) 50%, transparent); font-size: var(--t-ui); }
+.waka-from-lines { display: grid; gap: var(--sp-10); margin: var(--sp-10) 0 0; padding: 0; list-style: none; }
+.waka-from-line { min-width: 0; }
+.waka-list-row.waka-thread-row.waka-from-row { display: flex; flex-flow: row nowrap; align-items: flex-start; gap: var(--sp-12); padding-inline-end: var(--sp-14); }
+.waka-from-words { display: grid; gap: var(--sp-4); flex: 1 1 auto; min-width: 0; }
+.waka-from-said { font-size: var(--t-body); line-height: 1.55; white-space: pre-line; text-wrap: pretty; overflow-wrap: anywhere; color: color-mix(in srgb, var(--ink) 88%, transparent); }
+.waka-from-by { font-size: var(--t-ui); line-height: 1.5; overflow-wrap: anywhere; color: color-mix(in srgb, var(--ink) 50%, transparent); }
+.waka-from-row > .waka-from-mark { margin-top: var(--sp-2); }
+/* THEIRS NOW: the row keeps the light a press gives it. Same size, same place. */
+.waka-from-line[data-added] > .waka-from-row.waka-from-row { background: var(--save-card-fill-lit); }
+.waka-from-line[data-added] :is(.waka-from-said, .waka-from-mark) { color: var(--ink); }
+.waka-from-line[data-added] .waka-from-said { text-shadow: var(--glow-quiet); }
+.waka-from-link { display: inline-flex; align-items: center; min-height: var(--sp-44); padding: 0 var(--sp-16); color: color-mix(in srgb, var(--ink) 60%, transparent); font-size: var(--t-ui); }
+.waka-from-refused { margin: var(--sp-8) var(--sp-16) 0; color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--t-ui); }
+.waka-from-more { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; min-height: var(--sp-44); padding: 0 var(--sp-16); cursor: pointer; color: color-mix(in srgb, var(--ink) 60%, transparent); font-size: var(--t-ui); }
+.waka-from-more:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* MEASURED at 390x664 and 320x568: a phone's lights stand 9px into their column, and two names beside 내 카드 were a second line. */
+@media (max-width: 900px) {
+  .waka-from { --from-in: var(--sp-14); --from-light: 9px; --from-day: var(--sp-26); }
+  /* Two names at the top are one line, where the month's name stands without them. */
+  .waka-days-pin:not(:has(> .waka-days-month-name)) > .waka-tabs { grid-area: 1 / 1; }
+  .waka-days-pin > .waka-tabs > .waka-tab { min-height: var(--sp-44); font-size: var(--t-body); }
+  /* 내 카드 INSIDE THE MARGIN (2026-12-30): the pull was for the search glyph's
+     own air, and the glyph stands at the foot on a phone. */
+  .waka-days-pin > .waka-days-tools { margin-inline-end: 0; white-space: nowrap; }
+}
+/* MEASURED at 195x332: the date stands over its rows there and the thread has no line. */
+@media (max-width: 319px) {
+  .waka-from-session::before, .waka-from-light { display: none; }
+}
 
 @media (hover: hover) {
   .waka-bl-copy:hover, .waka-bl-mode-btn:hover, .waka-bl-add-line-btn:hover, .waka-bl-open-btn:hover {
