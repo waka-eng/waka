@@ -276,6 +276,9 @@ export interface AuthContextValue {
    * reported rather than falsely claiming the saved credential was removed.
    */
   logout: () => Promise<void>;
+  /** The last sign-out failed and they are signed in still. It stands until `signOutHeard`, over whatever page comes next. */
+  signOutFailed: boolean;
+  signOutHeard: () => void;
   /**
    * Force a re-fetch from the server. Useful after mutations elsewhere in the
    * app (e.g. updating the display name).
@@ -609,7 +612,9 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
    * its own deadline, so awaiting here can delay a logout but can never hold
    * one open — see that module's header for the reasoning on both halves.
    */
+  const [signOutFailed, setSignOutFailed] = useState(false), signOutHeard = useCallback(() => setSignOutFailed(false), []);
   const logout = useCallback(async (): Promise<void> => {
+    setSignOutFailed(false);
     resetAnalyticsIdentity();
     const leaving = viewer
       ? { accountId: viewer.account.id, profileId: viewer.profile.id }
@@ -621,7 +626,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       // Native invalidation is emitted after durable retirement, before the
       // server round trip. A failed secure write must not claim successful logout.
       pressedSignOut = true;
-      try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; throw failed; }
+      try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && !pressedSignOut) setSignOutFailed(true); throw failed; }
       await clearUnsentDrafts(leaving);
       return;
     }
@@ -692,6 +697,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       login,
       signup,
       logout,
+      signOutFailed,
+      signOutHeard,
       refresh,
       updatePreferredLocale,
       updateProfile,
@@ -707,6 +714,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       login,
       signup,
       logout,
+      signOutFailed,
+      signOutHeard,
       refresh,
       updatePreferredLocale,
       updateProfile,

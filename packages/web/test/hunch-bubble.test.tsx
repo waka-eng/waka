@@ -23,7 +23,9 @@ import { useLocation, useNavigate, type NavigateFunction } from 'react-router-do
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { answerHunch, fetchAnotherHunch, fetchHunch, fetchSaveReaction, listClaims } from '../src/lib/api';
+import { createInspiration, answerHunch, fetchAnotherHunch, fetchHunch, fetchSaveReaction, listClaims } from '../src/lib/api';
+import en from '../src/lib/i18n/messages/en-US.json';
+import { SHARED_KEY } from '../src/components/ShareArrival';
 import { lineMark } from '../src/lib/line-mark';
 import { openingDay } from '../src/lib/opening-day';
 import { heardResting } from '../src/lib/resting';
@@ -42,8 +44,9 @@ vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import
     visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
   createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined), fetchAnotherHunch: vi.fn(async () => HUNCH.now),
   fetchInspiration: vi.fn(async (id: string) => ({ mayRecall: true, id, text: FACTS.inspirations.find(row => row.id === id)?.text ?? '' })) }));
+const AUTH = vi.hoisted(() => ({ failed: false, heard: () => {} }));
 vi.mock('../src/lib/auth-context', async (original) => {
-  const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
+  const session = { get signOutFailed() { return AUTH.failed; }, signOutHeard: () => AUTH.heard(), status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
 });
@@ -472,4 +475,42 @@ it.each([[['river'], 'From what you saved', 'Tell me more'], [['river', 'quit'],
   for (let turn = 0; turn < 3 && !bubble().includes(reply); turn += 1) { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(500); }
   expect(bubble()).toContain(reply); expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toContain(name);
   if (more) expect(act_(more), 'the way on it had the day before').toBeTruthy();
+});
+
+/* WHAT CAME OF A SAVE, ONCE THEY HAVE PRESSED ON FROM IT (2026-12-30, `lib/since-press`). */
+describe('a save they pressed on from', () => {
+  const kept = FACTS.inspirations, made = vi.mocked(createInspiration).getMockImplementation()!; afterEach(() => { FACTS.inspirations = kept; AUTH.failed = false; vi.mocked(createInspiration).mockImplementation(made); vi.restoreAllMocks(); });
+  const press = () => act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()), bar = () => world!.container.querySelector('.waka-home-bar-notice')?.textContent ?? '';
+  const type = (words: string) => act(async () => { const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  const write = async (words: string) => { await pressHomeBar(world!.container, 'New inspiration'); await settle(); await type(words); await settle(); };
+  const save = () => act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
+  /** Everything said, in the bubble and on the bar, while this passes. */
+  const heard = async (turns = 12) => { const seen = new Set<string>(); for (let turn = 0; turn < turns; turn += 1) { await settle(20); seen.add(bubble()); seen.add(bar()); } return [...seen].join(' | '); };
+  const slow = () => { let go!: () => void; const held = new Promise<void>(done => { go = done; }); vi.mocked(createInspiration).mockImplementationOnce(async (...all) => { await held; return made(...all); }); return () => act(async () => { go(); }); };
+
+  it.each(['first', 'later'])('the %s one, its note closed while it was sent: it is answered', async which => {
+    if (which === 'first') { FACTS.inspirations = []; HUNCH.now = null; } const arrives = slow();
+    world = await mountWorld(FACTS); await settle(); await write('The river again.'); await save(); await settle(10); await closeOverlay(world.container); await settle(20); await press(); await settle(50); const was = bubble();
+    await arrives(); const said = await heard(); expect(said, 'it was met with silence').toContain('Saved'); if (which === 'later') expect(bubble(), 'and it went over what they read').toBe(was);
+  });
+  it('several notes brought in after an earlier save was pressed on from: they are answered for themselves', async () => {
+    world = await mountWorld(FACTS); await settle(); await write('The river again.'); await save(); await settle(20); await press(); await settle(); await press(); await settle();
+    await write('x'); await type(Array.from({ length: 9 }, (_, at) => `Note ${at}\nSomething of day ${at}, long enough to be one of its own, with a few more words in it so that all of it is long.`).join('\n\n---\n\n')); await settle(100);
+    const apart = world.container.querySelector<HTMLButtonElement>('[data-note-apart]'); expect(apart, 'they were not offered apart, so this proves nothing').toBeTruthy(); await act(async () => apart!.click()); await settle();
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-bring-save]')!.click()); await settle(); expect(bubble(), 'nothing said they are on their way').toMatch(/Bringing them in|sends? /i);
+  });
+  it('one from a page they shared, and then another of their own: the window stays', async () => {
+    const closes = vi.spyOn(window, 'close').mockImplementation(() => undefined); Object.defineProperty(window, 'opener', { configurable: true, value: {} });
+    try {
+      sessionStorage.setItem(SHARED_KEY, JSON.stringify([{ id: 's1', title: '', text: 'A line from a page.', url: '', via: 'bookmarklet', at: Date.now() }]));
+      world = await mountWorld(FACTS); await settle(); const add = [...world.container.querySelectorAll('button')].find(one => one.textContent === en.worldShareAddNote); expect(add, 'the share was not offered, so this proves nothing').toBeTruthy();
+      const arrives = slow(); await act(async () => add!.click()); await settle(); await save(); await settle(10); await closeOverlay(world.container); await settle(20); await press(); await settle(20); await arrives(); await settle(300);
+      await write('One of my own.'); await save(); await settle(400); expect(vi.mocked(createInspiration).mock.calls.at(-1)![0].text).toBe('One of my own.'); expect(closes).not.toHaveBeenCalled();
+    } finally { Object.defineProperty(window, 'opener', { configurable: true, value: null }); sessionStorage.clear(); }
+  });
+  it('a sign-out that failed is on the bar whatever they press, until they close it', async () => {
+    const closed = vi.fn(); AUTH.failed = true; AUTH.heard = closed; world = await mountWorld(FACTS); await settle(); expect(bar()).toContain(en.profileSignOutError); const was = bubble();
+    await press(); await settle(200); await press(); await settle(200); expect(bar()).toContain(en.profileSignOutError); expect(bubble()).toBe(was);
+    await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-notice button')!.click()); expect(closed).toHaveBeenCalledTimes(1);
+  });
 });

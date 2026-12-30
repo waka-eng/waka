@@ -1303,8 +1303,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (next !== "" && speechSealed.current) return;
     setCharSayNow(next);
   }, []);
+  /** What they must know and the bubble may not say any more: it stands on the bar until they press it. `about`: whose news it is. */
+  const [barSays, setBarSays] = useState<{ about: string; words: string } | null>(null);
+  const barDone = useCallback((about: string) => setBarSays(was => was?.about === about ? null : was), []);
   /** Taken at an act; what comes of it after a wait is said through this (`lib/since-press`). */
-  const sinceNow = useCallback(() => sincePress(presses, setCharSay), [presses, setCharSay]);
+  const sinceNow = useCallback(() => sincePress(presses, setCharSay, (about, words) => setBarSays({ about, words })), [presses, setCharSay]);
   // The glow settles after a tap; the chosen invitation stays until the
   // next tap or navigation. Agent profiles never offer to save on their behalf.
   const [lit, setLit] = useState(false);
@@ -2676,8 +2679,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const profileNow = useRef(storageScope?.profileId); profileNow.current = storageScope?.profileId;
   const didNotGo = (asked: NonNullable<typeof notQuite>, text: string) => { if (profileNow.current !== storageScope?.profileId) return;
     const here = notQuiteRef.current?.entryId === asked.entryId;
-    if (here && promptChoiceRef.current.kind === 'reading' && !charSayRef.current) { setNotQuite({ ...asked, unsent: text }); return; }
-    if (here) setNotQuite(null);
+    if (here && promptChoiceRef.current.kind === 'reading' && !charSayRef.current) { setNotQuite(was => was?.entryId === asked.entryId ? { ...asked, unsent: text } : was); return; }
+    if (here) setNotQuite(was => was?.entryId === asked.entryId ? null : was);
     setNotGone({ profile: storageScope?.profileId, asked: { ...asked, unsent: text } }); };
   /** A guess as something to answer by itself: a reading may have taken its place since. */
   const ofGuess = (id: string, old: string) => ({ entryId: id, guess: true as const, about: `guess:${id}`, old, phase: 'asking' as const });
@@ -2802,7 +2805,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
         return more ? fetchAnotherHunch({ profile: hunchProfile }).then(another => another ?? heard, () => heard) : heard;
       }).then(next => {
         if (run !== hunchPolls.current) return;
-        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current || questionFirst.current && opened.current.done) { nextGuess.current = next; nextGuessCame(next); firstGuess.current = hunchRef.current === null; } else { nextGuess.current = null; setHunch(next); setHunchStep(null); } return; }
+        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current || questionFirst.current && opened.current.done) { nextGuess.current = next; nextGuessCame(next); firstGuess.current = hunchRef.current === null; } else { nextGuess.current = null; setHunch(next); setHunchStep(was => was?.phase === 'asking' ? was : null); } return; }
         if (!next && notId === null) setHunch(null);
         again();
       }).catch(again).finally(() => setHunchAsked(true));
@@ -2886,8 +2889,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       .then(() => { keepTyped(storageScope, `guess:${current.id}`, null); pollHunch(newestHunch.current ?? current.id, 24); })
       /* Under it still, the words are back in the field; past it, or with a reading or another guess come, the bar offers them. */
       .catch(() => { const here = hunchStepNow.current?.phase === 'thinking' && hunchStepNow.current.old === current.body;
-        if (here && promptChoiceRef.current.kind === 'reading' && !charSayRef.current) { setHunchStep({ phase: 'asking', old: current.body, unsent: text }); return; }
-        if (here) setHunchStep(null);
+        if (here && promptChoiceRef.current.kind === 'reading' && !charSayRef.current) { setHunchStep(was => was?.old === current.body ? { phase: 'asking', old: current.body, unsent: text } : was); return; }
+        if (here) setHunchStep(was => was?.old === current.body ? null : was);
         if (profileNow.current === hunchProfile) setNotGone({ profile: hunchProfile, asked: { ...ofGuess(current.id, current.body), unsent: text } }); });
   }, [hunchProfile, pollHunch, storageScope]);
   useEffect(() => {
@@ -3226,7 +3229,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* and something taken back that others still see is said first */
   const leaving = useLeaving(storageScope, locale);
   const authAtLeave = useRef(auth); authAtLeave.current = auth;
-  useEffect(() => () => { if (signOutAsHomeLeaves.current) void authAtLeave.current?.logout(); }, []);
+  /* It failed, so they are signed in: not left at a sign-in page that looks as if they were not. Home says so on its bar. */
+  const backStillIn = useRef(() => {}); backStillIn.current = () => navigate('/', { replace: true });
+  useEffect(() => () => { if (signOutAsHomeLeaves.current) void authAtLeave.current?.logout().catch(() => backStillIn.current()); }, []);
 
   /**
    * THE WORLD IS WHERE "WHOSE" IS DECIDED, AND IT SAYS SO OUT LOUD.
@@ -6242,7 +6247,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         const wentOn = initiated && !since.here();
         if ((wentOn || !initiated && !mouthOpen) && memoryScope && somethingIsRead.current()) {
           /* And so does one they saved and pressed on from before it was in: the bar says that it is. */
-          if (wentOn) { saysOverBar(['worldBubbleKept']); setShareArrived(false); shareTaken.current(); shareTaken.current = () => undefined; viewNavigationRef.current.closeComposer(); }
+          if (wentOn) { closeAfterSave.current = false; saysOverBar(['worldBubbleKept']); setShareArrived(false); shareTaken.current(); shareTaken.current = () => undefined; viewNavigationRef.current.closeComposer(); }
           keptRef.current.join({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: displayText, own: made.text, attachments: detail.attachments, came: true });
           return;
         }
@@ -6250,7 +6255,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         setKeptSaves(n => n + 1);
         /* NOT OVER A SITTING (2026-12-27): a pick saved from its card is
            answered by the card leaving, and the next one is asked. */
-        if (!reviewingRef.current) since.say(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
+        if (!reviewingRef.current) since.say(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }), !somethingIsRead.current());
         feel('success');
         if (initiated) { setShareArrived(false); shareTaken.current(); shareTaken.current = () => undefined; }
         if (initiated && closeAfterSave.current) { closeAfterSave.current = false; window.setTimeout(() => window.close(), 1700); }
@@ -6724,6 +6729,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const myName = auth?.profile?.name;
   const bringNotes = async (texts: string[]) => {
     if (!storageScope || !toBring) return;
+    saveSince.current = sinceNow();
     await enqueueBrought(storageScope, pairLast(texts));
     const { note, share } = toBring;
     setToBring(null); answerImport('files');
@@ -6947,7 +6953,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (remaining || preserveNewer || composerDraft.current.current.media.length) return;
     /* The press is answered, and with the truth: not "Saved" yet. */
     /* One nobody pressed here (another tab's, or from before this page) says it only where nothing is read. */
-    if (weekOutboxWaiting(memoryScope) && (byPress || !somethingIsRead.current())) since.say(waitLine);
+    if (weekOutboxWaiting(memoryScope) && (byPress || !somethingIsRead.current())) since.say(waitLine, !somethingIsRead.current());
     /* The window a share opened stays: the save has not arrived yet. */
     setMouthOpen(false); setShareArrived(false); closeAfterSave.current = false; shareTaken.current(); shareTaken.current = () => undefined;
     viewNavigationRef.current.closeComposer();
@@ -7660,7 +7666,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
     const profileId = memoryScope?.profileId;
     if (!profileId || talking) return;
-    setTalking(true); const since = sinceNow();
+    setTalking(true); barDone('talk'); const since = sinceNow();
     try {
       const conversationId = crypto.randomUUID();
       /* E5: A CHAT STARTS FROM THE SAVE. A real save's id pins it as what
@@ -7675,7 +7681,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     } catch {
       /* The keep itself already landed — this failed to open a room to talk
          about it in, which is a different and much smaller thing to say. */
-      since.say(say('worldTalkFailed'));
+      since.tell('talk', say('worldTalkFailed'));
     } finally {
       setTalking(false);
     }
@@ -8137,7 +8143,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* A save made for a candidate whose link to the basket has not landed yet. */
   const keptSavesRef = useRef(new Map<string, { made: Awaited<ReturnType<typeof createInspiration>>; savedAs: string }>());
   const keepCandidate = useCallback(async (candidate: ApiHarvestCandidate, words: string, requeue = true): Promise<boolean> => {
-    const profile = storageScope?.profileId, since = sinceNow();
+    const profile = storageScope?.profileId, since = sinceNow(); barDone('keep');
     if (!profile || offlineRef.current) {
       /* Nothing was sent, so the card comes back rather than vanishing. */
       if (requeue) {
@@ -8191,7 +8197,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (requeue) {
         if (harvestLeavingRef.current.has(candidate.id)) harvestReturnRef.current.add(candidate.id);
         else setHarvestQueue((queue) => [candidate, ...queue.filter((row) => row.id !== candidate.id)]);
-        since.say(say('worldHarvestKeepFailed'));
+        since.tell('keep', say('worldHarvestKeepFailed'));
       }
       return false;
     }
@@ -8421,7 +8427,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** They went on to something else about this one: what they pressed before is not theirs any more. */
   const forgetPrinciplePress = (id: string) => { principleGoes.forget(id); principleWaits.current.delete(id); sayOfPrinciple(id); };
   const actOnPrinciple = useCallback((id: string, work: () => Promise<unknown>, refused: string, wrote = false) => {
-    setPBusy(true); sayOfPrinciple(id);
+    setPBusy(true); sayOfPrinciple(id); barDone(`principle:${id}`);
     const since = sinceNow();
     void principleGoes.go(id, async () => {
       try { await work(); }
@@ -8430,10 +8436,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (moved) void rereadPrinciples();
         if (mayGoYet(err)) principleWaits.current.add(id); else principleWaits.current.delete(id);
         const words = mayGoYet(err) ? say('worldSendsWhileOpen') : moved ? say('worldPrincipleChangedElsewhere') : wrote && (err as { status?: number })?.status === 400 ? say('worldPrincipleTooLong') : whyFailed(err, refused);
-        sayOfPrinciple(id, words); since.say(words);
+        sayOfPrinciple(id, words); if (mayGoYet(err)) since.say(words); else since.tell(`principle:${id}`, words);
         throw err;
       }
-      sayOfPrinciple(id);
+      sayOfPrinciple(id); barDone(`principle:${id}`);
       if (principleWaits.current.delete(id)) since.say('');
       await rereadPrinciples();
     }).finally(() => setPBusy(false));
@@ -9450,11 +9456,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
       label: atWall.kind === 'agent' ? atWall.name : undefined, section: 'field', inspirationId: row.id }, { query: seek ?? '' });
   };
   const copyInspirationLink = async (reflectionId: string | null = observedView.reflectionId) => {
-    const since = sinceNow();
+    const since = sinceNow(); barDone('copy');
     try { await navigator.clipboard.writeText(publicWebOrigin() + viewHref(!reflectionId && !observedView.wallId && observedView.inspirationId
       ? { ...EMPTY_VIEW, open: 'saves', note: observedView.inspirationId }
       : { ...observedView, reflectionId, find: false })); since.say(say('worldLinkCopied')); }
-    catch { since.say(say('worldLinkCopyFailed')); }
+    /* The page it was pressed on covers the bubble, so it is the bar's to say. */
+    catch { setBarSays({ about: 'copy', words: say('worldLinkCopyFailed') }); }
   };
 
   /* ═══ "WHY?" — THE SAVES BEHIND A READ (design F2, from #463) ═════════
@@ -10492,7 +10499,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               two ways out a person can actually take from here. */}
           <LoadingHome problem={phase === "failed" ? {
             message: say("homeLoadFailed"),
-            detail: failReason,
+            detail: auth?.signOutFailed ? say('profileSignOutError') : failReason,
             actions: [
               { label: say("homeTryAgain"), onClick: () => {
                 setFailReason(null);
@@ -10505,6 +10512,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 retryReadingLoadRef.current();
               } },
               ...(auth?.isAuthenticated ? [{ label: say("signOut"), onClick: () => {
+                /* one that fails is said by `auth.signOutFailed` */
                 leaving.leave(() => { void auth.logout().then(() => navigate("/login", { replace: true })).catch(() => undefined); });
               } }] : []),
             ],
@@ -10519,11 +10527,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
             home. (A corner close laid over the message went, 2026-11-09:
             the row already said the same thing.) */}
         <p>{say(navigationProblem === 'unavailable' ? 'worldPrivateLinkUnavailable' : 'worldLinkUnavailable')}</p>
+        {auth?.signOutFailed ? <p>{say('profileSignOutError')}</p> : null}
         <div className="jar-navigation-notice-acts">
         {navigationProblem === 'retryable' ? <button type="button" onClick={() => viewNavigation.write(viewNavigation.view ?? { ...EMPTY_VIEW }, { replace: true, query: viewNavigation.query })}>{say('worldRoomHistoryRetry')}</button> : auth?.isAuthenticated ?
           <button type="button" onClick={() => {
-            const from = viewNavigation.href, since = sinceNow();
-            leaving.leave(() => { void auth.logout().then(() => navigate('/login', { replace: true, state: { from } })).catch(() => since.say(say('profileSignOutError'))); });
+            const from = viewNavigation.href;
+            leaving.leave(() => { void auth.logout().then(() => navigate('/login', { replace: true, state: { from } })).catch(() => undefined); });
           }}>{say('worldSwitchAccount')}</button> : null}
         <button type="button" onClick={() => viewNavigation.write({ ...EMPTY_VIEW }, { replace: true })}>{say('worldBackHome')}</button>
         </div>
@@ -14331,11 +14340,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
              does not replay an old answer. */
           beckon={beckonLit.n && Date.now() - beckonLit.at < 1700 && beckonLit.to !== 'star' ? { n: beckonLit.n, to: beckonLit.to } : undefined}
           /* The words as they stand on the device: the bar is drawn again after a page, and began empty. */
-          answer={notQuite?.phase === 'asking' ? { text: readTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`)?.text ?? notQuite.unsent ?? notQuite.typed, resumed: notQuite.typed !== undefined && !notQuite.pressed, onText: text => keepTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`, { text }), placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => { answerPutAway(notQuite.about ?? `line:${notQuite.entryId}`); setNotQuite(null); } }
-            : hunchStep?.phase === 'asking' ? { text: (hunch && readTyped(storageScope, `guess:${hunch.id}`)?.text) ?? hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined && !hunchStep.pressed, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
+          answer={notQuite?.phase === 'asking' ? { about: notQuite.about ?? `line:${notQuite.entryId}`, text: readTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`)?.text ?? notQuite.unsent ?? notQuite.typed, resumed: notQuite.typed !== undefined && !notQuite.pressed, onText: text => keepTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`, { text }), placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => { answerPutAway(notQuite.about ?? `line:${notQuite.entryId}`); setNotQuite(null); } }
+            : hunchStep?.phase === 'asking' ? { about: `guess:${hunchStep.old}`, text: (hunch && readTyped(storageScope, `guess:${hunch.id}`)?.text) ?? hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined && !hunchStep.pressed, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
             : undefined}
-          notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
+          /* STILL SIGNED IN GOES FIRST, whatever they pressed since: on a shared computer they would walk away from it. */
+          notice={auth?.signOutFailed ? { text: say('profileSignOutError'), onDismiss: auth.signOutHeard }
+            : notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
             : bringBack && !standingAsAgent ? { text: say(notGone?.asked.unsent === undefined ? 'worldAnswerKept' : 'worldConversationNotSent'), onOpen: bringBack }
+            : barSays ? { text: barSays.words, onDismiss: () => setBarSays(null) }
             : feltLeft && !standingAsAgent ? { text: say('feelFailedBehind'), onOpen: feltLeft.again, onDismiss: () => setFeltGone(null) }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }
             : standingAsAgent ? undefined

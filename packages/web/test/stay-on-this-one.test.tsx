@@ -435,6 +435,19 @@ describe('and not by a late answer to what they did before', () => {
     if (field()) { expect(says().words).toBe(was.words); expect(field()!.value).toBe('I leave when'); return; }
     const notice = button(en.worldAnswerKept); expect(notice, 'the words are nowhere').toBeTruthy(); await act(async () => notice.click()); await settle(4); expect(field()?.value).toBe('I leave when');
   });
+  const keptUnder = async (about: string, words: string) => { keepTyped({ accountId: 'owner', profileId: VIEWER_ID }, about, { text: words }); HAS.rows = []; HAS.guess = { id: 'g1', body: GUESS, inspirationIds: ['kept-1'], status: 'pending' }; };
+  const asks = async () => { await act(async () => wayOn(world.container)!.click()); await settle(4); await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(4);
+    await act(async () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(one => one.textContent === en.worldReadingNotQuite)!.click()); await settle(4); };
+  it('words kept for a guess, then sent from its own page, are not offered again', async () => {
+    await keptUnder('guess:g1', 'I leave when'); const guess = HAS.guess; HAS.guess = after(9_000).then(() => guess); HAS.night = { groupId: 'g', id: 'n1', body: 'You stayed until the lights went.', evening: '2026-10-01' }; HAS.principles = [principle('p2', 'Finish one thing first.')];
+    await mount(); await settle(20); await press(1); await settle(60); expect(button(en.worldAnswerKept), 'they were not kept, so this proves nothing').toBeTruthy();
+    for (let dot = 0; !says().words!.includes(GUESS); dot += 1) await press(dot); await asks(); expect(field()?.value).toBe('I leave when'); await write('I leave when I am full.'); await send(); await settle(80);
+    expect(button(en.worldAnswerKept)).toBeUndefined();
+  });
+  it('what is kept for one is not offered under a field that is answering another', async () => {
+    await keptUnder('save:kept-2', 'About the table'); HAS.says = after(6_000).then(() => ({ phase: 'ready', outcome: null, link: null, thought: 'A table keeps people late.', ask: null }));
+    await mount(); await settle(60); expect(button(en.worldAnswerKept)).toBeTruthy(); await asks(); await write('About leaving'); expect(button(en.worldAnswerKept)).toBeUndefined();
+  });
   it('a guess they are reading stays when a reading comes', async () => {
     HAS.rows = []; HAS.guess = { id: 'g1', body: GUESS, inspirationIds: ['kept-1'], status: 'pending' }; await mount(); await settle(20); const was = says(); expect(was.words).toContain(GUESS);
     HAS.rows = [row('n', NEW, 0)]; await everythingLooksAgain(); expect(says().words).toBe(was.words);

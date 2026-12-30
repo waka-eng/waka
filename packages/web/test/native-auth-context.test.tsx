@@ -43,4 +43,6 @@ it('a failed durable retirement does not claim a successful sign-out', async () 
   vi.mocked(logout).mockRejectedValue(new Error('secure retirement failed'));
   await act(async () => { await expect(auth.logout()).rejects.toThrow('secure retirement failed'); }); expect(signedOutByHand()).toBe(false);
   expect(auth.account?.id).toBe(account.id);
+  /* …and it is told, until they have read it. */
+  expect(auth.signOutFailed).toBe(true); await act(async () => auth.signOutHeard()); expect(auth.signOutFailed).toBe(false);
 });
