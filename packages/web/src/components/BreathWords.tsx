@@ -1,3 +1,4 @@
+import { together } from "../lib/held-words";
 import { textLang } from "../lib/text-lang";
 
 /**
@@ -13,11 +14,13 @@ import { textLang } from "../lib/text-lang";
 
 /** At most this many phrases, so a long read does not take long to arrive. */
 const MOST = 5;
+/** Between two words of one phrase that stay on one line (`lib/held-words`). */
+const HELD = "\u0001";
 const ENDS = /[,.;:!?，。、！？…]$/;
 
 /** The sentence cut into phrases: after punctuation, or every few words. */
 export function phrases(text: string): string[] {
-  const words = text.match(/\S+\s*/g);
+  const words = together(text, HELD).match(/\S+\s*/g)?.map(word => word.replaceAll(HELD, " "));
   if (!words || words.length < 3) return [text];
   const lead = text.match(/^\s*/)?.[0] ?? "";
   const size = Math.max(2, Math.ceil(words.length / MOST));
@@ -42,6 +45,14 @@ export function phrases(text: string): string[] {
   return out;
 }
 
+/** A phrase with what leans on its neighbour in one box, so a line is not broken between "보여" and
+    "주는" (2026-12-30). A box wider than the line still breaks inside. The text is unchanged. */
+function heldTogether(part: string) {
+  const groups = together(part, HELD).split(/( )/);
+  return groups.every(one => !one.includes(HELD)) ? part
+    : groups.map((one, at) => one.includes(HELD) ? <span key={at} className="waka-held-together">{one.replaceAll(HELD, " ")}</span> : one);
+}
+
 export function BreathWords({ text }: { text: string }) {
   const parts = phrases(text);
   /* KEYED BY THE WHOLE TEXT: a sentence that changes is new spans, never
@@ -56,6 +67,6 @@ export function BreathWords({ text }: { text: string }) {
      line was heard in up to five pieces, each its own swipe. `text` is the role
      that makes one stop of them; where it is not known it changes nothing. */
   return <span key={text} role="text" lang={lang}>{parts.map((part, at) => (
-    <span key={at} className="jar-bubble-ph" style={{ ["--ph" as string]: at }}>{part}</span>
+    <span key={at} className="jar-bubble-ph" style={{ ["--ph" as string]: at }}>{heldTogether(part)}</span>
   ))}</span>;
 }

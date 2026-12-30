@@ -90,12 +90,12 @@ describe('what is under WAKA can each be pressed', () => {
     under.append(box('waka-feel-one', 106, 61)); expect(underWaka(under)).toBe(167);
     acts.append(box('jar-char-bubble-acts', 168, 60)); expect(underWaka(under)).toBe(228);
   });
-  it('stands the way on under the faces and their words, and leaves the words out where there is no room for both', () => {
+  it('stands the way on under the faces and their words, and never over them', () => {
     const css = sheet('under-waka.css'), middle = Number(css.match(/\.waka-feel-one \{ --x: 0; --y: (\d+)px/)![1]);
-    const way = Number(css.match(/> \.waka-under-acts > \.jar-char-bubble-acts \{ top: (\d+)px; flex-wrap: nowrap; \}/)![1]);
-    /* From the middle face's top: its pad, the face, the gap and a word. MEASURED: 61. */
-    expect(way).toBeGreaterThanOrEqual(middle - 22 + 61);
-    expect(css).toMatch(/@media \(max-height: 610px\) and \(max-width: 599px\) \{ \.waka-under:has\(> \.waka-under-acts > \.jar-char-bubble-acts\) > \.waka-feel > \.waka-feel-one > small \{ display: none; \} \}/);
+    const [plain, worded] = [/:not\(\[data-felt\]\)\) > \.waka-under-acts > \.jar-char-bubble-acts \{ top: calc\((\d+)px/, /:not\(\[data-felt\]\) small\) > \.waka-under-acts > \.jar-char-bubble-acts \{ top: (\d+)px/].map(rule => Number(css.match(rule)![1]));
+    /* From the middle face's top: its pad and the face; then the gap and a word. MEASURED: 38 and 61. */
+    expect(plain).toBeGreaterThanOrEqual(middle - 22 + 38);
+    expect(worded).toBeGreaterThanOrEqual(middle - 22 + 61);
   });
 });
 

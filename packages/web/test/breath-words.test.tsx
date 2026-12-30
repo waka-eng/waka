@@ -71,3 +71,18 @@ it("is staggered by the motion tokens and still under reduced motion", () => {
   const reduced = MATERIAL.slice(MATERIAL.indexOf("@media (prefers-reduced-motion: reduce)"));
   expect(reduced).toMatch(/\.jar:is\(\.jar--breath-a, \.jar--breath-b\) \.jar-char-bubble \.jar-bubble-ph,[\s\S]*?\{ animation: none; \}/);
 });
+
+/* 2026-12-30: "꺼내 보여 / 주는 자리가" with room left on the line. */
+it("keeps a small word on the line of the one it leans on, and changes no letter of it", () => {
+  const host = document.createElement("span");
+  document.body.append(host);
+  const root = createRoot(host);
+  for (const [said, held] of [["생각을 꺼내 보여 주는 자리가 필요했던 것 같아요", ["보여 주는", "필요했던 것"]], ["혼자 있을 때 다 풀려요", ["있을 때", "다 풀려요"]], ["You came back to the shop twice", ["to the shop"]]] as const) {
+    act(() => root.render(<BreathWords text={said} />));
+    expect(host.textContent).toBe(said);
+    const boxes = [...host.querySelectorAll(".waka-held-together")].map(node => node.textContent!);
+    for (const pair of held) expect(boxes.some(box => box.includes(pair)), `${pair} may part, in ${boxes.join(" | ")}`).toBe(true);
+  }
+  act(() => root.unmount());
+  host.remove();
+});

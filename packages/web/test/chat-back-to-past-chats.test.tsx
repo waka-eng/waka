@@ -164,3 +164,19 @@ it('loses no words: gone while some stand, and an empty chat does not open on wo
   expect(chat().querySelector('textarea')!.value, 'empty is not empty').toBe('');
   expect(localStorage.getItem(key), 'words left elsewhere were thrown away').toBe(raw);
 });
+
+/* A RELOAD (2026-12-30): the address says only that the chat is new, and WAKA stood with no words. */
+it('gives a new chat its opening back when the page is loaded again, and an empty one stays empty', async () => {
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  expect(chat().querySelector('.chat-lead-line')?.textContent).toBe(LINE);
+  const again = async () => { const at = location.pathname + location.search; world!.unmount(); world = await mountWorld(FACTS, { initialEntries: [at], routerTools: <RouterTools /> }); await settle(); };
+  await again();
+  expect(chat().querySelector('.chat-lead-line')?.textContent, 'WAKA stood there with no words').toBe(LINE);
+  expect(chat().querySelectorAll('.chat-ask')).toHaveLength(1);
+  expect(createConversation, 'a reload sent something').not.toHaveBeenCalled();
+  await startEmpty(); await again();
+  expect(chat().textContent, 'what they put away came back').not.toContain(LINE);
+  await act(async () => back()!.click()); await settle();
+  expect(Object.keys(sessionStorage).filter(key => key.endsWith(':chatOpener')), 'it outlived the chat').toEqual([]);
+});

@@ -23,7 +23,8 @@ import { OWNER_BEING } from "../character/body";
 import { brush, type BodyPose } from "../character/gesture";
 import { NUB_DIM, NUB_LIT, NUB_R_LIT, NUB_X, turnedPose } from "../character/raster";
 import { FACE } from "../lib/face";
-import { AFTER, BEAT, cuesOf, SAFE, seatOf, together } from "./last-shot";
+import { together } from "../lib/held-words";
+import { AFTER, BEAT, cuesOf, SAFE, seatOf } from "./last-shot";
 import { filmInWords, type FilmScript } from "./script";
 
 /** It is laid out on this many points across and drawn as large as the canvas is. */

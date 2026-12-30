@@ -4489,6 +4489,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    whose sentence wraps is as wide as it can be, so two short halves stood in
    the middle of an empty one; the copy carries the break instead. */
 .jar-char-bubble-body :is(.jar-bubble-ph, h1) { white-space: pre-line; }
+.waka-held-together { display: inline-block; max-width: 100%; }
 .jar-char-bubble-reading {
   display: block;
   /* THE COMPANION SPEAKS IN THE INTERFACE FACE, NOT THE READING ONE.
@@ -4971,7 +4972,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 /* THE TAIL, pointing at the thing that said it. A rotated square rather than
    a triangle so its two visible edges carry the bubble's own curve, and it
    sits one pixel INTO the body so no seam shows between them. */
-.jar-char-bubble-body::after {
+.jar-char-bubble-body::after,
+.chat-page[data-paper] .chat-creature-says::after {
   content: "";
   position: absolute;
   bottom: -5px;
@@ -6718,7 +6720,7 @@ button.waka-phrases-one[aria-pressed="true"], button.waka-phrases-one:focus-visi
   mask-image: linear-gradient(to top, transparent, black var(--sp-24));
 }
 .waka-phrase-choose > * { flex-shrink: 0; }
-.waka-phrase-choose-title { margin: 0 0 var(--sp-4); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); font-weight: 500; line-height: 1.4; text-align: center; }
+.waka-phrase-choose-title { margin: 0 0 var(--sp-4); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.3; text-align: center; }
 .waka-phrase-lines { display: flex; flex-direction: column; gap: var(--sp-8); width: 100%; margin: 0; padding: 0; list-style: none; }
 .waka-list-row.waka-thread-row.waka-phrase-line { flex-direction: row; align-items: center; gap: var(--sp-14); min-height: var(--sp-56); }
 .waka-phrase-line-words { display: flex; flex: 1; flex-direction: column; gap: var(--sp-2); min-width: 0; color: var(--ink); font-size: var(--t-input); line-height: 1.5; overflow-wrap: anywhere; }
@@ -6757,7 +6759,7 @@ button.waka-card-line { cursor: pointer; }
 .waka-card :is(.waka-card-mine > button, .waka-card-line, .waka-card-write, .waka-card-again):focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 2px; color: var(--ink); }
 /* choosing: the rows of the decorated picture, more than one of them lit */
 .waka-card--mine > .waka-phrase-choose { max-width: 460px; margin-inline: auto; padding-bottom: var(--sp-24); align-items: stretch; }
-.waka-card--mine .waka-phrase-choose-title, .waka-card-hint { text-align: start; }
+.waka-card-hint { text-align: start; }
 .waka-card--mine .waka-phrase-choose-title { margin: 0; }
 .waka-card-hint { margin: calc(-1 * var(--sp-12)) 0 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.5; }
 .waka-card--mine .waka-phrase-line .waka-phrase-line-words { color: var(--ink-soft); transition: color var(--dur-slow) var(--ease-settle), text-shadow var(--dur-slow) var(--ease-settle); }
@@ -8224,6 +8226,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   border: 0; border-radius: 50%; background: none; color: var(--jar-live);
   cursor: pointer; pointer-events: auto;
 }
+/* Its word, the first times (`useFirstDays`), as the acts at WAKA's hands have theirs. */
+.waka-principles-spark > small { position: absolute; top: calc(100% - var(--sp-6)); left: 50%; transform: translateX(-50%); color: color-mix(in srgb, var(--ink) 66%, transparent); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.25; white-space: nowrap; pointer-events: none; }
+/* Large words fill the page up to the star (looked at 2026-12-30, 320x568 at 24px): there its name is only told to a reader. */
+[data-larger] .waka-principles-spark > small { display: none; }
 /* Principles no longer wears the mark to walk home: it leaves by the one
    "<" on the bar line, as every page does (2026-12-26, `PrinciplesOverlay`).
    The star is home's alone, the door to Principles. */
@@ -9118,6 +9124,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .jar-composer-body { --pic-high: min(68dvh, 100dvh - 12.75rem); }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
+/* MEASURED (2026-12-30, at 320, English): beside a round "<" the row is 216 wide and wants 233, so "Save" stood past its
+   end. The one tool a phone gives of its own (a long press pastes in the field) goes. At 360 all five fit. */
+@media (max-width: 359px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-dock-tool.waka-compose-paste { display: none; } }
+/* MEASURED (2026-12-30, at 390, English): with the camera there are five tools, and the row is 274 where it wants 284. */
+@media (max-width: 399px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); } }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * var(--sp-32) - env(safe-area-inset-left) - env(safe-area-inset-right)); --pic-high: max(calc(var(--dialog-visible-height, 100dvh) - 11rem), 6rem); }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] > .waka-compose-paper { width: min(var(--wide), var(--beside)); padding-inline: 0; }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] .waka-compose-page { display: grid; grid-template-columns: fit-content(56%) minmax(0, 1fr); column-gap: var(--sp-40); align-content: start; align-items: start; }
@@ -9132,7 +9143,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    need 340px inside the bar's padding; at 360 the bar holds 324px. Under
    375px Camera moves into More, so the row is Photos, Voice, More, Later,
    Save, and every target stays 44px with the pebble inside. */
-@media (max-width: 374px) {
+@media (max-width: 389px) {
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; }
   /* MEASURED (2026-12-30) at 320, beside Paste on an empty paper: "Save" was 9px too wide and "저장" 2. Its sides are
      narrow always, so nothing moves when Paste goes; the recording clock had 30 of its 31 for the same reason. */
@@ -9217,6 +9228,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @media (max-width: 899px) {
   .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back,
   .waka-over--note .waka-note-row > .chat-back-now.waka-compose-back { padding: 0 var(--sp-4); }
+  /* THE ROUND "<" OF EVERY PAGE HERE TOO (2026-12-30): it was a bare mark 10px further left than the same one on the page
+     before. The empty column across from it goes, so the pill is wider than it was. */
+  .chat-bar:is(.waka-compose-row, .waka-note-row) { grid-template-columns: var(--bar-height) minmax(0, 1fr); column-gap: var(--bar-gap); }
+  .chat-bar:is(.waka-compose-row, .waka-note-row) > .chat-back-now.waka-back.waka-compose-back:is(.waka-back, #waka-back) { width: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink); }
   .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar,
   .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved { padding: 0 var(--sp-6); }
 }
@@ -9474,8 +9489,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* The pill every answer to WAKA is (`.jar-char-bubble-act`): 44 to a thumb, 36 drawn. */
 .waka-line-ask { position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; max-width: 100%; min-height: var(--bubble-act-h); margin: 0; padding: var(--sp-4) var(--sp-16); border: 0 solid transparent; border-block-width: var(--sp-4); border-radius: calc(var(--bubble-act-h) / 2); background: none; background-clip: padding-box; color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-act); line-height: 1.4; text-align: center; text-wrap: balance; cursor: pointer; }
 .waka-line-ask::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--ask-ring); pointer-events: none; }
-/* Their next question about a principle, in its own words; the row under it says what a press gives. */
-.waka-line-next { margin: var(--sp-6); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; }
 .waka-line-aside { min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer; }
 .waka-line-aside:hover { color: var(--ink); }
 :is(.waka-line-ask, .waka-line-aside):focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
@@ -9762,6 +9775,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   }
   :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open.waka-days-find-open { place-content: center; justify-content: center; width: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink); }
   :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open > svg { width: var(--sp-20); height: var(--sp-20); }
+  /* Only words are left up there, and they end where the list under them ends. */
+  .waka-days-pin > .waka-days-tools { margin-inline-end: 0; }
   :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find { width: min(360px, calc(100% - var(--find-side) - var(--bar-height) - var(--sp-8) - var(--find-end))); border-radius: var(--r-pill); background: var(--waka-raised); }
 }
 }

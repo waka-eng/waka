@@ -3,16 +3,20 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the reaction's provider returns one
  * scripted line (no live model), and `authMiddleware` is a fixture owner. The
- * routes, the save's transaction, the queue rows and every read are real. */
+ * whole-way case also gives the queue a scripted provider and one fixed vector.
+ * The routes, the save's transaction, the queue and every read are real. */
 import { Hono, type MiddlewareHandler } from 'hono';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { BROUGHT_AT_ONCE, BROUGHT_EVERY_MINUTES, broughtWaits } from './brought-together.js';
 import type { AuthEnv } from './middleware.js';
+import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionInput, type SignalCandidateExtractionInput } from './model-provider.js';
+import { OpenRouterEmbedding2Candidate } from './openrouter-media.js';
+import { drainBackgroundJobs } from './queue.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { personalHalfLifeDays } from './signal-trajectory.js';
 import { savedHere } from './top-of-mind-synthesis.js';
@@ -85,6 +89,41 @@ describe('many brought in at once', () => {
     expect((await me.reaction(guitar)).link ?? null, 'joined to one nobody had read').toBeNull();
     await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${soup}) WHERE id=${soup}`;
     expect(await me.reaction(guitar)).toMatchObject({ phase: 'ready', link: { save: { id: soup }, why: line } });
+  });
+
+  /* Nothing here is set by hand (2026-12-30): each is judged by its own reading, in its turn, so a pair is late and never lost. */
+  it('a pair waits for the earlier one to be read in its turn, and is then said', async () => {
+    const url = new URL(process.env.DB_CONNECTION_URL!), before = process.env.DB_CONNECTION_URL!;
+    url.searchParams.set('options', `-c search_path=${t.schemaName}`);
+    process.env.DB_CONNECTION_URL = url.toString();
+    vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0');
+    const embed = vi.spyOn(OpenRouterEmbedding2Candidate.prototype, 'embed').mockResolvedValue([1, ...Array<number>(767).fill(0)]);
+    const line = '국도 기타도, 눈을 쉬게 하면 더 잘 느껴져요.';
+    let soup = '';
+    const read: string[] = [];
+    setDefaultModelProviderForTests({
+      reactToSave: async (input: SaveReactionInput) => {
+        expect(input.recent.map(row => row.id)).toContain(soup);
+        return { line, anchor: '기타', connectsTo: [soup], links: [{ to: soup, line }], readings: [], why: null, stance: null, ask: null, tender: false };
+      },
+      extractSignalCandidates: async (input: SignalCandidateExtractionInput) => { read.push(input.inspiration.text); return { statements: [], category: null, tender: false }; },
+    } as unknown as ModelProvider);
+    try {
+      const me = await person();
+      for (let n = 1; n <= BROUGHT_AT_ONCE; n += 1) await me.save(`가져온 메모 ${n}번째 이야기`, MANY);
+      soup = await me.save('국은 눈을 감고 간을 봐야 맛을 안다', MANY);
+      const guitar = await me.save('기타는 불을 끄고 조율하면 더 잘 들린다', { arrivedVia: 'import' });
+      const drain = async (minutes: number) => { for (let n = 0; n < 6; n += 1) await drainBackgroundJobs({ limit: 20, now: new Date(Date.now() + minutes * 60_000 + 1000) }); };
+      await drain(0);
+      expect(read.some(text => text.includes('기타는'))).toBe(true);
+      expect(read.some(text => text.includes('국은')), 'its turn has not come').toBe(false);
+      expect((await me.reaction(guitar)).link ?? null).toBeNull();
+      await drain(BROUGHT_EVERY_MINUTES);
+      expect(read.some(text => text.includes('국은'))).toBe(true);
+      expect(await me.reaction(guitar)).toMatchObject({ phase: 'ready', link: { save: { id: soup }, why: line } });
+    } finally {
+      setDefaultModelProviderForTests(null); embed.mockRestore(); vi.unstubAllEnvs(); process.env.DB_CONNECTION_URL = before;
+    }
   });
 
   it('does not make everything they saved here fade faster', async () => {

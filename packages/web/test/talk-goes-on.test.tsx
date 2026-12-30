@@ -20,14 +20,15 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { ConversationPanel } from '../src/components/ConversationPanel';
 import { forgetChatStands, noteChatStands } from '../src/lib/chat-stands';
-import { fetchConversation, fetchConversationReply, fetchLastTalk, listConversations, type ApiConversation } from '../src/lib/api/conversations';
+import { fetchConversation, fetchConversationReply, fetchLastTalk, listConversations, prepareConversationOpening, type ApiConversation } from '../src/lib/api/conversations';
 import { talkedWhen } from '../src/lib/last-talk';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: '00000000-0000-4000-8000-0000000000a1', profileId: 'viewer', text: 'Whoever leaves last turns off the lights', createdAt: '2026-12-20T00:00:00.000Z' }] as never[], groups: [] as never[] }));
+const GUESS = vi.hoisted(() => ({ now: null as { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks: string[] } | null }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(), fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
-vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []) }));
-vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(), fetchLastTalk: vi.fn(), listConversations: vi.fn(), fetchConversation: vi.fn(), fetchConversationReply: vi.fn() }));
+vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => GUESS.now) }));
+vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(), fetchLastTalk: vi.fn(), prepareConversationOpening: vi.fn(async () => { throw new Error('not here'); }), listConversations: vi.fn(), fetchConversation: vi.fn(), fetchConversationReply: vi.fn() }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
@@ -67,7 +68,7 @@ it('asks to go on with the last talk, says nothing that was in it, and opens tha
   await chat();
   expect(says()).toBe('Pick up where we left off yesterday?');
   expect(world!.container.querySelector('.waka-over--talk')!.textContent).not.toContain('tables');
-  expect(ways().map(way => way.textContent)).toEqual(['Pick it up', 'Something new']);
+  expect(ways().map(way => way.textContent)).toEqual(['Pick it up', 'New chat']);
   expect(world!.container.querySelector('.chat-page textarea'), 'the field waits for an answer').not.toBeNull();
   expect(document.activeElement, 'on a phone the keyboard came up over what WAKA asks').not.toBe(world!.container.querySelector('.chat-page textarea'));
   await act(async () => ways()[0]!.click()); await wait(400);
@@ -107,6 +108,15 @@ it('with something saved, no thought yet and no talk before, says so and hands i
   expect(ways()).toHaveLength(0);
 });
 
+it('a new chat opens on the guess home says, also with no question under it', async () => {
+  GUESS.now = { id: 'h1', body: 'You notice who stays to the end.', inspirationIds: [], status: 'pending', asks: [] };
+  onTestFinished(() => { GUESS.now = null; });
+  await arrive(null, false);
+  expect(world!.container.querySelector('.jar-char-bubble')?.textContent).toContain('You notice who stays to the end.');
+  await chat();
+  expect(JSON.stringify(vi.mocked(prepareConversationOpening).mock.calls), 'home said a guess and the chat was silent').toContain('You notice who stays to the end.');
+});
+
 it('is today, yesterday or before by the day it is for them, which begins at four', () => {
   const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0).toISOString(), now = (day: number, hour: number) => new Date(2026, 11, day, hour, 0).getTime();
   expect(talkedWhen(at(29, 23), now(30, 1)), 'the same evening').toBe('today');
@@ -138,5 +148,16 @@ it('while the answer comes WAKA leans in by what they said, one WAKA and no ligh
   expect(host.querySelectorAll('.chat-waiting .chat-leans .waka-companion')).toHaveLength(1);
   expect(host.querySelector('.chat-waiting .chat-thinking-dots')).toBeNull();
   expect(host.querySelectorAll('.chat-lead-who:not([data-gone-to]) .waka-companion')).toHaveLength(0);
+  await gone();
+});
+
+/* 2026-12-30: after an answer it had gone back up to its first line, out of sight. */
+it('WAKA stands by the newest of its own words, once', async () => {
+  const row = talk('표 고친 애한테 말 걸어 볼까'), mine = row.messages[0]!;
+  const say = (id: number, position: number, role: 'user' | 'assistant', content: string) => ({ ...mine, id: `${id}`.repeat(8) + '-5555-4555-8555-555555555555', position, role, content });
+  const { host, gone } = await panel({ ...row, revision: 5, messages: [mine, say(5, 2, 'assistant', '왜 그 애예요?'), say(6, 3, 'user', '표를 고쳤으니까'), say(7, 4, 'assistant', '그럼 표부터 물어봐요.')] });
+  const by = [...host.querySelectorAll('.chat-lead-who')];
+  expect(by).toHaveLength(1);
+  expect(by[0]!.closest('.chat-message')?.textContent).toContain('그럼 표부터 물어봐요.');
   await gone();
 });

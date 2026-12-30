@@ -103,12 +103,16 @@ it('asks a new person once, and Not now is remembered for this profile', async (
   expect(bubble(), 'Not now was forgotten on the next visit').not.toContain(ASK);
 });
 
-it('left unanswered, it is first on three days and then lets home say it has nothing to say', async () => {
+it('left unanswered, it is first on three days and then lets home say what is so', async () => {
   const day = (ago: number) => openingDay(Date.now() - ago * 86_400_000), key = `waka:guess-stood:${VIEWER_ID}`;
   FACTS.inspirations = [ONE]; world = await mountWorld(FACTS); await settle();
   expect(bubble()).toContain(ASK); await settle(2000);
   expect(JSON.parse(localStorage.getItem(key) ?? '[]')).toEqual([[lineMark('import-ask'), [day(0)]]]);
   world.unmount(); localStorage.setItem(key, JSON.stringify([[lineMark('import-ask'), [day(5), day(3), day(1)]]]));
+  world = await mountWorld(FACTS); await settle();
+  /* one is held, on every day; with more, a day with nothing new is said to be one */
+  expect(bubble()).not.toContain(ASK); expect(bubble()).not.toContain('Nothing to say today'); expect(bubble().replace(/\s+/g, ' ')).toContain('It’s safe with me');
+  world.unmount(); FACTS.inspirations = [ONE, { ...ONE, id: `${ONE.id}-two` }];
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).not.toContain(ASK); expect(bubble()).toContain('Nothing to say today');
 });
