@@ -153,6 +153,84 @@ export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement 
   requestAnimationFrame(follow);
 }
 
+/* ═══ A HEAP, PIECE BY PIECE (2026-12-30) ═══ More than one note holds, let go
+   over home at a desk: every piece is a save of its own. They lie where they
+   were let go, and WAKA catches each one when the server has it, never before.
+   One that could not be saved is never eaten: it is still lying there when the
+   rest are gone, and goes out in its place while the bar says why. */
+export interface Heap {
+  /** This one is saved. `eaten` runs when WAKA has it. */
+  take: (file: File, eaten: () => void) => void;
+  /** Nothing more is coming, or home is not on the screen any more. */
+  clear: () => void;
+}
+/** The most that are drawn: the ones under them are a heap already. */
+const LAID = 12;
+/** One catch, whole; and the least between two when many wait for their turn. */
+const TURN_MS = 860, HURRY_MS = 320, GOES_OUT_MS = 900;
+export function layHeap(files: File[], letGo: { x: number; y: number }, waka: Taker): Heap {
+  const heap = document.createElement("div"), pieces = new Map<File, { card: HTMLElement; thing: HTMLCanvasElement }>(), still = prefersStillness();
+  heap.className = "waka-heap"; heap.setAttribute("aria-hidden", "true");
+  const urls: string[] = [], timers: number[] = [], untold = new Set<() => void>();
+  const body = waka.at(), near = body ? body.size * 1.15 : 0;
+  /* beside WAKA, never on it: it has to be seen to come for them */
+  const aside = body && Math.abs(letGo.x - body.x) < near && Math.abs(letGo.y - body.y) < near ? body.x + (letGo.x < body.x ? -near : near) : letGo.x;
+  const within = (value: number, most: number) => Math.min(most - 110, Math.max(110, value));
+  heap.style.left = `${within(aside, window.innerWidth)}px`; heap.style.top = `${within(letGo.y, window.innerHeight)}px`;
+  /* the first picked lies on top, and the heap falls the same way every time */
+  files.slice(0, LAID).map((file, k) => ({ file, k })).reverse().forEach(({ file, k }) => {
+    const card = document.createElement("span"), piece = { card, thing: smallPaper(file.name || " ") };
+    card.style.setProperty("--turn", `${((k * 47) % 27) - 13}deg`);
+    card.style.setProperty("--x", `${((k * 61) % 97) - 48}px`); card.style.setProperty("--y", `${((k * 37) % 61) - 30}px`);
+    if (file.type.startsWith("image/")) {
+      const image = document.createElement("img"), url = URL.createObjectURL(file);
+      urls.push(url); image.src = url;
+      image.onload = () => { piece.thing = smallPicture(image); };
+      image.onerror = () => { image.remove(); card.append(piece.thing); };
+      card.append(image);
+    } else card.append(piece.thing);
+    heap.append(card); pieces.set(file, piece);
+  });
+  document.body.append(heap);
+  /* nothing is said over a thing being caught: the bubble stands where it is caught */
+  const home = document.querySelector(".jar");
+  home?.setAttribute("data-heap", "");
+  let over = false, freeAt = 0, waiting = 0;
+  const end = () => {
+    if (over) return;
+    over = true; home?.removeAttribute("data-heap"); timers.forEach(id => window.clearTimeout(id));
+    untold.forEach(tell => tell()); heap.remove(); urls.forEach(url => URL.revokeObjectURL(url));
+  };
+  const goes = (file: File, eaten: () => void) => {
+    const piece = pieces.get(file), at = waka.at();
+    pieces.delete(file);
+    if (!piece || !at || still) { piece?.card.remove(); eaten(); return; }
+    const { card, thing } = piece, picture = file.type.startsWith("image/"), times = catchTimes(picture, true);
+    const from = heap.getBoundingClientRect(), small = Number(thing.dataset.wide) * at.size / (card.offsetWidth || 1);
+    card.style.zIndex = "1";
+    waka.take(thing, { picture, short: true, quiet: false });
+    card.animate([{ transform: `translate(${Math.round(at.x - from.left)}px, ${Math.round(at.y + CAUGHT_AT * at.size - from.top)}px) scale(${small.toFixed(3)})` }],
+      { duration: times.caught, easing: "cubic-bezier(0.5, 0, 0.75, 0.4)", fill: "forwards" }).finished.then(() => card.remove(), () => card.remove());
+    timers.push(window.setTimeout(eaten, times.taken));
+  };
+  return {
+    take(file, eaten) {
+      if (over) { eaten(); return; }
+      const tell = () => { if (untold.delete(tell)) eaten(); };
+      untold.add(tell);
+      const now = performance.now(), wait = Math.max(0, freeAt - now);
+      waiting = wait ? waiting + 1 : 0;
+      freeAt = now + wait + Math.max(HURRY_MS, TURN_MS - 90 * waiting);
+      timers.push(window.setTimeout(() => goes(file, tell), wait));
+    },
+    clear() {
+      if (over) return;
+      if (!pieces.size || untold.size || still) { end(); return; }
+      home?.removeAttribute("data-heap"); heap.setAttribute("data-left", ""); timers.push(window.setTimeout(end, GOES_OUT_MS));
+    },
+  };
+}
+
 /** When it looks over the top of its bubble, in ms from the no (`gesture.ts`, "hide"). */
 const PEEKS = 880, DOWN = 2060;
 /** ITS HANDS, ON THE EDGE OF THE BUBBLE IT LOOKS OVER. The bubble is the

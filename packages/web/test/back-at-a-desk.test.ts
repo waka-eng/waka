@@ -8,13 +8,15 @@ import { expect, it } from "vitest";
 
 const css = readFileSync(new URL("../src/styles/claims.css", import.meta.url), "utf8");
 
-it("puts one way back at the top, outside each page's own column, in any window wider than a tablet's", () => {
+it("puts one way back at the top, in one place on every page, in any window wider than a tablet's", () => {
   const at = css.indexOf("AT A DESK THE WAY BACK STANDS BESIDE THE TITLE");
   const desk = css.slice(css.indexOf("@media (min-width: 900px)", at));
   expect(at).toBeGreaterThan(0);
   for (const place of [".waka-surface-foot > .waka-bar-line > .waka-back", "> .chat-back-now", ".waka-home-bar-back"]) expect(desk).toContain(place);
-  expect(desk).toMatch(/position: fixed;[^}]*top: var\(--sp-16\);[^}]*var\(--back-column, var\(--bar-width\)\)/);
-  /* The saves list is wider than the bar, so its own edge is the one used, and
-     in a window with no room beside it the list gives the room up. */
-  expect(desk).toMatch(/\.waka-days-card \{ --back-gutter: [^;]+; --back-column: min\(var\(--wide\), 100vw - 2 \* var\(--back-gutter\)\); --days-gutter: max\(var\(--back-gutter\)/);
+  expect(desk).toMatch(/position: fixed;[^}]*top: var\(--sp-16\);[^}]*left: var\(--back-edge\);/);
+  /* The place is worked out once, and no page says otherwise. */
+  expect(css.match(/--back-edge:/g)).toHaveLength(1);
+  expect(css).not.toContain("--back-column");
+  /* In a window with no room beside the saves list, the list gives the room up. */
+  expect(desk).toMatch(/\.waka-days-card \{ --back-gutter: [^;]+; --days-gutter: max\(var\(--back-gutter\)/);
 });
