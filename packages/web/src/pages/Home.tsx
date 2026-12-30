@@ -186,7 +186,7 @@ import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkO
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchAnotherHunch, fetchHunch, type ApiHunch } from '../lib/api';
-import { asksForAnother, hadItsDays, newestGuess, putRight as guessPutRight, saidYesterday, stoodHere, useGuess, useStood } from '../lib/guess-turns';
+import { asksForAnother, guessOf, hadItsDays, newestGuess, putRight as guessPutRight, saidYesterday, stoodHere, useGuess, useStood } from '../lib/guess-turns';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
@@ -213,7 +213,7 @@ import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
-import { type SavedMoment, LINE_STAY_MS, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
+import { type SavedMoment, KEPT_STAY_MS, LINE_STAY_MS, readFor, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
 import { keptKey, useKeptLines, type KeptKey } from "../lib/kept-lines";
 import { PairToFind } from "../components/PairToFind";
 import { usePairToFind } from "../lib/pair-to-find";
@@ -1254,6 +1254,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
   /** What the bubble says is of a save of theirs, over a line that is one press away. */
   const overLine = useRef(false);
+  /** The saves "Saved" is about, until something answers them or they go on. */
+  const savesAnswered = useRef<ReadonlySet<string> | null>(null);
   /** Counts the saves said, so each "Saved" has its own stay. What follows it is `lib/kept-lines`. */
   const [keptSaves, setKeptSaves] = useState(0);
   type CompanionPrompt = 'reading' | 'broadcast' | 'back' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'last-night' | 'refused' | `line:${string}` | `near:${string}`;
@@ -1967,7 +1969,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [claimsWaiting, setClaimQueue] = useState<ApiClaim[]>([]);
   const [heardHunch, setHunch] = useState<ApiHunch | null>(null);
   /* Which of the guesses that still hold is said (`guess-turns`). One they said no to is not said again, and the next one takes its place. */
-  const hunch = useGuess(heardHunch, { visit: homeVisit, scope: storageScope?.profileId ?? null, presses: presses.current, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
+  /** The guess that came by itself in place of "Saved" (`savesAnswered`), and the press it stands until. */
+  const [guessAnswers, setGuessAnswers] = useState<{ id: string; presses: number } | null>(null);
+  const hunch = useGuess(heardHunch, { answers: guessAnswers?.presses === presses.current ? guessAnswers.id : null, visit: homeVisit, scope: storageScope?.profileId ?? null, presses: presses.current, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
   /** The first ask for a hunch has answered (or failed): until then the day
       one ask does not stand in a place a hunch may be about to take. */
   const [hunchAsked, setHunchAsked] = useState(false);
@@ -2731,7 +2735,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      it opens is still looking at it, and so is saying what is closer: swapped
      there, "Not quite" went from the page, or answered another guess. */
   const guessRead = useRef(false), guessedAt = useRef(0), questionFirst = useRef(false), firstGuess = useRef(false);
-  const nextGuess = useRef<ApiHunch | null>(null);
+  const nextGuess = useRef<ApiHunch | null>(null), [, nextGuessCame] = useState<ApiHunch | null>(null);
   guessRead.current = hunch !== null && !lead && (hunchStep?.phase === 'asking' || hunchStep === null && guessedAt.current === presses.current);
   /* Nor is a question that stands where the first line would. */
   questionFirst.current = !lead && !hunch && !stillDays && (asksFirst || companionPrompt === 'reading' && (askedPrinciple !== null || claimQueue.some(claim => claim.status === 'emerging'))) && guessedAt.current === presses.current;
@@ -2771,7 +2775,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
         return more ? fetchAnotherHunch({ profile: hunchProfile }).then(another => another ?? heard, () => heard) : heard;
       }).then(next => {
         if (run !== hunchPolls.current) return;
-        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current || questionFirst.current && opened.current.done) { nextGuess.current = next; firstGuess.current = hunchRef.current === null; } else { nextGuess.current = null; setHunch(next); setHunchStep(null); } return; }
+        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current || questionFirst.current && opened.current.done) { nextGuess.current = next; nextGuessCame(next); firstGuess.current = hunchRef.current === null; } else { nextGuess.current = null; setHunch(next); setHunchStep(null); } return; }
         if (!next && notId === null) setHunch(null);
         again();
       }).catch(again).finally(() => setHunchAsked(true));
@@ -2831,7 +2835,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (savedCount === 0) { countSeen.current = 0; return; }
     const grew = countSeen.current !== null && savedCount > countSeen.current;
     countSeen.current = savedCount;
-    pollHunch(newestHunch.current, grew || hunchRef.current ? 12 : 1);
+    /* A minute after a save (2026-12-30): the server waits twenty seconds for the next one before it writes, and at half
+       a minute the asking stopped with the guess seconds away. */
+    pollHunch(newestHunch.current, grew ? 24 : hunchRef.current ? 12 : 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hunchProfile, savedCount, Boolean(lead)]);
   const hunchRef = useRef(hunch); hunchRef.current = hunch;
@@ -6206,6 +6212,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (initiated) { setShareArrived(false); shareTaken.current(); shareTaken.current = () => undefined; }
         if (initiated && closeAfterSave.current) { closeAfterSave.current = false; window.setTimeout(() => window.close(), 1700); }
         if(initiated)savedHere.current();
+        if(initiated)savesAnswered.current=new Set([made.id]);
         if(initiated&&memoryScope)keptRef.current.put({owner:`${memoryScope.accountId}:${memoryScope.profileId}`,id:made.id,text:displayText,own:made.text,attachments:detail.attachments});
         viewNavigationRef.current.closeComposer();
       } };
@@ -6534,12 +6541,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setImportNotice(said);
     importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_ALL_IN_MS));
   };
+  /** What came in out of the line since home last spoke of it. */
+  const cameIn = useRef(new Set<string>());
   const arrived = useRef<(news: OutboxNews) => void>(() => {});
   arrived.current = news => {
     if (news.scope.accountId !== storageScope?.accountId || news.scope.profileId !== storageScope.profileId) return;
     const quiet = !mouthOpen && !reviewing && (!charSay || overLine.current);
     /* MANY BROUGHT IN ARE ONE ACT (2026-12-29): the rest are there without a
        light or a word each, and the last rises and is spoken of for all. */
+    if (news.kind === 'landed') cameIn.current.add(news.made.id);
     if (news.kind === 'landed' && news.among) { if (news.among === 'behind') landImported(news.made); else void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     if (news.kind === 'landed') { if (saysWaiting && weekOutboxWaiting(news.scope) <= 1) setCharSay(say('worldSavedAfterWait')); void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     if (news.kind === 'added') { if (quiet) setCharSay(storageScope && !networkGone && !weekOutboxWaiting(storageScope, true) ? say('worldImportBringing') : waitLine); return; }
@@ -6550,7 +6560,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       /* Nobody pressed the line that stands away: this one is a dot behind it. Over the word that it waits, it is what came of it. */
       /* SAID ONCE, WHEN ALL OF IT IS IN (2026-12-30): where it was said to wait, else over the bar. */
       const more = Boolean(storageScope && weekOutboxWaiting(storageScope, !news.among));
-      if (more || !saysWaiting && !saysIn && (kept.holds() || !quiet || !charSayRef.current && (lead || hunch || promptLines.length > 1))) { kept.join(line); if (!more) saysOverBar([news.among ? 'worldBubbleKept' : 'worldSavedAfterWait']); return; }
+      if (more || !saysWaiting && !saysIn && (kept.holds() || !quiet || !charSayRef.current && (lead || hunch || promptLines.length > 1))) { kept.join(line); if (!more) cameIn.current.clear(); if (!more) saysOverBar([news.among ? 'worldBubbleKept' : 'worldSavedAfterWait']); return; }
+      savesAnswered.current = new Set([...cameIn.current, made.id]); cameIn.current.clear();
       kept.put(line); setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
     }, prefersStillness() ? 0 : IMPORT_FLIGHT_MS));
   };
@@ -6601,12 +6612,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* ANSWERED WHERE ANY SAVE IS (2026-12-30): ten pictures were met with three lights, and with no word
        that they were in. The words stand from the choosing to the last of them, or until a press. */
     if (!reviewingRef.current) setCharSay(say('worldImportBringing'));
-    const flights: Promise<void>[] = [], first = noneSavedRef.current, guessedBefore = hunchRef.current?.id;
+    const flights: Promise<void>[] = [], first = noneSavedRef.current, guessedBefore = hunchRef.current?.id, brought = new Set<string>();
     let newest: ApiInspiration | null = null;
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, fromMoment,
       /* A picture the network would not take waits as any save does. */
       onUnsent: async save => { await enqueueWeekSaves(storageScope, [save], null); outboxTryFailed(storageScope); }, onLanded: (made, from) => {
-      newest = made;
+      newest = made; brought.add(made.id);
       flights.push(takenByWaka(made, from, () => controller.signal.aborted));
     } }).then(async ({ landed, leftOut, capacity }) => {
       await Promise.all(flights);
@@ -6624,6 +6635,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const saysSaved = () => {
         if (!made || !memoryScope) return;
         const detail = toInspirationDetail(made);
+        savesAnswered.current = brought;
         kept.put({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments });
         setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
       };
@@ -7692,6 +7704,32 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setPromptChoice(promptChoiceRef.current);
     setCharSay('');
   }, [newestStands, charSay, promptScope, say, setCharSay]);
+  /* ═══ WHAT IS MADE FROM THE SAVE IS THE ANSWER TO IT (2026-12-30) ═══ A guess that rests on what
+     they just saved comes by itself in place of "Saved", as the save's own line does: behind a press
+     nobody told them about, the first minute ended at "Saved". One about earlier saves waits. The
+     save's own line goes first, for as long as an earlier save is looked for (`KEPT_STAY_MS`). Not over
+     words of pain, and not once they pressed on or began another note. */
+  const savedStands = useRef({ of: '', at: 0, since: 0 }), standsOf = kept.newest ? `${kept.newest.beat}:${kept.newest.done}` : '';
+  if (savedStands.current.of !== standsOf) savedStands.current = { of: standsOf, at: Date.now(), since: savedStands.current.of.split(':')[0] === standsOf.split(':')[0] ? savedStands.current.since : Date.now() };
+  useEffect(() => { if (mouthOpen) savesAnswered.current = null; }, [mouthOpen]);
+  const waitingGuess = nextGuess.current;
+  useEffect(() => {
+    const saves = savesAnswered.current, line = kept.newest;
+    if (!saves || !line || charSay !== say('worldBubbleKept') || lead || stillDays || hunchStep || notQuite || mouthOpen || atWall.kind !== 'self') return undefined;
+    if (line.quiet || isHard(line.own) || line.moment && line.moment.kind !== 'looking') return undefined;
+    const heard = guessOf(waitingGuess, saves) ? waitingGuess : heardHunch, guess = guessOf(heard, saves);
+    if (!guess || isTheSameSentence(guess.body, refusedWords)) return undefined;
+    const { at, since } = savedStands.current;
+    const timer = window.setTimeout(() => {
+      if (savesAnswered.current !== saves || charSayRef.current !== say('worldBubbleKept') || dissolveTimer.current !== null) return;
+      savesAnswered.current = null;
+      if (heard === nextGuess.current) { nextGuess.current = null; setHunch(heard); }
+      setGuessAnswers({ id: guess.id, presses: presses.current });
+      stays.placed(); promptChoiceRef.current = { scope: promptScope, kind: 'reading' }; setPromptChoice(promptChoiceRef.current);
+      setCharSay('');
+    }, Math.max(0, line.done ? at + readFor(null) - Date.now() : since + KEPT_STAY_MS - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [waitingGuess, heardHunch, kept.newest, charSay, keptSaves, lead, stillDays, hunchStep, notQuite, mouthOpen, atWall.kind, refusedWords, promptScope, say, setCharSay, stays]);
   /* COME BACK TO, WHAT IS SAID IS ASKED ABOUT AGAIN: a reader may have judged one of them since. */
   useEffect(() => {
     const look = () => { if (document.visibilityState === 'visible') kept.look(); };

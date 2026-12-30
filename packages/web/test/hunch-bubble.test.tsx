@@ -12,7 +12,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (two saves and no reading yet), `lib/api` (the verbs a mounted
- * world asks for on boot, and `fetchHunch` / `answerHunch`, the hunch's read
+ * world asks for on boot, `fetchSaveReaction`, what is said of a save, and `fetchHunch` / `answerHunch`, the hunch's read
  * and its one write, and the patterns that wait to be asked about), `lib/auth-context` (a signed-in owner) and the canvas
  * (`helpers/canvas-stub`). The page, the bar and the bubble are the shipped ones.
  * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
@@ -20,10 +20,10 @@
 import { actName, underWaka, wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { answerHunch, fetchAnotherHunch, fetchHunch, listClaims } from '../src/lib/api';
+import { answerHunch, fetchAnotherHunch, fetchHunch, fetchSaveReaction, listClaims } from '../src/lib/api';
 import { lineMark } from '../src/lib/line-mark';
 import { openingDay } from '../src/lib/opening-day';
 import { heardResting } from '../src/lib/resting';
@@ -36,7 +36,7 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
 const HUNCH = vi.hoisted(() => ({ now: { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' as const } as { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks?: string[] } | null }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-  fetchHunch: vi.fn(async () => HUNCH.now), listClaims: vi.fn(async () => ({ claims: [], more: false })),
+  fetchSaveReaction: vi.fn(async () => ({ phase: 'none' })), fetchHunch: vi.fn(async () => HUNCH.now), listClaims: vi.fn(async () => ({ claims: [], more: false })),
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
     visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
@@ -183,9 +183,74 @@ it('shows the hunch that lands a few seconds after a save', async () => {
   await settle(3000); // the job writes while "Saved" stands (its 20 seconds)
   expect(vi.mocked(fetchHunch).mock.calls.length, 'nothing asked again after the save').toBeGreaterThan(2);
   await settle(3000);
-  /* REPLACES "once Saved has passed" (2026-12-30): "Saved" stands until they press, and the guess is what a press goes to. */
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
+  /* It is made from that save, so it comes by itself in place of "Saved" (2026-12-30). */
   expect(bubble(), 'the hunch written after the save never showed').toContain('You keep fixing things by hand. Am I close?');
+});
+
+/* WHAT IS MADE FROM THE SAVE THEY JUST MADE ANSWERS IT (2026-12-30): on January 10 the first minute is one save and
+   what WAKA says of it, and behind a press nobody told them about it was lost. What is about earlier saves waits. */
+describe('a guess after a save whose own line did not come', () => {
+  const press = () => act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
+  const saves = async (words = 'The river again.') => {
+    await pressHomeBar(world!.container, 'New inspiration'); await settle();
+    const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    await settle(); await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click()); await settle(20);
+  };
+  const OF_IT = { id: 'h9', body: 'You go back to the water when it is loud.', inspirationIds: ['new-save'], status: 'pending' as const };
+  const OLD = { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' as const };
+  const lands = (row: typeof OF_IT, more: object = {}) => { HUNCH.now = { ...row, newest: row.id, others: [], ...more } as never; };
+  const kept = FACTS.inspirations;
+  beforeEach(() => { vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' }); });
+  afterEach(() => { FACTS.inspirations = kept; });
+
+  it('the very first save: it comes by itself, once "Saved" could be read, and stays', async () => {
+    FACTS.inspirations = []; HUNCH.now = null; world = await mountWorld(FACTS); await settle();
+    await saves(); expect(bubble()).toContain('put it in here'); lands(OF_IT);
+    await settle(1_000); expect(bubble(), 'it waits behind a press').toContain(OF_IT.body);
+    await settle(3_000); expect(bubble()).toContain(OF_IT.body);
+  });
+  it('a later save, with an older guess standing: the one that rests on it comes, whichever home would say first', async () => {
+    world = await mountWorld(FACTS); await settle(); expect(bubble()).toContain('Two of your saves');
+    await saves(); expect(bubble()).not.toContain('Two of your saves');
+    lands(OF_IT, { others: [{ ...OLD, reaction: { kind: 'me', at: new Date().toISOString(), days: [] } }] });
+    await settle(1_000); expect(bubble()).toContain(OF_IT.body);
+  });
+  it('it comes though it took the server most of a minute', async () => {
+    FACTS.inspirations = []; HUNCH.now = null; world = await mountWorld(FACTS); await settle(); await saves();
+    await settle(5_000); expect(bubble()).toContain('put it in here'); lands(OF_IT);
+    await settle(1_000); expect(bubble()).toContain(OF_IT.body);
+  });
+  it('one that does not rest on it waits for a press', async () => {
+    world = await mountWorld(FACTS); await settle(); await saves();
+    lands({ ...OF_IT, inspirationIds: ['quit'] });
+    await settle(3_000); expect(bubble()).toContain('put it in here');
+    await press(); await settle(); expect(bubble()).not.toContain('put it in here');
+  });
+  it('not once they pressed on, nor over a note they began since', async () => {
+    world = await mountWorld(FACTS); await settle(); await saves(); await press(); await settle();
+    lands(OF_IT); await settle(1_000); expect(bubble()).toContain('Two of your saves');
+    world.unmount(); HUNCH.now = OLD; world = await mountWorld(FACTS); await settle(); await saves();
+    await pressHomeBar(world.container, 'New inspiration'); await settle(); lands(OF_IT); await settle(1_000);
+    await closeOverlay(world.container); await settle(1_000); expect(bubble()).toContain('Two of your saves');
+  });
+  it('the line of the save itself goes first, and a guess waits for it', async () => {
+    vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'pending', candidates: [] });
+    world = await mountWorld(FACTS); await settle(); await saves(); lands(OF_IT);
+    /* a drawn frame is seconds of the clock here, so only the waits are let by */
+    const passes = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    for (let turn = 0; turn < 10; turn += 1) await passes(500);
+    expect(vi.mocked(fetchHunch).mock.results.length).toBeGreaterThan(2); expect(bubble()).not.toContain(OF_IT.body);
+    vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought: 'A river does not repeat itself.', ask: null });
+    for (let turn = 0; turn < 10; turn += 1) await passes(500);
+    await settle(); expect(bubble()).toContain('A river does not repeat itself.');
+    await settle(3_000); expect(bubble(), 'a second answer over the first').toContain('A river does not repeat itself.');
+  });
+  it('nor over words of pain', async () => {
+    vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none', still: true } as never);
+    world = await mountWorld(FACTS); await settle(); await saves(); lands(OF_IT); await settle(2_000);
+    expect(bubble()).not.toContain(OF_IT.body);
+  });
 });
 
 /* 2026-12-28: a newer guess waits while one is being read, and is there the next
