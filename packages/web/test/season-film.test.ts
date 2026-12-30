@@ -21,7 +21,7 @@ describe("what is in the film", () => {
   it("is what they pressed and nothing else: a heading where the kind changes, short to long, the last scene at the end", () => {
     expect(words(picked("ecba"))).toEqual(["서이의 겨울", "폐장 후", "나온 곳", "빈 강의실", "마감 십 분 전 수영장", "나온 말", "사람 막 나간 데가 좋다", "서이의 겨울, 끝나고 나오는 장면", "밤 열한 시에 여는 꽃집"]);
   });
-  it("is nothing while no last scene was picked, and the glass alone where nothing goes by", () => {
+  it("is nothing while no last scene was picked, and the last shot alone where nothing goes by", () => {
     expect(filmScript(found, NOTHING_PICKED, "서이", "ko-KR")).toBeNull();
     expect(filmScript(found, picked("ab", null), "서이", "ko-KR")).toBeNull();
     expect(words(picked(""))).toEqual(["서이의 겨울", "밤 열한 시에 여는 꽃집"]);

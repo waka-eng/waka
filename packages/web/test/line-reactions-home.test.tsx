@@ -8,14 +8,15 @@
  * `lib/api/principles` (none, so nothing stands before the line), `lib/auth-context` (a
  * signed-in owner), the canvas (`helpers/canvas-stub`), `components/ConversationPanel` (a
  * stand-in that records what home hands the chat), and `lib/api/top-of-mind`, for the one
- * request a press makes, so that one that fails can be held here, and `useBroadcastFeed` of
+ * request a press makes, so that one that fails can be held here, and `lib/api/still` (whether home may ask), and `useBroadcastFeed` of
  * `lib/use-together-door` (what somebody shared, which stands over the line; what is set
  * aside is the real one). The rules of a press are `line-reactions.test.tsx`; jsdom lays nothing out, so which of the two places
  * the five stand in is in the pictures.
  */
 import { act } from 'react';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
-import { forgetStill, markStill } from '../src/lib/still-days';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noteTried, forgetChatSubjects } from '../src/lib/chat-subjects';
+import { forgetStill, wordsChanged } from '../src/lib/still-days';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 
@@ -24,7 +25,7 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'founders', text: 'The founders who gave up their evenings to answer at 2am were the ones I trusted', daysAgo: 9 },
   { id: 'other', text: 'Something unrelated.', daysAgo: 30 },
 ] }));
-const STATE = vi.hoisted(() => ({ reading: true, hunch: null as null | { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks?: string[]; chatId?: string | null }, opener: null as unknown, shared: [] as unknown[] }));
+const STATE = vi.hoisted(() => ({ reading: true, hunch: null as null | { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks?: string[]; chatId?: string | null }, reaction: null as null | Record<string, unknown>, second: null as null | string, opener: null as unknown, talk: null as string | null, close: null as null | (() => void), shared: [] as unknown[] }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadSignals: async () => [{ id: 'sig', inspirationIds: ['six', 'founders'], statement: 'Evenings', status: 'active',
     confidence: 60, evidenceCount: 2, lastEvidenceMs: Date.now(), createdMs: Date.now(), locked: false, unsupported: false }],
@@ -35,7 +36,9 @@ vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof impor
     asks: ['What would one more free evening change?'], groundSaves: [
       { inspirationId: 'six', preview: 'I want evenings where nobody needs me after six', quote: null, attachments: [], savedAt: '2026-12-26T10:00:00.000Z', lit: [{ start: 7, end: 15, text: 'evenings' }], litFrom: 'overlap' },
       { inspirationId: 'founders', preview: 'The founders who gave up their evenings to answer at 2am were the ones I trusted', quote: null, attachments: [], savedAt: '2026-12-18T10:00:00.000Z', lit: [{ start: 31, end: 39, text: 'evenings' }], litFrom: 'overlap' },
-    ] }] }) : null,
+    ], reaction: STATE.reaction },
+    ...(STATE.second ? [{ id: 'second', type: 'pattern', body: STATE.second, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder: 1, citedSignals: [], createdMs: Date.now(), asks: [], groundSaves: [] }] : []),
+  ] }) : null,
 }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
@@ -46,12 +49,13 @@ vi.mock('../src/lib/auth-context', async (original) => {
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
 });
-vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: { opener?: unknown }) => { STATE.opener = props.opener ?? null; return <main className="chat-page" />; } }));
+vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: { opener?: unknown; id?: string | null; onClose?: () => void }) => { STATE.opener = props.opener ?? null; STATE.talk = props.id ?? null; STATE.close = props.onClose ?? null; return <main className="chat-page" />; } }));
 
 vi.mock('../src/lib/use-together-door', async original => ({ ...await original<typeof import('../src/lib/use-together-door')>(),
   useBroadcastFeed: () => ({ shared: STATE.shared, archived: [], settled: true, refresh: () => undefined, markSavedLocally: () => undefined, markArchivedLocally: () => undefined }) }));
 
-const API = vi.hoisted(() => ({ react: vi.fn() }));
+const API = vi.hoisted(() => ({ react: vi.fn(), still: vi.fn(async (_profile: string) => false) }));
+vi.mock('../src/lib/api/still', () => ({ fetchStill: API.still }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: API.react, reportReactionDay: async () => undefined, fetchPastThoughts: async () => ({ thoughts: [], next: null }) }));
 
 let world: MountedWorld | undefined;
@@ -59,7 +63,7 @@ const hadAnimate = 'animate' in Element.prototype;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   if (!hadAnimate) (Element.prototype as unknown as { animate: () => void }).animate = () => undefined; });
 afterAll(() => { if (!hadAnimate) delete (Element.prototype as unknown as { animate?: unknown }).animate; });
-beforeEach(() => { localStorage.clear(); STATE.reading = true; STATE.hunch = null; STATE.opener = null; STATE.shared = []; API.react.mockReset().mockImplementation(async (_id: string, _line: string, kind: string | null) => kind && { kind, at: new Date().toISOString(), days: [] }); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+beforeEach(() => { localStorage.clear(); forgetStill(); API.still.mockReset().mockResolvedValue(false); STATE.reading = true; STATE.hunch = null; STATE.reaction = null; STATE.second = null; forgetChatSubjects(); STATE.opener = null; STATE.shared = []; API.react.mockReset().mockImplementation(async (_id: string, _line: string, kind: string | null) => kind && { kind, at: new Date(Date.now()).toISOString(), days: [] }); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 
@@ -88,17 +92,108 @@ it('🔥: the row is one small thing to do, and only a press of it begins a chat
   await press(row()); await settle(2);
   expect(STATE.opener).toMatchObject({ say: 'Help me pick one small thing I can do today with this thought.', selection: { source: { kind: 'top_of_mind_entry', id: 'entry' } } });
 });
-it('🔥 pressed, and then they wrote of not going on: the thought stands with nothing under it, and nothing to press', async () => {
-  onTestFinished(forgetStill);
-  world = await mountWorld(FACTS); await settle(); await feel('try'); expect(row().textContent).toBe('Pick one thing for today');
-  await act(async () => { markStill(VIEWER_ID); }); await settle(1);
-  expect(line()).toBe(LINE); expect(all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open')).toHaveLength(0);
+const TRY = 'Help me pick one small thing I can do today with this thought.', DAY = 86_400_000;
+const talk = (at: number, ...said: string[]) => ({ id: 'talk-1', createdAt: new Date(at).toISOString(), opening: { available: true, ask: LINE }, messages: said.map(content => ({ role: 'user', content })) }) as never;
+it('🔥, and they chose: the row says what, and opens that talk and no other (2026-12-30)', async () => {
+  world = await mountWorld(FACTS); await settle();
+  const back = async () => { await act(async () => STATE.close!()); await settle(6); };
+  await feel('try'); await press(row()); await settle(2);
+  noteTried(VIEWER_ID, talk(Date.now(), TRY)); await back();
+  expect(row().textContent, 'nothing chosen yet, and still the one talk').toBe('Keep talking');
+  STATE.opener = null; await press(row()); await settle(2);
+  expect(STATE.talk).toBe('talk-1'); expect(STATE.opener, 'a second chat was begun').toBeNull();
+  noteTried(VIEWER_ID, talk(Date.now(), TRY, 'ok', 'Phone off at nine')); await back();
+  expect(row().textContent).toBe('Today: Phone off at nine'); expect(row().dataset.invites).toBe('chat');
 });
-it('and with no thought yet WAKA is simply there: no early question, no screenshots asked for', async () => {
-  onTestFinished(forgetStill); STATE.reading = false; STATE.hunch = { id: 'h', body: 'Do you want the evening back?', inspirationIds: ['six'], status: 'pending' };
-  world = await mountWorld(FACTS); await settle(); expect(all('.jar-char-bubble')).not.toHaveLength(0);
-  await act(async () => { markStill(VIEWER_ID); }); await settle(1);
-  expect(all('.jar-char-bubble')).toHaveLength(0);
+it('🔥 of another phone is the same row; the next day the row is gone and the 🔥 is not', async () => {
+  world = await mountWorld(FACTS); const now = Date.now(); world.unmount();
+  STATE.reaction = { kind: 'try', at: new Date(now).toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } };
+  world = await mountWorld(FACTS); await settle();
+  expect(row().textContent).toBe('Today: Phone off at nine');
+  world.unmount(); STATE.reaction = { ...STATE.reaction, at: new Date(now - DAY).toISOString() };
+  world = await mountWorld(FACTS); await settle();
+  expect(row().textContent).toBe('See where this came from'); expect(mark()!.dataset.felt).toBe('try');
+  await press(mark()!); await feel('try');
+  expect(row().textContent, 'pressed anew').toBe('Pick one thing for today');
+});
+it('the one behind the first is felt by the same five, and what was pressed stays with it', async () => {
+  STATE.second = 'You keep a door open and call it rest.';
+  world = await mountWorld(FACTS); await settle();
+  await feel('moved');
+  await press(all('.jar-char-line-go')[1]!); await settle(4);
+  expect(line()).toBe(STATE.second); expect(mark(), 'the first one’s').toBeUndefined(); expect(five()).toHaveLength(5); expect(says()).toBe('');
+  await feel('try');
+  expect(API.react).toHaveBeenLastCalledWith('second', STATE.second, 'try', []);
+  expect(mark()!.dataset.felt).toBe('try'); expect(row().textContent).toBe('Pick one thing for today');
+  await press(all('.jar-char-line-go')[0]!); await settle(4);
+  expect(line()).toBe(LINE); expect(mark()!.dataset.felt).toBe('moved'); expect(row().textContent).toBe('See where this came from');
+});
+it('the early guess is felt by the same five, and one they said no to is not said again', async () => {
+  STATE.reading = false; STATE.hunch = { id: 'guess-1', body: 'You trust whoever gives up an evening.', inspirationIds: ['six', 'founders'], status: 'pending' };
+  world = await mountWorld(FACTS); await settle();
+  expect(line()).toBe(STATE.hunch.body); expect(five()).toHaveLength(5);
+  await feel('try');
+  expect(API.react).toHaveBeenLastCalledWith('guess-1', STATE.hunch.body, 'try', []);
+  expect(row().textContent).toBe('Pick one thing for today');
+  await press(row()); await settle(2);
+  expect(STATE.opener).toMatchObject({ say: TRY, selection: { source: { kind: 'inspiration', id: 'six', hunch: 'guess-1' } } });
+  world.unmount(); STATE.opener = null;
+  world = await mountWorld(FACTS); await settle();
+  await feel('no'); expect(line()).toBe(STATE.hunch.body);
+  await press(row()); await settle(2); await act(async () => { document.querySelector('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3);
+  expect(line()).not.toBe(STATE.hunch.body);
+});
+/* THEY SAID THAT THEY DO NOT WANT TO LIVE (`lib/still-days`): only the server says so, and never why. */
+describe('that day and the next', () => {
+  const HERE = 'I’m here.', asks = () => all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open, .jar-char-line-go');
+  const back = async () => { await act(async () => STATE.close!()); await settle(4); };
+  const newChat = async () => { STATE.opener = null; await press(all('.waka-home-bar-chat')[0]!); await settle(2); };
+  it('the thought may stand, and WAKA says that it is here; not one of the five, no row, not what they chose for today', async () => {
+    STATE.second = 'You keep a door open and call it rest.';
+    STATE.reaction = { kind: 'try', at: new Date().toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } };
+    world = await mountWorld(FACTS); await settle(); expect(world.container.textContent).toContain('Today: Phone off at nine'); world.unmount();
+    API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: true }); await settle();
+    expect(line()).toBe(LINE); expect(says()).toBe(HERE); expect(asks()).toHaveLength(0); expect(world.container.textContent).not.toContain('Phone off');
+  });
+  it('and where no thought may stand, that is all it says', async () => {
+    STATE.reading = false; STATE.hunch = { id: 'h', body: 'Do you want the evening back?', inspirationIds: ['six'], status: 'pending' }; API.still.mockResolvedValue(true);
+    world = await mountWorld(FACTS, { still: true }); await settle();
+    expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]); expect(asks()).toHaveLength(0);
+  });
+  it('an early thought is not to be pressed either', async () => {
+    STATE.reading = false; STATE.hunch = { id: 'h', body: 'You trust whoever gives up an evening.', inspirationIds: ['six'], status: 'pending' }; API.still.mockResolvedValue(true);
+    world = await mountWorld(FACTS, { still: true }); await settle();
+    expect(line()).toBe(STATE.hunch.body); expect(asks()).toHaveLength(0);
+  });
+  it('a new chat opens empty, and nothing is said of why; on any other day it brings the thought', async () => {
+    world = await mountWorld(FACTS); await settle(); await newChat(); expect(STATE.opener).toMatchObject({ ask: LINE }); world.unmount(); await act(async () => { history.replaceState(null, '', '/'); });
+    API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: true }); await settle(); await newChat();
+    expect(STATE.opener).toEqual(expect.objectContaining({ empty: true })); expect(STATE.opener).toMatchObject({ ask: undefined, greets: undefined, selection: undefined, asks: undefined });
+  });
+  it('home asks again when a chat is left, and when words are changed or deleted: it begins, and it lets go', async () => {
+    world = await mountWorld(FACTS); await settle(); expect(asks()).not.toHaveLength(0);
+    await newChat(); API.still.mockResolvedValue(true); await back();
+    expect(says()).toBe(HERE); expect(asks()).toHaveLength(0);
+    API.still.mockResolvedValue(false); await act(async () => { wordsChanged(); }); await settle(2);
+    expect(says()).not.toBe(HERE); expect(five()).toHaveLength(5);
+  });
+  it('not heard yet on this device: the thought stands at once and what asks waits, for two seconds and no longer', async () => {
+    let answer = (_: boolean): void => undefined; API.still.mockImplementation(() => new Promise(done => { answer = done; }));
+    world = await mountWorld(FACTS, { still: null }); await settle(3); expect(line()).toBe(LINE); expect(asks()).toHaveLength(0); expect(says()).not.toBe(HERE);
+    await settle(12); expect(five()).toHaveLength(5);
+    await act(async () => { answer(true); }); await settle(2); expect(five(), 'taken from under them').toHaveLength(5);
+    await newChat(); expect(STATE.opener).toMatchObject({ empty: true }); await back(); expect(says()).toBe(HERE);
+  });
+  it('a no is remembered on the device, and nobody waits again; a yes is not', async () => {
+    world = await mountWorld(FACTS, { still: null }); await settle(); world.unmount(); forgetStill();
+    API.still.mockImplementation(() => new Promise(() => undefined)); world = await mountWorld(FACTS, { still: null }); await settle(3); expect(five()).toHaveLength(5); world.unmount();
+    forgetStill(); API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: null }); await settle();
+    expect(Object.keys(localStorage).filter(key => key.includes('still'))).toEqual([]);
+  });
+  it('a question that failed is asked once more by itself', async () => {
+    API.still.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true);
+    world = await mountWorld(FACTS, { still: null }); await settle(4); expect(API.still).toHaveBeenCalledTimes(2); expect(says()).toBe(HERE);
+  });
 });
 it('🙅: the line stays under their eyes until they leave, and is not said when they come back; taken back first, it is', async () => {
   world = await mountWorld(FACTS); await settle();

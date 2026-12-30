@@ -44,7 +44,7 @@
  * already read for the signed-in profile. Work is capped (`LIT_SCAN_CHARS`).
  */
 import { shortWordsFrom } from './save-reaction-gates.js';
-import { sameEnglish, sameVerb, verbLike } from './shared-verbs.js';
+import { fitsAnything, sameEnglish, sameVerb, verbLike } from './shared-verbs.js';
 
 export interface LitSpan { start: number; end: number; text: string }
 export type LitSource = 'quote' | 'line' | 'overlap';
@@ -240,10 +240,23 @@ function coverOf(displayed: string, token: Token, key: string): LitSpan | null {
 const sameForm = (a: Token, b: Token, plainly = false) => HANGUL.test(a.raw) ? HANGUL.test(b.raw) && sameVerb(a.raw, b.raw) : !HANGUL.test(b.raw) && a.keys.some(one => b.keys.some(other => sameEnglish(one, other, plainly)));
 const wholeOf = (displayed: string, token: Token) => cleanEdges(displayed, token.start, token.end) ? span(displayed, token.start, token.end) : null;
 
+/** NO REASON, NO LIGHT (2026-12-30): a verb that fits any two (만들던, 보여) lights
+    nothing by itself, whoever named it. In a phrase with a word that says something
+    (손으로 만든) it is part of the phrase. */
+const says = (one: LitSpan) => tokens(one.text).some(token => !fitsAnything(token.raw));
+
+/** A counted thing is lit with its number: "네 명이면", never "명이면", which says nothing.
+    한 is left out: in "산책을 한 저녁" it is no number. */
+const NUMBER_BEFORE = /(?:^|[\s“‘"'(])((?:[두세네몇]|\d{1,3}) )$/u;
+function withItsNumber(displayed: string, one: LitSpan): LitSpan {
+  const number = HANGUL.test(one.text.charAt(0)) ? NUMBER_BEFORE.exec(displayed.slice(Math.max(0, one.start - 6), one.start))?.[1] : undefined;
+  return number ? span(displayed, one.start - number.length, one.end) : one;
+}
+
 /** In reading order, with spans that only whitespace separates joined into
     one phrase, and at most `LIT_MAX_SPANS` of them. */
 function settle(displayed: string, spans: LitSpan[]): LitSpan[] {
-  const ordered = [...spans].sort((a, b) => a.start - b.start || b.end - a.end);
+  const ordered = spans.map(one => withItsNumber(displayed, one)).sort((a, b) => a.start - b.start || b.end - a.end);
   const joined: LitSpan[] = [];
   for (const next of ordered) {
     const last = joined[joined.length - 1];
@@ -253,7 +266,7 @@ function settle(displayed: string, spans: LitSpan[]): LitSpan[] {
   }
   /* The longest say the most; shown in reading order. */
   const weight = (one: LitSpan) => hangulCount(one.text) * 2 + latinCount(one.text);
-  return [...joined].sort((a, b) => weight(b) - weight(a) || a.start - b.start).slice(0, LIT_MAX_SPANS).sort((a, b) => a.start - b.start);
+  return joined.filter(says).sort((a, b) => weight(b) - weight(a) || a.start - b.start).slice(0, LIT_MAX_SPANS).sort((a, b) => a.start - b.start);
 }
 
 /* ═══ OVERLAP: CONTENT WORDS BOTH TEXTS HOLD ════════════════════════════ */
@@ -280,15 +293,15 @@ export function overlapSpans(a: string, b: string): { a: LitSpan[]; b: LitSpan[]
     if (same && !shared.has(token.raw)) shared.set(token.raw, { key: token.raw, left: token, right: same });
   }
   const weight = (key: string) => hangulCount(key) * 2 + latinCount(key);
-  const chosen = [...shared.values()].sort((x, y) => weight(y.key) - weight(x.key) || x.left.start - y.left.start).slice(0, LIT_MAX_SPANS * 2);
+  const chosen = [...shared.values()].sort((x, y) => Number(fitsAnything(x.key)) - Number(fitsAnything(y.key)) || weight(y.key) - weight(x.key) || x.left.start - y.left.start).slice(0, LIT_MAX_SPANS * 2);
   const litA: LitSpan[] = [], litB: LitSpan[] = [];
   for (const one of chosen) {
     const verb = !one.right.keys.includes(one.key);
     const inA = verb ? wholeOf(a, one.left) : coverOf(a, one.left, one.key), inB = verb ? wholeOf(b, one.right) : coverOf(b, one.right, one.key);
     if (inA && inB && longEnough(inA.text) && longEnough(inB.text)) { litA.push(inA); litB.push(inB); }
   }
-  if (!litA.length) return none;
-  return { a: settle(a, litA), b: settle(b, litB) };
+  const inA = settle(a, litA), inB = settle(b, litB);
+  return inA.length && inB.length ? { a: inA, b: inB } : none;
 }
 
 /* ═══ LINE: WHAT THE STORED WHY NAMES IN A SAVE ═════════════════════════ */
@@ -368,7 +381,7 @@ export interface LitPair { own: LitSpan[]; earlier: LitSpan[]; from: LitSource |
 export function litPair(own: LitSide, earlier: LitSide, line?: string | null, named?: { own: string; other: string } | null): LitPair {
   /* The words its writer said the line stands on (`line-words.ts`): both, or neither. */
   const a = named && line ? standsSpan(own.displayed, named.own) : null, b = named && line ? standsSpan(earlier.displayed, named.other) : null;
-  if (a && b) return { own: [a], earlier: [b], from: 'quote' };
+  if (a && b && says(a) && says(b)) return { own: [a], earlier: [b], from: 'quote' };
   if (line) {
     const inOwn = namedSpans(own.displayed, line, earlier.displayed), inEarlier = namedSpans(earlier.displayed, line, own.displayed);
     if (inOwn.length && inEarlier.length) return { own: inOwn, earlier: inEarlier, from: 'line' };
