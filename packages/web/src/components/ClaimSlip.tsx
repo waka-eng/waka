@@ -206,7 +206,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
        2026-10-15: "user should be able to click on the card to dive deeper."
        A press that began on a control inside the slip is that control's. */
     if (!current.moved) {
-      if (onOpen && !(event.target as HTMLElement).closest("button, a")) onOpen();
+      if (onOpen && !(event.target as HTMLElement).closest("button, a, [data-opens]")) onOpen();
       return;
     }
     try { event.currentTarget.releasePointerCapture?.(event.pointerId); } catch { /* never captured */ }
