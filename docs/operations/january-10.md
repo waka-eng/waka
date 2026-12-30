@@ -28,7 +28,7 @@ this file. It says when; this page says why.
 ## 1. Only the founder can do these, in this order
 
 **In one line each:** ages asked · policy read by a lawyer · providers' privacy
-settings · rulings on sensitive lines and on the notice's "함께 보기" and "코호트" ·
+settings · rulings on sensitive lines and on the notice's "공개" and "기수" ·
 who is called · which site · cohort on, runner's Google address listed **twice** ·
 sign-ups open · the hourly limit · the five paper sheets. The details:
 
@@ -162,7 +162,7 @@ have been stuck for a full minute; then help, and write "stuck" with the place.
 | 3. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요." and a small light over the bar while it is off. They can go on saving. Then the light rises and it says "기다리던 걸 저장했어요." |
 | 4. A talk | "WAKA가 한 말로 이야기해 보세요." Three minutes. **Before the ten pictures**: after them a reply may wait an hour. | Who brings the next thought, them or WAKA. | 더 들어보기, or the round 대화 at the bottom right, opens the chat. |
 | 5. Ten at once | Back on home (**<**, bottom left). "오늘 찍은 것 열 개를 한 번에 넣어 보세요." Different things, not ten of one. | Whether all ten are there. | "가져오는 중이에요…", in the bubble or over the bar, then "저장했어요". Then 내 영감 (bottom left) has ten more. |
-| 6. The answer | Nothing. Wait two minutes. | Whether they press WAKA, and what they do next. | **What WAKA said before may still be standing.** Something new behind it is one more small dot under WAKA; a press of WAKA shows it. One line about several saves together, not ten. If they never press, write that. |
+| 6. The answer | Nothing. Wait two minutes. | Whether they press WAKA, and what they do next. | **What WAKA said before may still be standing.** Something new behind it is one more small dot under WAKA; a press of WAKA shows it. One line about several saves together, not ten; or nothing new at all, and that is written down too. If they never press, write that. |
 | 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day is written. **Nothing on home says so**; it is on the page step 10 opens. Do not mention it. |
 | 8. Next morning, first | `pick-of-three.md`, **before** they open WAKA. | Which of the three they pick. | A person WAKA has only guessed about ("아직은 짐작") has no sheet: skip, and write "no line". |
 | 9. Then | "오늘도 저장할 것 같아요?" | Yes or no, their first answer. | |
