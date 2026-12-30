@@ -6327,6 +6327,17 @@ a rule for what the writer says, and none for the lines we write in its place.**
 Every other line of ours was read: the rest are WAKA speaking for itself, or a sample only developers see. **Held by**
 `old-form.test.ts`, in both languages.
 
+### Overlapping buttons, again: what opens or speaks over a page (2026-12-31)
+
+Founder, before: "also overlapping buttons". Two more, both at 390x664. The menu of an opened inspiration lay UNDER the
+button that waits at its foot, which took the press of "Add file". And what the bar says lay on the button under the faces.
+
+**The class: a thing that comes for a moment was placed without asking what stands there.** An open menu is over everything
+of its page. A sentence over the bar moves nothing of theirs: what it would lie on is out of sight and not pressed for as
+long as it is said, and then back (`lib/gives-place`); a sentence with an act of its own stays pressable. A light has no
+words, so it stands clear and hides nothing. With larger text on a short window the sentence lay on the dots, and nobody
+could turn the thought. **Held by** `gives-place`. **Look next** at anything new said over the bar on a page that is not home.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
