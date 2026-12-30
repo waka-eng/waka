@@ -159,6 +159,7 @@ import {
 } from "../db/index.js";
 import { getDb } from "./db.js";
 import { databaseSqlState, safeErrorDiagnostic } from './error-diagnostics.js';
+import { InputsMovedError } from './generation-revision.js';
 import { derivationRetryDispatchState } from './job-failure-recovery.js';
 import { deliverTerminalJobNotices } from './job-failure-notices.js';
 import { OpenRouterHttpError } from './openrouter-http.js';
@@ -482,6 +483,11 @@ async function enqueueKeyedJob(input: {
 }, transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   const rerunAt = input.rerunAfterMs === undefined ? null
     : sql`now() + (${input.pullEarlier ? 0 : input.rerunAfterMs} || ' milliseconds')::interval`;
+  /* A guess from what was read before (`enqueueAnotherHunch`) is one no longer once something new is asked: what waits
+     or runs again for that ask reads the new save as any guess does. */
+  const payload = input.type === 'generate_hunch'
+    ? sql`CASE WHEN jsonb_typeof(background_jobs.payload) = 'object' AND EXCLUDED.payload->'another' IS NULL THEN background_jobs.payload - 'another' ELSE background_jobs.payload END`
+    : sql`background_jobs.payload`;
   const rows = await (transaction ?? getDb()).execute(sql<{ id: string }>`
     INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
     VALUES (
@@ -502,9 +508,9 @@ async function enqueueKeyedJob(input: {
       END,
       payload = CASE
         WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.payload
-        ${rerunAt ? sql`WHEN ${RUNNING_JOB_STATUS} AND jsonb_typeof(background_jobs.payload) = 'object' THEN jsonb_set(background_jobs.payload, '{rerunAfter}',
+        ${rerunAt ? sql`WHEN ${RUNNING_JOB_STATUS} AND jsonb_typeof(background_jobs.payload) = 'object' THEN jsonb_set(${payload}, '{rerunAfter}',
           to_jsonb(LEAST(coalesce((background_jobs.payload->>'rerunAfter')::timestamptz, ${rerunAt}), ${rerunAt})::text))` : sql``}
-        ELSE background_jobs.payload
+        ELSE ${payload}
       END,
       attempts = CASE WHEN ${TERMINAL_JOB_STATUS} THEN 0 ELSE background_jobs.attempts END,
       run_after = CASE
@@ -1400,7 +1406,7 @@ export async function drainBackgroundJobs(
       const budgetSpent = lockDeferral
         ? lockDeferral.runAfter === null
         : job.attempts >= job.maxAttempts || malformedRetrySpent;
-      const terminal = failureDisposition(err, budgetSpent) !== 'retryable';
+      const terminal = failureDisposition(err, budgetSpent, job.type) !== 'retryable';
       await store.markFailedOrPending(job, err, terminal, failedAt, lockDeferral);
       if (terminal && job.type === "enrich_attachment" && !options.store) await settleReactionAfterFailedRead(job);
       if (terminal) result.failed += 1;
@@ -1813,10 +1819,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
          was nothing to read yet. Once its reading is ready, it asks, keyed by
          the save as the capture would have been, while no reading is live. */
       if (enrichment.status === 'ready') {
-        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text }).from(inspirations)
+        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text, at: inspirations.createdAt }).from(inspirations)
           .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
         // Only a save with no typed words: a typed save already asked at capture.
-        if (owner?.source === 'app' && !owner.text.trim()) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
+        // And only one of the last day, as for its line: an old one read at last is old.
+        if (owner?.source === 'app' && !owner.text.trim() && owner.at.getTime() > Date.now() - SAVE_REACTION_READ_WAIT_MS) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
       }
 
       // The enrichment writer already committed scope-correct derivation
@@ -2564,7 +2571,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       job.profile_id AS "profileId",
       job.type,
       CASE WHEN jsonb_typeof(job.payload) = 'object'
-        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion']
+        THEN job.payload - ARRAY['lockDeferral','failureDisposition','terminalRecoveryVersion','broughtBack']
            ELSE job.payload END AS payload,
       job.payload->'lockDeferral' AS "lockDeferral",
       job.payload->>'terminalRecoveryVersion' AS "terminalRecoveryVersion",
@@ -2713,7 +2720,7 @@ async function markJobFailedOrPending(
     lockDeferral?.runAfter ?? (exhausted ? coerceDate(job.runAfter) : calculateBackoffRunAfter(job, now, err))
   ).toISOString();
   const diagnostic = jobFailureDiagnostic(err);
-  const disposition = failureDisposition(err, exhausted);
+  const disposition = failureDisposition(err, exhausted, job.type);
   const [settled] = await getDb().execute<{ status: 'failed' | 'pending'; runAfter: Date | string; currentFailure: boolean }>(sql`
     UPDATE background_jobs
     SET status = CASE WHEN rerun_requested THEN 'pending'::background_job_status ELSE ${status}::background_job_status END,
@@ -2922,13 +2929,17 @@ function jobFailureDiagnostic(error: unknown): string {
     if (status === 402) return 'provider_credit_refused';
     return Number.isInteger(status) && status >= 400 && status <= 599 ? `provider_http_${status}` : 'provider_http_failure';
   }
+  if (error instanceof InputsMovedError) return 'inputs_moved';
   if (error instanceof TopOfMindPublicationError) return 'reading_publication_checks';
   if (error instanceof ModelDidNotAnswerError) return 'model_unusable_output';
   if (error instanceof ModelConfigurationError) return 'model_configuration';
   return JSON.stringify(safeErrorDiagnostic(error));
 }
 
-function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
+/** Work that only reads what a person saved or answered. Asked again, it writes nobody a line twice. */
+const READS_ONLY: ReadonlySet<string> = new Set(['derive_signals', 'derive_review_answer', 'review_signal_support']);
+
+function failureDisposition(error: unknown, budgetSpent: boolean, type: string): 'retryable' | 'exhausted' | 'permanent' | 'ambiguous' {
   if (error instanceof EmbeddingProviderUnavailableError && error.code === 'invalid_configuration') return 'permanent';
   if (error instanceof EmbeddingIndexNeedsRetry) {
     if (error.code === 'publication_pending') {
@@ -2940,6 +2951,7 @@ function failureDisposition(error: unknown, budgetSpent: boolean): 'retryable' |
   }
   if (error instanceof ModelConfigurationError || (error instanceof OpenRouterHttpError && error.creditRefused)) return 'permanent';
   const bounded = budgetSpent ? 'exhausted' : 'retryable';
+  if (error instanceof InputsMovedError && READS_ONLY.has(type)) return bounded;
   if (error instanceof OpenAiHttpError || error instanceof OpenRouterHttpError || error instanceof AnthropicHttpError) {
     if (isRetryableProviderResponse(error)) return bounded;
     if (error.status >= 400 && error.status < 500 && ![408, 409, 429].includes(error.status)) return 'permanent';

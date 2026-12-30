@@ -39,6 +39,8 @@ const diagnosticLabels = {
   model_configuration: 'The configured model or its credentials need attention.',
   database_lock: 'The database could not acquire a lock or detected a deadlock.',
   invalid_model_output: 'The model returned unusable output.',
+  model_gone: 'The model for this work cannot be reached any more: it is gone, or no provider that our privacy settings allow has it. It fails for everybody, not one person, until the model or its provider is changed.',
+  brought_back: 'Some of what the daily sweep read again did not end well. This is one line for all of them.',
   other: '',
 };
 
@@ -74,7 +76,7 @@ export function jobFailureDiscordPayload(notice: JobFailureNotice) {
     allowed_mentions: { parse: [] },
     content: [
       'WAKA production · Background job needs attention',
-      jobLabels[notice.jobType], detail, reasons[notice.disposition],
+      ...(notice.diagnostic === 'brought_back' ? ['What was left unread', detail] : [jobLabels[notice.jobType], detail, reasons[notice.disposition]]),
       new Date(notice.timestamp).toISOString(),
       'Worker log reference: ' + notice.reference,
     ].filter(Boolean).join('\n'),

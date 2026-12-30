@@ -254,7 +254,7 @@ describe('home is still that day and the next (`lib/still-days.ts`)', () => {
     const saved = await person(); await saved.game(); expect(await still(saved)).toEqual({ still: false });
     const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${saved.profileId},'나 진짜 죽고 싶어') RETURNING id`; expect(await still(saved)).toEqual({ still: true });
     await t.sql`UPDATE inspirations SET created_at = now() - interval '47 hours' WHERE id=${row!.id}`; expect(await still(saved), 'the next day').toEqual({ still: true });
-    await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await still(saved)).toEqual({ still: false });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await still(saved), 'home goes on, and asks for no more of theirs while it is the last they saved').toEqual({ still: false, later: true });
     const spoke = await person(); await spoke.game(); const id = await talk(spoke.profileId, ['user', '다 그만두고 싶다'], ['assistant', `많이 지친 말로 들려요. ${WHICH_IS_IT.ko}`], ['user', '그냥 전부 다']);
     expect(await still(spoke)).toEqual({ still: true }); expect(await spoke.pair(), 'a game after such a talk').toBeNull();
     await t.sql`UPDATE conversation_messages SET created_at = now() - interval '49 hours' WHERE conversation_id=${id}`; expect(await still(spoke)).toEqual({ still: false });

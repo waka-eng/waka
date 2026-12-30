@@ -59,8 +59,8 @@ export function IntroductionBubble({ intro, locale }: { intro: Introductions; lo
       <span className="jar-char-bubble-body">
         {stage === "ask-consent" ? <>
           <span className="jar-char-bubble-of">{say("kindAsks")}</span>
-          <span className="jar-char-bubble-reading">{say("introAskConsent")}</span>
-          <span className="waka-intro-fine">{say("introAskFine")}</span>
+          <span className="jar-char-bubble-all"><span className="jar-char-bubble-reading">{say("introAskConsent")}</span>
+            <span className="waka-intro-fine">{say("introAskFine")}</span></span>
           <BubbleActs>{act(say("introTurnOn"), intro.turnOn)}{act(say("introNotNow"), intro.declineAsk)}</BubbleActs>
         </> : <>
           <span className="jar-char-bubble-reading">{say(stage === "on" ? "introOn" : "introOff")}</span>

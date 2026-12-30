@@ -27,6 +27,8 @@ export interface DeletedCarried {
   review?: { after: string | null; version: number; choice: 'relevant' | 'not_relevant' | 'later' | null };
   /** The line of their own note it was marked in, with what the speaker was saying. */
   noteOrigin?: { noteId: string; markedAt: string; lineStart: number; lineEnd: number; quote: string | null; quoteKo: string | null; clientMarkId: string | null };
+  /** The lines of a program it was added from (`broadcast_item_saves`). */
+  programLines?: string[];
   /** The chat it was taken from. */
   chatOrigin?: { conversationId: string | null; messageId: string | null; authorship: 'user' | 'adopted'; createdAt: string };
 }

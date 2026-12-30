@@ -127,7 +127,7 @@ import { useChatStands } from "../lib/chat-stands";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { principleAnswers, principleSaves, strainingSave } from "../components/PrincipleEvidence";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useNavigationType } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
 import { InspirationSearch } from '../components/InspirationSearch';
@@ -3009,7 +3009,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const bornRef = useRef<BornSeed[]>([]);
   /** The dial's outer chrome. Measured, not guessed — see the resize path. */
   /* the way to the door, for the one case the world cannot answer itself */
-  const navigate = useNavigate();
+  const navigate = useNavigate(), arrivedBy = useNavigationType();
   /* NO BROWSER HISTORY ENTRY FOR A SITTING (code review, 2026-11-29): the
      way out is Later, the creature, Escape and the platform's back; the
      browser's own Back behaves as it does on origin/dev.
@@ -5875,12 +5875,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
      2026-11-09): Keep as draft or Discard, in the creature's bubble on the
      notepad (`LeaveAsk` in `InspirationComposer`). An empty note just leaves. */
   /* Preload the One-by-one reader chunk whenever the user belongs to a cohort. */
-  const seated = Boolean(cohort.seat);
-  useEffect(() => {
-    if (seated) {
-      void import('./ListDetail').catch(() => undefined);
-    }
-  }, [seated]);
   const [noteInCohort, setNoteInCohort] = useState(false);
   const [noteCohortId, setNoteCohortId] = useState<string | null>(null);
   const activeCohortSeat = useMemo(() => {
@@ -5955,6 +5949,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
        answers when that was gone to from an open inspiration, and a
        principle pressed on the one it conflicts with. */
     if (viewNavigationRef.current.closeLineBack()) return;
+    /* And a session opened from the program's page, or a talk's, which it goes back to. */
+    if (viewNavigationRef.current.view?.list) { viewNavigationRef.current.closeOpen(); return; }
     closePage();
   };
   backPageRef.current = backPage;
@@ -9181,6 +9177,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* The note open in the archive is one of those surfaces: carried, or
        the canonicaliser would erase its address a tick after it opened. */
     note:viewNavigation.view?.note??null,
+    /* And the shared list its place was opened for. */
+    list:viewNavigation.view?.list??null,
     /* And whose page is open (`LinePage`), for the same reason. */
     line:viewNavigation.view?.line??null };
   const observedHref = viewHref(observedView), observedRef = useRef(observedView); observedRef.current = observedView;
@@ -12295,14 +12293,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 Yes / Not really already make it a question.
                                 Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
                             <span className="jar-char-bubble-of">{say('worldPrincipleAsk')}</span>
+                            <span className="jar-char-bubble-all">
                             <AskWords text={tentativeClaim.statement} from={pageFrom(claimLine(tentativeClaim))} />
+                              {answerFailed ? <span className="jar-char-bubble-of" role="alert">{say('worldReviewAnswerFailed')}</span> : null}
+                            </span>
                             <BubbleActs>
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'true'); }}>{say('worldBubbleYes')}</button>
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'not_true'); }}>{say('worldBubbleNotReally')}</button>
                             </BubbleActs>
-                            {answerFailed ? <span className="jar-char-bubble-of" role="alert">{say('worldReviewAnswerFailed')}</span> : null}
                           </>
                         ) : lineBack ? (
                           <>
@@ -12445,6 +12445,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 {offeredShare.text || offeredShare.pictures.length ? <>
                 <span className="jar-char-bubble-of">{say('kindShared')}</span>
+                <span className="jar-char-bubble-all">
                 <span className="jar-char-bubble-reading"><BreathWords text={say(savedCount === 0 ? 'worldShareArrivedFirst' : 'worldShareArrived')} /></span>
                 <SharedPictures pictures={offeredShare.pictures} locale={locale} />
                 {offeredShare.preview ? <span className="jar-char-bubble-of waka-share-said">“{offeredShare.preview}”</span> : null}
@@ -12452,6 +12453,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {offeredShare.trouble ? <span className="jar-char-bubble-of">{say(offeredShare.trouble)}</span> : null}
                 {/* What they shared just now may be the one behind this: it is not lost. */}
                 {shares.length > 1 ? <span className="jar-char-bubble-of" data-more>{say('worldShareMore')}</span> : null}
+                </span>
                 <BubbleActs>
                   {offeredShare.several ? <button type="button" className="jar-char-bubble-act" onClick={() => setToBring({ ...offeredShare.several!, share: offeredShare.share })}>{say('bringApart')}</button> : <>
                   {offeredShare.pictures.length || (!draft.trim() && !composerDraft.draft.media.length)
@@ -14081,10 +14083,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           /* NO HANDLE AT NONE (founder, 2026-11-10: "only make that
              inspirations caret clickable if at least 1 exists. dont show it
              if 0"), and none while the count is still unknown, so it never
-             flashes in and out. Also opens when shared or archived broadcasted
-             inspirations exist so the user can reach their tabs. */
+             flashes in and out. Also opens for somebody in a program, whose
+             lines stand beside their own. */
           pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openSheet }
-            : (!inspirations || inspirations.length + fieldBeyond === 0) && broadcastFeed.shared.length === 0 && broadcastFeed.archived.length === 0 ? undefined : { onOpen: openSheet, named: nameShown }}
+            : (!inspirations || inspirations.length + fieldBeyond === 0) && cohort.seats.length === 0 ? undefined : { onOpen: openSheet, named: nameShown }}
         />
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
@@ -14204,25 +14206,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? erased => { if (erased) momentLost(erased); refreshPersonalArchive(); } : undefined}
         onNoteOpen={savedNoteChanged} onNoteEdited={id => { kept.changed(id); forgetCardLine(conversationScope, id); }}
-        broadcast={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId ? {
-          shared: broadcastFeed.shared,
-          archived: broadcastFeed.archived,
-          showTabs: broadcastFeed.shared.length > 0 || broadcastFeed.archived.length > 0 || cohort.seats.length > 0,
-          onOpenItem: (item) =>
-            navigate(
-              item.dismissedAt || item.own
-                ? `/lists/${item.listId}?item=${encodeURIComponent(item.id)}`
-                : `/lists/waiting?item=${encodeURIComponent(item.id)}`,
-              { state: { from: '/?open=saves' } },
-            ),
-          onSaved: (itemId) => {
+        returned={arrivedBy === 'POP'}
+        programs={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId && (cohort.seats.length || viewNavigation.view.list) ? {
+          seats: cohort.seats, asked: cohort.asked,
+          list: viewNavigation.view.list,
+          onAdded: (itemId) => {
             broadcastFeed.markSavedLocally(itemId);
             notifyBroadcastFeedChanged(storageScope.profileId);
             refreshPersonalArchive();
-          },
-          onArchived: (itemId) => {
-            broadcastFeed.markArchivedLocally(itemId);
-            notifyBroadcastFeedChanged(storageScope.profileId);
           },
         } : undefined}
         note={viewNavigation.view.note}

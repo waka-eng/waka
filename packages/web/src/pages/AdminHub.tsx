@@ -6,7 +6,8 @@
  * - `/admin/analytics`    — Privacy-safe analytics (works even when cohorts are off)
  * - `/admin/send`         — Write once, share with 1+ programs atomically
  * - `/admin/programs`     — Program list and inline creation form
- * - `/admin/c/:groupId`   — One program: join link, lists, and owner link to console
+ * - `/admin/c/:groupId`   — One program: join link, its own pages, and lists. Those pages
+ *   (`…/talks`, `groupings`, `meetings`, `pods`, `numbers`) are `CohortConsole`'s, in this menu
  * - `/admin/reports`      — What people reported, for the two who read it
  */
 import { useNavigate, useParams } from "react-router-dom";

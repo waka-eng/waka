@@ -178,6 +178,7 @@ API or worker log says which.
 | `queue_late` | Work waited more than ten minutes before anyone took it. Saves are safe; readings are late. | Say "it will answer later". See `queue-recovery.md`. |
 | `cohort_spend_half`, `cohort_spend_most` | The cohort has used 50% or 80% of its month. | At 80%, decide: raise the ceiling, or let readings wait. |
 | `provider_failure` | The model provider refused or did not answer. | Nothing in the room. It retries. |
+| `model_gone` | A model cannot be reached any more: it is gone (404, 410, or its provider says that it is retired), or no provider that our privacy settings allow has it (also a 404). Everybody that work is for is failing. | Look at the model that the `[model-gone]` line names. If it is gone, replace it. If it is still offered, find a provider the privacy settings allow, and do not loosen them for it. The daily run also says it in Discord in words, one notice a day for each kind of work. |
 | `api_5xx` | Another request failed. | Look at the route in the log. |
 
 At a ceiling **every save is still kept**. WAKA only stops answering, and looks

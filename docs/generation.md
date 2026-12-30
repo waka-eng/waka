@@ -1645,7 +1645,9 @@ with the others that still hold (`readCurrentHunch`), and home chooses by what s
 `POST /api/hunch/another`: what WAKA said of each save becomes a guess, for no call (`offerWhatWasSaid`); when all of
 those are guesses already, the same job runs with `another: true`, at most once in `ANOTHER_HUNCH_DAYS` (7) and not
 within two days of the last guess (`enqueueAnotherHunch`). That run is told its earlier guesses as already said, and
-a draft that says one of them again is dropped.
+a draft that says one of them again is dropped. What they said has gone quiet (`goneQuiet`)
+is neither offered, said nor read for it, until something saved since touches it. An ask for something new that
+joins such a run makes it an ordinary one.
 
 ### 4. What code enforces after the model answers
 

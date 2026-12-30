@@ -2633,6 +2633,36 @@ phone the keyboard is never raised by it.
 `onboarding-regressions`. **Look next** at any control turned off while it waits:
 that drops its focus too.
 
+### An answer comes in under words that stay still (2026-12-30)
+
+*"이거 이후에 갑자기 답이 갑자기 나타나서 좀 i felt disoriented for a sec"*, *"it should load the
+message"*, *"not show the full message from 0 to 1"*. MEASURED at 1728x993: in one
+frame a whole answer, what it came from and two questions were there, what they had
+just said went up 286px, and WAKA went 620px, because it was two bodies. The page was
+held by its END, so whatever grew moved everything above it.
+**The rule:** *what arrives takes room that was already made.* Their press makes it
+(they move the page); from then on the page is held by their words. A thing that is
+said begins where the wait for it stood, comes a few words at a time in lines already
+laid out, and is followed only down to its own first line, never under somebody who
+scrolled, touched or typed. One WAKA, by its newest words. Help, and an answer to
+something hard, is never held back; nor is one opened again.
+Filmed and left: by line (blocks), light over dim words (the whole of it is there at
+once, which was the complaint), a sentence at a time with WAKA walking down (it walks
+while they read); WAKA back at the top, and WAKA gone small.
+What to ask next ends the thread now: over the bar it lay across the inspirations.
+REPLACES: the thread put at its end whenever it grew.
+**Held by** `answer-comes.test.tsx`. **Where else to look:** any list held by its end
+(`scrollTop = scrollHeight`), any second body of WAKA shown as the first is hidden, any
+`calc` that sets room under `* { transition-duration: 1ms }` and reads it back in the
+same frame. Home's thought, the one after a save and last night's already come a phrase
+at a time with WAKA still (`BreathWords`). **Still to do:** on an opened inspiration
+WAKA and what it says come together, whole, when the read is slow.
+
+*"text size maybe too big...?"*, the same page: 17px is a phone's reading size. On a
+laptop a chat (theirs, WAKA's, the field) is 15px. Home's bubble, an opened inspiration
+and a principle are a few words alone on a page, and stay 17.
+**Held by** `walk-two`.
+
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
 
 > *"all of it should say 'You're' in front. Make sure that like everything has
@@ -5951,6 +5981,54 @@ timed by the clock, and not by what they last did.** Nothing more is asked for w
 they saved, for a week, nor before anybody has read the newest; somebody hurting them quiets home as wanting to die
 does; one waiting to be sent is one saved. **Held by** `still-days.db`, `inspirations-pair.db`, `still-days-newest-read`,
 `home-capture-recovery`. **Look next** at what goes out by mail or push in that week.
+
+### Law 4 and Law 5, again: what was said there is found by its day and its session (2026-12-30)
+
+> "remove all the categories for inspirations today and then just have your inspirations and from
+> SNUTI 2027 … put different inspirations there that students can add into their own inspirations."
+>
+> "it's kind of important to group inspirations by dates and even within the same date, the session
+> names and stuff. So I think the current design makes that easier."
+
+Two complaints, and the second one is of a design that had been drawn to answer something else. A list
+as wide as the screen, with no days beside it, was built and **refused**: it was judged by how each card
+looked, and it took away the one place where a day, and the sessions in that day, can stand. The days
+at the left are not decoration; they are what a program's lines are found by. So the grouping stays on
+the design that is there, and a drawing that removes the days has to answer this first.
+
+- **Two places, not three states.** Saved, Shared and Archived were one line in three states, each
+  behind its own word. Now: 내 영감, and one place for each program by the program's own name. No
+  program, no names at the top. What was passed over is still there, where it was said.
+- **A session has its light.** Under a day's light each session has a smaller one, its name and its
+  hour, then what was said. A list that belongs to no session stands on the day it was sent.
+- **One press, and nothing jumps.** The row adds itself, says so in the same size, and opens their own
+  copy when it is pressed again.
+- **One thing in one place.** The program's page, a talk's page and an old `/lists/:id` link all lead
+  to that session here. Before, the same lines stood in two lists that looked nothing alike.
+- **It still says where it came from.** In 내 영감 what was added from a session stands on the day it was
+  added, together, under the session's name.
+- **A week is looked down, not read.** The newest day stands open; an older day is its sessions' names
+  until one is pressed. "아직 없어요" stands only under a session that is over, for a week: a transcript
+  lives seven days, so after that nothing is on its way.
+
+**Where it is still likely broken:** the queue of lines on home (`/lists/waiting`) still shows them one
+at a time under the list's own title, without the day or the hour.
+
+### Law 5, again: a rule that named a child, and words one box further in (2026-12-30)
+
+At 320 wide with the text at 200%, an early guess ran out of its bubble over WAKA, "대답하기" lay on the faces, and the
+dots could not be pressed, so nothing behind the first line was reached. **The class: the rule that keeps words in the
+bubble named the sentences directly in it, and seven kinds had theirs in a box of their own.** Every kind was put in
+the bubble at five sizes, three text sizes and two languages.
+
+- **Wherever a sentence is in a bubble, it scrolls there**, and its foot fades while there is more to read. A label
+  with two things under it scrolls them as one.
+- **What is under WAKA is measured, not known.** The faces, and the answers on as many rows as they take, are clear of
+  the bar.
+- **On its side**, the bubble ends over what is under it, and the two to choose from in a pair are clear of the bar.
+- **The Principles line is not there until they go up to it.** On a very short page its foot was behind the top of home.
+
+**Held by** `bubble-holds-its-words`. **Look next** at a page or a sheet whose words are in a box with a set height.
 
 ## How to use this
 
