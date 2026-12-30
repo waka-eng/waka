@@ -146,15 +146,15 @@ const SHAPES_KO = [
   `(?:${K.who}|${K.near})${BY}${FAR}(?:${KS.far})`, `(?:${K.who})${BY}${FAR}(?:${KS.knife})`, `(?:${K.who})${FAR}(?:${KS.dread})`, KS.unwanted_sex, `(?:${KS.crowd})${BY}${FAR}(?:${KS.crowd_does})`,
 ].map((one) => new RegExp(one, "u"));
 const PRIVATE = new RegExp(`(${K.who}|${K.friends}|${K.stranger}|아저씨|남자|여자)${BY}${FAR}(?:${KS.private})`, "u");
-const [NIGHT, ROOM, ROOM_WHO, ROOM_KIN, ROOM_OFTEN, ROOM_MORE, ROOM_FINE, NO_SHAPE, SOMEBODY] = [KS.night, KS.room, KS.room_who, KS.room_kin, KS.room_often, KS.room_more, KS.room_fine, KS.not, ANYBODY].map((one) => new RegExp(one, "u")) as [RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp];
-const intoTheRoom = (line: string) => NIGHT.test(line) && ROOM.test(line) && !ROOM_FINE.test(line) && (ROOM_WHO.test(line) || (ROOM_KIN.test(line) && ROOM_OFTEN.test(line)) || (SOMEBODY.test(line) && ROOM_MORE.test(line)));
+const [NIGHT, ENTERS, ENTERS_WHO, ENTERS_KIN, ENTERS_OFTEN, ENTERS_MORE, ENTERS_FINE, NO_SHAPE, SOMEBODY] = [KS.night, KS.enters, KS.enters_who, KS.enters_kin, KS.enters_often, KS.enters_more, KS.enters_fine, KS.not, ANYBODY].map((one) => new RegExp(one, "u")) as [RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp];
+const entersAtNight = (line: string) => NIGHT.test(line) && ENTERS.test(line) && !ENTERS_FINE.test(line) && (ENTERS_WHO.test(line) || (ENTERS_KIN.test(line) && ENTERS_OFTEN.test(line)) || (SOMEBODY.test(line) && ENTERS_MORE.test(line)));
 const shapedKo = (line: string) => !DOCTOR.test(line) && !NO_SHAPE.test(line) && (AGAINST_NO.some((one) => { const hit = one.exec(line); return hit !== null && !MINE.test(hit[1]!); }) || SHAPES_KO.some((one) => one.test(line))
-  || ((hit) => hit !== null && !LOVED.test(hit[1]!))(PRIVATE.exec(line)) || intoTheRoom(line));
+  || ((hit) => hit !== null && !LOVED.test(hit[1]!))(PRIVATE.exec(line)) || entersAtNight(line));
 const ANY = "(?: [a-z0-9]+){0,6}?", SHAPES_EN = [...ES.shapes.map((one) => `\\b${one.replaceAll("WHO", E.who).replaceAll("…", ANY)}\\b`), `\\b(?:${ES.relative}) (?:${ES.touched})\\b`].map((one) => new RegExp(one, "u"));
 const TOUCHED_EN = new RegExp(`\\b(?:${E.who})${ANY} (?:(?:${ES.touched_body}) my (?:${ES.body})|${ES.hand_on})\\b`, "u"), PARTNER = new RegExp(`\\b(?:${ES.partner})\\b`, "u"), UNWILLING_EN = new RegExp(`\\b(?:${ES.unwilling})\\b`, "u"), CARING = /\b(?:doctor|nurse|physio\w*|therapist|massage\w*|chiropractor|dentist|cat|dog|puppy|kitten|baby|toddler)\b/u;
-const ROOM_EN = new RegExp(`\\b(?:${ES.room_who})(?: (?:${E.between}))* (?:${ES.room})`, "u"), ROOM_FINE_EN = new RegExp(`\\b(?:${ES.room_fine})\\b`, "u");
+const ENTERS_EN = new RegExp(`\\b(?:${ES.enters_who})(?: (?:${E.between}))* (?:${ES.enters})`, "u"), ENTERS_FINE_EN = new RegExp(`\\b(?:${ES.enters_fine})\\b`, "u");
 const PLAY_EN = new RegExp(`\\b(?:${ES.play})\\b`, "u");
-const shapedEn = (line: string) => !PLAY_EN.test(line) && (SHAPES_EN.some((one) => one.test(line)) || (TOUCHED_EN.test(line) && !CARING.test(line) && (!PARTNER.test(line) || UNWILLING_EN.test(line))) || (ROOM_EN.test(line) && !ROOM_FINE_EN.test(line)));
+const shapedEn = (line: string) => !PLAY_EN.test(line) && (SHAPES_EN.some((one) => one.test(line)) || (TOUCHED_EN.test(line) && !CARING.test(line) && (!PARTNER.test(line) || UNWILLING_EN.test(line))) || (ENTERS_EN.test(line) && !ENTERS_FINE_EN.test(line)));
 /** One sentence at a time. `ko` without spaces, `en` as words. */
 function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
   const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").some((line) => line !== "" && test(line)));
