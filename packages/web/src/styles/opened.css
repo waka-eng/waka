@@ -76,7 +76,7 @@
 .waka-became-waka { position: relative; width: 100%; height: calc(var(--sp-56) + var(--sp-12)); margin-top: var(--sp-4); }
 .waka-became-waka > .waka-companion { position: absolute; left: 50%; top: 58%; margin: 0; translate: -50% -50%; }
 .waka-became-says .jar-char-bubble-door > svg { transition: rotate 240ms var(--ease-settle); }
-.waka-became-says .jar-char-bubble-door[aria-expanded="true"] > svg { rotate: 90deg; }
+.waka-became-says .jar-char-bubble-door[aria-expanded="true"] > svg { rotate: 90deg; translate: 2px 0; }
 .waka-became-part > .jar-char-bubble-acts { justify-self: center; margin-bottom: var(--sp-10); }
 .waka-became-part > .waka-became-what { margin: 0; font-weight: inherit; text-align: center; }
 .waka-became-near { justify-self: center; margin: auto auto 0; flex: none; }

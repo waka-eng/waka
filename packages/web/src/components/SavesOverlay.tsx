@@ -1248,10 +1248,13 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   useLayoutEffect(() => {
     const page = article.current, picture = page?.querySelector<HTMLElement>(".waka-note-seen > .waka-note-picture");
     if (!page || !picture || !spaceIs || !pictured) return;
+    /* The close ones are out while it is measured, and a page that short goes to its top. */
+    const scroller = page.closest<HTMLElement>(".waka-over--note"), at = scroller?.scrollTop ?? 0;
     page.dataset.measuring = "";
     const left = picture.getBoundingClientRect().height - (spaceIs === "late" ? SPACE_FOR_WAKA : 0);
     delete page.dataset.measuring;
     if (left > 0) page.style.setProperty("--held", `${Math.floor(left)}px`);
+    if (scroller && at) scroller.scrollTop = at;
   }, [spaceIs, pictured, across, openIs]);
   const page = useRef<HTMLTextAreaElement>(null);
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
