@@ -41,6 +41,8 @@ import { sameWords } from './same-words';
 export const LEAD_OWN_MOVE_MS = 20_000;
 /** Away at least this long, coming back asks for the newest line. */
 export const LEAD_AWAY_MS = 30_000;
+/** A later day come back to opens on what is newest, if that is heard within this and before a press. */
+const LATER_DAY_MS = 10_000;
 /** How many lines may stand behind the first once new ones came. */
 const MOST_BEHIND = 4;
 /** How long the bubble carries the glow mark; the light itself is CSS. */
@@ -58,10 +60,12 @@ const sameRows = (left: readonly Entry[], right: readonly Entry[]) => left.lengt
  * how often they pressed on; `saves`: how often they saved. `gone`: a line they said no to,
  * or whose inspiration they deleted. `taken`: a guess, or a question, stands where the first line would.
  */
-export function useHeldReading(entries: readonly Entry[] | null, state: { moving: boolean; asked?: boolean; scope?: string | null; owner?: string; presses?: number; saves?: number; gone?: (row: Entry) => boolean; taken?: boolean }): Lines {
-  const scope = state.scope ?? null, day = openingDay(), asked = state.asked === true, { owner = '', presses = 0, saves = 0 } = state;
+export function useHeldReading(entries: readonly Entry[] | null, state: { /** Which reading these are of. */ reading?: string | null; /** How often the newest one was heard. */ heard?: number; /** The same line in words they put in its place on another device. */ right?: (row: Entry, reading: string | null) => Entry | null; moving: boolean; asked?: boolean; scope?: string | null; owner?: string; presses?: number; saves?: number; gone?: (row: Entry, reading: string | null) => boolean; taken?: boolean }): Lines & { /** Whose lines stand, by their id. */ of: ReadonlyMap<string, string | null> } {
+  const scope = state.scope ?? null, day = openingDay(), asked = state.asked === true, { owner = '', presses = 0, saves = 0, reading = null, heard = 0 } = state;
   const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined, scope ? day : undefined), [entries, scope, day, asked]);
-  const shown = useRef({ lines: latest, owner, day, presses, saves });
+  const shown = useRef({ lines: latest, owner, day, presses, saves, of: new Map<string, string | null>() });
+  /** Come back to on a later day: how much had been heard by then. */
+  const opens = useRef<{ heard: number; at: number } | null>(null);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const cameBack = useRef(false);
   const [, comeBack] = useState(0);
@@ -74,22 +78,31 @@ export function useHeldReading(entries: readonly Entry[] | null, state: { moving
   const now = Date.now(), was = shown.current;
   if (state.moving) movedAt.current = now;
   const pressed = was.presses !== presses, anotherDay = was.day !== day && (cameBack.current || pressed);
-  const lines = was.owner !== owner || was.saves !== saves || anotherDay || state.moving || now - movedAt.current < LEAD_OWN_MOVE_MS ? latest
-    : was.lines.first ? holds(was.lines, latest, pressed, state.gone) : state.taken && !pressed ? was.lines : latest;
+  if (anotherDay && !pressed) opens.current = { heard, at: now };
+  else if (pressed || opens.current && now - opens.current.at > LATER_DAY_MS) opens.current = null;
+  const newest = opens.current !== null && opens.current.heard !== heard;
+  if (newest) opens.current = null;
+  const lines = was.owner !== owner || was.saves !== saves || anotherDay || newest || state.moving || now - movedAt.current < LEAD_OWN_MOVE_MS ? latest
+    : was.lines.first ? holds(was.lines, latest, pressed, row => state.gone?.(row, was.of.get(row.id) ?? null) === true, row => state.right?.(row, was.of.get(row.id) ?? null) ?? null) : state.taken && !pressed ? was.lines : latest;
   cameBack.current = false;
-  shown.current = { lines, owner, presses, saves, day: anotherDay || was.owner !== owner || lines === latest ? day : was.day };
+  const live = new Set<Entry>(each(latest)), of = new Map(each(lines).map(row => [row.id, live.has(row) || !was.of.has(row.id) ? reading : was.of.get(row.id)!]));
+  shown.current = { of, lines, owner, presses, saves, day: anotherDay || was.owner !== owner || lines === latest ? day : was.day };
   /* Whether all of it was read is said of the newest one, never of the one held. */
-  return { ...lines, allRead: latest.allRead };
+  return { ...lines, allRead: latest.allRead, of };
 }
 
-/** What stood, each line as it is known now, less what they took away; `pressed`: and what is new behind it. */
-function holds(stood: Lines, latest: Lines, pressed: boolean, gone: (row: Entry) => boolean = () => false): Lines {
-  if (gone(stood.first!) || pressed && stood.first!.from === 'nothing') return latest;
-  const live = each(latest);
-  const [first, ...rest] = each(stood).map(row => live.find(one => one.id === row.id && one.body === row.body) ?? row);
-  const behind = rest.filter(row => !gone(row));
-  if (pressed) for (const row of live) if (behind.length < MOST_BEHIND && row.from !== 'nothing' && ![first!, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
-  return first === stood.first && sameRows(behind, stood.behind) ? stood : { ...stood, first: first!, behind: sameRows(behind, stood.behind) ? stood.behind : behind };
+/**
+ * What stood, each line as it is known now, less what was taken away; `pressed`: and what is
+ * new behind it. With the first one gone the newest's first stands there, and what they may
+ * be reading behind it stays.
+ */
+function holds(stood: Lines, latest: Lines, pressed: boolean, gone: (row: Entry) => boolean, right: (row: Entry) => Entry | null): Lines {
+  if (pressed && stood.first!.from === 'nothing') return latest;
+  const live = each(latest), fresh = (row: Entry) => right(row) ?? live.find(one => one.id === row.id && one.body === row.body) ?? row;
+  const rest = stood.behind.filter(row => !gone(row)).map(fresh), first = gone(stood.first!) ? latest.first ?? rest[0] ?? null : fresh(stood.first!);
+  const behind = rest.filter(row => row !== first && !(first !== stood.first && first && sameWords(row.body, first.body)));
+  if (pressed || first && gone(stood.first!)) for (const row of live) if (first && behind.length < (pressed ? MOST_BEHIND : latest.behind.length) && row.from !== 'nothing' && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
+  return first === stood.first && sameRows(behind, stood.behind) ? stood : { ...stood, first, behind: sameRows(behind, stood.behind) ? stood.behind : behind };
 }
 
 export { lineMark } from './line-mark';

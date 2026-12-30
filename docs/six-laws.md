@@ -5765,6 +5765,12 @@ behind the dots and comes when they press on, save, or open WAKA anew (a load, o
 and what came in for a list wait there too. Held never beats their own no: what they answered, deleted or refused
 goes at once, and so does everything that is quiet on the days nothing is asked.
 
+**What the holding broke, the same day (review with two devices):** a line refused, or put right, on the phone stayed
+on the laptop for good, and a later day opened on yesterday's line. Held means that nothing *new* takes the place.
+What they took back is not new, on whichever device they did it. So a line's own reading is read again: what it no
+longer says goes, and words they put right come in its place. A newer reading that only lacks the line says nothing
+of it. Where the answer cannot be heard, the line stays.
+
 **Held by** `lib/stay-on-line`, `lib/held-lead` and `stay-on-this-one.test`, which changes each source under
 somebody on the second, the third and the last dot. **Look next** at pages with an address of their own (together,
 lists, days, the card): home is begun again after them, and opens on its first line.
