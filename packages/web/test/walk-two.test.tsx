@@ -183,7 +183,7 @@ it("a past chat and a save are the same row in the same thread", async () => {
     rows={[{ id: "s", preview: "A save", createdAt: Date.now(), attachments: [] } as never]} />));
   const saves = shape(host);
   expect(chats).toEqual(saves);
-  expect(chats).toEqual({ parts: ["waka-days-date", "waka-days-saves"], row: ["waka-list-row", "waka-thread-row"], words: ["waka-list-lead", "waka-thread-words"] });
+  expect(chats).toEqual({ parts: ["waka-days-date", "waka-days-knot", "waka-days-saves"], row: ["waka-list-row", "waka-thread-row"], words: ["waka-list-lead", "waka-thread-words"] });
 
   /* The card and its words are said once, for both, from the save card's tokens. */
   const card = claims.match(/\n\.waka-list-row\.waka-thread-row \{([^}]*)\}/)?.[1] ?? "";
