@@ -230,7 +230,8 @@ export function DaysPin({ month, now, locale, finding = false, chips }: {
   month?: ArchiveMonth<Inspiration>;
   now: number;
   locale: SupportedLocale;
-  /** The field is open, and takes the month's place in the row. */
+  /** Something is typed: what is found says its own months. The field alone is
+      at the foot, and nothing up here moves for it. */
   finding?: boolean;
   chips: ReactNode;
 }): JSX.Element {

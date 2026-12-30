@@ -1,6 +1,6 @@
 # WAKA as a card
 
-Status: **In progress** (2026-12-29): steps 1 to 4 are built, in a build that says `VITE_WAKA_CARD=1`.
+Status: **In progress** (2026-12-29): steps 1 to 4 are built, in a build that says `VITE_WAKA_CARD=1`: dev only.
 Nothing of it reaches the server. The code to pass on and the walk are not built.
 
 The founder, 2026-12-29: "이거 너무 공감되고 와카가 그 컨텍스트 전달 방식의 명함이 되면 좋을 듯", and
@@ -22,14 +22,17 @@ under them: "뭐가 궁금해요?". The other presses one. It lights, turns roun
 - **While somebody else holds the phone, the card is all of WAKA there is** (`CardGate.tsx`). Back, a
   reload, another address and Escape end at the card. While the words face them the only control is
   똑바로, at the owner's end; 끝 comes once it faces the owner, and leads to the card's own page. From
-  there only the "<" they can see leads on, home. 똑바로 pressed only to reach 끝 is not kept as a wish.
+  there only the "<" they can see leads on, home. **So whoever holds the phone can get into WAKA:**
+  똑바로, 끝 and "<" is three presses, two once a line was pressed and the card had turned. That is accepted
+  (2026-12-30): a 끝 that has to be held down is one nobody finds. 바꾸기 opens on the card's own lines
+  only, with every other line behind "다른 줄 보기", so no short way lays them all out. 똑바로 pressed only to reach 끝 is not kept as a wish.
 - **It asks for nothing.** No permission, no account of the other person's, no name on the screen.
 
 ## Which way it faces
 
 Lying between two people, one always reads upside down. While it lies flat the words face the other
-person; held up they are upright. A page may read how a phone lies without asking on Android. On an
-iPhone or iPad it must ask first, so it does not: there the words face the other person until 똑바로
+person; held up they are upright. The page always listens for how the phone lies and never asks. Android
+tells it. An iPhone or iPad tells nothing until it is asked, so nothing is heard: there the words face the other person until 똑바로
 is pressed, and that press is kept for good, on either phone. A computer is always upright.
 
 ## Where it is

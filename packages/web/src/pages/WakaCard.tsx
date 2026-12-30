@@ -9,6 +9,9 @@
  * is this device's (`waka-card.test`). Writing one may ask for a file or two of the typeface
  * the page had not used, as the film's last scene does (`SeasonFilm`).
  *
+ * CHANGING IT OPENS ON THE CARD'S OWN LINES. Every other line stands behind one more row, because
+ * somebody else may still be holding the phone: a press or two must not lay them all out.
+ *
  * WHERE 끝 COMES BACK TO holds the card's own lines and nothing else, and it is the
  * page behind the card while somebody has the phone. From there Back stays too, until "<" is pressed.
  */
@@ -32,7 +35,9 @@ import { textLang } from "../lib/text-lang";
 import { CARD_LINE_MAX, CARD_MOST, keepCard, readCard, setCardHands, useCardHands, WAKA_CARD_PATH, type CardLine } from "../lib/waka-card";
 
 /** What only a press leads to. Its letters are asked for as the page opens. */
-const SAID_LATER: readonly MessageKey[] = ["handCardWhich", "handCardWhichHow", "handCardPress", "handCardAsked", "handCardAnother", "handCardUpright", "handCardFace", "handCardDone", "handCardGive", "handCardChange", "handCardFull", "handCardNone"];
+const SAID_LATER: readonly MessageKey[] = ["handCardWhich", "handCardWhichHow", "handCardPress", "handCardAsked", "handCardAnother", "handCardUpright", "handCardFace", "handCardDone", "handCardGive", "handCardChange", "handCardRest", "handCardFull", "handCardNone"];
+/** The list while it stands behind that row: nothing of it is read. */
+const BEHIND = { ready: async () => [], ended: () => true, photoOf: () => null };
 const openHeld = () => import("../components/HeldCard");
 
 /** Gone from the whole list, or a short one that says something else now: it leaves the card. */
@@ -58,7 +63,7 @@ function Card({ scope, locale, onLeave }: { scope: ProfileStorageScope; locale: 
   const [card, setCard] = useState(() => readCard(scope)), [step, setStep] = useState<"ready" | "choose">(card.length ? "ready" : "choose");
   const [rows, setRows] = useState<readonly Inspiration[] | null>(null), [failed, setFailed] = useState(false), [asked, setAsked] = useState(0), [told, setTold] = useState<MessageKey | null>(null);
   /* What stood on it when they came to change it stays where it is, lit or not, until they go. */
-  const [stood, setStood] = useState<readonly CardLine[]>([]), [writing, setWriting] = useState(false);
+  const [stood, setStood] = useState<readonly CardLine[]>([]), [writing, setWriting] = useState(false), [rest, setRest] = useState(!card.length);
   const wrote = card.find(line => line.from === null) ?? null;
   useEffect(() => { keepCard(scope, card.map(line => ({ ...line, words: line.words.trim() }))); }, [scope, card]);
   useEffect(() => { void openHeld().catch(() => undefined); void faceFor(SAID_LATER.map(key => t(locale, key)).join("")); }, [locale]);
@@ -75,7 +80,7 @@ function Card({ scope, locale, onLeave }: { scope: ProfileStorageScope; locale: 
   /* Its last line went while it stood here. */
   useEffect(() => { if (step === "ready" && !card.length) setStep("choose"); }, [step, card.length]);
 
-  const change = () => { setStood(card.filter(line => line.from !== null)); setWriting(wrote !== null); setTold(null); setStep("choose"); };
+  const change = () => { setStood(card.filter(line => line.from !== null)); setWriting(wrote !== null); setRest(false); setTold(null); setStep("choose"); };
   /* After 끝 the other person may still be holding it: only the "<" they can see leads on from here, and it leads home. */
   const after = useCardHands(scope) === "back";
   const toReady = () => { setTold(null); if (step === "choose" && card.length) setStep("ready"); };
@@ -114,14 +119,15 @@ function Card({ scope, locale, onLeave }: { scope: ProfileStorageScope; locale: 
   const choosing = step === "choose", pressed = card.flatMap(line => line.from ?? []);
   const row = (line: CardLine) => <button type="button" className="waka-list-row waka-thread-row waka-phrase-line" aria-pressed={pressed.includes(line.from!)} onClick={() => press(line)}><span className="waka-phrase-line-words" lang={textLang(line.words)}>{line.words}</span></button>;
   return <main className="waka-card waka-card--mine" lang={lang}>
-    {choosing ? <ChooseLine key={asked} bare title={say("handCardTitle")} reader={reader} failed={failed} without={stood.flatMap(line => line.from ?? [])} pressed={pressed} locale={locale} onPress={({ id, text }) => press({ from: id, words: text })}
+    {choosing ? <ChooseLine key={`${asked} ${rest}`} bare title={say("handCardTitle")} reader={rest ? reader : BEHIND} failed={rest && failed} without={stood.flatMap(line => line.from ?? [])} pressed={pressed} locale={locale} onPress={({ id, text }) => press({ from: id, words: text })}
       first={<>
         <p className="waka-card-hint">{say("handCardHow")}</p>
         {writing ? <input className="waka-card-write" aria-label={say("handCardWrite")} placeholder={say("handCardWriteHint")} maxLength={CARD_LINE_MAX} defaultValue={wrote?.words ?? ""} autoFocus={!wrote} autoComplete="off" enterKeyHint="done"
           data-on={wrote !== null || undefined} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} onChange={event => write(event.currentTarget.value)} />
           : <button type="button" className="waka-card-write" onClick={() => { if (card.length >= CARD_MOST) setTold("handCardFull"); else { setTold(null); setWriting(true); } }}>{say("handCardWrite")}</button>}
         {stood.length ? <ul className="waka-phrase-lines">{stood.map(line => <li key={line.from}>{row(line)}</li>)}</ul> : null}
-        {failed ? <p className="waka-card-hint" role="alert">{say("handCardFailed")} <button type="button" className="waka-card-again" onClick={() => setAsked(n => n + 1)}>{say("worldRetry")}</button></p> : null}
+        {rest ? null : <button type="button" className="waka-card-again" onClick={() => { setTold(null); setRest(true); }}>{say("handCardRest")}</button>}
+        {rest && failed ? <p className="waka-card-hint" role="alert">{say("handCardFailed")} <button type="button" className="waka-card-again" onClick={() => setAsked(n => n + 1)}>{say("worldRetry")}</button></p> : null}
       </>} />
       : <div className="waka-card-ready"><h1 ref={head} tabIndex={-1}>{say("handCardOpen")}</h1><ul className="waka-card-lines">{card.map(({ words }, at) => <li key={at} className="waka-card-line" lang={textLang(words)}>{words}</li>)}</ul></div>}
     <div className="waka-card-under">

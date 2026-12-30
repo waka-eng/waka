@@ -1,14 +1,13 @@
 /** User-initiated checks of originals. No model call, timer, or auto-deletion. */
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { attachments, inspirations, inspirationRevisions, signalEvidence, signalReviewEvidence, signals } from '../db/index.js';
+import { attachments, inspirations, inspirationRevisions } from '../db/index.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
-import { acquireSignalDerivationLock, reconcileSignalsAfterEvidenceLoss } from '../lib/signal-derivation.js';
-import { reconcilePrinciplesAfterSignalLoss } from '../lib/principle-generation.js';
-import { liveLeadStandsOn } from '../lib/live-lead.js';
-import { enqueueEnrichAttachment, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from '../lib/queue.js';
+import { acquireSignalDerivationLock } from '../lib/signal-derivation.js';
+import { withdrawFromSignals } from '../lib/withdraw-from-signals.js';
+import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { requestSignalDerivation } from '../lib/inspiration-derivation-requests.js';
 
 /**
@@ -80,18 +79,7 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
         reviewVersion:source.reviewVersion+1,reviewRequestId:input.requestId,reviewChoice:input.choice})
         .where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,id.data)));
       if(changed && excluded){
-        const direct=await tx.delete(signalEvidence).where(and(eq(signalEvidence.ownerProfileId,profileId),eq(signalEvidence.inspirationId,id.data))).returning({id:signalEvidence.signalId});
-        // A review witness that used this source cannot silently keep using it.
-        const reviewed=await tx.delete(signalReviewEvidence).where(and(eq(signalReviewEvidence.profileId,profileId),sql`EXISTS (SELECT 1 FROM signal_review_evidence_sources rs
-          WHERE rs.profile_id=${signalReviewEvidence.profileId} AND rs.signal_id=${signalReviewEvidence.signalId}
-            AND rs.answer_id=${signalReviewEvidence.answerId} AND rs.inspiration_id=${id.data}::uuid)`)).returning({id:signalReviewEvidence.signalId});
-        const ids=[...new Set([...direct,...reviewed].map(row=>row.id))];
-        if(ids.length)await tx.select({id:signals.id}).from(signals).where(and(eq(signals.profileId,profileId),inArray(signals.id,ids))).orderBy(signals.id).for('no key update');
-        await reconcileSignalsAfterEvidenceLoss(tx,{profileId,signalIds:ids});
-        await reconcilePrinciplesAfterSignalLoss(tx,{profileId,signalIds:ids});
-        /* A save the line on the home screen was written from: the person moved
-           it, so the line is rewritten now, not at the day's refresh (live-lead.ts). */
-        await enqueueTopOfMindRefresh(profileId,await liveLeadStandsOn(tx,profileId,id.data)?'manual':'signals_changed',tx);
+        await withdrawFromSignals(tx,profileId,id.data,'always');
       }else if(changed){
         await requestSignalDerivation({profileId,inspirationId:id.data,reason:'edited'},tx);
         /* One restored from Trash while it was left out had nothing of it read: what still waits is read now. */

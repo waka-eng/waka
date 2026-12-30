@@ -30,7 +30,8 @@ import { inspirationEmbeddings, inspirations, saveReactions, saveTwins } from '.
 import { cosineSimilarity } from '../scoring/vector.js';
 import { configuredEmbeddingClient } from './embedding-provider.js';
 import type { ModelProvider } from './model-provider.js';
-import { loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { renderSaveMaterial } from './save-material.js';
+import { loadLiftable, notTender } from './tender.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import type { GeminiEmbeddingClient } from './inspiration-embeddings.js';
 
@@ -89,7 +90,7 @@ export async function recordWhyTwin(db: Db, input: { profileId: string; inspirat
   try {
     const [own] = await db.select({ why: saveReactions.why, whyEmbedding: saveReactions.whyEmbedding, savedAt: inspirations.createdAt })
       .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-      .where(and(eq(saveReactions.profileId, input.profileId), eq(saveReactions.inspirationId, input.inspirationId), isNull(inspirations.memoryExcludedAt)));
+      .where(and(eq(saveReactions.profileId, input.profileId), eq(saveReactions.inspirationId, input.inspirationId), isNull(inspirations.memoryExcludedAt), notTender()));
     if (!own?.why) return null;
     const policy = await readEmbeddingIndexPolicy(db, input.profileId);
     const client = input.client ?? configuredEmbeddingClient({ timeoutMs: 5_000, exchangeTimeoutMs: 6_000 }, policy).client;
@@ -103,7 +104,7 @@ export async function recordWhyTwin(db: Db, input: { profileId: string; inspirat
     const others = await db.select({ id: saveReactions.inspirationId, at: inspirations.createdAt, whyEmbedding: saveReactions.whyEmbedding })
       .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
       .where(and(eq(saveReactions.profileId, input.profileId), ne(saveReactions.inspirationId, input.inspirationId),
-        isNotNull(saveReactions.whyEmbedding), eq(saveReactions.whyEmbeddingModel, client.model), isNull(inspirations.memoryExcludedAt)))
+        isNotNull(saveReactions.whyEmbedding), eq(saveReactions.whyEmbeddingModel, client.model), isNull(inspirations.memoryExcludedAt), notTender()))
       .orderBy(desc(inspirations.createdAt)).limit(TWIN.scanRows);
     if (others.length < TWIN.minCandidates) return null;
     const topics = await db.select({ id: inspirationEmbeddings.inspirationId, embedding: inspirationEmbeddings.embedding })
@@ -195,10 +196,10 @@ export async function checkTwinRelation(db: Db, provider: Pick<ModelProvider, 'r
     const ids = [input.inspirationId, twin.twinId];
     const whys = await db.select({ id: saveReactions.inspirationId, why: saveReactions.why, embedding: saveReactions.whyEmbedding, model: saveReactions.whyEmbeddingModel })
       .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-      .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, ids), isNull(inspirations.memoryExcludedAt)));
+      .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, ids), isNull(inspirations.memoryExcludedAt), notTender()));
     const own = whys.find(row => row.id === input.inspirationId), other = whys.find(row => row.id === twin.twinId);
     if (!own?.why || !other?.why || !own.embedding || !other.embedding || own.model !== other.model) return null;
-    const materials = await loadSaveMaterials(db, input.profileId, ids);
+    const materials = await loadLiftable(db, input.profileId, ids);
     const a = materials.get(input.inspirationId), b = materials.get(twin.twinId);
     if (!a || !b) return null;
     const said = await provider.relateTwin({
@@ -215,7 +216,7 @@ export async function checkTwinRelation(db: Db, provider: Pick<ModelProvider, 'r
       const pool = await db.select({ embedding: saveReactions.whyEmbedding })
         .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
         .where(and(eq(saveReactions.profileId, input.profileId), isNotNull(saveReactions.whyEmbedding), eq(saveReactions.whyEmbeddingModel, client.model),
-          isNull(inspirations.memoryExcludedAt), ne(saveReactions.inspirationId, input.inspirationId), ne(saveReactions.inspirationId, twin.twinId)))
+          isNull(inspirations.memoryExcludedAt), notTender(), ne(saveReactions.inspirationId, input.inspirationId), ne(saveReactions.inspirationId, twin.twinId)))
         .orderBy(desc(inspirations.createdAt)).limit(TWIN.scanRows);
       test = randomPairTest(relation, [own.embedding as number[], other.embedding as number[]], pool.map(row => row.embedding as number[]), input.inspirationId);
       if (!test) return null;

@@ -1,6 +1,7 @@
 import {and,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {inspirations,reflections} from '../db/index.js';
 import type {getDb} from './db.js';
+import {notTender} from './tender.js';
 import {ownWords as ownWordsOf} from './first-principle-evidence.js';
 
 export const READING_ORIGINAL_LIMIT=48;
@@ -25,5 +26,5 @@ export async function loadOwnedReadingOriginals(
       WHERE ${reflections.profileId}=${profileId}::uuid AND ${reflections.inspirationId}=${originalId}
         AND NOT ${reflections.skipped} AND btrim(${reflections.answer})<>''
       ORDER BY ${reflections.createdAt},${reflections.id} LIMIT ${childLimit+1})`,
-  }).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,ids),isNull(inspirations.memoryExcludedAt)));
+  }).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,ids),isNull(inspirations.memoryExcludedAt),notTender()));
 }
