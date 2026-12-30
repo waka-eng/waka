@@ -265,4 +265,13 @@ describe('what they did on another device', () => {
     lands([row('n', NEW, 0), row('q3', 'Which door?', 1)]); await comesBack(); expect(HAS.stands.at(-1), 'it was not asked for').toBe('s1'); expect(sentence()).toBe(PATTERN);
     HAS.standIns = {}; await comesBack(); expect(world.container.textContent).not.toContain(PATTERN); expect(sentence()).toBe(NEW);
   });
+  it('their own words standing first stay, with a newer reading of the same saves here', async () => {
+    const OWN = 'I keep it for my brother.';
+    await opens(0, [row('q', ASKS, 0, { also: [{ entryId: 'e9', text: OWN, old: 'You keep it for someone.', groundSaves: [] }] }), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(says().words).toContain(OWN);
+    lands([row('n', NEW, 0), row('q3', 'Which door?', 1)]); await comesBack(); expect(says().words).toContain(OWN);
+  });
+  it('one that stands first stays, with a newest answer that has no line to carry it', async () => {
+    await opens(0, [row('q', ASKS, 0, states), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(sentence()).toBe(PATTERN);
+    lands([]); await comesBack(); expect(sentence()).toBe(PATTERN);
+  });
 });
