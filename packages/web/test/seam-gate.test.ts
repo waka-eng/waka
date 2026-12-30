@@ -79,7 +79,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -192,8 +192,13 @@ function patternsIn(config: string, field: "include" | "exclude"): string[] {
 const FLOOR = { auditCases: 20, fixtureSuites: 7, endToEndRuns: 4 };
 
 describe("the seam gate", () => {
+  /* ONE RUN, AND BOTH QUESTIONS ASKED OF IT. Each case ran the gate for itself: nine seconds apiece on the CI runner,
+     half a minute on a busy machine, which is where a limit on a case broke with nothing wrong. It is the same process
+     on the same files, so the second run could say nothing the first had not. No question is asked of less. */
+  let gate: ReturnType<typeof runGate>;
+  beforeAll(() => { gate = runGate(); }, 120_000);
+
   it("proves itself, and does that before it says anything about this package", () => {
-    const gate = runGate();
     const printed = gate.stdout;
 
     /* The counts are read out of the line rather than hard-coded, because what
@@ -227,10 +232,9 @@ describe("the seam gate", () => {
     if (clean !== -1) {
       expect(printed.indexOf("self-test passed")).toBeLessThan(clean);
     }
-  }, 30_000);
+  });
 
   it("reads every suite in this package, and finds nothing to report about them", () => {
-    const gate = runGate();
 
     /* WHICH FILES VITEST WILL COLLECT, asked of the same config vitest reads
        rather than of a pattern copied into this file. A copy would agree with
@@ -276,7 +280,7 @@ describe("the seam gate", () => {
       `the gate read ${counted} suites; vitest will collect ${collected.size}: ` +
         `${JSON.stringify([...collected].sort())}`,
     ).toBe(collected.size);
-  }, 30_000);
+  });
 
   it("is still wired into `pnpm test`, in a way that can fail the run", () => {
     const manifest = JSON.parse(readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8"));
