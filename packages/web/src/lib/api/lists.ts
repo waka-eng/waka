@@ -114,7 +114,7 @@ export interface ApiBroadcastItemInput {
 }
 
 /** A line of a transcript, and whether the talk's speaker said it; null when the file did not say who spoke. */
-export interface TalkLine { text: string; bySpeaker: boolean | null }
+export interface TalkLine { position: number; text: string; bySpeaker: boolean | null }
 
 export interface ApiAuthoredBroadcastItem {
   id: string;
@@ -290,6 +290,12 @@ export interface BroadcastAuthorApi {
   archive(listId: string, expectedRevision: number): Promise<ApiAuthoredBroadcastList>;
   /** What was said in a talk, line by line; null when there is no transcript, or its week is over. Its organizer's alone. */
   words?(momentId: string, signal?: AbortSignal): Promise<TalkLine[] | null>;
+  /** The organizer says a line the file put under another name is the speaker's. */
+  speakers?(momentId: string, position: number): Promise<void>;
+}
+
+export async function sayLineIsTheSpeakers(groupId: string, momentId: string, position: number): Promise<void> {
+  await putJson(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/recording/lines/${position}/speaker`), {}, "Failed to mark a line as the speaker's");
 }
 
 export async function fetchTalkWords(groupId: string, momentId: string, signal?: AbortSignal): Promise<TalkLine[] | null> {

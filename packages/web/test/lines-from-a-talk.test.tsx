@@ -26,7 +26,7 @@ import { phrasesAfter, phrasesOf, piecesOf, quotesFrom } from "../src/lib/talk-w
 const SAID = ["작은 배로 시작했어요. 물이 새는 줄도 몰랐어요.", "그래도 노를 저었어요."];
 let by: Array<boolean | null> = [];
 let host: HTMLDivElement, root: Root, stored: ApiAuthoredBroadcastList[];
-const calls = { create: vi.fn(), update: vi.fn(), publish: vi.fn() };
+const calls = { speakers: vi.fn(), create: vi.fn(), update: vi.fn(), publish: vi.fn() };
 const listOf = (more: Partial<ApiAuthoredBroadcastList>) => ({
   id: "l1", audience: "cohort", groupId: "g", groupName: "겨울학교", groupMomentId: "m1", momentTitle: "첫 강연", title: "배 이야기", intro: null, status: "draft", revision: 1,
   publishedAt: null, archivedAt: null, createdAt: "2026-12-30T00:00:00.000Z", updatedAt: "2026-12-30T00:00:00.000Z", counts: { openers: null, savers: null }, items: [], ...more,
@@ -38,7 +38,8 @@ const api: BroadcastAuthorApi = {
   update: async (id, input) => { calls.update(input); return stored[0] = listOf({ ...stored[0], revision: input.expectedRevision + 1, items: made(input.items as never) }); },
   publish: async (...asked) => { await calls.publish(...asked); return stored[0] = listOf({ ...stored[0], status: "published", speakerYes: true }); },
   archive: async () => stored[0]!,
-  words: async (momentId) => (momentId === "m1" ? SAID.map((text, at) => ({ text, bySpeaker: by[at] === undefined ? true : by[at]! })) : null),
+  speakers: async (...asked) => { await calls.speakers(...asked); },
+  words: async (momentId) => (momentId === "m1" ? SAID.map((text, at) => ({ position: at, text, bySpeaker: by[at] === undefined ? true : by[at]! })) : null),
 };
 const $ = <T extends HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 5)); });
@@ -82,13 +83,13 @@ it("cuts what was said into sentences, and joins neighbours only", () => {
 
 it("goes from the talk to its words, to a line, to the speaker's yes, to the students", async () => {
   await show();
-  expect($<HTMLSelectElement>('select').value).toBe("m1");
   await press(piece(0)); await press(piece(1));
   expect($(piece(0)).getAttribute("aria-pressed")).toBe("true");
   await press('[data-act="add-words"]');
   /* as students will see it: one line, no name */
   expect([...host.querySelectorAll(".waka-bc-preview-row")].map((row) => row.textContent)).toEqual(["작은 배로 시작했어요. 물이 새는 줄도 몰랐어요."]);
-  expect($(piece(0)).textContent).toContain("넣었어요");
+  await press('[data-act="talk-words"]'); expect($(piece(0)).textContent).toContain("넣었어요"); await press('[data-act="talk-words"]');
+  await press('[data-act="edit-line"]');
   await type('[data-draft-item="0"] textarea', "물이 새는 줄도 몰랐어요.");
   await type(title, "배 이야기"); await press('[data-act="save-publish"]');
   expect($("[data-speaker-yes] blockquote").textContent).toBe(ko.speakerYesSentence);
@@ -108,7 +109,8 @@ it("asks for the yes again when new words go into a published list, and sends it
   await show(null); await press('[data-act="edit-list"]');
   const save = () => $<HTMLButtonElement>('[data-act="save-draft"]');
   expect(save().disabled).toBe(false); expect(host.querySelector("[data-speaker-yes]")).toBeNull();
-  await press('[data-act="talk-words"]'); await press(piece(2)); await type(".waka-said-foot input", "적은 이름"); await press('[data-act="add-words"]');
+  await press('[data-act="talk-words"]'); await press(piece(2)); await press('[data-act="add-words"]');
+  await press('li:last-child [data-act="edit-line"]'); await type(`[aria-label="${ko.broadcastItemAttribution}"]`, "적은 이름");
   expect(save().disabled).toBe(true);
   await press('[data-act="speaker-yes-lines"]'); await press('[data-act="save-draft"]');
   expect(calls.update.mock.calls[0]![0]).toMatchObject({ speakerYes: SPEAKER_YES_VERSION, items: [{ body: "내가 적은 줄" }, { attribution: "적은 이름", fromTalk: true }] });
@@ -150,7 +152,7 @@ it("breaks a line where a clause ends, never leaves a word out, and leaves a sho
 
 const phrases = () => [...host.querySelectorAll(".waka-said-phrase")].map((one) => [...one.children].map((word) => word.textContent).join(" "));
 it("shows where a line breaks before anybody sees it, and moves a break by one press on a word", async () => {
-  await show(); await press(piece(0)); await press(piece(1)); await press('[data-act="add-words"]');
+  await show(); await press(piece(0)); await press(piece(1)); await press('[data-act="add-words"]'); await press('[data-act="edit-line"]');
   expect(phrases()).toEqual(["작은 배로 시작했어요.", "물이 새는 줄도 몰랐어요."]);
   await press(".waka-said-phrase:nth-child(2) .waka-said-word:nth-child(3)");
   expect(phrases()).toEqual(["작은 배로 시작했어요.", "물이 새는", "줄도 몰랐어요."]);
@@ -161,14 +163,14 @@ it("shows where a line breaks before anybody sees it, and moves a break by one p
   /* as it was left, when the list is opened again; a line left whole stays whole */
   stored = [listOf({ items: made([{ kind: "text", body: "무서우면 작게 시작하고, 끝까지 저어 보세요.", fromTalk: true, phrases: null }]), speakerYes: false })];
   await act(async () => root.unmount()); root = createRoot(host);
-  await show(null); await press('[data-act="edit-list"]');
+  await show(null); await press('[data-act="edit-list"]'); await press('[data-act="edit-line"]');
   expect(phrases()).toEqual(["무서우면 작게 시작하고, 끝까지 저어 보세요."]);
 });
 
 it("puts Korean first and the words as they were said beside it", async () => {
   SAID.push("Start with a small boat.");
   try {
-    await show(); await press(piece(3)); await press('[data-act="add-words"]'); await press('[data-act="in-korean"]');
+    await show(); await press(piece(3)); await press('[data-act="add-words"]'); await press('[data-act="edit-line"]'); await press('[data-act="in-korean"]');
     const korean = $<HTMLTextAreaElement>('[data-draft-item="0"] textarea');
     expect([korean.value, korean.placeholder]).toEqual(["", ko.saidKoreanLine]);
     expect($(".waka-said-original").textContent).toContain("Start with a small boat."); expect(host.querySelector(".waka-said-breaks")).toBeNull();
@@ -180,7 +182,7 @@ it("puts Korean first and the words as they were said beside it", async () => {
 });
 
 it("shows what was said beside a line that says something else, where the yes is asked", async () => {
-  await show(); await press(piece(0)); await press('[data-act="add-words"]');
+  await show(); await press(piece(0)); await press('[data-act="add-words"]'); await press('[data-act="edit-line"]');
   await type(title, "배 이야기"); await press('[data-act="save-publish"]');
   expect(host.querySelector("[data-changed-line]"), "a line nobody touched was shown twice").toBeNull();
   await press('[data-act="cancel-confirm-publish"]'); await type('[data-draft-item="0"] textarea', "큰 배로 시작했어요."); await press('[data-act="save-publish"]');
@@ -191,7 +193,7 @@ it("shows what was said beside a line that says something else, where the yes is
 
 it("a yes given before does not cover a line rewritten since", async () => {
   stored = [listOf({ status: "published", speakerYes: true, items: made([{ kind: "text", body: "그래도 노를 저었어요.", fromTalk: true, said: "그래도 노를 저었어요.", bySpeaker: true }]) })];
-  await show(null); await press('[data-act="edit-list"]');
+  await show(null); await press('[data-act="edit-list"]'); await press('[data-act="edit-line"]');
   const save = () => $<HTMLButtonElement>('[data-act="save-draft"]');
   expect(save().disabled).toBe(false);
   await type('[data-draft-item="0"] textarea', "노를 버렸어요.");
@@ -201,7 +203,7 @@ it("a yes given before does not cover a line rewritten since", async () => {
 
 it("what somebody else said can be read and not pressed; where nobody is named, the organizer says it was the speaker", async () => {
   by = [false, null]; await show();
-  expect([...host.querySelectorAll(".waka-said-another")].map((one) => one.textContent)).toEqual(["작은 배로 시작했어요.", "물이 새는 줄도 몰랐어요."].map((text) => `${ko.talkWordsAnother}${text}`));
+  expect([...host.querySelectorAll(".waka-said-another")].map((one) => one.textContent)).toEqual([`${ko.talkWordsAnother}${ko.talkWordsSpeakers}작은 배로 시작했어요.`, "물이 새는 줄도 몰랐어요."]);
   expect(host.querySelectorAll('[data-act="press-words"]')).toHaveLength(1); expect($('[data-voices="unknown"]').textContent).toBe(ko.talkWordsUnknown);
   await press('[data-act="press-words"]'); await press('[data-act="add-words"]'); await type(title, "배 이야기"); await press('[data-act="save-publish"]');
   const go = () => $<HTMLButtonElement>('[data-act="confirm-publish"]');
@@ -209,6 +211,26 @@ it("what somebody else said can be read and not pressed; where nobody is named, 
   await press('[data-act="speaker-yes-lines"]'); expect(go().disabled).toBe(true);
   await press('[data-act="speaker-self"]'); expect(go().disabled).toBe(false); await press('[data-act="confirm-publish"]');
   expect(calls.publish).toHaveBeenCalledWith("l1", 1, SPEAKER_YES_VERSION, true);
+});
+
+it("arriving from a talk, its words are the page and its title is the list's; a line is pressed to be changed", async () => {
+  await show();
+  expect($("[data-choosing] h2").textContent).toBe("첫 강연"); expect(host.querySelector(title)).toBeNull();
+  await press(piece(0)); expect($('[data-act="add-words"]').textContent).toBe(ko.talkWordsAdd.replace("{count}", "1")); await press('[data-act="add-words"]');
+  expect($<HTMLInputElement>(title).value).toBe("첫 강연"); expect(host.querySelector("textarea")).toBeNull();
+  await press('[data-act="edit-line"]'); expect(host.querySelectorAll("textarea")).toHaveLength(1);
+  await type("[data-line-open] textarea", ""); expect(host.querySelectorAll("textarea"), "the line left while it was being written").toHaveLength(1);
+});
+
+it("a phrase read as a person takes no line away: the organizer says it is the speaker's, once", async () => {
+  by = [false, true]; await show();
+  expect(host.querySelectorAll('[data-act="the-speaker"]')).toHaveLength(1);
+  calls.speakers.mockRejectedValueOnce(new Error("offline")); await press('[data-act="the-speaker"]');
+  expect(host.querySelector('[data-act="the-speaker"]'), "said without being kept").not.toBeNull();
+  await press('[data-act="the-speaker"]');
+  expect(calls.speakers).toHaveBeenLastCalledWith("m1", 0); expect(host.querySelector(".waka-said-another")).toBeNull();
+  await press(piece(0)); await press('[data-act="add-words"]'); await press('[data-act="save-draft"]');
+  expect(calls.create.mock.calls[0]![0].items[0]).toMatchObject({ body: "작은 배로 시작했어요.", fromTalk: true });
 });
 
 it("asks for the yes when the server knows a typed line for the speaker's, and stops when that line goes", async () => {

@@ -40,7 +40,7 @@ import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/to
 import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue, weekReadingOffered } from '../lib/week-reading.js';
 import { lostPodStepAsked } from '../lib/pod-lasting.js';
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
-import { quoteFromTranscript, takeInTalkTranscript, talkTranscriptWords, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
+import { quoteFromTranscript, takeInTalkTranscript, lineIsTheSpeakers, talkTranscriptWords, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
 import { noticeCoversGroupings } from '../lib/cohort-notice.js';
@@ -327,6 +327,12 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const target = await recordingOf(c);
     const lines = target && await talkTranscriptWords(getDatabase(), target, new Date());
     return lines ? c.json({ lines }) : c.json(NOT_FOUND, 404);
+  });
+  /* "This is the speaker too": the file put a line under another name. Said once, for the line. */
+  routes.put('/:groupId/moments/:momentId/recording/lines/:position/speaker', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const target = await recordingOf(c), position = z.coerce.number().int().min(0).max(TRANSCRIPT_MAX_LINES).safeParse(c.req.param('position'));
+    return target && position.success && await lineIsTheSpeakers(getDatabase(), { ...target, position: position.data }, new Date()) ? c.json({ bySpeaker: true }) : c.json(NOT_FOUND, 404);
   });
   /* Taking it down works with the flag off, like leaving. The lines shared from it go with it. */
   routes.delete('/:groupId/moments/:momentId/recording', async (c) => {

@@ -40,6 +40,10 @@ transcript's seven days.
   draft either. The organizer says which voice in the file is the speaker's; the server keeps that and no name. What
   somebody else in the room said can be read there and not chosen, and the server refuses it. Where the file does not say who
   spoke, the organizer is asked beside the yes: "이 말을 한 사람이 연사 본인인가요?" **WAITING FOR THE FOUNDER: that wording.**
+- **Come from a talk, its words are the page.** The list has the talk's name already, and a chosen line is read, and pressed to be
+  changed. A phrase like "One thing:" can be read as a person's name; on those words the organizer presses "이 말도 연사예요" once,
+  and the server keeps that the line was the speaker's (`PUT …/recording/lines/:position/speaker`). The words before the colon are
+  taken for a name, so they are not sent and not in the line.
 - **What was said stays beside a line** (`said_words`) that was trimmed, put right or written in Korean, and stands there when
   the yes is asked.
 - **Typed by the organizer, it counts the same.** A sentence on the list whose words stand in its talk's transcript is the

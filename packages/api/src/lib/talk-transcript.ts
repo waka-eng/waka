@@ -187,11 +187,22 @@ export async function koreanForQuotes(db: Db, inKorean: SayInKorean, input: { pr
 }
 
 /** What was said in a talk, in order, or null when there is no transcript or its week is over. */
-export async function talkTranscriptWords(db: Db, input: { groupId: string; momentId: string }, now: Date): Promise<HeardLine[] | null> {
-  const rows = await db.select({ text: talkTranscriptLines.text, bySpeaker: talkTranscriptLines.bySpeaker }).from(talkTranscriptLines)
+export async function talkTranscriptWords(db: Db, input: { groupId: string; momentId: string }, now: Date): Promise<Array<HeardLine & { position: number }> | null> {
+  const rows = await db.select({ position: talkTranscriptLines.position, text: talkTranscriptLines.text, bySpeaker: talkTranscriptLines.bySpeaker }).from(talkTranscriptLines)
     .innerJoin(talkRecordings, and(eq(talkRecordings.groupMomentId, talkTranscriptLines.groupMomentId), eq(talkRecordings.groupId, input.groupId), gt(talkRecordings.expiresAt, now)))
     .where(eq(talkTranscriptLines.groupMomentId, input.momentId)).orderBy(asc(talkTranscriptLines.position));
   return rows.length ? rows : null;
+}
+
+/**
+ * The organizer was there, and says a line the file put under another name is
+ * the speaker's too: "One thing:" opens a sentence, and was read as a person.
+ * False when there is no such line, or its week is over.
+ */
+export async function lineIsTheSpeakers(db: Db, input: { groupId: string; momentId: string; position: number }, now: Date): Promise<boolean> {
+  const live = db.select({ id: talkRecordings.groupMomentId }).from(talkRecordings).where(and(eq(talkRecordings.groupId, input.groupId), eq(talkRecordings.groupMomentId, input.momentId), gt(talkRecordings.expiresAt, now)));
+  return (await db.update(talkTranscriptLines).set({ bySpeaker: true })
+    .where(and(inArray(talkTranscriptLines.groupMomentId, live), eq(talkTranscriptLines.position, input.position))).returning({ position: talkTranscriptLines.position })).length > 0;
 }
 
 /** Whole transcripts past their week. The quotes on marks stay; the row stays too, so it can still be taken down. */

@@ -104,7 +104,7 @@ it('the transcript is read by its organizer alone, in order, while its week last
   const [owner, kim, admin, stranger] = [await person(), await person(), await person('admin@example.test'), await person()]; const at = await talk(owner, kim, admin), door = `${recording(at)}/lines`;
   expect((await send(owner, 'GET', door)).status).toBe(404);
   await give(owner, at);
-  expect(await (await send(owner, 'GET', door)).json()).toEqual({ lines: SAID.map((text) => ({ text, bySpeaker: true })) });
+  expect(await (await send(owner, 'GET', door)).json()).toEqual({ lines: SAID.map((text, position) => ({ position, text, bySpeaker: true })) });
   for (const who of [kim, admin, stranger]) expect((await send(who, 'GET', door)).status).toBe(404);
   /* another program's organizer cannot reach it through their own */
   const other = await talk(stranger);
@@ -308,4 +308,18 @@ it('a list taken down asks the speaker again before it is put back', async () =>
   expect(down.speakerYes).toBe(false);
   expect((await publish(owner, at, down)).status).toBe(409);
   expect((await publish(owner, at, down, SPEAKER_YES_VERSION)).status).toBe(200);
+});
+
+it('a line the file put under another name is shared once the organizer says it is the speaker\'s, and only the organizer can say so', async () => {
+  const [owner, kim, stranger] = [await person(), await person(), await person()]; const at = await talk(owner, kim); await talk(stranger); await give(owner, at, SAID, [true, false, true]);
+  const share = () => send(owner, 'POST', `/groups/${at.groupId}/lists`, { title: 'x', groupMomentId: at.momentId, items: [line(SAID[1]!)] });
+  const theirs = (who: Who, position: number | string = 1) => send(who, 'PUT', `${recording(at)}/lines/${position}/speaker`);
+  const kept = async () => (await t.sql`SELECT by_speaker FROM talk_transcript_lines WHERE group_moment_id = ${at.momentId} ORDER BY position`).map((row) => row.by_speaker);
+  expect((await share()).status).toBeGreaterThanOrEqual(400);
+  for (const answer of [await theirs(kim), await theirs(stranger), await theirs(owner, 9), await theirs(owner, 'x')]) expect(answer.status).toBe(404);
+  expect(await kept()).toEqual([true, false, true]);
+  expect((await theirs(owner)).status).toBe(200); expect(await kept()).toEqual([true, true, true]);
+  expect((await share()).status).toBe(201);
+  await t.sql`UPDATE talk_transcript_lines SET by_speaker = false WHERE position = 1`; await t.sql`UPDATE talk_recordings SET expires_at = now() - interval '1 minute'`;
+  expect((await theirs(owner)).status).toBe(404); expect(await kept()).toEqual([true, false, true]);
 });

@@ -10209,6 +10209,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-bc-textarea:focus-visible { outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent); }
 .waka-bc-preview { display: grid; gap: var(--sp-10); padding-top: var(--sp-6); }
 .waka-bc-preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12); }
+.waka-bc-preview-head > .waka-cohort-saver { flex: none; }
 .waka-bc-preview-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-8); }
 .waka-bc-preview-row {
   display: grid; gap: var(--sp-4); padding: var(--sp-12) var(--sp-14); border-radius: var(--save-card-r);
@@ -10237,7 +10238,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    pressed side by side are one shape, because they become one line. */
 .waka-said, .waka-speaker-yes { display: grid; gap: var(--sp-12); min-width: 0; }
 .waka-said-words {
-  display: grid; align-content: start; max-height: min(60vh, 30rem); overflow-y: auto; overscroll-behavior: contain;
+  display: grid; align-content: start; grid-auto-rows: max-content; max-height: min(60vh, 30rem); overflow-y: auto; overscroll-behavior: contain;
   padding: var(--sp-6); border-radius: var(--list-group-r); background: var(--list-group-fill);
 }
 .waka-said-piece {
@@ -10249,7 +10250,15 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-said-piece[aria-pressed="true"] + .waka-said-piece[aria-pressed="true"] { border-start-start-radius: 0; border-start-end-radius: 0; }
 .waka-said-piece:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .waka-said-another { margin: 0; cursor: default; }
-.waka-said-who { display: block; font-size: var(--t-meta); }
+.waka-said-who { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-12); font-size: var(--t-meta); }
+/* the words are the page, and the one button stands beside the way back,
+   in the room the page leaves for it (`.waka-page.waka-console`) */
+.waka-said[data-first] .waka-said-words { max-height: none; overflow: visible; }
+.waka-said[data-first] .waka-said-foot { position: sticky; bottom: calc(-1 * (var(--bar-height) + var(--sp-48))); /* over the ground of the way back (40) */ z-index: 41; pointer-events: none; justify-content: flex-end; }
+.waka-said[data-first] .waka-said-foot > .waka-console-button { min-height: var(--bar-height); padding: 0 var(--sp-28); pointer-events: auto; background: linear-gradient(var(--save-card-fill), var(--save-card-fill)), var(--bg); font-size: var(--t-body); }
+.waka-line-edit { display: block; width: 100%; min-height: var(--sp-44); padding: 0; border: 0; background: transparent; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.waka-line-edit:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--sp-8); }
+.waka-bc-preview-row > .waka-bc-item-row { padding: 0; background: transparent; }
 .waka-said-in { margin-inline-start: var(--sp-8); color: var(--moon-warm); font-size: var(--t-meta); white-space: nowrap; }
 .waka-said-breaks { display: grid; gap: var(--sp-6); min-width: 0; }
 .waka-said-phrases { display: flex; flex-wrap: wrap; gap: var(--sp-8); }

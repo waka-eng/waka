@@ -51,7 +51,7 @@ import {
   createCohortList,
   fetchAdminCohorts,
   fetchCohortLists,
-  fetchTalkWords,
+  fetchTalkWords, sayLineIsTheSpeakers,
   publishCohortList,
   updateCohortList,
   type ApiAdminCohort,
@@ -130,6 +130,7 @@ function ConsoleListsPage({
       publish: (listId, expectedRevision, speakerYes, speakerSelf) => publishCohortList(cohortId, listId, expectedRevision, speakerYes, speakerSelf),
       archive: (listId, expectedRevision) => archiveCohortList(cohortId, listId, expectedRevision),
       words: (id, signal) => fetchTalkWords(cohortId, id, signal),
+      speakers: (id, position) => sayLineIsTheSpeakers(cohortId, id, position),
     }),
     [cohortId],
   );

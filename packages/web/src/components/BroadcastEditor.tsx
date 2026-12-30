@@ -5,7 +5,7 @@
  * Used by BOTH `BroadcastComposer` (single-program list manager) and
  * `AdminSend` (write once, share with 1+ programs).
  */
-import type { ReactNode, RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 
 import type {
   ApiAuthoredBroadcastList,
@@ -286,131 +286,140 @@ export function BroadcastEditor({
     />
   );
 
+  const oneRow = (row: DraftItemRow, idx: number) => (
+    <div key={row.key} className={studioMode ? "waka-adm-send-card-row" : "waka-bc-item-row"} data-draft-item={idx}>
+      <div className="waka-bc-item-bar">
+        {studioMode ? <span className="waka-adm-send-card-num">#{idx + 1}</span> : null}
+        {row.fromTalk ? null : <select
+          className={studioMode ? "waka-adm-input waka-adm-send-kind-select" : "field-input"}
+          disabled={disabled}
+          aria-label={say("broadcastKindText")}
+          value={row.kind}
+          onChange={(event) =>
+            updateItem(row.key, {
+              kind: event.target.value as ApiBroadcastItemKind,
+              ...(event.target.value === "text" ? { url: "" } : {}),
+            })
+          }
+        >
+          <option value="text">{say("broadcastKindText")}</option>
+          <option value="link">{say("broadcastKindLink")}</option>
+        </select>}
+        <div className="waka-adm-send-row-acts">
+          <button
+            type="button"
+            className={studioMode ? "waka-adm-btn waka-adm-btn--sm" : "waka-console-button"}
+            disabled={disabled || idx === 0}
+            onClick={() => moveItem(idx, -1)}
+          >
+            {say("broadcastMoveUp")}
+          </button>
+          <button
+            type="button"
+            className={studioMode ? "waka-adm-btn waka-adm-btn--sm" : "waka-console-button"}
+            disabled={disabled || idx === editor.items.length - 1}
+            onClick={() => moveItem(idx, 1)}
+          >
+            {say("broadcastMoveDown")}
+          </button>
+          <button
+            type="button"
+            className={studioMode ? "waka-adm-btn waka-adm-btn--sm waka-adm-btn--ghost" : "waka-console-button"}
+            data-act="remove-item"
+            disabled={disabled}
+            onClick={() =>
+              onChangeEditor({
+                ...editor,
+                items: editor.items.filter((item) => item.key !== row.key),
+              })
+            }
+          >
+            {say("broadcastRemoveItem")}
+          </button>
+        </div>
+      </div>
+      {row.fromTalk && row.secondaryText.trim() ? (
+        <p className="waka-said-original">
+          <span className="waka-cohort-saver">{say("saidOriginal")}</span>
+          <span lang={textLang(row.secondaryText)}>{row.secondaryText}</span>
+        </p>
+      ) : null}
+      <textarea
+        className={studioMode ? "waka-adm-textarea" : row.fromTalk ? "waka-bc-textarea waka-said-line" : "waka-bc-textarea"}
+        rows={2}
+        disabled={disabled}
+        value={row.body}
+        aria-label={say(row.fromTalk && row.secondaryText.trim() ? "saidKoreanLine" : "broadcastItemBody")}
+        placeholder={say(row.fromTalk && row.secondaryText.trim() ? "saidKoreanLine" : "broadcastItemBody")}
+        lang={textLang(row.body)}
+        onChange={(event) => updateItem(row.key, { body: event.target.value, ...(row.fromTalk && event.target.value.trim() ? { phrases: phrasesAfter(row.phrases, event.target.value) } : {}) })}
+      />
+      {row.fromTalk && row.body.trim() ? (
+        <PhraseBreaks phrases={phrasesAfter(row.phrases, row.body)} disabled={disabled} locale={locale} onChange={(phrases) => updateItem(row.key, { phrases })} />
+      ) : null}
+      {row.fromTalk && !row.secondaryText.trim() && row.body.trim() && !inKorean(row.body) ? (
+        <div className="waka-bc-acts">
+          <button type="button" className="waka-console-button" data-act="in-korean" disabled={disabled}
+            onClick={() => updateItem(row.key, { secondaryText: row.body, body: "", phrases: undefined })}>
+            {say("saidInKorean")}
+          </button>
+        </div>
+      ) : null}
+      {row.fromTalk && row.secondaryText.trim() && !row.body.trim() ? (
+        <div className="waka-bc-acts">
+          <button type="button" className="waka-console-button" data-act="as-said" disabled={disabled}
+            onClick={() => updateItem(row.key, { body: row.secondaryText, secondaryText: "", phrases: undefined })}>
+            {say("saidAsItWas")}
+          </button>
+        </div>
+      ) : null}
+      {row.kind === "link" ? (
+        <input
+          className={studioMode ? "waka-adm-input" : "field-input"}
+          type="url"
+          disabled={disabled}
+          value={row.url}
+          aria-label={say("broadcastItemUrl")}
+          placeholder="https://"
+          onChange={(event) => updateItem(row.key, { url: event.target.value })}
+        />
+      ) : null}
+      <div className={studioMode ? "waka-adm-grid-2" : "waka-bc-item-meta-fields"}>
+        {row.fromTalk ? null : (
+          <input
+            className={studioMode ? "waka-adm-input" : "field-input"}
+            disabled={disabled}
+            value={row.secondaryText}
+            aria-label={say("broadcastItemSecondary")}
+            placeholder={say("broadcastItemSecondary")}
+            lang={textLang(row.secondaryText)}
+            onChange={(event) => updateItem(row.key, { secondaryText: event.target.value })}
+          />
+        )}
+        <input
+          className={studioMode ? "waka-adm-input" : "field-input"}
+          disabled={disabled}
+          value={row.attribution}
+          maxLength={160}
+          aria-label={say("broadcastItemAttribution")}
+          placeholder={say("broadcastItemAttribution")}
+          lang={textLang(row.attribution)}
+          onChange={(event) => updateItem(row.key, { attribution: event.target.value })}
+        />
+      </div>
+    </div>
+  );
+
+  /* A line of a talk is read first, and pressed to be changed: the list is short enough to be read standing up. */
+  const [openLine, setOpenLine] = useState<string | null>(null);
+  const quotes = !studioMode && editor.items.some((row) => row.fromTalk);
+
+  /* one being written afresh stands, empty, until it has its words */
+  const shown = quotes ? mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => row.key === openLine || !isBroadcastRowBlank(row)) : combinedPreview;
+
   const cardRowsSection = (
     <div className="waka-bc-items" data-item-details>
-      {editor.items.map((row, idx) => (
-        <div key={row.key} className={studioMode ? "waka-adm-send-card-row" : "waka-bc-item-row"} data-draft-item={idx}>
-          <div className="waka-bc-item-bar">
-            {studioMode ? <span className="waka-adm-send-card-num">#{idx + 1}</span> : null}
-            <select
-              className={studioMode ? "waka-adm-input waka-adm-send-kind-select" : "field-input"}
-              disabled={disabled || row.fromTalk}
-              aria-label={say("broadcastKindText")}
-              value={row.kind}
-              onChange={(event) =>
-                updateItem(row.key, {
-                  kind: event.target.value as ApiBroadcastItemKind,
-                  ...(event.target.value === "text" ? { url: "" } : {}),
-                })
-              }
-            >
-              <option value="text">{say("broadcastKindText")}</option>
-              <option value="link">{say("broadcastKindLink")}</option>
-            </select>
-            <div className="waka-adm-send-row-acts">
-              <button
-                type="button"
-                className={studioMode ? "waka-adm-btn waka-adm-btn--sm" : "waka-console-button"}
-                disabled={disabled || idx === 0}
-                onClick={() => moveItem(idx, -1)}
-              >
-                {say("broadcastMoveUp")}
-              </button>
-              <button
-                type="button"
-                className={studioMode ? "waka-adm-btn waka-adm-btn--sm" : "waka-console-button"}
-                disabled={disabled || idx === editor.items.length - 1}
-                onClick={() => moveItem(idx, 1)}
-              >
-                {say("broadcastMoveDown")}
-              </button>
-              <button
-                type="button"
-                className={studioMode ? "waka-adm-btn waka-adm-btn--sm waka-adm-btn--ghost" : "waka-console-button"}
-                data-act="remove-item"
-                disabled={disabled}
-                onClick={() =>
-                  onChangeEditor({
-                    ...editor,
-                    items: editor.items.filter((item) => item.key !== row.key),
-                  })
-                }
-              >
-                {say("broadcastRemoveItem")}
-              </button>
-            </div>
-          </div>
-          {row.fromTalk && row.secondaryText.trim() ? (
-            <p className="waka-said-original">
-              <span className="waka-cohort-saver">{say("saidOriginal")}</span>
-              <span lang={textLang(row.secondaryText)}>{row.secondaryText}</span>
-            </p>
-          ) : null}
-          <textarea
-            className={studioMode ? "waka-adm-textarea" : row.fromTalk ? "waka-bc-textarea waka-said-line" : "waka-bc-textarea"}
-            rows={2}
-            disabled={disabled}
-            value={row.body}
-            aria-label={say(row.fromTalk && row.secondaryText.trim() ? "saidKoreanLine" : "broadcastItemBody")}
-            placeholder={say(row.fromTalk && row.secondaryText.trim() ? "saidKoreanLine" : "broadcastItemBody")}
-            lang={textLang(row.body)}
-            onChange={(event) => updateItem(row.key, { body: event.target.value, ...(row.fromTalk && event.target.value.trim() ? { phrases: phrasesAfter(row.phrases, event.target.value) } : {}) })}
-          />
-          {row.fromTalk && row.body.trim() ? (
-            <PhraseBreaks phrases={phrasesAfter(row.phrases, row.body)} disabled={disabled} locale={locale} onChange={(phrases) => updateItem(row.key, { phrases })} />
-          ) : null}
-          {row.fromTalk && !row.secondaryText.trim() && row.body.trim() && !inKorean(row.body) ? (
-            <div className="waka-bc-acts">
-              <button type="button" className="waka-console-button" data-act="in-korean" disabled={disabled}
-                onClick={() => updateItem(row.key, { secondaryText: row.body, body: "", phrases: undefined })}>
-                {say("saidInKorean")}
-              </button>
-            </div>
-          ) : null}
-          {row.fromTalk && row.secondaryText.trim() && !row.body.trim() ? (
-            <div className="waka-bc-acts">
-              <button type="button" className="waka-console-button" data-act="as-said" disabled={disabled}
-                onClick={() => updateItem(row.key, { body: row.secondaryText, secondaryText: "", phrases: undefined })}>
-                {say("saidAsItWas")}
-              </button>
-            </div>
-          ) : null}
-          {row.kind === "link" ? (
-            <input
-              className={studioMode ? "waka-adm-input" : "field-input"}
-              type="url"
-              disabled={disabled}
-              value={row.url}
-              aria-label={say("broadcastItemUrl")}
-              placeholder="https://"
-              onChange={(event) => updateItem(row.key, { url: event.target.value })}
-            />
-          ) : null}
-          <div className={studioMode ? "waka-adm-grid-2" : "waka-bc-item-meta-fields"}>
-            {row.fromTalk ? null : (
-              <input
-                className={studioMode ? "waka-adm-input" : "field-input"}
-                disabled={disabled}
-                value={row.secondaryText}
-                aria-label={say("broadcastItemSecondary")}
-                placeholder={say("broadcastItemSecondary")}
-                lang={textLang(row.secondaryText)}
-                onChange={(event) => updateItem(row.key, { secondaryText: event.target.value })}
-              />
-            )}
-            <input
-              className={studioMode ? "waka-adm-input" : "field-input"}
-              disabled={disabled}
-              value={row.attribution}
-              maxLength={160}
-              aria-label={say("broadcastItemAttribution")}
-              placeholder={say("broadcastItemAttribution")}
-              lang={textLang(row.attribution)}
-              onChange={(event) => updateItem(row.key, { attribution: event.target.value })}
-            />
-          </div>
-        </div>
-      ))}
+      {editor.items.map(oneRow)}
       <div className="waka-bc-acts">
         <button
           type="button"
@@ -537,10 +546,10 @@ export function BroadcastEditor({
     <>
       {titleField}
       {introField}
-      {!hideTalkPicker && moments && moments.length > 0 ? (
+      {!hideTalkPicker && !quotes && moments && moments.length > 0 ? (
         <select
           className="field-input"
-          disabled={disabled || editor.items.some((row) => row.fromTalk)}
+          disabled={disabled}
           aria-label={say("broadcastTalk")}
           value={editor.groupMomentId}
           onChange={(event) => onChangeEditor({ ...editor, groupMomentId: event.target.value })}
@@ -587,21 +596,29 @@ export function BroadcastEditor({
         </div>
       ) : null}
 
-      {!hideInlinePreview && combinedPreview.length > 0 ? (
+      {!hideInlinePreview && shown.length > 0 ? (
         <div className="waka-bc-preview" data-bulk-preview>
           <div className="waka-bc-preview-head">
-            <span className="waka-became-what">{say("broadcastPreviewHeading")}</span>
+            <span className="waka-became-what">{say(quotes ? "talkLinesHelp" : "broadcastPreviewHeading")}</span>
             <span className="waka-cohort-saver">
               {formatMessage(locale, "broadcastPreviewCount", { count: combinedPreview.length })}
             </span>
           </div>
           <ul className="waka-bc-preview-list">
-            {combinedPreview.map((item) => (
-              <li key={item.key} className="waka-bc-preview-row">
-                <p className="waka-bc-preview-quote" lang={textLang(item.body)}>
-                  {item.body}
-                </p>
-                {item.secondaryText ? (
+            {shown.map((item) => (
+              <li key={item.key} className="waka-bc-preview-row" data-line-open={openLine === item.key || undefined}>
+                {quotes && editor.items.some((row) => row.key === item.key) ? (
+                  <button type="button" className="waka-bc-preview-quote waka-line-edit" data-act="edit-line" aria-expanded={openLine === item.key} disabled={disabled} lang={openLine === item.key ? undefined : textLang(item.body)}
+                    onClick={() => setOpenLine((open) => (open === item.key ? null : item.key))}>
+                    {openLine === item.key ? say("talkLineDone") : item.body || item.secondaryText}
+                  </button>
+                ) : (
+                  <p className="waka-bc-preview-quote" lang={textLang(item.body)}>
+                    {item.body}
+                  </p>
+                )}
+                {quotes && openLine === item.key ? editor.items.map((row, idx) => (row.key === item.key ? oneRow(row, idx) : null)) : null}
+                {item.secondaryText && openLine !== item.key ? (
                   <p className="waka-bc-preview-meta" lang={textLang(item.secondaryText)}>
                     {item.secondaryText}
                   </p>
@@ -620,7 +637,7 @@ export function BroadcastEditor({
       ) : null}
 
       <div className="waka-bc-acts">
-        <button
+        {quotes ? null : <button
           type="button"
           className="waka-console-button"
           data-act="toggle-details"
@@ -628,7 +645,7 @@ export function BroadcastEditor({
           onClick={onToggleDetails}
         >
           {say("broadcastEditDetails")}
-        </button>
+        </button>}
         <button
           type="button"
           className="waka-console-button"
@@ -640,7 +657,7 @@ export function BroadcastEditor({
         </button>
       </div>
 
-      {detailsOpen ? cardRowsSection : null}
+      {detailsOpen && !quotes ? cardRowsSection : null}
     </>
   );
 }

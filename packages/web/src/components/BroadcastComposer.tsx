@@ -107,6 +107,9 @@ export function BroadcastComposer({
   const [askedFor, setAskedFor] = useState<"" | "speaker_yes" | "speaker_self">("");
   const started = useRef(false);
   const pasteFieldRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  /** The talk whose words were asked for, and answered: there may be none. */
+  const [wordsRead, setWordsRead] = useState("");
 
   const publishConfirmLine = (count: number) =>
     typeof peopleCount === "number"
@@ -178,7 +181,7 @@ export function BroadcastComposer({
     const controller = new AbortController();
     void api.words(talkId, controller.signal)
       .then((lines) => { if (!controller.signal.aborted) setWords(lines ? { momentId: talkId, lines } : null); })
-      .catch(() => undefined);
+      .catch(() => undefined).finally(() => { if (!controller.signal.aborted) setWordsRead(talkId); });
     return () => controller.abort();
   }, [api, talkId]);
   /* the yes is said for one publishing: another list, or this one again, asks anew */
@@ -191,13 +194,30 @@ export function BroadcastComposer({
   const answer = (): [string?, true?] => (!speakerAgreed.yes ? [] : speakerAgreed.self ? [SPEAKER_YES_VERSION, true] : [SPEAKER_YES_VERSION]);
   const whyNot = (code: string | undefined) => (code === "not_said" ? "talkWordsNotSaid" : code === "another_voice" ? "talkWordsAnotherIn" : "broadcastError");
 
-  const addWords = (quotes: string[], name: string, bySpeaker: boolean) => {
+  const addWords = (quotes: string[], bySpeaker: boolean) => {
     setEditor((prev) => prev ? { ...prev, items: [...prev.items.filter((row) => !isBroadcastRowBlank(row)), ...quotes.map((body) => (
-      { key: nextDraftRowKey(), kind: "text" as const, body, secondaryText: "", attribution: name, url: "", fromTalk: true, said: body, bySpeaker }))] } : prev);
+      { key: nextDraftRowKey(), kind: "text" as const, body, secondaryText: "", attribution: "", url: "", fromTalk: true, said: body, bySpeaker }))] } : prev);
     setConfirmPublishEditor(false);
     setBulkOpen(false);
-    setDetailsOpen(true);
+    setWordsOpen(false);
+    window.requestAnimationFrame(() => editorRef.current?.scrollIntoView?.({ block: "start" }));
   };
+  const sayTheSpeakers = async (position: number) => {
+    if (!api.speakers) return;
+    try {
+      await api.speakers(talkId, position);
+      setErrorText("");
+      setWords((prev) => prev && { ...prev, lines: prev.lines.map((line) => (line.position === position ? { ...line, bySpeaker: true } : line)) });
+    } catch { setErrorText(say("notReached")); }
+  };
+
+  /* Come from the talk to choose from it: until something is chosen, its words are the page. */
+  const here = words && words.momentId === talkId ? words : null;
+  const choosing = Boolean(startWithTalk && editor && !editor.id && talkId === startWithTalk && wordsOpen && !bulkRaw.trim() && editor.items.every(isBroadcastRowBlank) && api.words && (here || wordsRead !== talkId));
+  const picker = here && editor ? (
+    <TalkWords key={talkId} first={choosing} lines={here.lines} already={editor.items.filter((row) => row.fromTalk).flatMap((row) => [row.said ?? row.body, row.secondaryText])} open={wordsOpen} disabled={busy} locale={locale}
+      onToggle={() => setWordsOpen((v) => !v)} onAdd={addWords} onSpeakers={api.speakers ? (position) => void sayTheSpeakers(position) : undefined} />
+  ) : null;
 
   const combinedPreview = useMemo(() => {
     if (!editor) return [];
@@ -233,7 +253,7 @@ export function BroadcastComposer({
     openNewEditor();
     setBulkOpen(false);
     setWordsOpen(true);
-    setEditor((prev) => (prev && !prev.groupMomentId ? { ...prev, groupMomentId: startWithTalk } : prev));
+    setEditor((prev) => (prev && !prev.groupMomentId ? { ...prev, groupMomentId: startWithTalk, title: prev.title || (moments?.find((moment) => moment.id === startWithTalk)?.title ?? "").slice(0, 160) } : prev));
   });
 
   const openExistingEditor = (list: ApiAuthoredBroadcastList) => {
@@ -375,6 +395,7 @@ export function BroadcastComposer({
     }
     setErrorText("");
     setConfirmPublishEditor(true);
+    window.requestAnimationFrame(() => editorRef.current?.querySelector("[data-publish-confirm]")?.scrollIntoView?.({ block: "start" }));
   };
 
   const handlePublishCard = async (list: ApiAuthoredBroadcastList) => {
@@ -496,8 +517,11 @@ export function BroadcastComposer({
         </p>
       ) : null}
 
-      {editor ? (
-        <div className="waka-bc-editor" data-broadcast-editor>
+      {choosing ? <div data-choosing>
+        <h2 className="waka-became-what" lang={textLang(editor?.title ?? "")}>{moments?.find((moment) => moment.id === talkId)?.title}</h2>
+        {picker}
+      </div> : editor ? (
+        <div className="waka-bc-editor" data-broadcast-editor ref={editorRef}>
           <BroadcastEditor
             locale={locale}
             editor={editor}
@@ -506,10 +530,7 @@ export function BroadcastComposer({
             detailsOpen={detailsOpen}
             disabled={busy}
             moments={moments}
-            underTalk={words && words.momentId === talkId ? (
-              <TalkWords key={talkId} lines={words.lines} already={editor.items.filter((row) => row.fromTalk).flatMap((row) => [row.body, row.secondaryText])} open={wordsOpen} disabled={busy} locale={locale}
-                onToggle={() => setWordsOpen((v) => !v)} onAdd={addWords} />
-            ) : null}
+            underTalk={picker}
             pasteFieldRef={pasteFieldRef}
             onChangeEditor={setEditor}
             onChangeBulkRaw={setBulkRaw}

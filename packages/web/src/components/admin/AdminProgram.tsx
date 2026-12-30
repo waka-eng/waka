@@ -15,7 +15,7 @@ import {
   createAdminCohortList,
   fetchAdminCohortLists,
   fetchAdminCohorts,
-  fetchTalkWords,
+  fetchTalkWords, sayLineIsTheSpeakers,
   publishAdminCohortList,
   updateAdminCohortList,
   type ApiAdminCohort,
@@ -86,7 +86,7 @@ export function AdminProgram({
       publish: (listId, expectedRevision, speakerYes, speakerSelf) => publishAdminCohortList(groupId, listId, expectedRevision, speakerYes, speakerSelf),
       archive: (listId, expectedRevision) => archiveAdminCohortList(groupId, listId, expectedRevision),
       /* a transcript is read by the program's own organizer, not by every admin */
-      ...(activeCohort?.runs ? { words: (momentId: string, signal?: AbortSignal) => fetchTalkWords(groupId, momentId, signal) } : {}),
+      ...(activeCohort?.runs ? { words: (momentId: string, signal?: AbortSignal) => fetchTalkWords(groupId, momentId, signal), speakers: (momentId: string, position: number) => sayLineIsTheSpeakers(groupId, momentId, position) } : {}),
     }),
     [groupId, activeCohort?.runs],
   );
