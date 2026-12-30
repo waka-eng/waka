@@ -473,6 +473,15 @@ describe("unified Admin Console (/admin*)", () => {
       setInputValue(pasteBox, "Build small tools.\n\nKeep what stays.");
     });
 
+    // Interactive student preview steps through all pasted cards
+    expect(host.querySelector("[data-preview-step]")?.textContent).toBe("1 of 2");
+    expect(host.querySelector("[data-send-live-preview]")?.textContent).toContain("Build small tools.");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="preview-next"]')!.click();
+    });
+    expect(host.querySelector("[data-preview-step]")?.textContent).toBe("2 of 2");
+    expect(host.querySelector("[data-send-live-preview]")?.textContent).toContain("Keep what stays.");
+
     // Select 1 program -> talk picker appears; select 2nd -> talk picker disappears
     await act(async () => { checks[0]!.click(); });
     expect(host.querySelector('select[aria-label="Talk (optional)"]')).not.toBeNull();
@@ -584,7 +593,7 @@ describe("unified Admin Console (/admin*)", () => {
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-act="send-publish"]')!.click();
     });
-    expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 item with 1 program (120 seats total)?");
+    expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 inspiration with 1 program (120 people total)?");
 
     // Persist pendingPayload BEFORE the request settles, while showing calm Sending (NEVER the failure alert)
     let rejectSend!: (err: unknown) => void;
