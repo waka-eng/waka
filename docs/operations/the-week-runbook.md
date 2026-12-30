@@ -31,7 +31,9 @@ person can be both, except during a talk.
       people are in it. 150 can press in the same minute, from one wifi. Someone who types
       `waka.im` by hand and signs up has no link and counts in the fifty. Signing in to an
       existing account is not limited. **A leaked link** can make at most 180 accounts in a
-      week; nobody can close one link alone yet, so the only way to stop it is the switch below.
+      week; nobody can close one link alone yet, so the only way to stop it is the switch below. **Do not post the
+      link anywhere public before the first day, and look at the number of people who have
+      joined that morning:** somebody with the link and invented addresses could use its places up.
 - [ ] The link has been opened **from KakaoTalk, on one iPhone and one Android**: the large
       button there, 브라우저에서 열기, must open the phone's own browser on the same
       invitation. It uses an address KakaoTalk does not promise to keep, and nobody has
