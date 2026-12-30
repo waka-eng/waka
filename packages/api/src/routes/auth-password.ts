@@ -122,6 +122,8 @@ const signupSchema = z.object({
     .refine((value) => !holdsNul(value), "Display name has a character that cannot be saved")
     .optional(),
   preferredLocale: supportedLocaleSchema.optional(),
+  /** The code of the program link this person came with, when they did. */
+  invite: z.string().trim().max(64).refine((value) => !holdsNul(value), "Invalid link").optional(),
 }).strict();
 
 export type SignupInput = z.infer<typeof signupSchema>;
@@ -234,7 +236,7 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
     );
   }
 
-  const { email, password, name, preferredLocale } = parsed.data;
+  const { email, password, name, preferredLocale, invite } = parsed.data;
   /* A "Hide My Email" relay address is Apple's to prove. A password set on
      one by anyone would sit on an address its Apple owner can never take
      back by Apple (a relay never links), so it is refused here. */
@@ -261,7 +263,7 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
 
   // 3. Preserve the shared creation bound before paying for bcrypt.
   try {
-    await beginSignupCreation(db, admission, 'password');
+    await beginSignupCreation(db, admission, 'password', { invite });
   } catch (error) {
     return signupAdmissionResponse(c, error);
   }
