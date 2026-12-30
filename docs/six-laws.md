@@ -5637,6 +5637,18 @@ is not offered.
 and has no bubble. On the program page WAKA stands beside a question in a card: that is a form with a notice in it, and
 nothing there is WAKA's sentence. What only reports ("저장한 게 조금 모이면…", "그 내용을 불러오지 못했어요") has no label, as above.
 
+### Law 12, again: that two are alike is not a thought (2026-12-30)
+
+The founder opened a screenshot they had saved and found the page confusing. WAKA's sentence over it said that it was
+"the same worry" as something they wrote before. Nobody in the screenshot worries: it is a cheerful argument, and the
+feeling came from the older one. And had it been true, it still left nothing to ask, think or do. **The class: a line
+over two that says THAT they meet and not what follows.** Every gate let it through, because each asked whether the
+words were in the two and none asked whether the claim was. The short line of a link was even told to say "what the two
+hold in common". **The rule:** a feeling is given to an inspiration only if its own words show it, a line over two
+leaves something neither holds, and WAKA names what a thing is about, never "this post". **Held by** `borrowed-feeling`.
+A line already stored is hidden when it is untrue, not when it is only
+thin. **Look next** at chat, whose replies are not held by this check.
+
 ### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
 
 The hello could be pressed in three seconds, and then a dim button stood for five more. Where the
@@ -5662,18 +5674,6 @@ A recording keeps its row, because nobody can read a recording. Somebody who can
 **Held by** `pictures-as-saves`, `inspiration-composer`, `image-words-ui`.
 **Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
 in one column, and no telling who is speaking.
-
-### Law 12, again: that two are alike is not a thought (2026-12-30)
-
-The founder opened a screenshot they had saved and found the page confusing. WAKA's sentence over it said that it was
-"the same worry" as something they wrote before. Nobody in the screenshot worries: it is a cheerful argument, and the
-feeling came from the older one. And had it been true, it still left nothing to ask, think or do. **The class: a line
-over two that says THAT they meet and not what follows.** Every gate let it through, because each asked whether the
-words were in the two and none asked whether the claim was. The short line of a link was even told to say "what the two
-hold in common". **The rule:** a feeling is given to an inspiration only if its own words show it, a line over two
-leaves something neither holds, and WAKA names what a thing is about, never "this post". **Held by** `borrowed-feeling`.
-A line already stored is hidden when it is untrue, not when it is only
-thin. **Look next** at chat, whose replies are not held by this check.
 
 ### Law 12, once more: a line kept from before is held to it too (2026-12-30)
 
