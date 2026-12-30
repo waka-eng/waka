@@ -7,7 +7,7 @@
 /** ends: they are leaving · no: they disagree · short: a nod, a shrug or a few words · asks · says */
 export type TurnMove = 'ends' | 'no' | 'short' | 'asks' | 'says';
 
-const LEAD = '(?:ok(?:ay)?|alright|cool|great|yep|yeah|well|anyway|right|ㅇㅋ|오케이?|응|ㅇㅇ?|몰라|어|네|넵|그래|좋아|알겠어|알았어|아|이제|나|난|먼저|오늘은?|일단|그럼|ㅋ+|ㅎ+)';
+const LEAD = '(?:ok(?:ay)?|alright|cool|great|yep|yeah|well|anyway|right|ㅇㅋ|오케이?|응|ㅇㅇ?|몰라|어|네|넵|그래|좋아|알겠어|알았어|아|이제|나|난|먼저|오늘은?|일단|그럼|그냥|걍|just|ㅋ+|ㅎ+)';
 /* The whole message is the goodbye; "학교 그만둘까" and "과제 됐어" are not one. */
 const ENDS = new RegExp(`^(?:${LEAD}[\\s,.!~]*){0,3}(?:(?:`
   + "(?:thanks|thank you|thx|ty)(?: so much| a lot)?(?:[\\s,.!]+(?:waka|night|good ?night|bye))?"

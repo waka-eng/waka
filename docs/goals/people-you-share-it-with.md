@@ -107,7 +107,7 @@ Leaving, blocking or erasing an account takes a talk of two off both pages at on
   in those 7 days, on a talk that ended or that one left oneself.
 - A report keeps a copy of what was reported for the person who reads it. It goes when
   the report is dealt with, and after 90 days at the very longest. An empty report
-  stands on after that, so none goes unread in silence, and while a report waits the empty
+  stands on after that, so none goes unread in silence, until a year after it was made; and while a report waits the empty
   talk it is about stands too: that is how nobody who was in it can read the report. What somebody who
   erased their account had said stays in an open report until then, with nothing that
   says who it was. Their words anywhere else go with the account at once, so a talk whose
@@ -187,7 +187,10 @@ and a person who never turned it on.
 - **The privacy policy and terms**: chats between people, WAKA reading them, how long
   they are held (7 days after a talk ends, 90 days in a report, an erased person's words
   in an open report), and sharing between strangers, read by the lawyer in Korean
-  (questions 15 to 17 in `docs/operations/privacy-security-compliance.md`).
+  (questions 15 to 17 in `docs/operations/privacy-security-compliance.md`). The published Korean
+  policy says nothing about reports today. **It must before `WAKA_PEOPLE` is on**: copied words 90
+  days at most, the record of who reported whom and which act one year. All wording on the page
+  that turns finding people on (`src/lib/i18n/people`) goes to the lawyer with it.
 - **When it is turned on**, and for whom first.
 
 **To turn it on:** `WAKA_PEOPLE` is wired nowhere in `sst.config.ts` today. It must go into the
@@ -207,7 +210,7 @@ or team you are both in.
 `/admin/reports`, for the two who are named and nobody else: to anybody else, an admin included,
 there is no such page. The oldest first; the reason, both people's words as copied, never who they
 are. A report that nobody named may read is said to both of them, and not whose. One whose words
-went unread at 90 days stands last, empty. Three acts: nothing wrong, end this talk (a group that
+went unread at 90 days stands last, empty, until a year after it was made. Three acts: nothing wrong, end this talk (a group that
 goes on), stop this person. An act erases the copy and is kept as which, who and when, for a year; then the whole report goes. Each
 reading leaves who read which report and on which day, never a word of it (`people_report_reads`). A reader who is or was in the talk, as either
 of the two or anybody else, never sees that report; it waits for the other reader. Neither person is told who reported or that anybody did.
