@@ -62,8 +62,8 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readMyMeetings: async () => [],
   readPodStanding: async () => ({ optedIn: false, city: null, pod: null }),
   leaveCohort: async (id: string) => { net.left.push(id); },
-  listCohortSaves: async () => [],
-  readCohortAfter: async () => ({ ended: false, mine: [], others: [] }),
+  readCohortField: async () => ({ saves: [], more: false, seen: 'x' }),
+  readCohortAfter: async () => ({ ended: false, mine: [], others: [], placed: [], more: false, seen: 'x' }),
 }));
 
 vi.mock('../src/lib/api/lists', async (importOriginal) => ({
