@@ -46,7 +46,7 @@ import { feltWords, withWhatWasFelt, type FeltKind } from './felt-thoughts.js';
 import { persistFeedback } from './feedback-write.js';
 import { askedBeforeAvailable } from './asked-before-flag.js';
 import { signalsBehind } from './hunches.js';
-import { reactionSayable, noneTender, notTender } from './tender.js';
+import { groundNotTender, noneTender, notTender, reactionSayable } from './tender.js';
 import { principleProposed } from './principle-proposal.js';
 import { enqueueHunchAfterCorrection, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from './queue.js';
 
@@ -137,17 +137,23 @@ async function thoughtOf(tx: Tx, profileId: string, id: string, said: string): P
     .where(and(eq(principles.profileId, profileId), eq(principles.id, id), sql`NOT ${principleProposed()}`)).limit(1);
   return own ? plain('principle', own.body, [], own.revision) : line;
 }
+/** Something WAKA may bring up is still under this pattern: an inspiration, or what they answered about it themselves.
+    A judgement takes away the one it leaves alone (`withdrawFromSignals`), so a pattern on that alone has nothing. */
+const stillStands = (profileId: string) => sql`(EXISTS (SELECT 1 FROM signal_evidence under WHERE under.signal_id = ${signals.id} AND ${noneTender(profileId, sql`ARRAY[under.inspiration_id]`)})
+  OR EXISTS (SELECT 1 FROM signal_review_evidence told WHERE told.signal_id = ${signals.id} AND told.profile_id = ${signals.profileId}))`;
+/* A phone may still hold one of the three from before the inspiration under it was judged to speak of something WAKA
+   leaves alone: a face is not given to it then, as to the other kinds (2026-12-30). */
 async function lineOrGuess(tx: Tx, profileId: string, id: string): Promise<Felt | null> {
   const [line] = await tx.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, revision: topOfMindEntries.bodyRevision, readingId: topOfMindEntries.topOfMindId })
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-    .where(and(eq(topOfMindEntries.id, id), eq(topOfMinds.profileId, profileId))).limit(1);
+    .where(and(eq(topOfMindEntries.id, id), eq(topOfMinds.profileId, profileId), groundNotTender(profileId, topOfMindEntries.groundSaveIds))).limit(1);
   if (line) return { of: 'line', ...line, saveIds: [] };
   const [signal] = await tx.select({ id: signals.id, body: signals.statement, revision: signals.statementRevision }).from(signals)
-    .where(and(eq(signals.id, id), eq(signals.profileId, profileId))).limit(1);
+    .where(and(eq(signals.id, id), eq(signals.profileId, profileId), stillStands(profileId))).limit(1);
   if (signal) return { of: 'pattern', ...signal, readingId: null, saveIds: [] };
   /* One they answered is no guess any more. */
   const [guess] = await tx.select({ id: hunches.id, body: hunches.body, saveIds: hunches.inspirationIds }).from(hunches)
-    .where(and(eq(hunches.id, id), eq(hunches.profileId, profileId), inArray(hunches.status, ['pending', 'replaced']))).limit(1);
+    .where(and(eq(hunches.id, id), eq(hunches.profileId, profileId), inArray(hunches.status, ['pending', 'replaced']), noneTender(profileId, sql`${hunches.inspirationIds}`))).limit(1);
   return guess ? { of: 'guess', ...guess, revision: 1n, readingId: null } : null;
 }
 
