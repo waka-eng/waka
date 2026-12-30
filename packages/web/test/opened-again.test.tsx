@@ -221,6 +221,17 @@ it("does not show it each time the inspiration is opened, nor under another one 
   expect(helped(), "it comes back by itself").toEqual([]);
 });
 
+it("opened again, the last of theirs that says so has the row by itself: no \"Saved\", and nothing beside it", async () => {
+  const somebody = vi.fn();
+  reads.close.mockResolvedValue([{ id: "older", words: "An old bench", photoId: null, savedAt: new Date(at).toISOString(), kind: "note" }]);
+  reads.reaction.mockResolvedValue({ phase: "none", still: true, help: "any", last: true });
+  await open("words", { onWaka: { notQuite: vi.fn(), somebody } });
+  expect(helped()).toEqual(["See who you can call"]);
+  expect(host.querySelector(".waka-became :is(.waka-companion, [data-linked-save], .waka-became-near)")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became .jar-char-bubble-act")!.click());
+  expect(somebody).toHaveBeenCalledWith(false);
+});
+
 it("shows it when the answer is slow, and when the first two asks do not arrive; after three it is quiet, as home is", async () => {
   await open("words", { onWaka: { notQuite: vi.fn(), somebody: vi.fn() } });
   let arrive!: (answer: unknown) => void;

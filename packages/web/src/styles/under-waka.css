@@ -63,6 +63,11 @@
 .waka-under:has(> .waka-under-acts > .jar-char-bubble-acts) > .waka-feel-says:has(> span) { top: calc(100px - var(--lift) / 2); }
 /* One that did not arrive: the faces are back, and the line stands under them. */
 .waka-under:has(> .waka-feel:not([data-felt])) > .waka-feel-says:has(> span) { top: calc(172px - var(--lift)); }
+/* The way to somebody who answers, under "I'm here." Where something else is to be pressed it is the bubble's. */
+.waka-here-way { position: absolute; left: 0; top: 144px; width: max-content; transform: translateX(-50%); }
+.waka-under:has(> .waka-under-acts > .jar-char-bubble-acts) > .waka-here-way { display: none; }
+/* MEASURED at 320x568 and 844x390: no room for both over the bar. The row stands, and the words are read out. */
+@media (max-height: 610px) { .waka-under:has(> .waka-here-way) > .waka-feel-says { clip-path: inset(50%); } .waka-here-way { top: 88px; } }
 
 /* MEASURED at 320x568 and 375x600: 32px higher, the middle face stood on the dots, and two of the four could not be
    pressed. 16 leaves 11px between them; the dots stand closer to WAKA by 8. */
@@ -79,6 +84,7 @@
   .waka-under:has(> .waka-feel:not([data-felt])) > .waka-feel-says:has(> span) { left: calc(var(--at) + 2 * var(--smile) + 32px); top: 48px; width: 150px; transform: none; text-align: start; }
   .waka-under-acts > .jar-char-bubble-acts, .waka-under:has(> .waka-feel-says > span) > .waka-under-acts > .jar-char-bubble-acts { left: var(--at); top: 58px; }
   .waka-under:has(> .waka-under-acts > .jar-char-bubble-acts) > .waka-feel-says:has(> span) { top: 62px; }
+  .waka-here-way { left: var(--at); top: 58px; }
   /* MEASURED at 844x390 with the text at 200%: two answers took two lines each, 16px onto the bar. */
   .waka-under-acts > .jar-char-bubble-acts:not(:has(> :nth-child(4))) { width: max-content; white-space: nowrap; }
   /* MEASURED at 844x390 and 667x375: under the faces it stood half behind the bar. It stands at their end. */

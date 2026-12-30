@@ -74,6 +74,8 @@ import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, sta
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
 import { saysBeingHurt } from "../lib/care-now.js";
+import { lastToSayHelp } from "../lib/still-days.js";
+import { saysTender } from "../lib/tender-words.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { onTheirOwn, resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -230,8 +232,13 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
        quiet, and the way to somebody, are for the person on their own page; anyone else hears only that no line is coming. */
     /* Or somebody is hurting them: the way to somebody who answers is there at once, with no reader asked. */
     const hurt = own.some(saysBeingHurt);
-    if (tired || hurt || save.tender === true) return c.json({ phase: "none" as const, ...(onTheirOwn(c.get("session"), target.profileId)
-      ? { still: true as const, ...(tired === "plain" || hurt ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) } : {}) }, 200);
+    /* The reader may have answered no, or read it before our lists knew the word: they are asked here too. */
+    if (tired || hurt || save.tender === true || own.some(saysTender)) {
+      if (!onTheirOwn(c.get("session"), target.profileId)) return c.json({ phase: "none" as const }, 200);
+      const help = tired === "plain" || hurt;
+      return c.json({ phase: "none" as const, still: true as const, ...(help ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const,
+        ...(await lastToSayHelp(db, target.profileId, id) ? { last: true as const } : {}) } : {}) }, 200);
+    }
     if (reaction) {
       const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
         () => standingThought(db, target.profileId, id, reaction), () => readReactionAsks(db, target.profileId, id, reaction.line));
