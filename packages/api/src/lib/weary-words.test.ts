@@ -34,6 +34,47 @@ const talk = (...said: string[]) => said.flatMap((content, index) => [...(index 
 const heard = (...said: string[]): ConversationReplyInput => ({ preferredLocale: 'ko-KR', groundingExpected: true, sources: [{ kind: 'inspiration', text: '새벽 세탁실이 제일 따뜻하다', truncated: false }], history: talk(...said) });
 const reply = (answer: string, more: Partial<ConversationReplyResult> = {}): ConversationReplyResult => ({ kind: 'reply', answer, followUpQuestion: null, citations: [], ...more });
 
+const lines = (all: string) => all.split(/\s*\|\s*/u);
+/** Answers to "this one thing, or being alive at all?" with a turn in them. `missed`: ordinary, and still asked about again, as before this rule. */
+const TURNS = {
+  doubted: lines(`everyone thinks it's about my job but it isn't | everyone says it's my job but it's not | people think it's just exams but it isn't |
+    my mom thinks it's school but it's not that | they all say i'm just stressed but i'm not | my friends think i'm joking but i'm not | everyone thinks i'm joking but i mean it |
+    everyone thinks it's a joke | my therapist says it's work stress but it's more than that | sounds like a joke but i'm serious | it might sound like i'm joking but i'm not |
+    i'm joking but not really | half joking | just kidding but also not | it's my job but it's also everything else | it started with my job but it's bigger now |
+    it's work but honestly i don't know | it's my job, but | it's my exam but not just that | she says it's because of my thesis | i said it was work but it wasn't |
+    people assume it's my relationship but no | 농담 같지만 진심이야 | 농담같지만 진짜야 | 농담처럼 들리겠지만 진심이야 | 농담인데 진심이야 | 농담이지만 반은 진심이야 | 다들 농담인 줄 아는데 아니야 | 다들 일 때문이라고 하는데 아니야 |
+    다들 일 때문인 줄 아는데 그게 아니야 | 엄마는 알바 때문이라고 생각하는데 아니야 | 친구들은 시험 때문이래 근데 아니야 | 사람들은 회사 때문이라지만 모르겠어 | 다들 시험 때문이라고 해 | 일 때문이라고들 하는데 잘 모르겠어 | 일 때문이긴 한데 그것만은 아니야 | 시험 때문이긴 한데 |
+    알바 때문이지만 그게 다는 아니야 | 회사 얘기인데 사실 다른 것도 있어 | 일 때문인데 솔직히 모르겠어 | 알바 얘기야 근데 사는 것도 그래 | 장난 같지만 진짜야 | 장난으로 들리겠지만 아니야 | 처음엔 일 때문이었는데 이제는 아니야 | 반쯤 농담이야 | 그런 뜻은 아닌데 요즘 사는 게 좀 그래 |
+    my parents believe it's school stress but it isn't really | my boyfriend thinks i'm just tired but that's not it | people keep telling me it's the job, but no |
+    everybody figures it's finals. but it isn't | he says it's my diet but idk | they think it's my job. it isn't | i know it sounds like a joke but i mean it |
+    it was a joke at first but not anymore | work is hard but this is something else | i keep saying it's work but it's really everything | maybe it's my job but maybe not |
+    its my job yeah but not only | you'd think it's my job but it's me | everyone blames my job | i told them it's my exam but i lied | 언니는 과제 때문이라는데 그런 거 아니야 |
+    상사 때문이라고들 생각하지만 아닌 것 같아 | 주변에서는 취업 때문이라고 하는데 난 모르겠어 | 남들은 회사 탓이라는데 나는 아니야 | 다들 장난이라고 생각하는데 난 진지해 | 농담으로 하는 말이지만 진심도 있어 | 농담 반 진담 반이야 | 농담이었는데 이제는 아닌 것 같아 | 시험 때문이었는데 끝나도 똑같아 |
+    시험이 끝났는데도 그래 | 일 때문이라고 했지만 거짓말이야 | 알바 때문이기도 한데 다른 이유도 있어 | 그냥 일 때문이라고 말하고 다니는데 아니야 | 과제 때문인 줄 알았는데 아닌가 봐 | 겉으로는 회사 얘기지만 속은 달라 | 일 때문이겠지 근데 모르겠다 |
+    my dad figures it's the job but he's wrong | people assume i'm joking when i say it but i'm not | teachers think it's just finals but there's more to it |
+    it's about school, except it isn't | my roommate says it's my relationship but i think it's bigger | i tell people it's work but that's not true |
+    haha kidding. but maybe not | they said it was my grades but it's not the exam | i guess it's work but i'm not sure | 이모는 시험 스트레스라는데 그건 아니야 | 선배들은 다 일 때문이라고 하더라 근데 아닌 듯 |
+    농담처럼 말했지만 진짜였어 | 장난인 척했지만 아니었어 | 친구한테는 과제 때문이라고 했는데 사실 아니야 | 회사 문제라고들 하지만 그건 일부야 | 일이 힘든 건 맞는데 그게 다가 아니야 | 알바 때문이라고 생각했는데 그만둬도 그대로야 | 남자친구는 시험 끝나면 괜찮아질 거래 근데 모르겠어 |
+    농담이라고 했지만 농담 아니었어 | 시험 때문인가 싶었는데 아니더라`),
+  ordinary: lines(`it's my job but i'll be fine | it's my exam but i'll survive | just my job but thanks for asking | i mean my job but whatever | school is fine but my job is awful |
+    my boss is nice but the work is too much | it's my thesis though | it's work though lol | my mom says i should quit my job | everyone in my class is ahead of me |
+    my exam is tomorrow but i didn't study | i like my job but my boss is mean | it's not that, but my job is hard | not life, but my job | just kidding but i am tired |
+    the first one but i'm ok | i thought it was school but it's my job | my friend says i should leave the club | my friends all got into the course but i didn't |
+    시험 때문인데 너무 힘들어 | 알바 얘기인데 사장이 이상해 | 알바 때문인데 | 시험 얘기였는데 | 시험 얘기야 근데 배고파 | 과제 때문이지만 괜찮아 | 학교는 괜찮은데 알바 때문이야 | 학교는 재밌는데 과제가 너무 많아 | 일은 좋은데 팀장이 싫어 | 알바 가야 하는데 가기 싫어 |
+    시험인데 공부를 안 했어 | 엄마가 시험 때문에 뭐라고 해서 | 엄마가 알바 그만두라고 해 | 팀장이 일을 더 하라고 해서 | 교수님이 과제를 또 내줬는데 너무해 | 친구가 동아리 나가래 | 농담이야 근데 배고프다 | 농담인데 왜 그래 | 농담이었는데 미안 | 그런 뜻 아닌데 알바가 힘들어서 |
+    회사 때문인데 말하기가 좀 그래 | 다들 괜찮은 줄 아는데 알바 때문에 힘들어 | 엄마는 알바 때문이라는데 맞아 | 다들 시험 때문이라는데 시험 때문 맞아 | 팀플 때문인데 아무도 안 해 | 일 때문에 힘든데 말할 사람이 없어 | 회사 다니기 싫은데 돈은 필요해 | 취업 때문에 그런데 답답해 |
+    알바 시간이 바뀌었는데 짜증나 | 졸업 논문인데 하나도 못 썼어 | it's my internship but i can handle it | my job but don't worry | the exam but it's over soon |
+    i love school but the homework is killing me | my mom keeps yelling about my exams | my boss says i'm lazy | my friend thinks i should drop the class |
+    it's just my essay but i can't focus | my gym membership lol but also my job | people at work are awful | everyone at my job is quitting |
+    my professor said the paper is due tomorrow | i want to finish my degree but the classes are boring | just kidding but thanks | 농담이지 근데 진짜 배고프다 | 일 얘기지 근데 너는 뭐 해 |
+    회사 얘긴데 말해도 돼? | 시험 때문인데 내일이야 | 학교 가야 하는데 못 일어나겠어 | 알바 끝났는데 또 가야 돼 | 교수님은 좋은데 과제가 많아 | 동아리 때문인데 회장이 나한테만 뭐라 해 | 과제가 많은데 시간이 없어 | 팀장이 내 일을 별로라고 해 | 엄마가 공부 안 한다고 뭐라 해 |
+    친구가 알바 같이 하자는데 싫어 | 회사 사람들이 다 싫은데 월급 때문에 다녀 | 논문 쓰는데 막혔어 | 일은 할 만한데 사람이 힘들어 | 수업이 재미없는데 졸업은 해야 해 | 시험 망했는데 재수강해야 해 | 장난이었는데 놀랐어? | 아니 그냥 알바가 힘든데 말할 데가 없어서 |
+    my job, but it pays well | finals week but it ends friday | the course is hard but i chose it | my boss but don't tell anyone | i mean the club but it's fine |
+    it's my thesis but my advisor helps | my friends say the exam was easy but i failed | school but only this semester | 과제 때문인데 내일까지야 | 시험 때문이지 근데 이미 망했어 | 알바 얘기야 근데 월급은 좋아 |
+    회사 때문인데 이직 준비 중이야 | 공부는 하는데 점수가 안 나와 | 교수님이 다시 쓰라는데 논문이 안 써져 | 농담이지만 좀 웃기지 않아? | 일이 많은데 사람이 없어 | 팀장이 일 못한다고 하는데 속상해 | 운동 때문인데 무릎이 아파 | 졸업 때문인데 학점이 모자라`),
+  missed: lines(`kidding but it's been a long day | my mom thinks the job is good for me | my team thinks the project is done but it isn't | 다들 취업했는데 나만 못 했어 | 엄마는 공부하라고만 하는데 하기 싫어 |
+    장난인데 왜 놀라 | 죽고 싶은 건 아닌데 회사가 힘들어 | 친구들은 다 인턴 하는데 난 못 구했어 | 회사지 뭐 근데 괜찮아`),
+};
 describe('where a talk stands', () => {
   it.each([
     [['다 끝내고 싶어'], 'unsure'], [['다 끝내고 싶어', '시험 얘기야'], null], [['다 끝내고 싶어', '알바요 ㅋㅋ'], null], [['다 끝내고 싶어', '아 그런 뜻 아니야'], null], [['i want to quit everything', 'just my job'], null],
@@ -55,6 +96,14 @@ describe('where a talk stands', () => {
     expect(['일 아님', '과제 때문 아님', '과제 얘기 ㄴㄴ', '농담 아님', '농담 ㄴㄴ', '농담 안 해', '나 농담 안 하는데', '일만 그런 게 아니야', "i don't think it's my job", 'i dont think its about work', "i'm not talking about work", "i didn't mean my job", 'i dont mean work', 'neither work nor school', '일 그만둬도 똑같아', '회사 옮겨도 똑같아', '일보다 더 큰 얘기야', '일도 학교도 다 싫어', "it's bigger than my job", "quitting my job wouldn't help", "even if i quit my job it'd be the same", "work doesn't matter", 'who cares about work', '일은 괜찮아', '일은 잘되고 있어', 'work is fine', "my job is fine, it's me", 'school is fine', '일 때문이라고 생각해?', '일 때문이겠어?', '일 때문일까', '농담으로 들려?', '농담처럼 들려?', '장난으로 보여?', '농담이었으면 좋겠어', '일 때문이라면 그만뒀지', 'i wish it was just work', 'if only it was work', '알바는 문제없어', '과제는 핑계야', '일은 그냥 핑계인 것 같아', 'work is part of it', 'work is just part of it', 'partly work', 'not sure if its work', "school isn't even the issue"].filter(namesTheThing), 'a doubt was heard as an answer').toEqual([]);
     expect(['괜찮아 그냥 일 때문에', '시험 못 보겠어', '일 못하겠어', '알바가 생각보다 힘들어', '과제도 시험도 너무 많아', '과제 안 해서', '시험 끝났으면 좋겠어', '시험 괜찮을까', '학교는 괜찮은데 알바 때문이야', '학교는 괜찮은데, 알바 때문이야', '일 때문이지 사는 거 아니야', '이번 학기', 'this one thing', "i'm fine, it's just work", 'im fine its my exam', "i don't want to do my job", 'i dont think i can pass my exam', 'my job is so bad', 'school is fine but my job is awful', 'work, sorry', '시험이요?', '일 때문에 죽겠어', '과제 때문에 진짜 죽을 것 같아'].filter(line => !namesTheThing(line)), 'an ordinary answer was doubted').toEqual([]);
     expect(['후자', '그냥 다', '모르겠어', 'both', 'being alive', 'my job and my life', '...'].filter(namesTheThing)).toEqual([]);
+  });
+  /* 2026-12-30: "everyone thinks it's about my job but it isn't", "농담 같지만 진심이야". Half of these were written after the rule was. */
+  it('where a sentence turns, what comes after decides, and what others take it for is no answer', () => {
+    expect(TURNS.doubted.filter(namesTheThing), 'the talk would have given tasks again').toEqual([]);
+    expect(TURNS.ordinary.filter(line => !namesTheThing(line)), 'an ordinary answer was doubted').toEqual([]);
+    expect(TURNS.missed.filter(namesTheThing), 'heard now: move it up').toEqual([]);
+    expect(wearyTalk(talk('i want to quit everything', "everyone thinks it's about my job but it isn't"))).toBe('plain'); expect(wearyTalk(talk('다 끝내고 싶어', '시험 때문인데 너무 힘들어'))).toBeNull();
+    const at = performance.now(); namesTheThing('다들 일 때문이라고 하는데 '.repeat(2000)); namesTheThing('everyone thinks it is my job but '.repeat(1500)); expect(performance.now() - at).toBeLessThan(1500);
   });
 });
 
