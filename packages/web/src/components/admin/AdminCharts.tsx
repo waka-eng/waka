@@ -233,11 +233,13 @@ export function LineResonanceChart({
             cursor={{ fill: "rgba(167, 139, 250, 0.08)" }}
             contentStyle={{
               background: "#0f1522",
-              border: "1px solid rgba(148, 163, 184, 0.22)",
+              border: "1px solid rgba(148, 163, 184, 0.24)",
               borderRadius: 8,
               color: "#f1f5f9",
               fontSize: 11,
             }}
+            labelStyle={{ color: "#8b9bb4", marginBottom: 2 }}
+            itemStyle={{ color: "#f1f5f9" }}
             formatter={(val) => [String(val ?? 0), t(locale, "broadcastSavedColumn")]}
           />
           <Bar dataKey="savers" radius={[4, 4, 2, 2]} maxBarSize={24} fill="#a78bfa" isAnimationActive={false} />
@@ -350,11 +352,13 @@ export function DailyTrendChart({
               cursor={{ fill: "rgba(148, 163, 184, 0.07)" }}
               contentStyle={{
                 background: "#0f1522",
-                border: "1px solid rgba(148, 163, 184, 0.22)",
+                border: "1px solid rgba(148, 163, 184, 0.24)",
                 borderRadius: 10,
                 color: "#f1f5f9",
                 fontSize: 12,
               }}
+              labelStyle={{ color: "#8b9bb4", marginBottom: 2 }}
+              itemStyle={{ color: "#f1f5f9" }}
               labelFormatter={(_label, payload) => {
                 const entry = payload?.[0]?.payload as { day?: string } | undefined;
                 return entry?.day ?? String(_label);
