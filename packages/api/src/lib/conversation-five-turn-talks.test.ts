@@ -61,7 +61,7 @@ describe('what a person marked good is shown', () => {
 
 describe('what kind of turn it is', () => {
   it.each([
-    ['ends', ['잘게', 'ㅇㅇ 잘게', '몰라 그만할래', '오늘은 여기까지', '고마워!', '나 가야 돼', 'gotta go, thanks', 'night!', 'Thanks, good night', 'that’s all for today']],
+    ['ends', ['잘게', '그냥 잘래', '몰라 그냥 잘래', '걍 잘게ㅋㅋ', 'just gotta sleep', 'ㅇㅇ 잘게', '몰라 그만할래', '오늘은 여기까지', '고마워!', '나 가야 돼', 'gotta go, thanks', 'night!', 'Thanks, good night', 'that’s all for today']],
     ['no', ['아니', '아니야 난 다 밤이야', '아니라니까', '아 그건 아니고', 'no, too small', 'nope too loud', 'not really']],
     ['short', ['응', '맞아', '음 글쎄', 'ㅋㅋ', '그런가', '새벽', '둘다', 'ok', 'yeah maybe', 'no idea', '과제 다 됐어', '알바 그만할래', '학교 가야 돼']],
     ['asks', ['왜', '근데 오늘 점심 뭐 먹지', '알바 그만둘까', '진짜?', 'should I stay', 'Big firm or the small studio?']],
@@ -85,6 +85,12 @@ describe('what the writer is told, and only when it is true', () => {
   it('gives a brief message the next thought, from a source not used yet', () => { expect(told('dorm-kitchen', 2)).toMatch(/message is brief[\s\S]*not marked used/); expect(told('dorm-kitchen', 2)).toContain('followUpQuestion is null'); });
   it('turns on a no', () => { expect(told('band-or-exam', 2)).toMatch(/they said no\. Drop that idea/); });
   it('lets a talk end, and says nothing else then', () => { expect(turnLines(at(talk('letters'), 4).input)).toHaveLength(1); expect(told('letters', 5)).toContain('ending the talk'); });
+  it('"그냥 잘래" is a goodbye: one short line, no question, and nothing to press', () => {
+    const input = { ...at(talk('dorm-kitchen'), 2).input }; input.history = [...input.history.slice(0, -1), { role: 'user', content: '그냥 잘래' }];
+    expect(turnLines(input)).toEqual([expect.stringMatching(/ending the talk\. One short, warm sentence.*followUpQuestion null, nextAsks \[\]/)]);
+    const judge = (answer: string, followUpQuestion: string | null = null) => judgeConversationReply({ kind: 'reply', answer, followUpQuestion, citations: [] }, input).problems;
+    expect(judge('잘 자요, 오늘은 여기까지예요.')).toEqual([]); expect(judge('잘 자요.', '내일은 뭐 해 볼래요?')).toContain('will_not_end');
+  });
   it('names how its last turns began', () => { expect(told('film-camera', 3)).toContain('“흔들린 사진은”'); expect(openingWords('“Ship before” it feels')).toBe('ship before'); });
   it('leaves a ruled correction to its own rule', () => { const { input } = at(talk('early-class'), 1); expect(turnLines({ ...input, history: [...input.history.slice(0, -1), { ...input.history.at(-1)!, correction: true }] }).join()).not.toContain('they said no'); });
   it('knows whether it asked last turn', () => { expect(askedLast(at(talk('dorm-kitchen'), 1).input)).toBe(true); expect(askedLast(at(talk('dorm-kitchen'), 2).input)).toBe(false); });
