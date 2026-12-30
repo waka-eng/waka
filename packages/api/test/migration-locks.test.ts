@@ -20,7 +20,7 @@ const folder = resolve(__dirname, '../../../drizzle/migrations');
 const FIRST = 164;
 const files = readdirSync(folder).filter(name => name.endsWith('.sql') && Number(name.slice(0, 4)) >= FIRST);
 const NAME = String.raw`(?:"public"\.)?"?(\w+)"?`;
-const all = (sql: string, pattern: string) => [...sql.matchAll(new RegExp(pattern, 'gi'))].map(found => found[1]!);
+const all = (sql: string, shape: string) => [...sql.matchAll(new RegExp(shape, 'gi'))].map(found => found[1]!);
 
 export function locksMissing(text: string): string[] {
   /* what a function will do later locks nothing now, and a comment never does */
@@ -28,7 +28,7 @@ export function locksMissing(text: string): string[] {
   const asked = all(now, String.raw`LOCK TABLE ([^;]*?) IN [A-Z ]+ MODE`).flatMap(names => names.split(',').map(one => one.trim().replace(/"/g, '')));
   const made = all(now, String.raw`CREATE TABLE (?:IF NOT EXISTS )?${NAME}`);
   const touched = [String.raw`(?:ALTER|DROP) TABLE (?:IF EXISTS |ONLY )*${NAME}`, String.raw`CREATE (?:UNIQUE )?INDEX [^;]*? ON ${NAME}`, String.raw`REFERENCES ${NAME}`, String.raw`TRIGGER [^;]*? ON ${NAME}`,
-    String.raw`^\s*(?:UPDATE|DELETE FROM|INSERT INTO) ${NAME}`].flatMap(pattern => [...now.matchAll(new RegExp(pattern, 'gim'))].map(found => found[1]!));
+    String.raw`^\s*(?:UPDATE|DELETE FROM|INSERT INTO) ${NAME}`].flatMap(shape => [...now.matchAll(new RegExp(shape, 'gim'))].map(found => found[1]!));
   const wrong = [...new Set(touched)].filter(name => !made.includes(name) && !asked.includes(name)).map(name => `${name} is touched and not asked for`);
   if (/\bRESET\s+lock_timeout/i.test(now)) wrong.push('RESET takes the limit from the files after it');
   if (/\bSET\s+lock_timeout/i.test(now)) wrong.push('SET without LOCAL');
