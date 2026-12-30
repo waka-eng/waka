@@ -123,6 +123,7 @@ import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
+import type { Heap } from "../lib/give-to-waka";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
@@ -6376,20 +6377,32 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
   const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
-  const startImport = (files: File[], door: ImportDoor) => {
+  /* WHERE A HEAP WAS LET GO (`layHeap`): it lies there, and WAKA takes each
+     piece as it is saved, in place of the light that rises from the bar. */
+  const heap = useRef<Heap | null>(null);
+  const takenByWaka = (made: ApiInspiration, from: File, gone: () => boolean): Promise<void> => {
+    const lying = heap.current;
+    return lying ? new Promise(done => lying.take(from, () => { if (!gone()) landImported(made); done(); })) : riseAndLand(made, gone);
+  };
+  const heapAway = () => { heap.current?.clear(); heap.current = null; };
+  useEffect(() => heapAway, []);
+  const startImport = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
     if (!storageScope || importAbort.current) return;
     answerImport(door);
     const controller = new AbortController(); importAbort.current = controller;
+    const sim = simApiRef.current;
+    if (letGo && sim) heap.current = wakaHands.current?.layHeap(files, letGo, { at: () => sim.creatureAt({ resting: true }), take: (thing, way) => sim.take(thing, way) }) ?? null;
     setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
     const flights: Promise<void>[] = [], first = noneSavedRef.current;
     let newest: ApiInspiration | null = null;
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal,
       /* A picture the network would not take waits as any save does. */
-      onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: made => {
+      onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: (made, from) => {
       newest = made;
-      flights.push(riseAndLand(made, () => controller.signal.aborted));
+      flights.push(takenByWaka(made, from, () => controller.signal.aborted));
     } }).then(async ({ landed, leftOut, capacity }) => {
       await Promise.all(flights);
+      heapAway();
       if (controller.signal.aborted) return;
       importAbort.current = null;
       /* NOTHING LANDED: no reading is coming from this, so the bubble goes
@@ -6445,12 +6458,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     else if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
     else setMenuRound(was => ({ n: was.n + 1 }));
   };
-  const pickImports = (files: File[], door: ImportDoor) => {
-    if (door === 'photos') { startImport(files, door); return; }
+  const pickImports = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
+    if (door === 'photos') { startImport(files, door, letGo); return; }
     setImportNotice(null); // what the last file could not do is not said over this one
     void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, ...how }) => {
       if (!readingMountedRef.current) return;
-      if (rest.length) startImport(rest, door);
+      if (rest.length) startImport(rest, door, letGo);
       if (notes.length) setToBring({ notes, ...how });
       if (others || nothing || unread) {
         /* each file is told for itself: an earlier one's end does not end this */
@@ -9910,10 +9923,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const atPrinciples = viewNavigation.view?.open === 'principles' && !lineAsked && !openPrinciple && atWall.kind !== 'agent';
   const takesDrop = phase === 'ready' && (homeChromeShown || atTheList || atPrinciples) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare && !picturing;
   const [dropOver, setDropOver] = useState(false);
-  const arrivals = useRef({ takes: false, takesWords: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  const arrivals = useRef({ takes: false, takesWords: false, touch: false, busy: false, files: (_files: File[], _letGo?: { x: number; y: number }) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
     takes: takesDrop, takesWords: takesDrop && !atPrinciples, touch: touchOnly, busy: preparingInspiration,
-    files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
+    files: (files, letGo) => {
+      setCharSay('');
+      /* MORE THAN ONE NOTE HOLDS IS A HEAP (2026-12-30): each its own save, as
+         the bar's picture button has them. It opened one note that held them
+         all and could not be saved. */
+      if (files.length > KEEP_FILE_LIMIT && storageScope) {
+        if (importAbort.current) { arrivals.current.refuse(); return; }
+        if (atTheList || atPrinciples) leaveOpen();
+        pickImports(files, files.every(file => file.type.startsWith('image/')) ? 'photos' : 'files', letGo);
+        return;
+      }
+      freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files);
+    },
     words: words => {
       const before = draftRef.current.trim();
       const next = before ? `${before}\n\n${words}` : words;
@@ -9923,6 +9948,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* said by the creature, so where the creature is */
     refuse: () => { if (atTheList || atPrinciples) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
+  useEffect(() => { if (!homeChromeShown || backgroundHidden || settingsUp) heapAway(); }, [homeChromeShown, backgroundHidden, settingsUp]);
   useEffect(() => { if (!takesDrop) { attention.current.held = null; setDropOver(false); } }, [takesDrop]);
   /* AT A DESK A LETTER BEGINS A NOTE (2026-12-30, `lib/just-start`): a page of
      its own, as the picture button and the microphone open; a draft begun
@@ -9989,7 +10015,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
       const files = [...(event.dataTransfer?.files ?? [])];
-      if (files.length) { arrivals.current.files(files); return; }
+      if (files.length) { arrivals.current.files(files, { x: event.clientX, y: event.clientY }); return; }
       const words = plainListText(event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list') || '').trim();
       if (words) arrivals.current.words(words);
     };
