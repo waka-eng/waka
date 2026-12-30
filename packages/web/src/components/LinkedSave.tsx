@@ -17,7 +17,7 @@ import { useInRouterContext, useNavigate } from 'react-router-dom';
 import type { CloseSave } from '../lib/api';
 import { litParts } from '../lib/lit-words';
 import { linkWords } from '../lib/link-words';
-import { t, type SupportedLocale } from '../lib/locales';
+import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { textLang } from '../lib/text-lang';
 import { EMPTY_VIEW, viewHref } from '../lib/view-location';
 import { dateWords } from '../lib/words';
@@ -31,15 +31,15 @@ const saveLead = (save: CloseSave, locale: SupportedLocale) => {
   return first || t(locale, 'cohortPhoto');
 };
 
-function Row({ save, locale }: { save: CloseSave; locale: SupportedLocale }) {
-  const words = saveLead(save, locale);
+function Row({ save, locale, older }: { save: CloseSave; locale: SupportedLocale; older?: boolean }) {
+  const words = saveLead(save, locale), day = dateWords(Date.parse(save.savedAt), Date.now(), locale);
   return (
     <>
       {save.photoId ? <SavedPhoto small id={save.photoId} className="waka-list-photo" /> : null}
       <span className="waka-list-words">
         {/* A picture with no words is its picture; it is named for a screen reader only, as in home's bubble. */}
         <span className={save.photoId && !save.words.trim() ? "sr-only" : "waka-list-lead"} lang={textLang(words)}>{litParts(words, save.lit).map((part, at) => part.lit ? <mark key={at} className="waka-lit">{part.text}</mark> : part.text)}</span>
-        <span className="waka-list-meta">{dateWords(Date.parse(save.savedAt), Date.now(), locale)}</span>
+        <span className="waka-list-meta">{older ? <>{formatMessage(locale, 'worldOlderOfTheirs', { day })}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4.5 2.5 3.5 3.5-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg></> : day}</span>
       </span>
     </>
   );
@@ -53,15 +53,17 @@ type Card = {
   onOpened?: () => void;
   /** Shown, not pressable: while unsaved words could be left behind. */
   still?: boolean;
+  /** The one a light ties to what is open: whose it is and its day, as one line (`SaveBecame`). */
+  older?: boolean;
 };
 
 const ROW = 'waka-list-row waka-linked-save';
 
-function Pressed({ save, locale, onOpened, open }: Card & { open: (id: string) => void }): JSX.Element {
+function Pressed({ save, locale, onOpened, open, older }: Card & { open: (id: string) => void }): JSX.Element {
   return (
     <button type="button" className={ROW} data-linked-save={save.id}
       onClick={() => { onOpened?.(); open(save.id); }}>
-      <Row save={save} locale={locale} />
+      <Row save={save} locale={locale} older={older} />
     </button>
   );
 }
@@ -75,7 +77,7 @@ function Routed(props: Card): JSX.Element {
 
 export function LinkedSave(props: Card): JSX.Element {
   const routed = useInRouterContext();
-  if (props.still) return <span className={ROW} data-linked-save={props.save.id}><Row save={props.save} locale={props.locale} /></span>;
+  if (props.still) return <span className={ROW} data-linked-save={props.save.id}><Row save={props.save} locale={props.locale} older={props.older} /></span>;
   if (props.onOpen) return <Pressed {...props} open={props.onOpen} />;
   return routed ? <Routed {...props} /> : <Pressed {...props} open={(id) => window.location.assign(page(id))} />;
 }

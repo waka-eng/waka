@@ -92,6 +92,7 @@ import "./styles/legal.css";
 // the pages before home.
 import "./styles/material.css";
 import "./styles/under-waka.css";
+import "./styles/opened.css";
 // Onboarding's material: the first screen anybody sees, and the sign-in beat
 // on `/login`, which the eager login page draws before onboarding's own
 // chunk could bring it.

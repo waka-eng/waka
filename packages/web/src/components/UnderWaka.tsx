@@ -35,9 +35,9 @@ export const BubbleActs = ({ className = '', ...rest }: ComponentPropsWithoutRef
   <Under><span className={`jar-char-bubble-acts ${className}`.trim()} {...rest} /></Under>;
 
 /** A thing to do about what is said, at one of WAKA's two hands: `word` is under it, `label` is all of it. */
-export interface Hand { shape: Extract<Shape, 'from' | 'share' | 'talk'>; word: string; label: string; run: () => void; disabled?: boolean }
+export interface Hand { shape: Extract<Shape, 'from' | 'share' | 'talk'>; word: string; label: string; run: () => void; disabled?: boolean; /** It opens something under WAKA, and closes it. */ open?: boolean }
 export const Hands = ({ left, right }: { left?: Hand; right?: Hand }): JSX.Element =>
   <Under>{([['left', left], ['right', right]] as const).map(([side, hand]) => hand ?
-    <button key={side} type="button" className="waka-hand" data-side={side} data-hand={hand.shape} data-invites={hand.shape === 'talk' ? 'chat' : undefined} disabled={hand.disabled} aria-label={hand.label} title={hand.label} onClick={hand.run}>
+    <button key={side} type="button" className="waka-hand" data-side={side} data-hand={hand.shape} data-invites={hand.shape === 'talk' ? 'chat' : undefined} disabled={hand.disabled} aria-expanded={hand.open} aria-label={hand.label} title={hand.label} onClick={hand.run}>
       <Face of={hand.shape} /><small aria-hidden="true">{hand.word}</small>
     </button> : null)}</Under>;
