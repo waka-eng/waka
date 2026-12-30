@@ -226,16 +226,14 @@ it("SAV-05: a search with no result is cleared by the field's x alone, and an em
   expect(host!.querySelector(".waka-over-clear"), "a second way to clear the search stands beside the x").toBeNull();
   expect(host!.querySelector(".waka-over-find-clear"), "the field's x is gone").not.toBeNull();
   act(() => root!.unmount()); host!.remove(); dock!.remove();
-  /* They are looking (2026-12-28): the first step looks again, the save comes after it. */
+  /* They are looking (2026-12-28): the words they searched go with them.
+     REPLACED 2026-12-30: "다른 말로 찾기" only put the cursor in the field above it. */
   const saved = vi.fn();
   await mount({ onNewSave: saved, viewState: { query: "zzzzqq", category: null, scrollTop: 0 } });
   await vi.waitFor(() => expect(host!.textContent).toContain("검색 결과가 없어요."));
   const steps = [...host!.querySelectorAll<HTMLButtonElement>(".waka-over-empty > button")];
-  expect(steps.map((node) => node.textContent)).toEqual(["다른 말로 찾기", "메모 저장하기"]);
-  act(() => steps[0]!.click());
-  const looked = host!.querySelector<HTMLInputElement>(".waka-over-search")!;
-  expect([document.activeElement === looked, looked.selectionStart, looked.selectionEnd, looked.value]).toEqual([true, 0, 6, "zzzzqq"]);
-  act(() => steps[1]!.click()); expect(saved).toHaveBeenCalledWith("zzzzqq");
+  expect(steps.map((node) => node.textContent)).toEqual(["영감 저장"]);
+  act(() => steps[0]!.click()); expect(saved).toHaveBeenCalledWith("zzzzqq");
   act(() => root!.unmount()); host!.remove(); dock!.remove();
   state.rows = [];
   /* 2026-12-28 (founder: every place gives a question, a thought or an act):
@@ -245,7 +243,7 @@ it("SAV-05: a search with no result is cleared by the field's x alone, and an em
   const empty = host!.querySelector(".waka-over-status.waka-over-empty");
   expect(empty?.firstChild?.textContent).toBe("아직 저장한 메모가 없어요.");
   const step = empty!.querySelector("button")!;
-  expect(step.textContent).toBe("메모 저장하기");
+  expect(step.textContent).toBe("영감 저장");
   act(() => step.click());
   expect(onNewSave).toHaveBeenCalledTimes(1);
   expect(css("claims")).toMatch(/\.waka-days-card > \.waka-over-status\.waka-over-empty \{[^}]*margin-block: auto;[^}]*text-align: center;/);

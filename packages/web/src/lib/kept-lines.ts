@@ -38,7 +38,7 @@ const stands = (line: KeptLine) => line.done && line.moment !== null;
 /** Being looked at, or waiting its turn to be. */
 const waits = (line: KeptLine) => !line.done && !line.late && Boolean(line.own.trim() || hasMedia(line));
 /** A request that fails this many times in a row ends the looking; fewer are a bad moment on a train. */
-const MISSES = 3;
+export const MISSES = 3;
 
 export function useKeptLines(state: { owner: string | null; profileId: string | null; /** Whether anything may be asked now. */ online: boolean; /** Whether "Saved" is still up over the newest. */ saying: () => boolean }) {
   const [all, setAll] = useState<KeptLine[]>([]);

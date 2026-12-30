@@ -147,7 +147,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   /** Broadcasted inspirations (`Shared` unconfirmed + `Archived` passed) for the 3-tab Inspirations UI. */
   broadcast?: SavesBroadcastTabs;
   /** What can be done with what WAKA says of an opened inspiration: the chat its next question begins. Only on the person's own. */
-  onWaka?: { /** Absent with no connection: nothing that would do nothing is drawn. */ ask?: (of: { id: string; text: string; sentence: string; asks: readonly string[] }) => void;
+  onWaka?: { /** To the page of who answers day and night. `now`: something was just done. */ somebody?: (now: boolean) => void; /** Absent with no connection: nothing that would do nothing is drawn. */ ask?: (of: { id: string; text: string; sentence: string; asks: readonly string[] }) => void;
     /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
@@ -743,14 +743,14 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   }, [scope]);
   /** What was sent is what is stored now, on whichever page that note stands. */
   /* How many times the open one's words were changed here: what WAKA said of the old ones is not said of the new. */
-  const [rewritten, setRewritten] = useState(0);
+  const [rewritten, setRewritten] = useState({ visit: -1, times: 0 });
   const nowStored = useCallback((id: string, at: number, revision: string | null, was: string, words: string) => {
     clearEdit(id, revision);
     /* left and opened again meanwhile: read again, nothing can be written in it until now */
     if (opened.current !== at) { if (openNow.current?.id === id) readAgain.current(id); return; }
     editRevision.current = null;
     setStored((held) => (held && held.id === id && held.text === was ? { ...held, text: words } : held));
-    if (words.trim() !== was.trim()) setRewritten(times => times + 1);
+    if (words.trim() !== was.trim()) setRewritten(was => ({ visit: at, times: was.times + 1 }));
   }, [clearEdit]);
   const leaveNote = useCallback(async () => {
     const note = open;
@@ -1232,6 +1232,8 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   /* A few words stand at the middle, as everything on WAKA's night does; a longer text is read from its
      edge. By what is kept, never by what is being typed: nothing moves under the caret. */
   const brief = (stored?.text ?? open?.preview ?? "").length <= 140;
+  /* And as WAKA's words are, their lines are even, until a letter is changed: then they stay where they are typed. */
+  const even = brief && (!loaded || draft === stored?.text);
   /* THE ROOM A PICTURE HAS is known before it is drawn, and never changes under it: what WAKA has
      to say of it is read beside it, and is given a second; later than that, its room is kept free. */
   const openIs = open?.id ?? null;
@@ -1753,7 +1755,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
 
                DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
                to ask first, because it could not be taken back; it can now. */}
-            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? "" : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
+            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? (even ? "even" : "") : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
                   to the same exact UI as when I'm creating a new inspiration
@@ -1857,7 +1859,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. What it said of
                     the old words goes when the new ones are saved, and is asked again. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten}`} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>
@@ -2121,7 +2123,6 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                   {/* A search alone is cleared as a search, in plain words on the
                       sentence's line (audit, 2026-11-26: "Clear filters" with no
                       filters, as an outlined pill). */}
-                  <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>{say("worldInspirationsOtherWords")}</button>
                   {onNewSave && !(search.time && !search.time.beside) ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
                 </p>
               ) : searching && query.trim() ? (

@@ -15,6 +15,8 @@
 .waka-over--note .waka-over-one[data-note] .waka-note-page.waka-note-page { min-height: 1lh; flex: none; }
 .waka-over--note .waka-over-one[data-brief]:not([data-beside]) .waka-note-page { margin-top: clamp(var(--sp-8), 10dvh, var(--sp-88)); }
 .waka-over--note .waka-over-one[data-brief] .waka-note-page { text-align: center; }
+/* A last word alone on its line reads as a mistake. Not while they write: every letter would move every line. */
+.waka-over--note .waka-over-one[data-brief="even"] .waka-note-page { text-wrap: balance; }
 
 /* THE PICTURE TAKES WHAT THE REST DOES NOT NEED, AND WAKA IS IN SIGHT (founder's phone, 390x664). How high that is
    is measured once, when what WAKA has to say is known and before the picture is shown (`--held`, `SavesOverlay`), and
@@ -81,6 +83,7 @@
 .waka-became-says .jar-char-bubble-door[aria-expanded="true"] > svg { rotate: 90deg; translate: 2px 0; }
 .waka-became-part > .waka-became-what { margin: 0; font-weight: inherit; text-align: center; }
 .waka-became-near { justify-self: center; margin: auto auto 0; flex: none; }
+.waka-over--note .waka-became-helps { scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
 .waka-over--note .waka-became-part { flex: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin: var(--sp-16) auto var(--sp-8); scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
 
 /* Looked at, the foot is a line's page's: the round "<" and the round ⋯. */

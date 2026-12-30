@@ -44,9 +44,9 @@ const changeMode=()=>act(async()=>{const select=[...host.querySelectorAll('selec
 it('starts with an exportable preview and keeps editing and customization optional',async()=>{
   await mount();await settle();
   expect(host.querySelector('img')?.alt).toBe(source.statement);
-  expect(button('Download image').disabled).toBe(false);
+  expect(button('Save image').disabled).toBe(false);
   /* The two words are there with no share sheet to open, as on a save (2026-12-28). */
-  expect([...host.querySelectorAll('.jar-share-actions button')].map(node=>node.textContent)).toEqual(['Share','Download image']);
+  expect([...host.querySelectorAll('.jar-share-actions button')].map(node=>node.textContent)).toEqual(['Share','Save image']);
   /* one fold for everything that changes the card, its words first (2026-12-28) */
   const folds=[...host.querySelectorAll('details')],customize=folds[0]!;
   expect(folds.map(fold=>fold.querySelector('summary')?.textContent)).toEqual(['Customize']);expect(customize.open).toBe(false);
@@ -79,8 +79,8 @@ it('never enables export from a late preview of earlier wording',async()=>{
   let resolve!:(value:Awaited<ReturnType<typeof renderShareCard>>)=>void;
   vi.mocked(renderShareCard).mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));await mount();await settle();
   await type('Changed while the image was rendering');
-  await act(async()=>resolve({blob:new Blob(['old']),width:1080,height:1080,fallbackFont:false}));expect(button('Download image').disabled).toBe(true);
-  await settle();expect(button('Download image').disabled).toBe(false);expect(host.querySelector('img')!.alt).toBe('Changed while the image was rendering');
+  await act(async()=>resolve({blob:new Blob(['old']),width:1080,height:1080,fallbackFont:false}));expect(button('Save image').disabled).toBe(true);
+  await settle();expect(button('Save image').disabled).toBe(false);expect(host.querySelector('img')!.alt).toBe('Changed while the image was rendering');
 });
 it('keeps wording after native cancellation and never claims it was published',async()=>{
   nativeCanShare.mockReturnValue(true);nativeShare.mockRejectedValueOnce(new DOMException('Canceled','AbortError'));
@@ -92,26 +92,26 @@ it('hides an obsolete preview after a render failure and retries without changin
   await mount();await settle();
   vi.mocked(renderShareCard).mockRejectedValueOnce(new ArtifactLayoutError('unavailable'));
   await type('Keep these words after an image failure');await settle();
-  expect(button('Download image').disabled).toBe(true);expect(host.querySelector('img')).toBeNull();
+  expect(button('Save image').disabled).toBe(true);expect(host.querySelector('img')).toBeNull();
   expect(host.querySelector('textarea')!.value).toBe('Keep these words after an image failure');
   await act(async()=>button('Try again').click());await settle();
-  expect(button('Download image').disabled).toBe(false);expect(host.querySelector('img')!.alt).toBe('Keep these words after an image failure');
+  expect(button('Save image').disabled).toBe(false);expect(host.querySelector('img')!.alt).toBe('Keep these words after an image failure');
 });
 it('exports the preview blob and preserves the draft when download handoff fails',async()=>{
   await mount();await type('My export, not private evidence');await settle();
   const previewBlob=vi.mocked(URL.createObjectURL).mock.calls.at(-1)![0];
   const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementationOnce(()=>{throw new Error('Download refused');});
-  await act(async()=>button('Download image').click());
-  expect(host.textContent).toContain('Couldn’t download.');expect(host.textContent).not.toContain('Downloading.');
+  await act(async()=>button('Save image').click());
+  expect(host.textContent).toContain('Couldn’t save it.');expect(host.textContent).not.toContain('Saving the image.');
   expect(host.querySelector('textarea')!.value).toBe('My export, not private evidence');expect(document.querySelector('a[download]')).toBeNull();
-  click.mockImplementation(()=>{});await act(async()=>button('Download image').click());
-  expect(URL.createObjectURL).toHaveBeenLastCalledWith(previewBlob);expect(host.textContent).toContain('Downloading.');
+  click.mockImplementation(()=>{});await act(async()=>button('Save image').click());
+  expect(URL.createObjectURL).toHaveBeenLastCalledWith(previewBlob);expect(host.textContent).toContain('Saving the image.');
   expect(readPrincipleArtifactDrafts(scope,id)[0].value.entries[0].text).toBe('My export, not private evidence');
 });
 it('falls back to download after native sharing fails and sends only the preview image',async()=>{
   nativeCanShare.mockReturnValue(true);nativeShare.mockRejectedValueOnce(new DOMException('Unavailable','NotAllowedError'));
   await mount();await settle();await act(async()=>button('Share').click());
-  expect(host.textContent).toContain('Download the image instead.');expect(button('Download image').disabled).toBe(false);
+  expect(host.textContent).toContain('Save the image instead.');expect(button('Save image').disabled).toBe(false);
   const payload=nativeShare.mock.calls[0][0];expect(Object.keys(payload)).toEqual(['files']);
   expect(payload.files).toHaveLength(1);expect(payload.files[0].type).toBe('image/png');
   expect(host.querySelector('textarea')!.value).toBe(source.statement);
@@ -120,13 +120,13 @@ it('recovers a failed source read without creating a draft or an export from mis
   vi.mocked(fetchPrinciples).mockRejectedValueOnce(new Error('Offline'));
   await mount();expect(host.querySelector('textarea')).toBeNull();expect(renderShareCard).not.toHaveBeenCalled();
   await act(async()=>button('Try again').click());await settle();
-  expect(host.querySelector('textarea')!.value).toBe(source.statement);expect(button('Download image').disabled).toBe(false);
+  expect(host.querySelector('textarea')!.value).toBe(source.statement);expect(button('Save image').disabled).toBe(false);
 });
 it.each(['empty','too_long'] as const)('keeps unrenderable %s wording editable and disables export',async code=>{
   await mount();await settle();vi.mocked(renderShareCard).mockRejectedValueOnce(new ArtifactLayoutError(code));
   const words=code==='empty'?'   ':'Long wording '.repeat(100);await type(words);await settle();
-  expect(host.querySelector('textarea')!.value).toBe(words);expect(button('Download image').disabled).toBe(true);expect(host.querySelector('img')).toBeNull();
-  await type('Fits again');await settle();expect(button('Download image').disabled).toBe(false);
+  expect(host.querySelector('textarea')!.value).toBe(words);expect(button('Save image').disabled).toBe(true);expect(host.querySelector('img')).toBeNull();
+  await type('Fits again');await settle();expect(button('Save image').disabled).toBe(false);
   expect(host.querySelector<HTMLDetailsElement>('.jar-share-customize')!.open).toBe(true);
 });
 it('keeps visible words after storage failure and saves them on explicit retry',async()=>{
@@ -157,7 +157,7 @@ it('builds change cards from recorded words and dates with no editable invented 
 });
 it('does not fabricate a change card when the principle has no saved earlier wording',async()=>{
   vi.mocked(fetchPrincipleStatements).mockResolvedValue({profileId:scope.profileId,principleId:id,currentStatementId:null,statements:[]});
-  await mount();await changeMode();await settle();expect(host.textContent).toContain('hasn’t changed yet');expect(button('Download image').disabled).toBe(true);
+  await mount();await changeMode();await settle();expect(host.textContent).toContain('hasn’t changed yet');expect(button('Save image').disabled).toBe(true);
 });
 /* THE CARD OPENS WITH THE ONE YOU PRESSED (audit f2afcbe2, desk/77). It
    used to open with the set — the pressed principle and the next two by rank
@@ -213,7 +213,7 @@ it('says what stayed in words, with no count or span, and nothing without a held
 
 it('retries a failed history read without showing the previous regular-card preview',async()=>{
   await mount();await settle();vi.mocked(fetchPrincipleStatements).mockRejectedValueOnce(new Error('No access'));
-  await changeMode();await settle();expect(host.querySelector('img')).toBeNull();expect(button('Download image').disabled).toBe(true);
+  await changeMode();await settle();expect(host.querySelector('img')).toBeNull();expect(button('Save image').disabled).toBe(true);
   vi.mocked(fetchPrincipleStatements).mockResolvedValueOnce({profileId:scope.profileId,principleId:id,currentStatementId:null,statements:[]});
   await act(async()=>button('Try again').click());await settle();expect(host.textContent).toContain('hasn’t changed yet');
 });
@@ -227,7 +227,7 @@ it('preserves exact selected history and offers feasible options for an overlong
   vi.mocked(renderShareCard).mockRejectedValueOnce(new ArtifactLayoutError('too_long'));
   await act(async()=>{const select=[...host.querySelectorAll('select')].find(row=>[...row.options].some(option=>option.value===old))!;select.value=old;select.dispatchEvent(new Event('change',{bubbles:true}));});await settle();
   expect(host.textContent).toContain('Too long to fit.');expect(host.textContent).not.toContain('Shorten the text');
-  expect(host.querySelector('textarea')).toBeNull();expect(button('Download image').disabled).toBe(true);
+  expect(host.querySelector('textarea')).toBeNull();expect(button('Save image').disabled).toBe(true);
   await act(async()=>root.unmount());root=createRoot(host);await mount();await settle();
   expect(renderShareCard).toHaveBeenLastCalledWith(expect.objectContaining({items:[expect.objectContaining({text:'First.'}),expect.objectContaining({text:'Today.'})]}));
 });
