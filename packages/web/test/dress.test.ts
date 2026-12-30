@@ -27,6 +27,20 @@ it('stands in its place asking for nothing, then comes there', async () => {
   expect(links()).toEqual([real]);
   expect(real.nextElementSibling!.id).toBe('page');
 });
+it('the page a press opens has its own rules, under the whole; without them it waits for all', async () => {
+  const { dressDoor, dressLater } = await import('../src/lib/dress'), come = vi.fn();
+  dressLater(['/assets/main.css']);
+  const first = dressDoor('/assets/door.css').then(come);
+  expect(links().map((link) => link.getAttribute('href'))).toEqual(['/assets/door.css', '/assets/main.css']);
+  links()[0]!.onload!(new Event('load')); await first;
+  expect(come).toHaveBeenCalledTimes(1);
+  const second = dressDoor('/assets/door-2.css').then(come);
+  links().find((link) => link.getAttribute('href') === '/assets/door-2.css')!.onerror!(new Event('error'));
+  await vi.waitFor(() => expect(links().filter((link) => link.getAttribute('href') === '/assets/main.css' && !link.hasAttribute('disabled'))).toHaveLength(1));
+  expect(come).toHaveBeenCalledTimes(1);
+  links().find((link) => link.getAttribute('href') === '/assets/main.css' && !link.hasAttribute('disabled'))!.onload!(new Event('load')); await second;
+  expect(come).toHaveBeenCalledTimes(2);
+});
 it('one that did not come keeps nobody waiting, and is asked for again', async () => {
   const { dressed, dressLater } = await import('../src/lib/dress');
   dressLater(['/assets/main.css']);

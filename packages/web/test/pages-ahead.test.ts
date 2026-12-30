@@ -115,6 +115,7 @@ it('sends a newcomer the hello alone, and the typeface only when it is asked for
     all[0]!.onerror!();
     expect(await view.__wakaHello!.dressed).toBe(false);
     expect(view.__wakaHello!.sheets).toEqual(['/assets/main.css']);
+    expect(view.__wakaHello!.door).toMatch(/^\/assets\/door-[0-9a-f]{8}\.css$/);
     view.__wakaHello!.faces();
     expect(all.slice(HELLO.length).map((link) => `${link.rel} ${link.href}`)).toEqual(FACES);
   }

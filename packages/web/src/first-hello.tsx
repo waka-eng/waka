@@ -20,7 +20,7 @@ import { LoadingHome } from "./components/LoadingHome";
 import { CreatureStage } from "./components/onboarding/CreatureStage";
 import { OnboardingIntro } from "./components/onboarding/OnboardingIntro";
 import { HOP_MS } from "./character/hop";
-import { dressed, dressLater } from "./lib/dress";
+import { dressDoor, dressed, dressLater } from "./lib/dress";
 import { goThrough, letIn, standInFront, whenGone, type Way } from "./lib/front-door";
 import { watchForHomeScreen } from "./lib/home-screen";
 import { applyDocumentLocale, readStoredLocale, speaks, writeStoredLocale, type SupportedLocale } from "./lib/i18n";
@@ -56,8 +56,9 @@ const nextLetters = () => Promise.resolve(document.fonts?.load(`500 16px ${face(
 let app: Promise<unknown> | null = null, here = false;
 /** A press would be answered by the page itself, in this very moment. */
 const opensNow = () => here && speaks(readStoredLocale());
-/** One that did not come is asked for again at the next press, or as the line comes back. */
-const bringApp = () => (app ??= Promise.all([import("./main"), import("./components/onboarding/Welcome"), bringWords(readStoredLocale()), nextLetters()]).then(() => { here = true; void dressed(); }).catch((error: unknown) => { app = null; throw error; }));
+let door: Promise<unknown> | null = null;
+/** One that did not come is asked for again at the next press. */
+const bringApp = () => (app ??= Promise.all([door ??= dressDoor(window.__wakaHello!.door), import("./main"), import("./components/onboarding/Welcome"), bringWords(readStoredLocale()), nextLetters()]).then(() => { here = true; void dressed(); }).catch((error: unknown) => { app = null; throw error; }));
 
 /* A PRESS ENDS IN THE PAGE IT OPENS, IN ONE RELOAD THAT BRINGS IT ALONG, OR IN A
    SENTENCE (2026-12-30). Never in a button that waits for good, never in the
@@ -137,6 +138,7 @@ async function open(): Promise<void> {
   installPebbles();
   dressLater(window.__wakaHello?.sheets ?? []);
   if (!await window.__wakaHello?.dressed) { await dressed(); await bringApp(); return; }
+  window.__wakaHello?.ahead();
   const root: Root = createRoot(standInFront());
   whenGone(() => root.unmount());
   const asked = nobodyHere();

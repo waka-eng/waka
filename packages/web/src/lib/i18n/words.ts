@@ -36,8 +36,8 @@ export function wordsForThisVisit(): Promise<unknown> {
   return Promise.all([bringWords(readStoredLocale()), isSupportedLocale(asked) ? bringWords(asked) : undefined]);
 }
 
-/** How long after the app the other language is asked for. */
-const OTHER_AFTER_MS = 8_000;
+/** How long after the app the other language is asked for: past an account, a name and home's first opening. */
+const OTHER_AFTER_MS = 30_000;
 /** `draw` is called when words come that were already wanted. */
 export function bringTheRest(draw: () => void): void {
   onLacking((locale) => { void bringWords(locale).then(draw, () => undefined); });

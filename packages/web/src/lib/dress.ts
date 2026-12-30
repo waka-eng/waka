@@ -1,7 +1,7 @@
 /**
  * THE APP'S SHEET COMES AFTER THE PAGE A PRESS OPENS (2026-12-30). It is fifty
- * kilobytes, and the account page meets a third of them; the hello's own sheet
- * is cut for both (`pages-ahead.ts`). So when the hello stood here first, the
+ * kilobytes, and the account page meets a quarter of them; those are cut out for
+ * it (`dressDoor`, `pages-ahead.ts`). So when the hello stood here first, the
  * whole sheet leaves once the account page is here, and every page of its own
  * file waits for it (`main.tsx`): nothing is ever drawn without its rules.
  *
@@ -25,6 +25,17 @@ export function dressLater(sheets: readonly string[]): void {
     document.head.append(link);
     return link;
   });
+}
+
+/** The rules of the page a press opens; if they cannot be had, all of them. */
+export function dressDoor(sheet: string): Promise<unknown> {
+  return new Promise<boolean>((done) => {
+    const link = linkTo(sheet);
+    link.onload = () => done(true);
+    link.onerror = () => { link.remove(); done(false); };
+    const place = held[0];
+    if (place) place.before(link); else document.head.append(link);
+  }).then((came) => (came ? undefined : dressed()));
 }
 
 /** Resolves when the whole sheet is here, at once where it was never held back.

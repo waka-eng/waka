@@ -10,6 +10,8 @@
  *   2. Then under the person whose home it reached (`sharedIn`), on the device,
  *      with no time to it. Its pictures stay where they lay
  *      (`shared-pictures`), marked as that person's.
+ * The step between them is `shares-come-in`: it reads a chat to see whose it is,
+ * with the import's whole reader, and only home takes it.
  * They are offered one at a time, the first first. Signing out and deleting
  * the account take all of it (`draft-eviction`).
  *
@@ -17,9 +19,8 @@
  * Past what may wait, a new one is said not to have come; none is pushed out.
  */
 import { aiChatText } from './ai-chat-share';
-import { readBrought } from './many-notes';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
-import { keepOnlySharedPictures, letSharedPicturesGo, SHARED_MAX_AGE_MS } from './shared-pictures';
+import { letSharedPicturesGo, SHARED_MAX_AGE_MS } from './shared-pictures';
 
 /** Where a share waits at the door, for the home to pick it up. */
 export const SHARED_KEY = 'waka:shared';
@@ -60,7 +61,7 @@ export function sharesAtTheDoor(): SharedPayload[] {
     return (Array.isArray(held) ? held : [held]).filter((one) => one && typeof one.at === 'number' && Date.now() - one.at <= SHARED_MAX_AGE_MS);
   } catch { return []; }
 }
-function setTheDoor(shares: SharedPayload[]): void {
+export function setTheDoor(shares: SharedPayload[]): void {
   try { if (shares.length) sessionStorage.setItem(SHARED_KEY, JSON.stringify(shares)); else sessionStorage.removeItem(SHARED_KEY); } catch { /* it simply was not carried */ }
 }
 export function leaveAtTheDoor(share: SharedPayload): void { setTheDoor([...sharesAtTheDoor(), share].slice(-SHARES_MOST)); }
@@ -73,17 +74,6 @@ export function leaveAtTheDoor(share: SharedPayload): void { setTheDoor([...shar
  */
 export function renewShares(shares: SharedPayload[]): void { setTheDoor(shares.map((one) => ({ ...one, at: Date.now() }))); }
 
-/**
- * A CHAT WITH SOMEBODY ELSE'S WORDS IS NOT TAKEN (2026-12-29). The import never
- * took one; shared from another app, it was offered with "Just save it". It is
- * read by the import's own reader and by no second rule, and nothing of it is
- * written under anybody: only that it came is said, once.
- */
-function notTheirs(share: SharedPayload): 'others' | 'nothing' | null {
-  const found = readBrought(share.text);
-  return found.kind === 'others' ? 'others' : found.kind === 'many' && found.chat && !found.notes.length ? 'nothing' : null;
-}
-
 /* ── under the person ────────────────────────────────────────────────── */
 
 export function sharesWaiting(scope: ProfileStorageScope): WaitingShare[] {
@@ -92,43 +82,11 @@ export function sharesWaiting(scope: ProfileStorageScope): WaitingShare[] {
     return Array.isArray(held) ? held.filter((one) => one && typeof one.id === 'string') : [];
   } catch { return []; }
 }
-const write = (scope: ProfileStorageScope, shares: WaitingShare[]) => writeProfileText(scope, 'sharedIn', shares.length ? JSON.stringify(shares) : '');
-
-/**
- * From the door to the person: what waits for them now, the first first. One
- * that brought nothing (its picture did not come) is said once and not kept.
- * `mine` alone, for the small window a bookmarklet opened: it is about the page
- * they are on, not about something from yesterday.
- */
-export function takeSharesIn(scope: ProfileStorageScope, mine = false): WaitingShare[] {
-  const came: WaitingShare[] = [], said: WaitingShare[] = [], waiting = sharesWaiting(scope);
-  for (const share of sharesAtTheDoor()) {
-    /* what came with an owner is that account's alone */
-    if (share.account && share.account !== scope.accountId) { if (share.pictures) void letSharedPicturesGo(share.pictures); continue; }
-    const refused = notTheirs(share);
-    if (refused) {
-      if (share.pictures) void letSharedPicturesGo(share.pictures);
-      said.push({ ...share, id: crypto.randomUUID(), title: '', text: '', url: '', pictures: undefined, left: undefined, missed: refused, account: scope.accountId });
-      continue;
-    }
-    const { text } = sharedText(share), here = { ...share, id: crypto.randomUUID() };
-    if (!text && !share.account) continue;
-    if (!text && !share.pictures) { said.push(here); continue; }
-    const again = share.pictures ? undefined : [...waiting, ...came].find((one) => !one.pictures && sharedText(one).text === text);
-    if (again) { if (mine) came.push(again); continue; }
-    if (waiting.length + came.length >= SHARES_MOST) { said.push({ ...here, title: '', text: '', url: '', pictures: undefined, missed: 'unknown', account: scope.accountId }); continue; }
-    came.push(here);
-  }
-  const all = [...waiting, ...came.filter((one) => !waiting.includes(one))];
-  if (came.length) write(scope, all);
-  setTheDoor([]);
-  void keepOnlySharedPictures(scope.profileId, all.flatMap((one) => one.pictures ?? []));
-  return mine && came.some((one) => one.via === 'bookmarklet') ? came : [...all, ...said];
-}
+export const keepWaiting = (scope: ProfileStorageScope, shares: WaitingShare[]) => writeProfileText(scope, 'sharedIn', shares.length ? JSON.stringify(shares) : '');
 
 /** Saved, or put away. */
 export function shareIsDone(scope: ProfileStorageScope, share: Pick<WaitingShare, 'id' | 'pictures'>): void {
   const waiting = sharesWaiting(scope), left = waiting.filter((one) => one.id !== share.id);
-  if (left.length !== waiting.length) write(scope, left);
+  if (left.length !== waiting.length) keepWaiting(scope, left);
   if (share.pictures) void letSharedPicturesGo(share.pictures);
 }

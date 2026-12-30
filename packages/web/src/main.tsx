@@ -141,7 +141,7 @@ const WakaCard = import.meta.env.VITE_WAKA_CARD === "1" ? lazy(() => import("./p
 const InFront = import.meta.env.VITE_WAKA_CARD === "1" ? CardGate : React.Fragment;
 const FilmTry = import.meta.env.VITE_FILM_TRY === "1" ? lazy(() => import("./pages/FilmTry")) : null;
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
-/* All but this one: the hello's sheet has its rules. */
+/* All but this one: its rules come before it (`dressDoor`). */
 const openWelcome = () => import("./components/onboarding/Welcome");
 const WelcomePage = comesAlone(() => openWelcome().then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
