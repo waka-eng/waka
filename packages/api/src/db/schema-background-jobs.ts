@@ -266,6 +266,16 @@ export const backgroundJobs = pgTable(
       table.profileId,
       table.startedAt,
     ),
+    /**
+     * When a kind of work last started for a profile, which is what the queue
+     * takes turns by (`rankedRunnableJobs`, queue.ts): one step into this for
+     * each line that has something due, where it read every job there has been.
+     * PARTIAL ON PURPOSE. The older question groups all jobs, and with an index
+     * over all of them Postgres answered it once for each due job: 77 seconds
+     * for one claim, for as long as an older worker runs beside this index.
+     */
+    turnIdx: index("background_jobs_turn_idx").on(table.profileId, table.type, table.startedAt)
+      .where(sql`${table.startedAt} IS NOT NULL`),
     idempotencyUnique: uniqueIndex("background_jobs_idempotency_key_unique_idx")
       .on(table.idempotencyKey)
       .where(sql`${table.idempotencyKey} IS NOT NULL`),
