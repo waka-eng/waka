@@ -33,6 +33,7 @@
  * canvas (`helpers/canvas-stub`) — the world outside the page. The page, its
  * timers and the save pipeline are the shipped ones.
  */
+import { actName, underWaka, wayOn } from './helpers/under-waka';
 import { forgetStill } from '../src/lib/still-days';
 import { heardFrom } from '../src/components/BubbleHeard';
 import { act } from 'react';
@@ -104,8 +105,8 @@ const linked = (why: string | null = REACTION): SaveReaction => why
   ? { phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why }, ask: null }
   : { phase: 'none', outcome: 'link_only', link: { save: EARLIER, why: null } };
 /** The bubble's one row, where there is somewhere to go. */
-const row = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act');
-const acts = () => [...world!.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-act')].map(one => one.textContent);
+const row = () => wayOn(world!.container);
+const acts = () => underWaka(world!.container).map(one => actName(one));
 /** Nothing that was saved is drawn in the bubble or under it, whatever it says. */
 const bare = () => expect(world!.container.querySelector('.jar-char-bubble :is([data-ground-save], .waka-saved-photo, .jar-char-bubble-close-to-words)'), 'a save was drawn on home').toBeNull();
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
@@ -597,10 +598,10 @@ it('a thought with a next question of its own offers more, and WAKA goes on: not
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
-  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual(['Tell me more']);
+  expect(underWaka(world.container).map(act => actName(act))).toEqual(['Tell me more']);
   vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(() => {}));
   vi.mocked(listConversations).mockResolvedValue({ profileId: 'profile-viewer', conversations: [], generationEnabled: true });
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
+  await act(async () => wayOn(world!.container)!.click());
   await settle(50, 2);
   /* the chat opens on that line, and WAKA is the one who speaks */
   expect(vi.mocked(prepareConversationOpening).mock.calls[0]?.[1]).toMatchObject({ source: { kind: 'inspiration', id: 'new-save', reaction: true } });
@@ -615,7 +616,7 @@ it('a thought that asks is answered: its one row is Answer, and their other ques
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
   expect(bubble()).toContain('Who taught you to mend?');
-  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual(['Answer']);
+  expect(underWaka(world.container).map(act => actName(act))).toEqual(['Answer']);
 });
 
 /* NOTHING IS LOOKED FOR WITHOUT A NETWORK (review, 2026-12-28), so nothing says it is. */
@@ -828,14 +829,14 @@ it('has a thought nobody has seen as the dot after the first on a later day, and
   expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]);
   expect(vi.mocked(markReactionSaid), 'said before it was seen').not.toHaveBeenCalled();
   await act(async () => dots()[1]!.click()); await settle();
-  expect(said(), 'another line wore the first one\'s name').toBe('A mended chair says someone stayed.');
+  expect(said(), 'another line wore the first one\'s name').toBe('From what you saved | A mended chair says someone stayed.');
   expect(vi.mocked(markReactionSaid)).toHaveBeenCalledTimes(1);
   world.unmount();
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'What if the chair was never broken?', ask: null, before: true });
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).not.toContain('What if');
   await act(async () => dots()[1]!.click()); await settle();
-  expect(said()).toBe('What if the chair was never broken?');
+  expect(said()).toBe('From what you saved | What if the chair was never broken?');
 });
 
 /* A phone leaves home open overnight: no reload, and still a new day. */
@@ -849,7 +850,7 @@ it('asks again when home, left open, is come back to on a later day', async () =
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'A mended chair says someone stayed.', ask: null, before: true });
   await back(); await settle();
   await act(async () => dots()[1]!.click()); await settle();
-  expect(said()).toBe('A mended chair says someone stayed.');
+  expect(said()).toBe('From what you saved | A mended chair says someone stayed.');
   clock.mockRestore();
 });
 

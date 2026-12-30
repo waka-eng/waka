@@ -13,6 +13,7 @@ import { answerWeekReading, askWeekReading, readWeekReading } from '../lib/api/c
 import type { Brought } from '../lib/brought-back';
 import { t, type SupportedLocale } from '../lib/locales';
 import { BreathWords } from './BreathWords';
+import { BubbleActs } from './UnderWaka';
 import { WeekLine } from './WeekLine';
 import { WorkingLights } from './WorkingLights';
 
@@ -41,16 +42,17 @@ export function WeekBack({ brought, profileId, locale, onOver }: { brought: Brou
   };
   return <div className="jar-char-bubble" data-back="week" data-jar-chrome="1" data-jar-interactive="1">
     <span className="jar-char-bubble-body" aria-busy={asked === 'waits'}>
-      {reading ? <WeekLine kind="week" said={{ ...reading, saves: [] }} locale={locale} trouble={answers.said('week')}
+      {reading ? <WeekLine named kind="week" said={{ ...reading, saves: [] }} locale={locale} trouble={answers.said('week')}
         onAnswer={(verdict, novelty) => void answers.go('week', async () => { const next = await answerWeekReading(groupId, reading.id, verdict, novelty, profileId); if (next && live.current) read(next); })} />
         : <>
+            <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>
             <span className="jar-char-bubble-reading" role="status"><BreathWords key={asked === 'late' ? 'late' : 'ask'} text={t(locale, asked === 'late' ? 'backWeekLater' : 'backWeekHomeAsk')} /></span>
             {/* The lights stand where the press was: nothing else moves. */}
-            {asked === 'waits' ? <span className="jar-char-bubble-acts jar-pick-wait" role="status"><WorkingLights words={t(locale, 'backWeekReading')} /></span> : null}
-            {asked !== 'no' ? null : <span className="jar-char-bubble-acts">
+            {asked === 'waits' ? <BubbleActs className="jar-pick-wait" role="status"><WorkingLights words={t(locale, 'backWeekReading')} /></BubbleActs> : null}
+            {asked !== 'no' ? null : <BubbleActs>
               <button type="button" className="jar-char-bubble-act" data-answer="read" onClick={() => void ask()}>{t(locale, 'backWeekHomeYes')}</button>
               <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet" data-answer="passed" onClick={() => { close(); onOver(); }}>{t(locale, 'backEveningNone')}</button>
-            </span>}
+            </BubbleActs>}
           </>}
     </span>
   </div>;

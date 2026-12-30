@@ -40,6 +40,7 @@
  * glasses on and the bubble holds the three lights; the words are for a
  * screen reader.
  */
+import { BubbleActs, useUnderWaka } from "./UnderWaka";
 import { useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -164,22 +165,24 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
   const lines: Line[] = [...(tonight ? ["tonight" as const] : []), ...(reading ? ["week" as const] : []), ...(!reading || reading.newer ? ["ask" as const] : [])];
   const line: Line = chosen && lines.includes(chosen) ? chosen : lines[0]!;
   const waiting = ask === "reading";
-  const act = "jar-char-bubble-act";
+  const act = "jar-char-bubble-act", [under, wrap] = useUnderWaka();
+  /* The press that asks for a reading says nothing itself: no bubble stands empty over it. */
+  const says = waiting || line !== "ask" || ask === "too_few" || ask === "unavailable";
   const opened = from && onBack ? line === "tonight" ? tonight : line === "week" ? reading : null : null;
 
-  return (
+  return wrap(
     <>
     <div className="waka-ground-hero waka-ground-hero--ready waka-week-hero" data-week-said={line} style={{ ["--charge" as string]: 1, ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}>
-      {known ? <div className="jar-char-bubble-body waka-ground-bubble waka-week-says" aria-busy={waiting}>
+      {known ? <div className="jar-char-bubble-body waka-ground-bubble waka-week-says" hidden={!says} aria-busy={waiting}>
         {waiting ? ( /* no sentence stands over the lights, so they are what is said, not a foot under a line (2026-12-30) */
           <span className="jar-char-bubble-reading jar-char-bubble-thinking" role="status" data-reading-now><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("backWeekReading")}</span></span>
         ) : line === "ask" ? (
           <span className="waka-ask waka-ask--bubble" data-reading>
             {ask === "too_few" || ask === "unavailable" ? <span className="jar-char-bubble-reading" role="status" data-reading-wait>{say(ask === "too_few" ? "backWeekTooFew" : "backWeekLater")}</span> : null}
             {ask === "too_few" ? null : (
-              <span className="jar-char-bubble-acts">
+              <BubbleActs>
                 <button type="button" className={act} data-act={reading ? "read-again" : "read-week"} onClick={() => void read()}>{say(reading ? "backWeekAgain" : "backWeekAsk")}</button>
-              </span>
+              </BubbleActs>
             )}
           </span>
         ) : line === "tonight" && tonight ? (
@@ -199,6 +202,7 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
           ))}
         </span>
       ) : null}
+      {under}
     </div>
     {/* Null while the line is still being asked for; a page with nothing left to be of is gone. */}
     {from && onBack && (opened || !known) ? createPortal(<LinePage key={line} arrives content={opened && { id: opened.id, line: opened.body, saves: opened.saves.map((save) => ({ id: save.id, words: save.text })) }}

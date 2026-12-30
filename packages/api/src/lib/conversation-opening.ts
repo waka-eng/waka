@@ -13,6 +13,7 @@ import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
 import {loadSignalEvidence} from './review-evidence.js';
+import {refusedSignals} from './refused-signals.js';
 import {GROUND_SAVES_MIN,loadGroundSaves} from './ground-saves.js';
 import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
@@ -91,7 +92,7 @@ async function storedHunch(db:Reader,profileId:string,id:string,begunOn?:string[
   }
   const [signal]=await db.select({body:signals.statement,under:sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id="signals"."id" AND proof.profile_id=${profileId}::uuid AND proof.owner_profile_id=${profileId}::uuid AND proof.inspiration_id IS NOT NULL)`})
     .from(signals).where(and(eq(signals.id,id),eq(signals.profileId,profileId),personalSignalReadable(profileId))).limit(1);
-  if(!signal)return null;
+  if(!signal||(await refusedSignals(db,profileId,[id])).size)return null;
   const on=(await loadGroundSaves(db,profileId,[{id,signalIds:[id],min:1}])).get(id)?.map(save=>save.inspirationId)??[];
   return on.length&&on.every(save=>signal.under.includes(save))?{body:signal.body,inspirationIds:on}:null;
 }
@@ -200,7 +201,8 @@ export async function wearyBehind(db:Reader,profileId:string,from:{opening:unkno
     ()=>held.length?db.select({text:principles.statement}).from(principles).where(and(eq(principles.profileId,profileId),inArray(principles.id,held))):[],
     ()=>lines.length?db.select({id:topOfMindEntrySignals.signalId}).from(topOfMindEntrySignals).innerJoin(topOfMindEntries,eq(topOfMindEntries.id,topOfMindEntrySignals.entryId)).innerJoin(topOfMinds,and(eq(topOfMinds.id,topOfMindEntries.topOfMindId),eq(topOfMinds.profileId,profileId))).where(inArray(topOfMindEntrySignals.entryId,lines)):[],
     ()=>held.length?db.select({id:principleSignals.signalId}).from(principleSignals).innerJoin(principles,and(eq(principles.id,principleSignals.principleId),eq(principles.profileId,profileId))).where(inArray(principleSignals.principleId,held)):[]);
-  const seenIn=await under([...cited,...rested].flatMap(row=>row.id??[]));
+  /* A pattern is opened as a guess is, on the saves shown under it: the others it was seen in are behind it too. */
+  const seenIn=await under([...cited,...rested,...(binding?.hunch?[binding.hunch]:[])].flatMap(row=>row.id??[]));
   const own=pressed?await wornAmong(db,profileId,[pressed]):null;
   if(own)return own;
   const behind=[...new Set([...saves,...entries.flatMap(row=>Array.isArray(row.grounds)?row.grounds.filter(id=>typeof id==='string'):[]),...seenIn.map(row=>row.id)])];

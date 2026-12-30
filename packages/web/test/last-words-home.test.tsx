@@ -78,10 +78,10 @@ it('lights a first line over WAKA once, says only that it heard, and a thought s
   expect($('.waka-said-whole')?.textContent).toBe(LONG); expect($('.waka-said-whole')!.getAttribute('lang')).toBe('ko');
   expect($('.jar-char-bubble-body')!.textContent, 'the bubble says their words again').not.toMatch(/[가-힣]/u);
   await settle(500, 4); expect($('.jar-char-bubble .chat-thinking-dots'), 'lights as well as the chewing').toBeNull();
-  expect($('.jar-char-bubble .jar-char-bubble-act'), 'something to press under it').toBeNull();
+  expect($('.waka-under .jar-char-bubble-act, .waka-hand'), 'something to press under it').toBeNull();
   answer = { phase: 'ready', outcome: null, link: null, ask: null, thought: 'What is mended is kept.' } as SaveReaction;
   await settle(500, 14);
-  expect(said()).toEqual(['What is mended is kept.']); expect($('.waka-said-whole')).toBeNull();
+  expect(said()).toEqual(['From what you saved', 'What is mended is kept.']); expect($('.waka-said-whole')).toBeNull();
 });
 
 it('says no more once nothing more is coming', async () => {
@@ -145,7 +145,7 @@ it('says their line of the day before when nothing better is written, once, with
   await start(); await settle(500, 4);
   expect(said()[1]).toBe('“I keep the mended chair by the window”');
   expect(said()[0]).toBeTruthy();
-  const open = $('.jar-char-bubble .jar-char-bubble-act')!; expect(open.textContent).toBe('Open it');
+  const open = $('.waka-under .jar-char-bubble-act, .waka-hand')!; expect(open.textContent).toBe('Open it');
   await settle(500, 20); expect(said()[1], 'it went by itself').toContain('mended');
   await act(async () => open.click()); await settle();
   expect(new URLSearchParams(address).get('note')).toBe('mine');
@@ -171,8 +171,8 @@ it('opens on a thought that landed overnight, not on their line, which waits for
   await start();
   expect(said(), 'home spoke before it knew').toEqual([]);
   await act(async () => answer({ inspirationId: 'mine', text: 'I keep the mended chair by the window', link: null, thought: 'What is mended is kept.', ask: null, before: true })); await settle();
-  expect(said()).toEqual(['What is mended is kept.']);
-  await settle(500, 20); expect(said(), 'it went by itself').toEqual(['What is mended is kept.']);
+  expect(said()).toEqual(['From what you saved', 'What is mended is kept.']);
+  await settle(500, 20); expect(said(), 'it went by itself').toEqual(['From what you saved', 'What is mended is kept.']);
   world!.unmount(); await start(); await settle(500, 4);
   expect(said().join(), 'their line was lost to it').toContain('mended chair');
 });

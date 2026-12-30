@@ -1,8 +1,8 @@
 /**
  * ═══ ONE OF THEIR OWN, BROUGHT BACK (goal `end-the-geography-of-ambition`; 2026-12-29) ═══
  *
- * WAKA says their own words back, small, asks one short thing under them, and the answers
- * are the bubble's foot, one press each. The form of every question home asks (the review
+ * WAKA says their own words back, small, and asks one short thing under them. The answers
+ * stand under WAKA (`UnderWaka`), one press each. The form of every question home asks (the review
  * of an inspiration, "Is this you?"), so nothing here has to be learned.
  *
  * NEVER A REMINDER: it does not say when it was saved, how long it has been, or that
@@ -15,12 +15,13 @@ import { t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { sendToOne } from '../lib/send-to-one';
 import { BreathWords } from './BreathWords';
 import { OwnSave } from './GroundSaves';
+import { BubbleActs } from './UnderWaka';
 
 interface Act { label: MessageKey; run: () => void; id: string }
 
 export function BroughtBack({ brought, locale, onOver }: { brought: Brought; locale: SupportedLocale; /** Nothing more to say of it: home goes back to its first line. */ onOver: () => void }): JSX.Element {
   const { back, item, last, lost, press, takeBack, close } = brought;
-  const about = item ?? last!, body = useRef<HTMLSpanElement>(null), pressed = useRef(false);
+  const about = item ?? last!, pressed = useRef(false);
   const [copied, setCopied] = useState(false);
   /* ON THE LAST EVENING THEY PICK, AND WAKA LIFTS NOTHING: none of theirs is up until they ask to see them. */
   const [looks, setLooks] = useState(false), asksFirst = back.kind === 'evening' && !looks && !last;
@@ -28,7 +29,7 @@ export function BroughtBack({ brought, locale, onOver }: { brought: Brought; loc
   useEffect(() => {
     if (!pressed.current) return;
     pressed.current = false;
-    if (document.activeElement === document.body || document.activeElement === null) body.current?.querySelector<HTMLElement>('.jar-char-bubble-act')?.focus({ preventScroll: true });
+    if (document.activeElement === document.body || document.activeElement === null) document.querySelector<HTMLElement>('[data-back-acts] button')?.focus({ preventScroll: true });
   }, [about.id, about.answer, looks]);
   const does = (run: () => void) => () => { pressed.current = true; run(); };
   const send = async () => {
@@ -46,13 +47,14 @@ export function BroughtBack({ brought, locale, onOver }: { brought: Brought; loc
     : about.answer === 'sent' ? [copied ? 'backCopied' : 'backSent', []]
       : ['backQuietAsk', [{ id: 'sent', label: 'backSend', run: () => void send() }, { id: 'passed', label: 'backNotNow', run: () => { press(about, 'passed'); onOver(); } }]];
   return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
-    <span ref={body} className="jar-char-bubble-body">
+    <span className="jar-char-bubble-body">
+      <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>
       {asksFirst ? null : <OwnSave save={{ words: about.words, photoId: null, savedAt: about.savedAt }} locale={locale} />}
       <span className="jar-char-bubble-reading" role="status"><BreathWords key={ask} text={t(locale, ask)} /></span>
       {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : null}
-      {acts.length ? <span className="jar-char-bubble-acts">
+      {acts.length ? <BubbleActs data-back-acts={back.kind}>
         {acts.map((act, at) => <button key={act.id} type="button" className={`jar-char-bubble-act${at ? ' jar-char-bubble-act--quiet' : ''}`} data-answer={act.id} onClick={does(act.run)}>{t(locale, act.label)}</button>)}
-      </span> : null}
+      </BubbleActs> : null}
     </span>
   </div>;
 }

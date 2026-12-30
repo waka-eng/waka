@@ -37,7 +37,9 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
 let world: MountedWorld;
 const wait = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const bubble = () => world.container.querySelector<HTMLElement>('[data-back]');
-const press = async (answer: string) => { await act(async () => { bubble()!.querySelector<HTMLButtonElement>(`[data-answer="${answer}"]`)!.click(); }); await wait(700); await world.step(40); };
+/* What can be pressed stands under WAKA and never in the bubble (`UnderWaka`). */
+const under = () => { expect(bubble()?.querySelector('button') ?? null).toBeNull(); return world.container.querySelector<HTMLElement>('.waka-under-acts')!; };
+const press = async (answer: string) => { await act(async () => { under().querySelector<HTMLButtonElement>(`[data-answer="${answer}"]`)!.click(); }); await wait(700); await world.step(40); };
 /* Until home has its words, however slow the machine is, and then the seconds a person looks at it. */
 const open = async (back: unknown) => { SERVER.back = back; world = await mountWorld(facts);
   for (let turn = 0; turn < 200 && !world.container.querySelector('.jar-char-bubble'); turn += 1) { await wait(200); await new Promise(done => setImmediate(done)); }
@@ -68,7 +70,7 @@ describe('one of theirs, on home', () => {
     await open({ kind: 'evening', groupId: 'g', items: [item('a', WISH), item('b', PAPER)] });
     await press('look'); await press('passed'); expect(bubble()?.textContent).toContain(PAPER);
     await press('picked'); expect(bubble()?.textContent).toContain('기억해 둘게요');
-    await press('change'); expect(bubble()?.querySelector('[data-answer="picked"]')).not.toBeNull();
+    await press('change'); expect(under().querySelector('[data-answer="picked"]')).not.toBeNull();
     expect(SERVER.said).toEqual([['evening', 'a', 'passed'], ['evening', 'b', 'picked'], ['evening', 'b', null]]);
   });
   it('sends one person their own words and nothing else, and a closed sheet is no answer', async () => {
@@ -100,7 +102,7 @@ describe('one of theirs, on home', () => {
     await open({ kind: 'evening', groupId: 'g', items: [item('a', WISH)] });
     await press('look'); SERVER.fails = true; await press('picked');
     expect(bubble()?.querySelector('[role="alert"]')).not.toBeNull();
-    expect(bubble()?.querySelector('[data-answer="picked"]')).not.toBeNull();
+    expect(under().querySelector('[data-answer="picked"]')).not.toBeNull();
     SERVER.fails = false; await press('picked');
     expect(SERVER.said).toEqual([['evening', 'a', 'picked']]);
   });
@@ -108,19 +110,19 @@ describe('one of theirs, on home', () => {
 
 describe('the week, the first day back', () => {
   const READ = { id: 'w', body: '요즘은 보여 주는 쪽이 궁금한가 봐요.', verdict: null, novelty: null, saves: [] };
-  const tap = async (act: string) => { await act_(() => bubble()!.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.click()); await wait(700); };
+  const tap = async (act: string) => { await act_(() => under().querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.click()); await wait(700); };
   const act_ = (run: () => void) => act(async () => { run(); });
   it('is said once with the three answers its own page has, and an answer can be changed', async () => {
     SERVER.week = READ; await open({ kind: 'week', groupId: 'g', items: [], reading: READ });
     expect(bubble()?.textContent).toContain(READ.body); expect(SERVER.shown).toEqual([['week', null]]);
-    await tap('not-me'); expect(bubble()!.querySelector('[data-act="not-me"]')!.getAttribute('aria-pressed')).toBe('true');
+    await tap('not-me'); expect(under().querySelector('[data-act="not-me"]')!.getAttribute('aria-pressed')).toBe('true');
     await tap('partly'); await tap('new');
     expect(SERVER.said).toEqual([['week', 'w', 'not_true', null], ['week', 'w', 'partly', null], ['week', 'w', 'partly', 'new']]);
   });
   it('with none written it offers, and one is written only by their press', async () => {
     await open({ kind: 'week', groupId: 'g', items: [], reading: null });
     expect(SERVER.asks).toBe(0);
-    await press('read'); expect(SERVER.asks).toBe(1); expect(bubble()!.querySelector('.jar-pick-wait')).not.toBeNull();
+    await press('read'); expect(SERVER.asks).toBe(1); expect(under().querySelector('.jar-pick-wait')).not.toBeNull();
     SERVER.week = READ; await wait(3_100); expect(bubble()?.textContent).toContain(READ.body);
   });
   it('no thanks: it goes and asks nothing', async () => {
@@ -131,32 +133,29 @@ describe('the week, the first day back', () => {
 
 describe('which wants stayed', () => {
   const one = { kind: 'stayed', groupId: 'g', items: [item('a', WISH)] };
-  const corner = () => bubble()?.querySelector<HTMLButtonElement>('[data-take-back]') ?? null;
-  const undo = async () => { await act(async () => { corner()!.click(); }); await wait(700); await world.step(40); };
   it('asks what became of the one they picked; what stayed is said in their own words, and can go to one person', async () => {
     const share = vi.fn(async (_: { text: string }) => undefined); Object.defineProperty(navigator, 'share', { value: share, configurable: true });
     await open(one);
-    expect(bubble()!.textContent).toContain(WISH); expect(corner()).toBeNull();
-    expect([...bubble()!.querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual(['🙌해 봤어요', '💓하고 싶어요', '🌙조용해졌어요']);
+    expect(bubble()!.textContent).toContain(WISH);
+    expect([...under().querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual(['해 봤어요', '하고 싶어요', '조용해졌어요']);
     await press('still'); expect(bubble()!.textContent).toContain('그 주에서 남은 것'); expect(bubble()!.textContent).toContain(WISH); expect(bubble()!.textContent).not.toMatch(/\d/u);
     await press('send'); expect(share).toHaveBeenCalledWith({ text: WISH });
-    await press('over'); await wait(1_500); expect(bubble()).toBeNull();
     expect(SERVER.said).toEqual([['stayed', 'a', 'still']]);
   });
-  it('the corner takes the press back, and it is asked again', async () => {
+  it('choose again takes the press back, and it is asked again', async () => {
     await open(one);
-    await press('gone_quiet'); await undo(); expect(bubble()!.textContent).toContain('그 뒤로 어떻게 됐어요'); expect(corner()).toBeNull();
+    await press('gone_quiet'); await press('change'); expect(bubble()!.textContent).toContain('그 뒤로 어떻게 됐어요');
     await press('did'); expect(SERVER.said).toEqual([['stayed', 'a', 'gone_quiet'], ['stayed', 'a', null], ['stayed', 'a', 'did']]);
   });
   it('gone quiet: that is enough, with no blame, the inspiration stays, and something new is one press away', async () => {
     await open(one); await press('gone_quiet');
-    expect(bubble()!.textContent).toContain('충분했어요'); expect(bubble()!.textContent).toContain('메모는 그대로 있어요'); expect(bubble()!.querySelector('[data-answer="new"]')).not.toBeNull();
+    expect(bubble()!.textContent).toContain('충분했어요'); expect(bubble()!.textContent).toContain('메모는 그대로 있어요'); expect(under().querySelector('[data-answer="new"]')).not.toBeNull();
   });
   it('two taps in a moment answer one, and do not press what comes up under them', async () => {
     const share = vi.fn(async (_: { text: string }) => undefined); Object.defineProperty(navigator, 'share', { value: share, configurable: true });
     await open(one);
-    await act(async () => { bubble()!.querySelector<HTMLButtonElement>('[data-answer="did"]')!.click(); });
-    await act(async () => { bubble()!.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click(); }); await wait(700);
+    await act(async () => { under().querySelector<HTMLButtonElement>('[data-answer="did"]')!.click(); });
+    await act(async () => { under().querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click(); }); await wait(700);
     expect(SERVER.said).toEqual([['stayed', 'a', 'did']]); expect(share).not.toHaveBeenCalled();
   });
   it('is the only thing WAKA is saying, whatever else is waiting to be asked', async () => {

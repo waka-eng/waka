@@ -28,5 +28,5 @@ it("elsewhere there is nothing of it", async () => {
 
 it("where it is asked for, home carries the offer and not what follows", async () => {
   const all = await files("1"); expect(found(all)).toEqual(WORDS);
-  expect(all.filter(file => file.code.includes("제자리로")).map(file => file.name.replace(/-[\w-]{8}\.js$/, ""))).toEqual(["assets/SecretStage"]);
+  expect(all.filter(file => file.code.includes("제자리로")).map(file => file.name.replace(/-.{8}\.js$/, ""))).toEqual(["assets/SecretStage"]);
 }, 120_000);

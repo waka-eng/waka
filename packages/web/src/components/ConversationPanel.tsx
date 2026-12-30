@@ -1,3 +1,4 @@
+import { BubbleActs, useUnderWaka } from "./UnderWaka";
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
 import { useAgainByItself } from "../lib/again-by-itself";
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
@@ -240,6 +241,7 @@ export function ConversationPanel(props:ConversationPanelProps){
 function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onEmpty,onOpenSave,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
+  const [under,wrap]=useUnderWaka();
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
   const journal=boundJournal;
   const [openingView,setOpeningView]=useState<ConversationOpeningView|null>(null),[openingBusy,setOpeningBusy]=useState(Boolean(!id&&(selection||resumes))),[openingFailed,setOpeningFailed]=useState(false),[openingReadFailed,setOpeningReadFailed]=useState(false),[openingAttempt]=useState(0);
@@ -1089,7 +1091,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       .then(next=>{if(!mine(owner)||draftRef.current)return;onCreated?.(next);onChoose(next.id);},reason=>{if(mine(owner))setOpenerOff(reason instanceof ApiError&&reason.status!==409?'trouble':'quiet');})
       .finally(()=>{if(mine(owner))setOpenerAsking(false);});
   },[id,generationEnabled,loading,openingBusy,openingView,focusPrinciple,detached]);
-  return <main ref={root} className="chat-page" data-paper="1"
+  return wrap(<main ref={root} className="chat-page" data-paper="1"
     onDragStart={()=>{ownDrag.current=true;}} onDragEnd={()=>{ownDrag.current=false;}}
     onDragOver={event=>{if(!attachOff&&!ownDrag.current&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}
     onDrop={event=>arrived(event,[...event.dataTransfer.files])} onPaste={event=>arrived(event,pastedFiles(event.clipboardData))}>
@@ -1119,27 +1121,26 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           "Past chats is the one quiet word under the creature". */}
       {/* WITH NOTHING FRESH TO BRING, IT ASKS ABOUT THE LAST TALK (2026-12-29): the
           day after a talk opened on the creature and an empty field. One line in
-          its bubble, its answers on the row under it; the field is there as ever. */}
+          its bubble, its answers under it; the field is there as ever. */}
       {empty?<div className="chat-creature" data-empty="1" data-greets={requestedOpener?.greets?'1':undefined}>
         {requestedOpener?.greets?<div className="chat-creature-says chat-gone">
           <span className="chat-gone-line">{requestedOpener.greets.line}</span>
-          {requestedOpener.greets.ways?.length?<span className="jar-char-bubble-acts">{requestedOpener.greets.ways.map(way=><button key={way.word} type="button" className="jar-char-bubble-act" onClick={way.go}>{way.word}</button>)}</span>:null}
+          {requestedOpener.greets.ways?.length?<BubbleActs>{requestedOpener.greets.ways.map(way=><button key={way.word} type="button" className="jar-char-bubble-act" onClick={way.go}>{way.word}</button>)}</BubbleActs>:null}
         </div>:null}
-        <Companion size={CREATURE_MARK} label="WAKA"/></div>:null}
+        <Companion size={CREATURE_MARK} label="WAKA"/>{under}</div>:null}
       {/* ═══ WHAT IT WAS ABOUT IS GONE: THE CREATURE SAYS SO (founder,
           2026-12-27: "…이따구면 좀...ㅎ") ═══ This state was an empty page
           with one grey run-on line over the bar. It can still happen
           honestly (the save was deleted in another tab), so it is drawn by
           the rules: the creature at the empty chat's size and place, ONE
-          sentence in its bubble, and the way on as the word in the bubble's
-          foot (the second of the five looks). The way on is a chat without
+          sentence in its bubble, and the way on as a word under it. The way on is a chat without
           that subject; whatever was typed stays in the field. */}
       {gone?<div className="chat-creature" data-empty="1" data-gone="1">
         <div className="chat-creature-says chat-gone" role="status">
           <span className="chat-gone-line">{say(openingReadFailed?'worldConversationOpeningReadFailed':'worldConversationOpeningUnavailable')}</span>
-          <span className="jar-char-bubble-acts"><button type="button" className="jar-char-bubble-act" onClick={chatWithoutIt}>{say('worldConversationContinueWithoutOpening')}</button></span>
+          <BubbleActs><button type="button" className="jar-char-bubble-act" onClick={chatWithoutIt}>{say('worldConversationContinueWithoutOpening')}</button></BubbleActs>
         </div>
-        <Companion size={CREATURE_MARK} label="WAKA"/></div>:null}
+        <Companion size={CREATURE_MARK} label="WAKA"/>{under}</div>:null}
       {onPastChats?<button type="button" className="chat-past" aria-label={say('worldPastChats')} onClick={onPastChats}>{/* A WORD, NOT THE BUBBLE GLYPH (2026-12-27): the round Chat on the past-chats list wears home's bubble and means "new chat"; one press away the same glyph here meant "past chats". One glyph, one meaning, so this door is named. */}{say('worldPastChats')}</button>:null}
       {/* NOT WHILE THE MESSAGE'S OWN LINE SAYS IT (2026-12-28): one fact was
           said here and under the message, each with its own Send again. The
@@ -1592,5 +1593,5 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         cutting it: "maybe it should say 'reference and inspiration'
         instead of 'what is this about'." The label was the weakest part
         of what shipped, and that is a better one. */}
-  </main>;
+  </main>);
 }

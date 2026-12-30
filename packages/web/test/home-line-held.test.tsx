@@ -17,6 +17,7 @@
  * `components/ConversationPanel`, a stand-in that records what home hands the
  * chat. The page, the bar and the bubble are the shipped ones.
  */
+import { actName, wayOn } from './helpers/under-waka';
 import { lineMark } from '../src/lib/line-mark';
 import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
@@ -79,7 +80,7 @@ const go = async (to: string) => { await act(async () => navigate(to)); await se
 const sentence = () => world!.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading');
 const label = () => world!.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent ?? null;
 const dots = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
-const row = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act');
+const row = () => wayOn(world!.container);
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const said = () => page()?.querySelector('.waka-line-said')?.textContent;
 const click = async (node: Element | null | undefined) => { expect(node).toBeTruthy(); await act(async () => { (node as HTMLElement).click(); }); await settle(3); };
@@ -135,7 +136,7 @@ it('a line that asks is answered by its row, and its words open the page it can 
   /* 2026-12-29: a question is never first, so it is the dot after what is. */
   STATE.lines = [SECOND];
   await mount(); await click(dots()[1]); await settle(10);
-  expect([label(), sentence()!.textContent, row()!.textContent]).toEqual([null, SECOND.body, 'Answer']);
+  expect([label(), sentence()!.textContent, actName(row()!)]).toEqual(['A question for you', SECOND.body, 'Answer']);
   expect([sentence()!.getAttribute('role'), sentence()!.getAttribute('aria-label'), sentence()!.tabIndex]).toEqual(['button', `${SECOND.body} See where this came from`, 0]);
   await act(async () => { sentence()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await settle(3);
   expect(said()).toBe(SECOND.body);
@@ -185,7 +186,7 @@ it('says a line was opened when its page is', async () => {
 it('a chat already begun on a line is gone on with, from its row and from its page', async () => {
   STATE.lines = [SECOND];
   await mount(); noteChatOn(VIEWER_ID, SECOND.body, 'begun-chat'); await go('/?open=saves'); await go('/'); await click(dots()[1]); await settle(10);
-  const going = row()!.textContent;
+  const going = actName(row()!);
   expect(going).toBe('Keep talking');
   await click(sentence()); expect(page()!.querySelector('.waka-line-ask')?.textContent).toBe(going);
   await click(page()!.querySelector('.waka-line-ask'));

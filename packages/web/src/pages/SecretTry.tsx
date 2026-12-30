@@ -16,6 +16,7 @@ import { shapePage } from "../character/shapes";
 import { CREATURE_PRESENT } from "../character/sizes";
 import { SecretAsk } from "../components/SecretAsk";
 import { BreathWords } from "../components/BreathWords";
+import { BubbleActs, useUnderWaka } from "../components/UnderWaka";
 import { readStoredLocale } from "../lib/locales";
 
 const WORDS = {
@@ -25,18 +26,20 @@ const WORDS = {
 
 export default function SecretTry(): JSX.Element {
   const [step, setStep] = useState<"ask" | "going" | "over">("ask");
+  const [under, wrap] = useUnderWaka();
   const creature = useRef<CompanionHandle | null>(null);
   const locale = readStoredLocale(), say = WORDS[locale.startsWith("ko") ? "ko" : "en"];
-  return (
+  return wrap(
     <main className="waka-secret-try" lang={locale}>
       <div className="jar-char-bubble-body waka-ground-bubble">
         {step === "over" ? <>
           <span className="jar-char-bubble-reading"><BreathWords text={say.over} /></span>
-          <span className="jar-char-bubble-acts"><button type="button" className="jar-char-bubble-act" onClick={() => setStep("going")}>{say.again}</button></span>
+          <BubbleActs><button type="button" className="jar-char-bubble-act" onClick={() => setStep("going")}>{say.again}</button></BubbleActs>
         </> : <SecretAsk locale={locale} going={step === "going"} alone shape={kind => creature.current?.body((...body) => shapePage(kind, ...body))}
           onSee={() => setStep("going")} onWrite={() => setStep("over")} onLater={() => setStep("over")} />}
       </div>
       <Companion size={CREATURE_PRESENT} handle={creature} fine={3} />
+      {under}
     </main>
   );
 }

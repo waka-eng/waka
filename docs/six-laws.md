@@ -3671,6 +3671,8 @@ the dark ground, where there is no bubble to be the foot of, it is one outline,
 principle's first word, an empty page's one step. A filled card is only ever
 something the person saved. The outline was tried inside the bubble too: a box
 in a box, and it cost a line of WAKA's sentence. Held by `bubble-spec.test.ts`.
+(The row went on 2026-12-30: nothing that is pressed is in the bubble. See "the
+bubble is only what is said", below.)
 Also the same walk. In the moment after a save the question stood for half a
 second under an empty bubble; it comes with the thought. WAKA's line on an
 opened inspiration stood at the edge in the size of their own words, as their
@@ -5460,6 +5462,18 @@ their own words and principles are theirs, not WAKA's to be felt. **Held by** `l
 `line-reactions.db`, `tried-today`. **Look next** at what WAKA says of one save when it stands
 as a dot: it goes by itself after its days and has no five yet.
 
+### Law 1, for Chat beside a thought: what stands on home can be talked about (2026-12-29)
+
+Home said three thoughts, Chat opened on a small WAKA and an empty field, and the page of the first
+thought had only the way back. **The class: a thought that is not of this reading was drawn as one and
+treated as none.** Whatever stands on home as theirs opens a chat: a line of an earlier reading on
+itself, a pattern on the saves under it. A line with no question written for it has "더 들어보기". One
+talked about already goes on in its chat, also after a reload, or it would be new every day. **Never**
+on words they put right, on a pattern they said no to, or that day and the next after words of not
+going on: WAKA brings nothing then, and is there. **Held by** `any-thought-talks`,
+`chat-on-standing-thought.db`. **Look next** at the page of a thought of before, which does not know
+its chat after a reload.
+
 ### Law 3, again: what they copied goes in with one press (2026-12-30)
 
 Somebody back from another app with a thing copied had to open More to find 붙여 넣기, or know to press and hold.
@@ -5493,6 +5507,17 @@ their own size.
 Found and left to the founder: since 2026-12-29 nothing in WAKA leads to a program's page, where last night's
 line, the week, taking a 공개 line back and leaving all are. **Look next** at anything else said only in the bubble.
 
+### A place nothing leads to, and a lit press that led to the worse door (2026-12-30)
+
+Two things January 10's walk had left open. **The class: what the light is on must be what is best for them,
+and what WAKA made for somebody must have a way to it.** In KakaoTalk the lit press made an email account, whose
+password cannot be reset, and the way to Google was small words over it. Now 브라우저에서 열기 is lit and takes the
+invitation along; email is the quiet way. Only KakaoTalk is known to hand a page over, so in other apps email
+stays lit. What comes after the press takes the place of the line above it, so the button does not move.
+Settings has a row for the program, only for somebody in one. The day after an evening line, home has it one dot
+behind the thought, and the next day it is not there; it is still in 내 이번 주.
+**Look next** at any other page reached only by an address.
+
 ### Law 1, again: nothing found is not nothing saved (2026-12-30)
 
 Found by photographing every screen in order: a word that found nothing was searched, home was visited, and 내 영감
@@ -5522,15 +5547,56 @@ waits on the second dot and never opens home. How many is never said, nobody els
   That is the question home stopped asking the same day (above). WAKA lifts nothing now: it asks
   them to pick, and asks of the pick what became of it. For somebody outside a program it is built
   and off, in code.
-- **A corner another control stands on is not a place for a press.** With their own words over
-  the question the bubble stood so tall at 320 that Settings took the tap meant for the mark.
+- **Its answers stand under WAKA**, as every answer does (the next entry): the question and their
+  own words in the bubble, and what was pressed is taken back by choosing again.
 - **Nothing takes a press's place while it is on its way.** Home's return to its first line ran
   out in the middle of one, and the first line flashed up between the two.
 
-**Held by** `brought-back`, `program-month-on`, `earlier-statement`, `top-of-mind-first`. The face
-on the corner of a thought (`LineReactions`) was measured too: however long the thought, it stops
-under Settings at 320 and 390, and a press on the face is its own. **Look next** at anything new that
+**Held by** `brought-back`, `program-month-on`, `earlier-statement`, `top-of-mind-first`.
+**Look next** at anything new that
 makes a bubble taller.
+
+### Law 5 and Law 7, again: the bubble is only what is said (2026-12-30)
+
+> *"좋긴 한데 어디서 나온 생각인지 보기랑 공유 저게 액션이 스피치 버블에 갇히는 게 좀 별로인 것 같았어. Maybe the speech
+> bubble should just be the speech bubble, and then the reactions and actions towards the speech bubble should be
+> separate. Like, I kind of like the bottom reactions, but also I think the emojis are kind of ugly, so maybe let's
+> create our own more simple emojis and also decide how to include like share as part of there. I think leading to what
+> inspirations led to this should also be a type of one of the actions and the buttons. … Also, make it super clear and
+> simple and beautiful so that it doesn't feel like 2 layers of actions are top and bottom with the bottom bar."*
+> *"Also, if something is not a top of mind, still label this as like what type of thing it is and still let them react
+> to it with the emojis."*
+
+WAKA's sentence shared its bubble with a line, a row and an icon, and what could be done about one thought stood in
+three places. **The class: what is said and what is pressed in one box.** Eight ways were drawn on the hard cases; a row
+of seven marks over the bar read as a second bar. **The rule, for every bubble of WAKA's, on every page:**
+
+- **In the bubble: what kind of thing it is, and the words. Nothing else.** No line, row or icon. A press on the words
+  still goes where the words go.
+- **Under WAKA: everything that is pressed**, in one place that never moves (`UnderWaka`). At one hand, where it came
+  from; at the other, sending it, or answering it when it asks. What they felt is curved under WAKA like a smile. An
+  answer in words is an outline there, since the dark is where it stands.
+- **It is not a second bar** because the bar is a straight row of plates and this is a curve with no plates, in WAKA's
+  light, quieter than the thought. Pressed, a face is lit where it is and the others go quiet: nothing moves.
+- **The faces are WAKA's own** (`Face`), where they were the phone's emoji. They are named until they have been pressed
+  on two different days, and always to a reader.
+- **Every bubble says its kind in one small line**, by what the code knows: 요즘 드는 생각, 또 드는 생각, 생각해 볼 질문,
+  한번 해 볼 것, 저장한 걸 보고 든 생각, 이어진 두 메모, 떠오른 지난 메모, 내 원칙, 짝 맞추기, WAKA가 묻는 것, 가져온 것. A guess is
+  still called a guess. Without one: what only reports on the app itself ("Saved", looking, offline, a save that did
+  not go), since it is about no thought; the quiet days' "여기 있을게요."; and WAKA's secret, which is not to say what
+  it is.
+- **In the quiet days** (`still-days`) nothing stands under WAKA: no hands and no faces.
+
+**Judged, and left in the bubble:** the two inspirations a person picks between (`PairToFind`) are what is being asked
+about, and the field they correct a sentence in is the sentence. A question has Answer where Share stands: it is to be
+answered and not shown. The picture of home keeps the words and WAKA, and none of this. On a phone the principles' star
+stands beside the gear, since WAKA's hand took its place.
+
+It replaces the row under the hairline (2026-10-15), the mark on the bubble's corner and the five behind a mark on
+small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `home-line-alone`, `picture-of-home`.
+**Look next** at the kinds with a label and no faces yet: what WAKA says of one inspiration, two that connect, a
+question from months ago and a principle. The server cannot keep a feeling about those, and a face that keeps nothing
+is not offered.
 
 ## How to use this
 

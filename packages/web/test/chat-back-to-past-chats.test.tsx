@@ -8,6 +8,7 @@
  *
  * A CHAT'S "<" CLOSES IT, AND SO DOES PAST CHATS', home both times, however
  * the two were reached from each other (founder, 2026-11-12). */
+import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -90,7 +91,7 @@ it('closes home from a chat and from Past chats, however many times they were sw
 it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
   /* 2026-12-28: the next question is on the read's own page, one row away. */
-  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => wayOn(world!.container)!.click()); await settle();
   const talk = document.querySelector<HTMLButtonElement>('.waka-over--line .waka-line-ask[data-invites="chat"]');
   expect(talk?.textContent, 'the page of the read has no next question').toBe('When did I last keep one?');
   await act(async () => talk!.click()); await settle();

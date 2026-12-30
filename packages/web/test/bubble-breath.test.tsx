@@ -18,6 +18,7 @@
  * no animation engine, because the dissolve only waits where one exists.
  * Timers are faked so the dissolve and the breath can be stepped.
  */
+import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -68,12 +69,13 @@ it('dissolves what is showing, then the next line wells up under a breath that c
   world = await mountWorld(FACTS);
   await arrive();
   expect(bubbles().length).toBeGreaterThan(0);
-  const act0 = world.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act');
+  const act0 = wayOn(world.container);
   act0?.focus();
   await act(async () => { press().click(); });
   expect(jar().classList.contains('jar--dissolving')).toBe(true);
   expect(bubbles().every(bubble => bubble.hasAttribute('inert'))).toBe(true);
-  if (act0) expect(document.activeElement).toBe(press());
+  /* What it had to press stands under WAKA and not in the bubble (2026-12-30): the keyboard is never in what goes. */
+  expect(act0!.closest('[inert]')).toBeNull(); expect(document.activeElement).toBe(act0);
   await wait(DUR.dissolve);
   expect(jar().classList.contains('jar--dissolving')).toBe(false);
   expect(/jar--breath-[ab]/.test(jar().className)).toBe(true);

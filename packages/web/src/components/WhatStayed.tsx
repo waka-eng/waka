@@ -7,84 +7,68 @@
  * NO ANSWER IS THE GOOD ONE. The three stand alike, "gone quiet" is let go kindly and
  * loses nothing, and the week was enough without it.
  *
- * What they pressed goes to the corner, as it does for a thought (`LineReactions`), and
- * the corner is the way to take it back.
+ * An answer in words is an outline under WAKA, as every answer is (`UnderWaka`), and is
+ * taken back the way the evening's pick is: choose again.
  *
  * The same three for somebody in no program (`alone`), which the server has off.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { Feeling } from '../character/gesture';
 import type { BroughtAnswer } from '../lib/api/brought-back';
 import type { Brought } from '../lib/brought-back';
 import { feel } from '../lib/haptics';
-import { formatMessage, t, type MessageKey, type SupportedLocale } from '../lib/locales';
+import { t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { sendToOne } from '../lib/send-to-one';
 import { wakaFeels } from '../lib/waka-feels';
 import { BreathWords } from './BreathWords';
 import { OwnSave } from './GroundSaves';
-import { comesFrom } from './LineReactions';
+import { BubbleActs } from './UnderWaka';
 
 type Press = Extract<BroughtAnswer, 'did' | 'still' | 'gone_quiet'>;
-const PRESSES: Record<Press, { emoji: string; word: MessageKey; said: MessageKey; body: Feeling }> = {
-  did: { emoji: '🙌', word: 'stayedDid', said: 'stayedDidSaid', body: 'yes' },
-  still: { emoji: '💓', word: 'stayedStill', said: 'stayedStillSaid', body: 'yes' },
-  gone_quiet: { emoji: '🌙', word: 'stayedQuiet', said: 'stayedQuietSaid', body: 'later' },
+const PRESSES: Record<Press, { word: MessageKey; said: MessageKey; body: Feeling }> = {
+  did: { word: 'stayedDid', said: 'stayedDidSaid', body: 'yes' },
+  still: { word: 'stayedStill', said: 'stayedStillSaid', body: 'yes' },
+  gone_quiet: { word: 'stayedQuiet', said: 'stayedQuietSaid', body: 'later' },
 };
 const AGAIN_MS = 450;
 const ORDER = ['did', 'still', 'gone_quiet'] as const;
 
-export function WhatStayed({ brought, locale, onOver, onNew }: { brought: Brought; locale: SupportedLocale; onOver: () => void; /** The bar's own page for something new. */ onNew: () => void }): JSX.Element {
-  const { back, item, last, lost, press, takeBack, close } = brought, alone = back.kind === 'alone';
-  const from = useRef<DOMRect | null>(null), body = useRef<HTMLSpanElement>(null);
+export function WhatStayed({ brought, locale, onNew }: { brought: Brought; locale: SupportedLocale; /** The bar's own page for something new. */ onNew: () => void }): JSX.Element {
+  const { back, item, last, lost, press, takeBack } = brought, alone = back.kind === 'alone';
   const at = useRef(0);
   const [sent, setSent] = useState<'sent' | 'copied' | null>(null);
   const felt = last?.answer ? PRESSES[last.answer as Press] : null;
   const stayed = back.items.find(row => row.answer === 'still' || row.answer === 'did') ?? null;
-  /* What comes next stands under the same finger: a second tap is no answer to it. */
-  const again = () => { const soon = Date.now() - at.current < AGAIN_MS; if (!soon) at.current = Date.now(); return soon; };
-  const over = () => { close(); onOver(); };
+  /* What comes next stands under the same finger: a second tap is no answer to it. The row that
+     took the place of the one they pressed takes the keyboard too. */
+  const does = (run: () => void) => () => {
+    if (Date.now() - at.current < AGAIN_MS) return;
+    at.current = Date.now(); run();
+    requestAnimationFrame(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-back-acts] button')?.focus({ preventScroll: true }); });
+  };
   const send = async (words: string) => { const went = await sendToOne(words); if (went !== 'left') setSent(went); };
-  const row = (acts: Array<{ id: string; label: MessageKey; run: () => void }>) => <span className="jar-char-bubble-acts">
-    {acts.map((act, at) => <button key={act.id} type="button" className={`jar-char-bubble-act${at ? ' jar-char-bubble-act--quiet' : ''}`} data-answer={act.id} onClick={() => { if (!again()) act.run(); }}>{t(locale, act.label)}</button>)}</span>;
+  const row = (acts: Array<{ id: string; label: MessageKey; run: () => void; quiet?: boolean }>) => <BubbleActs data-back-acts={back.kind}>
+    {acts.map(act => <button key={act.id} type="button" className={`jar-char-bubble-act${act.quiet ? ' jar-char-bubble-act--quiet' : ''}`} data-answer={act.id} onClick={does(act.run)}>{t(locale, act.label)}</button>)}</BubbleActs>;
   const says = (key: MessageKey) => <span className="jar-char-bubble-reading" role="status"><BreathWords key={`${item?.id ?? ''}${key}`} text={t(locale, key)} /></span>;
-  const done = { id: 'over', label: 'stayedDone' as const, run: over };
+  const change = { id: 'change', label: 'backEveningChange' as const, quiet: true, run: () => { setSent(null); takeBack(); } };
+  const kind: MessageKey = item || alone ? 'kindAsks' : stayed ? 'stayedLabel' : felt?.said ?? 'kindAsks';
 
   return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
-    <span ref={body} className={`jar-char-bubble-body${item ? ' waka-stayed' : ''}`}>
-      {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span>
-        : !item && !stayed && felt && !alone ? <span className="jar-char-bubble-of">{t(locale, felt.said)}</span>
-          : !item && stayed && !alone ? <span className="jar-char-bubble-of">{t(locale, 'stayedLabel')}</span> : null}
+    <span className="jar-char-bubble-body">
+      {lost ? <span className="jar-char-bubble-of" role="alert">{t(locale, 'worldReviewAnswerFailed')}</span> : <span className="jar-char-bubble-of">{t(locale, kind)}</span>}
       {item ? <>
         <OwnSave save={{ words: item.words, photoId: null, savedAt: item.savedAt }} locale={locale} />
         {says(alone ? 'stayedAlone' : 'stayedAsk')}
-        <span className="jar-char-bubble-acts">
-          {ORDER.map(kind => <button key={kind} type="button" className="jar-char-bubble-act" data-answer={kind} onClick={event => {
-            if (again()) return;
-            from.current = event.currentTarget.querySelector('.waka-emoji')!.getBoundingClientRect();
-            wakaFeels(PRESSES[kind].body); void feel('light'); press(item, kind);
-          }}><span className="waka-emoji" aria-hidden="true">{PRESSES[kind].emoji}</span>{t(locale, PRESSES[kind].word)}</button>)}
-        </span>
+        {row(ORDER.map(id => ({ id, label: PRESSES[id].word, run: () => { wakaFeels(PRESSES[id].body); void feel('light'); press(item, id); } })))}
       </> : stayed ? <>
         <OwnSave save={{ words: stayed.words, photoId: null, savedAt: stayed.savedAt }} locale={locale} />
         {says(sent ? sent === 'copied' ? 'backCopied' : 'backSent' : alone ? PRESSES[stayed.answer as Press].said : 'stayedEnd')}
-        {row(sent ? [done] : [{ id: 'send', label: 'backSend', run: () => void send(stayed.words) }, done])}
+        {row(sent ? [change] : [{ id: 'send', label: 'backSend', run: () => void send(stayed.words) }, change])}
       </> : <>
         {says(alone ? 'stayedQuietSaid' : 'stayedNone')}
-        {row([{ id: 'new', label: 'worldBarKeepThought', run: onNew }, done])}
+        {row([{ id: 'new', label: 'worldBarKeepThought', run: onNew }, change])}
       </>}
-      {felt && last ? <Pressed key={`${last.id}${last.answer}`} emoji={felt.emoji} label={formatMessage(locale, 'stayedUndo', { word: t(locale, felt.word) })} from={from} onTakeBack={() => { setSent(null); takeBack(); requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('.jar-char-bubble-act')?.focus({ preventScroll: true })); }} /> : null}
     </span>
   </div>;
-}
-
-/** What they just pressed, on the corner; pressed again, it is taken back. It comes from where they pressed it. */
-function Pressed({ emoji, label, from, onTakeBack }: { emoji: string; label: string; from: { current: DOMRect | null }; onTakeBack: () => void }) {
-  const at = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const was = from.current, node = at.current;
-    from.current = null;
-    if (was && node) comesFrom(node, was);
-  }, [from]);
-  return <button ref={at} type="button" className="waka-felt" data-take-back aria-label={label} title={label} onClick={onTakeBack}><span className="waka-emoji" aria-hidden="true">{emoji}</span></button>;
 }
