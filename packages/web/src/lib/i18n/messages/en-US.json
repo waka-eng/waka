@@ -516,6 +516,7 @@
   "worldPersonalReadingLoadFailed": "Couldn’t load what’s on your mind.",
   "worldPersonalReadingLoading": "Loading your reading…",
   "worldPersonalReadingNotReady": "I’m looking at how these connect.\nI’ll tell you when I see something.",
+  "worldPersonalResting": "I’ve got it.\nIt’s safe with me.",
   "worldPhotoOfDay": "Photo from {day}",
   "worldPhotoSpoken": "A photo",
   "worldPhotoEmpty": "This file is empty.",

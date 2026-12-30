@@ -5683,6 +5683,14 @@ and with neither there is one line in both and a press. **Held by** `first-hello
 `one-language`, `words-hang`, `pages-ahead`. **Look next** at every other button that only dims
 while something is fetched.
 
+### Law 4, again: WAKA says it is looking only while it is (2026-12-30)
+
+After one save, a hard one, home rested on "I'm looking at how these connect": there was one, and nothing was being read.
+With more it said so for days. **The class: a line about work in progress, chosen by what is absent instead of by the
+work.** It now says it is looking only while something of theirs is being read, and otherwise "잘 가지고 있을게요." / "I've got
+it. It's safe with me.", the same after every save, asking for nothing. **Held by** `home-reading-state`. **Look next** at
+any "-고 있어요" that no job stands behind.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

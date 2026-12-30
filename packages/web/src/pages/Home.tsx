@@ -4440,9 +4440,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
      an effect late and at the dial's T. */
   const agentIsEmpty = standingAsAgent && !agentBundleMissing && !agentSays && !standingBundle?.topOfMind.notes.length &&
     standingBundle?.inspirationTotal === 0;
+  /* WITH NO READING YET: what is true now (2026-12-30). One save has nothing to
+     connect to, and two stand still between readings; it says it is looking only
+     while something of theirs is being read. Else it has them, and asks for
+     nothing, in the same words whatever the save was about. */
+  const beingRead = readingRefresh.busy || sourceProcessing.phase === 'queued' || sourceProcessing.phase === 'processing';
+  const savedInAll = (inspirations?.length ?? 0) + fieldBeyond;
+  const personalResting = !savedInAll ? 'worldEmptyAsk' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
-    : say(inspirations?.length || fieldBeyond ? "worldPersonalReadingNotReady" : "worldEmptyAsk");
+    : say(personalResting);
 
   /**
    * WHAT EACH WALL'S CLAIM RESTS ON.
@@ -10501,7 +10508,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                a cold load of a large archive — the hardest
                                state to catch by looking, and the one where
                                being told you have nothing is worst. */
-                            :say(inspirations?.length||fieldBeyond?'worldPersonalReadingNotReady':'worldEmptyAsk')
+                            :say(personalResting)
                           :c.formingAlt ?? say("worldFormingNothingAdopted")}
                       </p>
                     )}
