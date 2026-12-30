@@ -80,11 +80,14 @@ async function usual(run:()=>Promise<{status:number}>){
 type Seat='programs off'|'in no program'|'in one program';
 const SEATS:Seat[]=['programs off','in no program','in one program'];
 afterEach(()=>{vi.stubEnv('WAKA_COHORTS',undefined);});
+/** Where it is about noon now. In Seoul, between five and six in the morning, a talk that ended an hour ago is yesterday's:
+    the program is over, home reads the week instead of the evening, and these numbers were of another page (2026-12-31). */
+const noonZone=()=>{const west=new Date().getUTCHours()-12;return west===0?'Etc/GMT':`Etc/GMT${west>0?'+':''}${west}`;};
 async function seated(seat:Seat,p:{profileId:string}){
   vi.stubEnv('WAKA_COHORTS',seat==='programs off'?undefined:'1');
   if(seat!=='in one program')return null;
   const by=await person();
-  const [g]=await t.sql`INSERT INTO groups(name,join_code,created_by_profile_id,kind,timezone) VALUES('Winter',${randomUUID().slice(0,8)},${by.profileId},'cohort','Asia/Seoul') RETURNING id`;
+  const [g]=await t.sql`INSERT INTO groups(name,join_code,created_by_profile_id,kind,timezone) VALUES('Winter',${randomUUID().slice(0,8)},${by.profileId},'cohort',${noonZone()}) RETURNING id`;
   await t.sql`INSERT INTO group_members(group_id,profile_id,role) VALUES(${g.id},${by.profileId},'owner'),(${g.id},${p.profileId},'member')`;
   const [m]=await t.sql`INSERT INTO group_moments(group_id,title,starts_at,ends_at) VALUES(${g.id},'Opening',now()-interval '2 hours',now()-interval '1 hour') RETURNING id`;
   const [l]=await t.sql`INSERT INTO broadcast_lists(audience,group_id,created_by_profile_id,title,status,published_at,group_moment_id) VALUES('cohort',${g.id},${by.profileId},'Said on the first day','published',now(),${m.id}) RETURNING id`;
