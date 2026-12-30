@@ -6305,8 +6305,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   askToImportRef.current = askToImport;
   useStood(storageScope?.profileId ?? null, inFront && askToImport && readingPlaceFree ? 'import-ask' : null);
   /* EVERYTHING IT HAD TO SAY HAS HAD ITS DAYS (2026-12-30): that is said, with one easy thing beside it, and never
-     that it is "looking at how these connect", which was so on the first day only. Nor while what they saved is something WAKA leaves alone. Nor while WAKA rests, which is what it says then. */
-  const restsQuiet = !stillDays && !restsNow && mayAskForMore && !standingAsAgent && atWall.kind === 'self' && !offline && !lead && !hunch && hunchAsked && !saveUnderway && savedCount !== null && savedCount > 0
+     that it is "looking at how these connect", which was so on the first day only. Nor of a single save: that one is held, and "잘 가지고 있을게요" stands. Nor while what they saved is something WAKA leaves alone. Nor while WAKA rests, which is what it says then. */
+  const restsQuiet = !stillDays && !restsNow && mayAskForMore && !standingAsAgent && atWall.kind === 'self' && !offline && !lead && !hunch && hunchAsked && !saveUnderway && savedCount !== null && savedCount > 1
     && (heardHunch !== null || openingDay(inspirations?.[0]?.capturedMs ?? Date.now()) < openingDay());
   noneSavedRef.current = savedCount === 0 && !canOfferReview;
   /* ═══ NOTHING SAVED YET: THE CREATURE ASKS, GLASSES ON ═══ (founder,
