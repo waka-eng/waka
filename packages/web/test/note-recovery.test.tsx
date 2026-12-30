@@ -135,6 +135,8 @@ it('the shell sends what waits, over the words it began from, and never words no
   const row=writeNoteEdit(scope,'agent-note','base','final',null)!;sendNoteEditLater(scope,'agent-note',row.revision);
   writeNoteEdit({accountId:'other',profileId:'x'},'theirs','a','b',null);
   expect(noteEditsWaiting('owner')).toBe(1);
+  /* No home stands here, so none asks again over changed words (`still-days`). */
+  (await import('../src/lib/still-days')).forgetStill();
   const sent=vi.fn(async()=>new Response('{"inspiration":{"id":"agent-note"}}',{status:200,headers:{'content-type':'application/json'}}));
   vi.stubGlobal('fetch',sent);
   try{await flushNoteEdits('owner',new AbortController().signal);}finally{vi.unstubAllGlobals();}

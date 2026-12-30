@@ -5159,6 +5159,13 @@ being alive were met as any short message is: with a thought to argue with, or a
 Held by `weary-words.test`, `save-reactions.db`, `inspirations-pair.db`, `automatic-support.db`,
 `conversation-replies.db`. **Look next** at lines already standing on home when such words are saved.
 
+**And after a save (2026-12-29).** "Saved" alone over "죽고 싶어" was quiet and also left them with nothing.
+Under it there is now one row, and behind the row a page with two calls and what each is for.
+**It is somewhere to go, never something that comes:** no popup, no question about them, one press to leave,
+and nowhere is it written that it was shown. Only where the words are plain; where they may mean the exam it is
+only "Saved". Two others were drawn and lost: one number large (it shouted, and hid the other), and the calls in
+WAKA's bubble (no room to say which is for what). In English no number is guessed. Held by `kept-bubble`.
+
 ### Law 1, and the picture with their own words (2026-12-29)
 
 The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
@@ -5330,6 +5337,19 @@ person who reported them. **One rule, one place** (`people_apart` in the databas
 `people-apart.test` finds every place that puts one person before another and fails for one that
 does not ask. An organizer who tries to seat two such people reads the reason anybody would.
 
+**And after it, home went on (2026-12-29).** Somebody wrote of not wanting to go on, to WAKA or in
+a save, and home asked for screenshots, offered "오늘 할 것 하나 고르기" and played "내 얘기 같아요?". That day
+and the next it asks for nothing: a thought may stand with nothing under it, and WAKA says that it is here.
+Only the server says that it is so, never why, and it stores nothing (`still-days`). **And only where it
+was said plainly, by them, here**: a novel about why people live and a job somebody is tired of had
+quieted home too, and so had an old talk opened again. **Look next** wherever one word of theirs, read by
+a list, changes what a whole surface does: whose word, how sure, how long ago, and how they get out. In that talk no
+"저장" stands beside their words. And the other way round, dough is not a death: "반죽은", "호박죽은",
+"폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain.
+Whatever a talk is opened from (a thought, shown alone or not, a principle, a guess, a sentence about a
+save) is asked whether such a save is behind it, also one nobody who writes is handed, and then the talk
+starts by hearing it (`wearyBehind`); behind a thing they count as they do for home, theirs and of these two days. A new chat brings no thought those two days: it is empty, WAKA is there.
+
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 
 A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
@@ -5461,6 +5481,20 @@ their own size.
 
 Found and left to the founder: since 2026-12-29 nothing in WAKA leads to a program's page, where last night's
 line, the week, taking a 공개 line back and leaving all are. **Look next** at anything else said only in the bubble.
+
+### Law 1, again: nothing found is not nothing saved (2026-12-30)
+
+Found by photographing every screen in order: a word that found nothing was searched, home was visited, and 내 영감
+opened on "검색 결과가 없어요." with the whole list gone. **The class: a state that outlives the question it answered.**
+A search that found something is still kept, because they come back to go on reading it; one that found nothing is
+over when its list is left, in both lists. **Held by** `list-view-state`.
+
+### Law 4, again: one day, one name, and a thing said once (2026-12-30)
+
+The same walk: what was saved today was 오늘 on the thought's own page and 12월 30일 in 그동안 든 생각; a principle in
+their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은 그대로예요; and what they chose for today opened a
+quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
+**Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
 ### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
 
