@@ -12152,7 +12152,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 Yes / Not really already make it a question.
                                 Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
                             <span className="jar-char-bubble-of">{say('worldPrincipleAsk')}</span>
-                            <AskWords text={tentativeClaim.statement} locale={locale} from={pageFrom(claimLine(tentativeClaim))} />
+                            <AskWords text={tentativeClaim.statement} from={pageFrom(claimLine(tentativeClaim))} />
                             <BubbleActs>
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'true'); }}>{say('worldBubbleYes')}</button>
