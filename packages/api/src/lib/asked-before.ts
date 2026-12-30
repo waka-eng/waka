@@ -240,13 +240,13 @@ export async function writeAskedAnswer(db: Db, provider: Pick<ModelProvider, 'an
   const told = judged;
   if (saysItAgain(told.sentence, await saidNo(db, profileId))) return 'refused';
   return db.transaction(async tx => {
-    await input.beforeCommit?.(tx);
     /* Both still say what was read, under locks an edit waits for. */
     if (!await holdStill(tx, profileId, [inspirationId])) return 'skipped';
     const material = (await loadSaveMaterials(tx, profileId, [inspirationId])).get(inspirationId), [question] = await oldQuestions(tx, profileId, new Date(), entryId);
     if (!material || answeringText(material) !== before.text || question?.body !== before.question.body) return 'skipped';
     const written = await tx.update(askedBefore).set({ inspirationId, span: told.span, sentence: told.sentence, nextQuestion: told.next, answeredAt: sql`now()` })
       .where(and(eq(askedBefore.profileId, profileId), eq(askedBefore.entryId, entryId), isNull(askedBefore.sentence), isNull(askedBefore.saidAt))).returning({ id: askedBefore.entryId });
+    await input.beforeCommit?.(tx); // last: an edit that holds one of these waits for what this holds (`holdSaves`)
     return written.length ? 'answered' : 'skipped';
   });
 }

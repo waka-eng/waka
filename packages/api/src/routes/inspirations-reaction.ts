@@ -54,6 +54,7 @@
  * saves it connected with and these, so a save is never only its own words
  * (journeys audit, item 7, 2026-12-06).
  */
+import { onceMore } from '../lib/while-busy.js';
 import { ownWordsIn } from "../lib/save-material.js";
 import { hurtJustNow, wearyAmong } from "../lib/weary-words.js";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -167,7 +168,9 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
     const id = idCheck.data.toLowerCase();
-    const answered = await db.transaction(async (tx) => {
+    const answered = await onceMore(() => db.transaction(async (tx) => {
+      /* The inspiration first, as everywhere: what judges it holds it and then what stands under it. */
+      await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.id, id), eq(inspirations.profileId, target.profileId))).for('no key update');
       const [row] = await tx.select({ question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
         .from(saveReactions).where(and(eq(saveReactions.profileId, target.profileId), eq(saveReactions.inspirationId, id))).for('update').limit(1);
       const open = row?.question && !row.answeredAt ? { question: row.question, options: row.options } : null;
@@ -179,7 +182,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       await markReactionAnswered(tx, target.profileId, id);
       const processing = await requestSignalDerivation({ profileId: target.profileId, inspirationId: id, reason: "edited" }, tx);
       return { reflection: serializeReflection(reflection), processing: processing.receipt };
-    });
+    }));
     if (!answered) return c.json({ error: "Nothing open to answer" }, 409);
     await wakeCommittedBackgroundJobs();
     return c.json(answered, 201);
@@ -200,7 +203,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     if (!target.ok) return c.json(target.body, target.status);
     /* Another line stands there now, or it is not theirs: nothing is kept. */
     const id = idCheck.data.toLowerCase(), { line, closer } = body.data;
-    if (!await db.transaction(async (tx) => { await declineTheSameGuess(tx, target.profileId, id, line, closer); return correctSaveReaction(tx, target.profileId, id, body.data); })) return c.json({ error: "That line is not there any more" }, 409);
+    if (!await onceMore(() => db.transaction(async (tx) => { await declineTheSameGuess(tx, target.profileId, id, line, closer); return correctSaveReaction(tx, target.profileId, id, body.data); }))) return c.json({ error: "That line is not there any more" }, 409);
     return c.json({ heard: true }, 200);
   });
 

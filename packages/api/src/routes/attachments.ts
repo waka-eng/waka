@@ -53,6 +53,7 @@ import {
   type Attachment,
   type AttachmentEnrichmentStatus,
 } from "../db/index.js";
+import { onceMore } from '../lib/while-busy.js';
 import { getDb } from "../lib/db.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { type AuthEnv, profileAccessError, requireAuth, humanSessionsOnly, asAccountProfile } from "../lib/middleware.js";
@@ -817,7 +818,7 @@ attachmentsRoutes.post("/", async (c) => {
     }
   }
 
-  const finalized = await db.transaction(async (tx) => {
+  const finalized = await onceMore(() => db.transaction(async (tx) => {
     /* ONE STORED OBJECT, ONE ATTACHMENT — the rule note capture and the chat
        finalize keep: a second row on an object would lose its bytes when
        the first row's owner is deleted. Its key lock is this transaction's
@@ -849,7 +850,7 @@ attachmentsRoutes.post("/", async (c) => {
     else if (row) await requestSignalDerivation({ profileId: parent.profileId, inspirationId: parent.id,
       reason: "edited" }, tx);
     return { row };
-  });
+  }));
   if ('refused' in finalized && finalized.refused) return c.json({ error: finalized.refused.message, code: finalized.refused.code }, finalized.refused.status);
   const inserted = 'row' in finalized ? finalized.row : undefined;
 

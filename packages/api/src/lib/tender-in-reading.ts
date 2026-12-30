@@ -23,7 +23,7 @@ import { inspirationRevisions, inspirations } from '../db/index.js';
 import type { getDb } from './db.js';
 import { renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
-import { keepTender } from './tender.js';
+import { holdSaves, keepTender } from './tender.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -55,8 +55,9 @@ export async function keepLeftAlone(db: Db, profileId: string, named: ReadonlyAr
   guard?: (tx: Tx) => Promise<void>): Promise<void> {
   if (!named.length) return;
   await db.transaction(async tx => {
-    await guard?.(tx);
     await acquireSignalDerivationLock(tx, profileId);
+    await holdSaves(tx, profileId, named.map(({ save }) => save.id));
+    await guard?.(tx);
     for (const { save, revision } of [...named].sort((a, b) => a.save.id.localeCompare(b.save.id))) {
       const kept = await keepTender(tx, { profileId, inspirationId: save.id, read: true, listed: false, revision, whole: true });
       if (kept.yes) await withdrawFromSignals(tx, profileId, save.id, 'if_it_stood');

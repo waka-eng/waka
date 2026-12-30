@@ -6083,6 +6083,14 @@ lists and the one of being hurt) and `tender.db`. The same evening the mend for
 "난 죽었다" had let go of "누나 죽었다", and two judgements at one moment could write a reader's yes over: they are kept one at a time now.
 **Look next** at the first new word added without its ordinary neighbours.
 
+### What they wrote gave way to our own work (2026-12-30)
+
+Found by review, never seen by anybody: an edit or an answer made in the second WAKA read that save came back as a
+failure, and nothing was kept. **The class: our work and theirs want the same rows in two orders, and theirs is the one
+that is ended.** WAKA takes the save first and claims its work after, or gives way. Should the two still meet, what they
+wrote is written once more by itself. **Held by** `written-while-read.db` and `claim-order`. **Look next** at two saves
+under one guess: one judged hard while the other is edited.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
