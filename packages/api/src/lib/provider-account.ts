@@ -41,6 +41,7 @@ import { applyReproof } from './account-reproof.js';
 import type { getDb } from './db.js';
 import { databaseConstraint, databaseSqlState } from './error-diagnostics.js';
 import type { SupportedLocale } from './locales.js';
+import { withoutNul } from './storable-text.js';
 import { insertHumanProfile } from './new-human-profile.js';
 import { beginSignupCreation, consumeSignupAdmission, giveBackSignupPlace, SignupAdmissionError, type OAuthSignupFlow, type SignupGrant } from './signup-admission.js';
 
@@ -126,7 +127,9 @@ async function bySubject(db: Db, identity: Pick<ProviderIdentity, 'provider' | '
   return found;
 }
 
-export async function resolveProviderAccount(db: Db, identity: ProviderIdentity): Promise<ProviderResolution> {
+export async function resolveProviderAccount(db: Db, given: ProviderIdentity): Promise<ProviderResolution> {
+  /* A name is the provider's to send and nobody's to type again: what cannot be stored is left out of it. */
+  const identity = { ...given, name: withoutNul(given.name) };
   const column = subjectColumn(identity.provider), field = subjectField(identity.provider);
 
   /* 1. the immutable key */
@@ -200,7 +203,7 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
     }
     return { ok: true, ...made, created: true };
   } catch (error) {
-    await giveBackSignupPlace(db, admission, identity.provider);
+    await giveBackSignupPlace(db, admission, identity.provider, error);
     if (databaseSqlState(error) === '23505') {
       /* the losing side of a race with the same identity */
       const winner = await bySubject(db, identity);

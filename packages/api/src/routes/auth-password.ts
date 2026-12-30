@@ -65,6 +65,7 @@ import type { AuthEnv } from "../lib/middleware.js";
 import { isNativeApiOrigin } from "../lib/mobile-cors.js";
 import { createSessionRow, describeUserAgent } from "../lib/session.js";
 import { validationDetails } from "../lib/validation.js";
+import {holdsNul} from '../lib/storable-text.js';
 import {passwordFitsByteLimit,passwordIsWellFormed,PASSWORD_MAX_BYTES} from '../lib/password-policy.js';
 import {
   accountColumns,
@@ -83,7 +84,7 @@ import {
 const newPasswordSchema = z.string()
   .min(8, "Password must be at least 8 characters")
   .max(200, "Password is too long")
-  .refine(passwordIsWellFormed,"Password contains invalid Unicode. Re-enter the password.")
+  .refine(value=>passwordIsWellFormed(value)&&!holdsNul(value),"Password contains invalid Unicode. Re-enter the password.")
   .refine(passwordFitsByteLimit,`Password must use at most ${PASSWORD_MAX_BYTES} UTF-8 bytes. Choose a shorter password.`);
 export const currentPasswordSchema = z.string()
   .min(1, "Password is required")
@@ -110,16 +111,19 @@ const signupSchema = z.object({
     .max(254, "Email is too long")
     /* `.invalid` is reserved, and it is where a first visit's placeholder
        address lives (`lib/first-visit.ts`): never an address to register. */
-    .refine((value) => !isReservedEmail(value), "Invalid email address"),
+    .refine((value) => !isReservedEmail(value) && !holdsNul(value), "Invalid email address"),
   password: newPasswordSchema,
+  /* Every text here is one the database can hold, or it is refused before
+     anything is paid for (`storable-text.ts`): never hashed, no place taken. */
   name: z
     .string()
     .trim()
     .max(120, "Display name is too long")
+    .refine((value) => !holdsNul(value), "Display name has a character that cannot be saved")
     .optional(),
   preferredLocale: supportedLocaleSchema.optional(),
   /** The code of the program link this person came with, when they did. */
-  invite: z.string().trim().max(64).optional(),
+  invite: z.string().trim().max(64).refine((value) => !holdsNul(value), "Invalid link").optional(),
 }).strict();
 
 export type SignupInput = z.infer<typeof signupSchema>;
@@ -293,7 +297,7 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
       return { account: account!, profile: sessionProfileRow(profile!) };
     });
   } catch (err) {
-    await giveBackSignupPlace(db,admission,'password');
+    await giveBackSignupPlace(db,admission,'password',err);
     // Drizzle wraps the driver error. The email uniqueness race is still a 409.
     const code = databaseSqlState(err);
     if (code === "23505") {

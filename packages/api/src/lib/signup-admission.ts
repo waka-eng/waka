@@ -125,10 +125,10 @@ async function pruneAdmissions(tx:Tx){await tx.execute(sql.raw(PRUNE));}
  * each of them reads what is true when its own turn comes, so the count is
  * taken AFTER the lock. A line of statements takes no parameters: everything
  * in it is ours (a digest this process made, a stage and a flow from a fixed
- * list, a number), and each is checked again here. */
+ * list, a number, a program's id), and all five are checked again here. */
 async function takePlace(db:Db,grant:Extract<SignupGrant,{kind:'server'}>,flow:SignupFlow,program:string|null):Promise<boolean>{
  const {stage,limits}=grant.config,id=grant.nonceHash,ceiling=limits.createHour;
- if(!/^[0-9a-f]{64}$/.test(id)||!['password','google','apple'].includes(flow)||!Number.isSafeInteger(ceiling)||ceiling<1||program!==null&&!/^[0-9a-f-]{36}$/.test(program))throw new SignupAdmissionError('signup_closed',503);
+ if(!/^[0-9a-f]{64}$/.test(id)||!['development','dev','production','local','test'].includes(stage)||!['password','google','apple'].includes(flow)||!Number.isSafeInteger(ceiling)||ceiling<1||program!==null&&!/^[0-9a-f-]{36}$/.test(program))throw new SignupAdmissionError('signup_closed',503);
  /* Equal digests mark a server reservation in the existing schema. These rows
     share the creation ceiling but do not spend Turnstile verify slots. */
  const place=(invited:string|null,free:string)=>`INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,expires_at,creation_started_at,invited_to)
@@ -282,8 +282,18 @@ export async function restoreSignupAdmission(db:Db,grant:SignupGrant|null,flow:S
  if(grant.kind==='server'){await db.execute(sql`DELETE FROM signup_admissions WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND consumed_at IS NULL`);return;}
  await db.execute(sql`UPDATE signup_admissions SET state='verified',creation_started_at=NULL WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND consumed_at IS NULL AND expires_at>clock_timestamp()`);
 }
-/** An account that was not made gives its place in the hour back. Only a place
- * nobody consumed: a creation that did commit, and was not heard of, keeps it. */
-export async function giveBackSignupPlace(db:Db,grant:SignupGrant|null,flow:SignupFlow){
- if(grant?.kind==='server')await restoreSignupAdmission(db,grant,flow).catch(()=>undefined);
+/** The database would not hold what was sent (a value it cannot store, or a rule of
+ * a column), as against a fault of ours. A lost race for one address (23505) is nobody's fault. */
+function refusedWhatWasSent(error:unknown):boolean{
+ for(let at=error as {code?:unknown;cause?:unknown}|undefined,deep=0;at&&deep<5;at=at.cause as typeof at,deep++)
+  if(typeof at.code==='string'&&/^2[23][0-9A-Z]{3}$/.test(at.code))return at.code!=='23505';
+ return false;
+}
+/** An account that was not made gives its place in the hour back, when the fault was
+ * ours: busy, the database away, a lost race. What the database refused as sent keeps
+ * its place, or one sender could have passwords hashed without end (review,
+ * 2026-12-30). Only a place nobody consumed: a creation that did commit, and was not
+ * heard of, keeps it. */
+export async function giveBackSignupPlace(db:Db,grant:SignupGrant|null,flow:SignupFlow,because:unknown){
+ if(grant?.kind==='server'&&!refusedWhatWasSent(because))await restoreSignupAdmission(db,grant,flow).catch(()=>undefined);
 }

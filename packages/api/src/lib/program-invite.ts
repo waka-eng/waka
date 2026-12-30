@@ -15,6 +15,7 @@ import { and, eq } from 'drizzle-orm';
 import { groups } from '../db/index.js';
 import { cohortsAvailable } from './cohorts.js';
 import type { getDb } from './db.js';
+import { holdsNul } from './storable-text.js';
 
 /** The code in `/join/CODE`, or null. */
 export function inviteIn(returnTo: string | null | undefined): string | null {
@@ -23,7 +24,7 @@ export function inviteIn(returnTo: string | null | undefined): string | null {
 
 /** The program this code opens today, or null. */
 export async function programInvitedTo(db: Pick<ReturnType<typeof getDb>, 'select'>, code: string | null | undefined): Promise<string | null> {
-  if (!code || !cohortsAvailable()) return null;
+  if (!code || holdsNul(code) || !cohortsAvailable()) return null;
   const [group] = await db.select({ id: groups.id }).from(groups)
     .where(and(eq(groups.joinCode, code.trim().toUpperCase()), eq(groups.kind, 'cohort'))).limit(1);
   return group?.id ?? null;
