@@ -42,10 +42,14 @@ import { ApiError } from "../../lib/api/http";
 import { fetchAdminCohorts, type ApiAdminCohort } from "../../lib/api/lists";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
+import { shortDateIn } from "../../lib/words";
 import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
 
 const BULK_CONFIRM_THRESHOLD = 10;
+/** WHETHER THEY AGREED, NOT HOW THEY CAME (2026-12-30): the row said "Joined via link" of
+    anybody with a yes, so one an admin put in who agreed later was said to have come by it. */
+const saidYes = (member: ApiAdminCohortMember) => member.role === "owner" || member.consented;
 
 function initialsOf(name: string, email: string): string {
   const clean = name.trim();
@@ -93,7 +97,7 @@ function CohortDropBucket({
       </span>
       <span className="waka-adm-bucket-meta">
         <span>{formatMessage(locale, "adminPeopleSeatedSummary", { count: cohort.people })}</span>
-        <span className="waka-adm-mono">{cohort.joinCode}</span>
+        {cohort.joinOpen === false ? <span>{t(locale, "adminPeopleJoinLinkClosed")}</span> : null}
       </span>
     </button>
   );
@@ -204,7 +208,7 @@ function RosterDropPane({
   return (
     <div
       ref={setNodeRef}
-      className={`waka-adm-pane${isOver ? " waka-adm-pane--drop" : ""}`}
+      className={`waka-adm-pane waka-adm-pane--roster${isOver ? " waka-adm-pane--drop" : ""}`}
       data-roster-dropzone={cohortId}
     >
       {isOver && draggingCount > 0 ? (
@@ -276,6 +280,8 @@ export function AdminProgramPeople({
 
   // Roster filter, join-link copy, remove & toast state
   const [rosterSearch, setRosterSearch] = useState("");
+  const [onlyWaiting, setOnlyWaiting] = useState(false);
+  const [copiedWaiting, setCopiedWaiting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -488,6 +494,8 @@ export function AdminProgramPeople({
     setConfirmRemoveId(null);
     setConfirmLargeBatch(null);
     setConfirmBulk(false);
+    setOnlyWaiting(false);
+    setRosterSearch("");
     setResult(null);
     setRemoveError("");
     setErrorText("");
@@ -747,6 +755,16 @@ export function AdminProgramPeople({
     }
   };
 
+  const copyWaiting = async () => {
+    try {
+      await navigator.clipboard.writeText(waiting.map((one) => one.email).join("\n"));
+      setCopiedWaiting(true);
+      window.setTimeout(() => setCopiedWaiting(false), 2500);
+    } catch {
+      setCopiedWaiting(false);
+    }
+  };
+
   const copyJoinLink = async () => {
     if (!cohort?.joinCode) return;
     try {
@@ -761,9 +779,11 @@ export function AdminProgramPeople({
 
   const filteredMembers = useMemo(() => {
     const q = rosterSearch.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(q));
-  }, [members, rosterSearch]);
+    return members.filter((m) => (!onlyWaiting || !saidYes(m)) && (!q || `${m.name} ${m.email}`.toLowerCase().includes(q)));
+  }, [members, rosterSearch, onlyWaiting]);
+  /** Put in by an admin, and yet to agree to the notice: the link takes them to it, open or closed. */
+  const waiting = useMemo(() => members.filter((m) => !saidYes(m)), [members]);
+  useEffect(() => { if (waiting.length === 0) setOnlyWaiting(false); }, [waiting.length]);
 
   const draggedSingleUser = dragIds.length === 1 ? dirUsers.find((u) => u.profileId === dragIds[0]) : null;
   const activeCohortMeta = cohort ?? cohorts.find((c) => c.id === activeGroupId) ?? null;
@@ -890,7 +910,7 @@ export function AdminProgramPeople({
         <div className="waka-adm-topbar">
           <div>
             <h1 className="waka-adm-title" lang={activeCohortMeta ? textLang(activeCohortMeta.name) : undefined}>
-              {activeCohortMeta ? activeCohortMeta.name : say("adminNavPeople")}
+              {activeCohortMeta ? formatMessage(locale, "adminPeopleTitle", { program: activeCohortMeta.name }) : say("adminNavPeople")}
             </h1>
             <p className="waka-adm-sub" data-members-direct-note>
               {say("adminPeopleSub")} {say("adminMembersDirectNote")}
@@ -905,9 +925,11 @@ export function AdminProgramPeople({
             >
               {pasteOpen ? say("adminPeopleClosePaste") : say("adminPeoplePasteEmails")}
             </button>
-            <Link to="/admin/send" className="waka-adm-btn waka-adm-btn--primary">
-              {say("adminDoorSend")}
-            </Link>
+            {activeGroupId ? (
+              <Link to={`/admin/c/${activeGroupId}`} className="waka-adm-btn" data-act="open-program">
+                {say("adminMembersBackToProgram")}
+              </Link>
+            ) : null}
           </div>
         </div>
 
@@ -1070,7 +1092,7 @@ export function AdminProgramPeople({
                       {formatMessage(locale, "adminPeopleDirectoryShown", { shown: dirUsers.length, total: dirTotal })}
                     </span>
                   </div>
-                  <span className="waka-adm-pill">{say("adminPeopleDragHint")}</span>
+                  <span className="waka-adm-pill waka-adm-by-mouse">{say("adminPeopleDragHint")}</span>
                 </div>
 
                 <input
@@ -1117,6 +1139,7 @@ export function AdminProgramPeople({
                   </div>
                   <textarea
                     className="waka-bc-textarea"
+                    autoFocus
                     rows={4}
                     disabled={busy}
                     value={rawEmails}
@@ -1217,7 +1240,7 @@ export function AdminProgramPeople({
                   />
                   <span>{say("adminPeopleSelectAll")}</span>
                 </label>
-                <span>{say("adminPeopleShiftTip")}</span>
+                <span className="waka-adm-by-mouse">{say("adminPeopleShiftTip")}</span>
               </div>
 
               <div className="waka-adm-scroll" data-directory-list>
@@ -1325,7 +1348,9 @@ export function AdminProgramPeople({
                       <span className="waka-adm-card-meta">{formatPeople(activeCohortMeta.people)}</span>
                     ) : null}
                   </div>
-                  {cohort?.joinCode ? (
+                  {cohort?.joinCode && cohort.joinOpen === false && !onlyWaiting ? (
+                    <span className="waka-adm-card-meta" data-link-closed>{say("adminPeopleJoinLinkClosed")}</span>
+                  ) : cohort?.joinCode ? (
                     <button type="button" className="waka-adm-btn" onClick={() => void copyJoinLink()}>
                       {copiedLink ? say("adminPeopleJoinLinkCopied") : say("adminPeopleCopyJoinLink")}
                     </button>
@@ -1339,6 +1364,22 @@ export function AdminProgramPeople({
                   placeholder={say("adminPeopleRosterSearch")}
                   onChange={(event) => setRosterSearch(event.target.value)}
                 />
+                {waiting.length > 0 ? (
+                  <div className="waka-adm-chips" data-roster-waiting>
+                    <button type="button" className={`waka-adm-chip${onlyWaiting ? "" : " waka-adm-chip--active"}`} aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>
+                      {say("adminPeopleRosterAll")}
+                    </button>
+                    <button type="button" className={`waka-adm-chip${onlyWaiting ? " waka-adm-chip--active" : ""}`} aria-pressed={onlyWaiting} data-act="only-waiting" onClick={() => setOnlyWaiting(true)}>
+                      {formatMessage(locale, "adminPeopleWaitingCount", { count: waiting.length })}
+                    </button>
+                    {onlyWaiting ? (
+                      <button type="button" className="waka-adm-chip" data-act="copy-waiting" onClick={() => void copyWaiting()}>
+                        {say(copiedWaiting ? "adminMembersCopiedMissing" : "adminPeopleCopyWaiting")}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+                {onlyWaiting ? <p className="waka-adm-card-meta">{say("adminPeopleWaitingNote")}</p> : null}
               </div>
 
               <div className="waka-adm-scroll" data-program-members>
@@ -1363,7 +1404,7 @@ export function AdminProgramPeople({
                   </p>
                 ) : null}
                 {filteredMembers.length === 0 ? (
-                  <p className="waka-cohort-saver">{say("adminPeopleRosterEmpty")}</p>
+                  <p className="waka-cohort-saver" data-roster-empty>{say(members.length > 0 ? "adminPeopleRosterNoMatch" : "adminPeopleRosterEmpty")}</p>
                 ) : (
                   <div className="waka-adm-stack-sm" data-member-list>
                     {filteredMembers.map((member) => {
@@ -1371,6 +1412,9 @@ export function AdminProgramPeople({
                       const removing = removingId === member.profileId;
                       const displayName = member.name.trim() || member.email;
                       const metaParts = [member.email];
+                      if (member.role !== "owner") {
+                        metaParts.push(formatMessage(locale, "adminPeopleJoinedOn", { date: shortDateIn(Date.parse(member.joinedAt), activeCohortMeta?.timezone ?? "Asia/Seoul", locale) }));
+                      }
                       if (!member.verified) metaParts.push(say("adminMembersUnverified"));
                       if (!member.name.trim()) metaParts.push(say("adminMembersNoName"));
                       return (
@@ -1384,10 +1428,8 @@ export function AdminProgramPeople({
                                 <span lang={textLang(displayName)}>{displayName}</span>
                                 {member.role === "owner" ? (
                                   <span className="waka-adm-pill waka-adm-pill--warm">{say("adminMembersOwnerBadge")}</span>
-                                ) : member.consented ? (
-                                  <span className="waka-adm-pill">{say("adminPeopleJoinedLink")}</span>
-                                ) : (
-                                  <span className="waka-adm-pill">{say("adminMembersAddedDirect")}</span>
+                                ) : saidYes(member) ? null : (
+                                  <span className="waka-adm-pill" data-waiting>{say("adminPeopleWaiting")}</span>
                                 )}
                               </span>
                               <span className="waka-adm-user-email">{metaParts.join(" · ")}</span>

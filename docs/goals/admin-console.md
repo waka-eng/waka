@@ -89,3 +89,8 @@ One PR targeting `dev` delivering a unified, Moonlight-calm `/admin` console:
   - Word files are read (Tiro's own app gives Word and PDF); a PDF says plainly that it is not.
   - A Tiro answer that starts and never ends is given up on; the clock used to stop at its first byte.
   - Not done: no real Tiro recording and no model was called.
+- 2026-12-30 — **Setting up a program** (the two things left undone above, and the people page).
+  - A whole schedule goes on at once: rows from a sheet, or a message with a day over its talks. The talks are shown as they will be before anything is saved. A line that could not be read is listed; a missing end and a bare "4:00" (read as the afternoon) are marked. One already on the schedule is not added twice, and nothing on it is changed (`lib/paste-schedule.ts`, no model).
+  - One program's link can be closed, and the same link opened again (`groups.join_closed_at`, migration 0164). Closed, it shows a stranger nothing, seats nobody, and no longer lets a sign-up past the hourly limit. Somebody already in is still in when they press it in their chat, and one an admin added can still read the notice and agree.
+  - The people page said "Joined via link" of anybody who had agreed, so one put in by an admin who agreed later was said to have come by it. It says who has not agreed yet, with the day they joined, and gives their emails to copy.
+  - On a phone, who is in a program stands above who could be; it was under fifty accounts.

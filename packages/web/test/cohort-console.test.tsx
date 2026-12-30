@@ -84,6 +84,7 @@ vi.mock('../src/lib/auth-context', () => ({
 vi.mock('../src/lib/api/lists', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/lists')>(),
   fetchCohortLists: async () => [],
+  setAdminJoinLink: async (_id: string, open: boolean) => { await fails(net.saving); return open; },
   fetchAdminCohorts: async () => [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', joinCode: 'ABCD2345', people: 1, seated: true, runs: true, talks: [] }],
 }));
 
@@ -528,4 +529,51 @@ it('refuses non-admins / non-organizers, retries offline, and keeps typed name w
   await press('[data-act="make"]');
   expect($<HTMLInputElement>('[data-make-program] input')!.value).toBe('이음 Founders');
   expect(host.textContent).toContain('반영하지 못했어요. 다시 눌러 주세요.');
+});
+
+it('puts a pasted schedule on in one go, says what it could not read, and adds nothing twice', async () => {
+  await open('/cohort-console/c/c-1/talks');
+  const before = net.moments.length;
+  await press('[data-act="paste-schedule"]');
+  const area = $<HTMLTextAreaElement>('[data-paste-schedule] textarea')!;
+  const paste = async (value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, value);
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+  };
+  await paste('2027-01-26\n10:00-11:00 Small teams / Jane Kim\nlunch\n14:00 First ten customers');
+  expect(host.querySelectorAll('[data-pasted-talk="new"]')).toHaveLength(2);
+  expect($('[data-paste-unread]')!.textContent).toContain('lunch');
+  expect(host.querySelectorAll('[data-paste-look]')).toHaveLength(1);
+  expect(net.moments).toHaveLength(before);
+  await press('[data-act="save-schedule"]');
+  expect(net.moments).toHaveLength(before + 2);
+  expect($('[data-schedule]')!.textContent).toContain('Small teams');
+
+  // The same words again: they are there already, and there is nothing to add
+  await press('[data-act="paste-schedule"]');
+  const again = $<HTMLTextAreaElement>('[data-paste-schedule] textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(again, '2027-01-26\n10:00-11:00 Small teams / Jane Kim');
+    again.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await settle();
+  expect($('[data-pasted-talk="there"]')).not.toBeNull();
+  expect($<HTMLButtonElement>('[data-act="save-schedule"]')!.disabled).toBe(true);
+});
+
+it('closes the join link and opens it again, one press each, and says when it did not', async () => {
+  await open('/cohort-console/c/c-1');
+  net.saving = 503;
+  await press('[data-act="close-link"]');
+  expect($('[data-link="open"] [role="alert"]')).not.toBeNull();
+  net.saving = 0;
+  await press('[data-act="close-link"]');
+  expect($('[data-link="closed"]')).not.toBeNull();
+  expect($('[data-link-url]')).toBeNull();
+  expect($('[data-act="copy-link"]')).toBeNull();
+  await press('[data-act="open-link"]');
+  expect($('[data-link-url]')!.textContent).toContain('/join/ABCD2345');
 });

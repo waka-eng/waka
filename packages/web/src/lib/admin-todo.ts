@@ -37,7 +37,7 @@ export function adminTodos(
     }
     if (cohort.drafts) drafts.push({ kind: "drafts", program: cohort.name, count: cohort.drafts, to: page });
     const young = !cohort.createdAt || Date.parse(cohort.createdAt) > now - NEVER_BEGAN_DAYS * DAY;
-    if (cohort.runs && young && cohort.talks.length === 0) setUp.push({ kind: "noTalks", program: cohort.name, to: `${page}/talks` });
+    if (cohort.runs && young && cohort.talks.length === 0) setUp.push({ kind: "noTalks", program: cohort.name, to: `${page}/talks/new?paste` });
     if (young && cohort.people === 0) setUp.push({ kind: "nobody", program: cohort.name, to: page });
   }
   return [

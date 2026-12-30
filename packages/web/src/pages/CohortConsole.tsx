@@ -6,6 +6,7 @@
  *   - `/cohort-console/new`      — Make a program
  *   - `/cohort-console/c/:id`    — Program hub (join link + 7 doors; never calls `readPodReview`)
  *   - `…/talks`, `…/talks/new`, `…/talks/:momentId` — Read-first schedule + single talk editor & recording
+ *   - `…/talks/new?paste`      — A whole schedule at once
  *   - `…/groupings`              — Teams, buses and tours: names pasted in, how many picked each
  *   - `…/lists`                  — Shared lists (`BroadcastComposer` with shared `cohort:<id>` draft)
  *   - `…/people`                 — Who joined (single consent summary + pod state)
@@ -29,6 +30,7 @@ import { ConsoleGroupings } from "../components/console/ConsoleGroupings";
 import { ConsoleHome } from "../components/console/ConsoleHome";
 import { ConsoleMeetings } from "../components/console/ConsoleMeetings";
 import { ConsoleNumbers } from "../components/console/ConsoleNumbers";
+import { ConsolePaste } from "../components/console/ConsolePaste";
 import { ConsolePeople } from "../components/console/ConsolePeople";
 import { ConsolePods } from "../components/console/ConsolePods";
 import { ConsoleTalk } from "../components/console/ConsoleTalk";
@@ -202,6 +204,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
   const { groupId, momentId } = useParams<{ groupId?: string; momentId?: string }>();
   const { profile, account } = useAuth();
   const navigate = useNavigate();
+  const { search } = useLocation();
   const locale: SupportedLocale = profile?.preferredLocale ?? readStoredLocale();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { base, admin } = useConsoleBase(groupId ?? "");
@@ -407,6 +410,19 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         timezone={active.timezone}
         locale={locale}
         onBack={() => navigate(hubPath)}
+      />
+    );
+  }
+
+  if (view === "talk-new" && new URLSearchParams(search).has("paste")) {
+    return (
+      <ConsolePaste
+        cohortId={active.id}
+        programName={active.name}
+        timezone={active.timezone}
+        locale={locale}
+        onBack={() => navigate(`${hubPath}/talks`)}
+        onDone={() => navigate(`${hubPath}/talks`, { replace: true })}
       />
     );
   }

@@ -127,6 +127,8 @@ export interface ApiAdminCohort {
   name: string;
   timezone: string;
   joinCode: string;
+  /** Whether the link still lets new people in; left out, it does. */
+  joinOpen?: boolean;
   people: number;
   seated: boolean;
   runs: boolean;
@@ -257,6 +259,11 @@ export interface BroadcastAuthorApi {
 export async function fetchAdminCohorts(signal?: AbortSignal): Promise<ApiAdminCohort[]> {
   const body = await getJson<{ cohorts: ApiAdminCohort[] }>(apiPath("/admin/cohorts"), "Failed to load programs", signal);
   return Array.isArray(body.cohorts) ? body.cohorts : [];
+}
+
+/** Close one program's link, or open the same one again. Everybody in it stays. */
+export async function setAdminJoinLink(groupId: string, open: boolean): Promise<boolean> {
+  return (await putJson<{ joinOpen: boolean }>(apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/join-link`), { open }, "Failed to change the link")).joinOpen;
 }
 
 export async function createAdminCohort(name: string, timezone: string): Promise<ApiAdminCohort> {
