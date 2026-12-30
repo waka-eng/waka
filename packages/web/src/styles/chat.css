@@ -1736,17 +1736,18 @@
    Back is the first thing inside it. REPLACES, for the chat only, "the pill
    is centred, not the row" (P0-2): both of its complaints ("not centered",
    "space on left and right") are answered by one bar with nothing beside
-   it. The chats list keeps its three columns. */
-.chat-page .chat-bar { grid-template-columns: minmax(0, 1fr); }
-.chat-page .chat-bar > .chat-back-now { grid-column: 1; grid-row: 1; justify-self: start; align-self: end; position: relative; z-index: 1; width: var(--sp-48); padding: 0; }
+   it. The chats list keeps its three columns. A talk of two is a chat (2026-12-30): its
+   field stopped 44px short of the edge all else on its page reaches. */
+:is(.chat-page, .waka-people-foot) .chat-bar { grid-template-columns: minmax(0, 1fr); }
+:is(.chat-page, .waka-people-foot) .chat-bar > .chat-back-now { grid-column: 1; grid-row: 1; justify-self: start; align-self: end; position: relative; z-index: 1; width: var(--sp-48); padding: 0; }
 /* ONE "<" IN ONE PLACE (2026-12-30). MEASURED at 390: its mark stood 24px into this pill and 32px in from the same edge on
    every page where it is a round door. The pill's end is that circle's half, so the mark stands in its middle. */
 @media (max-width: 899px) {
-  .chat-page .chat-bar > .chat-back-now.waka-back:is(.waka-back, #waka-back) { width: var(--bar-height); color: var(--ink); }
-  .chat-page .chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar] { padding-inline-start: calc(var(--bar-height) - var(--sp-4)); }
+  :is(.chat-page, .waka-people-foot) .chat-bar > .chat-back-now.waka-back:is(.waka-back, #waka-back) { width: var(--bar-height); color: var(--ink); }
+  :is(.chat-page, .waka-people-foot) .chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar] { padding-inline-start: calc(var(--bar-height) - var(--sp-4)); }
 }
-.chat-page .chat-bar > .waka-note-bar { grid-column: 1; grid-row: 1; }
-.chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-48); }
+:is(.chat-page, .waka-people-foot) .chat-bar > .waka-note-bar { grid-column: 1; grid-row: 1; }
+:is(.chat-page, .waka-people-foot) .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-48); }
 
 /* ═══ THE EMPTY CHAT, AND THE CORNER (2026-12-26) ═══════════════════════════
    The creature stands only where nothing has been said, at one size, with
