@@ -36,14 +36,15 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'other', text: 'Something unrelated.', daysAgo: 30 },
 ] }));
 const SAVE = vi.hoisted(() => (id: string, preview: string) => ({ inspirationId: id, preview, quote: null, attachments: [], savedAt: '2026-12-20T10:00:00.000Z', lit: [], litFrom: null }));
-const STATE = vi.hoisted(() => ({ version: 1, lines: [] as Array<{ id: string; body: string; asks?: string[]; old?: string }>, opener: null as unknown,
+const STATE = vi.hoisted(() => ({ version: 1, lines: [] as Array<{ id: string; body: string; asks?: string[]; old?: string }>, opener: null as unknown, said: {} as Record<string, unknown>,
   device: { native: false, back: null as null | (() => void) } }));
-const reading = vi.hoisted(() => () => ({ id: 'reading', version: STATE.version, reason: 'initial', createdMs: Date.now(), lineReports: true,
+const reading = vi.hoisted(() => () => ({ id: `reading-${STATE.version}`, version: STATE.version, reason: 'initial', createdMs: Date.now(), lineReports: true,
   entries: STATE.lines.map((row, sortOrder) => ({ id: row.id, type: 'pattern', body: row.body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder,
     citedSignals: [], createdMs: Date.now(), asks: row.asks ?? [], ...(row.old ? { old: row.old } : {}), groundSaves: [SAVE('six', 'I want evenings where nobody needs me after six'), SAVE('founders', 'The founders answered at 2am and I trusted them')] })) }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
-  loadTopOfMindVersion: async () => reading(),
-  loadTopOfMind: async () => reading() }));
+  /* as the server has it: each reading has an id, and an earlier one still says what it said */
+  loadTopOfMindVersion: async (id: string) => { const now = reading(); if (id === now.id) { STATE.said[id] = now; return now; } return STATE.said[id] ?? now; },
+  loadTopOfMind: async () => { const now = reading(); STATE.said[now.id] = now; return now; } }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reportLineMet: vi.fn(async () => undefined) }));
 const PRINCIPLES = vi.hoisted(() => [{ id: 'principle-one', statement: 'Leave room for thought.', type: 'maxim', state: 'held', origin: 'declared', rank: 0, locked: true, heldSince: '2026-10-03T12:00:00Z',
   conflictsWithId: null, createdAt: '2026-10-03T12:00:00Z', citedSignals: [] }]);
@@ -71,7 +72,7 @@ afterAll(() => { if (!hadAnimate) delete (Element.prototype as unknown as { anim
 const FIRST = { id: 'a1', body: 'You guard your evenings.', asks: ['Who gets the mornings?'] };
 const SECOND = { id: 'a2', body: 'What would one more free evening change?' };
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); forgetChatSubjects(); vi.mocked(createFeedback).mockReset().mockResolvedValue({ id: 'f' } as never); vi.mocked(reportLineMet).mockClear();
-  Object.assign(STATE, { version: 1, lines: [FIRST, SECOND], opener: null }); STATE.device.native = false; STATE.device.back = null;
+  Object.assign(STATE, { said: {}, version: 1, lines: [FIRST, SECOND], opener: null }); STATE.device.native = false; STATE.device.back = null;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.restoreAllMocks(); vi.useRealTimers(); });
 async function settle(turns = 8, ms = 100) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
@@ -92,9 +93,12 @@ const type = async (node: HTMLInputElement | HTMLTextAreaElement, words: string)
 /** The tab is left and looked at again, and the newest reading comes. */
 const comesBack = async (lines: typeof STATE.lines) => {
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'), hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
-  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(31_000); });
+  /* the mounted world has a clock of its own, which moves by frames */
+  const now = Date.now;
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); Date.now = () => now() + 31_000; await vi.advanceTimersByTimeAsync(31_000); });
   Object.assign(STATE, { version: 2, lines }); visibility.mockReturnValue('visible'); hidden.mockReturnValue(false);
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(10, 1_000);
+  expect(STATE.said['reading-2'], 'the newer reading was never heard, so nothing is proven').toBeTruthy();
 };
 const LANDED = [{ id: 'b1', body: 'You trust whoever answers late.' }, { id: 'b2', body: FIRST.body }, { id: 'b3', body: 'Who would you ask first?' }];
 
@@ -119,18 +123,17 @@ it('a reading that lands leaves the first line and the dots as they stood, and t
   expect(count).toBeGreaterThan(1);
   await click(dots()[1]); await settle(10);
   expect(sentence()!.textContent).toBe(SECOND.body);
-  Object.assign(STATE, { version: 2, lines: LANDED });
-  await act(async () => { window.dispatchEvent(new Event('focus')); }); await settle(3);
+  await comesBack(LANDED);
   expect(sentence()!.textContent, 'the one being read went').toBe(SECOND.body);
   expect(dots()).toHaveLength(count);
-  const lines: string[] = [];
-  for (let at = 0; at < count; at += 1) { await click(dots()[at]); await settle(10); lines.push(sentence()!.textContent!); }
-  expect(new Set(lines).size, `two dots say the same: ${lines.join(' / ')}`).toBe(count);
-  expect(lines).not.toContain(LANDED[0]!.body);
-  /* home left and come back to: the new one is there */
-  await go('/?open=saves'); await go('/');
-  await click(dots()[0]); await settle(10);
-  expect(sentence()!.textContent).toBe(LANDED[0]!.body);
+  /* a page opened and closed: the one being read still stands */
+  await go('/?open=saves'); await go('/'); await settle(10);
+  expect(sentence()!.textContent, 'a page closed took it away').toBe(SECOND.body); expect(dots()).toHaveLength(count);
+  /* they press on: what is new is behind, and the first is the first */
+  const lines: string[] = []; await click(dots()[0]); await settle(10);
+  for (let at = 0; at < dots().length; at += 1) { await click(dots()[at]); await settle(10); lines.push(sentence()!.textContent!); }
+  expect(new Set(lines).size, `two dots say the same: ${lines.join(' / ')}`).toBe(lines.length);
+  expect(lines[0]).toBe(FIRST.body); expect(lines.slice(1)).toEqual(expect.arrayContaining([SECOND.body, LANDED[0]!.body]));
 });
 
 it('a line that asks is answered by its row, and its words open the page it can be corrected on', async () => {
@@ -273,7 +276,7 @@ it('its line gone, or put away, home opens as it does', async () => {
 it('home\'s chat opens on the words left unsent before a new thought, on the line they answer', async () => {
   const scope = { accountId: 'account-1', profileId: VIEWER_ID }, id = '33333333-3333-4333-8333-333333333333', OLD = { id, body: 'You trust whoever answers late.' };
   STATE.lines = [FIRST, OLD];
-  const chat = () => click(world!.container.querySelector('.waka-home-bar-round[aria-label="Chat"]') ?? [...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
+  const chat = () => click(world!.container.querySelector('.waka-home-bar-chat') ?? [...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
   await mount(); await chat(); expect((STATE.opener as { ask: string }).ask).toBe(FIRST.body);
   storeConversationDraft(scope, `new:opening:en-US:top_of_mind_entry:${id}:true::`, { id: crypto.randomUUID(), writer: crypto.randomUUID(), updatedAt: Date.now(), revision: 0, pending: false, content: 'Only once',
     opening: { version: 1, locale: 'en-US', hash: 'a'.repeat(64), kind: 'source', source: { kind: 'top_of_mind_entry', id, hash: 'h' }, why: true, supports: [] } });

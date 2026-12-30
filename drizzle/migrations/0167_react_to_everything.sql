@@ -1,7 +1,7 @@
 -- WHATEVER WAKA SAYS ON HOME CAN BE FELT (2026-12-30, `packages/api/src/lib/line-reactions.ts`):
 -- the thought after a save, a memo brought up, a principle, the answer to an old question
 -- and last night's line, in the one table that held a line, a pattern and a guess.
--- Every lock together, or none (0164 says why); held already where 0164 runs in the same transaction.
+-- Every lock together, or none (0165 says why); held already where 0165 runs in the same transaction.
 SET LOCAL lock_timeout = '5s';
 DO $$
 DECLARE began timestamptz := clock_timestamp();

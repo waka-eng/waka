@@ -13,13 +13,16 @@
  * "Try again" sending the identical `requestId` and payload.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../../lib/api/http";
 import {
   broadcastToAdminCohorts,
   fetchAdminCohorts,
   type ApiAdminCohort,
+  type ApiBroadcastCardCheck,
+  type ApiBroadcastExtractionResult,
+  type ApiBroadcastSourceKind,
   type ApiBroadcastToCohortsResult,
   type BroadcastToCohortsPayload,
 } from "../../lib/api/lists";
@@ -44,6 +47,7 @@ import {
 } from "../BroadcastEditor";
 import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
+import { TalkToCards } from "./TalkToCards";
 
 const SEND_DRAFT_KEY = "send";
 const MAX_SEND_PROGRAMS = 20;
@@ -53,6 +57,7 @@ interface PersistedSendDraft {
   bulkRaw: string;
   selectedIds: string[];
   requestId: string;
+  sourceKind?: ApiBroadcastSourceKind;
   pendingPayload?: BroadcastToCohortsPayload | null;
 }
 
@@ -100,6 +105,7 @@ export function AdminSend({
     restored?.editor?.items?.some((row) => !isBroadcastRowBlank(row)) && !restored?.bulkRaw?.trim(),
   );
 
+  const [params] = useSearchParams();
   const [cohorts, setCohorts] = useState<ApiAdminCohort[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -110,6 +116,15 @@ export function AdminSend({
   const [bulkRaw, setBulkRaw] = useState<string>(() => restored?.bulkRaw ?? "");
   const [bulkOpen, setBulkOpen] = useState<boolean>(() => !restoredHasCardsOnly);
   const [detailsOpen, setDetailsOpen] = useState<boolean>(() => restoredHasCardsOnly);
+  const [extractOpen, setExtractOpen] = useState<boolean>(false);
+  const [sourceKind, setSourceKind] = useState<ApiBroadcastSourceKind>(() => restored?.sourceKind ?? "manual");
+  const [undoSnapshot, setUndoSnapshot] = useState<{
+    editor: BroadcastEditorState;
+    sourceKind: ApiBroadcastSourceKind;
+  } | null>(null);
+  /* The talk's own lines stay in memory: a reload keeps the marks on the cards and lets the lines go. */
+  const [origins, setOrigins] = useState<ReadonlyMap<string, ApiBroadcastCardCheck>>(() => new Map());
+  const [made, setMade] = useState<{ leftOut: number; locked: number; spare: NonNullable<ApiBroadcastExtractionResult["spare"]> } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => restored?.selectedIds ?? []);
   const [requestId, setRequestId] = useState<string>(() => restored?.requestId || makeRequestId());
   const [pendingPayload, setPendingPayload] = useState<BroadcastToCohortsPayload | null>(
@@ -138,6 +153,10 @@ export function AdminSend({
     setBulkRaw(next?.bulkRaw ?? "");
     setBulkOpen(!nextHasCardsOnly);
     setDetailsOpen(nextHasCardsOnly);
+    setExtractOpen(false);
+    setSourceKind(next?.sourceKind ?? "manual");
+    setUndoSnapshot(null);
+    setMade(null);
     setSelectedIds(next?.selectedIds ?? []);
     setRequestId(next?.requestId || makeRequestId());
     setPendingPayload(next?.pendingPayload ?? null);
@@ -156,6 +175,17 @@ export function AdminSend({
       .then((rows) => {
         if (controller.signal.aborted) return;
         setCohorts(rows);
+        /* Come for one talk's list: it is chosen already, unless something is half written here. */
+        const asked = rows.find((row) => row.id === params.get("program"));
+        const talk = asked?.talks.find((one) => one.id === params.get("talk"));
+        if (asked && !restored) {
+          setSelectedIds([asked.id]);
+          if (talk) {
+            setEditor((prev) => ({ ...prev, groupMomentId: talk.id }));
+            setExtractOpen(true);
+            setBulkOpen(false);
+          }
+        }
         const validIds = new Set(rows.map((row) => row.id));
         setSelectedIds((prev) => {
           const filtered = prev.filter((id) => validIds.has(id));
@@ -170,6 +200,7 @@ export function AdminSend({
         else setPhase("unread");
       });
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what was asked for is read once, with the programs
   }, [attempt]);
 
   useEffect(() => {
@@ -187,12 +218,13 @@ export function AdminSend({
         bulkRaw,
         selectedIds,
         requestId,
+        sourceKind,
         pendingPayload,
       } satisfies PersistedSendDraft);
     } else {
       clearBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY);
     }
-  }, [draftScope, editor, bulkRaw, selectedIds, requestId, pendingPayload, result, conflictGroups]);
+  }, [draftScope, editor, bulkRaw, selectedIds, requestId, sourceKind, pendingPayload, result, conflictGroups]);
 
   const selectedCohorts = useMemo(
     () => cohorts.filter((cohort) => selectedIds.includes(cohort.id)),
@@ -225,6 +257,7 @@ export function AdminSend({
   const hasPrograms = selectedCohorts.length > 0;
   const hasTitle = Boolean(editor.title.trim());
   const hasItems = combinedPreview.length > 0;
+  const unlooked = combinedPreview.filter((row) => row.look?.length).length;
   const readyToSend = hasPrograms && hasTitle && hasItems;
 
   const toggleCohort = (id: string) => {
@@ -265,7 +298,15 @@ export function AdminSend({
 
   const openPasteMode = () => {
     if (locked || busy) return;
+    setExtractOpen(false);
     setBulkOpen(true);
+    setDetailsOpen(false);
+  };
+
+  const openExtractMode = () => {
+    if (locked || busy) return;
+    setExtractOpen(true);
+    setBulkOpen(false);
     setDetailsOpen(false);
   };
 
@@ -280,8 +321,94 @@ export function AdminSend({
         items: [{ key: nextDraftRowKey(), kind: "text", body: "", secondaryText: "", attribution: "", url: "" }],
       }));
     }
+    setExtractOpen(false);
     setBulkOpen(false);
     setDetailsOpen(true);
+  };
+
+  const rowsFromTalk = (items: ApiBroadcastExtractionResult["items"], checks: ApiBroadcastExtractionResult["checks"]) => {
+    const rows = items.map((item, index) => ({
+      key: nextDraftRowKey(),
+      ...(checks?.[index]?.look.length ? { look: checks[index]!.look } : {}),
+      kind: item.kind,
+      body: item.body,
+      secondaryText: item.secondaryText ?? "",
+      attribution: item.attribution ?? "",
+      url: item.kind === "link" ? item.url ?? "" : "",
+    }));
+    setOrigins((prev) => new Map([...prev, ...rows.flatMap((row, index) => (checks?.[index] ? [[row.key, checks[index]!] as const] : []))]));
+    return rows;
+  };
+
+  const toDraftRows = ({ items, checks, spare, leftOut, locked }: ApiBroadcastExtractionResult) => {
+    setMade({ leftOut: (leftOut?.notInTalk ?? 0) + (leftOut?.unusable ?? 0), locked: locked ?? 0, spare: spare ?? [] });
+    return rowsFromTalk(items, checks);
+  };
+
+  /** One more card from the same talk, after the ones that are there. */
+  const handleAddSpare = (one: NonNullable<ApiBroadcastExtractionResult["spare"]>[number]) => {
+    const existing = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
+    if (existing.length >= 50) return;
+    const [row] = rowsFromTalk([one.item], [one.check]);
+    setEditor((prev) => ({ ...prev, items: [...existing, row!] }));
+    setBulkRaw("");
+    setMade((prev) => (prev ? { ...prev, spare: prev.spare.filter((other) => other !== one) } : prev));
+    setPreviewIdx(existing.length);
+  };
+
+  const handleExtractReplace = (extracted: ApiBroadcastExtractionResult) => {
+    const existing = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
+    if (existing.length > 0) {
+      setUndoSnapshot({ editor: { ...editor, items: existing }, sourceKind });
+    } else {
+      setUndoSnapshot(null);
+    }
+    const rows = toDraftRows(extracted);
+    setEditor((prev) => ({
+      ...prev,
+      title: extracted.title || prev.title,
+      intro: extracted.intro ?? prev.intro,
+      items: rows,
+    }));
+    setBulkRaw("");
+    setSourceKind(extracted.sourceKind);
+    setConfirmMode(null);
+    setErrorText("");
+    setExtractOpen(false);
+    setBulkOpen(false);
+    setDetailsOpen(true);
+    setPreviewIdx(0);
+  };
+
+  const handleExtractAppend = (extracted: ApiBroadcastExtractionResult) => {
+    const existing = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
+    const added = toDraftRows(extracted);
+    const nextRows = [...existing, ...added].slice(0, 50);
+    setUndoSnapshot(null);
+    setEditor((prev) => ({
+      ...prev,
+      title: prev.title.trim() ? prev.title : extracted.title,
+      intro: prev.intro.trim() ? prev.intro : extracted.intro ?? "",
+      items: nextRows,
+    }));
+    setBulkRaw("");
+    setSourceKind((prev) => (prev === "tiro" || extracted.sourceKind === "tiro" ? "tiro" : extracted.sourceKind));
+    setConfirmMode(null);
+    setErrorText("");
+    setExtractOpen(false);
+    setBulkOpen(false);
+    setDetailsOpen(true);
+    setPreviewIdx(existing.length);
+  };
+
+  const handleUndoReplace = () => {
+    if (!undoSnapshot) return;
+    setEditor(undoSnapshot.editor);
+    setMade(null);
+    setSourceKind(undoSnapshot.sourceKind);
+    setUndoSnapshot(null);
+    setConfirmMode(null);
+    setPreviewIdx(0);
   };
 
   const buildPayload = (publish: boolean): BroadcastToCohortsPayload | null => {
@@ -310,6 +437,7 @@ export function AdminSend({
       title,
       intro: editor.intro.trim() || null,
       groupMomentId: singleSelected && editor.groupMomentId ? editor.groupMomentId : null,
+      ...(sourceKind !== "manual" ? { sourceKind } : {}),
       items: checked.items.map((item) => ({
         kind: item.kind,
         body: item.body,
@@ -344,6 +472,7 @@ export function AdminSend({
       bulkRaw,
       selectedIds,
       requestId: payload.requestId,
+      sourceKind,
       pendingPayload: payload,
     } satisfies PersistedSendDraft);
     try {
@@ -356,6 +485,11 @@ export function AdminSend({
       setBulkRaw("");
       setBulkOpen(true);
       setDetailsOpen(false);
+      setExtractOpen(false);
+      setSourceKind("manual");
+      setUndoSnapshot(null);
+      setOrigins(new Map());
+      setMade(null);
       setSelectedIds([]);
       setRequestId(makeRequestId());
       setPreviewIdx(0);
@@ -409,6 +543,11 @@ export function AdminSend({
     setBulkRaw("");
     setBulkOpen(true);
     setDetailsOpen(false);
+    setExtractOpen(false);
+    setSourceKind("manual");
+    setUndoSnapshot(null);
+    setOrigins(new Map());
+    setMade(null);
     setSelectedIds([]);
     setRequestId(makeRequestId());
     setPreviewIdx(0);
@@ -725,29 +864,99 @@ export function AdminSend({
                 ) : null}
               </div>
 
+              {undoSnapshot ? (
+                <div className="waka-adm-extract-undo" role="status" data-extract-undo>
+                  <span className="waka-adm-card-meta">{say("adminExtractReplacedHint")}</span>
+                  <button
+                    type="button"
+                    className="waka-adm-btn waka-adm-btn--sm"
+                    data-act="undo-extract-replace"
+                    disabled={busy || locked}
+                    onClick={handleUndoReplace}
+                  >
+                    {say("adminExtractUndoReplace")}
+                  </button>
+                </div>
+              ) : null}
+
+              {made && (made.leftOut > 0 || made.locked > 0) ? (
+                <p className="waka-adm-card-meta" role="status" data-extract-left-out>
+                  {[
+                    made.leftOut > 0 ? formatMessage(locale, "adminExtractLeftOut", { count: made.leftOut }) : null,
+                    made.locked > 0 ? formatMessage(locale, "adminExtractLocked", { count: made.locked }) : null,
+                  ].filter(Boolean).join(" ")}
+                </p>
+              ) : null}
+
               <BroadcastEditor
                 locale={locale}
                 editor={editor}
+                origins={origins}
                 bulkRaw={bulkRaw}
                 bulkOpen={bulkOpen}
                 detailsOpen={detailsOpen}
+                extractOpen={extractOpen}
                 disabled={busy || locked}
                 studioMode
                 hideInlinePreview
                 hideTalkPicker
                 pasteFieldRef={pasteFieldRef}
+                extractPanel={
+                  <TalkToCards
+                    locale={locale}
+                    disabled={busy || locked}
+                    hasExistingCards={combinedPreview.length > 0}
+                    existingCardCount={combinedPreview.length}
+                    isActiveTab={extractOpen}
+                    talks={singleSelected?.talks}
+                    talkId={editor.groupMomentId}
+                    onTalk={(talkId) => setEditor((prev) => ({ ...prev, groupMomentId: talkId }))}
+                    onReplaceCards={handleExtractReplace}
+                    onAppendCards={handleExtractAppend}
+                    onAuthError={(status) => {
+                      if (status === 403) setPhase("closed");
+                      else if (status === 404) setPhase("off");
+                    }}
+                  />
+                }
                 onChangeEditor={(next) => {
                   setConfirmMode(null);
+                  setUndoSnapshot(null);
                   setEditor(next);
                 }}
                 onChangeBulkRaw={(next) => {
                   setConfirmMode(null);
+                  setUndoSnapshot(null);
                   setBulkRaw(next);
                 }}
                 onToggleBulk={openPasteMode}
                 onToggleDetails={openCardsMode}
+                onToggleExtract={openExtractMode}
                 onApplyBulk={applyBulk}
               />
+
+              {made && made.spare.length > 0 && !extractOpen && !bulkOpen ? (
+                <div className="waka-adm-spare" data-extract-spare>
+                  <h3 className="waka-adm-field-label">{say("adminExtractSpare")}</h3>
+                  <ul>
+                    {made.spare.map((one, index) => (
+                      <li key={`${index}-${one.item.body}`}>
+                        <span lang={textLang(one.item.body ?? "")}>{one.item.body}</span>
+                        <button
+                          type="button"
+                          className="waka-adm-btn waka-adm-btn--sm"
+                          data-act="add-spare"
+                          aria-label={`${say("adminExtractSpareAdd")}: ${one.item.body ?? ""}`}
+                          disabled={busy || locked || combinedPreview.length >= 50}
+                          onClick={() => handleAddSpare(one)}
+                        >
+                          {say("adminExtractSpareAdd")}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </section>
 
             {errorText ? (
@@ -841,6 +1050,9 @@ export function AdminSend({
                     </li>
                   ))}
                 </ul>
+                {unlooked > 0 ? (
+                  <p className="waka-adm-origin-look" data-unlooked>{formatMessage(locale, "adminSendUnlooked", { count: unlooked })}</p>
+                ) : null}
                 <p className="waka-adm-card-meta">
                   {selectedCohorts.length > 1 ? say("adminSendOverlapHint") : say("adminSendIndependentHint")}
                 </p>

@@ -42,12 +42,16 @@ import {
   listCohortsForAdmin,
   loadCohortForAdmin,
   removeCohortMemberForAdmin,
+  setJoinLink,
   type AdminCohortSummary,
 } from '../lib/cohorts.js';
 import { cohortSpendStep } from '../lib/cohort-spend.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import type { ModelProvider } from '../lib/model-provider.js';
 import { ADMIN_READ_DOORS, readLedger } from '../lib/read-ledger.js';
+import type { TiroClientDeps } from '../lib/tiro-client.js';
+import { createAdminBroadcastExtractRoutes } from './admin-broadcast-extract.js';
 
 const uuid = z.string().uuid();
 const isTimezone = (zone: string) => {
@@ -62,6 +66,8 @@ const createAdminCohortSchema = z.object({
   name: z.string().trim().min(1).max(120),
   timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
 }).strict();
+
+const joinLinkSchema = z.object({ open: z.boolean() }).strict();
 
 const addMembersSchema = z.union([
   z.object({
@@ -84,6 +90,9 @@ export interface AdminCohortRouteDependencies {
   hubAvailable?: () => boolean;
   cohortsOn?: () => boolean;
   adminAuthorization?: MiddlewareHandler<AuthEnv>;
+  extractProvider?: ModelProvider;
+  extractTimeoutMs?: number;
+  extractTiro?: TiroClientDeps;
 }
 
 async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
@@ -150,9 +159,12 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       name: created.name,
       timezone: created.timezone ?? body.timezone,
       joinCode: created.joinCode,
+      joinOpen: true,
       people: 0,
       seated: true,
       runs: true,
+      createdAt: created.createdAt.toISOString(),
+      drafts: 0,
       talks: [],
     };
     return c.json({ cohort }, 201);
@@ -182,6 +194,25 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       return c.json({ error: 'This broadcast was already sent with different details', code: 'already_sent' }, 409);
     }
     return c.json(result.data, result.data.replayed ? 200 : 201);
+  });
+
+  routes.route(
+    '/broadcast',
+    createAdminBroadcastExtractRoutes({
+      provider: deps.extractProvider,
+      timeoutMs: deps.extractTimeoutMs,
+      tiro: deps.extractTiro,
+    }),
+  );
+
+  /* Close one program's link, or open it again. Everybody in it stays. */
+  routes.put('/:groupId/join-link', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    const body = await readBody(c, joinLinkSchema);
+    if (!body) return c.json({ error: 'Invalid join link' }, 400);
+    const said = await setJoinLink(getDatabase(), cohort.id, body.open);
+    return said ? c.json(said) : c.json({ error: 'Cohort not found' }, 404);
   });
 
   /* Temporary SNU one-time manual & bulk member placement (existing accounts only).

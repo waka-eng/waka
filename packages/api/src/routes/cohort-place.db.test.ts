@@ -150,6 +150,39 @@ it('a photo and a voice note taken from a talk\'s page stand on that page for th
   vi.unstubAllEnvs();
 });
 
+it('two people with a photo each from one talk: neither page holds the other\'s photo or its kind, unless it was put in the program (2026-12-30)', async () => {
+  const w = await seedPlace(), at = new Date(Date.now() - 90 * 60_000);
+  const taken = async (person: Person, text: string, momentId: string, type: 'image' | 'audio' = 'image') => {
+    const id = await save(person, text);
+    const [file] = await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, s3_key, content_type) VALUES (${person.profileId}, ${id}, ${type}, ${`objects/${id}`}, ${`objects/${id}`}, ${type === 'image' ? 'image/png' : 'audio/webm'}) RETURNING id`;
+    await tieToTalk(t.db as never, { profileId: person.profileId, inspirationId: id, momentId, at });
+    return { id, file: file!.id as string };
+  };
+  const page = async (person: Person, momentId: string) => {
+    const res = await call(person, `/${w.groupId}/moments/${momentId}/after`); expect(res.status).toBe(200);
+    const text = await res.text();
+    return { text, ...JSON.parse(text) as { mine: Array<{ inspirationId: string; kind: string | null; photoId: string | null }>; others: Array<{ inspirationId: string; kind: string | null }> } };
+  };
+  for (const momentId of [w.onNow, w.ended]) {
+    /* one has a voice note and the other a photo as well, so a kind that crossed over would show */
+    const b = await taken(w.b, '학생 B의 사진', momentId), c = await taken(w.c, 'a photo by C', momentId), said = await taken(w.c, 'said by C', momentId, 'audio');
+    const [mineB, mineC] = [await page(w.b, momentId), await page(w.c, momentId)];
+    expect(mineB.mine.map((m) => [m.inspirationId, m.kind, m.photoId])).toEqual([[b.id, 'image', b.file]]);
+    expect(mineC.mine.map((m) => [m.inspirationId, m.kind, m.photoId]).sort()).toEqual([[c.id, 'image', c.file], [said.id, 'audio', null]].sort());
+    for (const hidden of [c.id, c.file, said.id, said.file, 'audio']) expect(mineB.text, hidden).not.toContain(hidden);
+    for (const hidden of [b.id, b.file]) expect(mineC.text, hidden).not.toContain(hidden);
+    expect([mineB.others, mineC.others]).toEqual([[], []]);
+    if (momentId === w.onNow) continue;
+    /* C puts the photo in the program: B sees that one, and still not the voice note; C sees no more of B than before */
+    await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id, group_moment_id) VALUES (${w.groupId}, ${c.id}, ${w.c.profileId}, ${momentId})`;
+    const now = await page(w.b, momentId);
+    expect(now.others.map((o) => [o.inspirationId, o.kind])).toEqual([[c.id, 'image']]);
+    /* that it is a photo, and not which one: the program's list never holds a photo's id */
+    for (const hidden of [c.file, said.id, said.file, 'audio']) expect(now.text, hidden).not.toContain(hidden);
+    expect((await page(w.c, momentId)).text).not.toContain(b.file);
+  }
+});
+
 /* The same save sent again, by the page of a new release to the server of the one before and then to the new one (`older-server.ts`, `talk-owed.ts`). */
 it('a save kept without its talk is put on the talk\'s page when the same save comes again with it, and is one save (2026-12-30)', async () => {
   vi.stubEnv('WAKA_COHORTS', '1'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0');

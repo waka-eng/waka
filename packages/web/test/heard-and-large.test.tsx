@@ -164,9 +164,9 @@ it('gives the words room over WAKA only when text is larger, and does not go bac
     expect(way, 'at the usual size WAKA moved').not.toHaveBeenCalled();
     document.documentElement.style.fontSize = '32px';
     await draw(<Asks way={way} tall={251} />); await later(50);
-    expect(way).toHaveBeenLastCalledWith(401, true);
+    expect(way).toHaveBeenLastCalledWith(409, true);
     await draw(<Asks way={way} tall={60} />); await later(50);
-    expect(way, 'it went up and down with each dot').toHaveBeenLastCalledWith(401, true);
+    expect(way, 'it went up and down with each dot').toHaveBeenLastCalledWith(409, true);
   } finally { document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
 });
 it('never puts WAKA so low that its answers lie under the save bar', async () => {

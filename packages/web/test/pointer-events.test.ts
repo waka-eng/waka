@@ -238,6 +238,7 @@ describe("nothing visible loses its press", () => {
           ![
             ".jar-canvas",
             ".jar-creature", // The creature's own canvas: paint, pressed through.
+            ".waka-until-drawn", // The waiting screen's creature until that one is drawn: the same paint.
             ".jar-glow", // Its glow, and the vignette: paint, pressed through.
             ".jar-vignette",
             ".waka-back-swipe", // Decorative progress only; never a hit target.
@@ -246,8 +247,6 @@ describe("nothing visible loses its press", () => {
                press in them. */
             ".jar-char-lines",
             ".waka-home-bar-beckon",
-            /* the list's name over its button, which is the thing to press */
-            ".waka-home-bar-name",
             /* Day one import (2026-11-27): the lights rising from the bar into
                the creature are aria-hidden paint, one span each. */
             ".waka-import-lights",

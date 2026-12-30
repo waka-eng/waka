@@ -65,9 +65,14 @@ const NO_OTHER_PERSON = [
 
 /** Every admin-cohort route whose answer holds counts or writes only, never another person's id or name. */
 const ADMIN_NO_OTHER_PERSON = [
+  'PUT /:groupId/join-link', // whether the link is open, of the program itself
   'GET /',
   'POST /',
   'POST /broadcast',
+  'GET /broadcast/sources',
+  'GET /broadcast/tiro/workspaces',
+  'GET /broadcast/tiro/recordings',
+  'POST /broadcast/extract',
   'DELETE /:groupId/members/:profileId',
   'GET /:groupId/lists',
   'POST /:groupId/lists',
@@ -110,12 +115,19 @@ it('the door stands in front of every cohort route: mounted on every path of the
 
 it('every admin-cohort route is listed as naming another person or not, and stands behind readLedger', () => {
   const source = readFileSync(join(SRC, 'routes/admin-cohorts.ts'), 'utf8');
-  const declared = [...source.matchAll(/routes\.(get|put|post|delete|patch)\('([^']+)'/g)].map(
-    (match) => `${match[1]!.toUpperCase()} ${match[2]}`,
-  );
+  const extractSource = readFileSync(join(SRC, 'routes/admin-broadcast-extract.ts'), 'utf8');
+  const declared = [
+    ...[...source.matchAll(/routes\.(get|put|post|delete|patch)\('([^']+)'/g)].map(
+      (match) => `${match[1]!.toUpperCase()} ${match[2]}`,
+    ),
+    ...[...extractSource.matchAll(/routes\.(get|put|post|delete|patch)\('([^']+)'/g)].map(
+      (match) => `${match[1]!.toUpperCase()} /broadcast${match[2]}`,
+    ),
+  ];
   expect([...declared].sort()).toEqual([...Object.keys(ADMIN_READ_DOORS), ...ADMIN_NO_OTHER_PERSON].sort());
   expect(Object.keys(ADMIN_READ_DOORS).filter((route) => ADMIN_NO_OTHER_PERSON.includes(route))).toEqual([]);
   const mounted = source.indexOf('readLedger({');
   expect(mounted).toBeGreaterThan(source.indexOf("routes.use('*', adminAuthorization)"));
   expect(mounted).toBeLessThan(source.search(/routes\.(get|put|post|delete|patch)\('/));
+  expect(source.indexOf("routes.route(\n    '/broadcast'")).toBeGreaterThan(mounted);
 });

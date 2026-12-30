@@ -62,7 +62,7 @@ function client(who: { accountId: string; profileId: string }, session: Record<s
     await next();
   } }));
   const send = (method: string, id: string, body: unknown, more = '') => app.request(`/entries/${id}/reaction${more}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  return { give: (id: string, line: string, kind: string, days?: string[]) => send('PUT', id, { kind, line, ...(days ? { days } : {}) }), take: (id: string, line: string) => send('DELETE', id, { line }),
+  return { give: (id: string, line: string, kind: string, days?: string[], to?: string) => send('PUT', id, { kind, line, ...(days ? { days } : {}), ...(to ? { to } : {}) }), take: (id: string, line: string) => send('DELETE', id, { line }),
     stood: (id: string, day: string) => send('POST', id, { day }, '/day') };
 }
 /** What home is sent, on a device that says what stands first on it, or on one that has nothing standing. */
@@ -111,6 +111,35 @@ describe('one press', () => {
     expect((await me.give(id, NEW, 'me')).status).toBe(409);
     expect((await me.give(id, ALSO, 'me')).status).toBe(200);
     expect(await rows(me.profileId)).toMatchObject([{ kind: 'me' }]);
+  });
+});
+
+describe('which sentence it answered (2026-12-30)', () => {
+  it('is kept beside it and told again; one from before has none', async () => {
+    const me = await person([[NEW, ALSO]]), [id, other] = me.lines[0] as [string, string];
+    expect((await (await me.give(id, NEW, 'moved', undefined, 'idea')).json() as { reaction: unknown }).reaction).toMatchObject({ kind: 'moved', to: 'idea' });
+    await me.give(other, ALSO, 'moved');
+    const rows = (await getLiveTopOfMind(t.db as never, { profileId: me.profileId }))!.entries;
+    expect(rows.map(row => row.reaction?.to)).toEqual(['idea', undefined]);
+  });
+  it('agreeing with an idea never reaches what is known of the person', async () => {
+    const me = await person([[NEW]]), id = me.lines[0]![0]!;
+    for (const to of ['idea', 'any', 'todo', 'memory']) expect((await me.give(id, NEW, 'me', undefined, to)).status, to).toBe(400);
+    for (const to of ['idea', 'any']) {
+      expect((await me.give(id, NEW, 'moved', undefined, to)).status).toBe(200);
+      expect(await answers(me.profileId), 'filed as a yes').toHaveLength(0);
+      const known = await loadPersonAnswers(t.db as never, me.profileId, new Date(Date.now() + 1_000));
+      expect(JSON.stringify(known), 'read as "that is me"').not.toContain(NEW);
+      await me.take(id, NEW);
+    }
+  });
+  it('the name a writer gave goes with the line, and is gone once they rewrite it', async () => {
+    const me = await person([[NEW]]), id = me.lines[0]![0]!, does = async () => (await getLiveTopOfMind(t.db as never, { profileId: me.profileId }))!.entries[0]!.does;
+    await t.sql`UPDATE top_of_mind_entries SET does='idea', common='둘 다 늦게 끝났어요.' WHERE id=${id}`;
+    expect(await does()).toBe('idea');
+    await updateLiveEntry(t.db as never, { profileId: me.profileId, entryId: id, patch: { body: ALSO, lockedAt: new Date() } });
+    expect(await does()).toBeUndefined();
+    expect((await t.sql`SELECT does, common FROM top_of_mind_entries WHERE id=${id}`)[0]).toEqual({ does: null, common: null });
   });
 });
 

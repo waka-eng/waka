@@ -1026,17 +1026,19 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--sp-6);
-  width: min(100%, calc(3 * 200px + 2 * var(--sp-6)));
+  /* A length, never a share: of a bubble as wide as what is in it, a share is nothing until the picture is there. It was 0 high, and
+     then went up under an answer being read (MEASURED at 1000x575: 240px). */
+  width: calc(3 * 200px + 2 * var(--sp-6)); max-width: 100%;
 }
 
 .chat-attachment-photos[data-cols="1"] {
   grid-template-columns: minmax(0, 1fr);
-  width: min(100%, 200px);
+  width: 200px;
 }
 
 .chat-attachment-photos[data-cols="2"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: min(100%, calc(2 * 200px + var(--sp-6)));
+  width: calc(2 * 200px + var(--sp-6));
 }
 
 .chat-attachment-photo {
@@ -1400,7 +1402,7 @@
    2026-11-30): its dimensions are not known before it loads, so the box is
    fixed (4:3, at most 320px wide) from the first frame and the picture is
    fitted inside it whole. Nothing under it moves when it arrives. */
-.chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] { width: min(100%, 320px); }
+.chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] { width: 320px; }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-photo { aspect-ratio: 4 / 3; }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-image { width: 100%; height: 100%; object-fit: contain; }
 /* The three lights stand where the answer will land, beside a quiet writing
@@ -1572,6 +1574,9 @@
 }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar]::before { content: none; }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: var(--bar-height); height: var(--bar-height); gap: 0; }
+/* Its words are home's bar's (`--bar-word`), as large as the circle holds. */
+.chat-list-new { --bar-word: min(var(--t-body), 18px); padding: 0; font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
+.chat-list-new:lang(en) { --bar-word: min(var(--t-ui), 14px); }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new, .waka-line-more, .waka-line-share) { display: none; }
 /* WHAT SCROLLS UNDER THE FOOT GOES INTO THE NIGHT (MEASURED at 1440x900 with
    ten chats: a row's words stood between the "<" and the door, and under

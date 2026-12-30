@@ -154,13 +154,10 @@ export const weekReadingJobKey = (profileId: string, groupId: string) => `write_
  * could not tell it from one still at work: it watched for a minute, and then said
  * "cannot" of both. Work whose worker died is not going on.
  */
-export async function weekReadingGoesOn(db: Pick<Db, 'execute'>, profileId: string, groupId: string): Promise<boolean> {
-  const rows = await db.execute(sql`SELECT 1 FROM background_jobs
+const goesOn = (profileId: string, groupId: string) => sql<boolean>`EXISTS (SELECT 1 FROM background_jobs
     WHERE idempotency_key = ${weekReadingJobKey(profileId, groupId)} AND profile_id = ${profileId}::uuid
       AND (status = 'pending'::background_job_status
-        OR (status = 'running'::background_job_status AND locked_at > now() - interval '15 minutes'))`);
-  return (rows as unknown as unknown[]).length > 0;
-}
+        OR (status = 'running'::background_job_status AND locked_at > now() - interval '15 minutes')))`;
 
 /** After the first, a reading is offered again only once this much is new… */
 const WEEK_OFFER_NEW_SAVES = 3;
@@ -200,7 +197,19 @@ export async function readWeekReading(db: Pick<Db, 'select'>, profileId: string,
   const [row] = await db.select().from(weekReadings)
     .where(and(noneTender(profileId, sql`${weekReadings.inspirationIds}`), eq(weekReadings.groupId, groupId), eq(weekReadings.profileId, profileId)))
     .orderBy(desc(weekReadings.writtenAt)).limit(1);
-  if (!row) return null;
+  return row ? asShown(db, profileId, groupId, row) : null;
+}
+
+/** The week's page: the reading, and whether the one asked for is still being written. ONE QUESTION (2026-12-30), so
+    both are of one moment: asked apart, a reading written in between could be missed, or the page waited a trip more. */
+export async function readWeekReadingAndWriting(db: Pick<Db, 'select'>, profileId: string, groupId: string): Promise<{ reading: WeekReadingView | null; writing: boolean }> {
+  const [found] = await db.select({ writing: goesOn(profileId, groupId), row: weekReadings }).from(sql`(SELECT 1) AS here`)
+    .leftJoin(weekReadings, and(noneTender(profileId, sql`${weekReadings.inspirationIds}`), eq(weekReadings.groupId, groupId), eq(weekReadings.profileId, profileId)))
+    .orderBy(sql`${weekReadings.writtenAt} DESC NULLS LAST`).limit(1);
+  return { reading: found?.row ? await asShown(db, profileId, groupId, found.row) : null, writing: found?.writing === true };
+}
+
+async function asShown(db: Pick<Db, 'select'>, profileId: string, groupId: string, row: typeof weekReadings.$inferSelect): Promise<WeekReadingView> {
   const [gained, saves] = await together(() => lastGained(db, profileId, groupId), () => citedSaves(db, profileId, groupId, row.inspirationIds));
   return {
     id: row.id,

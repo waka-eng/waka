@@ -78,14 +78,15 @@ const button = (label: string) => {
 const statement = () => (world.container.querySelector(".jar-pick-slip .waka-ask-words")?.textContent ?? "").replace(/^“|”$/g, "");
 const leaves = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, LEAVE_MS + 30)); });
 
-async function withBasket(candidates: Array<typeof CANDIDATE>, claims: Array<typeof CLAIM> = []) {
+async function withBasket(candidates: Array<typeof CANDIDATE>, claims: Array<typeof CLAIM> = [], byItsLink = false) {
   vi.mocked(listHarvest).mockResolvedValue(candidates as never);
   vi.mocked(listClaims).mockResolvedValue({ claims, more: false } as never);
   vi.mocked(createInspiration).mockImplementation(async (input) => SAVED(input.text ?? "") as never);
   vi.mocked(keepHarvest).mockResolvedValue(undefined);
   vi.mocked(createFeedback).mockResolvedValue({} as never);
   vi.mocked(declineHarvest).mockResolvedValue(undefined);
-  world = await mountWorld(FACTS);
+  world = await mountWorld(FACTS, byItsLink ? { initialEntries: ['/?open=claims'] } : {});
+  if (byItsLink) { await world.step(6); if (!world.container.querySelector('.jar-pick')) throw new Error('the link opened no sitting'); return; }
   /* The cards are behind the invitation since 2026-10-15; see `diveIntoReview`. */
   await diveIntoReview(world.container, world.step);
 }
@@ -126,7 +127,8 @@ it('asks nothing after it has said that was all, with a principle still waiting'
     world = await mountWorld(FACTS); await world.step(6);
     expect(asks(), 'nothing was waiting to begin with').not.toBeNull();
     world.unmount();
-    await withBasket([], [CLAIM]);
+    /* A pattern waits with no dot while a principle asks (`one-ask`): its own link still opens the sitting. */
+    await withBasket([], [CLAIM], true);
     await act(async () => button('Yes').click()); await leaves();
     expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('Good to know. I’ll remember.');
     await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); }); await world.step(6);

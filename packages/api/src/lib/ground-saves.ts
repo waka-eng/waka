@@ -39,6 +39,9 @@
  *     twice is one moment, as `WEEK_RETURN_GAP_MS` says of the week card);
  *   - at most three; fewer than two is none, and the sentence stands alone.
  */
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { inspirations } from "../db/index.js";
+import { notTender } from './tender.js';
 import type { AttachmentSummaryEntry } from "./inspiration-serialization.js";
 import { loadAttachmentSummaries } from "./inspiration-serialization.js";
 import { loadProfileSignalEvidence, type SignalEvidenceItem } from "./signal-evidence-read.js";
@@ -168,4 +171,22 @@ export async function loadGroundSaves(
     })));
   }
   return result;
+}
+
+/**
+ * WHAT THE SAVES UNDER A THOUGHT SHARE, in the one line kept with it (`top_of_mind_entries.common`), by entry.
+ * It speaks of all of them, so it is said only while every save it was written from is shown under the line and may
+ * be spoken of: one deleted, changed, put away or tender, and there is none. For the person's own reads only.
+ */
+export async function sharedLines(db: Pick<ReturnType<typeof getDb>, "select">, profileId: string,
+  rows: ReadonlyArray<{ id: string; common: string | null; groundSaveIds: unknown }>, shown: (id: string) => readonly GroundSave[]): Promise<Map<string, string>> {
+  const whole = rows.flatMap((row) => {
+    const from = [...new Set(Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : [])];
+    const under = new Set(shown(row.id).map((save) => save.inspirationId));
+    return row.common?.trim() && from.length > 1 && from.length === under.size && from.every((id) => under.has(id)) ? [{ id: row.id, common: row.common.trim(), from }] : [];
+  });
+  if (!whole.length) return new Map();
+  const may = new Set((await db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId),
+    inArray(inspirations.id, [...new Set(whole.flatMap((row) => row.from))]), isNull(inspirations.memoryExcludedAt), notTender()))).map((row) => row.id));
+  return new Map(whole.filter((row) => row.from.every((id) => may.has(id))).map((row) => [row.id, row.common]));
 }

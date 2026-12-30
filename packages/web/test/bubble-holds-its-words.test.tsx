@@ -19,10 +19,12 @@ import { ImportAsk } from '../src/components/ImportAsk';
 import { IntroductionBubble } from '../src/components/IntroductionVisit';
 import { LastNightLine } from '../src/components/LastNightLine';
 import { NoticesOffer } from '../src/components/NoticesOffer';
+import { PrincipleQuestion } from '../src/components/PrincipleQuestion';
 import { ReadingBubbleText } from '../src/components/ReadingBubbleText';
 import { WhatStayed } from '../src/components/WhatStayed';
 import type { Brought } from '../src/lib/brought-back';
-import { underWaka } from '../src/lib/space-for-words';
+import { CREATURE_PRESENT } from '../src/character/sizes';
+import { spaceForWords, underWaka } from '../src/lib/space-for-words';
 
 const src = resolve(__dirname, '../src');
 const sheet = (name: string) => readFileSync(resolve(src, 'styles', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -47,7 +49,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); })
 const draw = (what: ReactNode) => act(async () => root.render(<div className="jar-mouth">{what}</div>));
 const inBubble = (what: ReactNode) => <div className="jar-char-bubble"><span className="jar-char-bubble-body">{what}</span></div>;
 const none = () => undefined;
-const item = { id: 'a', words: 'A bench in the snow', savedAt: '2026-12-01T09:00:00.000Z', answer: null };
+const item = { id: 'a', words: 'I want to sit on the bench in the snow', savedAt: '2026-12-01T09:00:00.000Z', answer: null };
 const back = (kind: Brought['back']['kind'], lost = false): Brought => ({ back: { kind, groupId: null, items: [item] }, item, last: null, lost, press: none, takeBack: none, read: none, close: none });
 const LINE = 'You may be more curious about showing than making.';
 
@@ -61,6 +63,8 @@ describe('words stay in the bubble and can be read to the end', () => {
     ['the film', inBubble(<FilmOffer locale="en-US" onPick={none} onLater={none} />)],
     ['notices', inBubble(<NoticesOffer locale="en-US" />)],
     ['last night', inBubble(<LastNightLine body={LINE} locale="en-US" onOpen={none} />)],
+    /* Missed until 2026-12-30: what was looked at stood it inside a `.jar-pick`, which has a rule of its own. Home does not. */
+    ['"Is this you?" of a principle', inBubble(<PrincipleQuestion row={{ id: 'p', statement: 'I hang the net before anybody has to jump' } as Parameters<typeof PrincipleQuestion>[0]['row']} locale="en-US" onAnswered={none} />)],
     ['what stayed a month after', <WhatStayed brought={back('stayed')} locale="en-US" onNew={none} />],
     ['one of theirs brought back, and a press that did not arrive', <BroughtBack brought={back('quiet', true)} locale="en-US" onOver={none} />],
     ['meeting someone', <IntroductionBubble locale="en-US" intro={{ stage: 'ask-consent', busy: false, turnOn: none, declineAsk: none } as unknown as Parameters<typeof IntroductionBubble>[0]['intro']} />],
@@ -82,7 +86,19 @@ describe('words stay in the bubble and can be read to the end', () => {
   });
 });
 
+it('asks for room for all of a sentence one box further in, and for what a bubble keeps under itself', () => {
+  const slot = document.createElement('div'); slot.innerHTML = '<span class="jar-char-bubble-body"><span class="waka-ask waka-ask--bubble"><span class="jar-char-bubble-reading">words</span></span></span>';
+  const sized = (of: Element, sizes: Record<string, number>) => Object.defineProperties(of, Object.fromEntries(Object.entries(sizes).map(([name, value]) => [name, { value }])));
+  sized(slot.firstElementChild!, { offsetHeight: 100 }); sized(slot.querySelector('.jar-char-bubble-reading')!, { scrollHeight: 150, clientHeight: 50 });
+  expect(spaceForWords(slot)).toBe(208);
+});
+
 describe('what is under WAKA can each be pressed', () => {
+  /* MEASURED at 844x390 and 667x375 with the text at 200%: the bar begins 110px under WAKA's middle, and a face with its word is 67 tall. */
+  it('ends the faces over the bar on a phone on its side with larger text', () => {
+    const y = Number(sheet('under-waka.css').match(/\[data-larger\] \.waka-feel-one\[data-at\] \{ --y: (\d+)px/)![1]);
+    expect(y - 22 + 67 + 8).toBeLessThanOrEqual(110);
+  });
   it('counts the lowest thing there, whatever it is and however many rows it takes', () => {
     const box = (name: string, top: number, tall: number) => { const one = document.createElement('span'); one.className = name; Object.defineProperties(one, { offsetTop: { value: top }, offsetHeight: { value: tall } }); return one; };
     const under = document.createElement('div'), acts = document.createElement('div'); acts.className = 'waka-under-acts'; under.append(acts);
@@ -90,12 +106,28 @@ describe('what is under WAKA can each be pressed', () => {
     under.append(box('waka-feel-one', 106, 61)); expect(underWaka(under)).toBe(167);
     acts.append(box('jar-char-bubble-acts', 168, 60)); expect(underWaka(under)).toBe(228);
   });
+  /* At 1000x575 the middle of every dot was a face's (2026-12-30): a press to turn the line gave a feeling. By rule, since
+     a page here has no sizes: where a dot's middle is, over where any face's press area begins, in every window. */
+  it.each([[1728, 993], [1440, 800], [1000, 575], [600, 501], [600, 610], [390, 844], [390, 664], [375, 600], [320, 568]])('a press on the middle of a dot is the dot’s, at %i by %i', (width, height) => {
+    const css = sheet('under-waka.css'), claims = sheet('claims.css'), system = sheet('system.css'), px = (of: string, rule: RegExp) => { const found = of.match(rule); expect(found, String(rule)).toBeTruthy(); return Number(found![1]); };
+    const here = (query: string) => query.split(',').some(one => [...one.matchAll(/\((max|min)-(width|height): (\d+)px\)/g)].every(([, edge, of, at]) => { const is = of === 'width' ? width : height; return edge === 'max' ? is <= Number(at) : is >= Number(at); }));
+    /* The last rule that holds in this window, or the one with no window named. */
+    const last = (rule: RegExp, otherwise: number) => [...css.matchAll(/^@media ([^{]+) \{ (.*) \}$/gm)].filter(([, query]) => here(query!)).reduce((was, [, , body]) => Number(body!.match(rule)?.[1] ?? was), otherwise);
+    const size = CREATURE_PRESENT;
+    const gap = px(system, /--sp-2: (\d+)px/), step = last(/\.jar-char-lines \{ translate: 0 calc\(-1 \* var\(--sp-(\d+)\)\)/, 0), lift = last(/\.waka-under \{ --lift: (\d+)px/, 0);
+    expect(claims).toContain('top: calc(var(--jar-char-mid, 50%) + var(--jar-char, 120px) / 2 + var(--sp-2));');
+    const middle = size / 2 + gap + px(claims, /\.jar-char-line-go \{[^}]*height: (\d+)px/) / 2 - step;
+    /* Where each stands: how low by `--y`, how far to a side by `--x`, 34px to either side of that. Nine dots reach 40px. */
+    const rules = [...css.matchAll(/^\.waka-feel-one([^{\n]*) \{([^\n]*)\}$/gm)], of = (at: string, name: string) => Number(rules.filter(([, on]) => !on || on.includes(`[data-at="${at}"]`)).reduce((was, [, , body]) => body!.match(new RegExp(`${name}: (-?[\\d.]+)(?:px)?;`))?.[1] ?? was, 'none'));
+    const faces = ['-2', '-1', '0', '1', '2'].map(at => ({ top: of(at, '--y') - 22 - lift, from: Math.abs(of(at, '--x')) * Math.min(54, width * 0.16) - 34 }));
+    expect(faces.map(face => face.top).every(Number.isFinite) && faces.some(face => face.from > 0)).toBe(true);
+    for (const face of faces.filter(one => one.from < 40)) expect(middle, 'a face takes the press').toBeLessThan(face.top);
+  });
   it('stands the way on under the faces and their words, and never over them', () => {
     const css = sheet('under-waka.css'), middle = Number(css.match(/\.waka-feel-one \{ --x: 0; --y: (\d+)px/)![1]);
-    const [plain, worded] = [/:not\(\[data-felt\]\)\) > \.waka-under-acts > \.jar-char-bubble-acts \{ top: calc\((\d+)px/, /:not\(\[data-felt\]\) small\) > \.waka-under-acts > \.jar-char-bubble-acts \{ top: (\d+)px/].map(rule => Number(css.match(rule)![1]));
-    /* From the middle face's top: its pad and the face; then the gap and a word. MEASURED: 38 and 61. */
-    expect(plain).toBeGreaterThanOrEqual(middle - 22 + 38);
-    expect(worded).toBeGreaterThanOrEqual(middle - 22 + 61);
+    const way = Number(css.match(/:not\(\[data-felt\]\)\) > \.waka-under-acts > \.jar-char-bubble-acts \{ top: calc\((\d+)px/)![1]);
+    /* From the middle face's top: its pad, the face, the gap and a word, and the pad under it. MEASURED: 67. */
+    expect(way).toBeGreaterThanOrEqual(middle - 22 + 67);
   });
 });
 

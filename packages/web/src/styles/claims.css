@@ -2416,6 +2416,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-week-list > li { margin-inline: var(--sp-16); }
 .waka-cohort-moment { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-56); padding-block: var(--sp-10); display: grid; align-content: center; gap: var(--sp-2); cursor: pointer; color: var(--ink); font-size: var(--t-body); line-height: 1.45; }
 .waka-week-list > .waka-cohort-moment { padding-inline: var(--sp-16); }
+.waka-console-pasted { cursor: default; }
+.waka-console-unread { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-6); color: var(--ink-soft); font-size: var(--t-ui); overflow-wrap: anywhere; }
 .waka-cohort-moment:focus-visible { text-shadow: var(--glow-lit); }
 .waka-cohort-opened { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); padding-top: var(--sp-16); }
 .waka-cohort-saves, .waka-cohort-meetings { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-8); }
@@ -4348,7 +4350,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
  * centred as home's is. It had a size, a side and a width of its own. */
 .onb .onb-entry-bubble.waka-public-bubble { max-width: min(320px, 100%); }
 /* the bubble's own label, on the page's heading: an `h1` in a bubble is its sentence */
-.onb .waka-public-bubble .waka-public-title { font-size: var(--bubble-label); letter-spacing: normal; color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
+.onb .waka-public-bubble .waka-public-title { font-size: var(--bubble-label); letter-spacing: normal; color: color-mix(in srgb, var(--waka-on-light) 64%, transparent); }
 .onb .waka-public-bubble .waka-public-aside { margin-top: var(--sp-4); color: color-mix(in srgb, currentColor 64%, transparent); }
 
 /* The address, on the page that could not be opened: quiet words above the
@@ -4811,8 +4813,13 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    the dots, so nothing behind the first line could be reached (MEASURED at 320x568 with the text at 200%: 145px out). */
 .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all),
 .jar-char-bubble > .jar-char-bubble-body > .waka-reading-preview > .jar-char-bubble-reading,
-.jar-char-bubble > .jar-char-bubble-body > .waka-broadcast-bubble-btn > .jar-char-bubble-reading { flex: 0 1 auto; min-height: 1lh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+.jar-char-bubble > .jar-char-bubble-body > .waka-broadcast-bubble-btn > .jar-char-bubble-reading,
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble > .jar-char-bubble-reading { flex: 0 1 auto; min-height: 1lh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
 .jar-char-bubble > .jar-char-bubble-body > .waka-reading-preview { min-height: calc(var(--bubble-text) * var(--bubble-lh)); }
+/* "Is this you?" of a principle is one box further in too, with no `.jar-pick` round it (MEASURED at 320x568 and
+   390x664 with the text at 200%: the last line of an English one stood under the bubble's foot, on WAKA). */
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble { flex: 0 1 auto; min-height: 0; }
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble > .jar-char-bubble-of { flex: none; }
 /* More than one thing to read (what was shared, what an answer means): they scroll as one. */
 .jar-char-bubble-all { display: flex; flex-direction: column; align-items: center; gap: var(--sp-6); width: 100%; }
 .jar-char-bubble-all > * { flex: none; }
@@ -5037,7 +5044,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   font-size: var(--bubble-label);
   line-height: var(--bubble-lh);
   letter-spacing: normal;
-  color: color-mix(in srgb, var(--waka-on-light) 60%, transparent);
+  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent);
 }
 /* The way to where it came from (`BubbleOf`): the name itself, with the mark of a row that opens. Its press is 44
    high, and reaches up and to the sides, so the words under it keep theirs. */
@@ -6434,7 +6441,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    bubble ends where its slot ends and its acts stay at its foot. */
 .waka-reading-preview { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; }
 /* Everything a bubble scrolls says in light that there is more (`marksMore`); never over half of what is seen. */
-.jar-char-bubble-body :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all)[data-more] {
+.jar-char-bubble-body :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all, .jar-pick-said)[data-more] {
   -webkit-mask-image: linear-gradient(to bottom, currentColor calc(100% - min(2.4em, 45%)), transparent);
   mask-image: linear-gradient(to bottom, currentColor calc(100% - min(2.4em, 45%)), transparent);
 }
@@ -6539,6 +6546,19 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    words (2026-11-10). */
 .waka-home-bar-row { display: flex; align-items: center; justify-content: center; gap: var(--bar-gap); }
 .waka-home-bar-row > .waka-home-bar-round { flex: none; }
+/* ═══ THE OUTER TWO SAY THEIR WORD (2026-12-30; docs/six-laws.md, Law 1) ═══
+   Two equal places whichever word is longer, so the pill keeps WAKA's own line. A Korean word fits the
+   circle that was there. MEASURED: "Inspirations" is 77px at 15 and 67 at 13. */
+.waka-home-bar:not(.waka-home-bar--page) { container: home-bar / inline-size; }
+.waka-home-bar-row:has(> nav):has(> .waka-home-bar-saves.waka-home-bar-word) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); width: fit-content; max-width: 100%; margin-inline: auto; }
+.waka-home-bar-row > nav { grid-column: 2; }
+.waka-home-bar-row > .waka-home-bar-word.waka-home-bar-chat { grid-column: 3; }
+.waka-home-bar-row > .waka-home-bar-round.waka-home-bar-word.waka-home-bar-word { width: auto; padding: 0 var(--bar-word-pad, var(--sp-4)); border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word, min(var(--t-body), 18px)); line-height: 1; white-space: nowrap; }
+/* As wide as the circle until there is no room for that. */
+.waka-home-bar-word > span:last-child { box-sizing: border-box; flex: 0 1 auto; min-width: max-content; width: calc(var(--bar-word-round, var(--bar-height)) - 2 * var(--bar-word-pad, var(--sp-4))); text-align: center; }
+.waka-home-bar:lang(en) { --bar-word: min(var(--t-ui), 3.7vw); }
+/* MEASURED from 480 up: room for the size a button's word has everywhere, and for air at its ends. */
+@media (min-width: 480px) { .waka-home-bar.waka-home-bar { --bar-word: min(var(--t-body), 20px); --bar-word-pad: var(--sp-10); } }
 /* Saves first, Talk last, whatever stands between them (an answer, the pill). */
 .waka-home-bar-row > .waka-home-bar-saves { order: -1; }
 .waka-home-bar-row > .waka-home-bar-chat { order: 1; }
@@ -6569,6 +6589,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) 0; }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-40); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
+  .waka-home-bar { --bar-word-round: var(--sp-56); --bar-word-pad: var(--sp-2); }
+  /* MEASURED at 320, English: 69px for a word of 67. The words' own pad gives four, and it is a size smaller. */
+  .waka-home-bar:lang(en) { --bar-word: min(var(--t-meta), 5.2vw); }
+  .waka-home-bar:lang(en) .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
 }
 /* MEASURED 2026-12-29 at 300, 260 and 195 (390 zoomed to 130, 150 and 200
    percent; no phone is this narrow): "저…". The glyphs come in to 36, which is
@@ -6579,6 +6603,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-36); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-48); height: var(--sp-48); }
+  .waka-home-bar { --bar-word-round: var(--sp-48); }
 }
 /* MEASURED at 260 and 195: no room for the glyphs and the words both. */
 @media (max-width: 289px) {
@@ -6590,6 +6615,16 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-4); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-40); height: var(--sp-40); }
+  .waka-home-bar.waka-home-bar { --bar-word-round: var(--sp-40); --bar-word: min(var(--t-ui), 6vw); }
+  .waka-home-bar.waka-home-bar:lang(en) { --bar-word: min(var(--t-ui), 5.2vw); }
+}
+/* LARGER TEXT ON A NARROW PHONE: THE PICTURE AND THE MIC GIVE WAY, and the three words are whole. The page the middle one
+   opens has both. MEASURED at 320 with the text at 200%: with them there "영감 저장" had 60px for 74, and read "영감…". */
+@container home-bar (min-width: 287px) and (max-width: 343px) and (max-width: 17.5rem) {
+  .waka-home-bar-row > nav > .waka-home-bar-glyph.waka-home-bar-glyph { display: none; }
+  .waka-home-bar-row > nav > .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-12); }
+  .waka-home-bar-row:has(> nav) { --bar-word: min(var(--t-body), 20px); }
+  .waka-home-bar-row:has(> nav):lang(en) { --bar-word: min(var(--t-ui), 17px); }
 }
 /* MEASURED 2026-12-28, Korean, all three standing: at 360 the pill was 184px
    and "저장하기", 55px, was given 46, so it read "저장…"; at 375 and wider it
@@ -6871,10 +6906,6 @@ button.waka-card-line { cursor: pointer; }
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
 }
-/* THE LIST'S NAME, ONCE (2026-12-29): over its button, as light, until they do the next thing. */
-.waka-home-bar-name { position: absolute; bottom: calc(100% + var(--sp-6)); left: 50%; transform: translateX(-50%); color: var(--ink); font-size: var(--t-ui); line-height: 1.2; white-space: nowrap; text-shadow: var(--glow-lit); pointer-events: none; animation: waka-home-bar-name 600ms var(--ease-settle) backwards; }
-@keyframes waka-home-bar-name { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .waka-home-bar-name { animation: none; } }
 /* ═══ SOMETHING IS HELD OVER HOME (founder, 2026-12-27: "drag and drop
    screenshots right into the Waka surface") ═══ Only light answers: the
    pill, where the notepad will open, wears the lit edge of a primary act
@@ -8227,10 +8258,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   border: 0; border-radius: 50%; background: none; color: var(--jar-live);
   cursor: pointer; pointer-events: auto;
 }
-/* Its word, the first times (`useFirstDays`), as the acts at WAKA's hands have theirs. */
+/* Its word, always, as the faces have theirs (2026-12-30). */
 .waka-principles-spark > small { position: absolute; top: calc(100% - var(--sp-6)); left: 50%; transform: translateX(-50%); color: color-mix(in srgb, var(--ink) 66%, transparent); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.25; white-space: nowrap; pointer-events: none; }
-/* Large words fill the page up to the star (looked at 2026-12-30, 320x568 at 24px): there its name is only told to a reader. */
-[data-larger] .waka-principles-spark > small { display: none; }
 /* Principles no longer wears the mark to walk home: it leaves by the one
    "<" on the bar line, as every page does (2026-12-26, `PrinciplesOverlay`).
    The star is home's alone, the door to Principles. */
@@ -8508,7 +8537,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   margin-top: var(--sp-6);
   font-size: var(--bubble-label);
   line-height: var(--bubble-lh);
-  color: color-mix(in srgb, var(--waka-on-light) 58%, transparent);
+  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent);
   text-wrap: balance;
 }
 
@@ -9342,12 +9371,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    creature says is; the two quiet answers a step softer than the first. */
 .waka-ask--bubble { align-self: stretch; align-items: center; gap: var(--sp-4); }
 .waka-ask--bubble .waka-ask-words { text-align: center; }
-.waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 16rem); }
+.waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 256px); /* px: at 844x390 with the text at 200% it stood 60px out at both sides */ }
 /* What their own words win over: one more line of the same field, a step
    back in light, and the ask is its placeholder (phase 4). */
 .waka-ask-over { color: color-mix(in srgb, currentColor 72%, transparent); }
 .waka-ask-over::placeholder { color: color-mix(in srgb, currentColor 62%, transparent); opacity: 1; }
-.waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
+.waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 64%, transparent); }
 }
 @layer chrome {
 /* ═══ HOME SAYS ONE THING (founder, 2026-12-28: "too much going on") ═══
@@ -9439,54 +9468,80 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-char-bubble:has(.waka-share-site) { --bubble-max: min(500px, 100%); }
 }
 
-/* ═══ WHERE A LINE CAME FROM (`LinePage`; founder, 2026-12-28) ═══ On the
-   night, no boxes: their words, a light, a short line down, what WAKA made of
-   them, lit. The page is the bar's width; what is read scrolls between the
-   title and the question, and nothing stands over it. */
+/* ═══ WHERE A LINE CAME FROM (`LinePage`; founder, 2026-12-28 and 2026-12-30) ═══
+   The thought in WAKA's own bubble, WAKA under it, what theirs have in common, and each of
+   theirs: a filled card, because it is something saved. All of it is one page that scrolls;
+   what is asked stands under it and never goes. */
 .waka-page.waka-page:has(> .waka-over--line) { padding: 0; }
 .waka-page > .waka-over.waka-over--line { width: min(calc(var(--bar-width) + 2 * var(--waka-column-pad)), 100%); max-width: none; height: 100%; max-height: none; margin: 0; padding: 0 var(--waka-column-pad); gap: 0; overflow: hidden; border: 0; background: none; box-shadow: none; }
 .waka-line-title { flex: none; text-align: center; margin: 0; padding-top: calc(var(--page-top) + env(safe-area-inset-top)); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; }
-.waka-line-body { flex: 1 1 auto; min-height: 0; display: flex; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-20), var(--ink) calc(100% - var(--sp-20)), transparent); }
-/* What it made of them has its own room under them: together they stand in the
-   middle, and where there is more than fits, only what it came from scrolls. */
-.waka-over--line:has(> .waka-line-made) > .waka-line-body { flex: 0 1 auto; margin-top: auto; }
-.waka-line-made { flex: none; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; width: min(34ch, 100%); max-height: 50%; margin: 0 auto auto; padding-bottom: var(--sp-20); overflow-y: auto; scrollbar-width: none; text-align: center; }
-.waka-line-made > .waka-line-stem { margin-top: 0; }
-/* Three or more are seen together before they are seen large: a press opens one. */
-.waka-over--line { --many-h: clamp(var(--sp-72), 14dvh - var(--sp-20), 150px); }
-.waka-line-column[data-many] .waka-line-photo { min-width: 0; min-height: var(--many-h); border-radius: var(--sp-14); }
-.waka-line-column[data-many] .waka-line-photo > img { height: var(--many-h); min-width: calc(var(--many-h) * 0.75); object-fit: cover; object-position: 50% 12%; }
-/* A picture still on its way keeps the height nearly every one lands at (150px, the
-   tallest a line's picture is), so what it made of them does not slide down when it
-   does (a slow phone, 2026-12-28). One that never lands holds its words there. */
-.waka-line-column .waka-saved-photo.waka-line-photo:has(> .waka-photo-instead) { display: grid; align-content: center; min-height: 150px; }
-.waka-line-column[data-many] .waka-saved-photo.waka-line-photo:has(> .waka-photo-instead) { min-height: var(--many-h); }
-.waka-line-column[data-many] .waka-line-light { width: var(--sp-40); height: var(--sp-40); }
-.waka-line-column { display: flex; flex-direction: column; align-items: center; width: min(34ch, 100%); margin: auto; padding: var(--sp-20) 0; box-sizing: border-box; text-align: center; }
-.waka-line-froms { display: contents; list-style: none; }
-.waka-line-froms > li { display: flex; justify-content: center; max-width: 100%; }
+.waka-line-page { flex: 0 1 auto; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; margin: auto 0; padding: calc(var(--page-top) + env(safe-area-inset-top)) 0 var(--sp-12); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-20), var(--ink) calc(100% - var(--sp-12)), transparent); }
+.waka-line-wait { margin: auto; }
+/* The bubble home showed, at its own measure, and in its own colours: opened from the week it is not inside
+   home, and with neither end of its light it was dark words on the dark. */
+.waka-line-page { --jar-live: var(--moon-warm); --jar-deep: var(--moon-ground); }
+.waka-line-says { flex: none; display: grid; justify-items: center; width: 100%; }
+.waka-line-bubble { text-align: center; }
+/* It is the one that was already said: it does not well up a second time. */
+.waka-page .waka-line-says > .waka-line-bubble.waka-ground-bubble, .waka-page .waka-line-says > .waka-line-bubble > .jar-char-bubble-of.jar-char-bubble-of { animation: none; }
+.waka-line-bubble > .waka-line-said { color: inherit; text-shadow: none; text-wrap: balance; overflow-wrap: anywhere; }
+/* WAKA's box is mostly its light: only the body has room here. */
+.waka-line-waka { position: relative; width: 100%; height: calc(var(--sp-56) + var(--sp-12)); margin-top: var(--sp-4); }
+.waka-line-waka > .waka-companion { position: absolute; left: 50%; top: 56%; margin: 0; translate: -50% -50%; }
+.waka-line-theirs { flex: none; display: flex; flex-direction: column; gap: var(--sp-12); width: min(360px, 100%); margin-top: var(--sp-16); }
+.waka-line-theirs > :is(.waka-line-title, .waka-line-common) { padding: 0; }
+.waka-line-common { margin: 0; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; line-height: 1.5; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.waka-line-column { display: flex; flex-direction: column; gap: var(--sp-12); width: 100%; }
+.waka-line-column.waka-line-field { width: min(34ch, 100%); margin: auto; }
+.waka-line-column > [data-against] { margin-top: var(--sp-16); padding: 0; }
+.waka-line-froms { display: flex; flex-direction: column; gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
+/* Past thoughts have a list of their own rows (`PastThoughts`): the words on the night. */
 .waka-line-from { display: grid; justify-items: center; gap: var(--sp-4); max-width: 100%; min-height: var(--sp-44); margin: 0; padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--sp-14); background: none; color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-page-body); line-height: 1.55; text-align: center; cursor: pointer; transition: color 160ms var(--ease); }
 .waka-line-from:hover { color: var(--ink); }
 .waka-line-from:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
-.waka-line-from > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-wrap: balance; }
-.waka-line-asked { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); max-width: 100%; text-align: center; }
+/* ONE OF THEIRS: its day, the mark of what opens, its words. Whole to a press. */
+.waka-line-theirs .waka-line-from { box-sizing: border-box; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; justify-items: start; gap: var(--sp-4) 0; width: 100%; padding: var(--save-card-pad); border-radius: var(--save-card-r); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); font-size: var(--t-body); line-height: 1.5; text-align: start; transition: background-color 160ms var(--ease-settle); }
+.waka-line-theirs .waka-line-from:disabled { cursor: default; }
+.waka-line-theirs .waka-line-from:active:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.waka-line-theirs .waka-line-from > .waka-line-day { grid-area: 1 / 2; }
+.waka-line-opens { grid-area: 1 / 3; align-self: center; width: var(--sp-16); height: var(--sp-16); color: var(--ink-label); }
+.waka-line-words { grid-area: 2 / 2 / auto / 4; display: flex; align-items: baseline; gap: var(--sp-6); min-width: 0; }
+.waka-line-kind { flex: none; align-self: center; width: var(--sp-16); height: var(--sp-16); color: var(--ink-soft); }
+.waka-line-words > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
+/* No day on it (the week's own page): its words stand on the first row. */
+.waka-line-from:not(:has(> .waka-line-day)) .waka-line-words { grid-area: 1 / 2; }
+[data-of="1"] .waka-line-words > .jar-char-bubble-close-to-words { -webkit-line-clamp: 8; line-clamp: 8; }
+[data-of="2"] .waka-line-words > .jar-char-bubble-close-to-words { -webkit-line-clamp: 5; line-clamp: 5; }
+/* Where what they share is lit, the rest steps back and is still read; where nothing is, every word is whole. */
+.waka-line-froms[data-lights] .waka-line-words { color: var(--ink-soft); }
+/* A PICTURE IS A SMALL SQUARE beside its day, whatever its shape: across the card it was cut through a line of its own
+   words, and a white one glared (2026-12-30). A press shows the whole of it. */
+.waka-line-theirs .waka-line-from > .waka-saved-photo.waka-line-photo { grid-area: 1 / 1 / 3 / 2; position: relative; display: grid; place-items: center; width: var(--sp-56); height: var(--sp-56); margin: 0 var(--sp-12) 0 0; border-radius: var(--sp-12); overflow: hidden; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.waka-line-theirs .waka-line-photo > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
+.waka-line-from[data-photo] { grid-template-rows: auto 1fr; }
+/* What was not saved stands on the night: a question WAKA once asked. */
+.waka-line-asked { display: grid; justify-items: center; gap: var(--sp-4); text-align: center; }
 .waka-line-asked > q { quotes: none; color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.55; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-line-day { display: inline-flex; align-items: center; color: var(--ink-label); font-size: var(--t-meta); line-height: 1.4; }
 .waka-line-day > svg { width: var(--sp-12); height: var(--sp-12); opacity: 0.7; }
-.waka-saved-photo.waka-line-photo { position: relative; display: block; width: auto; height: auto; min-width: var(--sp-72); min-height: var(--sp-72); border-radius: var(--save-card-r); overflow: hidden; background: none; }
-.waka-line-photo > img { display: block; width: auto; height: auto; max-width: min(240px, 100%); max-height: 150px; margin: auto; }
+.waka-past-moved .waka-saved-photo.waka-line-photo { position: relative; display: block; width: auto; min-width: var(--sp-72); border-radius: var(--save-card-r); overflow: hidden; background: none; }
+.waka-past-moved .waka-line-photo > img { display: block; width: auto; max-width: min(240px, 100%); margin: auto; }
+.waka-past-moved .waka-line-from > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-wrap: balance; }
 .waka-line-light { flex: none; width: var(--sp-56); height: var(--sp-56); margin: calc(var(--sp-4) * -1) 0; border-radius: 50%; background: radial-gradient(closest-side, var(--ink) 0 9%, color-mix(in srgb, var(--moon-warm) 34%, transparent) 15%, color-mix(in srgb, var(--moon-warm) 11%, transparent) 46%, transparent); }
 .waka-line-stem { flex: none; width: 1px; height: var(--sp-40); margin: var(--sp-16) 0; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--moon-warm) 62%, transparent)); }
-.waka-line-said { max-width: 100%; margin: 0; color: var(--moon-warm); font-family: var(--waka-face); font-size: var(--t-read); font-weight: 400; line-height: 1.55; text-shadow: var(--glow-lit); text-wrap: balance; overflow-wrap: anywhere; }
-.waka-line-old { max-width: 100%; margin-bottom: var(--sp-12); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-line-asks { flex: none; display: grid; justify-items: center; gap: var(--sp-4); padding: var(--sp-12) 0; }
-/* WHAT IS ASKED STANDS WITH THE WORDS IT IS ABOUT (2026-12-30), a clear night over the bar: against the bar it was a
-   second row of presses. MEASURED at 390x844 and 320x568. Where one press brings another inspiration it keeps its
-   place instead, so the next press is under the same thumb. */
+/* WHAT IS ASKED STANDS WITH WHAT IT IS ABOUT (2026-12-30), a clear night over the bar. Where one press brings
+   another inspiration it keeps its place instead, so the next press is under the same thumb. */
 .waka-over--line > .waka-line-asks { padding-bottom: var(--sp-24); }
-.waka-over--line:not([data-turned]):not(:has([data-beside])):has(> .waka-line-asks) > .waka-line-body { flex: 0 1 auto; margin-top: auto; }
-.waka-over--line:not([data-turned]):not(:has([data-beside])):has(> .waka-line-asks) > .waka-line-made { margin-bottom: 0; }
-.waka-over--line:not([data-turned]):not(:has([data-beside])) > .waka-line-asks { margin-bottom: auto; }
+.waka-over--line:has(> .waka-line-asks) > .waka-line-page { margin-bottom: 0; }
+.waka-over--line > .waka-line-asks { margin-bottom: auto; }
+.waka-over--line:is([data-turned], :has([data-beside])) > .waka-line-page { flex: 1 1 auto; margin: 0; }
+/* MEASURED at 1440x800: beside each other, these margins put the two at different heights. */
+@media (max-width: 599px), (max-width: 899px) and (min-height: 501px) {
+  .waka-over--line:is([data-turned], :has([data-beside])) > .waka-line-page > :first-child { margin-top: auto; }
+  .waka-over--line:is([data-turned], :has([data-beside])) > .waka-line-page > :last-child { margin-bottom: auto; }
+}
+.waka-over--line:is([data-turned], :has([data-beside])) > .waka-line-asks { margin-bottom: 0; }
 /* The pill every answer to WAKA is (`.jar-char-bubble-act`): 44 to a thumb, 36 drawn. */
 .waka-line-ask { position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; max-width: 100%; min-height: var(--bubble-act-h); margin: 0; padding: var(--sp-4) var(--sp-16); border: 0 solid transparent; border-block-width: var(--sp-4); border-radius: calc(var(--bubble-act-h) / 2); background: none; background-clip: padding-box; color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-act); line-height: 1.4; text-align: center; text-wrap: balance; cursor: pointer; }
 .waka-line-ask::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--ask-ring); pointer-events: none; }
@@ -9514,37 +9569,59 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-share.waka-line-share { position: fixed; z-index: 66; top: var(--sp-16); right: var(--back-edge); }
   .waka-line-share:has(+ .waka-line-more) { right: calc(var(--back-edge) + var(--sp-44) + var(--sp-8)); }
 }
-/* Opened, the light comes to stand between them and their shared words light,
-   then what it made of them: once, because they asked to see it. */
-.waka-over--line[data-arrives] .waka-line-light { animation: waka-line-comes 700ms 200ms var(--ease) backwards; }
-.waka-over--line[data-arrives] .waka-lit { animation: waka-line-lights 600ms 500ms var(--ease) backwards; }
-.waka-over--line[data-arrives] .waka-line-stem { transform-origin: top; animation: waka-line-down 400ms 700ms var(--ease) backwards; }
-.waka-over--line[data-arrives] .waka-line-said { animation: waka-line-comes 600ms 900ms var(--ease) backwards; }
-/* Another one put beside it (`line-turn.ts`): the same light between them and
-   what it made of them, sooner, for these two. */
-.waka-over--line[data-turned] .waka-line-light { animation: waka-line-comes 400ms 260ms var(--ease) backwards; }
-.waka-over--line[data-turned] .waka-lit { animation: waka-line-lights 400ms 420ms var(--ease) backwards; }
+/* THE THOUGHT, THEN THEIRS (`bubble-comes-along.ts`): home's bubble goes to its place, WAKA is under it, what they
+   have in common, then each, and last their words light. Once, because they asked to see it. */
+/* The page itself does not fade in then: the bubble is there from the first frame, in home's place. */
+.waka-page > .waka-over.waka-over--line[data-comes][data-motion="modal"]:not([data-leaving]) { animation: none; }
+.waka-over--line[data-comes] > .chat-bar { animation: waka-line-comes 260ms var(--ease-settle) backwards; }
+.waka-over--line[data-arrives] .waka-line-theirs { animation: waka-line-comes 360ms 120ms var(--ease-settle) backwards; }
+.waka-over--line[data-comes] .waka-line-theirs { animation-delay: 560ms; }
+.waka-over--line[data-comes] .waka-line-asks { animation: waka-line-comes 360ms 560ms var(--ease-settle) backwards; }
+.waka-over--line[data-arrives] .waka-lit { animation: waka-line-lights 600ms 700ms var(--ease-settle) backwards; }
+.waka-over--line[data-comes] .waka-lit { animation-delay: 1000ms; }
+/* Another one put beside it (`line-turn.ts`): what is said of these two, sooner. */
+.waka-over--line[data-turned] .waka-lit { animation: waka-line-lights 400ms 420ms var(--ease-settle) backwards; }
 .waka-over--line[data-turned] > [data-leaving] .waka-lit { animation: none; }
-.waka-over--line[data-turned] .waka-line-stem { transform-origin: top; animation: waka-line-down 260ms 480ms var(--ease) backwards; }
-.waka-over--line[data-turned] .waka-line-said { animation: waka-line-comes 400ms 560ms var(--ease) backwards; }
+.waka-over--line[data-turned] .waka-line-said { animation: waka-line-comes 400ms 200ms var(--ease-settle) backwards; }
 @keyframes waka-line-comes { from { opacity: 0; } }
 @keyframes waka-line-lights { from { color: inherit; text-shadow: none; } }
-@keyframes waka-line-down { from { transform: scaleY(0); } }
-@media (prefers-reduced-motion: reduce) { .waka-over--line[data-arrives] :is(.waka-line-light, .waka-lit, .waka-line-stem, .waka-line-said) { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .waka-over--line[data-turned] :is(.waka-line-light, .waka-lit, .waka-line-stem, .waka-line-said) { animation: none; } }
-/* TWO ARE SEEN TOGETHER ON A SHORT PHONE. MEASURED at 320x568 and 390x664 (390x844 is
-   untouched): beside a photo the one that stays was wholly under the fold. The
-   photo, the light and the line down give the room; their words do not. */
+@media (prefers-reduced-motion: reduce) { .waka-over--line :is(.chat-bar, .waka-line-theirs, .waka-line-asks, .waka-lit, .waka-line-said) { animation: none; } }
+/* THE THOUGHT ON THE LEFT, THEIRS ON THE RIGHT, LEVEL. MEASURED at 1728x993: one column of 324 stood in 1,400 of night.
+   MEASURED at 844x390 too: one under another, theirs were under the fold. */
+@media (min-width: 900px), (min-width: 600px) and (max-height: 500px) {
+  .waka-page > .waka-over.waka-over--line:has(> .waka-line-page) { width: min(1080px, 100%); }
+  .waka-line-page:not([data-alone]):has(> .waka-line-says) { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 480px); justify-content: center; gap: clamp(var(--sp-24), 6vw, 96px); align-items: center; margin: 0; padding: var(--sp-72) 0; overflow: hidden; mask-image: none; }
+  .waka-line-page:not([data-alone]) > .waka-line-says { width: 100%; justify-self: center; }
+  .waka-line-page:not([data-alone]) > .waka-line-theirs { width: 100%; max-height: 100%; min-height: 0; margin: 0; }
+  .waka-line-page:not([data-alone]) .waka-line-body { min-height: 0; margin-block: calc(var(--sp-12) * -1); padding-block: var(--sp-12); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-12), var(--ink) calc(100% - var(--sp-12)), transparent); }
+  .waka-line-page:not([data-alone]) :is(.waka-line-common, .waka-line-title) { padding-inline: var(--save-card-pad-x); text-align: start; }
+  .waka-line-page:not([data-alone]) .waka-line-asked { justify-items: start; padding-inline: var(--save-card-pad-x); text-align: start; }
+  .waka-line-says > .waka-line-asks { margin-top: var(--sp-16); }
+}
+/* MEASURED at 1728x993, 1440x800 and 1000x575: at a phone's measure theirs were small in the night. The words are the same size. */
+@media (min-width: 900px) and (min-height: 501px) {
+  .waka-line-page:not([data-alone]) .waka-line-froms { gap: var(--sp-12); }
+  .waka-line-page:not([data-alone]) .waka-line-from { padding: var(--sp-16) var(--sp-20); }
+  .waka-line-page:not([data-alone]) .waka-line-theirs :is(.waka-line-common, .waka-line-title, .waka-line-asked) { padding-inline: var(--sp-20); }
+}
+/* MEASURED at 844x390: with the laptop's room over and under, three of them had 90px. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .waka-line-page:not([data-alone]):has(> .waka-line-says) { padding-block: var(--sp-12) var(--sp-8); }
+}
+/* MEASURED at 320x568: the third of theirs began under the edge, and nothing said that it was there. */
+@media (max-height: 600px) and (max-width: 599px) {
+  .waka-line-page.waka-line-page { padding-top: calc(var(--sp-12) + env(safe-area-inset-top)); padding-bottom: var(--sp-6); mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-8), var(--ink) calc(100% - var(--sp-12)), transparent); }
+  .waka-line-waka { height: var(--sp-56); margin-top: 0; }
+  .waka-line-theirs.waka-line-theirs { gap: var(--sp-6); margin-top: var(--sp-4); }
+  .waka-line-theirs .waka-line-froms { gap: var(--sp-6); }
+  .waka-over--line.waka-over--line > .waka-line-asks { padding: var(--sp-4) 0 var(--sp-8); }
+}
+/* MEASURED at 320x568 and 390x664: three of theirs, the thought and the way on together. */
 @media (max-height: 700px) and (max-width: 599px) {
-  .waka-over--line[data-pair] { --pair-h: clamp(var(--sp-72), 100dvh - 568px, 150px); }
-  .waka-over--line[data-pair] .waka-line-column { padding: var(--sp-8) 0; }
-  .waka-over--line[data-pair] .waka-line-photo > img { max-height: var(--pair-h); }
-  .waka-over--line[data-pair] .waka-line-column .waka-saved-photo.waka-line-photo:has(> .waka-photo-instead) { min-height: var(--pair-h); }
-  .waka-over--line[data-pair] .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: calc(var(--sp-6) * -1) 0; }
-  .waka-over--line[data-pair] .waka-line-from { gap: 0; padding-block: var(--sp-4); }
-  .waka-over--line[data-pair] .waka-line-stem { height: var(--sp-16); margin: 0 0 var(--sp-8); }
-  .waka-over--line[data-pair] .waka-line-made { padding-bottom: var(--sp-8); }
-  .waka-over--line[data-pair] .waka-line-asks { padding: var(--sp-4) 0; }
+  .waka-line-theirs { gap: var(--sp-8); margin-top: var(--sp-8); }
+  .waka-line-theirs .waka-line-from { padding-block: var(--sp-10); gap: var(--sp-2) 0; }
+  [data-of="3"] .waka-line-words > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
+  .waka-over--line > .waka-line-asks { padding: var(--sp-8) 0 var(--sp-12); }
 }
 
 /* SOMEBODY WHO ANSWERS (`SomebodyThere`, 2026-12-29): the middle of an empty page. */
@@ -9582,25 +9659,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-past-said { font-size: var(--t-read); line-height: 1.5; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-past-one[data-now] .waka-past-said { color: var(--moon-warm); font-size: var(--t-bubble-reading); text-shadow: var(--glow-lit); }
 .waka-past-says { flex: none; display: grid; justify-items: center; margin: var(--sp-40) 0 0; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); text-align: center; }
-/* MEASURED at 844x390 (390x664 upright is untouched): two stand side by side
-   with the light between them, so all of it is seen at once. */
+/* MEASURED at 844x390: Past thoughts and somebody who answers have little height there. */
 @media (max-height: 500px) and (min-width: 600px) {
-  .waka-line-title { padding-top: var(--sp-10); }
-  .waka-line-column { width: 100%; padding: var(--sp-12) 0; }
-  .waka-line-froms { display: flex; align-items: center; justify-content: center; gap: var(--sp-8); width: 100%; margin: 0; padding: 0; }
-  .waka-line-froms > li:not(.waka-line-light) { flex: 0 1 26ch; }
-  .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: 0; }
-  /* MEASURED at 844x390 and 667x375: three stand side by side and all are seen at once;
-     five were two characters wide. Four or more stand one under another, and scroll.
-     Under a principle there is less room, so they start on one line. */
-  .waka-over--line[data-first] .waka-line-froms { align-items: flex-start; }
-  .waka-over--line[data-first] .waka-line-froms > .waka-line-light { align-self: center; }
-  .waka-over--line .waka-line-froms:has(> li:nth-child(6)) { flex-direction: column; align-items: center; gap: 0; }
-  .waka-line-froms:has(> li:nth-child(6)) > li:not(.waka-line-light) { flex: none; max-width: min(56ch, 100%); }
-  .waka-line-from > .jar-char-bubble-close-to-words { -webkit-line-clamp: 3; line-clamp: 3; }
+  .waka-over--line > .waka-line-title { padding-top: var(--sp-10); }
+  .waka-past-moved .waka-line-from > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { -webkit-line-clamp: 3; line-clamp: 3; }
   .waka-line-stem { height: var(--sp-16); margin: var(--sp-6) 0; }
-  .waka-line-made { width: 100%; padding-bottom: var(--sp-8); }
-  .waka-line-asks { display: flex; justify-content: center; align-items: center; padding: var(--sp-4) 0; }
+  .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: 0; }
 }
 /* A LIT WORD IS LIGHT (2026-12-28). The page is dark, so light ink is what it
    is anywhere; only in WAKA's pale bubble is it the dark ink. The other way
@@ -9794,6 +9858,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-voice .waka-voice-press:hover svg,
   .waka-line-more > .waka-home-bar-round:hover svg { filter: var(--glow-glyph-lit); }
   .waka-line-ask:hover:not(:disabled) { background: var(--save-card-fill); }
+  .waka-line-theirs .waka-line-from:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
   /* Two answers side by side, the first already in full ink: the other
      steps back, as it does when the bubble is pulled toward one. */
   :has(> .jar-pick-act:hover:not(:disabled)) > .jar-pick-act:not(:hover) { opacity: 0.45; }
@@ -9887,14 +9952,20 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-mouth[data-larger] .waka-pair-pick .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
 }
 .jar-mouth[data-larger] .jar-char-bubble:not([data-opened]) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); }
-/* MEASURED at 195x332: the page's parts were 4px taller than the window, and the bar under them went over its foot. */
-@media (max-width: 319px) {
-  .waka-over--line:has(> .waka-line-made) > .waka-line-body { flex-shrink: 999; min-height: var(--sp-72); }
-  .waka-over--line > .waka-line-made { flex-shrink: 1; padding-bottom: 0; }
-  .waka-over--line > .waka-line-made > .waka-line-stem { height: var(--sp-8); margin: var(--sp-4) 0; }
-  .waka-over--line > .waka-line-asks { padding: var(--sp-6) 0; }
+/* MEASURED at 844x390 with the text at 200%: on a phone on its side the corners are not over the bubble, and keeping
+   clear of them left a thought one line of its three. The words have the room there first, and then the air over them. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .jar-mouth[data-larger] .jar-char-bubble:not([data-opened]) { padding-top: var(--sp-6); }
+  .jar-mouth[data-larger] .jar-char-bubble::before { flex-shrink: 99; }
 }
-
+/* MEASURED at 320x568 with the text at 200%: a press that did not go took three lines and ran 20px out of the bubble,
+   and what their words win over was asked in half a line. */
+.jar-mouth[data-larger] .waka-ask-failed { --ask-failed: 17px; font-size: var(--ask-failed); flex: none; line-height: 1.25; }
+.jar-mouth[data-larger] .waka-ask-over { flex: none; }
+.jar-mouth[data-larger] .waka-ask-over::placeholder { --ask-over: 0.56em; font-size: var(--ask-over); }
+/* MEASURED at 320x568: a long line behind the first stood 26px over the way to settings. Only the first line had its
+   place kept; on a phone, where the bubble is as wide as the page, every one ends under the corners and scrolls. */
+@media (max-width: 599px) { :where(.jar-mouth) .jar-char-bubble:where(:not([data-opened], .jar-char-bubble--reading, :has(.waka-pair-pick), :has(> .waka-said-whole))) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); } }
 /* ═══ TOGETHER & SHARED LISTS (goal `broadcast-lists`) ════════════════════ */
 .waka-door-dot {
   display: inline-block; flex: none; width: var(--sp-6); height: var(--sp-6); margin-inline-start: var(--sp-6);
@@ -10734,6 +10805,41 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   letter-spacing: 0.07em;
   color: var(--adm-ink-soft);
 }
+.waka-adm-todo { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-8); }
+.waka-adm-todo-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4) var(--sp-12); min-height: var(--sp-44); box-sizing: border-box; padding: var(--sp-10) var(--sp-16); border: 1px solid var(--adm-border); border-radius: var(--sp-12); background: var(--adm-card); color: var(--adm-ink); font-size: var(--t-ui); text-decoration: none; overflow-wrap: anywhere; }
+.waka-adm-todo-row:focus-visible { outline: 2px solid var(--adm-blue); outline-offset: 2px; }
+.waka-adm-card-aside { display: inline-flex; align-items: center; gap: var(--sp-6); margin-inline-start: auto; }
+/* It stands in the line of the card's title and adds no height to it. */
+.waka-adm-query-open { margin-block: calc(-1 * var(--sp-8)); margin-inline: auto calc(-1 * var(--sp-10)); padding-inline: var(--sp-10); }
+.waka-adm-card-aside > .waka-adm-query-open, .waka-adm-actions > .waka-adm-query-open { margin-inline-start: 0; }
+.waka-adm-query-veil { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: var(--sp-16); background: color-mix(in srgb, var(--adm-bg) 72%, transparent); }
+.waka-adm-query {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--adm-border-strong);
+  border-radius: var(--sp-16);
+  background: var(--adm-card);
+  color: var(--adm-ink);
+  font-family: var(--waka-face);
+  outline: none;
+}
+/* THE WAY OUT IS IN THE CARD, not at the window's edge: the page it lies on is
+   still seen around it, and a "<" out there would read as that page's. */
+.waka-adm-query.waka-adm-query.waka-adm-query.waka-adm-query { padding-bottom: 0; }
+.waka-adm-query-head { border-bottom: 1px solid var(--adm-border); }
+.waka-adm-query-head .waka-surface-foot.waka-surface-foot { position: absolute; inset: 0 auto 0 var(--sp-4); align-items: center; }
+.waka-adm-query-head .waka-surface-foot.waka-surface-foot::before { content: none; }
+.waka-adm-query-head .waka-surface-foot > .waka-bar-line { width: auto; height: var(--sp-44); }
+.waka-adm-query-head .waka-surface-foot > .waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back) { position: static; width: var(--sp-44); height: var(--sp-44); background: none; }
+.waka-adm-query-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: var(--sp-12); padding: var(--sp-16) var(--sp-20) var(--sp-20); font-size: var(--t-ui); line-height: 1.55; color: var(--adm-ink-soft); }
+.waka-adm-query-body p { margin: 0; text-wrap: pretty; }
+.waka-adm-query-sql { display: grid; gap: var(--sp-8); min-width: 0; }
+.waka-adm-query-sql .waka-session-command { margin: 0; border-color: var(--adm-border); background: var(--adm-card-elev); min-width: 0; }
+.waka-adm-query-sql .waka-mcp-commands { max-height: 320px; overflow: auto; margin-bottom: 0; font-size: var(--t-meta); line-height: 1.5; white-space: pre; overflow-wrap: normal; }
 .waka-adm-card-meta {
   font-size: var(--t-meta);
   color: var(--adm-muted);
@@ -11125,6 +11231,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   background: color-mix(in srgb, var(--adm-blue) 14%, transparent);
   color: var(--adm-blue);
 }
+.waka-adm-chip--violet {
+  border-color: color-mix(in srgb, var(--adm-violet) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 14%, transparent);
+  color: var(--adm-violet);
+}
 .waka-adm-toolbar {
   display: flex;
   align-items: center;
@@ -11400,6 +11511,189 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-size: var(--t-meta);
   font-weight: 500;
 }
+.waka-adm-extract {
+  display: grid;
+  gap: var(--sp-12);
+}
+.waka-adm-extract-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-extract-clear {
+  all: unset;
+  cursor: pointer;
+  margin-inline-start: var(--sp-4);
+  padding: 0 var(--sp-4);
+  color: inherit;
+  font-size: var(--t-ui);
+  line-height: 1;
+}
+.waka-adm-extract-opts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  gap: var(--sp-12);
+  align-items: end;
+}
+.waka-adm-extract-error {
+  margin: 0;
+  color: var(--adm-rose);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+}
+.waka-adm-extract-ready {
+  display: grid;
+  gap: var(--sp-10);
+  padding: var(--sp-14) var(--sp-16);
+  border-radius: var(--sp-12);
+  border: 1px solid color-mix(in srgb, var(--adm-violet) 38%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 10%, var(--adm-card-elev));
+}
+.waka-adm-origin { display: grid; gap: var(--sp-8); padding: var(--sp-10) var(--sp-12); border-radius: var(--sp-10); background: var(--adm-card-elev); font-size: var(--t-meta); line-height: 1.5; color: var(--adm-muted); }
+.waka-adm-origin--look { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--adm-amber) 45%, transparent); }
+.waka-adm-origin-said { margin: 0; overflow-wrap: anywhere; }
+.waka-adm-origin-who { margin-right: var(--sp-8); color: var(--adm-ink); }
+.waka-adm-origin-look { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); color: var(--adm-amber); font-size: var(--t-meta); }
+/* Good cards that were not chosen, one press from the list. */
+.waka-adm-spare { display: grid; gap: var(--sp-8); }
+.waka-adm-spare h3 { margin: 0; }
+.waka-adm-spare ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-8); }
+.waka-adm-spare li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-10) var(--sp-12); border-radius: var(--sp-10); background: var(--adm-card-elev); color: var(--adm-ink); font-size: var(--t-ui); line-height: 1.5; overflow-wrap: anywhere; }
+.waka-adm-spare li span { min-width: 0; }
+.waka-adm-spare li button { flex: none; }
+.waka-adm-extract-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-14);
+  border-radius: var(--sp-12);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+}
+.waka-adm-tiro-panel {
+  display: grid;
+  gap: var(--sp-10);
+  padding: var(--sp-12);
+  border-radius: var(--sp-12);
+  border: 1px solid color-mix(in srgb, var(--adm-violet) 32%, var(--adm-border));
+  background: var(--adm-card-elev);
+}
+.waka-adm-extract-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-8);
+}
+.waka-adm-extract-source-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-8);
+  padding: var(--sp-10) var(--sp-14);
+  border-radius: var(--sp-10);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  color: var(--adm-ink-soft);
+  font: inherit;
+  font-size: var(--t-ui);
+  font-weight: 500;
+  cursor: pointer;
+}
+.waka-adm-extract-source-btn--tiro {
+  border-color: color-mix(in srgb, var(--adm-violet) 50%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 14%, var(--adm-card));
+  color: var(--adm-ink);
+}
+.waka-adm-extract-source-btn--file {
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 12%, var(--adm-card));
+  color: var(--adm-ink);
+}
+.waka-adm-tiro-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-top-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-ws {
+  width: auto;
+  min-width: 160px;
+}
+.waka-adm-tiro-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-6);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.waka-adm-tiro-row {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--sp-10);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  color: var(--adm-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.waka-adm-tiro-row--selected {
+  border-color: color-mix(in srgb, var(--adm-violet) 50%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 12%, var(--adm-card));
+}
+.waka-adm-tiro-row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-ui);
+}
+.waka-adm-tiro-row-right {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-row-meta {
+  flex: none;
+  font-size: var(--t-meta);
+  color: var(--adm-muted);
+  white-space: nowrap;
+}
+.waka-adm-tiro-empty {
+  display: grid;
+  gap: var(--sp-6);
+  padding: var(--sp-12);
+  border-radius: var(--sp-10);
+  border: 1px dashed var(--adm-border);
+}
+.waka-adm-tiro-err {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
 .waka-adm-send-card-row {
   display: grid;
   gap: var(--sp-10);
@@ -11593,6 +11887,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   padding: 0;
   list-style: none;
   display: grid;
+  /* As wide as the list, not as the longest card: the "…" is then on the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-6);
   max-height: 220px;
   overflow-y: auto;
@@ -11618,6 +11914,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   background: color-mix(in srgb, var(--adm-blue) 12%, var(--adm-card));
   color: var(--adm-ink);
 }
+.waka-adm-phone-outline .waka-adm-send-card-num { flex: none; }
 .waka-adm-phone-outline-text {
   min-width: 0;
   overflow: hidden;
@@ -11634,14 +11931,32 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   .waka-adm-bucket:hover { border-color: color-mix(in srgb, var(--adm-blue) 36%, transparent); }
   .waka-adm-chip:hover { color: var(--adm-ink); border-color: var(--adm-border-strong); }
   .waka-adm-send-cohort:hover { border-color: var(--adm-border-strong); }
+  .waka-adm-tiro-row:hover { border-color: color-mix(in srgb, var(--adm-violet) 45%, transparent); background: color-mix(in srgb, var(--adm-violet) 10%, var(--adm-card)); }
+  .waka-adm-extract-source-btn:hover { border-color: var(--adm-border-strong); color: var(--adm-ink); }
   .waka-adm-phone-outline-btn:hover { border-color: var(--adm-border-strong); color: var(--adm-ink); }
 }
 /* MEASURED at 960x800: the 248px admin left rail and two-column split stack cleanly below 1024px. */
 @media (max-width: 1024px) {
   .waka-adm-shell { grid-template-columns: minmax(0, 1fr); }
   .waka-adm-rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
-  .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split, .waka-adm-send-cohorts { grid-template-columns: minmax(0, 1fr); }
+  .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split, .waka-adm-send-cohorts, .waka-adm-extract-opts { grid-template-columns: minmax(0, 1fr); }
   .waka-adm-phone-wrap { position: static; }
+  /* One under the other, who is in it comes before who could be. */
+  .waka-adm-pane--roster { order: -1; }
+}
+/* MEASURED at 390x844: a layer's name, bar and count need 364px and the card gives 316, so the count was cut off. The bar takes its own line. */
+@media (max-width: 640px) {
+  .waka-adm-layer-row, .waka-adm-funnel-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--sp-6); }
+  .waka-adm-layer-row > :nth-child(2), .waka-adm-funnel-row > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  /* A recording's title and what is said of it, one over the other. */
+  .waka-adm-tiro-list { grid-template-columns: minmax(0, 1fr); }
+  .waka-adm-tiro-row { flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); }
+  .waka-adm-tiro-row-title { flex: 1 1 100%; text-align: left; }
+  .waka-adm-tiro-row-right { flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; }
+  /* A thumb presses the row. Dragging and Shift are a mouse's and a keyboard's. */
+  .waka-adm-by-mouse, .waka-adm-grip { display: none; }
+  .waka-adm-user-row { grid-template-columns: var(--sp-20) var(--sp-32) minmax(0, 1fr); }
+  .waka-adm-user-row > .waka-adm-tags { grid-column: 3; justify-content: flex-start; max-width: none; }
 }
 
 /* WAKA'S SECRET (`SecretStage`): while it is a shape its bubble is out of the way, and the one act stands over the bar. */

@@ -74,7 +74,7 @@ export function ConsolePeople({
           <p className="waka-cohort-saver" data-nobody>
             {say("consolePeopleNone")}
           </p>
-          <JoinLink joinCode={roster.joinCode} locale={locale} />
+          <JoinLink cohortId={cohortId} joinCode={roster.joinCode} joinOpen={roster.joinOpen} locale={locale} />
         </section>
       ) : (
         <section className="waka-console-part" data-roster>

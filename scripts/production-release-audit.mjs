@@ -76,6 +76,10 @@ export function auditProductionRelease({outputs,expected,read}){
   checks[role+'VaultPreserved']=env.WAKA_VAULT_BUCKET===expected.vault;
   checks[role+(role==='api'?'NewHumanEnrollmentEnabled':'NewHumanEnrollmentOff')]=role==='api'?env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2==='1':env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2===undefined;
   checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks[role+'Identity']===true&&checks[role+'StageProduction']===true;
+  if(role!=='api'){
+   const noTiroSecret=['TIRO_API_KEY','SST_RESOURCE_TiroApiKey'].every(key=>env[key]===undefined);
+   checks.tiroSecretIsolated=(checks.tiroSecretIsolated??true)&&noTiroSecret;
+  }
  }
  const a=environments.api??{};
  /* No proxy hop count in production yet: the Function URL is public, so the
@@ -115,6 +119,7 @@ export function auditProductionRelease({outputs,expected,read}){
    checks.cleanupRegionMatches=env.ATTACHMENTS_REGION==='us-west-2';
    checks.cleanupNoSignupSecrets=['WAKA_TURNSTILE_SECRET','WAKA_TURNSTILE_SITE_KEY','WAKA_SIGNUP_ADMISSION','SST_RESOURCE_TurnstileSecret'].every(key=>env[key]===undefined);
    checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks.cleanupNoSignupSecrets;
+   checks.tiroSecretIsolated=checks.tiroSecretIsolated===true&&['TIRO_API_KEY','SST_RESOURCE_TiroApiKey'].every(key=>env[key]===undefined);
    checks.cleanupNoModelKeys=!env.OPENROUTER_API_KEY&&!env.GEMINI_API_KEY&&!env.OPENAI_API_KEY&&!env.ANTHROPIC_API_KEY&&!env.SST_RESOURCE_AnthropicApiKey&&!env.SST_RESOURCE_OpenAiApiKey;
    checks.cleanupIsolated=['cleanupFunctionBinding','cleanupStackIdentity','cleanupTimeout','cleanupDatabaseMatches','cleanupBucketMatches','cleanupRegionMatches','cleanupNoModelKeys','cleanupNoSignupSecrets'].every(key=>checks[key]===true);
   }

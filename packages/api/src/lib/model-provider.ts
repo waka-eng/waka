@@ -25,6 +25,7 @@
  * model.
  */
 
+import type { Named } from "../../../web/src/lib/line-does.js";
 import type { ConversationPerspective, PrincipleType, TopOfMindEntryType } from "../db/index.js";
 import type { SupportedLocale } from "./locales.js";
 import {timeModelProvider} from './performance-stages.js';
@@ -312,6 +313,8 @@ export interface TopOfMindSynthesisEntry {
   belief?: string;
   prompt?: string;
   citedSignalIds: string[];
+  /** What the sentence does, from the fixed list, in its writer's own word (`line-answers.ts`). */
+  does?: Named;
 }
 
 export interface TopOfMindSynthesisResult {
@@ -701,7 +704,9 @@ export interface HunchResult {
   hunch: string;
   inspirationIds: string[];
   /** The other thoughts the same call wrote, each through the same checks, best first. */
-  others?: Array<{ hunch: string; inspirationIds: string[]; belowBar?: boolean }>;
+  others?: Array<{ hunch: string; inspirationIds: string[]; belowBar?: boolean; does?: Named }>;
+  /** What the sentence does, from the fixed list, in its writer's own word (`line-answers.ts`). */
+  does?: Named;
   /** Its own checks marked it under the bar: not said. */
   belowBar?: boolean;
 }
@@ -762,6 +767,8 @@ export interface SaveReactionResult {
   anchor: string;
   /** Ids from `recent` or `echoes` the line notices a connection with; empty when it speaks of the save alone. */
   connectsTo: string[];
+  /** What the sentence does, from the fixed list, in its writer's own word (`line-answers.ts`). */
+  does?: Named;
   /** The readings of WHY this save may have moved them that the model held
       apart: grounded guesses, never shown as such (founder, 2026-12-06). */
   readings?: string[];
@@ -781,7 +788,7 @@ export interface SaveReactionResult {
       any is shown (`save-link.ts`); the model's say-so is never enough. */
   links?: Array<{ to: string; line: string; on?: { own: string; other: string } }>;
   /** The other thoughts the same call wrote; `line` is the best marked. */
-  others?: Array<Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo' | 'next' | 'belowBar' | 'on'>>;
+  others?: Array<Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo' | 'next' | 'belowBar' | 'on' | 'does'>>;
   /** Its own checks marked it under the bar: not said. */
   belowBar?: boolean;
   /** What the person might ask next after `line` (2026-12-28): in the same
@@ -866,6 +873,38 @@ export interface AskedAnswerInput { preferredLocale: 'en-US' | 'ko-KR'; question
 /** Null: it does not answer. */
 export interface AskedAnswerResult { answer: { span: string; sentence: string; next: string | null } | null }
 
+/** Source-agnostic talk/reading extraction into broadcast cards (`broadcast-extraction.ts`). */
+export type BroadcastExtractionLanguage = 'source' | 'ko' | 'en' | 'en_ko';
+/** `voice`: a label that names nobody ("Speaker 2"), kept so two unnamed people are not one. */
+export interface ExtractionPassage { at: number; speaker: string | null; text: string; voice?: string }
+export interface BroadcastExtractionModelInput {
+  passages: ExtractionPassage[];
+  language: BroadcastExtractionLanguage;
+  speaker?: string | null;
+  hint?: string | null;
+  titleHint?: string | null;
+}
+export interface RawExtractedBroadcastCard {
+  kind: 'text' | 'link';
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  at: number;
+  anchor: string;
+  /** The idea in a few words: two cards with one idea are one card. */
+  idea?: string;
+  /** 1 to 5, the model's own judgement. Unsaid counts as 3. */
+  strength?: number;
+}
+export interface BroadcastExtractionModelResult {
+  title: string;
+  intro: string | null;
+  cards: RawExtractedBroadcastCard[];
+  /** Cards in the answer that could not be read. */
+  misshapen?: number;
+}
+
 export interface ModelProvider {
   readonly name: string;
   readonly pinnedModel?: string;
@@ -907,6 +946,11 @@ export interface ModelProvider {
   reviewTopOfMind(input: TopOfMindReviewInput): Promise<TopOfMindReviewResult>;
   /** Optional: a provider without it writes one candidate and no revision. */
   judgeTopOfMindCandidates?(input: TopOfMindJudgeInput): Promise<TopOfMindJudgeResult>;
+  /** Optional: distill a talk transcript or notes into grounded broadcast cards (`broadcast-extraction.ts`). */
+  extractBroadcastCards?(
+    input: BroadcastExtractionModelInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<BroadcastExtractionModelResult>;
 }
 
 let defaultProvider: ModelProvider | null = null;

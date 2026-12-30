@@ -181,7 +181,7 @@ import { settleAfterArrival } from "./arrival";
 import { launchChromium } from "./browser";
 import { saveAnInspiration } from "./keep";
 
-const DEFAULT_BASE = "http://127.0.0.1:3010";
+const DEFAULT_BASE = "http://localhost:3010";
 const PASSWORD = "holds-still-1";
 /** The board's own late re-read after a keep, plus room for the network. */
 const AFTER_THE_ACT_MS = 9_000;

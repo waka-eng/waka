@@ -105,6 +105,7 @@ it('nothing is written until asked; the week read on request, with its saves as 
   expect(cards()).toEqual([]); expect(host.querySelector('.waka-week-says .jar-char-bubble-of')?.textContent, 'its kind is not said').toBe('내 이번 주');
   expect(host.querySelectorAll('.waka-week-says button:not(.jar-char-bubble-door)'), 'an answer stands in the bubble').toHaveLength(0);
   await from();
+  expect(document.querySelector('.waka-line-page .jar-char-bubble-of')?.textContent, 'the bubble lost its kind on its own page').toBe('내 이번 주');
   expect(cards()).toEqual(['밭마다 센서를 달아 당도계 숫자를 모으고 싶다', 'a yield forecast must be simple enough for a farmer']);
   await leave(); expect(cards()).toEqual([]);
   /* the answers stand under WAKA (2026-12-30), and the bubble holds none of them: the yes in full light, the others quiet */

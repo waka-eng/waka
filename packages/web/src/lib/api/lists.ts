@@ -149,12 +149,18 @@ export interface ApiAdminCohort {
   name: string;
   timezone: string;
   joinCode: string;
+  /** Whether the link still lets new people in; left out, it does. */
+  joinOpen?: boolean;
   people: number;
   seated: boolean;
   runs: boolean;
   /** Only for one they run. */
   spent?: ApiProgramSpent | null;
-  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
+  createdAt?: string;
+  /** Lists written for it and not shared yet. */
+  drafts?: number;
+  /** `shared`: a list from this talk has been shared. */
+  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; shared?: boolean }>;
 }
 
 export interface BroadcastToCohortsPayload {
@@ -280,6 +286,11 @@ export async function fetchAdminCohorts(signal?: AbortSignal): Promise<ApiAdminC
   return Array.isArray(body.cohorts) ? body.cohorts : [];
 }
 
+/** Close one program's link, or open the same one again. Everybody in it stays. */
+export async function setAdminJoinLink(groupId: string, open: boolean): Promise<boolean> {
+  return (await putJson<{ joinOpen: boolean }>(apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/join-link`), { open }, "Failed to change the link")).joinOpen;
+}
+
 export async function createAdminCohort(name: string, timezone: string): Promise<ApiAdminCohort> {
   return (
     await postJson<{ cohort: ApiAdminCohort }>(
@@ -290,6 +301,51 @@ export async function createAdminCohort(name: string, timezone: string): Promise
   ).cohort;
 }
 
+export type ApiBroadcastExtractionLanguage = "source" | "ko" | "en" | "en_ko";
+
+/** What a card was made from. For the admin's eyes, never shared or stored. */
+export interface ApiBroadcastCardCheck {
+  quote: string;
+  speaker: string | null;
+  look: Array<"number" | "speaker" | "name" | "alone">;
+}
+
+export interface ApiBroadcastExtractionResult {
+  title: string;
+  intro: string | null;
+  items: ApiBroadcastItemInput[];
+  /** One for each item, in the same order. */
+  checks?: ApiBroadcastCardCheck[];
+  /** Good cards that were not chosen, best first. */
+  spare?: Array<{ item: ApiBroadcastItemInput; check: ApiBroadcastCardCheck }>;
+  leftOut?: { notInTalk: number; repeated: number; unusable: number };
+  /** Parts Tiro would not hand over. */
+  locked?: number;
+  sourceKind: "tiro" | "external";
+}
+
+export interface ApiBroadcastSources {
+  tiro: boolean;
+}
+
+export interface ApiTiroWorkspace {
+  id: string;
+  name: string;
+}
+
+export interface ApiTiroRecording {
+  id: string;
+  title: string;
+  recordedAt: string | null;
+  seconds: number | null;
+}
+
+export interface ApiTiroRecordingPage {
+  workspaceId: string;
+  recordings: ApiTiroRecording[];
+  nextCursor: string | null;
+}
+
 export async function broadcastToAdminCohorts(
   input: BroadcastToCohortsPayload,
 ): Promise<ApiBroadcastToCohortsResult> {
@@ -297,6 +353,72 @@ export async function broadcastToAdminCohorts(
     apiPath("/admin/cohorts/broadcast"),
     input,
     "Failed to share list",
+  );
+}
+
+/** GET /api/admin/cohorts/broadcast/sources — whether Tiro API is connected on this stage. */
+export async function fetchAdminBroadcastSources(signal?: AbortSignal): Promise<ApiBroadcastSources> {
+  try {
+    const body = await getJson<Partial<ApiBroadcastSources>>(
+      apiPath("/admin/cohorts/broadcast/sources"),
+      "Failed to check talk sources",
+      signal,
+    );
+    return { tiro: body.tiro === true };
+  } catch {
+    return { tiro: false };
+  }
+}
+
+/** GET /api/admin/cohorts/broadcast/tiro/workspaces — list connected Tiro workspaces. */
+export async function fetchTiroWorkspaces(signal?: AbortSignal): Promise<ApiTiroWorkspace[]> {
+  const body = await getJson<{ workspaces: ApiTiroWorkspace[] }>(
+    apiPath("/admin/cohorts/broadcast/tiro/workspaces"),
+    "Failed to load Tiro workspaces",
+    signal,
+  );
+  return Array.isArray(body.workspaces) ? body.workspaces : [];
+}
+
+/** GET /api/admin/cohorts/broadcast/tiro/recordings — list recordings in a Tiro workspace. */
+export async function fetchTiroRecordings(
+  input: { workspace?: string; cursor?: string } = {},
+  signal?: AbortSignal,
+): Promise<ApiTiroRecordingPage> {
+  const params = new URLSearchParams();
+  if (input.workspace) params.set("workspace", input.workspace);
+  if (input.cursor) params.set("cursor", input.cursor);
+  const query = params.toString();
+  const path = query
+    ? `/admin/cohorts/broadcast/tiro/recordings?${query}`
+    : "/admin/cohorts/broadcast/tiro/recordings";
+  const body = await getJson<Partial<ApiTiroRecordingPage>>(
+    apiPath(path),
+    "Failed to load Tiro recordings",
+    signal,
+  );
+  return {
+    workspaceId: typeof body.workspaceId === "string" ? body.workspaceId : "",
+    recordings: Array.isArray(body.recordings) ? body.recordings : [],
+    nextCursor: typeof body.nextCursor === "string" && body.nextCursor ? body.nextCursor : null,
+  };
+}
+
+export async function extractAdminBroadcastCards(
+  input: {
+    source:
+      | { kind: "text"; text: string; fileName?: string }
+      | { kind: "tiro"; id: string; title?: string };
+    language: ApiBroadcastExtractionLanguage;
+    speaker?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<ApiBroadcastExtractionResult> {
+  return postJson<ApiBroadcastExtractionResult>(
+    apiPath("/admin/cohorts/broadcast/extract"),
+    input,
+    "Failed to make cards from talk",
+    signal,
   );
 }
 

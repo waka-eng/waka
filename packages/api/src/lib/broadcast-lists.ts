@@ -153,7 +153,7 @@ export const revisionActionSchema = z
   })
   .strict();
 
-const broadcastNewItemSchema = z
+export const broadcastNewItemSchema = z
   .object({
     kind: z.enum(['text', 'link']).default('text'),
     body: z.string().trim().min(1).max(2000),
@@ -1058,7 +1058,7 @@ export interface ListReach {
 export async function countListReach(
   db: Pick<Db, 'select'>,
   listIds: readonly string[],
-  opts?: { before?: Date; floor?: number },
+  opts?: { before?: Date; floor?: number; note?: (id: 'listMembers' | 'listOpens' | 'listSaves' | 'listDismissals', query: { toSQL: () => { sql: string; params: unknown[] } }) => void },
 ): Promise<Map<string, ListReach>> {
   const unfloored = opts?.floor !== undefined && opts.floor <= 0;
   const uniqueIds = [...new Set(listIds)];
@@ -1079,7 +1079,7 @@ export async function countListReach(
 
   const adminEmails = getAdminEmailAllowlist();
 
-  const memberRows = await db
+  const memberRowsAsked = db
     .select({
       groupId: groupMembers.groupId,
       profileId: groupMembers.profileId,
@@ -1096,6 +1096,8 @@ export async function countListReach(
         ? and(inArray(groupMembers.groupId, groupIds), lt(groupMembers.createdAt, opts.before))
         : inArray(groupMembers.groupId, groupIds),
     );
+  opts?.note?.('listMembers', memberRowsAsked);
+  const memberRows = await memberRowsAsked;
 
   const studentsByGroup = new Map<string, Set<string>>();
   for (const row of memberRows) {
@@ -1118,7 +1120,7 @@ export async function countListReach(
     eligibleByList.set(row.id, eligible);
   }
 
-  const readRows = await db
+  const readRowsAsked = db
     .select({ listId: broadcastListReads.listId, profileId: broadcastListReads.profileId })
     .from(broadcastListReads)
     .where(
@@ -1130,6 +1132,8 @@ export async function countListReach(
           )
         : and(inArray(broadcastListReads.listId, uniqueIds), isNotNull(broadcastListReads.firstOpenedAt)),
     );
+  opts?.note?.('listOpens', readRowsAsked);
+  const readRows = await readRowsAsked;
 
   const openedByList = new Map<string, Set<string>>();
   for (const row of readRows) {
@@ -1140,7 +1144,7 @@ export async function countListReach(
     openedByList.set(row.listId, set);
   }
 
-  const saveRows = await db
+  const saveRowsAsked = db
     .select({
       listId: broadcastItems.listId,
       itemId: broadcastItemSaves.itemId,
@@ -1153,6 +1157,8 @@ export async function countListReach(
         ? and(inArray(broadcastItems.listId, uniqueIds), lt(broadcastItemSaves.savedAt, opts.before))
         : inArray(broadcastItems.listId, uniqueIds),
     );
+  opts?.note?.('listSaves', saveRowsAsked);
+  const saveRows = await saveRowsAsked;
 
   const savedByList = new Map<string, Set<string>>();
   const savedByListItem = new Map<string, Map<string, Set<string>>>();
@@ -1174,7 +1180,7 @@ export async function countListReach(
     savedByListItem.set(row.listId, listItemMap);
   }
 
-  const dismissalRows = await db
+  const dismissalRowsAsked = db
     .select({
       listId: broadcastItems.listId,
       profileId: broadcastItemDismissals.profileId,
@@ -1186,6 +1192,8 @@ export async function countListReach(
         ? and(inArray(broadcastItems.listId, uniqueIds), lt(broadcastItemDismissals.dismissedAt, opts.before))
         : inArray(broadcastItems.listId, uniqueIds),
     );
+  opts?.note?.('listDismissals', dismissalRowsAsked);
+  const dismissalRows = await dismissalRowsAsked;
 
   for (const row of dismissalRows) {
     const eligible = eligibleByList.get(row.listId);

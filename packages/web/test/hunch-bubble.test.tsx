@@ -203,13 +203,16 @@ it('does not swap a guess being read for a newer one', async () => {
   await settle(1000); await settle(1000);
   expect(vi.mocked(fetchHunch).mock.calls.length, 'nothing was asked, so this proves nothing').toBeGreaterThan(asked);
   expect(bubble(), 'it changed under them').toContain('Two of your saves are about leaving somewhere');
+  /* a page opened and closed again is no press on (founder, 2026-12-30) */
   await pressHomeBar(world.container, 'New inspiration'); await settle();
   await closeOverlay(world.container); await settle();
+  expect(bubble(), 'closing a page changed it').toContain('Two of your saves are about leaving somewhere');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
   expect(bubble()).toContain('You keep going back to the water');
 });
 
 /* Its page is still looking at it (review, 2026-12-28): the newer one took its place there, and "Not quite" went. */
-it('keeps a guess while its page is open and while it is being corrected, and lets the newer one in once they look away', async () => {
+it('keeps a guess while its page is open and while it is being corrected, and does not put the newer one up to be corrected', async () => {
   world = await mountWorld(FACTS); await settle();
   await pressHomeBar(world.container, 'New inspiration'); await settle();
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;

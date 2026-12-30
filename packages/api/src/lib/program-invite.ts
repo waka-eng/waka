@@ -8,10 +8,10 @@
  *
  * The code is read where the server already keeps the way back: the page an
  * account made with Google or Apple returns to, or the form that sent an email
- * and a password. A made-up code, a code of anything but a program, and any
+ * and a password. A made-up code, a code of anything but a program, a link that was closed, and any
  * code while programs are off are nobody's invitation: the ordinary hour counts.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { groups } from '../db/index.js';
 import { cohortsAvailable } from './cohorts.js';
 import type { getDb } from './db.js';
@@ -26,6 +26,6 @@ export function inviteIn(returnTo: string | null | undefined): string | null {
 export async function programInvitedTo(db: Pick<ReturnType<typeof getDb>, 'select'>, code: string | null | undefined): Promise<string | null> {
   if (!code || holdsNul(code) || !cohortsAvailable()) return null;
   const [group] = await db.select({ id: groups.id }).from(groups)
-    .where(and(eq(groups.joinCode, code.trim().toUpperCase()), eq(groups.kind, 'cohort'))).limit(1);
+    .where(and(eq(groups.joinCode, code.trim().toUpperCase()), eq(groups.kind, 'cohort'), isNull(groups.joinClosedAt))).limit(1);
   return group?.id ?? null;
 }

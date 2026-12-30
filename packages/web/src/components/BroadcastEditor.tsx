@@ -9,11 +9,12 @@ import type { RefObject } from "react";
 
 import type {
   ApiAuthoredBroadcastList,
+  ApiBroadcastCardCheck,
   ApiBroadcastItemInput,
   ApiBroadcastItemKind,
 } from "../lib/api/lists";
 import { parseBulkPaste } from "../lib/broadcast-lists";
-import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
+import { formatMessage, t, type MessageKey, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 
 interface DraftItemRow {
@@ -24,6 +25,8 @@ interface DraftItemRow {
   secondaryText: string;
   attribution: string;
   url: string;
+  /** What WAKA could not settle about a card it made from a talk, until somebody has looked. */
+  look?: ApiBroadcastCardCheck["look"];
 }
 
 export interface BroadcastEditorState {
@@ -173,22 +176,58 @@ export function validateBroadcastItems(
   return { ok: true, items: out };
 }
 
+const LOOK_AT = {
+  number: "adminCardLookNumber", speaker: "adminCardLookSpeaker", name: "adminCardLookName", alone: "adminCardLookAlone",
+} as const satisfies Record<ApiBroadcastCardCheck["look"][number], MessageKey>;
+
+/** Under a card made from a talk: the line it came from, and what to look at before sharing it. */
+function CardOrigin({ locale, origin, look, disabled, onLooked }: {
+  locale: SupportedLocale;
+  origin?: Pick<ApiBroadcastCardCheck, "quote" | "speaker">;
+  look: ApiBroadcastCardCheck["look"];
+  disabled: boolean;
+  onLooked: () => void;
+}): JSX.Element {
+  return (
+    <div className={look.length > 0 ? "waka-adm-origin waka-adm-origin--look" : "waka-adm-origin"} data-card-origin>
+      {origin ? (
+        <p className="waka-adm-origin-said">
+          <span className="waka-adm-origin-who">{origin.speaker ? <span lang={textLang(origin.speaker)}>{origin.speaker}</span> : t(locale, "adminCardFromTalk")}</span>
+          <q lang={textLang(origin.quote)}>{origin.quote}</q>
+        </p>
+      ) : null}
+      {look.length > 0 ? (
+        <div className="waka-adm-origin-look">
+          <span>{look.map((one) => t(locale, LOOK_AT[one])).join(" ")}</span>
+          <button type="button" className="waka-adm-btn waka-adm-btn--sm" data-act="card-looked" disabled={disabled} onClick={onLooked}>
+            {t(locale, "adminCardLooked")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function BroadcastEditor({
   locale,
   editor,
   bulkRaw,
   bulkOpen,
   detailsOpen,
+  extractOpen = false,
   disabled = false,
   studioMode = false,
   hideInlinePreview = false,
   hideTalkPicker = false,
   moments,
   pasteFieldRef,
+  extractPanel = null,
+  origins,
   onChangeEditor,
   onChangeBulkRaw,
   onToggleBulk,
   onToggleDetails,
+  onToggleExtract,
   onApplyBulk,
 }: {
   locale: SupportedLocale;
@@ -196,16 +235,21 @@ export function BroadcastEditor({
   bulkRaw: string;
   bulkOpen: boolean;
   detailsOpen: boolean;
+  extractOpen?: boolean;
   disabled?: boolean;
   studioMode?: boolean;
   hideInlinePreview?: boolean;
   hideTalkPicker?: boolean;
   moments?: Array<{ id: string; title: string }>;
   pasteFieldRef?: RefObject<HTMLTextAreaElement>;
+  extractPanel?: JSX.Element | null;
+  /** The line of the talk each card was made from, by row. Held in memory only. */
+  origins?: ReadonlyMap<string, Pick<ApiBroadcastCardCheck, "quote" | "speaker">>;
   onChangeEditor: (next: BroadcastEditorState) => void;
   onChangeBulkRaw: (next: string) => void;
   onToggleBulk: () => void;
   onToggleDetails: () => void;
+  onToggleExtract?: () => void;
   onApplyBulk: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -319,6 +363,9 @@ export function BroadcastEditor({
             lang={textLang(row.body)}
             onChange={(event) => updateItem(row.key, { body: event.target.value })}
           />
+          {origins?.has(row.key) || row.look?.length ? (
+            <CardOrigin locale={locale} origin={origins?.get(row.key)} look={row.look ?? []} disabled={disabled} onLooked={() => updateItem(row.key, { look: undefined })} />
+          ) : null}
           {row.kind === "link" ? (
             <input
               className={studioMode ? "waka-adm-input" : "field-input"}
@@ -393,15 +440,30 @@ export function BroadcastEditor({
           <div className="waka-adm-send-mode-bar">
             <span className="waka-adm-field-label">{say("adminSendItemsLabel")}</span>
             <div className="waka-adm-chips" role="tablist" aria-label={say("adminSendItemsLabel")}>
+              {extractPanel && onToggleExtract ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={extractOpen}
+                  className={extractOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--violet" : "waka-adm-chip"}
+                  data-act="toggle-extract"
+                  disabled={disabled}
+                  onClick={() => {
+                    if (!extractOpen) onToggleExtract();
+                  }}
+                >
+                  {say("adminExtractTab")}
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="tab"
-                aria-selected={bulkOpen}
-                className={bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--blue" : "waka-adm-chip"}
+                aria-selected={!extractOpen && bulkOpen}
+                className={!extractOpen && bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--blue" : "waka-adm-chip"}
                 data-act="toggle-bulk"
                 disabled={disabled}
                 onClick={() => {
-                  if (!bulkOpen) onToggleBulk();
+                  if (extractOpen || !bulkOpen) onToggleBulk();
                 }}
               >
                 {say("adminSendModePaste")}
@@ -409,12 +471,12 @@ export function BroadcastEditor({
               <button
                 type="button"
                 role="tab"
-                aria-selected={detailsOpen && !bulkOpen}
-                className={detailsOpen && !bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--amber" : "waka-adm-chip"}
+                aria-selected={!extractOpen && detailsOpen && !bulkOpen}
+                className={!extractOpen && detailsOpen && !bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--amber" : "waka-adm-chip"}
                 data-act="toggle-details"
                 disabled={disabled}
                 onClick={() => {
-                  if (bulkOpen || !detailsOpen) onToggleDetails();
+                  if (extractOpen || bulkOpen || !detailsOpen) onToggleDetails();
                 }}
               >
                 {formatMessage(locale, "adminSendModeCards", { count: combinedPreview.length })}
@@ -422,7 +484,9 @@ export function BroadcastEditor({
             </div>
           </div>
 
-          {bulkOpen ? (
+          {extractPanel ? <div hidden={!extractOpen}>{extractPanel}</div> : null}
+
+          {extractOpen ? null : bulkOpen ? (
             <div className="waka-bc-paste" data-bulk-paste>
               {existingItemCount > 0 ? (
                 <p className="waka-adm-card-meta">

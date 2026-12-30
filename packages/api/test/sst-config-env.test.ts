@@ -11,6 +11,25 @@ it('pins Terra for Top of Mind synthesis/review and keeps signals on DeepSeek in
   expect(shared).toContain('WAKA_MODEL_TOP_OF_MIND_REVIEW: "openai/gpt-6.1-terra"');
 });
 
+it('raises CloudFront custom origin read timeout to 60s to match the 60s API Lambda timeout', () => {
+  const router = sstConfig.match(/new sst\.aws\.Router\("Router", \{([\s\S]*?)\n        \}\)/)?.[1];
+  expect(router).toContain('originReadTimeout: 60');
+});
+
+it('binds optional TiroApiKey to the API Lambda only, never to shared runtime env or workers', () => {
+  expect(sstConfig).toContain('process.env.WAKA_TIRO === "on" ? new sst.Secret("TiroApiKey") : undefined');
+  const sharedEnv = sstConfig.match(/const runtimeEnvironment = \{([\s\S]*?)\n    \};/)?.[1] ?? '';
+  const sharedLinks = sstConfig.match(/const runtimeLinks = \[([\s\S]*?)\];/)?.[1] ?? '';
+  const apiFn = sstConfig.match(/new sst\.aws\.Function\("Api", \{([\s\S]*?)\n    \}\);/)?.[1] ?? '';
+  const workerFn = sstConfig.match(/new sst\.aws\.Function\("BackgroundWorker", \{([\s\S]*?)\n    \}\);/)?.[1] ?? '';
+  const principleFn = sstConfig.match(/new sst\.aws\.Cron\("PrincipleRefresh", \{([\s\S]*?)\n    \}\);/)?.[1] ?? '';
+  expect(apiFn).toContain('TIRO_API_KEY: tiroApiKey.value');
+  expect(sharedEnv).not.toContain('TIRO_API_KEY');
+  expect(sharedLinks).not.toContain('tiroApiKey');
+  expect(workerFn).not.toContain('TIRO_API_KEY');
+  expect(principleFn).not.toContain('TIRO_API_KEY');
+});
+
 describe("SST API admin route environment flags", () => {
   /*
     The two flags asserted here are the two the API actually reads

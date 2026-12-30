@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BreathWords } from './BreathWords';
+import { BreathWords, ComesIn } from './BreathWords';
 import { BubbleActs } from './UnderWaka';
 import { textLang } from '../lib/text-lang';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -36,7 +36,7 @@ export function BubbleOf({ children, open, heading }: { children: string; open?:
  * REPLACES what stood at WAKA's two hands (that morning), the question with ⋯ at its end and
  * the cards it opened, the accordion before that, and the row of words before that.
  */
-export function ReadingBubbleText({ text, old, locale, of, heading, row, page, onWhole, still }: {
+export function ReadingBubbleText({ text, old, locale, of, heading, row, page, onWhole, still, comes }: {
   /** What it is, over it. */ of?: string; heading?: boolean;
   text: string; locale: SupportedLocale; row?: BubbleRow;
   /** The line they put right, crossed out over `text`, which is their own words. */
@@ -46,6 +46,8 @@ export function ReadingBubbleText({ text, old, locale, of, heading, row, page, o
   page?: BubbleRow;
   /** A line with no row of its own, too long for its slot: opens the whole of it. */
   onWhole?: () => void;
+  /** It came by itself: said a phrase at a time, once (`ComesIn`). */
+  comes?: boolean;
   /** Nothing stands under WAKA in these days (`still-days`): the words themselves open the whole. */
   still?: boolean;
 }) {
@@ -81,7 +83,7 @@ export function ReadingBubbleText({ text, old, locale, of, heading, row, page, o
         data-opens={opens ? '' : undefined} tabIndex={own ? 0 : -1}
         onKeyDown={own ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); own.run(); } } : undefined}
         /* Words being selected are not a press. */
-        onClick={opens ? () => { if (!window.getSelection?.()?.toString()) opens(); } : undefined}><BreathWords text={text} /></span>
+        onClick={opens ? () => { if (!window.getSelection?.()?.toString()) opens(); } : undefined}>{comes ? <ComesIn key={text} text={text} /> : <BreathWords text={text} />}</span>
     </span>
     {shown ? <BubbleFoot row={shown} /> : null}
   </>;

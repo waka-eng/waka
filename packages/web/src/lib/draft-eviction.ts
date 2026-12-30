@@ -135,8 +135,9 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
   /* That WAKA's secret was told here, once. */
   'secret-told': 'stays',
-  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays', 'list:named': 'stays', 'line:said': 'stays',
+  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays', 'line:said': 'stays',
   /* Retired surfaces. */
+  'list:named': 'goes',
   'reflectionDraft:': 'goes', 'reviewDialogue:': 'goes', 'reviewSelection:': 'goes',
 };
 
@@ -170,6 +171,8 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   try {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith('waka:broadcast-draft:')) localStorage.removeItem(key);
+      /* Retired 2026-12-30: the days a face or the star was pressed, when their words went after two. */
+      if (/^waka:(?:felt|star)-once:/u.test(key)) localStorage.removeItem(key);
     }
   } catch { /* best effort */ }
   /* A talk's note: what the server has goes, a line or words it has not wait. */

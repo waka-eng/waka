@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ApiHunch } from './api';
+import { useVisitRef, type HomeVisit } from './home-visit';
 import { placeFor, type LineReaction } from './line-reactions';
 import { lineMark } from './line-mark';
 import { LINE_MET_MS, whenInFront } from './line-met';
@@ -107,15 +108,16 @@ export function putRight(heard: ApiHunch | null, line: string, words: string): A
 }
 
 /**
- * The guess home says, held while it is looked at: a reaction, or another day of standing,
- * changes what is said the next time home is come back to, never the sentence under the
- * press. A new guess, one refused, and another day are not that. `busy`: they are putting it right.
+ * The guess home says, held for the visit: a reaction, another day of standing, or a page
+ * opened and closed changes what is said the next time home is opened, never the sentence
+ * they are reading (`stay-on-line`). A new guess home lets in, one refused, and another day
+ * they come back to or press on into are not that. `busy`: they are putting it right.
  */
-export function useGuess(heard: ApiHunch | null, state: { scope: string | null; away: boolean; busy: boolean; refused: readonly string[]; feltAt: (row: ApiHunch) => LineReaction | null }): ApiHunch | null {
-  const { scope, away, busy, refused, feltAt } = state, day = openingDay();
-  const held = useRef<{ key: string; id: string } | null>(null), left = useRef(false), [, comeBack] = useState(0);
+export function useGuess(heard: ApiHunch | null, state: { visit?: HomeVisit; scope: string | null; /** How often they pressed on. */ presses: number; busy: boolean; refused: readonly string[]; feltAt: (row: ApiHunch) => LineReaction | null }): ApiHunch | null {
+  const { scope, presses, busy, refused, feltAt } = state, day = openingDay();
+  const held = useVisitRef<{ key: string; id: string; day: string; presses: number } | null>(state.visit, 'guess', () => null), cameBack = useRef(false), [, comeBack] = useState(0);
   useEffect(() => {
-    const seen = () => { if (document.visibilityState === 'hidden') left.current = true; else comeBack(count => count + 1); };
+    const seen = () => { if (document.visibilityState !== 'hidden') { cameBack.current = true; comeBack(count => count + 1); } };
     document.addEventListener('visibilitychange', seen);
     return () => document.removeEventListener('visibilitychange', seen);
   }, []);
@@ -128,10 +130,11 @@ export function useGuess(heard: ApiHunch | null, state: { scope: string | null; 
     const [own, ...rest] = JSON.parse(faces) as Array<LineReaction | null>;
     return { ...heard, reaction: own ?? null, ...(heard.others ? { others: heard.others.map((row, at) => ({ ...row, reaction: rest[at] ?? null })) } : {}) };
   }, [heard, faces]);
-  const key = `${scope}:${day}:${newestGuess(heard)}`, was = held.current;
-  const stands = was?.key === key && (busy || !away && !left.current) ? felt && guessesOf(felt).find(row => row.id === was.id && !isTheSameSentence(row.body, refused)) : undefined;
+  const key = `${scope}:${newestGuess(heard)}`, was = held.current, anotherDay = was !== null && was.day !== day && !busy && (cameBack.current || was.presses !== presses);
+  const stands = was?.key === key && !anotherDay ? felt && guessesOf(felt).find(row => row.id === was.id && !isTheSameSentence(row.body, refused)) : undefined;
   const now = stands ?? guessFirst(felt, day, refused, stoodHere(scope, day));
-  if (document.visibilityState !== 'hidden') left.current = false;
-  held.current = now && { key, id: now.id };
+  cameBack.current = false;
+  /* Not heard yet is not none. */
+  if (heard) held.current = now && { key, id: now.id, day: stands && was ? was.day : day, presses };
   return now;
 }

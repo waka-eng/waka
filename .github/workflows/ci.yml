@@ -503,7 +503,7 @@ jobs:
       # other check here. There is no reason it should not run on every change.
       - name: Connections (list and revoke)
         if: ${{ !cancelled() }}
-        run: pnpm e2e:connections --base-url http://127.0.0.1:3010
+        run: pnpm e2e:connections --base-url http://localhost:3010
 
       # ERASURE NEEDS TWO THINGS THIS WORKFLOW MAY NOT HAVE, so it asks first.
       #
@@ -524,7 +524,7 @@ jobs:
         env:
           ATTACHMENTS_BUCKET: waka-ci
           ATTACHMENTS_ENDPOINT: http://127.0.0.1:8792
-        run: pnpm e2e:erasure --base-url http://127.0.0.1:3010
+        run: pnpm e2e:erasure --base-url http://localhost:3010
 
       - name: Erasure — NOT RUN
         if: ${{ !cancelled() && env.HAS_MODEL_KEY != 'true' }}
@@ -572,7 +572,7 @@ jobs:
       # workflow: a gate that CI does not run is not a gate, it is a file.
       - name: Dead CSS (which rules still decide anything)
         if: ${{ !cancelled() }}
-        run: pnpm e2e:dead-css --base-url http://127.0.0.1:3010
+        run: pnpm e2e:dead-css --base-url http://localhost:3010
 
       # NON-BLOCKING UNTIL IT STOPS ACCUSING WORKING CODE.
       #
@@ -595,7 +595,7 @@ jobs:
       - name: Every control answers the hand
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: pnpm e2e:answers-the-hand --base-url http://127.0.0.1:3010
+        run: pnpm e2e:answers-the-hand --base-url http://localhost:3010
 
       # AND EVERY ORB, WHICH IS THE HALF THE STEP ABOVE CANNOT SEE. That one
       # walks the DOM; an orb is paint on a canvas. This reads the picture —
@@ -606,7 +606,7 @@ jobs:
       # has no other handle in this product.
       - name: Every orb answers the hand
         if: ${{ !cancelled() }}
-        run: pnpm e2e:every-orb-answers --base-url http://127.0.0.1:3010
+        run: pnpm e2e:every-orb-answers --base-url http://localhost:3010
 
       # THE DIAL HAD PRODUCED THREE FOUNDER REPORTS AND ZERO GATES, and
       # nothing in tools/e2e had ever dragged it. The drag is gone now
@@ -619,7 +619,7 @@ jobs:
       # something last month.
       - name: The timeline hangs from its word
         if: ${{ !cancelled() }}
-        run: pnpm e2e:the-timeline --base-url http://127.0.0.1:3010
+        run: pnpm e2e:the-timeline --base-url http://localhost:3010
 
       # A WALL YOU RETURN TO IS ALREADY SAYING WHAT IT SAID. The poster's
       # arrival animation was comparing each wall's sentence against whatever
@@ -627,7 +627,7 @@ jobs:
       # WALL'S — so every wall re-assembled itself every time you walked to it.
       - name: Coming back to a wall does not re-read it
         if: ${{ !cancelled() }}
-        run: pnpm e2e:coming-back --base-url http://127.0.0.1:3010
+        run: pnpm e2e:coming-back --base-url http://localhost:3010
 
       # NOTHING INVISIBLE TAKES A PRESS. The same defect has shipped twice —
       # the jar's mouth, and `.jar-dial-track`: a 44px strip running half the
@@ -639,7 +639,7 @@ jobs:
       # knows whether something is painted is the engine that paints it.
       - name: Nothing invisible takes a press
         if: ${{ !cancelled() }}
-        run: pnpm e2e:nothing-invisible --base-url http://127.0.0.1:3010
+        run: pnpm e2e:nothing-invisible --base-url http://localhost:3010
 
       # AND THE SAME WALK AGAINST THE RAIL PUT BACK, because a gate that
       # cannot fail is decoration. The sabotage rebuilds the shipped SHAPE —
@@ -649,7 +649,7 @@ jobs:
       # and would have sailed straight past the defect it is named for.
       - name: The rail put back is found
         if: ${{ !cancelled() }}
-        run: pnpm e2e:nothing-invisible --base-url http://127.0.0.1:3010 --negative
+        run: pnpm e2e:nothing-invisible --base-url http://localhost:3010 --negative
 
       # THE WORLD NEVER MOVES UNLESS THE USER MOVED IT — the one founder law
       # with no instrument until now. It has been broken expensively before:
@@ -667,18 +667,18 @@ jobs:
       # float travels 5px of the 20 it is allowed.
       - name: The world holds still when nobody touches it
         if: ${{ !cancelled() }}
-        run: pnpm e2e:holds-still --base-url http://127.0.0.1:3010
+        run: pnpm e2e:holds-still --base-url http://localhost:3010
 
       - name: A world that drifts is found
         if: ${{ !cancelled() }}
-        run: pnpm e2e:holds-still --base-url http://127.0.0.1:3010 --negative
+        run: pnpm e2e:holds-still --base-url http://localhost:3010 --negative
 
       # THE CHARACTER IS ONE SIZE EVERYWHERE. It used to be sized from the
       # viewport and then shrunk again into whatever room headquarters had
       # left — five different sizes across six screens, 84px to 150px.
       - name: The character is the same creature on every screen
         if: ${{ !cancelled() }}
-        run: pnpm e2e:the-character --base-url http://127.0.0.1:3010
+        run: pnpm e2e:the-character --base-url http://localhost:3010
 
       # THE PRODUCT AT PHONE SIZE. Out of CI until now because it answered
       # differently to the same code; two state leaks were the reason, both
@@ -701,7 +701,7 @@ jobs:
       - name: The product at hand-held size (report only)
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: pnpm e2e:phone --base-url http://127.0.0.1:3010
+        run: pnpm e2e:phone --base-url http://localhost:3010
 
       # THE SKY SUITE IS GONE, with the engine it measured. It grew a real
       # sky and photometered the top band of the canvas against an account
