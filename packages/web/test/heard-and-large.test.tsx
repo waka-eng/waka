@@ -178,6 +178,31 @@ it('never puts WAKA so low that its answers lie under the save bar', async () =>
   try { await draw(<Asks way={way} tall={250} answers={68} />); await later(50); /* the bar, less the answers' end (164), half of WAKA, 12 to it and 8 of night */ expect(way).toHaveBeenLastCalledWith(328, true); }
   finally { foot.remove(); document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
 });
+it('draws the words smaller where WAKA can stand no lower, so all of a question is there, and never below the usual size', async () => {
+  vi.stubGlobal('ResizeObserver', Sizes);
+  const foot = document.createElement('div'); foot.innerHTML = '<div class="waka-home-bar"></div>'; document.body.append(foot);
+  let top = 572; foot.querySelector('.waka-home-bar')!.getBoundingClientRect = () => ({ top }) as DOMRect;
+  document.documentElement.style.fontSize = '32px';
+  const way = vi.fn(() => 'clear' as const);
+  /* Its rows get shorter with its letters, as in a browser: 250 at the full size. */
+  function Long(): JSX.Element {
+    const place = useRef<HTMLDivElement>(null); useSpaceForWords(place, true, way);
+    const fit = () => Number(place.current?.style.getPropertyValue('--words-fit') || 1);
+    return <div ref={place} data-place=""><div className="jar-char-bubble"><span className="jar-char-bubble-body" ref={node => { if (node) Object.defineProperty(node, 'offsetHeight', { value: 200, configurable: true }); }}>
+      <span className="jar-char-bubble-reading" ref={node => { if (node) Object.defineProperties(node, { scrollHeight: { get: () => 250 * fit(), configurable: true }, clientHeight: { value: 50, configurable: true } }); }}>words</span></span></div>
+      <div className="waka-under-acts"><span className="jar-char-bubble-acts" ref={node => { if (node) Object.defineProperties(node, { offsetTop: { value: 96, configurable: true }, offsetHeight: { value: 68, configurable: true } }); }} /></div></div>;
+  }
+  const fit = () => Number(host.querySelector<HTMLElement>('[data-place]')!.style.getPropertyValue('--words-fit') || 1);
+  try {
+    await draw(<Long />); await later(1_000);
+    expect(fit(), 'there was no room and the letters stayed as they were').toBeLessThan(1); expect(fit()).toBeGreaterThan(0.5);
+    expect(150 + 250 * fit() + 8, 'a row was still cut').toBeLessThanOrEqual(328);
+    top = 340; window.dispatchEvent(new Event('resize')); await later(1_000);
+    expect(fit(), 'smaller than what everybody reads').toBe(0.5);
+    top = 900; window.dispatchEvent(new Event('resize')); await later(1_000);
+    expect(fit(), 'it stayed small where there is room').toBe(1);
+  } finally { foot.remove(); document.documentElement.style.fontSize = ''; vi.unstubAllGlobals(); }
+});
 
 const sheet = (name: string) => readFileSync(resolve(__dirname, '../src/styles', name), 'utf8');
 const source = (name: string) => readFileSync(resolve(__dirname, '../src', name), 'utf8');

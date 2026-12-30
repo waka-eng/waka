@@ -597,4 +597,22 @@ describe('PUT /api/admin/cohorts/:groupId/join-link', () => {
     expect(await (await link(admin, program.id, true)).json()).toEqual({ joinOpen: true });
     expect((await join(late, program.joinCode)).status).toBe(200);
   });
+
+  it('the console is told the link can be closed only where this door would do it', async () => {
+    const owner = await seedPerson('Owner', { email: 'owner@waka.im' }), unproven = await seedPerson('Unproven', { email: 'unproven@waka.im', verified: false });
+    try {
+      for (const hub of ['1', '']) for (const admins of ['owner@waka.im,unproven@waka.im', 'admin@waka.im']) for (const person of [owner, unproven]) {
+        process.env.WAKA_ADMIN_HUB = hub;
+        process.env.WAKA_ADMIN_EMAILS = admins;
+        const program = await createCohort(t.db as never, { name: 'SNU', timezone: 'Asia/Seoul', ownerProfileId: person.profileId });
+        const roster = await student(person).request(`/api/groups/${program.id}/roster`);
+        const shut = await appFor(person, { hubOn: hub === '1' }).request(`/api/admin/cohorts/${program.id}/join-link`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ open: false }) });
+        expect(roster.status).toBe(200);
+        expect((await roster.json() as { linkCloses: boolean }).linkCloses, `${hub || 'off'} ${admins} ${person.email}`).toBe(shut.status === 200);
+        expect(shut.status === 200).toBe(hub === '1' && admins !== 'admin@waka.im' && person === owner);
+      }
+    } finally {
+      delete process.env.WAKA_ADMIN_HUB;
+    }
+  });
 });

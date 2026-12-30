@@ -24,6 +24,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { DUR } from '../src/lib/motion';
+import { writeProfileText } from '../src/lib/profile-storage';
 import { forgetChatStands, noteChatStands } from '../src/lib/chat-stands';
 
 const FACTS = vi.hoisted(() => ({
@@ -185,4 +186,15 @@ it("is not drawn for another profile's chat", async () => {
   await arrive();
   await act(async () => { noteChatStands('profile-someone-else', true); });
   expect(world.container.querySelector('.waka-home-bar-chat')!.hasAttribute('data-nothing')).toBe(true);
+});
+
+/* 2026-12-30: somebody who came by a program's invitation has its lines beside their own, so 내 영감 stands before they
+   have saved anything, and with no Chat across from it the bar leaned to the left until the first save. */
+it('has its three places from the first landing after an invitation', async () => {
+  writeProfileText({ accountId: 'account-1', profileId: VIEWER_ID }, 'weekSeats', JSON.stringify([{ id: 'c-1', name: 'Winter workshop', timezone: 'Asia/Seoul', moments: [] }]));
+  world = await mountWorld(FACTS); await arrive();
+  const place = (name: string) => world.container.querySelector<HTMLButtonElement>(`.waka-home-bar-${name}`)!;
+  expect([place('saves').disabled, place('chat').disabled, place('chat').hasAttribute('data-nothing')], 'one side of the bar is empty').toEqual([false, false, false]);
+  await act(async () => { place('chat').click(); }); await wait(400);
+  expect(world.container.querySelector('.waka-over--talk')).not.toBeNull();
 });

@@ -102,7 +102,7 @@ it('names every mark that has no word beside it, and a dimmed one says why inste
   expect(host.querySelector('button')!.title).toBe('여섯 개까지예요.');
   /* Read from the source, one line each: every icon-only press in these files. */
   for (const [file, marks] of Object.entries({
-    'components/Menu.tsx': ['waka-corner--settings"[^>]*'], 'components/LineMore.tsx': ['waka-home-bar-round"[^>]*'],
+    'components/Menu.tsx': ['waka-corner--settings"[^>]*'],
     'components/SavesOverlay.tsx': ['waka-days-find-open"[^>]*'], 'components/ConversationsOverlay.tsx': ['waka-days-find-open"[^>]*', 'waka-row-more"[^>]*'],
     'components/NoteTools.tsx': ['jar-note-actions-trigger"[^>]*'], 'components/InspirationAttachments.tsx': ['waka-voice-press"[^>]*'],
   })) for (const mark of marks) expect(source(file), `${file}: ${mark}`).toMatch(new RegExp(mark + ' title='));

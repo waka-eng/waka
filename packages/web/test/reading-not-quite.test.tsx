@@ -27,13 +27,14 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 },
   { id: 'quit', text: 'I want to quit my job and build something of my own.', daysAgo: 2 },
 ] }));
-const READING = vi.hoisted(() => ({ body: 'You keep saving ways out.', version: 1, old: undefined as string | undefined }));
+const READING = vi.hoisted(() => ({ body: 'You keep saving ways out.', version: 1, old: undefined as string | undefined, second: null as string | null }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadSignals: async () => [{ id: 'sig', inspirationIds: ['river', 'quit'], statement: 'Choosing your own path', status: 'active',
     confidence: 60, evidenceCount: 2, lastEvidenceMs: Date.now(), createdMs: Date.now(), locked: false, unsupported: false }],
   loadTopOfMind: async () => ({ id: 'reading', version: READING.version, reason: 'initial', createdMs: Date.now(), entries: [{
     id: 'entry', type: 'pattern', body: READING.body, old: READING.old, belief: null, prompt: null, locked: false, pinned: false,
-    dismissed: false, sortOrder: 0, citedSignals: [{ id: 'sig', statement: 'Choosing your own path' }], createdMs: Date.now() }] }),
+    dismissed: false, sortOrder: 0, citedSignals: [{ id: 'sig', statement: 'Choosing your own path' }], createdMs: Date.now() },
+    ...(READING.second ? [{ id: 'second', type: 'pattern', body: READING.second, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder: 1, citedSignals: [], createdMs: Date.now() }] : [])] }),
 }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   createFeedback: vi.fn(async () => ({ id: 'f', profileId: 'p', targetType: 'top_of_mind_entry', targetId: 'entry', value: 'partly', correctionText: 'x', createdAt: '' })) }));
@@ -45,7 +46,7 @@ vi.mock('../src/lib/auth-context', async (original) => {
 
 let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { localStorage.clear(); READING.body = 'You keep saving ways out.'; READING.version = 1; READING.old = undefined; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+beforeEach(() => { localStorage.clear(); READING.body = 'You keep saving ways out.'; READING.version = 1; READING.old = undefined; READING.second = null; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
@@ -105,4 +106,36 @@ it('when nothing closer comes of it, their own words stand where the line was, a
   expect(document.querySelector('.waka-line-ask')).toBeNull();
   await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click());
   expect([...document.querySelectorAll('.waka-line-more [role="menuitem"]')].map(b => b.textContent)).not.toContain('Not quite');
+});
+
+/* 2026-12-30: "Rethinking…" stood up to a minute and a half, with no dots and a WAKA that did nothing when pressed. */
+it('while it thinks again they can go on, what they read then stays, and the new sentence waits behind its dot', async () => {
+  READING.second = 'You keep the early train for yourself.';
+  world = await mountWorld(FACTS); await settle();
+  const dots = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')], at = () => dots().findIndex(dot => dot.getAttribute('aria-current') === 'true');
+  expect(dots()).toHaveLength(2);
+  await correct('Room to grow, not a way out.');
+  expect(bubble()).toContain('Rethinking'); expect([dots().length, at()], 'nowhere to go on to').toEqual([2, 0]);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
+  expect(bubble()).toContain(READING.second); expect(world.container.querySelectorAll('.waka-feel-one').length, 'nothing can be felt at it').toBeGreaterThan(0);
+  /* back to the one it thinks about, and on again */
+  await act(async () => dots()[0]!.click()); await settle(); expect(bubble()).toContain('Rethinking');
+  await act(async () => dots()[1]!.click()); await settle();
+  READING.body = 'You keep saving places to grow, not ways out.'; READING.version = 2; await settle(1000);
+  expect(bubble(), 'what they were reading was taken from under them').toContain(READING.second); expect(at()).toBe(1);
+  await act(async () => dots()[0]!.click()); await settle();
+  expect(bubble()).toContain('You keep saving places to grow, not ways out.'); expect(bubble()).not.toContain('Rethinking');
+});
+
+it('a correction that did not go after they went on: what they read stays, and the bar brings the words back', async () => {
+  READING.second = 'You keep the early train for yourself.'; let fail!: () => void;
+  vi.mocked(createFeedback).mockImplementationOnce(() => new Promise((_, no) => { fail = () => no(new Error('down')); }));
+  world = await mountWorld(FACTS); await settle();
+  await correct('Room to grow, not a way out.');
+  await act(async () => world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[1]!.click()); await settle();
+  await act(async () => fail()); await settle();
+  expect(bubble()).toContain(READING.second); expect(world.container.querySelector('.waka-home-bar-answer-field')).toBeNull();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-notice-open')!.click()); await settle();
+  expect(bubble()).toContain('You keep saving ways out.');
+  expect(world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!.value).toBe('Room to grow, not a way out.');
 });

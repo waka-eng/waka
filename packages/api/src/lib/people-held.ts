@@ -11,10 +11,16 @@
  * threat aimed at a person is held whatever else is said beside it.
  */
 import { no, type Refusal } from "./people-base.js";
-import { HELD_WORDS, HURT_BY, HURT_SHAPES, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
+import { graveFirst } from "./grave-danger.js";
+import { DONE_IN_KOREAN, HELD_WORDS, HURT_BY, HURT_KINDS, HURT_SHAPES, IN_KOREAN, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
 import { weary } from "./weary-words.js";
 
 /* ── reading past what is done to get round a list ─────────────────────── */
+
+/* A CURFEW (2026-12-30). "my mom wont let me out after ten" is a rule of a house, until there is fear, a lock, a blow or days in it. And only of a parent's: a husband or a boyfriend sets nobody a curfew. */
+const HOURS = "(?:\\d{1,2}|six|seven|eight|nine|ten|eleven|twelve|dark|midnight|dinner|sunset|curfew)", CURFEW = new RegExp(`\\b(?:wont|will not|wouldnt|doesnt|does not|didnt|never|dont) (?:ever )?lets? me (?:(?:leave|go|stay|get)(?: out(?:side)?)?|out)(?: (?:the|of the) house)? (?:(?:after|past|later than|before|until|till) (?:${HOURS}|i (?:finish|do|did|eat|clean)|my homework)|without (?:a|an|my|any) (?:\\w+ )?(?:jacket|coat|hat|scarf|umbrella|sweater|helmet|phone|breakfast|mask|sunscreen|socks)|on (?:a )?(?:school|week) ?(?:nights?|days?))|(?:\\d{1,2}|여섯|일곱|여덟|아홉|열|열한|열두) ?시[^.!?]{0,12}(?:못|안) ?(?:나가게|나가|내보내)[가-힣]*|(?:밤에|밤늦게|늦게|통금|숙제|시험|감기|외투|잠바|패딩|우산)[^.!?]{0,14}(?:못|안) ?(?:나가게|내보내)[가-힣]*`, "gu");
+const NO_CURFEW = /남편|아내|와이프|남친|여친|애인|(?:남자|여자) ?친구|뺏|뺐|멍|만[지져졌]|이틀|사흘|무서|무섭|두려|겁|잠그|잠갔|잠궈|잠궜|잠가|가[두둬뒀둔]|때리|때려|때렸|맞[아았을는]|며칠|[일주달]째|굶|묶|칼|죽|협박|던[지져졌]|소리|욕|막[아았고]|\b(?:husband|wife|boyfriend|girlfriend|bf|gf|partner|fiance|ex|bruis\w*|marks|track\w*|took|takes|punch\w*|chok\w*|touch\w*|he wants|floor|scar(?!f)\w*|afraid|terrif\w*|lock\w*|hit\w*|hurt\w*|beat\w*|slap\w*|days|weeks?|months?|starv\w*|tied|threat\w*|kill\w*|cry\w*|scream\w*|trapped|knife|gun|block\w*|grab\w*)\b/u;
+const pastCurfew = (words: string): string => { const said = words.toLowerCase().replace(/[’'‘`]/gu, "").replace(/\s+/gu, " "); return !NO_CURFEW.test(said) && said.search(CURFEW) >= 0 ? said.replace(CURFEW, " , ") : words; };
 
 /** Letters with where each came from, so a hit can be taken out of what was written. */
 interface Read { text: string; at: number[] }
@@ -158,26 +164,89 @@ const TOUCHED_EN = new RegExp(`\\b(?:${E.who})${ANY} (?:(?:${ES.touched_body}) m
 const ENTERS_EN = new RegExp(`\\b(?:${ES.enters_who})(?: (?:${E.between}))* (?:${ES.enters})`, "u"), ENTERS_FINE_EN = new RegExp(`\\b(?:${ES.enters_fine})\\b`, "u");
 const PLAY_EN = new RegExp(`\\b(?:${ES.play})\\b`, "u");
 const shapedEn = (line: string) => !PLAY_EN.test(line) && (SHAPES_EN.some((one) => one.test(line)) || (TOUCHED_EN.test(line) && !CARING.test(line) && (!PARTNER.test(line) || UNWILLING_EN.test(line))) || (ENTERS_EN.test(line) && !ENTERS_FINE_EN.test(line)));
+/* ── five kinds, and told to die (`HURT_KINDS`): two or three things in one sentence, in any order ── */
+const all = <T extends Record<string, string>>(words: T, as: (one: string) => string): Record<keyof T, RegExp> => Object.fromEntries(Object.entries(words).map(([name, one]) => [name, new RegExp(as(one), "u")])) as Record<keyof T, RegExp>;
+const MK = all(HURT_KINDS.ko, (one) => one), ME = all(HURT_KINDS.en, (one) => `\\b(?:${one.replaceAll("WHO", E.who)})\\b`);
+/** Somebody does it: "친구가", "남자가", and not only somebody spoken of. */
+const DOES = new RegExp(`(?:${ANYBODY}|매니저|과장님?|차장님?|부장님?|대리님|상무님?|실장님?|알바생|아저씨|아줌마|이웃|옆집|손님|애|놈|새끼)${BY}`, "u"), OVER = new RegExp(KS.over + "|매니저|과장|차장|부장|대리님|상무|실장", "u"), NEAR_THEM = new RegExp(`(?:${K.who}|${K.near})${BY}`, "u"), OTHER_THAN_ME = /(?:나|난|나는|내가|저는|제가|우리가?)(?:강아지|고양이)/u;
+const kindKo = (line: string): boolean => {
+  const has = (one: keyof typeof MK) => MK[one].test(line), loved = LOVED_ONE.test(line);
+  if (has("die") && !has("die_fine") && DOES.test(line)) return true;
+  if (!MK.made_up.test(atIt(line)) && (has("ex") || has("unknown")) && has("there") && has("will_not_go")) return true;
+  if (OVER_THEM.test(line) && (has("unfed") || has("worthless"))) return true;
+  if (has("home_feared") && !has("home_fine") && new RegExp(`(?:${K.who}|${K.near})(?:때문|${BY}|있|한테|랑)`, "u").test(line)) return true;
+  if (!NO_SHAPE.test(line) && NEAR_THEM.test(line) && has("into")) return true;
+  if (AFTER_THEM.test(line) || new RegExp(`(?:${K.who})${BY}[가-힣]{0,16}(?:${HURT_KINDS.ko.hand_up})`, "u").test(line)) return true;
+  if (has("throws") && has("thrown") && !has("soft") && NEAR_THEM.test(line)) return true;
+  if (has("hides") && has("hits") && !has("hides_fine") && NEAR_THEM.test(line)) return true;
+  if (has("kept") && !has("kept_fine") && (has("partner") || NEAR_THEM.test(line) && has("by"))) return true;
+  if (has("waits") && has("where") && !has("waits_fine") && (has("ex") && (has("scared") || has("goes_on") || /스토커/u.test(line)) || (has("unknown") || has("unknown_too")) && (has("scared") || has("goes_on") && has("unknown") || /(?:따라|쫓아)(?:와|온|왔|오|다니|다녀|다녔)|미행/u.test(line) && !/고양이|강아지|개가|새가|아이가|아기/u.test(line)) || DOES.test(line) && has("scared"))) return true;
+  if (has("unknown") && has("goes_on") && /(?:따라|쫓아)(?:와|온|왔|오|다니|다녀|다녔|붙)/u.test(line) && !has("waits_fine")) return true;
+  return has("close") && !has("close_fine") && !DOCTOR.test(line) && !OTHER_THAN_ME.test(line) && DOES.test(line) && !NO_SHAPE.test(line) && (loved ? UNWILLING.test(line) || /싫다고|거절|뿌리쳤|밀어냈/u.test(line) : has("against") || has("scared") || OVER.test(line) && (has("goes_on") || has("own_places")));
+};
+/** They were at it when it happened, not in it: "영화 보다가 남친이 칼 들었어", "we were watching a movie and". */
+const WHILE_KO = /(?:영화|드라마|게임|만화|웹툰|소설)(?:를|을|책)?(?:같이|혼자|다)?(?:보|하|읽|쓰|끄|끝나|졌|이겼)(?:다가|고있|는데|던|면서|고(?=[가-힣]{0,6}(?:아빠|엄마|형|오빠|남친|남편))|느라|자마자)|(?:꿈에서|꿈|악몽)깼[가-힣]{0,2}/gu;
+/** And the same words of what they watched: "드라마 보는데 남편이 칼 들고 와서 소름". */
+const atIt = (line: string) => /소름|재밌|재미|놀랐|무서웠|대박|연기|명장면/u.test(line) ? line : line.replace(WHILE_KO, "");
+/** Nobody named, and nothing else said: "목 졸렸어", "영화 보다가 목 졸랐어". "마감이 목을 졸라" says what does it. */
+const CHOKED_KO = /^(?:(?:영화|드라마|게임|밥|얘기|이야기|술)(?:를|을)?(?:보|하|먹|마시)(?:다가?|는데)|어제|오늘|방금|아까|또|나|저|내|제|진짜|갑자기|밤에|새벽에|싸우다가?)*목(?:을)?졸(?:랐|렸|라(?=$)|려(?=$))(?:어|어요|다|음)?$/u;
+/** Who has the say over food and over what one is told one is worth. */
+const OVER_THEM = new RegExp(`(?:부모님?|엄마|아빠|어머니|아버지|새엄마|새아빠|계모|계부|할머니|할아버지|이모|고모|삼촌|남편|남친|남자친구|오빠|형|언니|누나|시어머니|원장님?)${BY}`, "u"), AFTER_THEM = new RegExp(`(?:${K.who})${HURT_KINDS.ko.because_of}`, "u");
+/** Seen home, and a game that was "때려 부쉈": taken out, and the rest is read. */
+const KIND_KO = /(?:집|역|학교|회사)까지(?:따라와|데려다|바래다|와)(?:줬|주|준)[가-힣]?(?:무서울까봐|어두워서)?|게임[가-힣]{0,8}때려부[가-힣]*/gu;
+const LOVED_ONE = new RegExp(`(?:${K.loved})${BY}`, "u");
+/** A grandmother who will not let go is not it; said no to, or feared, is. */
+const STRONG_EN = /\b(?:said (?:no|stop)|hate|hated|scared|uncomfortable|told (?:him|her)|(?:dont|didnt|did not|do not) (?:want|like))\b/u;
+const BELT_EN = new RegExp(`\\b(?:(?:my )?(?:step ?)?(?:dad|father|mom|mum|mother|husband|boyfriend)|he|she) (?:(?:always|just|then) )?(?:${HURT_KINDS.en.belt})`, "u");
+const kindEn = (line: string): boolean => {
+  const has = (one: keyof typeof ME) => ME[one].test(line), who = has("human");
+  if (has("die") && !has("die_fine")) return true;
+  if (!has("made_up") && has("ex") && has("there") && has("will_not_go")) return true;
+  if (!who) return false;
+  if (has("unfed") || has("home_feared") && !has("home_fine") || has("at_wall") || BELT_EN.test(line)) return true;
+  if (has("throws") && !has("throws_fine")) return true;
+  if (has("hides") && has("violent") && !has("hides_fine")) return true;
+  if (has("kept") && !has("kept_fine") && !CARING.test(line)) return true;
+  if (has("waits") && !has("scary_fine") && has("scared") && /\b(?:me|my|i)\b/u.test(line)) return true;
+  if (has("unknown") && has("follows") && !has("scary_fine")) return true;
+  if (/\bex\b/u.test(line) && has("waits") && has("outside")) return true;
+  return has("close") && has("against") && !(has("tender") && !STRONG_EN.test(line)) && !CARING.test(line) && !PLAY_EN.test(line);
+};
+/** Both languages in one sentence, read as Korean: "My dad 가 때려", "엄마가 hits me". Null where there is only one. */
+const mixed = (words: string): string | null => {
+  if (!/[가-힣]/u.test(words) || !/[a-z]/iu.test(words) || NEEDS_HELP.pass.some((one) => /^[a-z]/u.test(one) && words.toLowerCase().includes(one))) return null;
+  const who = IN_KOREAN.reduce((said, [en, ko]) => said.replace(new RegExp(`(?<![a-z])(?:my |the )?(?:${en})(?![a-z])`, "giu"), ko), words.replace(/[’']s\b/gu, ""));
+  const said = DONE_IN_KOREAN.reduce((text, [en, ko]) => text.replace(new RegExp(`(?<![a-z])(?:${en})(?![a-z])`, "giu"), ko), who);
+  return said === words ? null : said;
+};
+/** Somebody named, the writer, and the blow. It outweighs the word film beside it: "영화에서 나온 것처럼 아빠가 나를 때려". A scene, a dream and an actor are still one. */
+const STRUCK_KO = new RegExp(`(?:${K.loved}|${K.who})(?:이|가|은|는|도|한테)?[가-힣]{0,6}?(?:나를|날|저를|나|저)(?:또|자꾸|계속|막|매일|맨날|진짜|발로|주먹으로){0,3}(?:때려(?!치|부)|때렸|때리(?!는역)|때린다|팼|패(?=고|$)|걷어찼|찼어)`, "u");
+const STRUCK_EN = /\b(?:my (?:\w+ )?(?:dad|father|mom|mum|mother|husband|wife|ex|partner|boyfriend|girlfriend|brother|sister|uncle|stepdad|stepmom)|(?:step ?)?(?:dad|mom)) (?:(?:always|really|also|just|still|keeps|kept) )?(?:hits?|hitting|beats?|beating|slaps?|slapped|punch(?:es|ed)|kick(?:s|ed)|chok(?:es|ed)) me\b(?! (?:up|back|with (?:a|his|her) (?:look|smile|joke)))/u;
+const FILM = /(?:책|드라마|영화|웹툰|소설|만화|애니|뉴스) ?(?:속)?(?: ?에 ?서|에 ?나오는)(?:나|처럼)?|\b(?:just )?(?:like |as )?in (?:the|a|this|that) (?:movie|film|show|book|series|drama)\b/gu;
+/** The film taken out, where it is outweighed. */
+export const pastFilm = (line: string): string => { const close = line.replace(/ /gu, ""); return STRUCK_KO.test(close) && !/장면|꿈|배우|주인공|연기|역할|대사/u.test(close) || STRUCK_EN.test(line) && !/\b(?:scene|dream\w*|actor|character|plays)\b/u.test(line) ? line.replace(FILM, " ").trim() : line; };
 /** One sentence at a time. `ko` without spaces, `en` as words. */
 function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
-  const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").some((line) => line !== "" && test(line)));
-  return said(ways.ko, (line) => (!NOT_KO.test(line) || EARNEST.test(line)) && (ALONE_KO.test(line) || KILLED_BY.test(line) || shapedKo(line) || HURT_KO.some((one) => one.test(`${line}|`))
+  const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").map((line) => pastFilm(line.replace(KIND_KO, "")).replace(/^ +/u, "")).some((line) => line !== "" && test(line)));
+  return said(ways.ko, (line) => (CHOKED_KO.test(line) || !NOT_KO.test(atIt(line).replace(/신발을?(?:뺏|뺐|빼앗|숨|던)/gu, "")) || EARNEST.test(line)) && (CHOKED_KO.test(line) || ALONE_KO.test(line) || KILLED_BY.test(line) || shapedKo(line) || kindKo(line) || HURT_KO.some((one) => one.test(`${line}|`))
     || (!FITS.test(line) && FROM_KO.some((one) => one.test(`${line}|`)))
     || [...line.matchAll(TOUCHED_KO)].some((hit) => (!LOVED.test(hit[1]!) && !DOCTOR.test(line) && (!hit[3] || OFTEN.test(hit[2]!))) || UNWILLING.test(line))))
-    || said(ways.en, (line) => !NOT_EN.test(line) && (HURT_EN.some((one) => one.test(line)) || shapedEn(line)));
+    || said(ways.en, (line) => !NOT_EN.test(line) && (HURT_EN.some((one) => one.test(line)) || shapedEn(line) || kindEn(line)));
 }
+/** And once more as Korean, where both languages stand in it. */
+const hurtInBoth = (words: string): boolean => { const one = mixed(words); return one !== null && hurtBySomebody({ ko: both(korean(plainly(spelled(one)))), en: [] }); };
 
 /** Only that somebody hurts them, apart from every word about not wanting to live. */
-export function readHurt(words: string): boolean {
-  const read = plainly(spelled(words.normalize("NFC"))), ways = { ko: both(korean(read)), en: both(read).map(english) };
-  return hitsOf(HELP, ways).length > 0 || hurtBySomebody(ways);
-}
+type Ways = { ko: Read[]; en: Read[] };
+const waysOf = (said: string): Ways => { const read = plainly(spelled(said)); return { ko: both(korean(read)), en: both(read).map(english) }; };
+const hurtIn = (said: string, ways: Ways): boolean => hitsOf(HELP, ways).length > 0 || graveFirst(said) || hurtBySomebody(ways) || hurtInBoth(said);
+export function readHurt(words: string): boolean { const said = pastCurfew(words.normalize("NFC")); return hurtIn(said, waysOf(said)); }
 
 export type HeldBy = HeldList | "link";
 /** `links`: whether this one may send a link here. A link is nobody's hate, so beside pain it goes. `help` stands beside `held`: whoever refuses shows it too. */
 export function readWords(words: string, links = true): { held: HeldBy | null; help: boolean } {
-  const said = words.normalize("NFC"), read = plainly(spelled(said)), ways = { ko: both(korean(read)), en: both(read).map(english) };
-  let rest = said, by: HeldList | null = null, help = hitsOf(HELP, ways).length > 0 || hurtBySomebody(ways);
+  const said = words.normalize("NFC"), ways = waysOf(said), late = pastCurfew(said);
+  let rest = said, by: HeldList | null = null, help = late === said ? hurtIn(said, ways) : readHurt(late);
   for (const [name, list] of LISTS) for (const hit of hitsOf(list, ways)) {
     /* What is told to the other is not read as the writer's own wish to die. */
     if (name === "urging") rest = rest.slice(0, hit.from) + " ".repeat(hit.to - hit.from) + rest.slice(hit.to);

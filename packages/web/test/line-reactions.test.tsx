@@ -23,9 +23,11 @@ import { ANSWERED, HELD_OUT_FOR } from '../src/lib/line-does';
 import { bodyAnswers } from '../src/lib/body-answer';
 import { onWakaFeels } from '../src/lib/waka-feels';
 import type { Entry } from '../src/lib/data';
-import { useFeltHere, useReactionDay } from '../src/lib/felt-here';
+import { AGAIN_MS, useFeltHere, useReactionDay } from '../src/lib/felt-here';
 import { useHeldReading } from '../src/lib/held-lead';
+import { ApiError } from '../src/lib/api/http';
 import { homeLines } from '../src/lib/home-lines';
+import type { HomeVisit } from '../src/lib/home-visit';
 import { LINE_REACTIONS, MOVED_DAYS, THINK_DAYS, type LineReaction, type LineReactionKind } from '../src/lib/line-reactions';
 import { useLineRead } from '../src/lib/lines-read';
 import { openingDay } from '../src/lib/opening-day';
@@ -45,8 +47,8 @@ let host: HTMLDivElement, root: Root, said: { first: string; behind: string[]; f
 function Home({ entries, away = false }: { entries: Entry[]; /** WAKA is closed: what comes after is opened anew. */ away?: boolean }) {
   return away ? null : <Opened entries={entries} />;
 }
-function Opened({ entries }: { entries: Entry[] }) {
-  const here = useFeltHere(ME, entries, body => lost.push(body));
+function Opened({ entries, visit }: { entries: Entry[]; visit?: HomeVisit }) {
+  const here = useFeltHere(ME, entries, body => lost.push(body), undefined, visit);
   const { first, behind } = useHeldReading(here.entries(entries), { moving: false, scope: ME });
   const now = first && here.of(first.body, first.reaction);
   useLineRead(ME, first?.body ?? null, true, first?.id);
@@ -64,6 +66,7 @@ const open = async (day: number, entries: Entry[], hour?: number) => {
   return said.first;
 };
 const feel = async (kind: LineReactionKind | null) => act(async () => { press(kind); await vi.advanceTimersByTimeAsync(0); });
+const wait = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; localStorage.clear(); lost = []; vi.useFakeTimers();
   API.react.mockReset().mockImplementation(async (_id: string, _line: string, kind: LineReactionKind | null, days: string[]) => kind && felt(kind, new Date(), days)); API.day.mockReset().mockResolvedValue(undefined);
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host); });
@@ -83,7 +86,37 @@ describe('the press', () => {
     API.react.mockRejectedValue(new Error('offline'));
     await open(1, reading({ ...A, reaction: felt('try', new Date(2026, 4, 30)) }));
     await feel('moved');
-    expect(said.felt, 'what stood before it').toBe('try'); expect(lost).toEqual([A.body]);
+    /* 2026-12-30: it stands while it is sent again by itself, and only then is it said. */
+    expect(said.felt).toBe('moved'); expect(lost).toEqual([]);
+    await wait(AGAIN_MS[0] + AGAIN_MS[1]);
+    expect(API.react).toHaveBeenCalledTimes(3); expect(said.felt, 'what stood before it').toBe('try'); expect(lost).toEqual([A.body]);
+  });
+  it('that did not arrive once arrives by itself, and nothing is said', async () => {
+    API.react.mockRejectedValueOnce(new Error('down')); await open(1, reading(A)); await feel('moved'); await wait(AGAIN_MS[0]);
+    expect(API.react.mock.calls.map(call => call.slice(0, 3))).toEqual([[A.id, A.body, 'moved'], [A.id, A.body, 'moved']]); expect(said.felt).toBe('moved'); expect(lost).toEqual([]);
+    await wait(60_000); expect(API.react).toHaveBeenCalledTimes(2);
+  });
+  it('that the server will not have is not sent again', async () => {
+    API.react.mockRejectedValue(new ApiError({ status: 400, code: 'bad', message: 'no' })); await open(1, reading(A)); await feel('moved');
+    expect(API.react).toHaveBeenCalledTimes(1); expect(lost).toEqual([A.body]);
+  });
+  it('with no network waits for it, and another press does not wait behind it', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    API.react.mockRejectedValue(new Error('offline')); await open(1, reading(A)); await feel('moved'); await wait(120_000);
+    expect(API.react).toHaveBeenCalledTimes(1); expect(said.felt).toBe('moved');
+    await feel('no'); expect(API.react.mock.calls.map(call => call[2])).toEqual(['moved', 'no']);
+    online.mockReturnValue(true); API.react.mockImplementation(async (_id: string, _line: string, kind: LineReactionKind) => felt(kind, new Date()));
+    await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(0); });
+    expect(API.react.mock.calls.map(call => call[2])).toEqual(['moved', 'no', 'no']); expect(said.felt).toBe('no'); expect(lost).toEqual([]);
+    online.mockRestore();
+  });
+  it('still on its way when home was left is sent by the home that opens', async () => {
+    const visit: HomeVisit = new Map(); API.react.mockRejectedValue(new Error('down'));
+    await act(async () => root.render(<Opened entries={reading(A)} visit={visit} />)); await feel('moved');
+    await act(async () => root.render(null));
+    API.react.mockClear(); API.react.mockImplementation(async (_id: string, _line: string, kind: LineReactionKind) => felt(kind, new Date()));
+    await act(async () => { root.render(<Opened entries={reading(A)} visit={visit} />); await vi.advanceTimersByTimeAsync(0); }); await wait(60_000);
+    expect(API.react.mock.calls.map(call => call.slice(0, 3))).toEqual([[A.id, A.body, 'moved']]); expect(said.felt).toBe('moved'); expect(lost).toEqual([]);
   });
   it('pressed again before the answer is back, only the last is sent after it', async () => {
     const answers: Array<() => void> = []; API.react.mockImplementation((_id, _line, kind) => new Promise(resolve => { answers.push(() => resolve(kind && felt(kind, new Date()))); }));
