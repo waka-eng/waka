@@ -11357,6 +11357,48 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border: 1px solid color-mix(in srgb, var(--adm-violet) 32%, var(--adm-border));
   background: var(--adm-card-elev);
 }
+.waka-adm-extract-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-8);
+}
+.waka-adm-extract-source-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-8);
+  padding: var(--sp-10) var(--sp-14);
+  border-radius: var(--sp-10);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  color: var(--adm-ink-soft);
+  font: inherit;
+  font-size: var(--t-ui);
+  font-weight: 500;
+  cursor: pointer;
+}
+.waka-adm-extract-source-btn--tiro {
+  border-color: color-mix(in srgb, var(--adm-violet) 50%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 14%, var(--adm-card));
+  color: var(--adm-ink);
+}
+.waka-adm-extract-source-btn--file {
+  border-color: color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 12%, var(--adm-card));
+  color: var(--adm-ink);
+}
+.waka-adm-tiro-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.waka-adm-tiro-top-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
 .waka-adm-tiro-head {
   display: flex;
   flex-wrap: wrap;
@@ -11379,7 +11421,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   width: 100%;
   box-sizing: border-box;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--sp-12);
   padding: var(--sp-8) var(--sp-12);
@@ -11391,6 +11433,10 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   text-align: left;
   cursor: pointer;
 }
+.waka-adm-tiro-row--selected {
+  border-color: color-mix(in srgb, var(--adm-violet) 50%, transparent);
+  background: color-mix(in srgb, var(--adm-violet) 12%, var(--adm-card));
+}
 .waka-adm-tiro-row-title {
   min-width: 0;
   overflow: hidden;
@@ -11398,11 +11444,24 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   white-space: nowrap;
   font-size: var(--t-ui);
 }
+.waka-adm-tiro-row-right {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
 .waka-adm-tiro-row-meta {
   flex: none;
   font-size: var(--t-meta);
   color: var(--adm-muted);
   white-space: nowrap;
+}
+.waka-adm-tiro-empty {
+  display: grid;
+  gap: var(--sp-6);
+  padding: var(--sp-12);
+  border-radius: var(--sp-10);
+  border: 1px dashed var(--adm-border);
 }
 .waka-adm-tiro-err {
   display: flex;
@@ -11646,6 +11705,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   .waka-adm-chip:hover { color: var(--adm-ink); border-color: var(--adm-border-strong); }
   .waka-adm-send-cohort:hover { border-color: var(--adm-border-strong); }
   .waka-adm-tiro-row:hover { border-color: color-mix(in srgb, var(--adm-violet) 45%, transparent); background: color-mix(in srgb, var(--adm-violet) 10%, var(--adm-card)); }
+  .waka-adm-extract-source-btn:hover { border-color: var(--adm-border-strong); color: var(--adm-ink); }
   .waka-adm-phone-outline-btn:hover { border-color: var(--adm-border-strong); color: var(--adm-ink); }
 }
 /* MEASURED at 960x800: the 248px admin left rail and two-column split stack cleanly below 1024px. */
